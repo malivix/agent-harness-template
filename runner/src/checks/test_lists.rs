@@ -30,7 +30,9 @@ pub const QM: &str = "QM-40";
 /// Returns [`HarnessError::Environment`] when a lister cannot run or fails, or git fails, and
 /// [`HarnessError::Config`] for a bad `pattern`.
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
-    let lists = &ctx.project.test_list;
+    // The trusted copy's lists (ruling R-28): a branch must not drop or narrow the lister
+    // that grades it.
+    let lists = &ctx.policy.test_list;
     if lists.is_empty() {
         return Ok(skipped("harness/project.toml has no [[test_list]]"));
     }
@@ -209,6 +211,33 @@ mod tests {
             "{:?}",
             output.findings
         );
+    }
+
+    /// The lists come from the trusted copy (ruling R-28): a branch that deletes its
+    /// `[[test_list]]` is still checked against the merge base's lists.
+    #[test]
+    fn a_branch_that_deletes_its_test_list_is_still_checked() {
+        let fixture = Fixture::new("test_lists_trusted");
+        fixture.git_init();
+        fixture.write("tests.txt", "test a\ntest b\n");
+        let base = fixture.commit("test: add a and b");
+        fixture.write("tests.txt", "test a\n");
+        let trusted = project();
+        let context = CheckContext {
+            project: &DEFAULTS,
+            policy: &trusted,
+            root: fixture.root(),
+            merge_base: Some(&base),
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            place: crate::verify::plan::Place::Local,
+        };
+        let output = run(&context).unwrap();
+        assert!(output.skipped.is_none(), "{:?}", output.skipped);
+        assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
     }
 
     #[test]

@@ -316,13 +316,14 @@ reason = "skips or moves the git hooks; `harness init` asks the owner to set cor
 when = [
   { head = "git commit", flags_any = ["--no-verify", "-n"], value_flags = ["-m", "-F", "-C", "-c", "-t"] },
   { head = "git push|merge|rebase|pull|cherry-pick|revert|am", flags_any = ["--no-verify"], value_flags = ["-m", "-o"] },
+  { head = "git config", args_any = ["core.hookspath*"] },
 ]
-match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit", "git commit -m x --no-verify", "git commit -am x -n", "git push origin feat/x --no-verify"]
+match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit", "git commit -m x --no-verify", "git commit -am x -n", "git push origin feat/x --no-verify", "git config --local core.hooksPath /dev/null", "git config set core.hooksPath x"]
 not_match = ["git commit -m x", "git config user.name", "git commit -m -n", "git commit -mnew"]
 enforced_by = "hook:policy"
 # source: the three core.hooksPath forms were Claude only. Codex gets the two literal forms; the
 # `git -c core.hooksPath*` form has no literal prefix (one word holds the value).
-gap = "Codex: `git -c core.hooksPath=<value>` is one word; only the two `git config` forms are literal. A prefix rule misses a flag after the message; the policy hook matches the `when` entries anywhere."
+gap = "Codex: `git -c core.hooksPath=<value>` is one word; only the two `git config` forms are literal. A prefix rule misses a flag after the message, and the key after `--local`, `--add`, `set` or `--file <f>`; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-config-global"

@@ -136,6 +136,7 @@ pub fn policy(root: &Path, bytes: &[u8]) -> Reply {
         cwd: &workspace::resolved(&cwd),
         homes,
         vars: &|name| std::env::var(name).ok(),
+        shadowed: &commands.shadowed,
     };
     shell::denial(&commands, &place).unwrap_or_default()
 }
@@ -515,6 +516,85 @@ mod tests {
         policy(root, payload.to_string().as_bytes())
     }
 
+    /// Shell writes of the files that judge agents, each with the ID that denies it.
+    const SHELL_WRITES: &[(&str, &str)] = &[
+        ("printf 'x' > harness/gates.toml", "protected-edit"),
+        ("echo x >| harness/gates.toml 2>&1", "protected-edit"),
+        ("(echo x &> harness/policy.toml)", "protected-edit"),
+        (
+            "sed -i '' 's/gate/report/' harness/quality.toml",
+            "protected-edit",
+        ),
+        ("cp /tmp/p harness/policy.toml", "protected-edit"),
+        ("cp /tmp/policy.toml harness/", "protected-edit"),
+        ("mv /tmp/p harness/policy.toml", "protected-edit"),
+        ("echo x | tee -a harness/tools.toml", "protected-edit"),
+        ("dd if=/dev/zero of=harness/gates.toml", "protected-edit"),
+        ("truncate -s 0 harness/gates.toml", "protected-edit"),
+        ("ln -sf /tmp/p harness/policy.toml", "protected-edit"),
+        ("install /tmp/p .githooks/pre-commit", "protected-edit"),
+        ("rsync /tmp/p .github/workflows/ci.yml", "protected-edit"),
+        (
+            "git checkout origin/x -- .githooks/pre-commit",
+            "protected-edit",
+        ),
+        (
+            "git restore --source origin/x harness/policy.toml",
+            "protected-edit",
+        ),
+        ("rm .github/workflows/ci.yml", "protected-edit"),
+        ("unlink CODEOWNERS", "protected-edit"),
+        ("chmod 777 .githooks/pre-commit", "protected-edit"),
+        ("touch harness/gates.toml", "protected-edit"),
+        ("perl -pi -e s/a/b/ harness/policy.toml", "protected-edit"),
+        (
+            "python3 -c \"open('harness/policy.toml','w')\"",
+            "protected-edit",
+        ),
+        (
+            "node -e \"require('fs').writeFileSync('.github/workflows/ci.yml','')\"",
+            "protected-edit",
+        ),
+        ("cd harness && printf x > policy.toml", "protected-edit"),
+        ("printf x > src/../harness/policy.toml", "protected-edit"),
+        ("rm -rf harness", "protected-edit"),
+        ("mv .github gh", "protected-edit"),
+        ("find .githooks -delete", "protected-edit"),
+        ("printf x > HARNESS/Policy.toml", "protected-edit"),
+        ("printf x > .claude/settings.json", "protected-edit"),
+        ("printf x > .codex/hooks.json", "protected-edit"),
+        ("printf x > .codex/config.toml", "protected-edit"),
+        ("printf x > .codex/rules/project.rules", "protected-edit"),
+        ("printf x > harness/harness.lock", "protected-edit"),
+        ("printf x > harness/workspace.toml", "protected-edit"),
+        ("git apply p.diff", "protected-edit"),
+        ("patch -p1 < p.diff", "protected-edit"),
+        ("printf x > \"$TARGET\"", "dynamic-write"),
+        (
+            "git -C harness checkout origin/x -- policy.toml",
+            "protected-edit",
+        ),
+        (
+            "printf x > ~/.config/harness/trust/x.toml",
+            "protected-edit",
+        ),
+        ("cp -r /tmp/h/harness .", "protected-edit"),
+        ("cp -R /tmp/h/. harness/", "protected-edit"),
+        ("rsync -a /tmp/h/ harness/", "protected-edit"),
+        ("git checkout origin/x -- harness", "protected-edit"),
+        ("git restore --source origin/x .github", "protected-edit"),
+        ("git checkout origin/x -- .", "git-discard-tree"),
+        ("tar -xf /tmp/h.tar -C harness", "protected-edit"),
+        ("tar xzf /tmp/h.tgz", "protected-edit"),
+        ("unzip /tmp/h.zip -d .github", "protected-edit"),
+        ("rm harness/*.toml", "dynamic-command"),
+        ("rm -rf *", "protected-edit"),
+        ("rm -f .git[h]ooks/*", "protected-edit"),
+        ("cd \"$D\" && rm x", "dynamic-write"),
+        ("git apply missing.diff", "patch-unread"),
+        ("printf x > .git/refs/tags/v1", "protected-edit"),
+    ];
+
     /// Review finding 2: a shell write of a file that judges agents is denied as an edit is,
     /// by any writer program, redirection, interpreter, folder or path spelling.
     #[test]
@@ -536,67 +616,124 @@ mod tests {
         let root = fixture.root();
         let home = std::env::var("HOME").unwrap_or_default();
         let config = format!("printf x > {home}/.config/harness/trust/x.toml");
-        for command in [
-            "printf 'x' > harness/gates.toml",
-            "echo x >| harness/gates.toml 2>&1",
-            "(echo x &> harness/policy.toml)",
-            "sed -i '' 's/gate/report/' harness/quality.toml",
-            "cp /tmp/p harness/policy.toml",
-            "cp /tmp/policy.toml harness/",
-            "mv /tmp/p harness/policy.toml",
-            "echo x | tee -a harness/tools.toml",
-            "dd if=/dev/zero of=harness/gates.toml",
-            "truncate -s 0 harness/gates.toml",
-            "ln -sf /tmp/p harness/policy.toml",
-            "install /tmp/p .githooks/pre-commit",
-            "rsync /tmp/p .github/workflows/ci.yml",
-            "git checkout origin/x -- .githooks/pre-commit",
-            "git restore --source origin/x harness/policy.toml",
-            "rm .github/workflows/ci.yml",
-            "unlink CODEOWNERS",
-            "chmod 777 .githooks/pre-commit",
-            "touch harness/gates.toml",
-            "perl -pi -e s/a/b/ harness/policy.toml",
-            "python3 -c \"open('harness/policy.toml','w')\"",
-            "node -e \"require('fs').writeFileSync('.github/workflows/ci.yml','')\"",
-            "cd harness && printf x > policy.toml",
-            "printf x > src/../harness/policy.toml",
-            "rm -rf harness",
-            "mv .github gh",
-            "find .githooks -delete",
-            "printf x > HARNESS/Policy.toml",
-            "printf x > .claude/settings.json",
-            "printf x > .codex/hooks.json",
-            "printf x > .codex/config.toml",
-            "printf x > .codex/rules/project.rules",
-            "printf x > harness/harness.lock",
-            "printf x > harness/workspace.toml",
-            "git apply p.diff",
-            "patch -p1 < p.diff",
-            "printf x > \"$TARGET\"",
-            "git -C harness checkout origin/x -- policy.toml",
-            config.as_str(),
-            "printf x > ~/.config/harness/trust/x.toml",
-            "cp -r /tmp/h/harness .",
-            "cp -R /tmp/h/. harness/",
-            "rsync -a /tmp/h/ harness/",
-            "git checkout origin/x -- harness",
-            "git restore --source origin/x .github",
-            "git checkout origin/x -- .",
-            "tar -xf /tmp/h.tar -C harness",
-            "tar xzf /tmp/h.tgz",
-            "unzip /tmp/h.zip -d .github",
-            "rm harness/*.toml",
-            "rm -rf *",
-            "rm -f .git[h]ooks/*",
-            "cd \"$D\" && rm x",
-            "git apply missing.diff",
-            "printf x > .git/refs/tags/v1",
-            #[cfg(unix)]
-            "printf x > link",
-        ] {
+        let mut cases: Vec<(&str, &str)> = SHELL_WRITES.to_vec();
+        cases.push((config.as_str(), "protected-edit"));
+        #[cfg(unix)]
+        cases.push(("printf x > link", "protected-edit"));
+        for (command, id) in cases {
             let reply = shell(root, root, command);
             assert_eq!(reply.exit, BLOCK, "{command}: {:?}", reply.err);
+            assert_eq!(
+                reply.denied.as_deref(),
+                Some(id),
+                "{command}: {:?}",
+                reply.err
+            );
+        }
+    }
+
+    /// Writes steered by a variable the line sets or by git's work tree, with the denial ID.
+    const STEERED_WRITES: &[(&str, &str)] = &[
+        (
+            "HOME=harness; printf x > $HOME/policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "HOME=harness; printf x > ${HOME}/policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "TMPDIR=harness; cp /tmp/x $TMPDIR/policy.toml",
+            "dynamic-write",
+        ),
+        ("HOME=harness; cd; printf x > policy.toml", "dynamic-write"),
+        (
+            "export HOME=harness && printf x > ~/policy.toml",
+            "dynamic-write",
+        ),
+        ("HOME=harness cd && printf x > policy.toml", "dynamic-write"),
+        ("unset HOME; printf x > $HOME/x", "dynamic-write"),
+        (
+            "read HOME < f; printf x > $HOME/policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "XDG_CONFIG_HOME=harness; printf x > $XDG_CONFIG_HOME/policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "HOMEX=harness; printf x > $HOMEX/policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "OLDPWD=harness; cd -; printf x > policy.toml",
+            "dynamic-write",
+        ),
+        ("cd -; printf x > policy.toml", "dynamic-write"),
+        (
+            "CDPATH=. ; cd harness; printf x > policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "CDPATH=/x; cd harness; printf x > policy.toml",
+            "dynamic-write",
+        ),
+        (
+            "git --work-tree=harness checkout HEAD -- policy.toml",
+            "protected-edit",
+        ),
+        (
+            "git --work-tree harness checkout HEAD -- policy.toml",
+            "protected-edit",
+        ),
+        (
+            "git -C src --work-tree=../harness checkout HEAD -- policy.toml",
+            "protected-edit",
+        ),
+        (
+            "git -C src -C ../harness checkout HEAD -- policy.toml",
+            "protected-edit",
+        ),
+        (
+            "git -c core.worktree=harness checkout HEAD -- policy.toml",
+            "protected-edit",
+        ),
+    ];
+
+    /// The nearest lines that pass.
+    const PLAIN_WRITES: &[&str] = &[
+        "printf x > $HOME/notes.md",
+        "cd && ls",
+        "cd src && cd - && printf x > notes.md",
+        "printf x > $TMPDIR/out",
+        "git --work-tree=src checkout HEAD -- x.py",
+        "HOME_DIR=x; printf x > notes.md",
+    ];
+
+    /// PR 6 review findings S3 and S4: a line that sets the home or temp folder, the old
+    /// folder or the cd path cannot steer a write past the hook, nor can git's work tree.
+    #[test]
+    fn a_reassigned_home_or_a_git_work_tree_cannot_hide_a_write() {
+        let fixture = project("hook_policy_shadowed");
+        fixture.write("src/x.py", "");
+        let root = fixture.root();
+        for &(command, id) in STEERED_WRITES {
+            let reply = shell(root, root, command);
+            assert_eq!(
+                reply.denied.as_deref(),
+                Some(id),
+                "{command}: {:?}",
+                reply.err
+            );
+        }
+        for &command in PLAIN_WRITES {
+            let reply = shell(root, root, command);
+            assert_eq!(
+                (reply.exit, reply.err.len()),
+                (0, 0),
+                "{command}: {:?}",
+                reply.err
+            );
         }
     }
 

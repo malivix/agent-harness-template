@@ -966,6 +966,178 @@ mod tests {
         }
     }
 
+    /// PR 6 review finding B1: a line nested past the lexer's depth cap, or longer than its
+    /// length cap, is refused, not read until the stack overflows. Each form names one of the
+    /// lexer's recursive paths: `${...}` in `${...}`, `$(...)` in a double-quoted word in
+    /// `$(...)`, `$((...))` in `$((...))`, and a `script` wrapper in a `script` wrapper.
+    #[test]
+    fn a_line_nested_past_the_caps_is_refused_not_overflowed() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        let nest = |open: &str, middle: &str, close: &str, depth: usize| {
+            format!("{}{middle}{}", open.repeat(depth), close.repeat(depth))
+        };
+        for depth in [10_000, 100_000] {
+            for line in [
+                format!("echo {}", nest("${a:-", "x", "}", depth)),
+                format!("echo {}", nest("\"$(", "x", ")\"", depth)),
+                format!("echo {}", nest("$((", "1", "))", depth)),
+                format!("{}ls", "script x ".repeat(depth)),
+            ] {
+                assert_eq!(deny(&line).as_deref(), Some(DYNAMIC), "{depth}");
+            }
+        }
+        let release = format!(
+            "gh release create v1; echo {}",
+            nest("${a:-", "x", "}", 100_000)
+        );
+        assert!(deny(&release).is_some());
+        let long = format!("echo {}", "x".repeat(argv::lex::MAX_LINE));
+        assert_eq!(deny(&long).as_deref(), Some(DYNAMIC));
+        assert_eq!(deny(&format!("echo {}", nest("${a:-", "x", "}", 32))), None);
+        assert_eq!(
+            deny(&format!("echo {}", nest("\"$(echo ", "x", ")\"", 4))),
+            None
+        );
+    }
+
+    /// PR 6 review finding S1: a script nested past the depth cap by `script` wrappers is
+    /// refused, not skipped, before a `find -exec` or a git program option runs.
+    #[test]
+    fn a_program_option_nested_past_the_depth_cap_is_refused() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        let deep = "script x ".repeat(9);
+        for tail in [
+            "find . -exec gh release create v1 \\;",
+            "git rebase --exec 'gh release create v1' main",
+            "gh release create v1",
+        ] {
+            let line = format!("{deep}{tail}");
+            assert!(deny(&line).is_some(), "{line}");
+        }
+        assert_eq!(deny(&format!("{}ls", "script x ".repeat(3))), None);
+    }
+
+    /// PR 6 review finding S2: a script word that the shell, `xargs` or `find` decides is
+    /// refused, not read as literal text.
+    #[test]
+    fn a_dynamic_script_word_is_refused() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        for command in [
+            "echo 'gh release create v1' | xargs -I{} sh -c {}",
+            "echo 'gh release create v1' | xargs sh -c",
+            "find . -exec sh -c {} \\;",
+            "X='gh release create v1'; bash -c \"$X\"",
+            "bash -c \"echo $X\"",
+            "echo 'gh release create v1' | xargs -I{} eval {}",
+            "find . -exec su -c {} \\;",
+            "find . -exec git rebase --exec {} main \\;",
+        ] {
+            assert_eq!(deny(command).as_deref(), Some(DYNAMIC), "{command}");
+        }
+        for command in [
+            "sh -c 'echo $HOME'",
+            "bash -lc 'cargo test'",
+            "find . -name x -exec sh -c 'echo found' \\;",
+        ] {
+            assert_eq!(deny(command), None, "{command}");
+        }
+    }
+
+    /// PR 6 review finding S4: git's work tree and git folder passed in the environment are
+    /// refused, as other git settings in the environment are.
+    #[test]
+    fn a_git_work_tree_in_the_environment_is_refused() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        for command in [
+            "GIT_WORK_TREE=harness git checkout HEAD -- policy.toml",
+            "GIT_DIR=../x/.git git checkout HEAD -- policy.toml",
+            "export GIT_WORK_TREE=harness; git checkout HEAD -- policy.toml",
+            "env GIT_DIR=x git status",
+        ] {
+            assert_eq!(deny(command).as_deref(), Some(EXEC_ENV), "{command}");
+        }
+    }
+
+    /// PR 6 review finding S5: `core.hooksPath` set by any form of `git config` is denied.
+    #[test]
+    fn any_git_config_form_of_the_hooks_path_is_denied() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        for command in [
+            "git config core.hooksPath /dev/null",
+            "git config --local core.hooksPath /dev/null",
+            "git config --add core.hooksPath x",
+            "git config set core.hooksPath x",
+            "git config --file .git/config core.hooksPath x",
+            "git config --worktree CORE.HOOKSPATH x",
+            "git -C . config core.hooksPath x",
+        ] {
+            assert_eq!(deny(command).as_deref(), Some("skip-hooks"), "{command}");
+        }
+        for command in ["git config user.name x", "git config --get core.editor"] {
+            assert_ne!(deny(command).as_deref(), Some("skip-hooks"), "{command}");
+        }
+    }
+
+    /// PR 6 review finding S6: programs that run their arguments as a command or a script are
+    /// judged like the other wrappers.
+    #[test]
+    fn programs_that_run_their_arguments_are_judged() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        for command in [
+            "tmux new -d 'gh release create v1'",
+            "tmux new-session -d -s x gh release create v1",
+            "tmux split-window -c /tmp 'gh release create v1'",
+            "parallel ::: 'gh release create v1'",
+            "parallel gh release create ::: v1",
+            "flock /tmp/l gh release create v1",
+            "flock -w 5 /tmp/l -c 'gh release create v1'",
+            "strace -f gh release create v1",
+            "strace -o /tmp/t -e trace=open gh release create v1",
+            "ltrace -f gh release create v1",
+            "sandbox-exec -n x gh release create v1",
+            "sandbox-exec -f p.sb gh release create v1",
+            "uv run gh release create v1",
+            "uv run --with x gh release create v1",
+            "uvx gh release create v1",
+            "npx -y gh release create v1",
+            "npx -p x gh release create v1",
+            "npm exec -- gh release create v1",
+            "pnpm dlx gh release create v1",
+            "bunx gh release create v1",
+            "poetry run gh release create v1",
+            "bundle exec gh release create v1",
+            "screen -dmS x gh release create v1",
+            "nix-shell --run 'gh release create v1'",
+        ] {
+            assert_eq!(deny(command).as_deref(), Some("gh-release"), "{command}");
+        }
+        for command in [
+            "echo 'gh release create v1' | parallel",
+            "tmux send-keys -t x 'gh release' ' create v1' Enter",
+            "tmux new -d \"$CMD\"",
+        ] {
+            assert_eq!(deny(command).as_deref(), Some(DYNAMIC), "{command}");
+        }
+        for command in [
+            "uv pip install ruff",
+            "uv run pytest -q",
+            "npx prettier --check .",
+            "tmux ls",
+            "tmux new -d -s dev 'cargo watch'",
+            "parallel gzip ::: a b",
+            "flock /tmp/l cargo test",
+            "strace -f ls",
+        ] {
+            assert_eq!(deny(command), None, "{command}");
+        }
+    }
+
     /// A Codex argv reaches the same rules as a line: each word stays one word.
     #[test]
     fn an_argv_is_normalized_like_a_line() {

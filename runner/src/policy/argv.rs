@@ -18,6 +18,10 @@
 //!   run`, `submodule foreach`, `filter-branch --*-filter`, `difftool --extcmd` and more); and
 //!   drops git's global options. Each `git -c <key>=<value>` (and `--config-env=<key>=<var>`)
 //!   also yields a command `git -c <key>=<value>`, so a rule on the key sees it.
+//!   Programs that run their trailing words past options the hook does not model (`tmux`,
+//!   `parallel`, `uv run`, `npx`, ...) have each suffix of those words judged (`RUNNERS`).
+//!   A line longer or nested deeper than the lexer reads ([`lex::MAX_LINE`],
+//!   [`lex::MAX_NESTING`]), or scripts nested past `MAX_DEPTH`, are refused.
 //!
 //! The judged line also carries what the hook checks besides the rules ([`Judged`]): the paths
 //! the line writes (redirections and writer programs, [`writes`]), the code of inline
@@ -37,6 +41,9 @@ pub use lex::{Dyn, Kind, Tok};
 
 /// Nesting depth past which a script is not read further; deeper nesting is refused.
 const MAX_DEPTH: usize = 8;
+
+/// The variables the hook reads a path or a `cd` with, from its own environment.
+pub const PATH_VARIABLES: &[&str] = &["HOME", "TMPDIR", "XDG_CONFIG_HOME", "OLDPWD", "CDPATH"];
 
 /// The ID of the refusal of a command the hook cannot judge.
 pub const DYNAMIC: &str = "dynamic-command";
@@ -149,6 +156,9 @@ pub struct Judged {
     pub patches: Vec<Patch>,
     /// The folders of each `cd` and `pushd`, in order.
     pub dirs: Vec<String>,
+    /// The variables of [`PATH_VARIABLES`] the line may set, export or unset: a path read
+    /// with one of them is decided when the line runs (PR 6 review finding S3).
+    pub shadowed: Vec<String>,
     /// What the hook cannot judge.
     pub refusals: Vec<Refusal>,
 }
@@ -224,6 +234,13 @@ fn commands_at(line: &str, depth: usize, out: &mut Judged) {
         return;
     }
     let lexed = lex::lex(line);
+    if lexed.oversized {
+        out.refuse(
+            DYNAMIC,
+            "cannot judge a line this long or nested this deep; run it in plainer steps",
+        );
+        return;
+    }
     if lexed.unbalanced {
         out.refuse(
             DYNAMIC,
@@ -277,13 +294,35 @@ const EXEC_VARIABLES: &[(&str, &[&str])] = &[
     ("GIT_CONFIG_SYSTEM", &["/dev/null"]),
     ("GIT_CONFIG", &["/dev/null"]),
     ("BASH_ENV", &[]),
+    ("GIT_WORK_TREE", &[]),
+    ("GIT_DIR", &[]),
 ];
 
 /// The values of a pager or editor variable that run nothing past the deny rules.
 const PAGERS: &[&str] = &["", "cat", "less", "more", "true", ":"];
 
+/// Records each of [`PATH_VARIABLES`] the word `text` may set: the name alone (`unset HOME`,
+/// `read HOME`, `for HOME in`), an assignment of it, a name reference to it (`declare -n
+/// x=HOME`) or an assigning expansion (`${HOME:=x}`). A word that only names one may set
+/// nothing, which only makes a path read with it dynamic.
+fn note_shadowed(text: &str, out: &mut Judged) {
+    for name in PATH_VARIABLES {
+        let set = text == *name
+            || text
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('=') || rest.starts_with("+="))
+            || text.ends_with(&format!("={name}"))
+            || text.contains(&format!("{{{name}="))
+            || text.contains(&format!("{{{name}:="));
+        if set && !out.shadowed.iter().any(|have| have == name) {
+            out.shadowed.push((*name).to_owned());
+        }
+    }
+}
+
 /// The refusal of the assignment `word`, when it passes a program to git or gh.
 fn check_assignment(tok: &Tok, out: &mut Judged) {
+    note_shadowed(&tok.text, out);
     let Some((name, value)) = tok.text.split_once('=') else {
         return;
     };
@@ -488,7 +527,133 @@ const WRAPPERS: &[Wrapper] = &[
         with_value: &["--user"],
         plain: 0,
     },
+    Wrapper {
+        name: "flock",
+        with_value: &[
+            "-w",
+            "--wait",
+            "--timeout",
+            "-E",
+            "--conflict-exit-code",
+            "-c",
+            "--command",
+        ],
+        plain: 1,
+    },
+    Wrapper {
+        name: "strace",
+        with_value: &[
+            "-a",
+            "-b",
+            "-e",
+            "-E",
+            "-I",
+            "-o",
+            "-O",
+            "-p",
+            "-P",
+            "-s",
+            "-S",
+            "-u",
+            "-U",
+            "-X",
+            "--output",
+            "--attach",
+            "--env",
+            "--user",
+            "--trace",
+            "--trace-path",
+            "--signal",
+            "--status",
+            "--string-limit",
+            "--summary-sort-by",
+            "--columns",
+            "--detach-on",
+        ],
+        plain: 0,
+    },
+    Wrapper {
+        name: "ltrace",
+        with_value: &[
+            "-a",
+            "-A",
+            "-D",
+            "-e",
+            "-F",
+            "-l",
+            "-n",
+            "-o",
+            "-p",
+            "-s",
+            "-u",
+            "-w",
+            "-x",
+            "--output",
+            "--library",
+            "--align",
+            "--indent",
+            "--config",
+        ],
+        plain: 0,
+    },
+    Wrapper {
+        name: "sandbox-exec",
+        with_value: &["-f", "-n", "-p", "-D"],
+        plain: 0,
+    },
 ];
+
+/// How a [`RUNNERS`] program reads the words after it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Runs {
+    /// It runs them as a program and its arguments, after options the hook does not model.
+    Argv,
+    /// It may also run any one of them as a shell script (`tmux new '<script>'`).
+    Script,
+}
+
+/// Programs that run the words after them, or after one of their subcommands (none listed:
+/// any), past options the hook does not model (PR 6 review finding S6). Each suffix of their
+/// words that starts at a plain word is judged as a command, so the program is found whatever
+/// options sit before it. The list cannot be complete (ruling R-68).
+const RUNNERS: &[(&str, &[&str], Runs)] = &[
+    ("tmux", &[], Runs::Script),
+    ("screen", &[], Runs::Script),
+    ("parallel", &[], Runs::Script),
+    ("nix-shell", &[], Runs::Script),
+    ("hyperfine", &[], Runs::Script),
+    ("watchexec", &[], Runs::Script),
+    ("entr", &[], Runs::Script),
+    ("uv", &["run", "tool"], Runs::Argv),
+    ("uvx", &[], Runs::Argv),
+    ("npx", &[], Runs::Argv),
+    ("pnpx", &[], Runs::Argv),
+    ("bunx", &[], Runs::Argv),
+    ("npm", &["exec", "x"], Runs::Argv),
+    ("pnpm", &["exec", "dlx"], Runs::Argv),
+    ("yarn", &["exec", "dlx"], Runs::Argv),
+    ("bun", &["x"], Runs::Argv),
+    ("pipx", &["run"], Runs::Argv),
+    ("poetry", &["run"], Runs::Argv),
+    ("pdm", &["run"], Runs::Argv),
+    ("hatch", &["run"], Runs::Argv),
+    ("rye", &["run"], Runs::Argv),
+    ("bundle", &["exec"], Runs::Argv),
+    ("mise", &["exec", "x"], Runs::Argv),
+    ("direnv", &["exec"], Runs::Argv),
+    ("conda", &["run"], Runs::Argv),
+    ("nix", &["shell", "develop", "run"], Runs::Argv),
+];
+
+/// The tmux commands that type text into a pane, where a shell may run it.
+const TMUX_TYPING: &[&str] = &["send-keys", "send", "paste-buffer", "pasteb"];
+
+/// The words that give GNU `parallel` its arguments; without one it reads them from stdin.
+const PARALLEL_INPUTS: &[&str] = &[":::", ":::+", "::::", "::::+", "-a", "--arg-file"];
+
+/// How many suffixes of a runner's words are judged: its program sits among the first plain
+/// words, after its options and their values.
+const RUNNER_SUFFIXES: usize = 16;
 
 /// True for a word of short options glued together, such as `-iu`.
 fn is_cluster(word: &str) -> bool {
@@ -547,23 +712,33 @@ fn env_split_string(words: &[Tok]) -> Option<Vec<Tok>> {
     let mut at = 1;
     while let Some(word) = words.get(at) {
         let text = word.text.as_str();
-        let (script, rest) = if text == "-S" || text == "--split-string" {
-            (words.get(at + 1)?.text.clone(), at + 2)
+        let (script, dynamic, rest) = if text == "-S" || text == "--split-string" {
+            let value = words.get(at + 1)?;
+            (value.text.clone(), value.dynamic, at + 2)
         } else if let Some(value) = text.strip_prefix("--split-string=") {
-            (value.to_owned(), at + 1)
+            (value.to_owned(), word.dynamic, at + 1)
         } else if let Some(value) = text.strip_prefix("-S") {
-            (value.to_owned(), at + 1)
+            (value.to_owned(), word.dynamic, at + 1)
         } else if text.starts_with('-') {
             at += if takes_value(text, ENV_VALUES) { 2 } else { 1 };
             continue;
         } else {
             return None;
         };
-        let mut out: Vec<Tok> = lex::lex(&script)
-            .commands
-            .into_iter()
-            .next()
-            .unwrap_or_default();
+        // A split string the shell decides may hold any command: its program is refused.
+        let mut out: Vec<Tok> = if dynamic == Dyn::Static {
+            lex::lex(&script)
+                .commands
+                .into_iter()
+                .next()
+                .unwrap_or_default()
+        } else {
+            vec![Tok {
+                text: script,
+                dynamic: Dyn::Bare,
+                kind: Kind::Word,
+            }]
+        };
         out.extend(words.iter().skip(rest).cloned());
         return Some(out);
     }
@@ -616,6 +791,9 @@ fn strip_xargs(words: &mut Vec<Tok>, length: usize) {
 
 /// The judged commands of one simple command, from its tokens.
 fn normalize_at(toks: Vec<Tok>, depth: usize, out: &mut Judged) {
+    for tok in toks.iter().filter(|tok| tok.kind != Kind::Stdin) {
+        note_shadowed(&tok.text, out);
+    }
     let mut stdin = None;
     let mut words = Vec::new();
     for tok in toks {
@@ -637,6 +815,10 @@ fn normalize_at(toks: Vec<Tok>, depth: usize, out: &mut Judged) {
 
 /// Takes the leading assignments, keywords and wrappers off `words`, then judges the rest.
 fn strip(mut words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
+    if depth > MAX_DEPTH {
+        out.refuse(DYNAMIC, "cannot judge a command nested this deep");
+        return;
+    }
     loop {
         let start = words
             .iter()
@@ -667,6 +849,11 @@ fn strip(mut words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Jud
             words = split;
             continue;
         }
+        if program == "flock"
+            && let Some(script) = option_value(&words, &["-c", "--command"])
+        {
+            return script_word(&script, depth, out);
+        }
         let Some(wrapper) = WRAPPERS.iter().find(|wrapper| wrapper.name == program) else {
             return judged(&program, words, stdin, depth, out);
         };
@@ -685,20 +872,70 @@ fn strip(mut words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Jud
 /// The programs whose arguments are assignments.
 const DECLARERS: &[&str] = &["export", "declare", "typeset", "readonly", "local"];
 
+/// Judges the words a [`RUNNERS`] program runs; false when `program` is none of them, or runs
+/// nothing with this subcommand.
+fn runner(program: &str, words: &[Tok], depth: usize, out: &mut Judged) -> bool {
+    let Some((_, subcommands, runs)) = RUNNERS.iter().find(|(name, _, _)| *name == program) else {
+        return false;
+    };
+    let start = if subcommands.is_empty() {
+        1
+    } else if words
+        .get(1)
+        .is_some_and(|word| subcommands.contains(&word.text.as_str()))
+    {
+        2
+    } else {
+        return false;
+    };
+    let tail = &words[start..];
+    let typing = program == "tmux"
+        && tail
+            .iter()
+            .any(|word| TMUX_TYPING.contains(&word.text.as_str()));
+    let unfed = program == "parallel"
+        && !tail.iter().any(|word| {
+            PARALLEL_INPUTS.contains(&word.text.as_str()) || word.text.starts_with("--arg-file=")
+        });
+    if typing || unfed {
+        out.refuse(
+            DYNAMIC,
+            format!("cannot judge the commands `{program}` takes from its input or types"),
+        );
+        return true;
+    }
+    let plain: Vec<usize> = (0..tail.len())
+        .filter(|at| !tail[*at].text.starts_with('-'))
+        .collect();
+    for (rank, at) in plain.iter().enumerate() {
+        let word = &tail[*at];
+        if *runs == Runs::Script {
+            script_word(word, depth, out);
+        } else if word.dynamic != Dyn::Static {
+            // The first plain word may be the program; a later one is an argument.
+            if rank == 0 {
+                out.refuse(DYNAMIC, DYNAMIC_REASON);
+            }
+            continue;
+        }
+        if rank < RUNNER_SUFFIXES && word.dynamic == Dyn::Static {
+            strip(tail[*at..].to_vec(), None, depth + 1, out);
+        }
+    }
+    true
+}
+
 /// Judges a simple command whose wrappers are off.
 fn judged(program: &str, words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
-    let script = |items: &[Tok]| {
-        items
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+    if runner(program, &words, depth, out) {
+        out.commands.push(Command::of(&words));
+        return;
+    }
     match program {
-        "eval" => return commands_at(&script(&words[1..]), depth + 1, out),
+        "eval" => return script_word(&joined(&words[1..]), depth, out),
         "watch" => {
             let length = wrapper_length(&words, &WATCH);
-            return commands_at(&script(&words[length..]), depth + 1, out);
+            return script_word(&joined(&words[length..]), depth, out);
         }
         "trap" => {
             if let Some(action) = words
@@ -706,13 +943,13 @@ fn judged(program: &str, words: Vec<Tok>, stdin: Option<&Input>, depth: usize, o
                 .skip(1)
                 .find(|word| !word.text.starts_with('-'))
             {
-                commands_at(&action.text, depth + 1, out);
+                script_word(action, depth, out);
             }
         }
         "script" => return script_command(&words, depth, out),
         "su" | "runuser" => {
             if let Some(found) = option_value(&words, &["-c", "--command"]) {
-                commands_at(&found, depth + 1, out);
+                script_word(&found, depth, out);
             }
         }
         "find" => find_exec(&words, depth, out),
@@ -721,7 +958,7 @@ fn judged(program: &str, words: Vec<Tok>, stdin: Option<&Input>, depth: usize, o
             let target = words
                 .iter()
                 .skip(1)
-                .find(|word| !word.text.starts_with('-'));
+                .find(|word| !word.text.starts_with('-') || word.text == "-");
             out.dirs
                 .push(target.map_or_else(|| "~".to_owned(), |word| word.text.clone()));
         }
@@ -762,24 +999,57 @@ const WATCH: Wrapper = Wrapper {
 };
 
 /// The value of the first of `names` in `words`, as the next word or glued with `=`.
-fn option_value(words: &[Tok], names: &[&str]) -> Option<String> {
+fn option_value(words: &[Tok], names: &[&str]) -> Option<Tok> {
     words.iter().enumerate().find_map(|(at, word)| {
         names.iter().find_map(|name| {
             if word.text == *name {
-                words.get(at + 1).map(|value| value.text.clone())
+                words.get(at + 1).cloned()
             } else {
                 word.text
                     .strip_prefix(&format!("{name}="))
-                    .map(str::to_owned)
+                    .map(|value| Tok {
+                        text: value.to_owned(),
+                        ..word.clone()
+                    })
             }
         })
     })
 }
 
+/// `words` as one word: their texts joined by spaces, as dynamic as the most dynamic of them.
+fn joined(words: &[Tok]) -> Tok {
+    Tok {
+        text: words
+            .iter()
+            .map(|word| word.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        dynamic: words
+            .iter()
+            .map(|word| word.dynamic)
+            .max()
+            .unwrap_or_default(),
+        kind: Kind::Word,
+    }
+}
+
+/// Judges the script a program reads from the word `script` (PR 6 review finding S2): a word
+/// the shell, `xargs` or `find` decides may hold any script, so it is refused.
+fn script_word(script: &Tok, depth: usize, out: &mut Judged) {
+    if script.dynamic != Dyn::Static {
+        out.refuse(
+            DYNAMIC,
+            "cannot judge a script the shell decides when it runs; pass it as literal text",
+        );
+        return;
+    }
+    commands_at(&script.text, depth + 1, out);
+}
+
 /// `script`: GNU reads `-c <command>`; BSD runs the words after its output file.
 fn script_command(words: &[Tok], depth: usize, out: &mut Judged) {
     if let Some(found) = option_value(words, &["-c", "--command"]) {
-        return commands_at(&found, depth + 1, out);
+        return script_word(&found, depth, out);
     }
     let options = Wrapper {
         name: "script",
@@ -804,7 +1074,7 @@ fn script_command(words: &[Tok], depth: usize, out: &mut Judged) {
 /// a pipe is refused, one that runs a script file is left to review.
 fn shell_command(words: &[Tok], stdin: Option<&Input>, depth: usize, out: &mut Judged) {
     if let Some(script) = shell_script(words) {
-        return commands_at(&script, depth + 1, out);
+        return script_word(script, depth, out);
     }
     let file = words
         .iter()
@@ -826,7 +1096,7 @@ fn shell_command(words: &[Tok], stdin: Option<&Input>, depth: usize, out: &mut J
 
 /// The script of `<shell> [options] -c <script>`: an option word holding `c` takes the next
 /// word that is not an option.
-fn shell_script(words: &[Tok]) -> Option<String> {
+fn shell_script(words: &[Tok]) -> Option<&Tok> {
     let mut wants_script = false;
     let mut at = 1;
     while let Some(word) = words.get(at) {
@@ -843,7 +1113,7 @@ fn shell_script(words: &[Tok]) -> Option<String> {
         if text.starts_with("--") {
             continue;
         }
-        return wants_script.then(|| text.to_owned());
+        return wants_script.then_some(word);
     }
     None
 }
@@ -866,9 +1136,7 @@ fn find_exec(words: &[Tok], depth: usize, out: &mut Judged) {
                     item.dynamic = item.dynamic.max(Dyn::Quoted);
                 }
             }
-            if depth < MAX_DEPTH {
-                strip(command, None, depth + 1, out);
-            }
+            strip(command, None, depth + 1, out);
             at += end;
         }
     }
@@ -917,14 +1185,7 @@ const GIT_PROGRAM_OPTIONS: &[(&str, &[&str])] = &[
 ];
 
 /// The scripts a git subcommand `sub` (its words after the subcommand name in `rest`) runs.
-fn git_scripts(sub: &str, rest: &[Tok]) -> Vec<String> {
-    let joined = |words: &[Tok]| {
-        words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+fn git_scripts(sub: &str, rest: &[Tok]) -> Vec<Tok> {
     match sub {
         "bisect" if rest.first().is_some_and(|word| word.text == "run") => {
             return vec![joined(&rest[1..])];
@@ -945,14 +1206,18 @@ fn git_scripts(sub: &str, rest: &[Tok]) -> Vec<String> {
     let mut out = Vec::new();
     for (at, word) in rest.iter().enumerate() {
         for option in *options {
+            let glued = |value: &str| Tok {
+                text: value.to_owned(),
+                ..word.clone()
+            };
             if word.text == *option {
-                out.extend(rest.get(at + 1).map(|value| value.text.clone()));
+                out.extend(rest.get(at + 1).cloned());
             } else if let Some(value) = word.text.strip_prefix(&format!("{option}=")) {
-                out.push(value.to_owned());
+                out.push(glued(value));
             } else if option.len() == 2
                 && let Some(value) = word.text.strip_prefix(option).filter(|v| !v.is_empty())
             {
-                out.push(value.to_owned());
+                out.push(glued(value));
             }
         }
     }
@@ -964,10 +1229,19 @@ fn git_scripts(sub: &str, rest: &[Tok]) -> Vec<String> {
 fn git(words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
     let mut settings = Vec::new();
     let mut dirs = Vec::new();
+    // The folder the `-C` options lead to, and the work tree (PR 6 review finding S4).
+    let mut place: Option<String> = None;
+    let mut work_tree: Option<String> = None;
     let mut at = 1;
     while let Some(word) = words.get(at) {
         let text = word.text.as_str();
-        if text == "-c" {
+        if text == "--work-tree" {
+            work_tree = words.get(at + 1).map(|dir| dir.text.clone());
+            at += 2;
+        } else if let Some(value) = text.strip_prefix("--work-tree=") {
+            work_tree = Some(value.to_owned());
+            at += 1;
+        } else if text == "-c" {
             settings.extend(words.get(at + 1).cloned());
             at += 2;
         } else if text == "--config-env" {
@@ -980,7 +1254,11 @@ fn git(words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
             settings.push(Tok::word(value));
             at += 1;
         } else if text == "-C" {
-            dirs.extend(words.get(at + 1).map(|dir| dir.text.clone()));
+            if let Some(dir) = words.get(at + 1) {
+                let joined = under(place.as_deref(), &dir.text);
+                dirs.push(joined.clone());
+                place = Some(joined);
+            }
             at += 2;
         } else if GIT_VALUE_OPTIONS.contains(&text) {
             at += 2;
@@ -990,6 +1268,17 @@ fn git(words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
             break;
         }
     }
+    for setting in &settings {
+        let text = setting.text.as_str();
+        let (key, value) = text.split_once('=').unwrap_or((text, "$VALUE"));
+        if key.eq_ignore_ascii_case("core.worktree") {
+            // A value from `--config-env` names a variable: the shell decides the folder.
+            work_tree = Some(value.to_owned());
+        }
+    }
+    if let Some(work_tree) = work_tree {
+        dirs.push(under(place.as_deref(), &work_tree));
+    }
     for setting in settings {
         out.commands
             .push(Command::of(&[Tok::word("git"), Tok::word("-c"), setting]));
@@ -998,13 +1287,19 @@ fn git(words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Judged) {
     command.extend(words.into_iter().skip(at));
     if let Some(sub) = command.get(1).map(|word| word.text.to_ascii_lowercase()) {
         for script in git_scripts(&sub, &command[2..]) {
-            if depth < MAX_DEPTH {
-                commands_at(&script, depth + 1, out);
-            }
+            script_word(&script, depth, out);
         }
         writes::git(&sub, &command[2..], &dirs, stdin, out);
     }
     out.commands.push(Command::of(&command));
+}
+
+/// The folder `dir` read from `base` (the command's folder when `None`).
+fn under(base: Option<&str>, dir: &str) -> String {
+    match base {
+        Some(base) if !dir.starts_with(['/', '~', '$']) => format!("{base}/{dir}"),
+        _ => dir.to_owned(),
+    }
 }
 
 /// The key of a `--config-env=<key>=<variable>` value.

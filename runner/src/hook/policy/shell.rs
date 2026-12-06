@@ -40,6 +40,9 @@ pub(super) struct Place<'a> {
     pub homes: Vec<PathBuf>,
     /// The environment.
     pub vars: Vars<'a>,
+    /// The variables the line may set ([`Judged::shadowed`]): a path read with one is
+    /// decided when the line runs.
+    pub shadowed: &'a [String],
 }
 
 /// The denial of the writes, interpreter code and patches of `judged`, or `None`.
@@ -65,15 +68,30 @@ pub(super) fn denial(judged: &Judged, place: &Place<'_>) -> Option<Reply> {
 }
 
 /// The folders a relative path of the line may be read against: the command's folder, then
-/// each `cd` of the line in turn.
+/// each `cd` of the line in turn. `cd -` returns to the folder before the last `cd`; with none
+/// in the line, or with `OLDPWD` set by the line, it is decided at run time. With `CDPATH` set
+/// by the line, so is a `cd` to a relative folder that does not start with `.`.
 fn bases(place: &Place<'_>, dirs: &[String]) -> Result<Vec<PathBuf>, Reply> {
+    let shadowed = |name: &str| place.shadowed.iter().any(|have| have == name);
     let mut bases = vec![place.cwd.to_path_buf()];
     let mut here = place.cwd.to_path_buf();
-    for dir in dirs.iter().filter(|dir| *dir != "-") {
-        let Some(dir) = expand(dir, place.vars) else {
-            return Err(dynamic(dir));
+    let mut before: Option<PathBuf> = None;
+    for dir in dirs {
+        let next = if dir == "-" {
+            match before.clone() {
+                Some(back) if !shadowed("OLDPWD") => back,
+                _ => return Err(dynamic(dir)),
+            }
+        } else {
+            let relative = !dir.starts_with(['/', '~', '$', '.']);
+            let Some(dir) = expand(dir, place.vars, place.shadowed)
+                .filter(|_| !(relative && shadowed("CDPATH")))
+            else {
+                return Err(dynamic(dir));
+            };
+            workspace::resolved(&here.join(dir))
         };
-        here = workspace::resolved(&here.join(dir));
+        before = Some(std::mem::replace(&mut here, next));
         bases.push(here.clone());
     }
     Ok(bases)
@@ -91,8 +109,13 @@ fn dynamic(path: &str) -> Reply {
 }
 
 /// `path` with `~`, `$HOME`, `$XDG_CONFIG_HOME` and `$TMPDIR` expanded, or `None` when another
-/// expansion is left.
-fn expand(path: &str, vars: Vars<'_>) -> Option<String> {
+/// expansion is left. A variable the line may set (`shadowed`) is left, so a path read with it
+/// is `None`; the default of `XDG_CONFIG_HOME` follows `HOME`.
+fn expand(path: &str, vars: Vars<'_>, shadowed: &[String]) -> Option<String> {
+    let set = |name: &str| shadowed.iter().any(|have| have == name);
+    if set("HOME") && (path == "~" || path.starts_with("~/")) {
+        return None;
+    }
     let home = vars("HOME").unwrap_or_default();
     let config = vars("XDG_CONFIG_HOME")
         .filter(|value| !value.is_empty())
@@ -112,17 +135,42 @@ fn expand(path: &str, vars: Vars<'_>) -> Option<String> {
         ("XDG_CONFIG_HOME", &config),
         ("TMPDIR", &temp),
     ] {
+        let follows_home = name == "XDG_CONFIG_HOME" && set("HOME");
+        if set(name) || follows_home {
+            continue;
+        }
         out = out.replace(&format!("${{{name}}}"), value);
-        out = out.replace(&format!("${name}"), value);
+        out = replace_variable(&out, name, value);
     }
     let left = out.contains('$') || out.contains('`') || out.starts_with('~');
     (!left).then_some(out)
 }
 
+/// `text` with each `$name` that is not the start of a longer name (`$HOMEX`) replaced by
+/// `value`.
+fn replace_variable(text: &str, name: &str, value: &str) -> String {
+    let pattern = format!("${name}");
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(&pattern) {
+        let after = &rest[at + pattern.len()..];
+        out.push_str(&rest[..at]);
+        if after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+            out.push_str(&pattern);
+        } else {
+            out.push_str(value);
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The denial of one write.
 fn write_denial(write: &Write, bases: &[PathBuf], place: &Place<'_>) -> Option<Reply> {
     let bare = write.dynamic == crate::policy::argv::Dyn::Bare;
-    let Some(path) = expand(&write.path, place.vars).filter(|path| !(bare && path.contains('{')))
+    let Some(path) = expand(&write.path, place.vars, place.shadowed)
+        .filter(|path| !(bare && path.contains('{')))
     else {
         return Some(dynamic(&write.path));
     };
@@ -132,7 +180,7 @@ fn write_denial(write: &Write, bases: &[PathBuf], place: &Place<'_>) -> Option<R
     let mut folders = bases.to_vec();
     for base in bases {
         for dir in &write.dirs {
-            let Some(dir) = expand(dir, place.vars) else {
+            let Some(dir) = expand(dir, place.vars, place.shadowed) else {
                 return Some(dynamic(dir));
             };
             folders.push(workspace::resolved(&base.join(dir)));
@@ -356,7 +404,7 @@ fn patch_denial(patch: &Patch, bases: &[PathBuf], place: &Place<'_>) -> Option<R
     let text = match patch {
         Patch::Text(text) => text.clone(),
         Patch::File(file) => {
-            let Some(file) = expand(file, place.vars) else {
+            let Some(file) = expand(file, place.vars, place.shadowed) else {
                 return Some(dynamic(file));
             };
             let read = bases.iter().find_map(|base| {
@@ -432,16 +480,25 @@ mod tests {
 
     #[test]
     fn expands_the_home_and_config_and_refuses_the_rest() {
-        assert_eq!(expand("~/x", &vars).as_deref(), Some("/home/u/x"));
-        assert_eq!(expand("${HOME}/x", &vars).as_deref(), Some("/home/u/x"));
+        assert_eq!(expand("~/x", &vars, &[]).as_deref(), Some("/home/u/x"));
         assert_eq!(
-            expand("$XDG_CONFIG_HOME/h", &vars).as_deref(),
+            expand("${HOME}/x", &vars, &[]).as_deref(),
+            Some("/home/u/x")
+        );
+        assert_eq!(
+            expand("$XDG_CONFIG_HOME/h", &vars, &[]).as_deref(),
             Some("/cfg/h")
         );
-        assert_eq!(expand("$TMPDIR/o", &vars).as_deref(), Some("/tmp/o"));
-        assert_eq!(expand("$OUT", &vars), None);
-        assert_eq!(expand("`pwd`/x", &vars), None);
-        assert_eq!(expand("~other/x", &vars), None);
+        assert_eq!(expand("$TMPDIR/o", &vars, &[]).as_deref(), Some("/tmp/o"));
+        assert_eq!(expand("$OUT", &vars, &[]), None);
+        assert_eq!(expand("`pwd`/x", &vars, &[]), None);
+        assert_eq!(expand("~other/x", &vars, &[]), None);
+        assert_eq!(expand("$HOMEX/x", &vars, &[]), None);
+        let home = ["HOME".to_owned()];
+        assert_eq!(expand("~", &vars, &home), None);
+        assert_eq!(expand("$HOME/x", &vars, &home), None);
+        assert_eq!(expand("$XDG_CONFIG_HOME/h", &vars, &home), None);
+        assert_eq!(expand("$TMPDIR/o", &vars, &home).as_deref(), Some("/tmp/o"));
     }
 
     #[test]

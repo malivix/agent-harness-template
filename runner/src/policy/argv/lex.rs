@@ -10,6 +10,31 @@
 //! quotes is searched for command substitutions. Each token records how much of it the shell
 //! decides when it runs ([`Dyn`]).
 
+/// The longest line, in characters, the lexer reads; a longer one is refused as
+/// [`Lexed::oversized`].
+pub const MAX_LINE: usize = 256 * 1024;
+
+/// How deep quotes and substitutions may nest in a line before the lexer stops reading it and
+/// marks it [`Lexed::oversized`]: each helper that reads a nested form adds one level, so the
+/// lexer's own stack stays small whatever the line holds.
+pub const MAX_NESTING: usize = 64;
+
+/// A form nested past [`MAX_NESTING`].
+#[derive(Debug)]
+struct TooDeep;
+
+/// What a helper read, or [`TooDeep`].
+type Scan<T> = Result<T, TooDeep>;
+
+/// `Err(TooDeep)` when `depth` is past [`MAX_NESTING`].
+fn within(depth: usize) -> Scan<()> {
+    if depth > MAX_NESTING {
+        Err(TooDeep)
+    } else {
+        Ok(())
+    }
+}
+
 /// How much of a word the shell decides when it runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Dyn {
@@ -70,6 +95,9 @@ pub struct Lexed {
     /// A quote, backtick or parenthesis is left open, so the shell would read the line
     /// otherwise.
     pub unbalanced: bool,
+    /// The line is longer than [`MAX_LINE`] or nests deeper than [`MAX_NESTING`], so the
+    /// lexer stopped reading it.
+    pub oversized: bool,
 }
 
 /// A here-document waiting for its body.
@@ -84,6 +112,12 @@ struct Heredoc {
 /// Splits `line` into simple commands and collects the scripts nested in it.
 #[must_use]
 pub fn lex(line: &str) -> Lexed {
+    if line.chars().count() > MAX_LINE {
+        return Lexed {
+            oversized: true,
+            ..Lexed::default()
+        };
+    }
     let chars: Vec<char> = line.chars().collect();
     let mut lexer = Lexer {
         chars: &chars,
@@ -102,8 +136,9 @@ pub fn lex(line: &str) -> Lexed {
 
 /// The scripts of the substitutions in `text`, read as the body of a double-quoted word or of
 /// an unquoted here-document: `$(...)`, backticks, and those inside `${...}` and `$((...))`.
-#[must_use]
-pub fn substitutions(text: &str) -> Vec<String> {
+/// `depth` is how deep `text` sits in the line.
+fn substitutions(text: &str, depth: usize) -> Scan<Vec<String>> {
+    within(depth)?;
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut at = 0;
@@ -117,35 +152,35 @@ pub fn substitutions(text: &str) -> Vec<String> {
                 at = next;
             }
             '$' => {
-                let (found, next) = dollar_scripts(&chars, at);
+                let (found, next) = dollar_scripts(&chars, at, depth)?;
                 out.extend(found);
                 at = next;
             }
             _ => {}
         }
     }
-    out
+    Ok(out)
 }
 
 /// The scripts of the `$` form at `chars[at..]` (just after the `$`), and the index after it.
-fn dollar_scripts(chars: &[char], at: usize) -> (Vec<String>, usize) {
-    match (chars.get(at), chars.get(at + 1)) {
+fn dollar_scripts(chars: &[char], at: usize, depth: usize) -> Scan<(Vec<String>, usize)> {
+    Ok(match (chars.get(at), chars.get(at + 1)) {
         (Some('('), Some('(')) => {
-            let (body, next) = enclosed(chars, at + 1);
+            let (body, next) = enclosed(chars, at + 1, depth + 1)?;
             let next = next.min(chars.len());
-            (substitutions(&body), next)
+            (substitutions(&body, depth + 1)?, next)
         }
         (Some('('), _) => {
-            let (body, next) = enclosed(chars, at + 1);
+            let (body, next) = enclosed(chars, at + 1, depth + 1)?;
             let next = next.min(chars.len());
             (vec![body], next)
         }
         (Some('{'), _) => {
-            let (body, next) = braced(chars, at + 1);
-            (substitutions(&body), next)
+            let (body, next) = braced(chars, at + 1, depth + 1)?;
+            (substitutions(&body, depth + 1)?, next)
         }
         _ => (Vec::new(), at),
-    }
+    })
 }
 
 /// `at + 1` when `chars[at]` is `want`, else `at`.
@@ -159,40 +194,41 @@ fn skip_char(chars: &[char], at: usize, want: char) -> usize {
 
 /// The text from `start` up to the `)` that closes a `(` just before it, and the index after
 /// that `)`; the rest of the line when none closes it.
-fn enclosed(chars: &[char], start: usize) -> (String, usize) {
-    match close_paren(chars, start) {
+fn enclosed(chars: &[char], start: usize, depth: usize) -> Scan<(String, usize)> {
+    Ok(match close_paren(chars, start, depth)? {
         Some(end) => (chars[start..end].iter().collect(), end + 1),
         None => (chars[start.min(chars.len())..].iter().collect(), usize::MAX),
-    }
+    })
 }
 
 /// The text from `start` up to the `}` that closes a `${`, and the index after it.
-fn braced(chars: &[char], start: usize) -> (String, usize) {
-    let mut depth = 1;
+fn braced(chars: &[char], start: usize, depth: usize) -> Scan<(String, usize)> {
+    within(depth)?;
+    let mut open = 1;
     let mut at = start;
     while let Some(&c) = chars.get(at) {
         match c {
             '\\' => at += 1,
-            '{' => depth += 1,
+            '{' => open += 1,
             '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return (chars[start..at].iter().collect(), at + 1);
+                open -= 1;
+                if open == 0 {
+                    return Ok((chars[start..at].iter().collect(), at + 1));
                 }
             }
             '\'' => at = find_from(chars, at + 1, '\''),
-            '"' => at = after_double(chars, at + 1).saturating_sub(1),
+            '"' => at = after_double(chars, at + 1, depth + 1)?.saturating_sub(1),
             '$' if chars.get(at + 1) == Some(&'(') => {
-                at = close_paren(chars, at + 2).unwrap_or(chars.len());
+                at = close_paren(chars, at + 2, depth + 1)?.unwrap_or(chars.len());
             }
             _ => {}
         }
         at += 1;
     }
-    (
+    Ok((
         chars[start.min(chars.len())..].iter().collect(),
         chars.len(),
-    )
+    ))
 }
 
 /// The index of the next `stop` at or after `at`, or the end.
@@ -204,21 +240,22 @@ fn find_from(chars: &[char], at: usize, stop: char) -> usize {
 }
 
 /// The index after the `"` that closes a double-quoted word whose text starts at `start`.
-fn after_double(chars: &[char], start: usize) -> usize {
+fn after_double(chars: &[char], start: usize, depth: usize) -> Scan<usize> {
+    within(depth)?;
     let mut at = start;
     while let Some(&c) = chars.get(at) {
         at += 1;
         match c {
-            '"' => return at,
+            '"' => return Ok(at),
             '\\' => at += 1,
             '`' => at = backtick_body(chars, at).1,
             '$' if chars.get(at) == Some(&'(') => {
-                at = close_paren(chars, at + 1).map_or(chars.len(), |end| end + 1);
+                at = close_paren(chars, at + 1, depth + 1)?.map_or(chars.len(), |end| end + 1);
             }
             _ => {}
         }
     }
-    chars.len()
+    Ok(chars.len())
 }
 
 /// The script of a backtick substitution whose text starts at `start`, with `` \` ``, `\\` and
@@ -250,15 +287,16 @@ fn word_start(chars: &[char], at: usize) -> bool {
 
 /// The index of the `)` that closes a `(` just before `start`, reading quotes, nested
 /// substitutions, comments and here-documents; `None` when nothing closes it.
-fn close_paren(chars: &[char], start: usize) -> Option<usize> {
-    let mut depth = 1usize;
+fn close_paren(chars: &[char], start: usize, depth: usize) -> Scan<Option<usize>> {
+    within(depth)?;
+    let mut open = 1usize;
     let mut at = start;
     let mut pending: Vec<(String, bool)> = Vec::new();
     while let Some(&c) = chars.get(at) {
         let next = match c {
             '\\' => at + 2,
             '\'' => find_from(chars, at + 1, '\'') + 1,
-            '"' => after_double(chars, at + 1),
+            '"' => after_double(chars, at + 1, depth + 1)?,
             '`' => backtick_body(chars, at + 1).1,
             '#' if word_start(chars, at) => find_from(chars, at, '\n'),
             '<' if chars.get(at + 1) == Some(&'<') && chars.get(at + 2) == Some(&'<') => at + 3,
@@ -275,13 +313,13 @@ fn close_paren(chars: &[char], start: usize) -> Option<usize> {
                 after
             }
             '(' => {
-                depth += 1;
+                open += 1;
                 at + 1
             }
             ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(at);
+                open -= 1;
+                if open == 0 {
+                    return Ok(Some(at));
                 }
                 at + 1
             }
@@ -289,7 +327,7 @@ fn close_paren(chars: &[char], start: usize) -> Option<usize> {
         };
         at = next;
     }
-    None
+    Ok(None)
 }
 
 /// A here-document delimiter as read.
@@ -444,15 +482,25 @@ struct Lexer<'a> {
 }
 
 impl Lexer<'_> {
+    /// What a helper read; a form nested too deep marks the line oversized and ends it.
+    fn scan<T>(&mut self, found: Scan<T>) -> Option<T> {
+        if found.is_err() {
+            self.out.oversized = true;
+            self.mark(Dyn::Bare);
+            self.at = self.chars.len();
+        }
+        found.ok()
+    }
+
     /// The text of a parenthesized form opened at the current index, and the index after it;
     /// an open one runs to the end and leaves the line unbalanced.
-    fn enclosed(&mut self) -> (String, usize) {
-        let (body, next) = enclosed(self.chars, self.at + 1);
+    fn enclosed(&mut self) -> Option<(String, usize)> {
+        let (body, next) = self.scan(enclosed(self.chars, self.at + 1, 1))?;
         if next == usize::MAX {
             self.out.unbalanced = true;
             self.mark(Dyn::Bare);
         }
-        (body, next.min(self.chars.len()))
+        Some((body, next.min(self.chars.len())))
     }
 
     fn peek(&self) -> Option<char> {
@@ -581,8 +629,13 @@ impl Lexer<'_> {
     fn dollar(&mut self, level: Dyn) {
         match (self.peek(), self.peek_at(1)) {
             (Some('('), Some('(')) => {
-                let (body, next) = self.enclosed();
-                self.out.nested.extend(substitutions(&body));
+                let Some((body, next)) = self.enclosed() else {
+                    return;
+                };
+                let Some(found) = self.scan(substitutions(&body, 1)) else {
+                    return;
+                };
+                self.out.nested.extend(found);
                 self.at = next;
                 self.mark(level);
                 self.word.text.push_str("$(");
@@ -590,13 +643,20 @@ impl Lexer<'_> {
                 self.word.text.push(')');
             }
             (Some('('), _) => {
-                let (body, next) = self.enclosed();
+                let Some((body, next)) = self.enclosed() else {
+                    return;
+                };
                 self.at = next;
                 self.substituted(body, level);
             }
             (Some('{'), _) => {
-                let (body, next) = braced(self.chars, self.at + 1);
-                self.out.nested.extend(substitutions(&body));
+                let Some((body, next)) = self.scan(braced(self.chars, self.at + 1, 1)) else {
+                    return;
+                };
+                let Some(found) = self.scan(substitutions(&body, 1)) else {
+                    return;
+                };
+                self.out.nested.extend(found);
                 self.at = next;
                 self.mark(level);
                 self.word.text.push_str("${");
@@ -666,15 +726,22 @@ impl Lexer<'_> {
 
     /// `<(...)` or `>(...)`: a process substitution, one word naming a pipe.
     fn process(&mut self) {
-        let (body, next) = self.enclosed();
+        let Some((body, next)) = self.enclosed() else {
+            return;
+        };
         self.at = next;
         self.substituted(body, Dyn::Quoted);
     }
 
     /// `((...))` as a command: arithmetic, whose text is no command.
     fn arithmetic(&mut self) {
-        let (body, next) = self.enclosed();
-        self.out.nested.extend(substitutions(&body));
+        let Some((body, next)) = self.enclosed() else {
+            return;
+        };
+        let Some(found) = self.scan(substitutions(&body, 1)) else {
+            return;
+        };
+        self.out.nested.extend(found);
         self.at = skip_char(self.chars, next, ')');
     }
 
@@ -783,7 +850,9 @@ impl Lexer<'_> {
             );
             self.at = next;
             if heredoc.expands {
-                self.out.nested.extend(substitutions(&body));
+                let found = substitutions(&body, 0);
+                let found = self.scan(found).unwrap_or_default();
+                self.out.nested.extend(found);
             }
             let (command, index) = heredoc.slot;
             let slot = if command < self.out.commands.len() {

@@ -3,7 +3,9 @@
 //!
 //! Each reporting hook never blocks, so it always exits 0. A problem, a usage error included,
 //! prints one line on stderr, so a bad hook file never blocks the agent. The `policy` hook is
-//! the one gate: it exits 2 to deny and fails closed ([`policy`]).
+//! the one gate: it exits 2 to deny and fails closed ([`policy`]). Review finding 6: a usage
+//! error, a panic ([`guarded`]) and a reply that cannot be written ([`exit_code`]) of the gate
+//! deny as well, so no failure of the gate lets a call through. **Proposed** (R-64).
 
 pub mod child;
 pub mod clippy;
@@ -27,10 +29,47 @@ pub use reply::Reply;
 const USAGE: &str =
     "usage: cargo xtask hook <format|clippy|lint|policy|test-runs|pinned|doctor> < payload.json";
 
+/// True when `args` name the gating hook, `policy`, whose every failure denies.
+#[must_use]
+pub fn gating(args: &[String]) -> bool {
+    args.first().is_some_and(|name| name == "policy")
+}
+
+/// The reply of `body`, the run of the hook named by `args`, with a panic caught: the gating
+/// hook denies with exit 2, a reporting hook passes with one line on stderr.
+#[must_use]
+pub fn guarded(args: &[String], body: impl FnOnce() -> Reply) -> Reply {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(reply) => reply,
+        Err(_) if gating(args) => policy::deny(
+            "policy-hook",
+            "denied: the policy hook panicked; it fails closed",
+        ),
+        Err(_) => Reply::err(vec!["hook: the hook panicked; nothing done".to_owned()]),
+    }
+}
+
+/// The exit code of a hook run whose reply was printed with the result `written`: the
+/// reply's, except that the gating hook exits 2 when a line could not be written.
+#[must_use]
+pub fn exit_code(args: &[String], reply: &Reply, written: &std::io::Result<()>) -> u8 {
+    if written.is_err() && gating(args) {
+        policy::BLOCK
+    } else {
+        reply.exit
+    }
+}
+
 /// Runs the hook named by `args` on the payload read from stdin, and returns what to print.
 #[must_use]
 pub fn run(args: &[String]) -> Reply {
     let [name] = args else {
+        if gating(args) {
+            return policy::deny(
+                "policy-hook",
+                &format!("denied: the policy hook takes no arguments ({USAGE}); it fails closed"),
+            );
+        }
         return Reply::err(vec![USAGE.to_owned()]);
     };
     let gate = name == "policy";
@@ -201,5 +240,46 @@ mod tests {
         let reply = run(&[]);
         assert_eq!(reply.exit, 0);
         assert_eq!(reply.err, [USAGE]);
+    }
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    /// Review finding 6: a usage error of the gate denies; a reporting hook's still passes.
+    #[test]
+    fn a_usage_error_of_the_gate_denies() {
+        let reply = run(&words(&["policy", "extra"]));
+        assert_eq!(reply.exit, policy::BLOCK, "{:?}", reply.err);
+        assert_eq!(run(&words(&["format", "extra"])).exit, 0);
+    }
+
+    /// Review finding 6: a panic of the gate denies with exit 2; a reporting hook passes.
+    #[test]
+    fn a_panic_of_the_gate_denies() {
+        let boom = || -> Reply { panic!("boom") };
+        assert_eq!(guarded(&words(&["policy"]), boom).exit, policy::BLOCK);
+        assert_eq!(guarded(&words(&["format"]), boom).exit, 0);
+        let fine = guarded(&words(&["policy"]), Reply::default);
+        assert_eq!(fine.exit, 0);
+    }
+
+    /// Review finding 6: a reply the gate cannot write denies; an allowed call that printed
+    /// fine passes; a reporting hook never blocks.
+    #[test]
+    fn an_unwritten_reply_of_the_gate_denies() {
+        let failed: std::io::Result<()> = Err(std::io::Error::other("closed"));
+        let allowed = Reply::default();
+        assert_eq!(
+            exit_code(&words(&["policy"]), &allowed, &failed),
+            policy::BLOCK
+        );
+        assert_eq!(exit_code(&words(&["policy"]), &allowed, &Ok(())), 0);
+        assert_eq!(exit_code(&words(&["format"]), &allowed, &failed), 0);
+        let denied = policy::deny("x", "denied");
+        assert_eq!(
+            exit_code(&words(&["policy"]), &denied, &failed),
+            policy::BLOCK
+        );
     }
 }

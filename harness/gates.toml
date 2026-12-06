@@ -71,11 +71,13 @@ id = "protected-diff"
 check = "protected-diff"
 defer_to_ci = true
 
+# The files of [docs] link_scope plus the root docs and research. template/ and packs/ are left
+# out: their relative links point where `harness init` puts the files, not where they sit here.
 [[scheduled]]
 id = "links-online"
 program = "lychee"
 tool = "lychee"
-args = ["--no-progress", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
+args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "README.md", "AGENTS.md", "docs/*.md", "docs/guide/**/*.md", "docs/research/**/*.md", "runner/NOTES.md"]
 timeout_s = 600
 parser = "exit-code"
 measure = "QM-82"

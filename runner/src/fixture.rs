@@ -198,7 +198,7 @@ mod tests {
         let (hooks, marker) = plant_hook(&fixture);
         fixture.write("a.md", "a\n");
         let sha = fixture.commit_with(|| planted(&hooks), "a");
-        assert_eq!(sha.len(), 40);
+        assert!(crate::git::is_object_id(&sha), "{sha}");
         assert!(
             !marker.exists(),
             "the fixture ran a hook from the outer env"

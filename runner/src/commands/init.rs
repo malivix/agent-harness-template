@@ -92,11 +92,11 @@ fn parse(args: &[String]) -> Result<Options, HarnessError> {
     Ok(options)
 }
 
-/// A person runs the command when stdin is a terminal and no agent variable is set.
+/// A person runs the command when stdin is a terminal and no agent variable is set
+/// ([`crate::agent::session`]).
 #[must_use]
 pub fn who() -> Who {
-    let agent = std::env::var_os("CLAUDECODE").is_some()
-        || std::env::vars_os().any(|(key, _)| key.to_string_lossy().starts_with("CODEX_"));
+    let agent = crate::agent::session(&crate::agent::process_vars());
     if std::io::stdin().is_terminal() && !agent {
         Who::Person
     } else {

@@ -81,6 +81,14 @@ codex_approvals_reviewer = "auto_review"
 # `sudo`, a path such as `/usr/bin/gh`, `sh -c "..."`, `$(...)`, git's global options), so a
 # wrapper cannot hide a denied command. Words compare without regard to case. A rule with
 # `enforced_by = "hook:policy"` matches its words after the first flag anywhere in the command.
+# A rule's `when` entries are read by the hook only (their patterns stay prefixes for the
+# agents): `head` is the program and subcommand words, matched after any options between them
+# (`gh -R o/r release create`, `cargo +stable publish`); `flags_any` needs one of its flags
+# anywhere after the head, a short flag also inside a cluster such as `-fd`; `flags_none` needs
+# none of its flags; `args_any` needs a plain argument that one of its globs matches (`*` is any
+# text); `value_flags` are short options whose value is not a flag (`git commit -m -n`). A word
+# the shell decides when it runs (`$x`, `$(...)`) where a rule reads denies: the hook cannot
+# judge it. `{default_branch}` also stands for `main` and `master` in the hook.
 #
 # Union of the source harness's Claude settings (allow and deny) and Codex rules.
 # Rules marked "source: Claude only" were missing from the Codex list; the template gives them to
@@ -177,36 +185,52 @@ id = "git-reset-hard"
 tier = "T1"
 decision = "deny"
 patterns = ["git reset --hard"]
+when = [{ head = "git reset", flags_any = ["--hard"] }]
 reason = "discards work"
-match = ["git reset --hard HEAD~1", "git reset --hard origin/{default_branch}"]
+match = ["git reset --hard HEAD~1", "git reset --hard origin/{default_branch}", "git reset HEAD~1 --hard"]
 not_match = ["git reset --soft HEAD~1", "git reset src/lib.rs"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-clean"
 tier = "T1"
 decision = "deny"
 patterns = ["git clean --force|-f"]
+when = [{ head = "git clean", flags_any = ["--force", "-f"], value_flags = ["-e"] }]
 reason = "deletes untracked work"
-match = ["git clean -f", "git clean --force -d"]
-not_match = ["git clean -n"]
+match = ["git clean -f", "git clean --force -d", "git clean -fd", "git clean -d -f"]
+not_match = ["git clean -n", "git clean -nd"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-discard-tree"
 tier = "T1"
 decision = "deny"
 patterns = ["git checkout|restore .|:/"]
+when = [
+  { head = "git checkout", args_any = [".", "./", ":/", ":/."], value_flags = ["-b", "-B"] },
+  { head = "git restore", args_any = [".", "./", ":/", ":/."], flags_none = ["--staged", "-S"], value_flags = ["-s"] },
+  { head = "git restore", args_any = [".", "./", ":/", ":/."], flags_any = ["--worktree", "-W"], value_flags = ["-s"] },
+]
 reason = "discards every uncommitted change"
-match = ["git checkout .", "git restore :/"]
-not_match = ["git checkout feat/x", "git restore src/lib.rs"]
+match = ["git checkout .", "git restore :/", "git checkout -- .", "git checkout HEAD -- .", "git restore --staged --worktree ."]
+not_match = ["git checkout feat/x", "git restore src/lib.rs", "git restore --staged .", "git checkout -- src/lib.rs"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "rm-recursive-home-or-root"
 tier = "T1"
 decision = "deny"
 patterns = ["rm -r|-R|--recursive /|~|~/|$HOME|$HOME/"]
+when = [{ head = "rm", flags_any = ["-r", "-R", "--recursive"], args_any = ["/", "/*", "/.", "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*", "${HOME}", "${HOME}/", "${HOME}/*"] }]
 reason = "deletes a home or root folder"
-match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~"]
-not_match = ["rm -r target/tmp"]
+match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~", "rm -rf ~", "rm -rf /", "rm -fr $HOME"]
+not_match = ["rm -r target/tmp", "rm -rf target/tmp", "rm ~/notes.txt"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 # ---- T2 boundary: shared history and the default branch (deny) ----
 
@@ -215,29 +239,40 @@ id = "git-force-push"
 tier = "T2"
 decision = "deny"
 patterns = ["git push --force|-f|--mirror|--all|--branches|--prune"]
+when = [{ head = "git push", flags_any = ["--force", "-f", "--mirror", "--all", "--branches", "--prune"], value_flags = ["-o"] }]
 reason = "rewrites, pushes or prunes every branch; use --force-with-lease on your own branch"
-match = ["git push --force origin feat/x", "git push -f", "git push --mirror", "git push --all origin"]
-not_match = ["git push --force-with-lease origin feat/x"]
+match = ["git push --force origin feat/x", "git push -f", "git push --mirror", "git push --all origin", "git push origin feat/x --force", "git push -u origin feat/x -f", "git push -uf origin feat/x"]
+not_match = ["git push --force-with-lease origin feat/x", "git push origin feat/x --force-with-lease"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-force-push-plus"
 tier = "T2"
 decision = "deny"
 patterns = ["git push origin +*"]
+when = [{ head = "git push", args_any = ["+*"], value_flags = ["-o"] }]
 reason = "a + refspec force-pushes"
-match = ["git push origin +feat/x", "git push origin +{default_branch}"]
+match = ["git push origin +feat/x", "git push origin +{default_branch}", "git push -u origin +feat/x"]
 not_match = ["git push origin feat/x"]
 agents = ["claude"]
-gap = "Codex prefix rules match whole words; `+*` has no literal prefix form. source: Claude only."
+enforced_by = "hook:policy"
+gap = "Codex prefix rules match whole words; `+*` has no literal prefix form, and a prefix rule misses a flag before the remote. source: Claude only."
 
 [[command]]
 id = "git-push-delete"
 tier = "T2"
 decision = "deny"
 patterns = ["git push --delete|-d"]
+when = [
+  { head = "git push", flags_any = ["--delete", "-d"], value_flags = ["-o"] },
+  { head = "git push", args_any = [":*"], value_flags = ["-o"] },
+]
 reason = "deletes a remote branch"
-match = ["git push --delete origin feat/x", "git push -d origin feat/x"]
-not_match = ["git push origin feat/x"]
+match = ["git push --delete origin feat/x", "git push -d origin feat/x", "git push origin feat/x --delete", "git push origin :feat/x"]
+not_match = ["git push origin feat/x", "git push origin feat/x:feat/y"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-push-default-branch"
@@ -249,9 +284,12 @@ patterns = [
   "git push -u origin {default_branch}",
   "git push origin --force-with-lease {default_branch}",
 ]
+when = [{ head = "git push", args_any = ["{default_branch}", "refs/heads/{default_branch}", "*:{default_branch}", "*:refs/heads/{default_branch}", "+{default_branch}"], value_flags = ["-o"] }]
 reason = "pushes to the default branch; merge through the pull request instead"
-match = ["git push origin {default_branch}", "git push origin HEAD:{default_branch}", "git push -u origin {default_branch}", "git push origin --force-with-lease {default_branch}"]
-not_match = ["git push origin feat/x", "git push -u origin feat/x"]
+match = ["git push origin {default_branch}", "git push origin HEAD:{default_branch}", "git push -u origin {default_branch}", "git push origin --force-with-lease {default_branch}", "git push origin feat/x:{default_branch}", "git push --set-upstream origin {default_branch}"]
+not_match = ["git push origin feat/x", "git push -u origin feat/x", "git push origin {default_branch}:feat/x"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 # source: the -u and --force-with-lease forms were Claude only.
 
 [[command]]
@@ -275,11 +313,17 @@ patterns = [
   "git config --global core.hooksPath",
 ]
 reason = "skips or moves the git hooks; `harness init` asks the owner to set core.hooksPath"
-match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit"]
-not_match = ["git commit -m x", "git config user.name"]
+when = [
+  { head = "git commit", flags_any = ["--no-verify", "-n"], value_flags = ["-m", "-F", "-C", "-c", "-t"] },
+  { head = "git push|merge|rebase|pull|cherry-pick|revert|am", flags_any = ["--no-verify"], value_flags = ["-m", "-o"] },
+  { head = "git config", args_any = ["core.hookspath*"] },
+]
+match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit", "git commit -m x --no-verify", "git commit -am x -n", "git push origin feat/x --no-verify", "git config --local core.hooksPath /dev/null", "git config set core.hooksPath x"]
+not_match = ["git commit -m x", "git config user.name", "git commit -m -n", "git commit -mnew"]
+enforced_by = "hook:policy"
 # source: the three core.hooksPath forms were Claude only. Codex gets the two literal forms; the
 # `git -c core.hooksPath*` form has no literal prefix (one word holds the value).
-gap = "Codex: `git -c core.hooksPath=<value>` is one word; only the two `git config` forms are literal."
+gap = "Codex: `git -c core.hooksPath=<value>` is one word; only the two `git config` forms are literal. A prefix rule misses a flag after the message, and the key after `--local`, `--add`, `set` or `--file <f>`; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-config-global"
@@ -344,38 +388,55 @@ id = "gh-pr-approve"
 tier = "T4"
 decision = "deny"
 patterns = ["gh pr review --approve|-a"]
+when = [{ head = "gh pr review", flags_any = ["--approve", "-a"], value_flags = ["-b", "-F", "-R"] }]
 reason = "an approving review is the owner's; agents never write an Approved-head: comment"
-match = ["gh pr review --approve 12", "gh pr review -a 12"]
+match = ["gh pr review --approve 12", "gh pr review -a 12", "gh pr review 12 --approve"]
 not_match = ["gh pr review --comment 12 -b ok"]
-# Known gap: `gh pr review 12 --approve` puts the number first, and a prefix rule misses it.
-# Review and the forge ruleset are the stop (as in the source harness).
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "gh-pr-merge-admin"
 tier = "T4"
 decision = "deny"
 patterns = ["gh pr merge --admin"]
+when = [{ head = "gh pr merge", flags_any = ["--admin"] }]
 reason = "an admin merge skips the branch rules"
-match = ["gh pr merge --admin 12"]
+match = ["gh pr merge --admin 12", "gh pr merge 12 --admin", "gh pr merge -R o/r 12 --squash --admin"]
 not_match = ["gh pr merge 12 --squash --auto"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "git-tag"
 tier = "T4"
 decision = "deny"
 patterns = ["git tag", "git push --tags|--follow-tags|tag"]
+when = [
+  { head = "git tag" },
+  { head = "git push", flags_any = ["--tags", "--follow-tags"], value_flags = ["-o"] },
+  { head = "git push", args_any = ["tag", "*refs/tags/*"], value_flags = ["-o"] },
+  { head = "git update-ref", args_any = ["*refs/tags/*"] },
+]
 reason = "tags start releases; only the owner publishes, tags or releases"
-match = ["git tag v1.0.0", "git push --tags", "git push tag v1.0.0"]
-not_match = ["git push origin feat/x"]
+match = ["git tag v1.0.0", "git push --tags", "git push tag v1.0.0", "git push origin --follow-tags", "git push origin refs/tags/v1", "git push origin HEAD:refs/tags/v1", "git update-ref refs/tags/v1 HEAD"]
+not_match = ["git push origin feat/x", "git update-ref refs/heads/feat/x HEAD"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
+# The hook also denies, compiled in, a push of a ref that names an existing tag
+# (`git push origin v1`) and a git setting that pushes tags (`push.followTags`).
 
 [[command]]
 id = "gh-release"
 tier = "T4"
 decision = "deny"
 patterns = ["gh release create|new|delete|delete-asset|edit|upload"]
+when = [{ head = "gh release create|new|delete|delete-asset|edit|upload" }]
 reason = "changes a release; only the owner publishes, tags or releases"
-match = ["gh release create v1.0.0", "gh release upload v1.0.0 a.tar.gz"]
-not_match = ["gh release view v1.0.0", "gh release list"]
+match = ["gh release create v1.0.0", "gh release upload v1.0.0 a.tar.gz", "gh release -R o/r create v1", "gh -R o/r release create v1"]
+not_match = ["gh release view v1.0.0", "gh release list", "gh release -R o/r view v1"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 
 [[command]]
 id = "gh-api-release"
@@ -394,9 +455,15 @@ id = "forge-settings"
 tier = "T4"
 decision = "deny"
 patterns = ["gh repo edit|delete|rename|archive", "gh secret", "gh variable", "gh ruleset", "gh auth"]
+when = [
+  { head = "gh repo edit|delete|rename|archive|unarchive" },
+  { head = "gh secret|variable|ruleset|auth" },
+]
 reason = "forge settings and secrets are the owner's (T4)"
-match = ["gh repo edit --visibility public", "gh secret set TOKEN", "gh auth logout"]
+match = ["gh repo edit --visibility public", "gh secret set TOKEN", "gh auth logout", "gh -R o/r secret set TOKEN"]
 not_match = ["gh repo view", "gh pr view 12"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 # New in the template (design D-6 T4): the source harness had no allow entry for these, so they asked.
 
 [[command]]
@@ -405,10 +472,22 @@ pack = "rust"
 tier = "T4"
 decision = "deny"
 patterns = ["cargo publish"]
+when = [{ head = "cargo publish" }]
 reason = "publishes a package; only the owner publishes, tags or releases"
-match = ["cargo publish -p core"]
-not_match = ["cargo package --list"]
+match = ["cargo publish -p core", "cargo +stable publish", "cargo -q publish"]
+not_match = ["cargo package --list", "cargo +stable build"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
 # Other packs add their publish command here (npm publish, twine upload, ...).
+
+[[command]]
+id = "harness-trust"
+tier = "T3"
+decision = "deny"
+patterns = ["harness trust"]
+reason = "the no-VCS policy pin is a person's act at a terminal (ruling R-31); an agent run may not make it"
+match = ["harness trust"]
+not_match = ["harness verify fast"]
 
 # --------------------------------------------------------------------------------------------
 # Path rules for edit tools. Claude Code enforces them as Edit(...) denies. Codex has no path
@@ -418,8 +497,8 @@ not_match = ["cargo package --list"]
 id = "harness-judges"
 tier = "T3"
 decision = "deny"
-globs = ["/harness/policy.toml", "/harness/gates.toml", "/harness/quality.toml", "/harness/tools.toml", "/CODEOWNERS", "/.github/CODEOWNERS", "/docs/CODEOWNERS", "/.github/workflows/**", "/.githooks/**"]
-reason = "the policy, gates, thresholds, tool pins, code owners, CI and git hooks judge agents; only the owner changes them (design D-7)"
+globs = ["/harness/policy.toml", "/harness/gates.toml", "/harness/quality.toml", "/harness/tools.toml", "/CODEOWNERS", "/.github/CODEOWNERS", "/docs/CODEOWNERS", "/.github/workflows/**", "/.githooks/**", "/.claude/settings.json", "/.codex/hooks.json", "/.codex/config.toml", "/.codex/rules/**", "/harness/harness.lock", "/harness/workspace.toml"]
+reason = "the policy, gates, thresholds, tool pins, code owners, CI, git hooks, agent settings and harness lock judge agents; only the owner changes them (design D-7)"
 enforced_by = "hook:policy"
 # Claude Code gets the globs as Edit(...) denies. The policy hook denies them for both agents
 # (Codex apply_patch included), and the runner compiles the same list in as a floor, so
@@ -543,7 +622,7 @@ reason = "test inputs; the owner sees changes"
 [[deny_content]]
 id = "adr-accept"
 tier = "T3"
-paths = ["docs/decisions/*.md"]
+paths = ["docs/decisions/**/*.md"]
 adds_line = '(?i)\bstatus\W*:\W*accepted'
 reason = "only the owner accepts an ADR (HAR-05)"
 

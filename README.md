@@ -112,8 +112,10 @@ holds every open question.
 ## Status
 
 Version 0.1.0. Built from the harness of the nexo project and tested on a copy of it, on a Python
-folder with no git, a Rust and TypeScript monorepo, and a folder of repos. CI has not run yet.
-Security fixes from the second review are in progress.
+folder with no git, a Rust and TypeScript monorepo, and a folder of repos. CI runs the `fast`
+and `full` checks on every pull request and push to `main`, and the scheduled checks daily. The
+fixes from two independent security reviews are merged; the gaps they left open are listed in
+[docs/rulings.md](docs/rulings.md) (R-63, R-68). No project outside this repo uses it yet.
 
 ## License
 

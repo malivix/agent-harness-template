@@ -17,7 +17,7 @@ Status: research notes, **Proposed**. No claim here was checked by a second chec
 
 - **[V]** means read this session at the primary source named. **[U]** means not confirmed. Labels follow [README.md](../../standards/README.md#status-words-and-evidence-labels).
 - Web pages were read through a fetch tool that summarizes. Short quotes in this note come from those summaries. A figure or name quoted from a summary is **[V]** only where the summary quoted the page.
-- clippy facts come from the local clone of `rust-clippy` at commit `6a58c259` (2026-11-27), the same clone [rust-quality.md](rust-quality.md) used. Lint groups on master can differ from the pinned toolchain (SP-14).
+- clippy facts come from the local clone of `rust-clippy` at commit `6a58c259` (2026-11-27), the same clone rust-quality.md (rust pack) used. Lint groups on master can differ from the pinned toolchain (SP-14).
 - `cargo-semver-checks` facts marked "source" come from its local clone, read with grep only.
 
 ## Terms

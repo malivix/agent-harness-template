@@ -240,7 +240,7 @@ pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessErro
     Ok(write_guarded(root, outputs, Prior::Overwrite)?.written)
 }
 
-/// Writes each output that differs, as [`write`], except where the file is the project's own:
+/// Writes each output that differs, as [`write()`], except where the file is the project's own:
 /// a link at the output path, or an existing whole-file output (see [`Output::whole`]) that
 /// `prior` does not let sync overwrite. Such a file stays, and the rendered text goes next to
 /// it as `<path>.harness-new` (ruling R-10). A managed-block output keeps the project's text

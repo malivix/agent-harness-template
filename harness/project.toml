@@ -22,7 +22,7 @@ env_prefix = "HARNESS"               # e.g. HARNESS_ALLOW_UNPINNED_TOOLS
 
 [owner]
 name = "the owner"                   # the person who decides (glossary: owner)
-login = "owner-login"                     # forge login; CODEOWNERS names it for every protected path
+login = "malivix"                        # forge login; CODEOWNERS names it for every protected path
 contact = "private vulnerability reporting on the forge"  # SECURITY.md (SEC-13)
 bot_login = ""                       # GIT-15: the machine user or app agents push as; empty = owner account
 

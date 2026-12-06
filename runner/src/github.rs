@@ -44,9 +44,10 @@ pub const OWNER_APPROVAL_CONTEXT: &str = "harness/owner-approval";
 pub const ACTIONS_BOT: &str = "github-actions[bot]";
 /// The workflow file whose run alone may set the owner-approval status (ruling R-87).
 pub const OWNER_APPROVAL_WORKFLOW: &str = ".github/workflows/owner-approval.yml";
-/// The events of a genuine owner-approval run: both take the workflow file from the default
-/// branch.
-pub const OWNER_APPROVAL_EVENTS: &[&str] = &["pull_request_target", "issue_comment"];
+/// The events of a genuine owner-approval run. `issue_comment` takes the workflow file from the
+/// default branch and reports it as the run's branch; the label route on `pull_request_target`
+/// was dropped (ruling R-87).
+pub const OWNER_APPROVAL_EVENTS: &[&str] = &["issue_comment"];
 
 #[derive(Deserialize)]
 struct RawReview {
@@ -392,7 +393,7 @@ mod tests {
     /// owner-approval workflow's success, a status the owner's token set, and one of a deleted
     /// account.
     const STATUSES: &str = r#"[
-        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 3, "state": "success", "description": "Approved by malivix via label", "target_url": "https://github.com/ghaaf-labs/nexo/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
+        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 3, "state": "success", "description": "Approved by malivix via a /approve comment", "target_url": "https://github.com/ghaaf-labs/nexo/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
         {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 2, "state": "success", "description": "set by hand", "target_url": null, "context": "harness/owner-approval", "created_at": "2026-11-29T02:00:00Z", "updated_at": "2026-11-29T02:00:00Z", "creator": {"login": "malivix", "type": "User"}},
         {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 1, "state": "pending", "description": null, "target_url": null, "context": "ci/other", "created_at": "2026-11-29T01:00:00Z", "updated_at": "2026-11-29T01:00:00Z", "creator": null}
     ]"#;
@@ -501,11 +502,18 @@ mod tests {
     #[test]
     fn planted_genuine_run_passes() {
         assert!(genuine_run(&genuine(), "ghaaf-labs/nexo", "main"));
+        assert!(genuine_run(&genuine(), "GHAAF-labs/nexo", "main"));
+    }
+
+    /// The label route is gone (ruling R-87): a `pull_request_target` run, even one on the
+    /// default branch, never approves.
+    #[test]
+    fn planted_pull_request_target_run_fails() {
         let label = WorkflowRun {
             event: "pull_request_target".to_owned(),
             ..genuine()
         };
-        assert!(genuine_run(&label, "GHAAF-labs/nexo", "main"));
+        assert!(!genuine_run(&label, "ghaaf-labs/nexo", "main"));
     }
 
     /// A workflow that a pushed branch adds runs on its own event, path or branch, or in

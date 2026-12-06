@@ -412,7 +412,7 @@ mod tests {
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert_eq!(ci.matches("      statuses: read\n").count(), 2, "{ci}");
         assert_eq!(ci.matches("      actions: read\n").count(), 2, "{ci}");
-        assert!(text_of(&outputs, super::super::owner_approval::PATH).contains("owner-approved"));
+        assert!(text_of(&outputs, super::super::owner_approval::PATH).contains("/approve"));
     }
 
     /// The owner can start the scheduled tier by hand, for example to confirm a fix to it

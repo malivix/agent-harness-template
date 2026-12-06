@@ -249,7 +249,7 @@ mod tests {
     fn genuine_run() -> WorkflowRun {
         WorkflowRun {
             path: github::OWNER_APPROVAL_WORKFLOW.to_owned(),
-            event: "pull_request_target".to_owned(),
+            event: "issue_comment".to_owned(),
             head_branch: "main".to_owned(),
             repository: "o/r".to_owned(),
         }
@@ -274,6 +274,10 @@ mod tests {
         for run in [
             WorkflowRun {
                 event: "push".to_owned(),
+                ..genuine_run()
+            },
+            WorkflowRun {
+                event: "pull_request_target".to_owned(),
                 ..genuine_run()
             },
             WorkflowRun {

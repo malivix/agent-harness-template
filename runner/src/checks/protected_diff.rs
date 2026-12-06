@@ -28,8 +28,8 @@
 //! A finding moves to [`QM_APPROVED`], a report row, when [`owner_approved_head`] is true for
 //! the [`Approval`] of the run ([harness.md section 15.2]): the owner's review of the head
 //! commit on the forge, or the `harness/owner-approval` status that the `owner-approval`
-//! workflow sets on the head when the owner adds the `owner-approved` label or comments
-//! `/approve` (ruling R-87). It stays in the record.
+//! workflow sets on the head when the owner comments `/approve` (ruling R-87). It stays in
+//! the record.
 //!
 //! Without that approval, a CI pull request run puts a protected path on [`QM_UNAPPROVED`]
 //! and a core path on [`QM_CORE`]. Their stage is data: the core pack's rows gate them, as

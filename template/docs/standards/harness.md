@@ -351,7 +351,7 @@ Not stopped by this model: an ordinary check, tool configs, and a branch that sk
 
 ### 12.2 Owner approval at the head commit
 
-No pull request needs the owner's approval, except for the T3 and T4 acts of [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides). A change to a protected or core path is such an act (design D-6). The owner approves it by a review of the head commit on the forge; the owner's own pull request may use an `Approved-head: <sha>` comment instead. A new push needs a new approval.
+No pull request needs the owner's approval, except for the T3 and T4 acts of [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides). A change to a protected or core path is such an act (design D-6). The owner approves it by a review of the head commit on the forge, or on any pull request by adding the `owner-approved` label or commenting `/approve` (first line; `/approve <prefix>` with 7 or more hex digits must match the head). The `owner-approval` workflow, which `harness sync` writes and GitHub runs from the default branch, then sets the commit status `harness/owner-approval` on the head, removes the label and reruns `ci`; it waits for a `ci` run still in progress before it reruns it. `protected-diff` and `test-integrity` count that status only when `github-actions[bot]` set it, it is the latest such status of the head, and the path has a code owner; a status set with a personal token never counts (ruling R-87, **Proposed**). An owner's changes request vetoes both routes. A new push needs a new approval.
 
 | Finding | Result |
 | --- | --- |

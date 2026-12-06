@@ -56,12 +56,13 @@ check = "test-lists"
 requires = "test_list"
 
 # QM-82, scheduled half (quality-measures section 4.2): lychee fetches the outside links. It
-# never blocks a pull request; the scheduled workflow opens an issue on failure.
+# never blocks a pull request; the scheduled workflow opens an issue on failure. 403 and 429
+# pass: publishers such as dl.acm.org refuse bots with 403, and a rate limit is not a dead link.
 [[gates.scheduled]]
 id = "links-online"
 program = "lychee"
 tool = "lychee"
-args = ["--no-progress", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
+args = ["--no-progress", "--accept", "100..=103,200..=299,403,429", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
 parser = "exit-code"
 measure = "QM-82"
 timeout_s = 600

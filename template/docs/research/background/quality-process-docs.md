@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 - Date: 2026-11-28
 - Recheck: 2027-02-28
-- Scope: machine measures for commits, history, pull requests, review, releases, decisions, docs, CLI output and logs. Code metrics such as clippy lints, coverage, mutation and duplication live in [rust-quality.md](rust-quality.md). This note verifies and extends that note. It does not repeat it.
+- Scope: machine measures for commits, history, pull requests, review, releases, decisions, docs, CLI output and logs. Code metrics such as clippy lints, coverage, mutation and duplication live in rust-quality.md (rust pack). This note verifies and extends that note. It does not repeat it.
 - Labels: **[V]** means confirmed today against the tool's repository, crates.io, npm or the primary source. **[U]** means UNVERIFIED: memory or a secondary source only.
 
 ## 0. Answer first
@@ -14,7 +14,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 3. History analytics (churn, hotspots, change coupling, truck factor, change entropy, DORA) predict defects or delivery health in the literature. None has an evidence-based gate threshold. All run scheduled and report only. They steer where reviewers and agents look.
 4. Review evidence says review finds mostly evolvability defects, not bugs, and that review coverage matters. So gate on "every change is reviewed" and on small diffs. Do not gate on checklist ticks.
 5. Readability formulas fail on technical prose. Keep the existing sentence-length and word-list rules as the gate. Report the Flesch-Kincaid grade only.
-6. Corrections to [rust-quality.md](rust-quality.md): markdownlint-cli2 really is 0.24.2 (npm, 2026-11-20) [V], so that open question is closed. Nosey Parker is archived [V]; use Kingfisher for secret scanning. `syn` is now at 3.0.10 [V], so the harness `syn` choice needs a version pin check.
+6. Corrections to rust-quality.md (rust pack): markdownlint-cli2 really is 0.24.2 (npm, 2026-11-20) [V], so that open question is closed. Nosey Parker is archived [V]; use Kingfisher for secret scanning. `syn` is now at 3.0.10 [V], so the harness `syn` choice needs a version pin check.
 
 ## 1. How each measure is recorded
 
@@ -301,7 +301,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
 ### M21 Semantic version correctness
 
 - **Measures:** whether the version bump matches the API change, per SemVer 2.0.0 [V: semver.org] and the Cargo SemVer guide [U: not re-read today].
-- **Evidence and tool:** covered in [rust-quality.md section 7](rust-quality.md): cargo-semver-checks 0.51.0 (2026-10-03) [V today], exit 0 pass, 100 break [V there]. cargo-public-api 0.52.0 (2026-05-25) for a reviewed API snapshot [V today].
+- **Evidence and tool:** covered in rust-quality.md section 7 (rust pack): cargo-semver-checks 0.51.0 (2026-10-03) [V today], exit 0 pass, 100 break [V there]. cargo-public-api 0.52.0 (2026-05-25) for a reviewed API snapshot [V today].
 - **Threshold, tier, gate:** as in [harness.md](../../standards/harness.md) `semver`: off until a crate is published, then a full-tier gate.
 - **Gaming:** an agent marks items `#[doc(hidden)]` to dodge the check. Counter: xtask counts `doc(hidden)` on `pub` items and ratchets it.
 

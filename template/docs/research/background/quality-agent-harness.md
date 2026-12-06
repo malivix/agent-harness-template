@@ -10,7 +10,7 @@ Scope: what published practice says about harnesses for AI coding agents, which 
 Companion notes. This note adds to them and does not repeat them:
 
 - [agent-harness.md](agent-harness.md): local harness examples, vendor hook docs, the kit's safety gaps.
-- [rust-quality.md](rust-quality.md): lint tables, tiers, supply chain, release tools.
+- rust-quality.md (rust pack): lint tables, tiers, supply chain, release tools.
 - [quality-complexity.md](quality-complexity.md): complexity and size measures (cyclomatic, cognitive, nesting, length, Halstead, CRAP, hotspots, suppression integrity).
 - [quality-performance.md](quality-performance.md): benchmark, binary size and build time measures.
 - [../../standards/harness.md](../../standards/harness.md): the proposed harness standard.
@@ -293,7 +293,7 @@ This group answers one question: did the agent make the tests weaker to get gree
    - The planned xtask token-window design in [harness.md section 8.6](../../standards/harness.md).
    Pinned CI-only alternative: jscpd 5.4.3 (Node, 2026-11-08) [V]; its exit behavior on threshold is UNVERIFIED.
 4. **xtask call.** `cargo dupes --format json check --max-exact-percent <n>` [V flags; exact argument order UNVERIFIED]. xtask stores the percent and group count.
-5. **Threshold.** No evidence-based threshold. Start report-only, record the first value, then ratchet. The workspace `.jscpd.json` uses 3 percent, 8 lines, 80 tokens ([rust-quality.md section 9](rust-quality.md)).
+5. **Threshold.** No evidence-based threshold. Start report-only, record the first value, then ratchet. The workspace `.jscpd.json` uses 3 percent, 8 lines, 80 tokens (rust-quality.md section 9 (rust pack)).
 6. **Tier.** full.
 7. **Report** until spike SP-H2 picks a tool, then **gate** as a ratchet.
 8. **Gaming.** Rename and reorder statements to dodge exact matching. Counter: identifier normalization (cargo-dupes) and near-clone scoring. Split a copy into small helpers. Counter: the one-caller helper ratio in [quality-complexity.md spike S5](quality-complexity.md).

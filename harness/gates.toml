@@ -1,7 +1,7 @@
 # The gate steps of `harness verify` (harness.md section 6), merged by `harness init` from
 # the language packs. Owner class: local. Edit freely; `harness upgrade` reports pack
 # changes and never overwrites this file.
-# (Live test of the owner-approval route; this pull request is closed, not merged.)
+# (Live test of the owner-approval route, label case; this pull request is closed, not merged.)
 
 version = 1
 

@@ -103,8 +103,8 @@ Details per layout: [layouts.md](../../template/docs/layouts.md).
 6. Push, open a pull request, and get an independent review (skill `review-change`).
 7. Merge on green CI and a review with no blocker, when the diff stays within tier T2. A change
    to a protected or core path is T3: no hook stops the edit, but CI fails `protected-diff`
-   until the owner approves the head commit: a review on the forge, the `owner-approved` label,
-   or a `/approve` comment (ruling R-87).
+   until the owner approves the head commit: a review on the forge or a `/approve` comment
+   (ruling R-87).
 
 The policy decides what an agent may do alone:
 
@@ -145,7 +145,7 @@ state. The boundary is two things the agent cannot reach:
 2. The forge's required code-owner review of every protected and core path. `protected-diff`
    fails a CI pull request run that changes one without the owner's approval of its head commit
    (a review, or the `harness/owner-approval` status that the `owner-approval` workflow sets
-   when the owner adds the `owner-approved` label or comments `/approve`), and the branch
+   when the owner comments `/approve`), and the branch
    ruleset makes the owner's review of those paths required.
 
 Both depend on the owner's forge settings in section 5. Without them the hooks are all there is.
@@ -175,24 +175,21 @@ Set up once, after `init` (an agent may not do these):
    of section 4.
 3. Run `git config core.hooksPath .githooks` in each clone (`init` does it when you run it).
 4. Trust the project's Codex hooks in Codex, when the project uses Codex.
-5. Create the `owner-approved` label once (`gh label create owner-approved`, or in the forge's
-   label page), so you can approve a pull request head with it. The `owner-approval` workflow
-   that `harness sync` writes asks for its own token permissions (`statuses`, `pull-requests`
-   and `actions` write, `contents` read). Its rerun of `ci` with that token was not tried live
-   (ruling R-87): if that step fails, the status is already set, so rerun `ci` by hand. A
-   `/approve` comment works without the label. Where the ruleset of step 2 requires a
-   code-owner review, the label or `/approve` passes only the CI check; GitHub still wants the
-   review to merge.
+5. Nothing to set up for `/approve`: the `owner-approval` workflow that `harness sync` writes
+   asks for its own token permissions (`statuses`, `pull-requests` and `actions` write,
+   `contents` read). If its rerun of `ci` fails, the status is already set, so rerun `ci` by
+   hand. Where the ruleset of step 2 requires a code-owner review, `/approve` passes only the
+   CI check; GitHub still wants the review to merge.
 
 Then:
 
 - Answer the owner queue (`docs/owner-queue.md`) when asked; it holds every pending T3 item.
 - Accept or reject ADRs and plans; this covers the work inside them.
 - Run the other steps an agent may not run, such as publishing.
-- Approve a T3 pull request (protected or core paths): a review of its head commit, the
-  `owner-approved` label, or a comment whose first line is `/approve` (or `/approve <prefix>`
-  of the head commit ID). The workflow approves the head at that moment, removes the label and
-  reruns the failed `ci` jobs; after a new push, approve again.
+- Approve a T3 pull request (protected or core paths): a review of its head commit, or a
+  comment whose first line is `/approve` (or `/approve <prefix>` of the head commit ID). The
+  workflow approves the head at that moment and reruns the failed `ci` jobs; after a new push,
+  approve again.
 - Change a trust-bearing key of `harness/project.toml` (section 4) in two pull requests: the
   first changes the key and needs your review, as the project file is a core path; after it
   merges, `harness sync` renders the new value, and the second pull request carries the

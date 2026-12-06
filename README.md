@@ -79,9 +79,8 @@ git config core.hooksPath .githooks
   This review, with CI running the checks from the default branch, is what stops an agent from
   weakening the checks. Local hooks only catch mistakes.
 - In Codex, trust the project hooks when it asks.
-- Create the `owner-approved` label once: `gh label create owner-approved`. To approve a pull
-  request that changes a protected or core path, add that label or comment `/approve`; the
-  `owner-approval` workflow marks the head commit approved and reruns CI.
+- To approve a pull request that changes a protected or core path, comment `/approve` on it;
+  the `owner-approval` workflow marks the head commit approved and reruns the failed CI jobs.
 
 ### 5. Hand work to agents
 

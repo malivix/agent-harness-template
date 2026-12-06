@@ -168,8 +168,7 @@ The tiers are enforced in two places of different strength. The security boundar
 pull request, which runs the core checks from the merge-base copy (D-7 item 5), together with
 the forge's required code-owner review of every protected and core path: the branch ruleset
 requires the `required` check and a code owner's review, and `protected-diff` fails an
-unapproved T3 change in CI (the owner approves by a review, or by the `owner-approved` label or
-a `/approve` comment, which the `owner-approval` workflow turns into a commit status; R-87). The agent can reach neither. The policy hook, the local git hooks,
+unapproved T3 change in CI (the owner approves by a review, or by a `/approve` comment, which the `owner-approval` workflow turns into a commit status; R-87). The agent can reach neither. The policy hook, the local git hooks,
 the ledger and `harness trust` run on the agent's machine; they are guard rails against
 accidents and casual edits, not against a determined local agent. So the owner sets up the
 boundary once per project: land CODEOWNERS on the default branch, protect it with the required

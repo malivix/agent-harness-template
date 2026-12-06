@@ -30,7 +30,7 @@ Every file has one owner class:
 ```bash
 git clone <this repo> ~/src/agent-harness-template
 cargo install --locked --path ~/src/agent-harness-template/runner
-harness --version
+harness doctor
 ```
 
 The runner is one binary, and the target project needs no Rust. Prebuilt releases come once the

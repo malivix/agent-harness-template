@@ -235,6 +235,60 @@ pub fn origin_head(root: &Path) -> Result<Option<String>, HarnessError> {
         .map(str::to_owned))
 }
 
+/// True when `refs/tags/<name>` exists in the repository at `root`. A name that git would read
+/// as an option, or one git cannot run for, names no tag.
+#[must_use]
+pub fn tag_exists(root: &Path, name: &str) -> bool {
+    ref_exists(root, &format!("refs/tags/{name}"))
+}
+
+/// True when the full ref `name` exists in the repository at `root`.
+fn ref_exists(root: &Path, name: &str) -> bool {
+    !name.contains("/-")
+        && run(root, &["show-ref", "--verify", "--quiet", name])
+            .is_ok_and(|output| output.status.success())
+}
+
+/// True when the branch `name` exists at `root`, locally or as `origin/<name>`.
+#[must_use]
+pub fn branch_exists(root: &Path, name: &str) -> bool {
+    !name.starts_with('-')
+        && (ref_exists(root, &format!("refs/heads/{name}"))
+            || ref_exists(root, &format!("refs/remotes/origin/{name}")))
+}
+
+/// The value of `git config init.defaultBranch` at `root`, when it is set.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn init_default_branch(root: &Path) -> Result<Option<String>, HarnessError> {
+    let output = run(root, &["config", "--get", "init.defaultBranch"])?;
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((output.status.success() && !value.is_empty()).then_some(value))
+}
+
+/// The object ID of the empty tree in the repository at `root`, by its object format: SHA-1
+/// gives [`EMPTY_TREE`], SHA-256 gives [`EMPTY_TREE_SHA256`].
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn empty_tree(root: &Path) -> Result<&'static str, HarnessError> {
+    let format = run_ok(root, &["rev-parse", "--show-object-format"])?;
+    Ok(if format.trim() == "sha256" {
+        EMPTY_TREE_SHA256
+    } else {
+        EMPTY_TREE
+    })
+}
+
+/// True when `text` is a full object ID: 40 hex digits (SHA-1) or 64 (SHA-256).
+#[must_use]
+pub fn is_object_id(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 /// The branch `HEAD` is on, or `None` for a detached `HEAD`.
 ///
 /// # Errors
@@ -452,6 +506,11 @@ pub fn comment_string(root: &Path) -> Result<Option<String>, HarnessError> {
 /// The object ID of git's empty tree (SHA-1 repositories): the base of a first run, which
 /// counts every file as changed (ruling R-16).
 pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// The object ID of git's empty tree in a SHA-256 repository. [`changed_files`] reads
+/// [`EMPTY_TREE`] as the empty tree of the repository's own object format.
+pub const EMPTY_TREE_SHA256: &str =
+    "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
 
 /// The changed paths of the checkout at `root`, relative to it.
 ///

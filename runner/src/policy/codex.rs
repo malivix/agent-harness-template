@@ -26,13 +26,7 @@ pub fn prefix_rules(policy: &Policy, packs: &[String], default_branch: &str) -> 
         .rules_for(packs)
         .filter(|rule| rule.decision == Decision::Deny && rule.for_agent("codex"))
     {
-        for pattern in &rule.patterns {
-            let Ok(words) = parse_pattern(pattern, default_branch) else {
-                continue;
-            };
-            if words.iter().any(|word| matches!(word, Word::Prefix(_))) {
-                continue;
-            }
+        for words in rule_prefixes(rule, default_branch) {
             out.push(PrefixRule {
                 id: rule.id.clone(),
                 pattern: words,
@@ -41,6 +35,16 @@ pub fn prefix_rules(policy: &Policy, packs: &[String], default_branch: &str) -> 
         }
     }
     out
+}
+
+/// The prefix-rule words the patterns of `rule` compile to; a pattern with a `*` word has none.
+#[must_use]
+pub fn rule_prefixes(rule: &super::CommandRule, default_branch: &str) -> Vec<Vec<Word>> {
+    rule.patterns
+        .iter()
+        .filter_map(|pattern| parse_pattern(pattern, default_branch).ok())
+        .filter(|words| !words.iter().any(|word| matches!(word, Word::Prefix(_))))
+        .collect()
 }
 
 /// The text of `.codex/rules/project.rules` for `rules`.

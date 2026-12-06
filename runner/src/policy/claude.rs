@@ -167,6 +167,7 @@ mod tests {
             enforced_by: None,
             pack: None,
             no_examples: None,
+            when: Vec::new(),
         };
         assert_eq!(
             rules_of(&rule, "main"),

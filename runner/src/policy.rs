@@ -6,6 +6,11 @@
 //! Pattern grammar: words split on spaces. A word `a|b` is either word. A word that ends in `*`
 //! matches any word with that prefix and must be last. `{default_branch}` expands to
 //! `[workspace] default_branch`.
+//!
+//! A rule may also carry `when` entries ([`When`]), which only the policy hook reads (review
+//! finding 4): a program and subcommand words matched after the options between them, then
+//! flags matched anywhere after them (short flags glued together included) and plain
+//! arguments matched by glob. Prefix `patterns` stay for the agents' own matchers.
 
 use std::path::{Path, PathBuf};
 
@@ -73,6 +78,31 @@ pub struct CommandRule {
     /// Why the rule has no `match` example; the parity check fails a rule with neither.
     #[serde(default)]
     pub no_examples: Option<String>,
+    /// Argument-aware matches the policy hook applies besides `patterns`; any one denies.
+    #[serde(default)]
+    pub when: Vec<When>,
+}
+
+/// One `when` entry of a command rule: what the policy hook matches anywhere in a command.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct When {
+    /// The program and subcommand words in the pattern grammar; options between them are
+    /// skipped (`gh -R o/r release create`, `cargo +stable publish`).
+    pub head: String,
+    /// Flags of which one must appear after the head, anywhere; a short flag also matches inside
+    /// a cluster such as `-fd`.
+    #[serde(default)]
+    pub flags_any: Vec<String>,
+    /// Flags of which none may appear.
+    #[serde(default)]
+    pub flags_none: Vec<String>,
+    /// Globs (`*` is any text) of which one must match a plain argument after the head.
+    #[serde(default)]
+    pub args_any: Vec<String>,
+    /// Short options that take a value, so the rest of a cluster or the next word is no flag.
+    #[serde(default)]
+    pub value_flags: Vec<String>,
 }
 
 /// One `[[path_rule]]`: edit-tool path globs.
@@ -268,6 +298,13 @@ impl Policy {
                 })?;
             }
         }
+        for rule in &policy.commands {
+            check_when(rule).map_err(|message| HarnessError::Config {
+                path: PathBuf::from(path),
+                line: None,
+                message: format!("command rule `{}`: {message}", rule.id),
+            })?;
+        }
         for rule in &policy.path_rules {
             check_path_rule(rule).map_err(|message| HarnessError::Config {
                 path: PathBuf::from(path),
@@ -317,6 +354,34 @@ fn check_path_rule(rule: &PathRule) -> Result<(), String> {
             "a `{REPO_PLACEHOLDER}` glob needs `layout = \"multi-repo\"` and \
              `enforced_by = \"hook:policy\"`"
         ));
+    }
+    Ok(())
+}
+
+/// The fault of a rule's `when` entries: a head that does not parse, a flag that is no option,
+/// or a rule that does not say the hook enforces it and what the agents miss.
+fn check_when(rule: &CommandRule) -> Result<(), String> {
+    if rule.when.is_empty() {
+        return Ok(());
+    }
+    if rule.enforced_by.as_deref() != Some("hook:policy") || rule.gap.is_none() {
+        return Err(
+            "a rule with `when` needs `enforced_by = \"hook:policy\"` and a `gap`".to_owned(),
+        );
+    }
+    for entry in &rule.when {
+        parse_pattern(&entry.head, "main")?;
+        let flags = entry
+            .flags_any
+            .iter()
+            .chain(&entry.flags_none)
+            .chain(&entry.value_flags);
+        if let Some(flag) = flags
+            .into_iter()
+            .find(|flag| !flag.starts_with('-') || flag.len() < 2)
+        {
+            return Err(format!("`when` flag `{flag}` is not an option"));
+        }
     }
     Ok(())
 }

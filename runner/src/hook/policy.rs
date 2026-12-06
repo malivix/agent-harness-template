@@ -119,14 +119,10 @@ pub fn policy(root: &Path, bytes: &[u8]) -> Reply {
     let mut packs = project.project.packs.clone();
     packs.extend(project.units.iter().flat_map(|unit| unit.packs.clone()));
     let branch = default_branch(&home, &project);
-    match hook_rules::denial_in(&policy, &packs, &branch, &commands) {
-        Some(denial) => deny(
-            &denial.id,
-            &format!(
-                "denied by harness/policy.toml rule {}: {}",
-                denial.id, denial.reason
-            ),
-        ),
+    let git = home.join(".git").exists();
+    let tags = |name: &str| git && crate::git::tag_exists(&home, name);
+    match hook_rules::denial_with(&policy, &packs, &branch, &commands, &tags) {
+        Some(denial) => deny(&denial.id, &denial.reason),
         None => Reply::default(),
     }
 }

@@ -511,16 +511,29 @@ input price ($5). Check the prices again before any spend.
 - **Engineering time** is the larger cost: gantry items 2–6 are several weeks of agent work, most
   of it already on gantry's own roadmap (P1.5, the sandbox).
 
-If the owner runs agents on a subscription, not an API key, the dollar figures turn into
-rate-limit time; K6 still reports the API-equivalent cost so that arms compare.
+**The owner chose a subscription (2026-12-06).** So the runs use the owner's Claude Code
+subscription, not an API key, and the dollar figures above are API-equivalent cost, not a bill.
+What this changes:
+
+- **Budget is usage time, not dollars.** nexo used about $4,800 API-equivalent in five days on the
+  same subscription. The pilot's 216 runs at $5–20 each are about one to four days of similar
+  use. Runs are spread over off-hours across a week, and they never run while the owner works,
+  so the experiment does not compete with real work.
+- **The cost source.** gantry's metering proxy is the trusted source for K6 only if Claude Code,
+  signed in with a subscription, sends its requests through a pass-through proxy at a custom base
+  URL. The calibration run checks this first. If it does not, K6 comes from `stream-json`
+  (`modelUsage`, which includes subagents) and the transcripts. Both are the agent's own report,
+  so K6 is marked "self-reported" in the results, and the proxy stays a later upgrade.
+- **Rate limits are noise.** A run that hits a usage limit is stopped and rerun, never graded,
+  and the count is reported.
+- **Terms.** Before the pilot, the owner checks that automated benchmark runs are allowed under
+  the subscription's terms.
 
 ## 9. Open questions for the owner
 
-1. **Spend (T4).** May the pilot spend about $1,100–4,300 on Claude Code runs, after a calibration
-   of about $30–120? Is it run on an API key or a subscription? This decides more than the bill:
-   gantry's metering proxy, the trusted source for K6, works by being the only route to the
-   model. On subscription sign-in it may not work, and K6 would then rest on the agent's own
-   `stream-json` report, which gantry's design distrusts. Is Codex included in the pilot, and on
+1. **Spend (T4).** Answered: the runs use the owner's subscription (Section 8). Still open: may
+   the pilot use about one to four days of subscription capacity, spread over off-hours? Do
+   automated benchmark runs fit the subscription's terms? Is Codex included in the pilot, and on
    which plan?
 2. **Thresholds (T3).** Are the decision rules in Section 4 the right ones: 30% less attention, at
    most 15% more cost, no worse quality, and, when the result stays inconclusive, keep the

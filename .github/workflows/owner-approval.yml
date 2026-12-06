@@ -1,7 +1,7 @@
 # Written by `harness sync` from harness/project.toml [owner] and [forge]; do not edit.
 # The owner approves the head commit of a pull request with the `owner-approved` label or a
 # `/approve` comment. This workflow sets the `harness/owner-approval` status that
-# protected-diff and test-integrity read, then reruns `ci` (ruling R-87). GitHub runs it
+# protected-diff and test-integrity read, then reruns failed `ci` jobs (R-87). GitHub runs it
 # from the default branch; it never checks out or runs pull request code.
 name: owner-approval
 
@@ -40,7 +40,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
           BODY: ${{ github.event.comment.body }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           reply() { gh api --method POST "repos/$GH_REPO/issues/$PR/comments" -f "body=$1" >/dev/null; }
@@ -78,7 +77,7 @@ jobs:
           fi
           gh api --method POST "repos/$GH_REPO/statuses/$head" -f state=success \
             -f context=harness/owner-approval -f "description=Approved by $SENDER via $via" \
-            -f "target_url=$RUN_URL" >/dev/null
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
           reply "Approved $head (harness/owner-approval). A new push needs a new approval."
           run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$head&per_page=1" \
             --jq '.workflow_runs[0].id // empty')
@@ -89,8 +88,6 @@ jobs:
           if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .status)" != completed ]; then
             gh run watch "$run" --interval 30 >/dev/null || true
           fi
-          if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success ]; then
-            gh run rerun "$run"
-          else
+          if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" != success ]; then
             gh run rerun "$run" --failed
           fi

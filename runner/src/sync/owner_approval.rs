@@ -1,7 +1,8 @@
 //! The `owner-approval` workflow (ruling R-87): the owner approves the head commit of a pull
 //! request with the `owner-approved` label or a `/approve` comment, and the workflow sets the
 //! commit status that `protected-diff` and `test-integrity` read
-//! ([`crate::github::OWNER_APPROVAL_CONTEXT`]), then reruns `ci`.
+//! ([`crate::github::OWNER_APPROVAL_CONTEXT`]) with its own run as `target_url`, then reruns
+//! the failed jobs of the `ci` run of the head.
 //!
 //! It runs on `pull_request_target` and `issue_comment`, so GitHub takes the workflow file from
 //! the default branch and a pull request cannot change it. It never checks out or runs pull
@@ -66,7 +67,7 @@ if [ -n "$prefix" ] && [[ "$head" != "$prefix"* ]]; then
 fi
 gh api --method POST "repos/$GH_REPO/statuses/$head" -f state=success \
   -f context=harness/owner-approval -f "description=Approved by $SENDER via $via" \
-  -f "target_url=$RUN_URL" >/dev/null
+  -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
 reply "Approved $head (harness/owner-approval). A new push needs a new approval."
 run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$head&per_page=1" \
   --jq '.workflow_runs[0].id // empty')
@@ -77,9 +78,7 @@ fi
 if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .status)" != completed ]; then
   gh run watch "$run" --interval 30 >/dev/null || true
 fi
-if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success ]; then
-  gh run rerun "$run"
-else
+if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" != success ]; then
   gh run rerun "$run" --failed
 fi
 "#;
@@ -101,7 +100,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         "# Written by `harness sync` from harness/project.toml [owner] and [forge]; do not edit.\n\
          # The owner approves the head commit of a pull request with the `{LABEL}` label or a\n\
          # `/approve` comment. This workflow sets the `harness/owner-approval` status that\n\
-         # protected-diff and test-integrity read, then reruns `ci` (ruling R-87). GitHub runs it\n\
+         # protected-diff and test-integrity read, then reruns failed `ci` jobs (R-87). GitHub runs it\n\
          # from the default branch; it never checks out or runs pull request code.\n\
          name: owner-approval\n\non:\n  pull_request_target:\n    types: [labeled]\n  issue_comment:\n    types: [created]\n\n\
          permissions: {{}}\n\n\
@@ -112,7 +111,6 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
          \x20     - shell: bash\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n          GH_REPO: ${{{{ github.repository }}}}\n\
          \x20         OWNER: \"{}\"\n          LABEL: {LABEL}\n          SENDER: ${{{{ github.event.sender.login }}}}\n          EVENT: ${{{{ github.event_name }}}}\n\
          \x20         PR: ${{{{ github.event.pull_request.number || github.event.issue.number }}}}\n          BODY: ${{{{ github.event.comment.body }}}}\n\
-         \x20         RUN_URL: ${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}\n\
          \x20       run: |\n{script}",
         super::ci::runs_on(inputs),
         super::ci::GH,
@@ -239,6 +237,13 @@ mod tests {
         assert!(script.contains("-f state=success"), "{script}");
         assert!(
             script.contains("gh run rerun \"$run\" --failed"),
+            "{script}"
+        );
+        assert_eq!(script.matches("gh run rerun").count(), 1, "{script}");
+        assert!(
+            script.contains(
+                "-f \"target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\""
+            ),
             "{script}"
         );
         assert!(text.contains("label.name == 'owner-approved'"), "{text}");

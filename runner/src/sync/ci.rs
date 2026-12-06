@@ -143,7 +143,7 @@ fn setup(inputs: &Inputs<'_>, token: &str) -> String {
 fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
     let runner = &inputs.project.project.runner;
     format!(
-        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
+        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
          \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
         runs_on(inputs),
@@ -401,8 +401,9 @@ mod tests {
         assert!(!scheduled.contains("contents: write"), "{scheduled}");
     }
 
-    /// The verify jobs read the head's commit statuses for the owner approval (ruling R-87),
-    /// so their token may read statuses; and sync writes the owner-approval workflow.
+    /// The verify jobs read the head's commit statuses and the workflow run behind the owner
+    /// approval (ruling R-87), so their token may read statuses and actions; and sync writes the
+    /// owner-approval workflow.
     #[test]
     fn the_verify_jobs_may_read_commit_statuses() {
         let fixture = crate::fixture::Fixture::new("ci_statuses_read");
@@ -410,6 +411,7 @@ mod tests {
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert_eq!(ci.matches("      statuses: read\n").count(), 2, "{ci}");
+        assert_eq!(ci.matches("      actions: read\n").count(), 2, "{ci}");
         assert!(text_of(&outputs, super::super::owner_approval::PATH).contains("owner-approved"));
     }
 

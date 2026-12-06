@@ -297,19 +297,21 @@ pub fn owner_approved_head(
 }
 
 /// True when the owner-approval workflow approved `head` (ruling R-87, **Proposed**): of the
-/// statuses on `head` with the context [`OWNER_APPROVAL_CONTEXT`] that [`ACTIONS_BOT`] set,
-/// the latest is `success`.
+/// statuses on `head` with the context [`OWNER_APPROVAL_CONTEXT`] that [`ACTIONS_BOT`] set
+/// from a verified run of the owner-approval workflow (`run_verified`, which the CI run sets
+/// after [`crate::github::genuine_run`]), the latest is `success`.
 ///
-/// Only a status a workflow set with its `GITHUB_TOKEN` counts. One set with a personal
-/// token, the owner's or an agent's, never does, and neither does one on another commit. A
-/// later status of the bot, such as a `failure`, takes the approval back; a status of anyone
-/// else changes nothing.
+/// Only a status that the default-branch owner-approval workflow set with its `GITHUB_TOKEN`
+/// counts. One set with a personal token, the owner's or an agent's, or by a workflow that a
+/// pushed branch adds, never does, and neither does one on another commit. A later verified
+/// status, such as a `failure`, takes the approval back; any other status changes nothing.
 fn status_approves(statuses: &[Status], head: &str) -> bool {
     statuses
         .iter()
         .rfind(|status| {
             status.context == OWNER_APPROVAL_CONTEXT
                 && status.creator.eq_ignore_ascii_case(ACTIONS_BOT)
+                && status.run_verified
                 && status.commit_sha == head
         })
         .is_some_and(|status| status.state == "success")
@@ -1238,6 +1240,8 @@ mod tests {
             creator: creator.to_owned(),
             created_at: format!("2026-12-06T10:{minute:02}:00Z"),
             commit_sha: sha.to_owned(),
+            target_url: "https://github.com/o/r/actions/runs/9".to_owned(),
+            run_verified: true,
         }
     }
 
@@ -1278,6 +1282,23 @@ mod tests {
             let forged = status(OWNER_APPROVAL_CONTEXT, "success", creator, HEAD, 1);
             assert!(!status_rule(&[forged]), "{creator}");
         }
+    }
+
+    /// A bot status whose run the CI run did not verify, such as one a workflow on a pushed
+    /// branch set, neither approves nor takes an approval back.
+    #[test]
+    fn planted_unverified_bot_status_does_not_count() {
+        let forged = Status {
+            run_verified: false,
+            ..bot_success(HEAD)
+        };
+        assert!(!status_rule(std::slice::from_ref(&forged)));
+        let forged_failure = Status {
+            state: "failure".to_owned(),
+            created_at: "2026-12-06T10:09:00Z".to_owned(),
+            ..forged
+        };
+        assert!(status_rule(&[bot_success(HEAD), forged_failure]));
     }
 
     #[test]

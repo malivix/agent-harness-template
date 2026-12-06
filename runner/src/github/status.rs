@@ -14,4 +14,9 @@ pub struct Status {
     pub created_at: String,
     /// The commit the status was read for.
     pub commit_sha: String,
+    /// The link the status names, the `target_url` field; empty when it names none.
+    pub target_url: String,
+    /// True when the CI run checked that `target_url` names a genuine run of the
+    /// `owner-approval` workflow ([`super::genuine_run`]). Parsing sets it false.
+    pub run_verified: bool,
 }

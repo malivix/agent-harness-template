@@ -29,6 +29,9 @@ pub use review::Review;
 mod status;
 pub use status::Status;
 
+mod workflow_run;
+pub use workflow_run::WorkflowRun;
+
 /// The GitHub CLI.
 const GH: &str = "gh";
 /// The code owners file, relative to the root.
@@ -39,6 +42,11 @@ pub const OWNER_APPROVAL_CONTEXT: &str = "harness/owner-approval";
 /// The login GitHub gives a status set with a workflow's `GITHUB_TOKEN`. Only a status by this
 /// creator approves; one set with a personal token never does (ruling R-87).
 pub const ACTIONS_BOT: &str = "github-actions[bot]";
+/// The workflow file whose run alone may set the owner-approval status (ruling R-87).
+pub const OWNER_APPROVAL_WORKFLOW: &str = ".github/workflows/owner-approval.yml";
+/// The events of a genuine owner-approval run: both take the workflow file from the default
+/// branch.
+pub const OWNER_APPROVAL_EVENTS: &[&str] = &["pull_request_target", "issue_comment"];
 
 #[derive(Deserialize)]
 struct RawReview {
@@ -99,6 +107,55 @@ fn fetch_statuses(
         pull.repository
     );
     parse_statuses(&get(program, root, &endpoint)?, sha)
+}
+
+/// The workflow run `id` of the pull request's repository, read from
+/// `repos/{owner}/{repo}/actions/runs/{id}`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when `gh` cannot start, when it fails, or when its
+/// output is not the JSON of a workflow run.
+pub fn workflow_run(root: &Path, pull: &PullRequest, id: u64) -> Result<WorkflowRun, HarnessError> {
+    fetch_run(GH, root, pull, id)
+}
+
+/// [`workflow_run`] with the program named, so a test can name one that does not exist.
+fn fetch_run(
+    program: &str,
+    root: &Path,
+    pull: &PullRequest,
+    id: u64,
+) -> Result<WorkflowRun, HarnessError> {
+    let endpoint = format!("repos/{}/actions/runs/{id}", pull.repository);
+    parse_run(&get(program, root, &endpoint)?)
+}
+
+/// The run ID that a status `target_url` names: the digits after `/actions/runs/`, followed
+/// by nothing, `/`, `?` or `#`. Any other link names no run.
+#[must_use]
+pub fn run_id(target_url: &str) -> Option<u64> {
+    let (_, rest) = target_url.split_once("/actions/runs/")?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let digits = &rest[..end];
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// True when `run` is a run of the owner-approval workflow file that GitHub took from the
+/// default branch of `repository` (ruling R-87): its path is [`OWNER_APPROVAL_WORKFLOW`], its
+/// event one of [`OWNER_APPROVAL_EVENTS`], its branch `default_branch` and its repository
+/// `repository`. A workflow that a pushed branch adds runs on another event or branch, so its
+/// status never approves.
+#[must_use]
+pub fn genuine_run(run: &WorkflowRun, repository: &str, default_branch: &str) -> bool {
+    !default_branch.is_empty()
+        && run.path == OWNER_APPROVAL_WORKFLOW
+        && OWNER_APPROVAL_EVENTS.contains(&run.event.as_str())
+        && run.head_branch == default_branch
+        && run.repository.eq_ignore_ascii_case(repository)
 }
 
 /// The standard output of `gh api --paginate --method GET <endpoint>`.
@@ -164,6 +221,42 @@ struct RawStatus {
     state: String,
     creator: Option<RawUser>,
     created_at: String,
+    target_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawRun {
+    path: String,
+    event: String,
+    head_branch: Option<String>,
+    repository: RawRepository,
+}
+
+#[derive(Deserialize)]
+struct RawRepository {
+    full_name: String,
+}
+
+/// The workflow run in `text`, with the `@ref` suffix of its path taken off.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when `text` is not a workflow run.
+pub fn parse_run(text: &str) -> Result<WorkflowRun, HarnessError> {
+    let run: RawRun = serde_json::from_str(text).map_err(|error| HarnessError::Environment {
+        what: format!("the GitHub workflow run is not JSON this harness reads: {error}"),
+        install: "check that `gh api` returns the workflow run of the approval status".to_owned(),
+    })?;
+    let path = run
+        .path
+        .split_once('@')
+        .map_or(run.path.as_str(), |(path, _)| path);
+    Ok(WorkflowRun {
+        path: path.to_owned(),
+        event: run.event,
+        head_branch: run.head_branch.unwrap_or_default(),
+        repository: run.repository.full_name,
+    })
 }
 
 /// The statuses in `text`, the statuses of commit `sha`, oldest first by `created_at`. `text`
@@ -192,6 +285,8 @@ pub fn parse_statuses(text: &str, sha: &str) -> Result<Vec<Status>, HarnessError
             creator: status.creator.map_or_default(|user| user.login),
             created_at: status.created_at,
             commit_sha: sha.to_owned(),
+            target_url: status.target_url.unwrap_or_default(),
+            run_verified: false,
         })
         .collect())
 }
@@ -326,7 +421,16 @@ mod tests {
             creator: creator.to_owned(),
             created_at: at.to_owned(),
             commit_sha: sha.to_owned(),
+            target_url: String::new(),
+            run_verified: false,
         };
+        let mut bot = status(
+            OWNER_APPROVAL_CONTEXT,
+            "success",
+            ACTIONS_BOT,
+            "2026-11-29T03:00:00Z",
+        );
+        bot.target_url = "https://github.com/ghaaf-labs/nexo/actions/runs/9".to_owned();
         assert_eq!(
             parse_statuses(STATUSES, sha).unwrap(),
             [
@@ -337,16 +441,111 @@ mod tests {
                     "malivix",
                     "2026-11-29T02:00:00Z"
                 ),
-                status(
-                    OWNER_APPROVAL_CONTEXT,
-                    "success",
-                    ACTIONS_BOT,
-                    "2026-11-29T03:00:00Z"
-                ),
+                bot,
             ]
         );
         let pages = format!("{STATUSES}[]");
         assert_eq!(parse_statuses(&pages, sha).unwrap().len(), 3);
+    }
+
+    /// A recorded-shape workflow run of the owner-approval workflow on an `issue_comment`.
+    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "622ffd7d77a5562464d142b5c3e7e2a6dc47465d", "status": "completed", "repository": {"full_name": "ghaaf-labs/nexo"}}"#;
+
+    fn genuine() -> WorkflowRun {
+        WorkflowRun {
+            path: OWNER_APPROVAL_WORKFLOW.to_owned(),
+            event: "issue_comment".to_owned(),
+            head_branch: "main".to_owned(),
+            repository: "ghaaf-labs/nexo".to_owned(),
+        }
+    }
+
+    #[test]
+    fn parses_a_recorded_run_without_the_ref_suffix() {
+        assert_eq!(parse_run(RUN).unwrap(), genuine());
+        let error = parse_run("{\"message\": \"Not Found\"}").unwrap_err();
+        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
+        assert!(
+            environment_what(&error).starts_with("the GitHub workflow run is not JSON"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn run_id_reads_only_an_actions_run_link() {
+        assert_eq!(
+            run_id("https://github.com/ghaaf-labs/nexo/actions/runs/123"),
+            Some(123)
+        );
+        assert_eq!(
+            run_id("https://github.com/o/r/actions/runs/7/attempts/2"),
+            Some(7)
+        );
+        assert_eq!(
+            run_id("https://github.com/o/r/actions/runs/7?check=1"),
+            Some(7)
+        );
+        for garbled in [
+            "",
+            "https://github.com/o/r/pull/7",
+            "https://github.com/o/r/actions/runs/",
+            "https://github.com/o/r/actions/runs/abc",
+            "https://github.com/o/r/actions/runs/7x",
+            "https://github.com/o/r/actions/runs/-7",
+            "https://github.com/o/r/actions/runs/99999999999999999999999",
+        ] {
+            assert_eq!(run_id(garbled), None, "{garbled}");
+        }
+    }
+
+    #[test]
+    fn planted_genuine_run_passes() {
+        assert!(genuine_run(&genuine(), "ghaaf-labs/nexo", "main"));
+        let label = WorkflowRun {
+            event: "pull_request_target".to_owned(),
+            ..genuine()
+        };
+        assert!(genuine_run(&label, "GHAAF-labs/nexo", "main"));
+    }
+
+    /// A workflow that a pushed branch adds runs on its own event, path or branch, or in
+    /// another repository: its status never approves.
+    #[test]
+    fn planted_forged_runs_fail() {
+        let forged = [
+            WorkflowRun {
+                event: "push".to_owned(),
+                ..genuine()
+            },
+            WorkflowRun {
+                event: "pull_request".to_owned(),
+                ..genuine()
+            },
+            WorkflowRun {
+                event: "workflow_dispatch".to_owned(),
+                ..genuine()
+            },
+            WorkflowRun {
+                path: ".github/workflows/forge.yml".to_owned(),
+                ..genuine()
+            },
+            WorkflowRun {
+                head_branch: "feat/forge".to_owned(),
+                ..genuine()
+            },
+            WorkflowRun {
+                head_branch: String::new(),
+                ..genuine()
+            },
+            WorkflowRun {
+                repository: "someone/fork".to_owned(),
+                ..genuine()
+            },
+        ];
+        for run in &forged {
+            assert!(!genuine_run(run, "ghaaf-labs/nexo", "main"), "{run:?}");
+        }
+        assert!(!genuine_run(&genuine(), "ghaaf-labs/nexo", ""));
     }
 
     /// Two statuses with the same time keep the API's newest-first meaning: the one listed
@@ -394,6 +593,7 @@ mod tests {
         let errors = [
             fetch("rustc", root, &pull()).unwrap_err(),
             fetch_statuses("rustc", root, &pull(), "abc").unwrap_err(),
+            fetch_run("rustc", root, &pull(), 9).unwrap_err(),
         ];
         for error in errors {
             assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);

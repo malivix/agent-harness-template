@@ -411,6 +411,8 @@ fn owner_approval_status_passes_finding_in_ci() {
             creator: creator.to_owned(),
             created_at: "2026-12-06T10:00:00Z".to_owned(),
             commit_sha: head.clone(),
+            target_url: "https://github.com/o/r/actions/runs/9".to_owned(),
+            run_verified: true,
         }],
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head.clone()),

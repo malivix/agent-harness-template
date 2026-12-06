@@ -543,7 +543,7 @@ reason = "test inputs; the owner sees changes"
 [[deny_content]]
 id = "adr-accept"
 tier = "T3"
-paths = ["docs/decisions/*.md"]
+paths = ["docs/decisions/**/*.md"]
 adds_line = '(?i)\bstatus\W*:\W*accepted'
 reason = "only the owner accepts an ADR (HAR-05)"
 

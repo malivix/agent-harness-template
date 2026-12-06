@@ -70,9 +70,10 @@ impl RawGroup {
     }
 }
 
-/// The `adr-accept` rule every project gets when the merge base has no rules file at all.
+/// The `adr-accept` rule every project gets when the merge base has no rules file at all. The
+/// glob matches an ADR in a subfolder too; `**/` also matches no folder at all.
 const FLOOR_ADR_ACCEPT: (&str, &str, &str) = (
-    "docs/decisions/*.md",
+    "docs/decisions/**/*.md",
     r"(?i)\bstatus\W*:\W*accepted",
     "only the owner accepts an ADR (HAR-05)",
 );
@@ -291,6 +292,30 @@ mod tests {
         assert!(floor.content_rule_hit(adr, "Status: Accepted").is_some());
         assert!(floor.content_rule_hit(adr, "Status: Proposed").is_none());
         assert!(!floor.is_protected(Path::new("AGENTS.md")));
+    }
+
+    /// An ADR in a subfolder of `docs/decisions/` is still the owner's to accept: the floor and
+    /// this repo's policy use `docs/decisions/**/*.md`, which matches at any depth.
+    #[test]
+    fn an_accepted_adr_in_a_subfolder_is_caught() {
+        let root_policy = include_str!("../../../../harness/policy.toml");
+        let policy = ProtectedRules::from_policy(root_policy, &[])
+            .unwrap()
+            .unwrap();
+        for rules in [ProtectedRules::floor(), policy] {
+            for adr in [
+                "docs/decisions/0001-x.md",
+                "docs/decisions/runner/0002-y.md",
+            ] {
+                let adr = Path::new(adr);
+                assert!(
+                    rules.content_rule_hit(adr, "Status: Accepted").is_some(),
+                    "{adr:?}"
+                );
+            }
+            let plan = Path::new("docs/plans/0003-z.md");
+            assert!(rules.content_rule_hit(plan, "Status: Accepted").is_none());
+        }
     }
 
     #[test]

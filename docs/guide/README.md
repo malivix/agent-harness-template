@@ -192,7 +192,7 @@ Then:
 - Approve a T3 pull request (protected or core paths): a review of its head commit, the
   `owner-approved` label, or a comment whose first line is `/approve` (or `/approve <prefix>`
   of the head commit ID). The workflow approves the head at that moment, removes the label and
-  reruns `ci`; after a new push, approve again.
+  reruns the failed `ci` jobs; after a new push, approve again.
 - Change a trust-bearing key of `harness/project.toml` (section 4) in two pull requests: the
   first changes the key and needs your review, as the project file is a core path; after it
   merges, `harness sync` renders the new value, and the second pull request carries the

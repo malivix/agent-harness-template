@@ -205,7 +205,7 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
     format!(
         "# Written by `harness sync` from harness/project.toml [ci]; do not edit. The scheduled tier\n\
          # never blocks a pull request; a failure opens an issue.\n\
-         name: scheduled\n\non:\n  schedule:\n{crons}\n\
+         name: scheduled\n\non:\n  workflow_dispatch:\n  schedule:\n{crons}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
          jobs:\n{}  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
@@ -395,5 +395,19 @@ mod tests {
             "{scheduled}"
         );
         assert!(!scheduled.contains("contents: write"), "{scheduled}");
+    }
+
+    /// The owner can start the scheduled tier by hand, for example to confirm a fix to it
+    /// without waiting for the next cron run.
+    #[test]
+    fn the_scheduled_workflow_can_be_started_by_hand() {
+        let fixture = crate::fixture::Fixture::new("ci_scheduled_dispatch");
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        assert!(
+            scheduled.contains("on:\n  workflow_dispatch:\n  schedule:\n"),
+            "{scheduled}"
+        );
     }
 }

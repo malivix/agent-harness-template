@@ -341,3 +341,28 @@ fn plain_command_drops_attr_source() {
         .any(|(name, value)| name == "GIT_ATTR_SOURCE" && value.is_none());
     assert!(removed);
 }
+
+/// Review finding 7: the trusted default branch is `origin/HEAD`, else the first branch that
+/// exists of `init.defaultBranch`, `main` and `master`; no file of the working tree names it.
+#[test]
+fn the_trusted_default_branch_comes_from_git() {
+    let fixture = Fixture::new("git_trusted_default_branch");
+    fixture.git_init();
+    let root = fixture.root();
+    assert_eq!(trusted_default_branch(root), "main");
+    fixture.write("a.md", "a\n");
+    fixture.commit("a");
+    fixture.git(&["branch", "--quiet", "-m", "master"]);
+    assert_eq!(trusted_default_branch(root), "master");
+    fixture.git(&["branch", "--quiet", "trunk"]);
+    assert_eq!(trusted_default_branch(root), "master");
+    fixture.git(&["config", "init.defaultBranch", "trunk"]);
+    assert_eq!(trusted_default_branch(root), "trunk");
+    fixture.git(&["update-ref", "refs/remotes/origin/dev", "HEAD"]);
+    fixture.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/dev",
+    ]);
+    assert_eq!(trusted_default_branch(root), "dev");
+}

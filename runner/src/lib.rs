@@ -1,5 +1,6 @@
 //! Library half of the `xtask` harness runner.
 
+pub mod agent;
 pub mod artifacts;
 pub mod branch;
 pub mod checks;

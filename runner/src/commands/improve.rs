@@ -9,8 +9,8 @@
 //!
 //! One harness change in flight: while `docs/harness/in-flight.md` names an open entry
 //! ([`crate::checks::in_flight`]), the command writes nothing. `--force` overrides that only for
-//! a person: stdin is a TTY and no agent variable is set (`CLAUDECODE`, `CLAUDE_CODE_*`,
-//! `CODEX_*`; finding S11). The `in-flight` check holds the same limit against the merge base
+//! a person: stdin is a TTY and no agent variable is set ([`crate::agent::session`]; finding
+//! S11). The `in-flight` check holds the same limit against the merge base
 //! for every branch.
 //!
 //! The command never edits a gate, a rule or a standard itself. It only writes proposals.
@@ -96,23 +96,56 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     use std::io::IsTerminal as _;
     let options = parse(args)?;
     let root = super::ledger_cmd::here()?;
-    let vars: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os().collect();
-    let person = std::io::stdin().is_terminal() && !agent_session(&vars);
+    let person =
+        std::io::stdin().is_terminal() && !crate::agent::session(&crate::agent::process_vars());
     run_in(&root, &options, (crate::clock::now(), person))
 }
 
-/// True when `vars` show an agent session: `CLAUDECODE`, or a `CLAUDE_CODE_*` or `CODEX_*`
-/// variable, set to anything.
-fn agent_session(vars: &[(std::ffi::OsString, std::ffi::OsString)]) -> bool {
-    vars.iter().any(|(key, _)| {
-        let key = key.to_string_lossy();
-        key == "CLAUDECODE" || key.starts_with("CLAUDE_CODE_") || key.starts_with("CODEX_")
-    })
+/// Whether `docs/harness/in-flight.md` names an open harness change, and a warning when only
+/// the working tree could be read (review finding 12). In a git checkout the merge base's copy
+/// with the trusted default branch ([`crate::git::trusted_default_branch`]) holds a branch too,
+/// so closing the entry on the branch does not lift it. With no git the working tree is read and
+/// the warning says so. **Proposed** (R-66).
+fn in_flight(root: &Path) -> (bool, Option<String>) {
+    let here = crate::checks::in_flight::has_open(root);
+    if !root.join(".git").exists() {
+        let warning = root.join(IN_FLIGHT).is_file().then(|| {
+            format!(
+                "improve: warning: no git, so {IN_FLIGHT} was read from the working tree, which \
+                 an agent can edit"
+            )
+        });
+        return (here, warning);
+    }
+    let branch = crate::git::trusted_default_branch(root);
+    let base = crate::git::merge_base(root, &branch).ok().flatten();
+    let based = base
+        .and_then(|base| crate::git::show(root, &base, IN_FLIGHT).ok().flatten())
+        .is_some_and(|text| {
+            crate::checks::in_flight::entries(&text)
+                .iter()
+                .any(|entry| entry.open)
+        });
+    (here || based, None)
 }
 
-/// True when `docs/harness/in-flight.md` names an open harness change.
-fn in_flight(root: &Path) -> bool {
-    crate::checks::in_flight::has_open(root)
+/// The report of a run that an open harness change holds.
+fn held(options: &Options, warning: Option<String>) -> Report {
+    let why = if options.force {
+        "--force needs a person at a terminal with no agent session variables; an agent run \
+         cannot force it"
+    } else {
+        "close it first, or a person may pass --force"
+    };
+    let mut lines = vec![format!(
+        "improve: {IN_FLIGHT} names an open harness change; one change in flight at a time \
+         (design D-7): {why}"
+    )];
+    lines.extend(warning);
+    Report {
+        lines,
+        code: ExitCode::Failed,
+    }
 }
 
 /// True when a proposal file for `slug` exists, under any date.
@@ -131,20 +164,9 @@ fn run_in(
     options: &Options,
     (now, person): (u64, bool),
 ) -> Result<Report, HarnessError> {
-    if in_flight(root) && !(options.force && person) {
-        let why = if options.force {
-            "--force needs a person at a terminal with no agent session variables; an agent run \
-             cannot force it"
-        } else {
-            "close it first, or a person may pass --force"
-        };
-        return Ok(Report {
-            lines: vec![format!(
-                "improve: {IN_FLIGHT} names an open harness change; one change in flight at a \
-                 time (design D-7): {why}"
-            )],
-            code: ExitCode::Failed,
-        });
+    let (open, warning) = in_flight(root);
+    if open && !(options.force && person) {
+        return Ok(held(options, warning));
     }
     // Finding S10: proposals rest on the ledger, so a broken chain or a truncated kind file
     // stops the run instead of feeding it altered evidence.
@@ -205,6 +227,7 @@ fn run_in(
         lines.len(),
         found.candidates.len()
     ));
+    report.extend(warning);
     Ok(Report {
         lines: report,
         code: ExitCode::Success,
@@ -320,7 +343,7 @@ mod tests {
                 .unwrap();
         assert!(text.contains("Tier: T3"), "{text}");
         fixture.write(IN_FLIGHT, "# In flight\n\nStatus: closed\n");
-        assert!(!in_flight(root));
+        assert!(!in_flight(root).0);
     }
 
     /// Finding S10: a broken ledger stops `improve`, and an agent's notes are no evidence.
@@ -357,6 +380,34 @@ mod tests {
         assert!(!root.join(PROPOSALS).exists());
     }
 
+    /// Review finding 12: a branch that closes the in-flight entry in its working tree is still
+    /// held by the merge base's copy; with no git the working tree is read, with a warning.
+    #[test]
+    fn the_merge_base_in_flight_entry_holds_a_branch() {
+        let fixture = Fixture::new("improve_in_flight_merge_base");
+        let root = fixture.root();
+        fixture.git_init();
+        fixture.write(
+            IN_FLIGHT,
+            "# In flight\n\n- proposals/x.md\n  Status: open\n",
+        );
+        fixture.commit("first");
+        fixture.commit("second");
+        fixture.git(&["checkout", "--quiet", "-b", "feat/x"]);
+        fixture.write(IN_FLIGHT, "# In flight\n");
+        fixture.commit("close it");
+        let blocked = run_in(root, &options(), (NOW, false)).unwrap();
+        assert_eq!(blocked.code, ExitCode::Failed, "{:?}", blocked.lines);
+        let plain = Fixture::new("improve_in_flight_no_git");
+        plain.write(IN_FLIGHT, "# In flight\n");
+        let (open, warning) = in_flight(plain.root());
+        assert!(!open);
+        assert!(
+            warning.is_some_and(|text| text.contains("no git")),
+            "a no-git read warns"
+        );
+    }
+
     /// Finding S11: an agent session cannot pass as a person, even at a terminal.
     #[test]
     fn agent_variables_mark_an_agent_session() {
@@ -364,8 +415,12 @@ mod tests {
             keys.iter().map(|key| ((*key).into(), "1".into())).collect()
         };
         for key in ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_SANDBOX"] {
-            assert!(agent_session(&vars(&["HOME", key])), "{key}");
+            assert!(crate::agent::session(&vars(&["HOME", key])), "{key}");
         }
-        assert!(!agent_session(&vars(&["HOME", "PATH", "CLAUDE_HOME"])));
+        assert!(!crate::agent::session(&vars(&[
+            "HOME",
+            "PATH",
+            "CLAUDE_HOME"
+        ])));
     }
 }

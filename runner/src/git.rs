@@ -268,6 +268,23 @@ pub fn init_default_branch(root: &Path) -> Result<Option<String>, HarnessError> 
     Ok((output.status.success() && !value.is_empty()).then_some(value))
 }
 
+/// The default branch that judges a change at `root`, from git alone (review finding 7):
+/// `origin/HEAD`, else the first branch that exists of `init.defaultBranch`, `main` and
+/// `master`, else `main`. No file of the working tree names it, so a branch cannot point the
+/// merge base at itself. **Proposed** (R-63).
+#[must_use]
+pub fn trusted_default_branch(root: &Path) -> String {
+    if let Ok(Some(head)) = origin_head(root) {
+        return head;
+    }
+    let configured = init_default_branch(root).ok().flatten();
+    configured
+        .into_iter()
+        .chain(["main".to_owned(), "master".to_owned()])
+        .find(|name| branch_exists(root, name))
+        .unwrap_or_else(|| "main".to_owned())
+}
+
 /// The object ID of the empty tree in the repository at `root`, by its object format: SHA-1
 /// gives [`EMPTY_TREE`], SHA-256 gives [`EMPTY_TREE_SHA256`].
 ///

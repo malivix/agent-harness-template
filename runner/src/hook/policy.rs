@@ -140,14 +140,17 @@ pub fn policy(root: &Path, bytes: &[u8]) -> Reply {
     shell::denial(&commands, &place).unwrap_or_default()
 }
 
-/// The default branch of the project at `home`: `origin/HEAD` when git names it, else
-/// `[workspace] default_branch`, else `main`.
+/// The default branch of the project at `home`: in a git checkout, the one git names
+/// ([`crate::git::trusted_default_branch`], review finding 7), never the working tree's
+/// project file; else `[workspace] default_branch`, else `main`.
 fn default_branch(home: &Path, project: &Project) -> String {
-    home.join(".git")
-        .exists()
-        .then(|| crate::git::origin_head(home).ok().flatten())
-        .flatten()
-        .or_else(|| project.workspace.default_branch.clone())
+    if home.join(".git").exists() {
+        return crate::git::trusted_default_branch(home);
+    }
+    project
+        .workspace
+        .default_branch
+        .clone()
         .unwrap_or_else(|| "main".to_owned())
 }
 
@@ -675,6 +678,38 @@ mod tests {
         let reply = policy(fixture.root(), payload.to_string().as_bytes());
         assert_eq!(reply.exit, BLOCK, "{:?}", reply.err);
         assert_eq!(reply.denied.as_deref(), Some("gh-release"));
+    }
+
+    /// Review finding 7: a branch that names itself the default branch in its own project file
+    /// cannot make its own commit the merge base; git alone names the trusted branch.
+    #[test]
+    fn a_branch_cannot_name_itself_the_default_branch() {
+        let fixture = project("hook_policy_own_default_branch");
+        fixture.git_init();
+        fixture.commit("chore: first");
+        fixture.commit("chore: second");
+        fixture.git(&["checkout", "--quiet", "-b", "feat/x"]);
+        let loose = include_str!("../../../template/harness/policy.toml").replace(
+            "id = \"gh-release\"\ntier = \"T4\"\ndecision = \"deny\"",
+            "id = \"gh-release\"\ntier = \"T4\"\ndecision = \"allow\"",
+        );
+        fixture.write("harness/policy.toml", &loose);
+        fixture.write(
+            "harness/project.toml",
+            "[workspace]\ndefault_branch = \"feat/x\"\n",
+        );
+        fixture.commit("chore: loosen and rename");
+        let payload = serde_json::json!({
+            "cwd": fixture.root(),
+            "tool_input": {"command": "gh release create v1"}
+        });
+        let reply = policy(fixture.root(), payload.to_string().as_bytes());
+        assert_eq!(
+            reply.denied.as_deref(),
+            Some("gh-release"),
+            "{:?}",
+            reply.err
+        );
     }
 
     /// A workspace repo with no policy of its own is judged by the workspace root's policy;

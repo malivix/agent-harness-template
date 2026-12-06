@@ -63,10 +63,26 @@ pub fn config_home(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         .map(|home| home.join(".config"))
 }
 
-/// The config folder of this process, as [`config_home`] says.
+/// The config folder of this process, as [`config_home_in`] says.
 #[must_use]
 pub fn process_config_home() -> Option<PathBuf> {
-    config_home(|name| std::env::var_os(name))
+    config_home_in(&crate::agent::process_vars())
+}
+
+/// The config folder for the environment `vars`, as [`config_home`] says, except that an agent
+/// session ([`crate::agent::session`]) cannot move it with `XDG_CONFIG_HOME` to a folder it
+/// writes (review finding 11). **Proposed** (R-65).
+#[must_use]
+pub fn config_home_in(vars: &[(OsString, OsString)]) -> Option<PathBuf> {
+    let agent = crate::agent::session(vars);
+    config_home(|name| {
+        if agent && name == "XDG_CONFIG_HOME" {
+            return None;
+        }
+        vars.iter()
+            .find(|(key, _)| key.as_os_str() == name)
+            .map(|(_, value)| value.clone())
+    })
 }
 
 /// The record file of `root` under the config folder `home`. The name is the first 16 hex
@@ -200,5 +216,23 @@ mod tests {
             Some(home.join(".config"))
         );
         assert_eq!(config_home(vars(Vec::new())), None);
+    }
+
+    /// Review finding 11: an agent session cannot point the pin at a folder of its own with
+    /// `XDG_CONFIG_HOME`.
+    #[test]
+    fn an_agent_session_ignores_xdg_config_home() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let (xdg, home) = (base.join("x"), base.join("h"));
+        let mut vars = vec![
+            (
+                OsString::from("XDG_CONFIG_HOME"),
+                xdg.clone().into_os_string(),
+            ),
+            (OsString::from("HOME"), home.clone().into_os_string()),
+        ];
+        assert_eq!(config_home_in(&vars), Some(xdg));
+        vars.push((OsString::from("CODEX_SANDBOX"), OsString::from("seatbelt")));
+        assert_eq!(config_home_in(&vars), Some(home.join(".config")));
     }
 }

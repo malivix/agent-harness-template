@@ -182,7 +182,9 @@ Then:
 - Change a trust-bearing key of `harness/project.toml` (section 4) in two pull requests: the
   first changes the key and needs your review, as the project file is a core path; after it
   merges, `harness sync` renders the new value, and the second pull request carries the
-  regenerated CI, CODEOWNERS or hooks, which need your review too (ruling R-80).
+  regenerated CI, CODEOWNERS or hooks, which need your review too (ruling R-80). Between the
+  two merges `generated-drift` fails on every branch cut from the new default branch, because
+  CI judges a pull request against the default-branch tip; land the second one next.
 - In a folder with no git, run `harness trust` after you review the policy, gates and quality
   files. It pins their digests in your config folder; `verify` then ends `no VCS, policy
   pinned` until one of them changes (ruling R-31).

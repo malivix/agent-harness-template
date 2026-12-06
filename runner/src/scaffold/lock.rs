@@ -91,6 +91,9 @@ impl Lock {
         if lock.version != 1 {
             return Err(config(path, "`version` must be 1".to_owned()));
         }
+        if let Some(bad) = lock.files.iter().find(|entry| !is_inside(&entry.path)) {
+            return Err(config(path, outside_message(&bad.path)));
+        }
         Ok(Some(lock))
     }
 
@@ -140,6 +143,53 @@ impl Lock {
     pub fn write(&self, root: &Path) -> Result<(), HarnessError> {
         crate::sync::write_file(&root.join(FILE), &self.render())
     }
+}
+
+/// True when `path` names a file inside the project by its text alone: not empty, relative,
+/// with `/` between plain parts, and no `..`, `.`, drive or backslash.
+#[must_use]
+pub fn is_inside(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+fn outside_message(path: &str) -> String {
+    format!(
+        "`{path}` is no path inside the project: a lock or migration path is relative, with \
+         no `..`, and does not leave the root through a folder link"
+    )
+}
+
+/// `root/path` when [`is_inside`] holds for `path` and no folder link on the way leaves
+/// `root`. Use it before a delete, rename or write by a path read from the lock or a
+/// migration file.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a path outside the root.
+pub fn checked_path(root: &Path, path: &str) -> Result<std::path::PathBuf, HarnessError> {
+    let refuse = || config(root.join(FILE), outside_message(path));
+    if !is_inside(path) {
+        return Err(refuse());
+    }
+    let full = root.join(path);
+    let real_root = crate::real_path::canonical(root);
+    // The deepest folder on the way that exists: its real path must stay under the root.
+    let mut folder = full.parent();
+    while let Some(dir) = folder {
+        if dir.exists() {
+            if !crate::real_path::canonical(dir).starts_with(&real_root) {
+                return Err(refuse());
+            }
+            break;
+        }
+        folder = dir.parent();
+    }
+    Ok(full)
 }
 
 /// The digest of `bytes`.
@@ -211,5 +261,39 @@ mod tests {
             Some(Class::Template)
         );
         assert_eq!(back.packs, ["core"]);
+    }
+
+    /// A lock path names a file inside the project: an absolute path, a `..` part or a path
+    /// through a folder link that leaves the root is refused, as `upgrade` deletes by it.
+    #[test]
+    fn a_lock_path_outside_the_root_is_refused() {
+        let fixture = Fixture::new("scaffold_lock_bad_paths");
+        for bad in [
+            "/etc/passwd",
+            "../outside.md",
+            "docs/../../outside.md",
+            "",
+            "C:/x.md",
+            "docs\\..\\x.md",
+        ] {
+            let lock = format!(
+                "version = 1\ntemplate_version = \"0.1.0\"\n[[file]]\npath = {}\n\
+                 class = \"template\"\nsha256 = \"x\"\nsource = \"template/x\"\n",
+                toml::Value::String(bad.to_owned())
+            );
+            fixture.write(FILE, &lock);
+            let error = Lock::load(fixture.root()).unwrap_err();
+            assert!(
+                error.to_string().contains("inside the project"),
+                "{bad}: {error}"
+            );
+        }
+        let outside = Fixture::new("scaffold_lock_bad_paths_outside");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.root(), fixture.root().join("linked")).unwrap();
+            checked_path(fixture.root(), "linked/x.md").unwrap_err();
+            checked_path(fixture.root(), "docs/x.md").unwrap();
+        }
     }
 }

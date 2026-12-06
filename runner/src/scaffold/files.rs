@@ -212,6 +212,31 @@ pub fn merged_text(
     Ok(text.unwrap_or_default())
 }
 
+/// The current state of a merged file, as [`read_merged`] finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Current {
+    /// No file.
+    Missing,
+    /// A real UTF-8 file with this text.
+    Text(String),
+    /// A link, a folder, a file that is not UTF-8 or cannot be read: the project's own edit.
+    /// `init` and `upgrade` leave it and write the merged text to `.harness-new`; read as
+    /// missing, it would have been replaced by the fragments alone.
+    Unreadable,
+}
+
+/// The current state of the merged file at `root/path`.
+#[must_use]
+pub fn read_merged(root: &Path, path: &str) -> Current {
+    let full = root.join(path);
+    match std::fs::symlink_metadata(&full) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Current::Missing,
+        Ok(meta) if meta.is_file() => {}
+        Err(_) | Ok(_) => return Current::Unreadable,
+    }
+    std::fs::read_to_string(&full).map_or(Current::Unreadable, Current::Text)
+}
+
 /// The paths of the merged items, once each, in order.
 #[must_use]
 pub fn merged_paths(items: &[Item]) -> Vec<String> {

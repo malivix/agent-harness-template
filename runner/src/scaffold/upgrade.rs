@@ -101,9 +101,17 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
             .iter()
             .filter(|item| item.class == Class::Merged && item.path == path)
             .collect();
-        let current = std::fs::read_to_string(root.join(&path)).ok();
+        // A file that is no readable text (not UTF-8, a link, unreadable) is an edit to
+        // settle: read as missing, it would be replaced by the fragments alone.
+        let (current, readable) = match files::read_merged(root, &path) {
+            files::Current::Missing => (None, true),
+            files::Current::Text(text) => (Some(text), true),
+            files::Current::Unreadable => (None, false),
+        };
         let text = files::merged_text(&path, current.as_deref(), &parts)?;
-        let action = if current.as_deref() == Some(text.as_str()) {
+        let action = if !readable {
+            Action::SkipEdited
+        } else if current.as_deref() == Some(text.as_str()) {
             Action::Keep
         } else {
             Action::Update
@@ -176,7 +184,8 @@ pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<Strin
                 }
             }
             (Action::Remove, _) => {
-                let full = root.join(&step.path);
+                // The path comes from the lock: never delete outside the root.
+                let full = super::lock::checked_path(root, &step.path)?;
                 std::fs::remove_file(&full).map_err(|error| io_error(&full, &error))?;
                 lock.files.retain(|entry| entry.path != step.path);
             }
@@ -202,5 +211,63 @@ pub fn generated(path: &str, text: &str) -> Entry {
         class: Class::Generated,
         sha256: digest(text.as_bytes()),
         source: "sync".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    fn lock() -> Lock {
+        Lock {
+            version: 1,
+            template_version: "0.1.0".to_owned(),
+            packs: Vec::new(),
+            files: Vec::new(),
+        }
+    }
+
+    /// A merged file `upgrade` cannot read as text is an edit to settle, never replaced.
+    #[test]
+    fn an_unreadable_merged_file_is_skipped_as_edited() {
+        let fixture = Fixture::new("upgrade_unreadable_merged");
+        let ours: &[u8] = b"/dist\n\xff not utf-8\n";
+        std::fs::write(fixture.root().join(".gitignore"), ours).unwrap();
+        let item = Item {
+            path: ".gitignore".to_owned(),
+            body: Body::Bytes(b"target/\n".to_vec()),
+            class: Class::Merged,
+            source: "template/.gitignore".to_owned(),
+        };
+        let mut lock = lock();
+        let plan = plan(fixture.root(), &[item], &lock).unwrap();
+        assert_eq!(
+            plan.first().map(|step| step.action),
+            Some(Action::SkipEdited)
+        );
+        apply(fixture.root(), &plan, &mut lock).unwrap();
+        assert_eq!(
+            std::fs::read(fixture.root().join(".gitignore")).unwrap(),
+            ours
+        );
+        assert!(fixture.root().join(".gitignore.harness-new").is_file());
+    }
+
+    /// A lock path that leaves the root through a folder link is never deleted by.
+    #[cfg(unix)]
+    #[test]
+    fn a_remove_through_a_folder_link_is_refused() {
+        let fixture = Fixture::new("upgrade_remove_through_link");
+        let outside = Fixture::new("upgrade_remove_through_link_outside");
+        outside.write("victim.md", "keep me\n");
+        std::os::unix::fs::symlink(outside.root(), fixture.root().join("linked")).unwrap();
+        let plan = [Planned {
+            path: "linked/victim.md".to_owned(),
+            action: Action::Remove,
+            item: None,
+        }];
+        apply(fixture.root(), &plan, &mut lock()).unwrap_err();
+        assert!(outside.root().join("victim.md").is_file());
     }
 }

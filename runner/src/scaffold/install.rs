@@ -80,12 +80,33 @@ pub fn install_all(
             .iter()
             .filter(|item| item.class == Class::Merged && item.path == path)
             .collect();
-        let current = std::fs::read_to_string(root.join(&path)).ok();
+        let sources: Vec<&str> = parts.iter().map(|item| item.source.as_str()).collect();
+        // A file that is no readable text (not UTF-8, a link, unreadable) is the project's:
+        // read as missing, it would be replaced by the fragments alone.
+        let current = match files::read_merged(root, &path) {
+            files::Current::Missing => None,
+            files::Current::Text(text) => Some(text),
+            files::Current::Unreadable => {
+                let text = files::merged_text(&path, None, &parts)?;
+                let copy = format!("{path}{NEW_SUFFIX}");
+                files::install(root, &copy, &Body::Bytes(text.clone().into_bytes()))?;
+                lines.push(format!(
+                    "init: kept the project's {path}, which is no readable text file; the \
+                     merged copy is {copy}"
+                ));
+                lock.set(Entry {
+                    path: path.clone(),
+                    class: Class::Merged,
+                    sha256: digest(text.as_bytes()),
+                    source: sources.join(" + "),
+                });
+                continue;
+            }
+        };
         let text = files::merged_text(&path, current.as_deref(), &parts)?;
         if current.as_deref() != Some(text.as_str()) {
             crate::sync::write_file(&root.join(&path), &text)?;
         }
-        let sources: Vec<&str> = parts.iter().map(|item| item.source.as_str()).collect();
         lock.set(Entry {
             path: path.clone(),
             class: Class::Merged,
@@ -94,4 +115,44 @@ pub fn install_all(
         });
     }
     Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    /// A merged file `init` cannot read as text, such as one that is not UTF-8, is the
+    /// project's edit: it stays byte for byte, and the merged text goes to `.harness-new`.
+    #[test]
+    fn an_unreadable_merged_file_is_kept() {
+        let fixture = Fixture::new("install_unreadable_merged");
+        let ours: &[u8] = b"/dist\n\xff\xfe not utf-8\n";
+        std::fs::write(fixture.root().join(".gitignore"), ours).unwrap();
+        let item = Item {
+            path: ".gitignore".to_owned(),
+            body: Body::Bytes(b"target/\n".to_vec()),
+            class: Class::Merged,
+            source: "template/.gitignore".to_owned(),
+        };
+        let mut lock = Lock {
+            version: 1,
+            template_version: "0.1.0".to_owned(),
+            packs: Vec::new(),
+            files: Vec::new(),
+        };
+        let lines = install_all(fixture.root(), &[item], &[], &mut lock).unwrap();
+        assert_eq!(
+            std::fs::read(fixture.root().join(".gitignore")).unwrap(),
+            ours
+        );
+        let copy = std::fs::read_to_string(fixture.root().join(".gitignore.harness-new")).unwrap();
+        assert_eq!(copy, "target/\n");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains(".gitignore.harness-new")),
+            "{lines:?}"
+        );
+    }
 }

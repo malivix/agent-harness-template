@@ -80,6 +80,23 @@ pub fn pending(dir: &Path, from: &str, to: &str) -> Result<Vec<(String, Migratio
         if key > low && key <= high {
             let migration: Migration =
                 crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
+            let paths = migration
+                .rename
+                .iter()
+                .flat_map(|rename| [&rename.from, &rename.to])
+                .chain(migration.move_key.iter().map(|step| &step.file));
+            if let Some(bad) = paths
+                .into_iter()
+                .find(|named| !super::lock::is_inside(named))
+            {
+                return Err(config(
+                    &path,
+                    format!(
+                        "`{bad}` is no path inside the project; a migration path is relative, \
+                         with no `..`"
+                    ),
+                ));
+            }
             found.push((key, version.to_owned(), migration));
         }
     }
@@ -102,8 +119,11 @@ pub fn apply(
 ) -> Result<Vec<String>, HarnessError> {
     let mut lines = Vec::new();
     for rename in &migration.rename {
-        let (from, to) = (root.join(&rename.from), root.join(&rename.to));
-        if std::fs::symlink_metadata(&from).is_err() || to.exists() {
+        let from = super::lock::checked_path(root, &rename.from)?;
+        let to = super::lock::checked_path(root, &rename.to)?;
+        // `symlink_metadata`, not `exists`: a link at `to`, even a broken one, is taken, and a
+        // rename must never replace it.
+        if std::fs::symlink_metadata(&from).is_err() || std::fs::symlink_metadata(&to).is_ok() {
             continue;
         }
         if let Some(parent) = to.parent() {
@@ -132,7 +152,11 @@ fn split(dotted: &str) -> (&str, &str) {
 }
 
 fn move_key(root: &Path, step: &MoveKey) -> Result<Option<String>, HarnessError> {
-    let path = root.join(&step.file);
+    let path = super::lock::checked_path(root, &step.file)?;
+    // Never write through a link: a key move edits a real file only.
+    if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(None);
+    }
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(None);
     };
@@ -165,6 +189,52 @@ mod tests {
         let found = pending(fixture.root(), "0.1.0", "0.10.0").unwrap();
         let versions: Vec<&str> = found.iter().map(|(version, _)| version.as_str()).collect();
         assert_eq!(versions, ["0.2.0", "0.10.0"]);
+    }
+
+    /// A migration path outside the project is refused when the file is read, so `upgrade`
+    /// never renames or writes outside the root.
+    #[test]
+    fn a_migration_path_outside_the_root_is_refused() {
+        let fixture = Fixture::new("scaffold_migrations_outside");
+        for (key, bad) in [("to", "../x.md"), ("from", "/etc/passwd")] {
+            let other = if key == "to" { "from" } else { "to" };
+            fixture.write(
+                "migrations/0.2.0.toml",
+                &format!("version = 1\n[[rename]]\n{key} = \"{bad}\"\n{other} = \"docs/a.md\"\n"),
+            );
+            let error = pending(fixture.root(), "0.1.0", "0.2.0").unwrap_err();
+            assert!(error.to_string().contains("inside the project"), "{error}");
+        }
+        fixture.write(
+            "migrations/0.2.0.toml",
+            "version = 1\n[[move_key]]\nfile = \"../p.toml\"\nfrom = \"a.b\"\nto = \"a.c\"\n",
+        );
+        pending(fixture.root(), "0.1.0", "0.2.0").unwrap_err();
+    }
+
+    /// A rename never replaces a link at its target, nor follows one: `to` counts as taken
+    /// when a link stands there, even a broken one.
+    #[cfg(unix)]
+    #[test]
+    fn a_rename_onto_a_link_is_skipped() {
+        let fixture = Fixture::new("scaffold_migrations_link_target");
+        fixture.write("docs/old.md", "x\n");
+        std::os::unix::fs::symlink("missing-target", fixture.root().join("docs/new.md")).unwrap();
+        let migration: Migration = toml::from_str(
+            "version = 1\n[[rename]]\nfrom = \"docs/old.md\"\nto = \"docs/new.md\"\n",
+        )
+        .unwrap();
+        let mut lock = Lock {
+            version: 1,
+            template_version: "0.1.0".to_owned(),
+            packs: Vec::new(),
+            files: Vec::new(),
+        };
+        let lines = apply(fixture.root(), &mut lock, &migration).unwrap();
+        assert_eq!(lines, Vec::<String>::new());
+        assert!(fixture.root().join("docs/old.md").is_file());
+        let link = std::fs::symlink_metadata(fixture.root().join("docs/new.md")).unwrap();
+        assert!(link.file_type().is_symlink());
     }
 
     #[test]

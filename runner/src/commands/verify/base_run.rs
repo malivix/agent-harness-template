@@ -252,9 +252,16 @@ fn build_then_run(
     let target = dir.join("target");
     let harness = harness_crate(root, sha)?;
     let begun = Instant::now();
+    // The crate folder, not the worktree root: the template repo keeps its runner workspace
+    // and its `rust-toolchain.toml` in `runner/` with no root `Cargo.toml`. In nexo's layout
+    // cargo and rustup walk up from `xtask/` to the root workspace and toolchain file.
+    let crate_dir = match harness.dir() {
+        "" => dir.to_path_buf(),
+        sub => dir.join(sub),
+    };
     let mut build = Command::new("cargo");
     build
-        .current_dir(dir)
+        .current_dir(&crate_dir)
         .env_clear()
         .envs(build_vars(vars))
         .args(["build", "--locked", "--release", "-p", &harness.crate_name])
@@ -276,7 +283,7 @@ fn build_then_run(
     )];
     let binary = target.join("release").join(format!(
         "{}{}",
-        harness.crate_name,
+        harness.binary_name(),
         std::env::consts::EXE_SUFFIX
     ));
     let mut gate = Command::new(&binary);

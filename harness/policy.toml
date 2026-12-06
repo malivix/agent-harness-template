@@ -567,3 +567,11 @@ paths = [
 # The runner pin is one key, not a whole file: a change to it is T3, other project.toml keys
 # follow the harness-config group.
 keys = [{ path = "harness/project.toml", key = "project.runner_version" }]
+
+# Core paths of this repo, on top of the compiled-in core list (protected-diff). The runner is
+# the engine every project trusts, and the packs and template harness files are what `init`
+# and `upgrade` install, so a change to any of them is a core change: QM-108.core in a CI pull
+# request run, which needs the owner's review of the head commit. `harness sync` writes them
+# into CODEOWNERS.
+[core]
+paths = ["runner/**", "packs/**", "template/harness/**"]

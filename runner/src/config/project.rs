@@ -549,6 +549,14 @@ pub struct HarnessCrate {
     /// at the tag `v<[project] runner_version>` (S13). Empty: CI cannot install a pinned
     /// runner, so its install step fails with the fix.
     pub template_repo: String,
+    /// The binary the merge-base build runs. Empty (the default): the package name, as
+    /// nexo's `xtask` has it. The template repo builds the package `harness-runner`, whose
+    /// binary is `harness`.
+    pub binary: String,
+    /// The commit of `template_repo` that CI installs the runner from (40 or 64 hex digits).
+    /// Set, it wins over the tag `v<[project] runner_version>`, which the template repo can
+    /// move; empty, CI installs the tag.
+    pub runner_rev: String,
 }
 
 impl Default for HarnessCrate {
@@ -557,7 +565,29 @@ impl Default for HarnessCrate {
             crate_name: "xtask".to_owned(),
             crate_dir: "xtask".to_owned(),
             template_repo: String::new(),
+            binary: String::new(),
+            runner_rev: String::new(),
         }
+    }
+}
+
+impl HarnessCrate {
+    /// The binary the merge-base build runs: [`HarnessCrate::binary`], else the package name.
+    #[must_use]
+    pub fn binary_name(&self) -> &str {
+        let binary = self.binary.trim();
+        if binary.is_empty() {
+            &self.crate_name
+        } else {
+            binary
+        }
+    }
+
+    /// The folder of the crate, with no slash at either end; empty when the project
+    /// installs the runner.
+    #[must_use]
+    pub fn dir(&self) -> &str {
+        self.crate_dir.trim_matches('/')
     }
 }
 

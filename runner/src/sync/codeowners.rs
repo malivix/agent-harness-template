@@ -67,26 +67,30 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
 /// table still leaves their owners, so `protected-diff` can find an owner to approve each
 /// critical change.
 fn critical_paths(inputs: &Inputs<'_>) -> Vec<String> {
-    let mut paths: Vec<String> = inputs
-        .policy
-        .critical
-        .as_ref()
-        .and_then(|table| table.get("paths"))
-        .and_then(toml::Value::as_array)
-        .map_or_else(Vec::new, |paths| {
-            paths
-                .iter()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        });
-    // Every core path `protected-diff` reads, so each one has an owner who can approve it.
-    for glob in core_globs(&inputs.project.harness.crate_dir, &[]) {
+    let mut paths = table_paths(inputs.policy.critical.as_ref());
+    // Every core path `protected-diff` reads, the policy's `[core] paths` among them, so each
+    // one has an owner who can approve it.
+    let extra = table_paths(inputs.policy.core.as_ref());
+    for glob in core_globs(&inputs.project.harness.crate_dir, &extra) {
         if !paths.contains(&glob) {
             paths.push(glob);
         }
     }
     paths
+}
+
+/// The string items of a policy table's `paths` array; none when the table or key is missing.
+fn table_paths(table: Option<&toml::Table>) -> Vec<String> {
+    table
+        .and_then(|table| table.get("paths"))
+        .and_then(toml::Value::as_array)
+        .map_or_else(Vec::new, |items| {
+            items
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
 }
 
 /// The CODEOWNERS pattern of a policy glob.
@@ -137,6 +141,42 @@ mod tests {
             "/CODEOWNERS",
             "/.github/workflows/**",
             "/Cargo.lock",
+        ] {
+            assert!(
+                rendered
+                    .lines()
+                    .any(|line| line.starts_with(&format!("{path} @"))),
+                "{path} in {rendered}"
+            );
+        }
+    }
+
+    /// Every core path `protected-diff` reads has an owner: the policy's `[core] paths` and
+    /// the harness crate's core files under `[harness] crate_dir`, as the template repo's
+    /// own `runner/` has them.
+    #[test]
+    fn core_paths_of_the_policy_and_the_crate_have_an_owner() {
+        let mut project = crate::config::project::Project::default();
+        project.harness.crate_dir = "runner".to_owned();
+        let raw = toml::Table::new();
+        let text = format!(
+            "{}\n[core]\npaths = [\"packs/**\", \"template/harness/**\"]\n",
+            include_str!("../../../template/harness/policy.toml")
+        );
+        let policy = crate::policy::Policy::parse(&text, std::path::Path::new("p")).unwrap();
+        let inputs = Inputs {
+            root: std::path::Path::new("."),
+            project: &project,
+            raw: &raw,
+            policy: &policy,
+            git: true,
+        };
+        let rendered = render(&inputs).text;
+        for path in [
+            "/packs/**",
+            "/template/harness/**",
+            "/runner/src/verify/**",
+            "/runner/Cargo.toml",
         ] {
             assert!(
                 rendered

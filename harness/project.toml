@@ -136,9 +136,14 @@ test_record_max_bytes = 1048576
 test_report_max_age_s = 600
 test_commands = []
 
+# This repo is the nexo-like case: the branch holds the engine that judges it. CI on a pull
+# request builds the merge-base copy of runner/ and runs the core checks from that build
+# (base_run.rs), so a branch that weakens a core check is still judged by the old one. An
+# empty crate_dir would trust the installed binary, which CI builds from the branch.
 [harness]
-crate = ""
-crate_dir = ""
+crate = "harness-runner"
+crate_dir = "runner"
+binary = "harness"
 
 [doctor]
 probes = []

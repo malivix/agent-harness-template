@@ -1,18 +1,15 @@
 //! The `owner-approval` workflow (ruling R-87): the owner approves the head commit of a pull
-//! request with the `owner-approved` label or a `/approve` comment, and the workflow sets the
+//! request with a `/approve` comment, and the workflow sets the
 //! commit status that `protected-diff` and `test-integrity` read
 //! ([`crate::github::OWNER_APPROVAL_CONTEXT`]) with its own run as `target_url`, then reruns
 //! the failed jobs of the `ci` run of the head.
 //!
-//! It runs on `pull_request_target` and `issue_comment`, so GitHub takes the workflow file from
-//! the default branch and a pull request cannot change it. It never checks out or runs pull
+//! It runs on `issue_comment`, so GitHub takes the workflow file from the default branch and a pull request cannot change it. It never checks out or runs pull
 //! request code. The owner login comes from the trusted `[owner] login`, as for CODEOWNERS.
 //! Event text reaches the script only through `env`, never inside a `run` line.
 
 use super::{Inputs, Output};
 
-/// The label the owner adds to approve the head.
-pub const LABEL: &str = "owner-approved";
 /// The workflow path.
 pub const PATH: &str = ".github/workflows/owner-approval.yml";
 
@@ -33,30 +30,17 @@ fn owner_login<'a>(inputs: &Inputs<'a>) -> &'a str {
 /// The script of the approve step. It reads the event only from its environment.
 const SCRIPT: &str = r#"set -euo pipefail
 reply() { gh api --method POST "repos/$GH_REPO/issues/$PR/comments" -f "body=$1" >/dev/null; }
-prefix=""
-if [ "$EVENT" = issue_comment ]; then
-  first=$(printf '%s\n' "$BODY" | head -n 1 | tr -d '\r')
-  if [[ ! "$first" =~ ^/approve([[:space:]]+([0-9a-fA-F]{7,}))?[[:space:]]*$ ]]; then
-    exit 0
-  fi
-  prefix=$(printf '%s' "${BASH_REMATCH[2]:-}" | tr '[:upper:]' '[:lower:]')
-  via="a /approve comment"
-else
-  via="the $LABEL label"
+first=$(printf '%s\n' "$BODY" | head -n 1 | tr -d '\r')
+if [[ ! "$first" =~ ^/approve([[:space:]]+([0-9a-fA-F]{7,}))?[[:space:]]*$ ]]; then
+  exit 0
 fi
+prefix=$(printf '%s' "${BASH_REMATCH[2]:-}" | tr '[:upper:]' '[:lower:]')
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 if [ -z "$OWNER" ] || [ "$(lower "$SENDER")" != "$(lower "$OWNER")" ]; then
-  if [ "$EVENT" = issue_comment ]; then
-    reply "Not approved: only the owner named in harness/project.toml can approve."
-  else
-    gh api --method DELETE "repos/$GH_REPO/issues/$PR/labels/$LABEL" >/dev/null || true
-  fi
+  reply "Not approved: only the owner named in harness/project.toml can approve."
   exit 0
 fi
 read -r state head < <(gh api "repos/$GH_REPO/pulls/$PR" --jq '"\(.state) \(.head.sha)"')
-if [ "$EVENT" = pull_request_target ]; then
-  gh api --method DELETE "repos/$GH_REPO/issues/$PR/labels/$LABEL" >/dev/null || true
-fi
 if [ "$state" != open ]; then
   reply "Not approved: the pull request is not open."
   exit 0
@@ -66,7 +50,7 @@ if [ -n "$prefix" ] && [[ "$head" != "$prefix"* ]]; then
   exit 0
 fi
 gh api --method POST "repos/$GH_REPO/statuses/$head" -f state=success \
-  -f context=harness/owner-approval -f "description=Approved by $SENDER via $via" \
+  -f context=harness/owner-approval -f "description=Approved by $SENDER via a /approve comment" \
   -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
 reply "Approved $head (harness/owner-approval). A new push needs a new approval."
 run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$head&per_page=1" \
@@ -98,19 +82,18 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         .collect();
     let text = format!(
         "# Written by `harness sync` from harness/project.toml [owner] and [forge]; do not edit.\n\
-         # The owner approves the head commit of a pull request with the `{LABEL}` label or a\n\
-         # `/approve` comment. This workflow sets the `harness/owner-approval` status that\n\
+         # The owner approves the head commit of a pull request with a `/approve` comment.\n\
+         # This workflow sets the `harness/owner-approval` status that\n\
          # protected-diff and test-integrity read, then reruns failed `ci` jobs (R-87). GitHub runs it\n\
          # from the default branch; it never checks out or runs pull request code.\n\
-         name: owner-approval\n\non:\n  pull_request_target:\n    types: [labeled]\n  issue_comment:\n    types: [created]\n\n\
+         name: owner-approval\n\non:\n  issue_comment:\n    types: [created]\n\n\
          permissions: {{}}\n\n\
-         jobs:\n  approve:\n    if: >-\n      (github.event_name == 'pull_request_target' && github.event.label.name == '{LABEL}') ||\n      \
-         (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/approve'))\n\
+         jobs:\n  approve:\n    if: >-\n      github.event.issue.pull_request && startsWith(github.event.comment.body, '/approve')\n\
          \x20   runs-on: {}\n    timeout-minutes: 150\n    permissions:\n      actions: write\n      contents: read\n      pull-requests: write\n      statuses: write\n    steps:\n\
          \x20     - uses: {}\n        with:\n          version: \"{}\"\n          github-token: ${{{{ github.token }}}}\n\
          \x20     - shell: bash\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n          GH_REPO: ${{{{ github.repository }}}}\n\
-         \x20         OWNER: \"{}\"\n          LABEL: {LABEL}\n          SENDER: ${{{{ github.event.sender.login }}}}\n          EVENT: ${{{{ github.event_name }}}}\n\
-         \x20         PR: ${{{{ github.event.pull_request.number || github.event.issue.number }}}}\n          BODY: ${{{{ github.event.comment.body }}}}\n\
+         \x20         OWNER: \"{}\"\n          SENDER: ${{{{ github.event.sender.login }}}}\n\
+         \x20         PR: ${{{{ github.event.issue.number }}}}\n          BODY: ${{{{ github.event.comment.body }}}}\n\
          \x20       run: |\n{script}",
         super::ci::runs_on(inputs),
         super::ci::GH,
@@ -159,18 +142,17 @@ mod tests {
     /// The triggers take the workflow file from the default branch, so a pull request cannot
     /// change what approves it.
     #[test]
-    fn the_workflow_runs_on_label_and_comment_from_the_default_branch() {
+    fn the_workflow_runs_on_comments_from_the_default_branch() {
         let text = rendered(
-            "owner_approval_the_workflow_runs_on_label_and_comment_from_the_default_branch",
+            "owner_approval_the_workflow_runs_on_comments_from_the_default_branch",
             "octo-owner",
         );
         assert!(
-            text.contains(
-                "on:\n  pull_request_target:\n    types: [labeled]\n  issue_comment:\n    \
-                 types: [created]\n\npermissions: {}\n"
-            ),
+            text.contains("on:\n  issue_comment:\n    types: [created]\n\npermissions: {}\n"),
             "{text}"
         );
+        assert!(!text.contains("pull_request_target"), "{text}");
+        assert!(!text.to_lowercase().contains("label"), "{text}");
         assert!(!text.contains("\n  pull_request:\n"), "{text}");
         assert!(!text.contains("push:"), "{text}");
     }
@@ -191,8 +173,7 @@ mod tests {
         assert_eq!(text.matches("permissions:").count(), 2, "{text}");
     }
 
-    /// `pull_request_target` runs with a write token, so the job never checks out or runs
-    /// pull request code.
+    /// The job runs with a write token, so it never checks out or runs pull request code.
     #[test]
     fn the_workflow_never_checks_out_pull_request_code() {
         let text = rendered(
@@ -246,7 +227,10 @@ mod tests {
             ),
             "{script}"
         );
-        assert!(text.contains("label.name == 'owner-approved'"), "{text}");
+        assert!(
+            text.contains("startsWith(github.event.comment.body, '/approve')"),
+            "{text}"
+        );
     }
 
     /// The owner login is baked in from the trusted `[owner] login`; a value that is no GitHub

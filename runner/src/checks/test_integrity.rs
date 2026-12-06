@@ -17,8 +17,8 @@
 //! meets QM-91 discloses the findings: they move to [`QM_DISCLOSED`], a report row, and stay in
 //! the record. With `--ci` a finding moves to [`QM_APPROVED`], a report row, when a code owner
 //! of its path approved the head commit ([`protected_diff::owner_approved_head`], harness.md
-//! section 15.2), by a review or by an `Approved-head:` comment on the owner's own pull
-//! request. It stays in the record. The CI run also compares the tests that
+//! section 15.2), by a review or, on the owner's own pull request, by an `Approved-head:`
+//! comment on the head commit itself. It stays in the record. The CI run also compares the tests that
 //! `cargo nextest list` reports at the head and at the merge base ([`listing`]).
 //!
 //! The owner decided on 2026-11-29 that the owner no longer reviews agent pull requests. So

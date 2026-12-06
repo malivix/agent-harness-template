@@ -27,7 +27,8 @@
 //!
 //! A finding moves to [`QM_APPROVED`], a report row, when [`owner_approved_head`] is true for
 //! the [`Approval`] of the run ([harness.md section 15.2]): the owner's review of the head
-//! commit on the forge, or the owner's `Approved-head:` comment on their own pull request. It
+//! commit on the forge, or, on the owner's own pull request, their `Approved-head:` comment on
+//! the head commit itself (a commit comment, not one in the pull request conversation). It
 //! stays in the record.
 //!
 //! Without that approval, a CI pull request run puts a protected path on [`QM_UNAPPROVED`]

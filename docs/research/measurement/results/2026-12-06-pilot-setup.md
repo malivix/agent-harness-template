@@ -19,8 +19,7 @@ Phase 2 of the [measurement spec](../spec.md). This note records the task set, t
 
 - **Gold validation:** 15 of 16 are admissible. PR 127 is not: its hidden test already passes at base.
 - **Prompt check:** the hidden tests of 8 admissible tasks use crate names that do not exist at base and that the prompt never names, such as new types, functions and test fixtures. Every arm would fail to compile them, so they would measure nothing. Those 8 are held back. They can return later with the interface added to every arm's prompt.
-- **Pilot set:** 7 tasks: 113, 126, 128, 133, 135, 136 and 138. Their gold patches run from 42 to 3,109 lines.
-- **Per-arm admission:** all 7 are admissible on the bare, own and template arms.
+- **Pilot set:** first 7 tasks; after the fixes below, 10.
 
 ## Arm recipes, as fixed by the checks
 
@@ -39,6 +38,21 @@ Each fix came from a check:
 3. **Stale lock and adoption residue.** Stripping the `xtask` member left `Cargo.lock` stale, so every `--locked` cargo call failed in the bare and template arms; the calibration run hit this too. In the template arm, verify also failed at base: on 4 workspace dependencies that only `xtask` used, and on 97 links in nexo's older docs to anchors of nexo's own standards, which the template's standards files replace.
 4. **Relative paths.** A relative work root made `codex exec --cd` resolve inside the bay, and the run exited at once with nothing recorded. Paths are now absolute, and every record keeps the stderr tail and the raw event stream.
 
+## What the first real runs changed (task fairness)
+
+Each fix below came from a run that failed in every arm for a reason the arm could not influence. A task like that cannot separate arms, so it only adds noise.
+
+1. **Fixtures.** PR 113's hidden test reads `tests/examples/*.toml`, which the importer had put in the gold patch. Every file under `crates/*/tests/` is now hidden test material.
+2. **Interface.** PR 113's hidden test calls `Document::policy`, `Policy::Rules` and an `Unreadable.reason` field, and the PR description names none of them. Every arm's prompt now gets an Interface section: the signatures, never the bodies, of the new public items the hidden tests reference. A scoping bug in that extractor put a `ConfigError` variant under `Layer` for PR 138. The template agent spotted the impossible interface, ran `harness blocked` and stopped, as its rules say. Each hunk now takes its enclosing item from git's hunk header.
+3. **Test dependencies.** PR 126's hidden tests import `tempfile`, a dev-dependency only the gold adds. The prompt now lists the dev-dependencies the gold adds to crates that own hidden tests.
+4. **Gold per arm.** In PRs 113, 117 and 136, the gold's `Cargo.toml` and `Cargo.lock` hunks did not apply to a stripped arm. Admission now applies the gold to the task repo, runs the arm's recipe on the result, and diffs that against the arm's base.
+
+All 10 tasks (113, 117, 125, 126, 128, 129, 133, 135, 136, 138) are admissible on every arm. Runs made under an older prompt were discarded.
+
+**Proposed: pass rate as the comparison signal.** Tests taken from a real PR also pin details its description never states, such as exact messages, exit codes and golden snapshots. Even a strong solution misses some of them. One bare run on PR 128 passed 49 of 56 hidden tests and still counts as unresolved. So the binary "resolved" verdict (K3) stays as the strict measure, and arms are compared mainly on the hidden-test pass rate. `gan pilot-score` computes it after the timed runs.
+
+**Limitation: Codex ignores project config.** `codex exec` reports "Untrusted project-local configuration is disabled", so the own and template arms run without their `.codex/` config (rules and hooks). Both harness arms lose it equally. The only switch, `--trust`, writes trust entries into the owner's `~/.codex/config.toml`, so the owner decides it. A `-c projects.<path>.trust_level` override does not lift the check.
+
 ## Calibration: Codex, bare arm, PR 133 (one run)
 
 | | |
@@ -54,5 +68,5 @@ This run predates the nested-file fix, so its arm was not fully bare: Codex read
 
 ## Not yet done
 
-- **The matrix:** Codex across 3 arms × 7 tasks × 3 trials, which is 63 hoists. Trial 1 (21 hoists) started at 2026-12-06 16:00 CET.
+- **The matrix:** Codex across 10 tasks × 3 arms × 3 trials, which is 90 hoists, followed by scoring and the report. Restarted at 2026-12-06 18:20 CET after the fixes above.
 - **Claude Code runs:** they need the owner to sign the `claude` CLI in.

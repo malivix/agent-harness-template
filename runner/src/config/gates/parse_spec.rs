@@ -1,0 +1,32 @@
+//! The `ParseSpec` type of the `gates` module, in its own file (CODE-13).
+
+/// How a program step's output is read: the `parser`, `measure`, `report` and `pattern` keys
+/// of its `harness/gates.toml` row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ParseSpec {
+    /// The parser name. `None` means the step ID, as nexo's xtask keyed its parsers.
+    pub parser: Option<String>,
+    /// The measure ID of each finding of a generic parser.
+    pub measure: Option<String>,
+    /// The report file a `junit` or `sarif` parser reads, relative to the root.
+    pub report: Option<String>,
+    /// The regex of the `lines` parser, with the named groups `msg` and, optionally, `path`
+    /// and `line`.
+    pub pattern: Option<String>,
+}
+
+impl ParseSpec {
+    /// No key set: the parser is the step ID.
+    pub const NONE: Self = Self {
+        parser: None,
+        measure: None,
+        report: None,
+        pattern: None,
+    };
+
+    /// The parser name of the step `id`.
+    #[must_use]
+    pub fn parser_of<'a>(&'a self, id: &'a str) -> &'a str {
+        self.parser.as_deref().unwrap_or(id)
+    }
+}

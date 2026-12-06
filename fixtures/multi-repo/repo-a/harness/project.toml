@@ -1,0 +1,15 @@
+# repo-a: a git repo in the multi-repo fixture.
+version = 1
+
+[project]
+name = "repo-a"
+env_prefix = "REPOA"
+
+[workspace]
+layout = "repo"
+
+[docs]
+path_extensions = [".md", ".toml", ".py"]
+
+[doctor]
+probes = [["python3", "--version"]]

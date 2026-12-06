@@ -1,0 +1,21 @@
+version = 1
+
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "compile"
+program = "python3"
+args = ["-m", "py_compile", "src/greet.py"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 60
+when_changed = ["src/**"]
+
+[[fast]]
+id = "smoke"
+program = "python3"
+args = ["src/greet.py"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 60

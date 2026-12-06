@@ -1,0 +1,229 @@
+# One row per harness piece: what failure it prevents and who checks that it still earns its
+# place (harness.md section 2). On a model upgrade, switch pieces off one at a time, rerun a few
+# fixed tasks, and propose removing a piece whose removal changes nothing.
+# Source: https://www.anthropic.com/engineering/harness-design-long-running-apps
+# No check reads this file. Review keeps it equal to the hooks, gates.toml and the skills.
+
+version = 1
+
+# Agent hooks: .claude/settings.json and .codex/hooks.json.
+
+[[component]]
+id = "claude-hook-format"
+kind = "agent-hook"
+why = "An agent edit leaves a Rust file unformatted, so the fmt step fails later at commit time."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "claude-hook-test-runs"
+kind = "agent-hook"
+why = "A new test that never failed is committed as proof of a change, and nothing shows it never caught the fault (CODE-28); the fails-first step reads this record."
+owner = "malivix"
+last_checked = "2026-12-03"
+
+[[component]]
+id = "claude-hook-doctor"
+kind = "agent-hook"
+why = "A session starts with a missing tool or git hook and the agent only finds out when a step fails."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "claude-hook-clippy"
+kind = "agent-hook"
+why = "An agent edit adds a clippy warning or a compile error that it only sees at commit time, after more edits built on it."
+owner = "malivix"
+last_checked = "2026-12-03"
+
+[[component]]
+id = "codex-hook-format"
+kind = "agent-hook"
+why = "A Codex edit leaves a Rust file unformatted, so the fmt step fails later at commit time."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "codex-hook-clippy"
+kind = "agent-hook"
+why = "A Codex edit adds a clippy warning or a compile error that it only sees at commit time, after more edits built on it."
+owner = "malivix"
+last_checked = "2026-12-03"
+
+[[component]]
+id = "codex-hook-pinned"
+kind = "agent-hook"
+why = "Codex loses the AGENTS.md Safety rules from its context after compaction."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "codex-hook-doctor"
+kind = "agent-hook"
+why = "A Codex session starts with a missing tool or git hook and only finds out when a step fails."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+# Git hooks: .githooks/.
+
+[[component]]
+id = "git-hook-pre-commit"
+kind = "git-hook"
+why = "A commit lands with a failing fast gate step, which CI would catch only after the push."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "git-hook-commit-msg"
+kind = "git-hook"
+why = "A commit lands with a header that breaks GIT-01, which then becomes the squash title."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+# Gate steps: harness/gates.toml, fast tier.
+
+[[component]]
+id = "gate-fmt"
+kind = "gate-step"
+why = "Unformatted code merges and later diffs fill with formatting noise."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-clippy"
+kind = "gate-step"
+why = "Code that breaks the lint tables of code.md, such as an unwrap or a print, merges."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-test"
+kind = "gate-step"
+why = "A change breaks a test of a crate it touched and the commit still lands."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-doctest"
+kind = "gate-step"
+why = "A doc example stops compiling or gives a wrong result while the unit tests pass."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-unsafe-scope"
+kind = "gate-step"
+why = "Unsafe code appears in a crate that architecture.toml does not mark as allowed to hold it."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-commits"
+kind = "gate-step"
+why = "A commit with a bad header, a merge commit or a wrong type for its paths reaches main."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-agents-md"
+kind = "gate-step"
+why = "AGENTS.md or CLAUDE.md grows, loses a required section or is shadowed, so agents miss the rules."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-links"
+kind = "gate-step"
+why = "A doc link, anchor or backticked path points at nothing after a rename."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+# Gate steps: harness/gates.toml, full tier.
+
+[[component]]
+id = "gate-test-integrity"
+kind = "gate-step"
+why = "An agent deletes, skips or weakens a test to make a run green and nobody sees it."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-test-all"
+kind = "gate-step"
+why = "A change breaks a test in a crate the changed-crates scope of the fast tier did not run."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-deps-policy"
+kind = "gate-step"
+why = "A dependency with a banned licence, a banned crate or an unknown source enters the lock file."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-protected-diff"
+kind = "gate-step"
+why = "A branch changes a rule file without review, adds local state, or accepts an ADR itself."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "gate-diff-coverage"
+kind = "gate-step"
+why = "Changed source lines merge with no test that runs them, and nobody sees the gap."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+# Skills: .agents/skills/.
+
+[[component]]
+id = "skill-address-pr-comments"
+kind = "skill"
+why = "Review comments get answered unevenly or left open, so a pull request stalls."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "skill-debug-a-failure"
+kind = "skill"
+why = "An agent guesses at a failing step and patches the symptom instead of finding the cause."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "skill-review-change"
+kind = "skill"
+why = "A change reaches the owner with no review by a reader that did not write it."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "skill-ship-a-change"
+kind = "skill"
+why = "An agent edits main directly or hands over a change it never verified."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "skill-write-docs"
+kind = "skill"
+why = "A doc change breaks the writing rules, or a decision lands with no plan, ADR or research note."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+[[component]]
+id = "skill-write-test"
+kind = "skill"
+why = "A test that never failed, or that copies its expected value from the code, passes as proof."
+owner = "malivix"
+last_checked = "2026-12-02"
+
+# Agents: .agents/agents/.
+
+[[component]]
+id = "agent-reviewer"
+kind = "agent"
+why = "The author's own context hides faults in a diff that a fresh reader would catch."
+owner = "malivix"
+last_checked = "2026-12-02"

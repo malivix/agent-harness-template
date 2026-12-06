@@ -1,0 +1,204 @@
+# The core pack (design D-5): the language-neutral steps every project gets. Its files are the
+# template itself (template/), so it lists no [files]. `harness init` always merges it, after
+# the language packs, so a language pack's steps run first. The schema is docs/packs.md.
+
+version = 1
+
+[pack]
+name = "core"
+version = "0.1.0"
+description = "Language-neutral checks: commits, agent maps, links, protected paths, generated-file drift, test lists."
+detect = []
+per_unit = false
+build_inputs = []
+
+# ---- Gate steps
+
+# QM-91: commit headers, merge commits and trailers from the merge base to the head. With no
+# VCS the row is SKIP "no VCS", never PASS.
+[[gates.fast]]
+id = "commits"
+check = "commits"
+
+# Design D-7 item 5: one harness change in flight, read from the merge-base copy of
+# docs/harness/in-flight.md. New checks start in report stage (D-7 item 4).
+[[gates.fast]]
+id = "in-flight"
+check = "in-flight"
+report_only = true
+
+[[gates.fast]]
+id = "agents-md"
+check = "agents-md"
+
+[[gates.fast]]
+id = "links"
+check = "links"
+
+# The generated files (AGENTS.md managed section, CLAUDE.md, agent settings, CODEOWNERS, CI and
+# git hooks) equal what `harness sync` would write (design D-2).
+[[gates.fast]]
+id = "generated-drift"
+check = "generated-drift"
+
+# QM-108: protected paths changed against the merge base, and an ADR moved to Accepted.
+[[gates.full]]
+id = "protected-diff"
+check = "protected-diff"
+defer_to_ci = true
+
+# QM-40, language-neutral test-integrity (design D-5): the test names that each `[[test_list]]`
+# command of project.toml prints, at the head and at the merge base. `requires` keeps the step
+# out of a project whose packs set no `test_list`, so it never examines nothing.
+[[gates.full]]
+id = "test-lists"
+check = "test-lists"
+requires = "test_list"
+
+# QM-82, scheduled half (quality-measures section 4.2): lychee fetches the outside links. It
+# never blocks a pull request; the scheduled workflow opens an issue on failure.
+[[gates.scheduled]]
+id = "links-online"
+program = "lychee"
+args = ["--no-progress", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
+parser = "exit-code"
+measure = "QM-82"
+timeout_s = 600
+
+# ---- Quality rows
+
+[[quality]]
+qm = "QM-91"
+step = "commits"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "header 72 characters; trailer at least 8 words; 0 merge commits"
+direction = "down"
+tool = "git harness"
+
+[[quality]]
+qm = "QM-91.trailers"
+step = "commits"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "trailer at least 8 words, inside the trailer block"
+direction = "down"
+tool = "git harness"
+
+# Proposed: no catalogue row covers the in-flight limit; the dotted part keeps it under the
+# commits row, whose Harness-change trailer it reads.
+[[quality]]
+qm = "QM-91.in-flight"
+step = "in-flight"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 harness changes added while another branch's change is open at the merge base"
+direction = "down"
+tool = "harness"
+
+[[quality]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "100 lines; Safety at most 20 lines; nested AGENTS.md at most 40 lines"
+direction = "down"
+tool = "harness"
+
+[[quality]]
+qm = "QM-82"
+step = "links"
+tier = "fast (local), scheduled (outside, opens an issue)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "harness"
+
+# Proposed: no catalogue row covers generated-file drift; the dotted part keeps it under the
+# agent-file row and cannot collide with a new number.
+[[quality]]
+qm = "QM-96.generated"
+step = "generated-drift"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 generated files that differ from `harness sync` output"
+direction = "down"
+tool = "harness sync --check"
+
+[[quality]]
+qm = "QM-108"
+step = "protected-diff"
+tier = "full, CI"
+mode = "gate"
+stage = "gate"
+threshold = "0 local-state paths; 0 ADRs moved to Accepted without approval"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[quality]]
+qm = "QM-108.unapproved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "gate"
+stage = "gate"
+threshold = "0 protected paths changed without the owner's approval of the head commit in CI (design D-6)"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[quality]]
+qm = "QM-108.core"
+step = "protected-diff"
+tier = "full, CI"
+mode = "gate"
+stage = "gate"
+threshold = "0 core changes without the owner's approval of the head commit in CI"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[quality]]
+qm = "QM-108.core-local"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; a run with no approval to read lists protected and core changes with the next step"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[quality]]
+qm = "QM-108.approved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[quality]]
+qm = "QM-82"
+step = "links-online"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "0 broken outside links"
+direction = "down"
+tool = "lychee"
+
+# The language-neutral test-integrity (design D-5): a language pack that sets `test_list` gets
+# the `test-lists` step, which compares the test names at the head and at the merge base.
+[[quality]]
+qm = "QM-40"
+step = "test-lists"
+tier = "full"
+mode = "report"
+stage = "report"
+threshold = "0 tests gone against the merge base"
+direction = "down"
+tool = "harness over the pack's test list command"

@@ -1,0 +1,219 @@
+//! `test-lists` (QM-40): tests that a language's own test lister reports at the merge base and
+//! no longer reports at the head. It is the language-neutral half of `test-integrity`: each
+//! `[[test_list]]` of `harness/project.toml` names a command whose output lines are test names
+//! (`pytest --collect-only -q`, `vitest list`, `go test -list .`).
+//!
+//! The check runs each command in its unit folder at the head, and in a scratch worktree at
+//! the merge base. A name the merge base lists and the head does not is a finding. A unit
+//! folder the merge base does not have is new and is skipped. `examined` is the count of names
+//! at the head. With no `[[test_list]]` or no merge base the step is skipped.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use regex::Regex;
+
+use crate::checks::{CheckContext, CheckOutput};
+use crate::config::project::TestList;
+use crate::exit::HarnessError;
+use crate::git;
+use crate::record::Finding;
+
+/// The measure of a finding.
+pub const QM: &str = "QM-40";
+
+/// Runs the check.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when a lister cannot run or fails, or git fails, and
+/// [`HarnessError::Config`] for a bad `pattern`.
+pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+    let lists = &ctx.project.test_list;
+    if lists.is_empty() {
+        return Ok(skipped("harness/project.toml has no [[test_list]]"));
+    }
+    let Some(base) = ctx.merge_base else {
+        return Ok(skipped("no merge base to compare with"));
+    };
+    let mut head = Vec::new();
+    for list in lists {
+        head.push(names(list, &ctx.root.join(&list.path))?);
+    }
+    let dir = crate::config::project::scratch_of(ctx.root)
+        .join("harness-test-lists")
+        .join(base);
+    clear(ctx.root, &dir)?;
+    git::worktree_add_hookless(ctx.root, &dir, base)?;
+    let gone = gone_names(lists, &head, &dir);
+    let removed = git::worktree_remove(ctx.root, &dir);
+    let findings = gone?;
+    removed?;
+    Ok(CheckOutput {
+        examined: head.iter().map(|set| set.len() as u64).sum(),
+        findings,
+        skipped: None,
+    })
+}
+
+fn skipped(reason: &str) -> CheckOutput {
+    CheckOutput {
+        examined: 0,
+        findings: Vec::new(),
+        skipped: Some(reason.to_owned()),
+    }
+}
+
+/// Clears `dir` for a new scratch worktree, also a folder a killed run left.
+fn clear(root: &Path, dir: &Path) -> Result<(), HarnessError> {
+    if git::worktree_remove(root, dir).is_ok() && !dir.exists() {
+        return Ok(());
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|error| HarnessError::Environment {
+            what: format!("cannot remove {}: {error}", dir.display()),
+            install: "delete the folder by hand, then run the check again".to_owned(),
+        })?;
+    }
+    git::worktree_prune(root)
+}
+
+/// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not.
+fn gone_names(
+    lists: &[TestList],
+    head: &[BTreeSet<String>],
+    base_dir: &Path,
+) -> Result<Vec<Finding>, HarnessError> {
+    let mut findings = Vec::new();
+    for (list, now) in lists.iter().zip(head) {
+        let folder = base_dir.join(&list.path);
+        if !folder.is_dir() {
+            continue;
+        }
+        for name in names(list, &folder)?.difference(now) {
+            findings.push(Finding {
+                qm: QM.to_owned(),
+                path: Some(PathBuf::from(&list.path)),
+                line: None,
+                value: None,
+                limit: None,
+                message: format!(
+                    "test `{name}` of unit `{}` is listed at the merge base and not at the head",
+                    list.unit
+                ),
+                fix: "restore the test, or add a `Test-change:` trailer that says why it went"
+                    .to_owned(),
+            });
+        }
+    }
+    Ok(findings)
+}
+
+/// The test names `list` prints in `folder`.
+fn names(list: &TestList, folder: &Path) -> Result<BTreeSet<String>, HarnessError> {
+    let pattern = match &list.pattern {
+        Some(text) => Some(Regex::new(text).map_err(|error| HarnessError::Config {
+            path: PathBuf::from("harness/project.toml"),
+            line: None,
+            message: format!("[[test_list]] `{}`: bad pattern: {error}", list.unit),
+        })?),
+        None => None,
+    };
+    let Some((program, args)) = list.argv.split_first() else {
+        return Err(HarnessError::Config {
+            path: PathBuf::from("harness/project.toml"),
+            line: None,
+            message: format!("[[test_list]] `{}` has an empty `argv`", list.unit),
+        });
+    };
+    let output = Command::new(program)
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .map_err(|error| HarnessError::Environment {
+            what: format!("{program} did not run in {}: {error}", folder.display()),
+            install: format!("install {program}, or run harness doctor"),
+        })?;
+    if !output.status.success() {
+        return Err(HarnessError::Environment {
+            what: format!(
+                "`{}` failed in {}: {}",
+                list.argv.join(" "),
+                folder.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            install:
+                "fix the test collection at that commit, or run the command there to see the fault"
+                    .to_owned(),
+        });
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    Ok(text
+        .lines()
+        .filter_map(|line| match &pattern {
+            Some(regex) => regex
+                .captures(line)
+                .and_then(|found| found.name("name"))
+                .map(|name| name.as_str().to_owned()),
+            None => Some(line.trim().to_owned()).filter(|name| !name.is_empty()),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::project::{DEFAULTS, Project};
+    use crate::fixture::Fixture;
+
+    fn project() -> Project {
+        let mut project = DEFAULTS.clone();
+        project.test_list = vec![TestList {
+            unit: "app".to_owned(),
+            path: ".".to_owned(),
+            argv: vec!["cat".to_owned(), "tests.txt".to_owned()],
+            pattern: Some("^test (?P<name>\\S+)$".to_owned()),
+        }];
+        project
+    }
+
+    fn check(fixture: &Fixture, project: &Project, base: Option<&str>) -> CheckOutput {
+        let context = CheckContext {
+            project,
+            policy: project,
+            root: fixture.root(),
+            merge_base: base,
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+        };
+        run(&context).unwrap()
+    }
+
+    #[test]
+    fn a_test_the_head_no_longer_lists_is_a_finding() {
+        let fixture = Fixture::new("test_lists_gone");
+        fixture.git_init();
+        fixture.write("tests.txt", "test a\ntest b\nnoise\n");
+        let base = fixture.commit("test: add a and b");
+        fixture.write("tests.txt", "test a\ntest c\n");
+        let output = check(&fixture, &project(), Some(&base));
+        assert_eq!(output.examined, 2);
+        assert_eq!(output.findings.len(), 1);
+        assert!(
+            output.findings[0].message.contains("`b`"),
+            "{:?}",
+            output.findings
+        );
+    }
+
+    #[test]
+    fn no_list_or_no_merge_base_skips() {
+        let fixture = Fixture::new("test_lists_skip");
+        assert!(check(&fixture, &DEFAULTS, Some("abc")).skipped.is_some());
+        assert!(check(&fixture, &project(), None).skipped.is_some());
+    }
+}

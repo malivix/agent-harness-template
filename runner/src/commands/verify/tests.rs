@@ -1,0 +1,1194 @@
+//! The tests of the `verify` command, in their own file.
+
+use super::default_branch::{SCAFFOLD_REASON, first_run_reason};
+use super::*;
+use crate::checks::CheckEntry;
+use crate::config::gates::PackageFilter;
+use crate::exit::ExitCode;
+use crate::fixture::Fixture;
+use crate::verify::plan::Baseline;
+
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+#[test]
+fn gate_record_holds_tier_head_lines() {
+    let fixture = Fixture::new("gate_record_holds_tier_head_lines");
+    let lines = vec!["PASS      fmt: ok".to_owned(), "1 passed".to_owned()];
+    let head = Some("b".repeat(40));
+    let options = parse_options(&args(&["full", "--staged", "--step", "fmt"])).unwrap();
+    gate_record(&options, (head.clone(), false), &lines, ExitCode::Failed)
+        .write(fixture.root())
+        .unwrap();
+    let read = GateRecord::read(fixture.root()).unwrap().unwrap();
+    assert_eq!(read.tier, "full");
+    assert_eq!(read.head, head);
+    assert!(!read.clean);
+    assert_eq!(read.code, 1);
+    assert_eq!(read.lines, lines);
+    assert_eq!(read.steps, ["fmt"]);
+    assert!(read.staged);
+}
+
+#[test]
+fn clean_at_end_sees_mid_run_changes() {
+    let fixture = Fixture::new("clean_at_end_sees_mid_run_changes");
+    fixture.git_init();
+    fixture.write("README.md", "start\n");
+    fixture.commit("start");
+    let head = git::commit_of(fixture.root(), "HEAD").unwrap();
+    assert!(clean_at_end(fixture.root(), (head.as_deref(), true)).unwrap());
+    assert!(!clean_at_end(fixture.root(), (head.as_deref(), false)).unwrap());
+    fixture.write("README.md", "edited\n");
+    assert!(!clean_at_end(fixture.root(), (head.as_deref(), true)).unwrap());
+    fixture.commit("mid run");
+    assert!(!clean_at_end(fixture.root(), (head.as_deref(), true)).unwrap());
+}
+
+#[test]
+fn parses_every_flag() {
+    let options = parse_options(&args(&[
+        "full",
+        "--staged",
+        "--ci",
+        "--step",
+        "fmt",
+        "--step",
+        "test",
+        "--all-crates",
+        "--report-only",
+        "--from-base",
+    ]))
+    .unwrap();
+    assert_eq!(options.tier, Tier::Full);
+    assert!(options.staged && options.ci);
+    assert_eq!(options.filter, ["fmt", "test"]);
+    assert_eq!(options.crates, CrateScope::All);
+    assert_eq!(options.rows, Rows::ReportOnly);
+    assert_eq!(options.level, Level::FromBase);
+    let plain = parse_options(&args(&["fast"])).unwrap();
+    assert_eq!((plain.rows, plain.level), (Rows::Gate, Level::Top));
+}
+
+#[test]
+fn bad_command_lines_are_usage() {
+    for words in [
+        &[][..],
+        &["slow"][..],
+        &["fast", "--nope"][..],
+        &["fast", "--step"][..],
+        &["fast", "--step", "--ci"][..],
+    ] {
+        let error = parse_options(&args(words)).unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Usage, "{words:?}");
+    }
+}
+
+#[test]
+fn ci_place_reads_the_event_name() {
+    let local = parse_options(&args(&["fast"])).unwrap();
+    let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
+    assert_eq!(place(&local, Some("pull_request")), Place::Local);
+    assert_eq!(place(&ci, Some("pull_request")), Place::CiPullRequest);
+    assert_eq!(
+        place(&ci, Some("pull_request_review")),
+        Place::CiPullRequest
+    );
+    assert_eq!(place(&ci, Some("push")), Place::Ci);
+    assert_eq!(place(&ci, None), Place::Ci);
+}
+
+#[test]
+fn program_step_without_parser_is_config() {
+    let step = Step {
+        id: "fmt".to_owned(),
+        action: Action::Program {
+            program: "cargo".to_owned(),
+            args: Vec::new(),
+        },
+        tool: None,
+        env: std::collections::BTreeMap::new(),
+        scope: crate::config::gates::Scope::Workspace,
+        packages: PackageFilter::All,
+        when_changed: Vec::new(),
+        timeout_s: Some(30),
+        defer_to_ci: false,
+        report_only: false,
+        parse: crate::config::gates::ParseSpec::NONE,
+        dir: None,
+    };
+    let removed = [PlannedStep {
+        step: step.clone(),
+        verdict: Verdict::Removed,
+        gate_diff: true,
+    }];
+    // A removed step does not run, so the branch may delete its parser with it.
+    check_parsers(&removed, &[]).unwrap();
+    let planned = [PlannedStep {
+        step,
+        verdict: Verdict::Defer,
+        gate_diff: false,
+    }];
+    let error = check_parsers(&planned, &[]).unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Config);
+    assert!(
+        error.to_string().contains("no parser for step fmt"),
+        "{error}"
+    );
+}
+
+#[test]
+fn lib_filter_expands_only_library_crates() {
+    let expansion = Expansion {
+        packages: vec!["nexo".to_owned(), "xtask".to_owned()],
+        lib_packages: vec!["xtask".to_owned()],
+        ..Expansion::default()
+    };
+    let words = args(&["test", "--doc", "{packages}"]);
+    let lib = step_expansion(&expansion, PackageFilter::Lib);
+    assert_eq!(expand(&words, &lib), ["test", "--doc", "-p", "xtask"]);
+    let all = step_expansion(&expansion, PackageFilter::All);
+    assert_eq!(
+        expand(&words, &all),
+        ["test", "--doc", "-p", "nexo", "-p", "xtask"]
+    );
+}
+
+#[test]
+fn package_arg_renders_names_and_paths() {
+    let expansion = Expansion {
+        packages: vec!["api".to_owned(), "web".to_owned()],
+        package_arg: vec!["--dir".to_owned(), "{path}".to_owned(), "{name}".to_owned()],
+        package_dirs: vec![("api".to_owned(), "services/api".to_owned())],
+        ..Expansion::default()
+    };
+    assert_eq!(
+        expand(&args(&["lint", "{packages}"]), &expansion),
+        [
+            "lint",
+            "--dir",
+            "services/api",
+            "api",
+            "--dir",
+            "web",
+            "web"
+        ]
+    );
+}
+
+#[test]
+fn changed_units_is_an_alias_of_changed_crates() {
+    let file = GatesFile::from_toml(
+        "version = 1\n[repo]\ndefault_branch = \"main\"\n[[fast]]\nid = \"t\"\nprogram = \"x\"\n\
+         timeout_s = 5\nscope = \"changed-units\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        file.fast[0].scope,
+        crate::config::gates::Scope::ChangedCrates
+    );
+}
+
+#[test]
+fn placeholders_expand_as_whole_arguments() {
+    let expansion = Expansion {
+        packages: vec!["a".to_owned(), "b".to_owned()],
+        core_packages: vec!["c".to_owned()],
+        diff_file: Some(PathBuf::from("/run/diff.patch")),
+        ..Expansion::default()
+    };
+    let words = args(&["test", "{packages}", "{core_packages}", "{diff_file}"]);
+    assert_eq!(
+        expand(&words, &expansion),
+        ["test", "-p", "a", "-p", "b", "-p", "c", "/run/diff.patch"]
+    );
+    assert_eq!(
+        expand(&args(&["{packages}"]), &Expansion::default()),
+        Vec::<String>::new()
+    );
+}
+
+fn context(root: &Path) -> CheckContext<'_> {
+    CheckContext {
+        project: &crate::config::project::DEFAULTS,
+        policy: &crate::config::project::DEFAULTS,
+        root,
+        merge_base: None,
+        staged: false,
+        ci: false,
+        changed_files: &[],
+        packages: &[],
+        approval: None,
+    }
+}
+
+fn input<'a>(
+    root: &'a Path,
+    planned: &'a [PlannedStep],
+    context: &'a CheckContext<'a>,
+    quality: &'a QualityFile,
+    registry: &'a [CheckEntry],
+) -> RunInput<'a> {
+    RunInput {
+        root,
+        tools_root: root,
+        run_dir: root,
+        planned,
+        context,
+        quality,
+        registry,
+        parsers: &[],
+        parent_env: &[],
+        place: Place::Local,
+        expansion: &EMPTY,
+        deadline: None,
+        started: Instant::now(),
+        gate_diff_reason: SCAFFOLD_REASON,
+        unpinned: &NO_NOTES,
+        report_only: false,
+        report_steps: &[],
+    }
+}
+
+static NO_NOTES: pins::Unpinned = pins::Unpinned::new();
+
+static EMPTY: Expansion = Expansion {
+    packages: Vec::new(),
+    lib_packages: Vec::new(),
+    core_packages: Vec::new(),
+    diff_file: None,
+    package_arg: Vec::new(),
+    package_dirs: Vec::new(),
+};
+
+fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
+    PlannedStep {
+        step: Step {
+            id: id.to_owned(),
+            action: Action::Check(id.to_owned()),
+            tool: None,
+            env: std::collections::BTreeMap::new(),
+            scope: crate::config::gates::Scope::Workspace,
+            packages: PackageFilter::All,
+            when_changed: Vec::new(),
+            timeout_s: None,
+            defer_to_ci: false,
+            report_only: false,
+            parse: crate::config::gates::ParseSpec::NONE,
+            dir: None,
+        },
+        verdict,
+        gate_diff: false,
+    }
+}
+
+#[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+fn two_examined(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+    Ok(crate::checks::CheckOutput {
+        examined: 2,
+        findings: Vec::new(),
+        ..crate::checks::CheckOutput::default()
+    })
+}
+
+#[test]
+fn run_with_every_step_skipped_passes() {
+    let fixture = Fixture::new("run_with_every_step_skipped_passes_and_records");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let planned = [
+        check_step("a", Verdict::Skip("no merge base".to_owned())),
+        check_step("b", Verdict::Skip("no crate changed".to_owned())),
+    ];
+    let context = context(fixture.root());
+    let result = run_steps(&input(fixture.root(), &planned, &context, &quality, &[])).unwrap();
+    let (lines, code) = render::render(&result.rows, fixture.root());
+    assert_eq!(code, ExitCode::Success);
+    let last = lines.last().unwrap();
+    assert!(
+        last.starts_with("0 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped."),
+        "{last}"
+    );
+    let record = std::fs::read_to_string(fixture.root().join("target/quality/a.json")).unwrap();
+    assert!(record.contains("\"skipped\""), "{record}");
+}
+
+/// A removed step gets its `GATE-DIFF` row only: it neither runs nor writes a record.
+#[test]
+fn removed_step_prints_only_its_gate_diff_row() {
+    let fixture = Fixture::new("removed_step_prints_only_its_gate_diff_row");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let mut gone = check_step("gone", Verdict::Removed);
+    gone.gate_diff = true;
+    let planned = [gone];
+    let context = context(fixture.root());
+    // The registry is empty, so running the step would be a config error.
+    let result = run_steps(&input(fixture.root(), &planned, &context, &quality, &[])).unwrap();
+    let kinds: Vec<RowKind> = result.rows.iter().map(|row| row.kind).collect();
+    assert_eq!(kinds, [RowKind::GateDiff]);
+    assert_eq!(result.walls, []);
+    assert!(!fixture.root().join("target/quality/gone.json").exists());
+}
+
+#[test]
+fn report_only_rows_never_fail() {
+    let row = |kind: RowKind, summary: &str| Row {
+        id: "demo".to_owned(),
+        kind,
+        lines: vec![summary.to_owned(), "detail".to_owned()],
+    };
+    let rows = as_reports(vec![
+        row(RowKind::Fail, "exited with 1"),
+        row(RowKind::Unknown, "examined nothing"),
+        row(RowKind::Report, "2 findings"),
+    ]);
+    let kinds: Vec<RowKind> = rows.iter().map(|each| each.kind).collect();
+    assert_eq!(kinds, [RowKind::Report; 3]);
+    assert_eq!(rows[0].lines, ["was FAIL: exited with 1"]);
+    assert_eq!(rows[1].lines, ["was UNKNOWN: examined nothing"]);
+    assert_eq!(rows[2].lines, ["2 findings", "detail"]);
+    assert_eq!(
+        render::render(&rows, Path::new("logs")).1,
+        ExitCode::Success
+    );
+}
+
+#[test]
+fn reviews_are_read_only_for_approval_checks() {
+    assert!(reads_approval(&[check_step(
+        "protected-diff",
+        Verdict::Run
+    )]));
+    assert!(reads_approval(&[
+        check_step("layers", Verdict::Run),
+        check_step("test-integrity", Verdict::Run),
+    ]));
+    assert!(!reads_approval(&[check_step("layers", Verdict::Run)]));
+    // `commits` ends its range at the checked pull request head, not GitHub's test merge.
+    assert!(reads_approval(&[check_step("commits", Verdict::Run)]));
+    assert!(!reads_approval(&[check_step(
+        "protected-diff",
+        Verdict::Defer
+    )]));
+    assert!(!reads_approval(&[check_step(
+        "test-integrity",
+        Verdict::Skip("no merge base".to_owned())
+    )]));
+}
+
+#[test]
+fn github_is_read_only_for_review_checks() {
+    // `commits` needs only the checked head, which git and the event file give.
+    assert!(!needs_github(&[check_step("commits", Verdict::Run)]));
+    assert!(!needs_github(&[
+        check_step("commits", Verdict::Run),
+        check_step("protected-diff", Verdict::Defer),
+        check_step("test-integrity", Verdict::Skip("no merge base".to_owned())),
+    ]));
+    assert!(needs_github(&[
+        check_step("commits", Verdict::Run),
+        check_step("protected-diff", Verdict::Run),
+    ]));
+    assert!(needs_github(&[check_step("test-integrity", Verdict::Run)]));
+}
+
+/// The vars of a pull request run checked out at `sha`, with the event file at `event` and a
+/// repository that `gh` cannot read.
+fn pull_run_vars(sha: &str, event: &Path) -> Vec<(OsString, OsString)> {
+    [
+        ("GITHUB_REF", OsString::from("refs/pull/7/merge")),
+        (
+            "GITHUB_REPOSITORY",
+            OsString::from("example-owner.invalid/no-such-repo"),
+        ),
+        ("GITHUB_SHA", OsString::from(sha)),
+        ("GITHUB_EVENT_PATH", event.as_os_str().to_owned()),
+    ]
+    .into_iter()
+    .map(|(key, value)| (OsString::from(key), value))
+    .collect()
+}
+
+#[test]
+fn fast_ci_run_reads_the_head_without_github() {
+    let fixture = Fixture::new("fast_ci_run_reads_the_head_without_github");
+    fixture.write("a.txt", "a\n");
+    fixture.git_init();
+    fixture.commit("base");
+    let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    fixture.write(
+        "event.json",
+        &format!("{{\"pull_request\": {{\"number\": 7, \"head\": {{\"sha\": \"{head}\"}}}}}}"),
+    );
+    let vars = pull_run_vars(&head, &fixture.root().join("event.json"));
+    let commits = [check_step("commits", Verdict::Run)];
+    let expected = checks::Approval {
+        reviews: Vec::new(),
+        comments: Vec::new(),
+        pr_author: String::new(),
+        owners: crate::github::CodeOwners::default(),
+        head: Ok(head),
+    };
+    // Only the head read can give this offline: the full read asks `gh` for the reviews first.
+    assert_eq!(
+        approval_of(fixture.root(), &vars, None, &commits).unwrap(),
+        Some(expected)
+    );
+    let layers = [check_step("layers", Verdict::Run)];
+    assert_eq!(
+        approval_of(fixture.root(), &vars, None, &layers).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn check_step_runs_in_process() {
+    let fixture = Fixture::new("check_step_runs_in_process_with_a_log_and_gate_diff_row");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let registry = [CheckEntry {
+        id: "demo",
+        run: two_examined,
+        harness: true,
+        needs_merge_base: false,
+    }];
+    let mut planned = [check_step("demo", Verdict::Run)];
+    planned[0].gate_diff = true;
+    let context = context(fixture.root());
+    let run = input(fixture.root(), &planned, &context, &quality, &registry);
+    let result = run_steps(&run).unwrap();
+    let kinds: Vec<RowKind> = result.rows.iter().map(|row| row.kind).collect();
+    assert_eq!(kinds, [RowKind::Pass, RowKind::GateDiff]);
+    assert!(fixture.root().join("demo.log").exists());
+    assert_eq!(
+        render::render(&result.rows, fixture.root()).1,
+        ExitCode::Success
+    );
+}
+
+fn sleeping(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+    std::thread::sleep(Duration::from_millis(1300));
+    two_examined(&context(Path::new(".")))
+}
+
+#[test]
+fn check_past_the_deadline_fails_with_timeout() {
+    let fixture = Fixture::new("check_past_the_deadline_fails_with_timeout");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let registry = [CheckEntry {
+        id: "slow",
+        run: sleeping,
+        harness: false,
+        needs_merge_base: false,
+    }];
+    let planned = [check_step("slow", Verdict::Run)];
+    let context = context(fixture.root());
+    let mut run = input(fixture.root(), &planned, &context, &quality, &registry);
+    run.deadline = Some(Duration::from_secs(1));
+    let result = run_steps(&run).unwrap();
+    assert_eq!(result.rows[0].kind, RowKind::Fail);
+    assert!(
+        result.rows[0].lines[0].contains("timeout"),
+        "{:?}",
+        result.rows[0].lines
+    );
+}
+
+#[test]
+fn deferred_step_writes_a_skipped_record() {
+    let fixture = Fixture::new("deferred_step_writes_a_skipped_record");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let planned = [check_step("later", Verdict::Defer)];
+    let context = context(fixture.root());
+    run_steps(&input(fixture.root(), &planned, &context, &quality, &[])).unwrap();
+    let record = std::fs::read_to_string(fixture.root().join("target/quality/later.json")).unwrap();
+    assert!(record.contains("\"skipped\""), "{record}");
+}
+
+#[test]
+fn no_merge_base_selects_every_crate() {
+    let workspace = [
+        crates::Crate {
+            name: "a".to_owned(),
+            dir: PathBuf::from("a"),
+            deps: Vec::new(),
+            has_lib: true,
+        },
+        crates::Crate {
+            name: "b".to_owned(),
+            dir: PathBuf::from("b"),
+            deps: Vec::new(),
+            has_lib: true,
+        },
+    ];
+    let changed = [PathBuf::from("a/src/lib.rs")];
+    assert_eq!(
+        select_packages(
+            (Path::new("."), &workspace[..]),
+            CrateScope::Changed,
+            None,
+            &changed,
+            &crate::config::project::DEFAULTS
+        ),
+        ["a", "b"]
+    );
+    assert_eq!(
+        select_packages(
+            (Path::new("."), &workspace[..]),
+            CrateScope::Changed,
+            Some("abc"),
+            &changed,
+            &crate::config::project::DEFAULTS
+        ),
+        ["a"]
+    );
+    assert_eq!(
+        select_packages(
+            (Path::new("."), &workspace[..]),
+            CrateScope::All,
+            Some("abc"),
+            &[],
+            &crate::config::project::DEFAULTS
+        ),
+        ["a", "b"]
+    );
+}
+
+const GATES: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                     [[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\ntimeout_s = 30\n";
+
+/// A repository with `harness/` files on `main` and a feature branch.
+fn repository(name: &str, gates: &str) -> Fixture {
+    let fixture = Fixture::new(name);
+    fixture.git_init();
+    fixture.write("harness/gates.toml", gates);
+    fixture.write("harness/quality.toml", "version = 1\n");
+    fixture.commit("base");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("README.md", "change\n");
+    fixture.commit("change");
+    fixture
+}
+
+fn vars(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+    pairs
+        .iter()
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+        .collect()
+}
+
+#[test]
+fn shallow_clone_with_ci_is_config() {
+    let source = repository("shallow_clone_with_ci_is_config_source", GATES);
+    let clone = Fixture::new("shallow_clone_with_ci_is_config_clone");
+    let url = format!("file://{}", source.root().display());
+    clone.git(&[
+        "clone", "--quiet", "--depth", "1", "--branch", "feat/x", &url, ".",
+    ]);
+    let options = parse_options(&args(&["fast", "--ci"])).unwrap();
+    let event = vars(&[
+        ("GITHUB_EVENT_NAME", "pull_request"),
+        ("GITHUB_BASE_REF", "main"),
+    ]);
+    let error = run_in(clone.root(), &options, &event, Instant::now()).unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Config, "{error}");
+    assert!(
+        error.to_string().contains("fetch the full history"),
+        "{error}"
+    );
+}
+
+#[test]
+fn default_branch_from_origin_head_may_be_checked_out() {
+    let source = repository("default_branch_from_origin_head_source", GATES);
+    source.git(&["switch", "--quiet", "main"]);
+    let clone = Fixture::new("default_branch_from_origin_head_clone");
+    let url = format!("file://{}", source.root().display());
+    clone.git(&["clone", "--quiet", &url, "."]);
+    assert_eq!(clone.git(&["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(
+        default_name(clone.root(), "main", Place::Local, &[]).unwrap(),
+        "main"
+    );
+    clone.git(&["switch", "--quiet", "--detach", "HEAD"]);
+    assert_eq!(
+        default_name(clone.root(), "main", Place::Local, &[]).unwrap(),
+        "main"
+    );
+}
+
+/// Ruling R-16: a local run whose default branch is the current branch is a first run
+/// against an empty base, where it used to be a config error.
+#[test]
+fn default_branch_equal_to_current_branch_is_a_first_run() {
+    let fixture = repository("default_branch_equal_to_current_branch_is_config", GATES);
+    fixture.git(&["switch", "--quiet", "main"]);
+    assert_eq!(
+        default_name(fixture.root(), "main", Place::Local, &[]).unwrap(),
+        "main"
+    );
+    let reason = first_run_reason(fixture.root(), "main").unwrap();
+    let reason = reason.expect("a first run");
+    assert!(reason.contains("current branch"), "{reason}");
+    assert_eq!(
+        default_name(fixture.root(), "trunk", Place::Local, &[]).unwrap(),
+        "trunk"
+    );
+    assert_eq!(first_run_reason(fixture.root(), "trunk").unwrap(), None);
+}
+
+#[test]
+fn default_copy_names_its_kind() {
+    let fixture = repository("default_copy_names_its_kind", GATES);
+    match default_copy(fixture.root(), "main").unwrap() {
+        DefaultCopy::Found(file) => assert_eq!(file.fast[0].id, "fmt"),
+        copy @ (DefaultCopy::Mismatch(_) | DefaultCopy::Scaffold | DefaultCopy::NoRef) => {
+            panic!("expected the default copy, got {copy:?}")
+        }
+    }
+    assert!(matches!(
+        default_copy(fixture.root(), "trunk").unwrap(),
+        DefaultCopy::NoRef
+    ));
+    let other = repository(
+        "default_copy_names_its_kind_mismatch",
+        &GATES.replace("\"main\"", "\"trunk\""),
+    );
+    let copy = default_copy(other.root(), "main").unwrap();
+    assert!(matches!(copy, DefaultCopy::Mismatch(_)), "{copy:?}");
+    assert!(
+        copy.reason("main").contains("trunk"),
+        "{}",
+        copy.reason("main")
+    );
+    let bare = Fixture::new("default_copy_names_its_kind_scaffold");
+    bare.git_init();
+    bare.write("README.md", "x\n");
+    bare.commit("base");
+    assert!(matches!(
+        default_copy(bare.root(), "main").unwrap(),
+        DefaultCopy::Scaffold
+    ));
+}
+
+/// A branch may delete a check and its step, so the default copy may name a check this build
+/// lacks. It still loads, and the step shows as removed.
+#[test]
+fn default_copy_may_name_a_deleted_check() {
+    let gates = format!("{GATES}[[fast]]\nid = \"gone\"\ncheck = \"nexo-deleted-check\"\n");
+    let fixture = repository("default_copy_may_name_a_deleted_check", &gates);
+    match default_copy(fixture.root(), "main").unwrap() {
+        DefaultCopy::Found(file) => assert_eq!(file.fast[1].id, "gone"),
+        copy @ (DefaultCopy::Mismatch(_) | DefaultCopy::Scaffold | DefaultCopy::NoRef) => {
+            panic!("expected the default copy, got {copy:?}")
+        }
+    }
+}
+
+/// The repository of [`repository`], detached at the tip of `feat/x`, whose own gates file
+/// names `feat/x` as the default branch.
+fn self_naming(name: &str) -> Fixture {
+    let fixture = repository(name, GATES);
+    fixture.write(
+        "harness/gates.toml",
+        &GATES.replace("\"main\"", "\"feat/x\""),
+    );
+    fixture.commit("name itself");
+    fixture.git(&["switch", "--quiet", "--detach", "HEAD"]);
+    fixture
+}
+
+fn config_text(result: Result<String, HarnessError>) -> String {
+    let error = result.unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Config, "{error}");
+    error.to_string()
+}
+
+#[test]
+fn ci_pull_request_without_base_ref_is_config() {
+    let fixture = self_naming("ci_pull_request_without_base_ref_is_config");
+    let text = config_text(default_name(
+        fixture.root(),
+        "feat/x",
+        Place::CiPullRequest,
+        &[],
+    ));
+    assert!(text.contains("GITHUB_BASE_REF"), "{text}");
+}
+
+#[test]
+fn ci_pull_request_uses_base_ref() {
+    let fixture = self_naming("ci_pull_request_uses_base_ref");
+    let name = default_name(
+        fixture.root(),
+        "feat/x",
+        Place::CiPullRequest,
+        &[("GITHUB_BASE_REF".into(), "main".into())],
+    );
+    assert_eq!(name.unwrap(), "main");
+}
+
+#[test]
+fn ci_push_without_origin_head_is_config() {
+    let fixture = repository("ci_push_without_origin_head_is_config", GATES);
+    let text = config_text(default_name(fixture.root(), "main", Place::Ci, &[]));
+    assert!(text.contains("no default branch"), "{text}");
+}
+
+/// Ruling R-16: a self-naming file makes a local run a first run, which trusts no default
+/// copy, where it used to be a config error.
+#[test]
+fn local_detached_self_naming_file_is_a_first_run() {
+    let fixture = self_naming("local_detached_self_naming_file_is_config");
+    let reason = first_run_reason(fixture.root(), "feat/x").unwrap();
+    let text = reason.expect("a first run");
+    assert!(text.contains("HEAD"), "{text}");
+}
+
+/// Ruling R-16, as above, for a default branch at `HEAD`'s second parent.
+#[test]
+fn file_name_at_head_second_parent_is_a_first_run() {
+    let fixture = repository("file_name_at_head_second_parent_is_config", GATES);
+    fixture.git(&["switch", "--quiet", "-c", "side"]);
+    fixture.write("side.md", "side\n");
+    fixture.commit("side");
+    fixture.git(&["switch", "--quiet", "feat/x"]);
+    fixture.git(&["merge", "--quiet", "--no-ff", "--no-edit", "side"]);
+    let reason = first_run_reason(fixture.root(), "side").unwrap();
+    let text = reason.expect("a first run");
+    assert!(text.contains("second parent"), "{text}");
+}
+
+#[test]
+fn run_on_the_default_branch_checks_every_crate() {
+    let source = repository("run_on_the_default_branch_source", GATES);
+    source.git(&["switch", "--quiet", "main"]);
+    source.write("main.md", "second\n");
+    source.commit("second on main");
+    let clone = Fixture::new("run_on_the_default_branch_clone");
+    let url = format!("file://{}", source.root().display());
+    clone.git(&["clone", "--quiet", &url, "."]);
+    let name = default_name(clone.root(), "main", Place::Local, &[]).unwrap();
+    let found = git::merge_base(clone.root(), &name).unwrap();
+    assert!(found.is_some(), "main shares its own tip");
+    let merge_base = effective_merge_base(clone.root(), found).unwrap();
+    assert_eq!(merge_base, None);
+    let workspace = [
+        crates::Crate {
+            name: "a".to_owned(),
+            dir: PathBuf::from("a"),
+            deps: Vec::new(),
+            has_lib: true,
+        },
+        crates::Crate {
+            name: "b".to_owned(),
+            dir: PathBuf::from("b"),
+            deps: Vec::new(),
+            has_lib: true,
+        },
+    ];
+    let packages = select_packages(
+        (Path::new("."), &workspace[..]),
+        CrateScope::Changed,
+        merge_base.as_deref(),
+        &[],
+        &crate::config::project::DEFAULTS,
+    );
+    assert_eq!(packages, ["a", "b"]);
+    let gates = GatesFile::from_toml(
+        "version = 1\n[repo]\ndefault_branch = \"main\"\n[[fast]]\nid = \"test\"\n\
+         program = \"cargo\"\nscope = \"changed-crates\"\nwhen_changed = [\"docs/**\"]\n\
+         timeout_s = 60\n",
+    )
+    .unwrap();
+    let planned = plan::plan(&PlanInput {
+        tier: Tier::Fast,
+        branch: &gates,
+        baseline: Baseline::Default(&gates),
+        registry: &[],
+        filter: &[],
+        changed_files: &[],
+        packages: &packages,
+        lib_packages: &packages,
+        merge_base: merge_base.as_deref(),
+        history: History::DefaultTip,
+        crates: CrateScope::Changed,
+        place: Place::Local,
+    })
+    .unwrap();
+    assert_eq!(planned[0].verdict, Verdict::Run);
+}
+
+/// The shipped quality file, the default-branch copy of the stage tests.
+const SHIPPED_QUALITY: &str = include_str!("../../../tests/data/nexo/harness/quality.toml");
+
+/// The shipped quality file with the row of `qm` set to `stage = "report"`.
+fn demoted(qm: &str) -> String {
+    let at = SHIPPED_QUALITY.find(&format!("qm = \"{qm}\"\n")).unwrap();
+    let (head, tail) = SHIPPED_QUALITY.split_at(at);
+    format!(
+        "{head}{}",
+        tail.replacen("stage = \"gate\"", "stage = \"report\"", 1)
+    )
+}
+
+#[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+fn qm_108_finding(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+    Ok(one_finding("QM-108"))
+}
+
+fn one_finding(qm: &str) -> crate::checks::CheckOutput {
+    crate::checks::CheckOutput {
+        examined: 1,
+        findings: vec![crate::record::Finding {
+            qm: qm.to_owned(),
+            path: Some(PathBuf::from("harness/quality.toml")),
+            line: None,
+            value: None,
+            limit: None,
+            message: "the stage differs".to_owned(),
+            fix: "restore the stage".to_owned(),
+        }],
+        ..crate::checks::CheckOutput::default()
+    }
+}
+
+/// Runs the check `step`, whose one finding is on `qm`, in a repository whose branch demotes
+/// that row of the default-branch quality file to a report, and returns the row kind.
+fn demoted_row(test: &str, qm: &str, step: &'static str, run: crate::checks::CheckFn) -> RowKind {
+    let fixture = Fixture::new(test);
+    fixture.git_init();
+    fixture.write("harness/gates.toml", GATES);
+    fixture.write("harness/quality.toml", SHIPPED_QUALITY);
+    fixture.commit("base");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("harness/quality.toml", &demoted(qm));
+    fixture.commit("demote a gate row");
+    let copy = default_copy(fixture.root(), "main").unwrap();
+    let branch = QualityFile::load(fixture.root()).unwrap();
+    let quality = effective_quality(fixture.root(), "main", &copy, branch).unwrap();
+    let registry = [CheckEntry {
+        id: step,
+        run,
+        harness: false,
+        needs_merge_base: false,
+    }];
+    let planned = [check_step(step, Verdict::Run)];
+    let context = context(fixture.root());
+    let result = run_steps(&input(
+        fixture.root(),
+        &planned,
+        &context,
+        &quality,
+        &registry,
+    ))
+    .unwrap();
+    result.rows[0].kind
+}
+
+#[test]
+fn planted_protected_diff_self_demoted() {
+    let kind = demoted_row(
+        "planted_protected_diff_self_demoted",
+        "QM-108",
+        "protected-diff",
+        qm_108_finding,
+    );
+    assert_eq!(kind, RowKind::Fail);
+}
+
+#[test]
+fn scaffold_reads_the_branch_quality_file() {
+    let fixture = Fixture::new("scaffold_reads_the_branch_quality_file");
+    fixture.git_init();
+    fixture.write("README.md", "x\n");
+    fixture.commit("base");
+    let branch = QualityFile::from_toml(&demoted("QM-108")).unwrap();
+    let quality = effective_quality(
+        fixture.root(),
+        "main",
+        &DefaultCopy::Scaffold,
+        branch.clone(),
+    )
+    .unwrap();
+    assert_eq!(quality, branch);
+}
+
+/// A clone of a one-crate workspace whose only branch is `main`, checked out at its tip, so
+/// its merge base with `origin/HEAD` is `HEAD` itself.
+fn default_tip_clone(name: &str) -> Fixture {
+    let source = Fixture::new(&format!("{name}_source"));
+    source.git_init();
+    source.write("harness/gates.toml", GATES);
+    source.write("harness/quality.toml", "version = 1\n");
+    source.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"a\"]\nresolver = \"3\"\n",
+    );
+    source.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.0.0\"\n",
+    );
+    source.write(
+        "a/Cargo.toml",
+        "[package]\nname = \"a\"\nedition = \"2024\"\n",
+    );
+    source.write("a/src/lib.rs", "\n");
+    source.commit("base");
+    source.write("README.md", "second\n");
+    source.commit("second on main");
+    let clone = Fixture::new(&format!("{name}_clone"));
+    let url = format!("file://{}", source.root().display());
+    clone.git(&["clone", "--quiet", &url, "."]);
+    clone
+}
+
+#[test]
+fn ci_run_on_the_default_branch_tip_plans_every_crate() {
+    let clone = default_tip_clone("ci_run_on_the_default_branch_tip");
+    for tier in ["fast", "scheduled"] {
+        let options = parse_options(&args(&[tier, "--ci"])).unwrap();
+        let inputs = read_inputs(
+            clone.root(),
+            &options,
+            &vars(&[("GITHUB_EVENT_NAME", "push")]),
+        )
+        .unwrap();
+        assert_eq!(inputs.place, Place::Ci);
+        assert_eq!(inputs.merge_base, None);
+        assert_eq!(inputs.packages, ["a"]);
+        plan_run(&inputs, &options).unwrap();
+    }
+}
+
+#[test]
+fn unpinned_opt_out_is_local_only() {
+    let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1")]);
+    let local = parse_options(&args(&["fast"])).unwrap();
+    let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
+    assert_eq!(pin_policy(&local, &on), pins::Policy::AllowUnpinned);
+    assert_eq!(pin_policy(&ci, &on), pins::Policy::Pinned);
+    let other = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "yes")]);
+    assert_eq!(pin_policy(&local, &other), pins::Policy::Pinned);
+    assert_eq!(pin_policy(&local, &[]), pins::Policy::Pinned);
+}
+
+#[test]
+fn unpinned_opt_out_takes_the_harness_name() {
+    let on = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "1")]);
+    let local = parse_options(&args(&["fast"])).unwrap();
+    let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
+    assert_eq!(pin_policy(&local, &on), pins::Policy::AllowUnpinned);
+    assert_eq!(pin_policy(&ci, &on), pins::Policy::Pinned);
+    let runner = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "1"), ("CI", "true")]);
+    assert_eq!(pin_policy(&local, &runner), pins::Policy::Pinned);
+}
+
+#[test]
+fn unpinned_opt_out_is_refused_on_a_ci_runner() {
+    let local = parse_options(&args(&["fast"])).unwrap();
+    for runner in ["GITHUB_ACTIONS", "CI"] {
+        let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
+        assert_eq!(pin_policy(&local, &on), pins::Policy::Pinned, "{runner}");
+    }
+}
+
+#[test]
+fn unpinned_step_row_says_so() {
+    let fixture = Fixture::new("unpinned_step_row_says_so");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let registry = [CheckEntry {
+        id: "demo",
+        run: two_examined,
+        harness: false,
+        needs_merge_base: false,
+    }];
+    let planned = [check_step("demo", Verdict::Run)];
+    let context = context(fixture.root());
+    let notes = pins::Unpinned::from([("demo".to_owned(), "UNPINNED fake 1.2.3".to_owned())]);
+    let mut run = input(fixture.root(), &planned, &context, &quality, &registry);
+    run.unpinned = &notes;
+    let result = run_steps(&run).unwrap();
+    assert!(
+        result.rows[0].lines[0].starts_with("UNPINNED fake 1.2.3; "),
+        "{:?}",
+        result.rows[0].lines
+    );
+}
+
+/// A repository with one crate and a fast `fmt` step that runs the pinned tool `fake`.
+fn crate_repository(name: &str, gates: &str) -> Fixture {
+    let fixture = repository(name, gates);
+    fixture.write(
+        ".gitignore",
+        "target/\n.artifacts/\n.harness/\n.worktrees/\n",
+    );
+    fixture.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n",
+    );
+    fixture.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    );
+    fixture.write("src/lib.rs", "");
+    fixture.commit("add a crate");
+    fixture
+}
+
+#[cfg(unix)]
+#[test]
+fn worktree_runs_the_tools_of_the_main_checkout() {
+    use std::os::unix::fs::PermissionsExt;
+    let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                 [[fast]]\nid = \"fmt\"\nprogram = \"fake\"\ntool = \"fake\"\ntimeout_s = 30\n";
+    let fixture = crate_repository("worktree_runs_the_tools_of_the_main_checkout", gates);
+    fixture.write(
+        "harness/tools.toml",
+        "[tool.fake]\nversion = \"1.2.3\"\nsource = \"https://x\"\n",
+    );
+    fixture.commit("pin fake");
+    let fake = crate::config::tools::binary_path(fixture.root(), "fake");
+    std::fs::create_dir_all(fake.parent().unwrap()).unwrap();
+    // The step prints what `cargo fmt -- -v` prints for one clean file.
+    let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'fake 1.2.3'; exit 0; fi\n\
+                  echo 'Formatting src/lib.rs'\n\
+                  echo 'Spent 0.000s in the formatting phase'\n";
+    std::fs::write(&fake, script).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    fixture.git(&["worktree", "add", "--quiet", "-b", "feat/y", ".worktrees/y"]);
+    let worktree = fixture.root().join(".worktrees").join("y");
+    assert!(!worktree.join(".harness").exists());
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let env = vec![(OsString::from("PATH"), path)];
+    let options = parse_options(&args(&["fast", "--all-crates", "--step", "fmt"])).unwrap();
+    let report = run_in(&worktree, &options, &env, Instant::now()).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert!(!worktree.join(".harness").join("tools").exists());
+}
+
+#[test]
+fn mid_run_edit_marks_the_measured_head_dirty() {
+    let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                 [[fast]]\nid = \"fmt\"\nprogram = \"sh\"\n\
+                 args = [\"-c\", \"echo edited > README.md\"]\ntimeout_s = 30\n";
+    let fixture = repository("mid_run_edit_marks_the_measured_head_dirty", gates);
+    fixture.write(".gitignore", "target/\n.artifacts/\n");
+    fixture.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n",
+    );
+    fixture.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    );
+    fixture.write("src/lib.rs", "");
+    fixture.commit("add a crate");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let env = vec![(OsString::from("PATH"), path)];
+    let options = parse_options(&args(&["fast", "--all-crates", "--step", "fmt"])).unwrap();
+    run_in(fixture.root(), &options, &env, Instant::now()).unwrap();
+    fixture.git(&["checkout", "--quiet", "--", "README.md"]);
+    assert!(git::is_clean(fixture.root()).unwrap());
+    let head = logs::read_head(fixture.root()).unwrap();
+    assert!(!head.clean, "a mid-run edit left {head:?}");
+}
+
+#[test]
+fn report_pass_keeps_the_measured_head() {
+    let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                 [[fast]]\nid = \"fmt\"\nprogram = \"sh\"\n\
+                 args = [\"-c\", \"true\"]\ntimeout_s = 30\n";
+    let fixture = repository("report_pass_keeps_the_measured_head", gates);
+    fixture.write(".gitignore", "target/\n.artifacts/\n");
+    fixture.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\n",
+    );
+    fixture.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    );
+    fixture.write("src/lib.rs", "");
+    fixture.commit("add a crate");
+    // The gate records in `target/quality/` measured another commit, and the file says so.
+    let other = logs::MeasuredHead {
+        commit: "0".repeat(40),
+        clean: true,
+    };
+    logs::write_head(fixture.root(), Some(&other)).unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let env = vec![(OsString::from("PATH"), path)];
+    let options = parse_options(&args(&[
+        "fast",
+        "--all-crates",
+        "--report-only",
+        "--step",
+        "fmt",
+    ]))
+    .unwrap();
+    run_in(fixture.root(), &options, &env, Instant::now()).unwrap();
+    assert_eq!(logs::read_head(fixture.root()), Some(other));
+}
+
+/// The branch pass after a merge-base run: its core rows report, and their records go to
+/// `target/quality-report/`, so the merge-base record in `target/quality/` stays.
+#[test]
+fn branch_pass_keeps_the_merge_base_core_records() {
+    let fixture = Fixture::new("branch_pass_keeps_the_merge_base_core_records");
+    fixture.git_init();
+    fixture.commit("base");
+    let base_record = fixture.root().join("target/quality/commits.json");
+    fixture.write(
+        "target/quality/commits.json",
+        "{\"from\": \"merge base\"}\n",
+    );
+    let mut options = parse_options(&args(&["fast", "--ci"])).unwrap();
+    options.core_reports = vec!["commits".to_owned()];
+    start_records(fixture.root(), &options, crate::config::project::Vcs::Git).unwrap();
+    assert!(base_record.exists(), "the merge-base record was cleared");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let planned = [
+        check_step("commits", Verdict::Run),
+        check_step("a", Verdict::Run),
+    ];
+    let registry = [
+        CheckEntry {
+            id: "commits",
+            run: two_examined,
+            harness: false,
+            needs_merge_base: false,
+        },
+        CheckEntry {
+            id: "a",
+            run: two_examined,
+            harness: false,
+            needs_merge_base: false,
+        },
+    ];
+    let context = context(fixture.root());
+    let run = RunInput {
+        report_steps: &options.core_reports,
+        ..input(fixture.root(), &planned, &context, &quality, &registry)
+    };
+    let result = run_steps(&run).unwrap();
+    let text = std::fs::read_to_string(&base_record).unwrap();
+    assert_eq!(text, "{\"from\": \"merge base\"}\n");
+    let report = fixture.root().join("target/quality-report/commits.json");
+    assert!(report.exists(), "no report record for commits");
+    assert!(fixture.root().join("target/quality/a.json").exists());
+    let mut rows = result.rows;
+    rows.push(render::gate_diff_row("commits", "changed"));
+    let kinds: Vec<RowKind> = core_as_reports(rows, &options.core_reports)
+        .iter()
+        .map(|row| row.kind)
+        .collect();
+    assert_eq!(kinds, [RowKind::Report, RowKind::Pass, RowKind::GateDiff]);
+    // A plain gate run still clears the folder.
+    start_records(
+        fixture.root(),
+        &parse_options(&args(&["fast"])).unwrap(),
+        crate::config::project::Vcs::Git,
+    )
+    .unwrap();
+    assert!(!base_record.exists());
+}

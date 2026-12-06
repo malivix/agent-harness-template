@@ -1,0 +1,21 @@
+# Outside tools, pinned to exact versions (harness.md section 8.2).
+# Each version was read from the crates.io release list on 2026-11-29. A release newer than
+# 2026-11-22 sits inside the 7-day cooldown (QM-63) and is not pinned.
+# `source` is the repository URL. A row with `url` is a binary install and needs `sha256`.
+
+# Published 2026-11-13.
+[tool.cargo-nextest]
+version = "0.9.152"
+source = "https://github.com/nextest-rs/nextest"
+
+# Published 2026-11-16. 0.22.0 (2026-11-19) is inside the cooldown.
+[tool.cargo-deny]
+version = "0.21.0"
+source = "https://github.com/EmbarkStudios/cargo-deny"
+
+# Published 2026-11-20.
+[tool.cargo-llvm-cov]
+version = "0.9.2"
+source = "https://github.com/taiki-e/cargo-llvm-cov"
+# The binary is a cargo subcommand and rejects a bare --version.
+version_args = ["llvm-cov", "--version"]

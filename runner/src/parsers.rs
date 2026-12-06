@@ -1,0 +1,150 @@
+//! The parser of each program step, by step ID (HAR-11).
+//!
+//! Each parser reads one tool's output and returns the step's [`CheckOutput`]. Output that a
+//! parser cannot read gives `examined = 0`, so the step prints `UNKNOWN` (HAR-09). A run that
+//! exits non-zero with no parsed finding gets one finding: the first error line the tool
+//! printed.
+//!
+//! [`CheckOutput`]: crate::checks::CheckOutput
+
+pub mod clippy;
+pub mod deps_policy;
+pub mod diff_coverage;
+pub mod doctest;
+pub mod fmt;
+pub mod generic;
+pub mod test;
+
+use std::path::{Path, PathBuf};
+
+use crate::checks::{ParserFn, ProgramOutput};
+use crate::record::Finding;
+
+/// The language-neutral parsers a step names with `parser = "..."` (design D-5). Each needs
+/// the step's `measure`.
+pub const GENERIC: &[&str] = &["exit-code", "junit", "sarif", "lines"];
+
+/// Every program-step parser, keyed by parser name: the step's `parser`, else its step ID. A
+/// program step with no row here is a config error.
+pub const PARSERS: &[(&str, ParserFn)] = &[
+    ("exit-code", generic::exit_code),
+    ("junit", generic::junit),
+    ("sarif", generic::sarif),
+    ("lines", generic::lines),
+    ("fmt", fmt::parse),
+    ("clippy", clippy::parse),
+    ("test", test::parse),
+    // The full tier's workspace run of the same nextest command (QM-38).
+    ("test-all", test::parse),
+    ("doctest", doctest::parse),
+    ("deps-policy", deps_policy::parse),
+    ("diff-coverage", diff_coverage::parse),
+];
+
+/// The fix line of the `UNKNOWN` row of a step whose parser examined nothing, for the steps
+/// whose usual cause is known.
+pub const EMPTY_FIXES: &[(&str, &str)] = &[(
+    "doctest",
+    "add a doc example to a public item of the changed crate; if it has one, the output was \
+     cut, so read the log",
+)];
+
+/// The program steps whose parser reads the merge base itself, such as `diff-coverage`, which
+/// reads `git diff <merge-base>`. With no merge base the planner skips them.
+pub const MERGE_BASE_STEPS: &[&str] = &["diff-coverage"];
+
+/// True when the parser of the program step `id` needs a merge base ([`MERGE_BASE_STEPS`]).
+#[must_use]
+pub fn needs_merge_base(id: &str) -> bool {
+    MERGE_BASE_STEPS.contains(&id)
+}
+
+/// The fix line of the `UNKNOWN` row of the step `id`, when [`EMPTY_FIXES`] names one.
+#[must_use]
+pub fn empty_fix(id: &str) -> Option<&'static str> {
+    EMPTY_FIXES
+        .iter()
+        .find(|(name, _)| *name == id)
+        .map(|(_, fix)| *fix)
+}
+
+/// The parser of the step `id` in `table`.
+#[must_use]
+pub fn find_in(table: &[(&str, ParserFn)], id: &str) -> Option<ParserFn> {
+    table
+        .iter()
+        .find(|(name, _)| *name == id)
+        .map(|(_, parser)| *parser)
+}
+
+/// The finding of a run that exited non-zero with no parsed finding: the first line of
+/// stderr, then of stdout, that starts with `error`. `None` for a zero exit, a signal, a run
+/// that has findings already, or output with no error line.
+pub(crate) fn exit_finding(
+    output: &ProgramOutput,
+    found: &[Finding],
+    qm: &str,
+    fix: &str,
+) -> Option<Finding> {
+    let failed = output.status.is_some_and(|code| code != 0);
+    if !failed || !found.is_empty() {
+        return None;
+    }
+    let line = [&output.stderr, &output.stdout]
+        .into_iter()
+        .find_map(|stream| {
+            String::from_utf8_lossy(stream)
+                .lines()
+                .map(str::trim)
+                .find(|line| line.starts_with("error"))
+                .map(str::to_owned)
+        })?;
+    Some(Finding {
+        qm: qm.to_owned(),
+        path: None,
+        line: None,
+        value: None,
+        limit: None,
+        message: line,
+        fix: fix.to_owned(),
+    })
+}
+
+/// `path` relative to `root` when it sits under it, else `path` as the tool printed it.
+pub(crate) fn relative(root: &Path, path: &str) -> PathBuf {
+    let path = Path::new(path);
+    path.strip_prefix(root).unwrap_or(path).to_path_buf()
+}
+
+/// Helpers for the parser tests.
+#[cfg(test)]
+pub(crate) mod sample {
+    use std::path::Path;
+    use std::time::SystemTime;
+
+    use crate::checks::{ParseContext, ProgramOutput};
+
+    /// A program output with the exit status `status`.
+    pub(crate) fn output(status: i32, stdout: &[u8], stderr: &[u8]) -> ProgramOutput {
+        ProgramOutput {
+            status: Some(status),
+            stdout: stdout.to_vec(),
+            stderr: stderr.to_vec(),
+        }
+    }
+
+    /// A context for a step in `root` that started now.
+    pub(crate) fn context(root: &Path) -> ParseContext<'_> {
+        ParseContext {
+            spec: &crate::config::gates::ParseSpec::NONE,
+            root,
+            started: SystemTime::now(),
+            merge_base: None,
+        }
+    }
+
+    /// The first half of `text`, which cuts a record in the middle.
+    pub(crate) fn cut(text: &[u8]) -> Vec<u8> {
+        text[..text.len() / 2].to_vec()
+    }
+}

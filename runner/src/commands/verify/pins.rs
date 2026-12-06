@@ -1,0 +1,302 @@
+//! The tool pins of the program steps that run (harness.md section 6), in their own file.
+//!
+//! A program step whose `tool` is set runs only when `.harness/tools/bin/<tool>` of the main
+//! checkout reports the version that `harness/tools.toml` of the current checkout pins. A
+//! worktree has no tools of its own: `tools install` writes them to the main checkout only. A
+//! missing or other version is exit 4 with the install command. A copy on the global `PATH`
+//! does not count.
+//!
+//! A local run may set [`ALLOW_UNPINNED`] to `1` while the pins are not installed. Each such
+//! step still runs, and its row says `UNPINNED <tool> <ran> (pin <version>)`, where `<ran>` is
+//! the version of the first copy on the `PATH`, so the run is visibly no pinned proof. `--ci`
+//! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
+//! decision log, an owner-reversible ruling).
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::path::Path;
+
+use crate::config::gates::Action;
+use crate::config::tools::{self, Installed, ToolsFile};
+use crate::exit::HarnessError;
+use crate::verify::plan::{PlannedStep, Verdict};
+
+/// The variable that lets a local run use tools that are not the pinned copies. nexo's name,
+/// [`LEGACY_ALLOW_UNPINNED`], works too.
+pub(super) const ALLOW_UNPINNED: &str = crate::config::project::ALLOW_UNPINNED;
+
+/// nexo's name of [`ALLOW_UNPINNED`].
+pub(super) const LEGACY_ALLOW_UNPINNED: &str = crate::config::project::LEGACY_ALLOW_UNPINNED;
+
+/// The install command of a missing or wrong pin.
+const INSTALL: &str = "cargo xtask tools install";
+
+/// Whether a run may use a tool other than the pinned copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Policy {
+    /// Every tool must be the pinned copy: CI, and a local run without the opt-out.
+    Pinned,
+    /// A local run with [`ALLOW_UNPINNED`] set to `1`.
+    AllowUnpinned,
+}
+
+/// The note each step with an unpinned tool prints, by step ID. Empty when every pin holds.
+pub type Unpinned = BTreeMap<String, String>;
+
+/// Checks the pin of each program step that runs and names a `tool`.
+///
+/// The pins come from `harness/tools.toml` under `root`, and the installed copies from
+/// `.harness/tools/bin` under `tools_root`, the main checkout of `root`. `policy` is
+/// [`Policy::AllowUnpinned`] only for a local run with [`ALLOW_UNPINNED`] set to `1`. `path`
+/// is the `PATH` of the xtask process, where an unpinned copy is looked up.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`], exit 4, for a tool that is missing or reports
+/// another version under [`Policy::Pinned`], and [`HarnessError::Config`] for a `tool` with no
+/// row in `harness/tools.toml`.
+pub(super) fn check(
+    root: &Path,
+    tools_root: &Path,
+    planned: &[PlannedStep],
+    policy: Policy,
+    path: Option<&OsStr>,
+) -> Result<Unpinned, HarnessError> {
+    let wanted: Vec<(&str, &str)> = planned
+        .iter()
+        .filter(|entry| entry.verdict == Verdict::Run)
+        .filter(|entry| matches!(entry.step.action, Action::Program { .. }))
+        .filter_map(|entry| Some((entry.step.id.as_str(), entry.step.tool.as_deref()?)))
+        .collect();
+    let mut unpinned = Unpinned::new();
+    if wanted.is_empty() {
+        return Ok(unpinned);
+    }
+    let file = ToolsFile::load(root)?;
+    for (step, key) in wanted {
+        let tool = file.tool(key).ok_or_else(|| HarnessError::Config {
+            path: Path::new("harness").join("gates.toml"),
+            line: None,
+            message: format!(
+                "step {step} names tool {key}, which has no row in harness/tools.toml; add \
+                 the row or drop the key"
+            ),
+        })?;
+        let found = match tools::probe_installed(tools_root, tool)? {
+            Installed::Version(version) if version == tool.version => continue,
+            Installed::Version(version) => format!("reports {version}"),
+            Installed::Unreadable => "reports no version".to_owned(),
+            Installed::Absent => "is missing".to_owned(),
+        };
+        if policy == Policy::Pinned {
+            return Err(HarnessError::Environment {
+                what: format!(
+                    "step {step} needs {key} {}, and {} {found}",
+                    tool.version,
+                    tools::binary_path(tools_root, key).display()
+                ),
+                install: INSTALL.to_owned(),
+            });
+        }
+        let ran = running_version(tools_root, tool, path)?;
+        unpinned.insert(
+            step.to_owned(),
+            format!("UNPINNED {key} {ran} (pin {})", tool.version),
+        );
+    }
+    Ok(unpinned)
+}
+
+/// The version of the first copy of `tool` on `path` outside `.harness/tools/bin` of
+/// `tools_root`, the copy an unpinned step runs, or `missing` or `unknown`.
+fn running_version(
+    tools_root: &Path,
+    tool: &tools::Tool,
+    path: Option<&OsStr>,
+) -> Result<String, HarnessError> {
+    let file = format!("{}{}", tool.key, std::env::consts::EXE_SUFFIX);
+    let pinned = tools::bin_folder(tools_root);
+    let found = path
+        .map(std::env::split_paths)
+        .into_iter()
+        .flatten()
+        .filter(|folder| *folder != pinned)
+        .map(|folder| folder.join(&file))
+        .find(|candidate| candidate.is_file());
+    let Some(found) = found else {
+        return Ok("missing".to_owned());
+    };
+    Ok(match tools::probe_at(&found, tool)? {
+        Installed::Version(version) => version,
+        Installed::Unreadable => "unknown".to_owned(),
+        Installed::Absent => "missing".to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::gates::{PackageFilter, Scope, Step};
+    use crate::exit::ExitCode;
+    use crate::fixture::Fixture;
+
+    const TOOLS: &str = "[tool.fake]\nversion = \"1.2.3\"\nsource = \"https://x\"\n";
+
+    fn program(id: &str, tool: Option<&str>, verdict: Verdict) -> PlannedStep {
+        PlannedStep {
+            step: Step {
+                id: id.to_owned(),
+                action: Action::Program {
+                    program: "fake".to_owned(),
+                    args: Vec::new(),
+                },
+                tool: tool.map(str::to_owned),
+                env: BTreeMap::new(),
+                scope: Scope::Workspace,
+                packages: PackageFilter::All,
+                when_changed: Vec::new(),
+                timeout_s: Some(10),
+                defer_to_ci: false,
+                report_only: false,
+                parse: crate::config::gates::ParseSpec::NONE,
+                dir: None,
+            },
+            verdict,
+            gate_diff: false,
+        }
+    }
+
+    fn fixture(test: &str) -> Fixture {
+        let fixture = Fixture::new(test);
+        fixture.write("harness/tools.toml", TOOLS);
+        fixture
+    }
+
+    #[cfg(unix)]
+    fn install(fixture: &Fixture, version: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = tools::binary_path(fixture.root(), "fake");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, format!("#!/bin/sh\necho 'fake {version}'\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn planted_pins_missing_tool_is_exit_4() {
+        let fixture = fixture("planted_pins_missing_tool_is_exit_4");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let error = check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::Pinned,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Environment, "{error}");
+        assert!(error.to_string().contains("fake 1.2.3"), "{error}");
+        assert!(error.to_string().contains(INSTALL), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn planted_pins_wrong_version_is_exit_4() {
+        let fixture = fixture("planted_pins_wrong_version_is_exit_4");
+        install(&fixture, "1.2.4");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let error = check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::Pinned,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Environment, "{error}");
+        assert!(error.to_string().contains("reports 1.2.4"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pinned_tool_passes() {
+        let fixture = fixture("pins_pinned_tool_passes");
+        install(&fixture, "1.2.3");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        assert_eq!(
+            check(
+                fixture.root(),
+                fixture.root(),
+                &planned,
+                Policy::Pinned,
+                None
+            )
+            .unwrap(),
+            Unpinned::new()
+        );
+    }
+
+    #[test]
+    fn opt_out_marks_the_step() {
+        let fixture = fixture("pins_opt_out_marks_the_step");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let unpinned = check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::AllowUnpinned,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            unpinned.get("step").map(String::as_str),
+            Some("UNPINNED fake missing (pin 1.2.3)")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opt_out_shows_the_version_that_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = fixture("pins_opt_out_shows_the_version_that_runs");
+        install(&fixture, "1.2.4");
+        let global = fixture.root().join("global");
+        std::fs::create_dir_all(&global).unwrap();
+        let copy = global.join("fake");
+        std::fs::write(&copy, "#!/bin/sh\necho 'fake 0.9.0'\n").unwrap();
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths([tools::bin_folder(fixture.root()), global]).unwrap();
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let unpinned = check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::AllowUnpinned,
+            Some(&path),
+        )
+        .unwrap();
+        assert_eq!(
+            unpinned.get("step").map(String::as_str),
+            Some("UNPINNED fake 0.9.0 (pin 1.2.3)")
+        );
+    }
+
+    #[test]
+    fn steps_that_do_not_run_need_no_pin() {
+        let fixture = Fixture::new("pins_steps_that_do_not_run_need_no_pin");
+        let planned = [
+            program("later", Some("fake"), Verdict::Defer),
+            program("bare", None, Verdict::Run),
+        ];
+        assert_eq!(
+            check(
+                fixture.root(),
+                fixture.root(),
+                &planned,
+                Policy::Pinned,
+                None
+            )
+            .unwrap(),
+            Unpinned::new()
+        );
+    }
+}

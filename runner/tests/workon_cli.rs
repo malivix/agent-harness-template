@@ -1,0 +1,362 @@
+//! Runs the built `xtask workon` in a fixture repository with a bare `origin`.
+//!
+//! The crate's `Fixture` helper is private to the unit tests, so this file builds its own
+//! folders with the same isolation: every git call and every `xtask` run clears its env, reads
+//! no global or system git config and stops its repository search at the fixture folder.
+
+/// The helpers sit in a test module, so the test allowances of `clippy.toml` cover them.
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    /// The usage line of `workon`.
+    const USAGE: &str =
+        "usage: cargo xtask workon <type>/<name> [--from <ref>] | --list | --remove <type>/<name>";
+
+    #[cfg(not(windows))]
+    const NULL_DEVICE: &str = "/dev/null";
+    #[cfg(windows)]
+    const NULL_DEVICE: &str = "NUL";
+
+    /// A fixture: `repo/` is the main checkout, `origin.git/` its bare remote.
+    struct Setup {
+        root: PathBuf,
+        repo: PathBuf,
+    }
+
+    impl Setup {
+        /// The worktree folder of a slug.
+        fn worktree(&self, slug: &str) -> PathBuf {
+            self.repo.join(".worktrees").join(slug)
+        }
+    }
+
+    /// Clears the env of `command` and refills only what git needs, as the crate's `Fixture`
+    /// does.
+    fn isolate(command: &mut Command, root: &Path) {
+        command.env_clear();
+        for name in ["PATH", "SYSTEMROOT"] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        command
+            .env("HOME", root)
+            .env("USERPROFILE", root)
+            .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CEILING_DIRECTORIES", root);
+    }
+
+    /// Runs git in `dir` with a fixed identity and date. Returns stdout, trimmed.
+    fn git(root: &Path, dir: &Path, args: &[&str]) -> String {
+        let mut command = Command::new("git");
+        isolate(&mut command, root);
+        let output = command
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "fixture")
+            .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+            .env("GIT_AUTHOR_DATE", "1767225600 +0000")
+            .env("GIT_COMMITTER_NAME", "fixture")
+            .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+            .env("GIT_COMMITTER_DATE", "1767225600 +0000")
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "init.defaultBranch=main",
+            ])
+            .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// Writes a file in `dir`, stages everything and commits it. Returns the commit SHA.
+    fn commit_in(setup: &Setup, dir: &Path, file: &str, message: &str) -> String {
+        std::fs::write(dir.join(file), format!("{message}\n")).expect("write the file");
+        git(&setup.root, dir, &["add", "-A"]);
+        git(
+            &setup.root,
+            dir,
+            &["commit", "--quiet", "--no-verify", "-m", message],
+        );
+        git(&setup.root, dir, &["rev-parse", "HEAD"])
+    }
+
+    /// A main checkout on `main` with one commit, a minimal `harness/gates.toml` and no remote.
+    fn local_repo(name: &str) -> Setup {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("xtask-fixtures")
+            .join("workon-cli")
+            .join(name);
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("remove the old fixture");
+        }
+        std::fs::create_dir_all(root.join("repo").join("harness")).expect("fixture folder");
+        let root = root.canonicalize().expect("canonical root");
+        let setup = Setup {
+            repo: root.join("repo"),
+            root,
+        };
+        std::fs::write(
+            setup.repo.join("harness").join("gates.toml"),
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n",
+        )
+        .expect("write gates.toml");
+        std::fs::write(setup.repo.join(".gitignore"), ".worktrees/\n").expect("write ignore");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["init", "--quiet", "--template="],
+        );
+        commit_in(&setup, &setup.repo, "README.md", "first");
+        setup
+    }
+
+    /// As [`local_repo`], with a bare `origin` that holds `main`.
+    fn remote_repo(name: &str) -> Setup {
+        let setup = local_repo(name);
+        let origin = setup.root.join("origin.git");
+        git(
+            &setup.root,
+            &setup.root,
+            &["init", "--quiet", "--bare", "--template=", "origin.git"],
+        );
+        let origin_text = origin.to_string_lossy().into_owned();
+        git(
+            &setup.root,
+            &setup.repo,
+            &["remote", "add", "origin", &origin_text],
+        );
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "main"],
+        );
+        setup
+    }
+
+    fn xtask_in(setup: &Setup, dir: &Path, args: &[&str]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+        isolate(&mut command, &setup.root);
+        command
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .expect("xtask runs")
+    }
+
+    fn workon(setup: &Setup, args: &[&str]) -> Output {
+        let mut full = vec!["workon"];
+        full.extend_from_slice(args);
+        xtask_in(setup, &setup.repo, &full)
+    }
+
+    fn stdout(out: &Output) -> String {
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn stderr(out: &Output) -> String {
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    }
+
+    fn head_of(setup: &Setup, dir: &Path) -> String {
+        git(&setup.root, dir, &["rev-parse", "HEAD"])
+    }
+
+    #[test]
+    fn creates_worktree_printing_path_last() {
+        let setup = remote_repo("creates_worktree_printing_path_last");
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let folder = setup.worktree("chore-smoke");
+        assert!(folder.is_dir());
+        let text = stdout(&out);
+        let last = text.lines().last().expect("a last line");
+        assert!(Path::new(last).is_absolute(), "not absolute: {last}");
+        assert_eq!(
+            Path::new(last).canonicalize().unwrap(),
+            folder.canonicalize().unwrap()
+        );
+        let branch = git(&setup.root, &folder, &["branch", "--show-current"]);
+        assert_eq!(branch, "chore/smoke");
+    }
+
+    #[test]
+    fn starts_from_origin_default() {
+        let setup = remote_repo("starts_from_origin_default");
+        let origin_main = git(&setup.root, &setup.repo, &["rev-parse", "origin/main"]);
+        let local_main = commit_in(&setup, &setup.repo, "ahead.md", "ahead");
+        assert_ne!(origin_main, local_main);
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert_eq!(head_of(&setup, &setup.worktree("chore-smoke")), origin_main);
+    }
+
+    #[test]
+    fn falls_back_to_local_default() {
+        let setup = local_repo("falls_back_to_local_default");
+        let local_main = commit_in(&setup, &setup.repo, "ahead.md", "ahead");
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert_eq!(head_of(&setup, &setup.worktree("chore-smoke")), local_main);
+    }
+
+    #[test]
+    fn from_sets_the_start() {
+        let setup = remote_repo("from_sets_the_start");
+        let first = head_of(&setup, &setup.repo);
+        commit_in(&setup, &setup.repo, "second.md", "second");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "main"],
+        );
+        let out = workon(&setup, &["chore/smoke", "--from", &first]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert_eq!(head_of(&setup, &setup.worktree("chore-smoke")), first);
+    }
+
+    #[test]
+    fn from_with_leading_hyphen_exits_two() {
+        let setup = remote_repo("from_with_leading_hyphen_exits_two");
+        let out = workon(&setup, &["chore/smoke", "--from", "--upload-pack=x"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(stderr(&out).trim_end(), USAGE);
+        assert!(!setup.worktree("chore-smoke").exists());
+        let branches = git(
+            &setup.root,
+            &setup.repo,
+            &["branch", "--list", "chore/smoke"],
+        );
+        assert_eq!(branches, "");
+    }
+
+    #[test]
+    fn bad_name_exits_two() {
+        let setup = remote_repo("bad_name_exits_two");
+        let out = workon(&setup, &["Feature/x"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(
+            stderr(&out).contains("`Feature/x` is not a branch name"),
+            "stderr: {}",
+            stderr(&out)
+        );
+        assert!(!setup.repo.join(".worktrees").exists());
+    }
+
+    #[test]
+    fn existing_branch_exits_one() {
+        let setup = remote_repo("existing_branch_exits_one");
+        let first = workon(&setup, &["chore/smoke"]);
+        assert_eq!(first.status.code(), Some(0), "stderr: {}", stderr(&first));
+        let second = workon(&setup, &["chore/smoke"]);
+        assert_eq!(second.status.code(), Some(1));
+        let text = format!("{}{}", stdout(&second), stderr(&second));
+        assert!(
+            text.contains("branch `chore/smoke` exists"),
+            "output: {text}"
+        );
+    }
+
+    #[test]
+    fn list_prints_one_line_per_worktree() {
+        let setup = remote_repo("list_prints_one_line_per_worktree");
+        assert_eq!(workon(&setup, &["chore/one"]).status.code(), Some(0));
+        assert_eq!(workon(&setup, &["chore/two"]).status.code(), Some(0));
+        let out = workon(&setup, &["--list"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let text = stdout(&out);
+        let rows: Vec<(String, PathBuf)> = text
+            .lines()
+            .map(|line| {
+                let (branch, path) = line.split_once(' ').expect("a branch and a path");
+                (
+                    branch.to_owned(),
+                    PathBuf::from(path).canonicalize().unwrap(),
+                )
+            })
+            .collect();
+        let expected = vec![
+            ("main".to_owned(), setup.repo.canonicalize().unwrap()),
+            (
+                "chore/one".to_owned(),
+                setup.worktree("chore-one").canonicalize().unwrap(),
+            ),
+            (
+                "chore/two".to_owned(),
+                setup.worktree("chore-two").canonicalize().unwrap(),
+            ),
+        ];
+        assert_eq!(rows, expected);
+    }
+
+    #[test]
+    fn remove_deletes_clean_worktree_keeping_branch() {
+        let setup = remote_repo("remove_deletes_clean_worktree_keeping_branch");
+        assert_eq!(workon(&setup, &["chore/smoke"]).status.code(), Some(0));
+        let folder = setup.worktree("chore-smoke");
+        git(
+            &setup.root,
+            &folder,
+            &["push", "--quiet", "origin", "chore/smoke"],
+        );
+        let out = workon(&setup, &["--remove", "chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert!(!folder.exists());
+        let branches = git(
+            &setup.root,
+            &setup.repo,
+            &["branch", "--list", "chore/smoke"],
+        );
+        assert_eq!(branches, "chore/smoke");
+    }
+
+    #[test]
+    fn remove_refuses_uncommitted_changes() {
+        let setup = remote_repo("remove_refuses_uncommitted_changes");
+        assert_eq!(workon(&setup, &["chore/smoke"]).status.code(), Some(0));
+        let folder = setup.worktree("chore-smoke");
+        std::fs::write(folder.join("README.md"), "edited\n").unwrap();
+        let out = workon(&setup, &["--remove", "chore/smoke"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            stdout(&out).contains("uncommitted changes"),
+            "{}",
+            stdout(&out)
+        );
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn remove_refuses_unpushed_commits() {
+        let setup = remote_repo("remove_refuses_unpushed_commits");
+        assert_eq!(workon(&setup, &["chore/smoke"]).status.code(), Some(0));
+        let folder = setup.worktree("chore-smoke");
+        commit_in(&setup, &folder, "work.md", "work");
+        let out = workon(&setup, &["--remove", "chore/smoke"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(stdout(&out).contains("1 commit"), "{}", stdout(&out));
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn runs_from_inside_a_worktree() {
+        let setup = remote_repo("runs_from_inside_a_worktree");
+        assert_eq!(workon(&setup, &["chore/one"]).status.code(), Some(0));
+        let inside = setup.worktree("chore-one");
+        let out = xtask_in(&setup, &inside, &["workon", "chore/two"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert!(setup.worktree("chore-two").is_dir());
+        assert!(!inside.join(".worktrees").exists());
+    }
+}

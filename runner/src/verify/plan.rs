@@ -1,0 +1,391 @@
+//! Plans a verify run: which steps run, which are skipped or deferred, and which the branch
+//! removed or changed against the default branch (harness.md section 4.3).
+//!
+//! The steps come from the branch's `harness/gates.toml`, in branch form (option B of
+//! harness.md section 15.1). A step the branch changed against the default branch's copy runs
+//! in its branch version, marked `gate_diff`. A step the branch removed does not run; it is
+//! planned as [`Verdict::Removed`], marked `gate_diff`, so the run prints its `GATE-DIFF` row.
+//! With no gates file on the default branch, every branch step is marked. The harness checks
+//! of the registry come first, once each, in their branch form.
+//!
+//! The core checks ([`CORE_CHECKS`]) are the exception (design D-7 item 5, ruling R-28): a
+//! core step of the default copy always runs in its default form, so a branch that deletes,
+//! renames or weakens it is still judged by it. A project that installs the runner has no
+//! merge-base build, so this is what keeps its judges; in nexo the merge-base build runs them
+//! first and the branch pass only reports them.
+//!
+//! The merge-base run of a CI pull request (`--from-base`) passes the default copy as the
+//! branch file, so it plans the default-branch steps as before.
+//!
+//! The planner fails closed without history. A CI run with no default-branch ref or no merge
+//! base is a config error. A local run with no merge base counts every crate as changed and
+//! every `when_changed` glob as matched.
+
+use std::path::{Path, PathBuf};
+
+use crate::checks::{self, CheckEntry};
+use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
+use crate::exit::HarnessError;
+use crate::walk;
+
+mod crate_scope;
+pub use crate_scope::CrateScope;
+
+mod place;
+pub use place::Place;
+
+mod verdict;
+pub use verdict::Verdict;
+
+mod baseline;
+pub use baseline::Baseline;
+
+mod planned_step;
+pub use planned_step::PlannedStep;
+
+mod plan_input;
+pub use plan_input::PlanInput;
+
+mod history;
+pub use history::History;
+
+/// The placeholder whose file holds `git diff <merge-base>`. A step that names it needs a
+/// merge base.
+const DIFF_FILE: &str = "{diff_file}";
+
+/// A tier of `harness/gates.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    /// `verify fast`.
+    Fast,
+    /// `verify full`.
+    Full,
+    /// `verify scheduled`.
+    Scheduled,
+}
+
+impl Tier {
+    /// The tier named `name`, as the command line gives it.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "fast" => Some(Self::Fast),
+            "full" => Some(Self::Full),
+            "scheduled" => Some(Self::Scheduled),
+            _ => None,
+        }
+    }
+
+    /// The tier's name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Full => "full",
+            Self::Scheduled => "scheduled",
+        }
+    }
+
+    /// The steps of this tier in `file`.
+    #[must_use]
+    pub fn steps(self, file: &GatesFile) -> &[Step] {
+        match self {
+            Self::Fast => &file.fast,
+            Self::Full => &file.full,
+            Self::Scheduled => &file.scheduled,
+        }
+    }
+}
+
+/// The suffix of a branch-added step that names a harness check under the check's own ID. The
+/// renamed report is judged by the rows of its base ID.
+pub const BRANCH_SUFFIX: &str = "-branch";
+
+/// Plans the run.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Usage`] for a `--step` ID that names no step, and
+/// [`HarnessError::Config`] for a CI run without history, as [`check_history`] says. A run on
+/// the default-branch tip ([`History::DefaultTip`]) has its history, so it is never refused.
+pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
+    if input.history == History::AsFound {
+        check_history(input.place, input.baseline, input.merge_base)?;
+    }
+    let candidates = harness_first(input.registry, merged(input));
+    check_filter(input.filter, &candidates)?;
+    let mut planned = Vec::new();
+    for (step, gate_diff) in candidates {
+        if !input.filter.is_empty() && !input.filter.contains(&step.id) {
+            continue;
+        }
+        let verdict = verdict(input, &step);
+        planned.push(PlannedStep {
+            step,
+            verdict,
+            gate_diff,
+        });
+    }
+    if input.filter.is_empty() {
+        planned.extend(removed(input).into_iter().map(|step| PlannedStep {
+            step,
+            verdict: Verdict::Removed,
+            gate_diff: true,
+        }));
+    }
+    Ok(planned)
+}
+
+/// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow
+/// or single-branch checkout.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] with the fix `fetch the full history`.
+pub fn check_history(
+    place: Place,
+    baseline: Baseline<'_>,
+    merge_base: Option<&str>,
+) -> Result<(), HarnessError> {
+    let missing = match (baseline, merge_base) {
+        (Baseline::NoRef, _) => "no default-branch ref",
+        (_, None) if place == Place::CiDefaultTip => return Ok(()),
+        (_, None) => "no merge base",
+        (Baseline::Default(_) | Baseline::Mismatch(_) | Baseline::Scaffold, Some(_)) => {
+            return Ok(());
+        }
+    };
+    match place {
+        Place::Local => Ok(()),
+        Place::Ci | Place::CiPullRequest | Place::CiDefaultTip => Err(HarnessError::Config {
+            path: Path::new("harness").join("gates.toml"),
+            line: None,
+            message: format!(
+                "this CI run has {missing}; fix: fetch the full history \
+                 (actions/checkout with fetch-depth: 0)"
+            ),
+        }),
+    }
+}
+
+/// The harness checks that judge a change (design D-7 item 5, ruling R-28): the commit rules,
+/// the test checks and the protected paths. This is code, not config, so a branch cannot
+/// shrink it.
+pub const CORE_CHECKS: &[&str] = &["commits", "test-integrity", "test-lists", "protected-diff"];
+
+/// True when `step` runs one of [`CORE_CHECKS`].
+fn is_core_step(step: &Step) -> bool {
+    matches!(&step.action, Action::Check(id) if CORE_CHECKS.contains(&id.as_str()))
+}
+
+/// The tier's branch steps in branch order, each with its gate-diff mark: set when the
+/// default copy holds a different step under the same ID, or when the run has no trusted
+/// default copy. An added step is not marked.
+///
+/// A core step of the default copy ([`CORE_CHECKS`]) is never removed or weakened by the
+/// branch (ruling R-28). When the branch changed it, its default form runs in its place;
+/// when the branch dropped or renamed it, its default form runs after the branch steps. Both
+/// keep the gate-diff mark. A branch may add a core step the default copy lacks.
+fn merged(input: &PlanInput<'_>) -> Vec<(Step, bool)> {
+    let branch = input.tier.steps(input.branch);
+    let (default, mark_all) = match input.baseline {
+        Baseline::Default(file) => (input.tier.steps(file), false),
+        Baseline::Mismatch(file) => (input.tier.steps(file), true),
+        Baseline::Scaffold | Baseline::NoRef => {
+            return branch.iter().map(|step| (step.clone(), true)).collect();
+        }
+    };
+    let core_default = |id: &str| default.iter().find(|old| old.id == id && is_core_step(old));
+    let mut steps: Vec<(Step, bool)> = branch
+        .iter()
+        .map(|new| {
+            if let Some(old) = core_default(&new.id)
+                && old != new
+            {
+                return (old.clone(), true);
+            }
+            let changed = default.iter().any(|old| old.id == new.id && old != new);
+            (new.clone(), mark_all || changed)
+        })
+        .collect();
+    steps.extend(
+        default
+            .iter()
+            .filter(|old| is_core_step(old) && !branch.iter().any(|new| new.id == old.id))
+            .map(|old| (old.clone(), true)),
+    );
+    steps
+}
+
+/// Each default-branch step of the tier whose ID the branch no longer has, in default order.
+/// It does not run, since the branch gates its own steps. A core step is never in it: it runs
+/// from the default copy ([`merged`]).
+fn removed(input: &PlanInput<'_>) -> Vec<Step> {
+    let branch = input.tier.steps(input.branch);
+    match input.baseline {
+        Baseline::Default(file) | Baseline::Mismatch(file) => input
+            .tier
+            .steps(file)
+            .iter()
+            .filter(|old| !is_core_step(old) && !branch.iter().any(|new| new.id == old.id))
+            .cloned()
+            .collect(),
+        Baseline::Scaffold | Baseline::NoRef => Vec::new(),
+    }
+}
+
+/// Puts each harness check of `registry` first, once. It runs in the branch form of the step
+/// under the check's own ID, else as a plain check step. A step that names a harness check
+/// under another ID runs after it as a report, so it adds no second gate of that check.
+fn harness_first(registry: &[CheckEntry], steps: Vec<(Step, bool)>) -> Vec<(Step, bool)> {
+    let harness_of = |step: &Step| match &step.action {
+        Action::Check(id) => checks::find(registry, id).filter(|entry| entry.harness),
+        Action::Program { .. } => None,
+    };
+    let mut front: Vec<(Step, bool)> = Vec::new();
+    let mut rest = Vec::new();
+    for (step, gate_diff) in steps {
+        let named = harness_of(&step).map(|entry| entry.id);
+        match named {
+            Some(id) if step.id == id && !front.iter().any(|(s, _)| runs_check(s, id)) => {
+                front.push((step, gate_diff));
+            }
+            // A plain copy of the harness step, such as each check step of a first scaffold,
+            // only repeats the front step, so it does not run twice.
+            Some(id) if is_plain_copy(&step, id) => {}
+            Some(_) => {
+                let mut report = step;
+                report.report_only = true;
+                rest.push((report, gate_diff));
+            }
+            None => rest.push((step, gate_diff)),
+        }
+    }
+    for entry in registry.iter().filter(|entry| entry.harness) {
+        if !front.iter().any(|(step, _)| runs_check(step, entry.id)) {
+            front.push((harness_step(entry.id), false));
+        }
+    }
+    front.sort_by_key(|(step, _)| registry.iter().position(|entry| runs_check(step, entry.id)));
+    for (step, _) in &mut rest {
+        if front.iter().any(|(first, _)| first.id == step.id) {
+            step.id = format!("{}{BRANCH_SUFFIX}", step.id);
+        }
+    }
+    front.extend(rest);
+    front
+}
+
+/// True when `step` is the plain harness step of the check `id` under its own ID, `report_only`
+/// aside: the front step already runs the check, and a report copy of it adds nothing.
+fn is_plain_copy(step: &Step, id: &str) -> bool {
+    let mut plain = step.clone();
+    plain.report_only = false;
+    plain == harness_step(id)
+}
+
+fn runs_check(step: &Step, id: &str) -> bool {
+    matches!(&step.action, Action::Check(name) if name == id)
+}
+
+/// The plain step of a harness check: no skip rule, no time limit, not a report.
+fn harness_step(id: &str) -> Step {
+    Step {
+        id: id.to_owned(),
+        action: Action::Check(id.to_owned()),
+        tool: None,
+        env: std::collections::BTreeMap::new(),
+        scope: Scope::Workspace,
+        packages: PackageFilter::All,
+        when_changed: Vec::new(),
+        timeout_s: None,
+        defer_to_ci: false,
+        report_only: false,
+        parse: crate::config::gates::ParseSpec::NONE,
+        dir: None,
+    }
+}
+
+/// Refuses a `--step` ID that names no candidate step.
+fn check_filter(filter: &[String], candidates: &[(Step, bool)]) -> Result<(), HarnessError> {
+    for id in filter {
+        if !candidates.iter().any(|(step, _)| &step.id == id) {
+            let known: Vec<&str> = candidates
+                .iter()
+                .map(|(step, _)| step.id.as_str())
+                .collect();
+            return Err(HarnessError::Usage(format!(
+                "unknown step `{id}`; known steps: {}",
+                if known.is_empty() {
+                    "none".to_owned()
+                } else {
+                    known.join(", ")
+                }
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// True when the step reads the merge base: a check that says so, a program that names
+/// `{diff_file}`, or a program whose parser declares it ([`crate::parsers::MERGE_BASE_STEPS`]).
+fn needs_merge_base(registry: &[CheckEntry], step: &Step) -> bool {
+    match &step.action {
+        Action::Check(id) => checks::find(registry, id).is_some_and(|entry| entry.needs_merge_base),
+        Action::Program { args, .. } => {
+            args.iter().any(|arg| arg == DIFF_FILE)
+                || crate::parsers::needs_merge_base(step.parse.parser_of(&step.id))
+        }
+    }
+}
+
+/// The checks that read git history without a merge base, such as `fails-first`, which reads
+/// the test-run state of the main checkout and `git` commits. They skip with no VCS. This is
+/// code, not config, so a project cannot turn a history check into a pass.
+const VCS_CHECKS: &[&str] = &["fails-first"];
+
+/// True when the step reads git history even with no merge base.
+fn needs_vcs(step: &Step) -> bool {
+    matches!(&step.action, Action::Check(id) if VCS_CHECKS.contains(&id.as_str()))
+}
+
+fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
+    if step.defer_to_ci && input.place == Place::Local {
+        return Verdict::Defer;
+    }
+    if step.packages == PackageFilter::Lib && input.lib_packages.is_empty() {
+        return Verdict::Skip("no changed crate has a library target".to_owned());
+    }
+    if input.history == History::Snapshot {
+        if needs_merge_base(input.registry, step) || needs_vcs(step) {
+            return Verdict::Skip(crate::vcs::NO_VCS.to_owned());
+        }
+    } else if input.merge_base.is_none() {
+        // check_history already refused a CI run without history, so this is a local run or
+        // a run on the default-branch tip: fail closed.
+        if needs_merge_base(input.registry, step) {
+            return Verdict::Skip("no merge base".to_owned());
+        }
+        return Verdict::Run;
+    }
+    if step.scope == Scope::ChangedCrates
+        && input.crates == CrateScope::Changed
+        && input.packages.is_empty()
+    {
+        return Verdict::Skip("no crate changed".to_owned());
+    }
+    if !step.when_changed.is_empty() && !any_matches(&step.when_changed, input.changed_files) {
+        return Verdict::Skip("no changed path matches".to_owned());
+    }
+    Verdict::Run
+}
+
+fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {
+    changed.iter().any(|path| {
+        let text = path.to_string_lossy().replace('\\', "/");
+        globs.iter().any(|glob| walk::glob_matches(glob, &text))
+    })
+}
+
+#[cfg(test)]
+mod tests;

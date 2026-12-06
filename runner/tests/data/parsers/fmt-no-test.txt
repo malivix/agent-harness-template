@@ -1,0 +1,2 @@
+Formatting /work/fixture/src/lib.rs
+Spent 0.000 secs in the parsing phase, and 0.000 secs in the formatting phase

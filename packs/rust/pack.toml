@@ -1,0 +1,364 @@
+# The rust pack (design D-5): the full Rust setup of the source harness. `harness init` and
+# `harness upgrade` merge it into harness/gates.toml, quality.toml, tools.toml and project.toml.
+# The schema is docs/packs.md. A rust-pack project gets the source project's gates: the steps,
+# quality rows and tool pins below are copied from it, and a runner test compares them.
+
+version = 1
+
+[pack]
+name = "rust"
+version = "0.1.0"
+description = "Rust: rustfmt, clippy with the lint table, nextest, doctests, unsafe-scope, cargo-deny, diff coverage."
+detect = ["Cargo.toml"]
+# One cargo workspace at the root covers every Rust unit; cargo metadata finds the members.
+per_unit = false
+build_inputs = [
+  "Cargo.lock",
+  "Cargo.toml",
+  "rust-toolchain.toml",
+  ".cargo/**",
+  "clippy.toml",
+  "rustfmt.toml",
+  "deny.toml",
+  ".config/nextest.toml",
+  ".rustfmt.toml",
+  ".clippy.toml",
+]
+
+# Keys the pack sets in harness/project.toml. `harness init` writes them; a list is merged with
+# the other packs' lists.
+[project]
+code_globs = ["crates/*/src/**", "src/**"]
+path_extensions = [".rs"]
+doctor_probes = [["rustc", "--version"]]
+ci_components = ["rustfmt", "clippy", "llvm-tools"]
+ci_setup = []
+
+# Hooks the agents get (harness.md section 5). `format` and `lint` run on each edited file that
+# matches the glob; the rust pack keeps the source harness's built-in Rust hooks (`hook format`
+# runs rustfmt, `hook clippy` runs clippy on the owning packages), so its rules name them.
+[hooks]
+test_commands = ["cargo nextest", "cargo test"]
+
+[[hooks.format]]
+glob = "**/*.rs"
+program = "rustfmt"
+args = ["--edition", "2024"]
+
+[[hooks.lint]]
+glob = "**/*.rs"
+program = "cargo-clippy"
+args = []
+
+# The pack's files. A key is a path under packs/rust/; the value is the install path. A table
+# value with `when_dir` installs only when that folder exists in the project.
+[files]
+"files/clippy.toml" = "clippy.toml"
+"files/clippy.pure-crate.toml" = "harness/clippy.pure-crate.toml"
+"files/rustfmt.toml" = "rustfmt.toml"
+"files/deny.toml" = "deny.toml"
+"files/rust-toolchain.toml" = "rust-toolchain.toml"
+"files/.config/nextest.toml" = ".config/nextest.toml"
+"files/.cargo/config.toml" = ".cargo/config.toml"
+"files/supply-chain/exceptions.toml" = "supply-chain/exceptions.toml"
+"files/architecture.toml" = "harness/architecture.toml"
+"docs/research/rust-quality.md" = "docs/research/background/rust-quality.md"
+"AGENTS.md" = { to = "crates/AGENTS.md", when_dir = "crates" }
+
+# Fragments merged into a project file: missing lines (.gitignore) or missing tables (TOML).
+[merge]
+"files/.gitignore.fragment" = ".gitignore"
+"files/Cargo.toml.fragment" = "Cargo.toml"
+
+# docs/standards/rust/ (ruling R-2) and .claude/rules/.
+[standards]
+dir = "standards"
+
+[rules]
+dir = "rules"
+
+# ---- Gate steps (harness/gates.toml schema, plus `note`, written as a comment above the step).
+
+[[gates.fast]]
+id = "fmt"
+program = "cargo"
+args = ["fmt", "--all", "--check", "--", "-v"]
+timeout_s = 30
+
+[[gates.fast]]
+id = "clippy"
+program = "cargo"
+args = ["clippy", "--locked", "{packages}", "--all-targets", "--message-format", "json"]
+scope = "changed-crates"
+env = { CARGO_BUILD_WARNINGS = "deny" }
+timeout_s = 120
+note = "clippy lints the changed crates only, as test and doctest do; a shared build input such as Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning without `-D warnings` in the rustc flags; the clippy docs advise that form (https://doc.rust-lang.org/clippy/usage.html). Proposed by the agent on 2026-12-02."
+
+[[gates.fast]]
+id = "test"
+program = "cargo"
+args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "{packages}"]
+tool = "cargo-nextest"
+scope = "changed-crates"
+timeout_s = 180
+
+[[gates.fast]]
+id = "doctest"
+program = "cargo"
+args = ["test", "--doc", "--locked", "{packages}"]
+scope = "changed-crates"
+packages = "lib"
+timeout_s = 60
+
+[[gates.fast]]
+id = "unsafe-scope"
+check = "unsafe-scope"
+
+[[gates.fast]]
+id = "fails-first"
+check = "fails-first"
+when_changed = ["**/*.rs"]
+note = "CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook recorded. Owner approval in chat on 2026-12-03. CI has no record, so the check skips there."
+
+[[gates.full]]
+id = "test-integrity"
+check = "test-integrity"
+note = "The full tier. With --ci, test-integrity also compares the nextest test lists of the head and the merge base. Since the owner's decision of 2026-11-29, a finding a Test-change: trailer disclosed with no approval reports as QM-40.unapproved. Since the owner's decision of 2026-12-02 every test-integrity row reports; none gates."
+
+[[gates.full]]
+id = "test-all"
+program = "cargo"
+args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
+tool = "cargo-nextest"
+timeout_s = 1800
+note = "QM-38 on every crate of the workspace. CI runs it on Linux only, and macOS runs it locally."
+
+[[gates.full]]
+id = "deps-policy"
+program = "cargo-deny"
+args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
+tool = "cargo-deny"
+timeout_s = 120
+note = "cargo-deny on licences, bans and sources (QM-61). Advisories wait for the owner's first networked run and for CI, so `--offline` keeps the run from fetching anything."
+
+[[gates.full]]
+id = "diff-coverage"
+program = "cargo"
+args = ["llvm-cov", "--locked", "--workspace", "--json"]
+tool = "cargo-llvm-cov"
+env = { CARGO_LLVM_COV_SETUP = "no" }
+when_changed = ["crates/*/src/**", "{{crate_dir}}/src/**"]
+report_only = true
+defer_to_ci = true
+timeout_s = 180
+note = "QM-52: coverage of the changed lines of src files (`{{crate_dir}}` is [harness] crate_dir, the root when empty; ruling R-18), from the cargo-llvm-cov JSON export. It is a report on every crate at M0. CARGO_LLVM_COV_SETUP=no stops cargo-llvm-cov from installing the llvm-tools component itself; a toolchain without it gives the install command."
+
+# ---- Quality rows (harness/quality.toml [[row]] schema).
+
+[[quality]]
+qm = "QM-01"
+step = "fmt"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "rustfmt"
+
+[[quality]]
+qm = "QM-05"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "clippy -D warnings"
+
+[[quality]]
+qm = "QM-10"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "80"
+direction = "down"
+tool = "clippy too_many_lines"
+
+[[quality]]
+qm = "QM-11"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "5; 1; 2"
+direction = "down"
+tool = "clippy"
+
+[[quality]]
+qm = "QM-12"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "5 (changed from 4)"
+direction = "down"
+tool = "clippy excessive_nesting"
+
+[[quality]]
+qm = "QM-13"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "200 (this design's choice)"
+direction = "down"
+tool = "clippy type_complexity"
+
+[[quality]]
+qm = "QM-109"
+step = "clippy"
+tier = "fast (marked crates), full (report run)"
+mode = "gate"
+stage = "gate"
+threshold = "0 in marked crates"
+direction = "down"
+tool = "clippy"
+
+[[quality]]
+qm = "QM-38"
+step = "test"
+tier = "fast (changed crates), full (workspace)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo-nextest"
+
+[[quality]]
+qm = "QM-38"
+step = "test-all"
+tier = "fast (changed crates), full (workspace)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo-nextest"
+
+[[quality]]
+qm = "QM-39"
+step = "doctest"
+tier = "fast, full"
+mode = "gate"
+stage = "gate"
+threshold = "0 failing"
+direction = "down"
+tool = "cargo test --doc"
+
+[[quality]]
+qm = "QM-33"
+step = "unsafe-scope"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "xtask"
+
+[[quality]]
+qm = "QM-40"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "0 without a Test-change: trailer, which discloses only"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-40.early-exit"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-40.disclosed"
+step = "test-integrity"
+tier = "full"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-40.approved"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-40.unapproved"
+step = "test-integrity"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-213"
+step = "fails-first"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the agent and the review"
+direction = "down"
+tool = "syn and git xtask"
+
+[[quality]]
+qm = "QM-61"
+step = "deps-policy"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0; unmaintained and unsound all; yanked deny; licence confidence 0.93; database staleness 7 days"
+direction = "down"
+tool = "cargo-deny"
+
+[[quality]]
+qm = "QM-52"
+step = "diff-coverage"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "90 percent"
+direction = "up"
+tool = "own xtask over llvm-cov JSON"
+
+# ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`).
+
+[[tools]]
+name = "cargo-nextest"
+version = "0.9.152"
+source = "https://github.com/nextest-rs/nextest"
+
+[[tools]]
+name = "cargo-deny"
+version = "0.21.0"
+source = "https://github.com/EmbarkStudios/cargo-deny"
+
+[[tools]]
+name = "cargo-llvm-cov"
+version = "0.9.2"
+source = "https://github.com/taiki-e/cargo-llvm-cov"
+version_args = ["llvm-cov", "--version"]

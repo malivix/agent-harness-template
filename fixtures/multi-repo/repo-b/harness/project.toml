@@ -1,0 +1,13 @@
+# repo-b: a folder with no git in the multi-repo fixture.
+version = 1
+
+[project]
+name = "repo-b"
+env_prefix = "REPOB"
+
+[workspace]
+layout = "folder"
+vcs = "none"
+
+[doctor]
+probes = [["python3", "--version"]]

@@ -1,0 +1,91 @@
+# harness/project.toml with every key spelled out at the value nexo's xtask compiled in at
+# 51e408a. A missing key takes the same value, so nexo needs no project.toml; this file is the
+# written-out form, and `config::project` tests that it parses to the defaults.
+version = 1
+
+[project]
+name = "nexo"
+env_prefix = "NEXO"
+runner = "cargo xtask"
+
+[paths]
+harness_dir = "harness"
+# scratch is unset: `target` in a cargo workspace, else `.harness/out`.
+worktrees = ".worktrees"
+
+[workspace]
+layout = "repo"
+# vcs is unset: git when the root is a git checkout.
+
+[agents]
+root_map = "AGENTS.md"
+claude_file = "CLAUDE.md"
+claude_import = "@AGENTS.md"
+max_lines = 100
+max_safety_lines = 20
+max_nested_lines = 40
+sections = [
+  { name = "Safety" },
+  { name = "Commands" },
+  { name = "Where things live" },
+  { name = "How to work" },
+  { name = "Rules easy to get wrong here", required = false },
+  { name = "Done means" },
+]
+
+[docs]
+agent_files = ["**/AGENTS.md", "CLAUDE.md", ".agents/skills/**/*.md", ".claude/rules/**/*.md"]
+link_scope = [
+  "docs/standards/**/*.md",
+  "docs/runbooks/**/*.md",
+  "docs/product/**/*.md",
+  "docs/architecture/**/*.md",
+  "docs/superpowers/**/*.md",
+]
+path_extensions = [".md", ".toml", ".rs", ".json", ".yml", ".yaml", ".sh"]
+
+[commits]
+max_header = 72
+types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "style", "revert"]
+checked_trailers = ["Test-change", "Fails-first", "Large-change", "Api-change", "No-test", "Urgent", "Design"]
+api_surfaces = [
+  "cli", "envelope", "exit-codes", "error-codes", "config", "state",
+  "api", "mcp", "sdk", "crates", "targets", "telemetry",
+]
+design_folders = ["docs/plans/", "docs/decisions/"]
+trailer_min_words = 8
+trailer_blocklist = ["cleanup", "fix", "update", "tidy"]
+code_globs = ["crates/*/src/**"]
+non_code_types = ["docs", "chore"]
+test_change_trailer = "Test-change"
+
+[scope]
+build_inputs = [
+  "Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/**", "clippy.toml",
+  "rustfmt.toml", "deny.toml", ".config/nextest.toml", ".rustfmt.toml", ".clippy.toml",
+]
+harness_inputs = [
+  "harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills",
+  ".claude/agents", ".codex/**", ".github/**", ".githooks/**",
+]
+harness_packages = ["xtask"]
+
+[git]
+hooks_path = ".githooks"
+hooks = ["pre-commit", "commit-msg"]
+
+[harness]
+crate = "xtask"
+crate_dir = "xtask"
+
+[accept]
+milestone_pattern = '^M\d+$'
+feature_pattern = '^[A-Z]-\d\d[a-z]?$'
+test_prefix = "accept_"
+
+[doctor]
+probes = [["rustc", "--version"]]
+
+[repo]
+# packages and package_arg are unset: cargo and ["-p", "{name}"] when the root has a Cargo.toml.
+env_passthrough = []

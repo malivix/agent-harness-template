@@ -1,0 +1,31 @@
+version = 1
+
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "compile"
+program = "python3"
+args = ["-m", "py_compile", "src/app.py"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 60
+# Runs only when the snapshot of the last green run shows a change under src/.
+when_changed = ["src/**"]
+
+[[fast]]
+id = "unit"
+program = "python3"
+args = ["-m", "unittest", "discover", "-s", "tests", "-t", "."]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 120
+
+# Needs history: with no VCS these rows are SKIP "no VCS", never PASS.
+[[fast]]
+id = "commits"
+check = "commits"
+
+[[fast]]
+id = "fails-first"
+check = "fails-first"

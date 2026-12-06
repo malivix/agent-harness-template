@@ -1,0 +1,20 @@
+# The crate layers and their rules (rust pack, code.md). `harness init` seeds this file; the
+# project fills it in. A crate depends only on crates of its own layer or a lower one, and
+# deny.toml turns the layers into cargo-deny `wrappers`.
+#
+# One `[crates.<package>]` row per product crate:
+#   layer = one of `layers`
+#   io = false            marks a pure crate with its own clippy.toml I/O bans (default true)
+#   unsafe = true         allows `unsafe` (CODE-37); only the owner sets it
+#   core = true           adds the crate to `{core_packages}`
+#   checked_arithmetic    turns the checked arithmetic and indexing lints to deny
+#   parsers = [...]       fuzz target names
+#   property_required     module paths that need property tests
+#
+# [crates.example-core]
+# layer = "core"
+# io = false
+# core = true
+
+version = 1
+layers = ["types", "core", "adapters", "bin"]

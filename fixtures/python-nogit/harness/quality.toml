@@ -1,0 +1,62 @@
+version = 1
+
+[[row]]
+qm = "QM-01"
+step = "compile"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 syntax errors"
+direction = "down"
+tool = "python3"
+
+[[row]]
+qm = "QM-38"
+step = "unit"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 failing tests"
+direction = "down"
+tool = "unittest"
+
+[[row]]
+qm = "QM-91"
+step = "commits"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 header problems"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-213"
+step = "fails-first"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "report"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "100 lines"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-82"
+step = "links"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 broken links"
+direction = "down"
+tool = "harness"
+

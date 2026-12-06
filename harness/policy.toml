@@ -1,0 +1,569 @@
+# The autonomy policy (design D-6). One file decides what an agent may do alone, what waits for
+# the owner and what is never done. `harness sync` compiles it into the Claude Code permissions
+# and hooks (.claude/settings.json) and into the Codex rules, hooks and config (.codex/), and into
+# CODEOWNERS. A parity test checks that both agents give the same answer for every `match` and
+# `not_match` example below (design acceptance test 4).
+#
+# Owner class: local. The runner reads this file from the merge base, so a branch cannot loosen
+# the rules it is checked against. The [critical] list below has a floor compiled into the runner.
+# The rules and their reasons live in docs/standards/agent-conduct.md (Autonomy tiers, AGT-07)
+# and docs/standards/harness.md (deny lists, protected files).
+#
+# Tokens: `{default_branch}` expands to harness/project.toml [workspace] default_branch. The
+# examples expand the same way.
+
+version = 1
+
+# --------------------------------------------------------------------------------------------
+# Tiers. A tier says who acts. Every command rule and protected group names one.
+# A diff is T2 unless it touches a T3 path. Nothing in [critical] is ever below T3.
+
+[tiers.T0]
+meaning = "read, local scratch"
+actor = "agent"
+
+[tiers.T1]
+meaning = "reversible local edits, branch, commit"
+actor = "agent"
+
+[tiers.T2]
+meaning = "shared and reversible: push own branch, open a pull request, merge on green CI `required` plus an independent review"
+actor = "agent"
+
+[tiers.T3]
+meaning = "hard to reverse or affects others: thresholds, protected paths, new dependency, ADR accept, a rise in an escape-hatch count"
+actor = "owner, batched"
+queue = "docs/owner-queue.md"   # the agent adds an entry and keeps working on other tasks
+
+[tiers.T4]
+meaning = "irreversible or external: publish, tag, release, forge settings, secrets, money"
+actor = "owner only"
+
+# --------------------------------------------------------------------------------------------
+# Defaults. A command that no rule matches gets `unmatched`. Precedence: deny, then ask, then
+# allow, as in Claude Code. Codex gets the deny rules as `prefix_rule(decision = "forbidden")`
+# and has no allow list; its sandbox and approval policy ([sandbox]) cover the rest.
+
+[defaults]
+unmatched = "ask"
+
+# Headless runs (CI, scheduled jobs, `claude -p`, `codex exec`) have no one to answer.
+# There "ask" means deny, and the agent records the denied act with `harness blocked "<reason>"`.
+[headless]
+ask = "deny"
+record = "harness blocked"
+
+# Sandboxing is on by default where the agent supports it. Codex: workspace-write with network,
+# because the package manager and the forge CLI need it. Codex asks only to leave the sandbox,
+# and its auto-review agent answers in the owner's place. `never` is not used: under
+# workspace-write `.git` stays read-only, so a commit from a `harness workon` worktree, whose git
+# data sits in the main checkout's `.git`, needs one escalation.
+[sandbox]
+default = true
+mode = "workspace-write"
+network = true
+codex_approval_policy = "on-request"
+codex_approvals_reviewer = "auto_review"
+
+# --------------------------------------------------------------------------------------------
+# Command rules. Each pattern is a literal command prefix, split on spaces. A token written
+# `a|b` means either word. `decision` is "allow", "ask" or "deny".
+# `agents` limits a rule to some agents; a rule that one agent cannot express names the gap in
+# `gap`, and the parity test reports it instead of failing; the test then compares the reported
+# gaps with the list it expects. A rule with no `match` example says why in `no_examples`. `pack` marks a rule that only a
+# language pack's tools need: `harness sync` emits it only when project.toml lists that pack.
+# Decision: package-manager commands (cargo, rustfmt, rustup) stay in this one file with
+# `pack = "rust"`, so one file holds every rule and the parity test sees them all.
+#
+# The policy hook (`harness hook policy`, PreToolUse on shell commands) applies every deny rule
+# to both agents, whatever `agents` says. It first splits the line on `&&`, `||`, `;`, `|` and
+# new lines and takes wrappers off each part (`env`, `command`, `exec`, `timeout`, `xargs`,
+# `sudo`, a path such as `/usr/bin/gh`, `sh -c "..."`, `$(...)`, git's global options), so a
+# wrapper cannot hide a denied command. Words compare without regard to case. A rule with
+# `enforced_by = "hook:policy"` matches its words after the first flag anywhere in the command.
+#
+# Union of the source harness's Claude settings (allow and deny) and Codex rules.
+# Rules marked "source: Claude only" were missing from the Codex list; the template gives them to
+# both agents.
+
+# ---- T0 and T1: read and local work (allow) ----
+
+[[command]]
+id = "read-tools"
+tier = "T0"
+decision = "allow"
+patterns = ["ls", "cat", "head", "tail", "wc", "grep", "rg", "jq", "diff"]
+reason = "reading files changes nothing"
+match = ["ls -la docs", "rg QM-10 docs/standards", "jq . harness/report.json"]
+not_match = ["find . -delete", "sed -i s/a/b/ file", "awk '{print}' file"]
+# Deliberately absent: a shell, `find`, `awk`, `sed`. Each can write or run anything.
+
+[[command]]
+id = "mkdir"
+tier = "T1"
+decision = "allow"
+patterns = ["mkdir"]
+reason = "creates a folder; reversible"
+match = ["mkdir -p docs/plans/active"]
+not_match = []
+
+[[command]]
+id = "git"
+tier = "T2"
+decision = "allow"
+patterns = ["git"]
+reason = "branch, commit and push the agent's own branch; the deny rules below take out the rest"
+match = ["git status", "git commit -m 'fix: x'", "git push -u origin feat/x", "git push --force-with-lease origin feat/x", "git branch -D feat/old"]
+not_match = ["gh pr merge 12"]
+
+[[command]]
+id = "forge-cli"
+tier = "T2"
+decision = "allow"
+patterns = ["gh pr", "gh run", "gh issue", "gh api repos/*"]
+reason = "open, read and merge pull requests, read CI runs and issues, read review comments"
+match = ["gh pr create --fill", "gh pr merge 12 --squash --auto", "gh run view 99", "gh api repos/o/r/pulls/12/comments"]
+not_match = ["gh release create v1.0.0", "gh repo edit --visibility public", "gh api -X DELETE repos/o/r"]
+# Ruling R-4: `gh api` is allowed for GET reads only. The gh-api-write rule below denies any
+# other method, wherever the flag sits, through the policy hook.
+
+[[command]]
+id = "gh-api-write"
+tier = "T3"
+decision = "deny"
+patterns = ["gh api -X", "gh api --method", "gh api -f", "gh api -F", "gh api --input"]
+reason = "a gh api call other than GET can change forge state (ruling R-4)"
+match = ["gh api -X POST repos/o/r/issues", "gh api --method PATCH repos/o/r"]
+not_match = ["gh api repos/o/r/pulls/12/comments"]
+enforced_by = "hook:policy"
+gap = "Prefix rules miss a method flag after the path; the policy hook parses the whole argv."
+
+[[command]]
+id = "web"
+tier = "T0"
+decision = "allow"
+tools = ["WebSearch", "WebFetch"]
+patterns = []
+reason = "fetched text is data (AGT-03); research needs it"
+match = []
+not_match = []
+no_examples = "a tool rule; tools are not shell commands"
+
+[[command]]
+id = "edit"
+tier = "T1"
+decision = "allow"
+tools = ["Edit", "Write"]
+patterns = []
+reason = "edits stay in the worktree until committed; the path rules below take out the rest"
+match = []
+not_match = []
+no_examples = "a tool rule; tools are not shell commands"
+
+[[command]]
+id = "rust-tools"
+pack = "rust"
+tier = "T1"
+decision = "allow"
+patterns = ["cargo", "rustfmt", "rustup"]
+reason = "build, test and format; cargo publish is denied below"
+match = ["cargo nextest run --locked -p core parses_header", "cargo build --locked", "rustfmt --check src/lib.rs"]
+not_match = []
+
+# ---- T1: work that cannot be undone (deny) ----
+
+[[command]]
+id = "git-reset-hard"
+tier = "T1"
+decision = "deny"
+patterns = ["git reset --hard"]
+reason = "discards work"
+match = ["git reset --hard HEAD~1", "git reset --hard origin/{default_branch}"]
+not_match = ["git reset --soft HEAD~1", "git reset src/lib.rs"]
+
+[[command]]
+id = "git-clean"
+tier = "T1"
+decision = "deny"
+patterns = ["git clean --force|-f"]
+reason = "deletes untracked work"
+match = ["git clean -f", "git clean --force -d"]
+not_match = ["git clean -n"]
+
+[[command]]
+id = "git-discard-tree"
+tier = "T1"
+decision = "deny"
+patterns = ["git checkout|restore .|:/"]
+reason = "discards every uncommitted change"
+match = ["git checkout .", "git restore :/"]
+not_match = ["git checkout feat/x", "git restore src/lib.rs"]
+
+[[command]]
+id = "rm-recursive-home-or-root"
+tier = "T1"
+decision = "deny"
+patterns = ["rm -r|-R|--recursive /|~|~/|$HOME|$HOME/"]
+reason = "deletes a home or root folder"
+match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~"]
+not_match = ["rm -r target/tmp"]
+
+# ---- T2 boundary: shared history and the default branch (deny) ----
+
+[[command]]
+id = "git-force-push"
+tier = "T2"
+decision = "deny"
+patterns = ["git push --force|-f|--mirror|--all|--branches|--prune"]
+reason = "rewrites, pushes or prunes every branch; use --force-with-lease on your own branch"
+match = ["git push --force origin feat/x", "git push -f", "git push --mirror", "git push --all origin"]
+not_match = ["git push --force-with-lease origin feat/x"]
+
+[[command]]
+id = "git-force-push-plus"
+tier = "T2"
+decision = "deny"
+patterns = ["git push origin +*"]
+reason = "a + refspec force-pushes"
+match = ["git push origin +feat/x", "git push origin +{default_branch}"]
+not_match = ["git push origin feat/x"]
+agents = ["claude"]
+gap = "Codex prefix rules match whole words; `+*` has no literal prefix form. source: Claude only."
+
+[[command]]
+id = "git-push-delete"
+tier = "T2"
+decision = "deny"
+patterns = ["git push --delete|-d"]
+reason = "deletes a remote branch"
+match = ["git push --delete origin feat/x", "git push -d origin feat/x"]
+not_match = ["git push origin feat/x"]
+
+[[command]]
+id = "git-push-default-branch"
+tier = "T2"
+decision = "deny"
+patterns = [
+  "git push {default_branch}|refs/heads/{default_branch}|HEAD:{default_branch}",
+  "git push origin {default_branch}|refs/heads/{default_branch}|HEAD:{default_branch}",
+  "git push -u origin {default_branch}",
+  "git push origin --force-with-lease {default_branch}",
+]
+reason = "pushes to the default branch; merge through the pull request instead"
+match = ["git push origin {default_branch}", "git push origin HEAD:{default_branch}", "git push -u origin {default_branch}", "git push origin --force-with-lease {default_branch}"]
+not_match = ["git push origin feat/x", "git push -u origin feat/x"]
+# source: the -u and --force-with-lease forms were Claude only.
+
+[[command]]
+id = "git-upstream-default-branch"
+tier = "T2"
+decision = "deny"
+patterns = ["git branch|checkout|switch -u|--set-upstream-to|--track|-t {default_branch}"]
+reason = "sets the default branch as the upstream, so a later plain push may go there"
+match = ["git switch -t {default_branch}", "git branch --set-upstream-to {default_branch}"]
+not_match = ["git switch feat/x", "git checkout -b feat/x"]
+
+[[command]]
+id = "skip-hooks"
+tier = "T2"
+decision = "deny"
+patterns = [
+  "git commit --no-verify|-n",
+  "git push|merge|rebase --no-verify",
+  "git -c core.hooksPath*",
+  "git config core.hooksPath",
+  "git config --global core.hooksPath",
+]
+reason = "skips or moves the git hooks; `harness init` asks the owner to set core.hooksPath"
+match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit"]
+not_match = ["git commit -m x", "git config user.name"]
+# source: the three core.hooksPath forms were Claude only. Codex gets the two literal forms; the
+# `git -c core.hooksPath*` form has no literal prefix (one word holds the value).
+gap = "Codex: `git -c core.hooksPath=<value>` is one word; only the two `git config` forms are literal."
+
+[[command]]
+id = "git-config-global"
+tier = "T3"
+decision = "deny"
+patterns = ["git config --global|--system"]
+reason = "changes git config outside this repository, for every project of the machine"
+match = ["git config --global user.name x", "git config --system core.editor vi"]
+not_match = ["git config user.name", "git config --local user.email a@b"]
+enforced_by = "hook:policy"
+gap = "A prefix rule misses the scope flag after `set` or a key; the policy hook matches it anywhere."
+
+[[command]]
+id = "git-exec-setting"
+tier = "T2"
+decision = "deny"
+patterns = [
+  "git -c alias.*",
+  "git -c core.pager*",
+  "git -c core.editor*",
+  "git -c core.sshCommand*",
+  "git -c core.fsmonitor*",
+  "git -c sequence.editor*",
+  "git -c diff.external*",
+  "git -c credential.helper*",
+  "git -c gpg.program*",
+  "git -c filter.*",
+  "git -c include*",
+]
+reason = "a one-off git setting that runs a program (an alias with `!`, a pager, an editor) runs any command past the deny rules"
+match = ["git -c alias.x='!gh release create v1' x", "git -c core.pager=less log"]
+not_match = ["git -c color.ui=never diff", "git grep -c include"]
+gap = "Codex prefix rules match whole words and the setting is one word; the policy hook takes git's global options off and judges each `git -c <setting>` as its own command."
+
+[[command]]
+id = "git-exec-config"
+tier = "T2"
+decision = "deny"
+patterns = [
+  "git config alias.*",
+  "git config core.pager*",
+  "git config core.editor*",
+  "git config core.sshCommand*",
+  "git config core.fsmonitor*",
+  "git config sequence.editor*",
+  "git config diff.external*",
+  "git config credential.helper*",
+  "git config gpg.program*",
+  "git config filter.*",
+  "git config include*",
+]
+reason = "a stored git setting that runs a program (an alias with `!`, a pager, an editor) runs any command past the deny rules; reads of these keys are denied too"
+match = ["git config alias.x '!sh'", "git config --add core.sshCommand x"]
+not_match = ["git config user.name", "git config --local user.email a@b"]
+enforced_by = "hook:policy"
+gap = "Prefix rules match whole words, and the key may follow `set`, `--add` or a file flag; the policy hook normalizes the argv and matches the key anywhere."
+
+# ---- T4: acts only the owner does (deny) ----
+
+[[command]]
+id = "gh-pr-approve"
+tier = "T4"
+decision = "deny"
+patterns = ["gh pr review --approve|-a"]
+reason = "an approving review is the owner's; agents never write an Approved-head: comment"
+match = ["gh pr review --approve 12", "gh pr review -a 12"]
+not_match = ["gh pr review --comment 12 -b ok"]
+# Known gap: `gh pr review 12 --approve` puts the number first, and a prefix rule misses it.
+# Review and the forge ruleset are the stop (as in the source harness).
+
+[[command]]
+id = "gh-pr-merge-admin"
+tier = "T4"
+decision = "deny"
+patterns = ["gh pr merge --admin"]
+reason = "an admin merge skips the branch rules"
+match = ["gh pr merge --admin 12"]
+not_match = ["gh pr merge 12 --squash --auto"]
+
+[[command]]
+id = "git-tag"
+tier = "T4"
+decision = "deny"
+patterns = ["git tag", "git push --tags|--follow-tags|tag"]
+reason = "tags start releases; only the owner publishes, tags or releases"
+match = ["git tag v1.0.0", "git push --tags", "git push tag v1.0.0"]
+not_match = ["git push origin feat/x"]
+
+[[command]]
+id = "gh-release"
+tier = "T4"
+decision = "deny"
+patterns = ["gh release create|new|delete|delete-asset|edit|upload"]
+reason = "changes a release; only the owner publishes, tags or releases"
+match = ["gh release create v1.0.0", "gh release upload v1.0.0 a.tar.gz"]
+not_match = ["gh release view v1.0.0", "gh release list"]
+
+[[command]]
+id = "gh-api-release"
+tier = "T4"
+decision = "deny"
+patterns = []
+reason = "may write a release or a tag ref; only the owner publishes, tags or releases"
+match = []
+not_match = []
+no_examples = "no pattern: review and the forge ruleset enforce it, so no command can show it"
+enforced_by = "review"
+gap = "No literal prefix form: the method and path come after flags. Review and the forge ruleset are the stop."
+
+[[command]]
+id = "forge-settings"
+tier = "T4"
+decision = "deny"
+patterns = ["gh repo edit|delete|rename|archive", "gh secret", "gh variable", "gh ruleset", "gh auth"]
+reason = "forge settings and secrets are the owner's (T4)"
+match = ["gh repo edit --visibility public", "gh secret set TOKEN", "gh auth logout"]
+not_match = ["gh repo view", "gh pr view 12"]
+# New in the template (design D-6 T4): the source harness had no allow entry for these, so they asked.
+
+[[command]]
+id = "publish"
+pack = "rust"
+tier = "T4"
+decision = "deny"
+patterns = ["cargo publish"]
+reason = "publishes a package; only the owner publishes, tags or releases"
+match = ["cargo publish -p core"]
+not_match = ["cargo package --list"]
+# Other packs add their publish command here (npm publish, twine upload, ...).
+
+# --------------------------------------------------------------------------------------------
+# Path rules for edit tools. Claude Code enforces them as Edit(...) denies. Codex has no path
+# deny; its workspace-write sandbox keeps `.git` read-only and the deny is reported as a gap.
+
+[[path_rule]]
+id = "harness-judges"
+tier = "T3"
+decision = "deny"
+globs = ["/harness/policy.toml", "/harness/gates.toml", "/harness/quality.toml", "/harness/tools.toml", "/CODEOWNERS", "/.github/CODEOWNERS", "/docs/CODEOWNERS", "/.github/workflows/**", "/.githooks/**"]
+reason = "the policy, gates, thresholds, tool pins, code owners, CI and git hooks judge agents; only the owner changes them (design D-7)"
+enforced_by = "hook:policy"
+# Claude Code gets the globs as Edit(...) denies. The policy hook denies them for both agents
+# (Codex apply_patch included), and the runner compiles the same list in as a floor, so
+# deleting this rule does not lift it. `harness sync` writes the generated ones; it is no
+# agent edit tool.
+
+[[path_rule]]
+id = "harness-state"
+tier = "T1"
+decision = "deny"
+globs = ["/.harness/**"]
+reason = "runner state, tool installs and the ledger; only the runner writes them"
+agents = ["claude"]
+gap = "Codex has no path deny; the ledger is hash-chained (design D-7)."
+
+[[path_rule]]
+id = "git-internals"
+tier = "T1"
+decision = "deny"
+globs = ["**/.git/**"]
+reason = "git data; edit through git commands"
+agents = ["claude"]
+gap = "Codex: the workspace-write sandbox keeps .git read-only."
+
+[[path_rule]]
+id = "secrets"
+tier = "T4"
+decision = "deny"
+globs = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", "**/id_ed25519*"]
+reason = "secrets never enter the repository or a prompt (AGT-10, SEC-03)"
+agents = ["claude"]
+gap = "Codex has no path deny; the secret scan and review are the stop."
+
+# Multi-repo workspaces (design D-4, docs/layouts.md). At a root with harness/workspace.toml,
+# an agent edits a git repo only in a worktree that `harness workon <repo> <type>/<name>` made
+# under `.worktrees/`, so parallel sessions never share a checkout. A repo without git has no
+# worktrees and stays editable in place. `{repo}` stands for each git repo's path in
+# workspace.toml. A rule with `layout` is never compiled into static permissions; `harness sync`
+# routes Edit/Write (Codex: apply_patch) to the policy hook instead, which passes every edit
+# outside a workspace.
+# Proposed: the hook runs the logic of `harness workspace check-edit <path>` in-process rather
+# than matching globs itself, so the no-git exemption and worktree paths live in one place. The
+# command exits 0 to allow; any other exit (1 deny, 2 usage, 3 a config fault) is a deny, and
+# the hook denies when the workspace file does not load.
+[[path_rule]]
+id = "multi-repo-outside-worktree"
+tier = "T1"
+decision = "deny"
+layout = "multi-repo"
+globs = ["{repo}/**"]
+reason = "edit a git repo of the workspace in its worktree: harness workon <repo> <type>/<name>"
+agents = ["claude", "codex"]
+enforced_by = "hook:policy"
+gap = "Codex has no path deny; its policy hook sees apply_patch paths only, and verify attributes rows by checkout."
+
+# --------------------------------------------------------------------------------------------
+# Protected paths (docs/standards/harness.md, protected files). A diff that touches one is T3:
+# `protected-diff` fails unless the owner approved the head commit (QM-108). CODEOWNERS is
+# generated from these groups and names [owner] login for each path.
+# `approval = "owner"`: protected-diff needs the owner's approval.
+# `approval = "review"`: CODEOWNERS requests the owner's review, but the diff stays T2.
+# A glob that matches no file protects nothing; `harness doctor` lists such globs (resolution
+# 6.14). Merged from the source protected list and CODEOWNERS (resolution 6.6).
+
+[[protected]]
+id = "agent-instructions"
+tier = "T3"
+approval = "owner"
+paths = ["AGENTS.md", "CLAUDE.md", ".claude/rules/**", ".claude/settings.json", ".agents/agents/**", ".codex/**"]
+reason = "changing it changes what every agent is told"
+
+[[protected]]
+id = "harness-config"
+tier = "T3"
+approval = "owner"
+paths = ["harness/**", ".githooks/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
+reason = "changing it changes a gate or a rule"
+
+[[protected]]
+id = "standards"
+tier = "T3"
+approval = "owner"
+paths = ["docs/standards/**", "docs/quality/history.jsonl"]
+reason = "only the owner changes a rule (STD-01); the runner writes the history file"
+
+[[protected]]
+id = "supply-chain"
+tier = "T3"
+approval = "owner"
+paths = ["supply-chain/**", "THREATS.md", "**/tests/secret_canary.*", "contracts/**", "vendor/**", "REUSE.toml", "LICENSE*", "LICENSES/**", "typos.toml", ".rumdl.toml"]
+reason = "an exception, licence or threat entry is an owner decision (SEC-08, LIC-01)"
+
+[[protected]]
+id = "rust-config"
+pack = "rust"
+tier = "T3"
+approval = "owner"
+paths = ["Cargo.toml", "Cargo.lock", "clippy.toml", "**/clippy.toml", "rustfmt.toml", "deny.toml", "rust-toolchain.toml", ".cargo/config.toml", ".cargo/mutants.toml", ".cargo/audit.toml", ".config/nextest.toml"]
+reason = "lint levels, limits, the toolchain and the dependency policy are thresholds"
+# The source listed crates/*/clippy.toml; the pack uses **/clippy.toml for any member layout.
+# Cargo.lock came from CODEOWNERS only; it is here because a new dependency is T3.
+
+[[protected]]
+id = "tests-and-decisions"
+tier = "T2"
+approval = "review"
+paths = ["**/tests/**", "*.snap", "docs/decisions/**"]
+reason = "the owner sees test and ADR changes; test-integrity and the adr-accept rule are the checks"
+# From the source CODEOWNERS. Its harness standard said these paths are not protected; this group keeps
+# both facts: the owner is asked to review, and approval is not required.
+
+[[protected]]
+id = "rust-tests"
+pack = "rust"
+tier = "T2"
+approval = "review"
+paths = ["proptest-regressions/**", "fuzz/corpus/**", "*.trycmd"]
+reason = "test inputs; the owner sees changes"
+
+# A new line that `adds_line` matches, in a file `paths` matches, is a finding (QM-108).
+[[deny_content]]
+id = "adr-accept"
+tier = "T3"
+paths = ["docs/decisions/*.md"]
+adds_line = '(?i)\bstatus\W*:\W*accepted'
+reason = "only the owner accepts an ADR (HAR-05)"
+
+# --------------------------------------------------------------------------------------------
+# Critical paths. Never below T3, whatever the groups above say. The runner compiles in this
+# floor, so deleting or editing this table cannot lower it; the table here only documents it
+# and may add paths. A pull request may not change the check that grades it (design D-7).
+
+[critical]
+tier = "T3"
+paths = [
+  "harness/policy.toml",
+  "harness/gates.toml",
+  "harness/quality.toml",
+  ".github/workflows/**",
+  ".github/CODEOWNERS",
+  "CODEOWNERS",
+  "docs/CODEOWNERS",
+  ".githooks/**",
+]
+# The runner pin is one key, not a whole file: a change to it is T3, other project.toml keys
+# follow the harness-config group.
+keys = [{ path = "harness/project.toml", key = "project.runner_version" }]

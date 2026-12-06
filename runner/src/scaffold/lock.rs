@@ -1,0 +1,215 @@
+//! `harness/harness.lock` (design D-3): the template version, the packs, and the owner class
+//! and digest of each installed file at install time. `harness upgrade` compares the local
+//! file with the lock digest to tell an unedited file from an edited one.
+//!
+//! The digest of a file is the SHA-256 of its bytes; the digest of a link is the SHA-256 of
+//! `link:` and its target.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use super::config;
+use crate::exit::HarnessError;
+use crate::pack::render::string;
+
+/// The lock path, relative to the root.
+pub const FILE: &str = "harness/harness.lock";
+
+/// The owner class of an installed file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Class {
+    /// Byte-identical in every project; upgrade replaces an unedited copy.
+    Template,
+    /// Installed by a language pack; upgrade treats it as a template file.
+    Pack,
+    /// Written by `harness sync`; upgrade leaves it to sync.
+    Generated,
+    /// Lines merged into the project's copy.
+    Merged,
+    /// Owned by the project after init.
+    Local,
+}
+
+impl Class {
+    /// The lock spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Template => "template",
+            Self::Pack => "pack",
+            Self::Generated => "generated",
+            Self::Merged => "merged",
+            Self::Local => "local",
+        }
+    }
+}
+
+/// One installed file.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    /// The path, relative to the root.
+    pub path: String,
+    /// The owner class.
+    pub class: Class,
+    /// The digest at install time.
+    pub sha256: String,
+    /// Where it came from: `template/<path>`, `packs/<pack>/<path>`, `sync` or `init`.
+    pub source: String,
+}
+
+/// The parsed lock.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lock {
+    /// The lock format version, 1.
+    pub version: u32,
+    /// The template version installed.
+    pub template_version: String,
+    /// The packs installed.
+    #[serde(default)]
+    pub packs: Vec<String>,
+    /// Each installed file, sorted by path.
+    #[serde(default, rename = "file")]
+    pub files: Vec<Entry>,
+}
+
+impl Lock {
+    /// Reads the lock under `root`; `None` when there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Config`] for an invalid lock.
+    pub fn load(root: &Path) -> Result<Option<Self>, HarnessError> {
+        let path = root.join(FILE);
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let lock: Self = crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
+        if lock.version != 1 {
+            return Err(config(path, "`version` must be 1".to_owned()));
+        }
+        Ok(Some(lock))
+    }
+
+    /// The entry of `path`.
+    #[must_use]
+    pub fn entry(&self, path: &str) -> Option<&Entry> {
+        self.files.iter().find(|entry| entry.path == path)
+    }
+
+    /// Sets the entry of its path, replacing an old one.
+    pub fn set(&mut self, entry: Entry) {
+        self.files.retain(|old| old.path != entry.path);
+        self.files.push(entry);
+    }
+
+    /// The lock text, files sorted by path.
+    #[must_use]
+    pub fn render(&self) -> String {
+        let mut files = self.files.clone();
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        let packs: Vec<String> = self.packs.iter().map(|pack| string(pack)).collect();
+        let mut out = vec![
+            "# Written by `harness init` and `harness upgrade`; do not edit (design D-3)."
+                .to_owned(),
+            String::new(),
+            "version = 1".to_owned(),
+            format!("template_version = {}", string(&self.template_version)),
+            format!("packs = [{}]", packs.join(", ")),
+        ];
+        for entry in &files {
+            out.push(String::new());
+            out.push("[[file]]".to_owned());
+            out.push(format!("path = {}", string(&entry.path)));
+            out.push(format!("class = \"{}\"", entry.class.as_str()));
+            out.push(format!("sha256 = \"{}\"", entry.sha256));
+            out.push(format!("source = {}", string(&entry.source)));
+        }
+        out.push(String::new());
+        out.join("\n")
+    }
+
+    /// Writes the lock under `root`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Environment`] when the file cannot be written.
+    pub fn write(&self, root: &Path) -> Result<(), HarnessError> {
+        crate::sync::write_file(&root.join(FILE), &self.render())
+    }
+}
+
+/// The digest of `bytes`.
+#[must_use]
+pub fn digest(bytes: &[u8]) -> String {
+    crate::sha256::hex(bytes)
+}
+
+/// The digest of a link to `target`.
+#[must_use]
+pub fn link_digest(target: &str) -> String {
+    crate::sha256::hex(format!("link:{target}").as_bytes())
+}
+
+/// The digest [`disk_digest`] gives a real folder. It matches no file and no link, so a plan
+/// sees a folder where it wants a file or a link as a local edit, never as a missing file.
+pub const FOLDER_DIGEST: &str = "folder";
+
+/// The digest of the file, link or folder at `root/path`, `None` when there is none. A real
+/// folder gives [`FOLDER_DIGEST`].
+#[must_use]
+pub fn disk_digest(root: &Path, path: &str) -> Option<String> {
+    let full = root.join(path);
+    let meta = std::fs::symlink_metadata(&full).ok()?;
+    if meta.file_type().is_symlink() {
+        let target = std::fs::read_link(&full).ok()?;
+        return Some(link_digest(&target.to_string_lossy()));
+    }
+    if meta.is_dir() {
+        return Some(FOLDER_DIGEST.to_owned());
+    }
+    std::fs::read(&full).ok().map(|bytes| digest(&bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    #[test]
+    fn a_lock_round_trips() {
+        let fixture = Fixture::new("scaffold_lock_round_trip");
+        let mut lock = Lock {
+            version: 1,
+            template_version: "0.1.0".to_owned(),
+            packs: vec!["core".to_owned()],
+            files: Vec::new(),
+        };
+        lock.set(Entry {
+            path: "b.md".to_owned(),
+            class: Class::Template,
+            sha256: digest(b"b"),
+            source: "template/b.md".to_owned(),
+        });
+        lock.set(Entry {
+            path: "a.md".to_owned(),
+            class: Class::Local,
+            sha256: digest(b"a"),
+            source: "template/a.md".to_owned(),
+        });
+        lock.write(fixture.root()).unwrap();
+        let back = Lock::load(fixture.root()).unwrap().unwrap();
+        assert_eq!(
+            back.files.first().map(|entry| entry.path.as_str()),
+            Some("a.md")
+        );
+        assert_eq!(
+            back.entry("b.md").map(|entry| entry.class),
+            Some(Class::Template)
+        );
+        assert_eq!(back.packs, ["core"]);
+    }
+}

@@ -1,0 +1,402 @@
+//! The `test` step parser, for `cargo nextest run --profile default --retries 0`.
+//!
+//! nextest's stability policy keeps its human output and everything on stderr out of its
+//! public API, and its libtest JSON output is experimental. `JUnit` XML is the documented
+//! machine-readable output of a test run on both 0.9.92 and the pinned 0.9.152, so this parser
+//! reads the report that `.config/nextest.toml` asks for, at
+//! `<root>/target/nextest/default/junit.xml` ([nextest `JUnit` support]). That place does not
+//! move with `CARGO_TARGET_DIR`; a 0.9.92 run with the variable set wrote it there.
+//!
+//! A run that fails before the tests start, such as on a compile error, writes no report, but
+//! an earlier run's report stays. So a report is not read when its file time or its root
+//! `timestamp` is older than the step's start.
+//!
+//! `examined` is the `tests` count of the root `testsuites` element: the tests run across all
+//! packages of the step. A missing, old or cut report gives `examined = 0`. The XML is read by
+//! hand, so no XML crate joins the dependency list. Only the root count and timestamp are read,
+//! and each `testcase` element with a `failure`, `error`, `flakyFailure` or `rerunFailure`
+//! child. A test that passed only on a retry is a finding, because QM-38 allows no retry.
+//!
+//! nextest exits with 4, `NO_TESTS_RUN` in nextest-metadata, when `--no-tests=fail` finds no
+//! test. Its finding asks for a test in the changed crate.
+//!
+//! [nextest `JUnit` support]: https://nexte.st/docs/machine-readable/junit/
+
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
+use crate::exit::HarnessError;
+use crate::parsers::{exit_finding, relative};
+use crate::record::Finding;
+
+/// The measure of a failing test.
+const QM: &str = "QM-38";
+
+/// The fix line of a failing test.
+const FIX: &str = "fix the test or the code; never delete the test";
+
+/// The fix line of a run that found no test.
+const NO_TEST_FIX: &str = "add a test to the changed crate";
+
+/// nextest's exit code when no test ran.
+const NO_TESTS_RUN: i32 = 4;
+
+/// The child elements that mark a failed attempt of a test case.
+const FAILED_ATTEMPTS: &[&str] = &["<failure", "<error", "<flakyFailure", "<rerunFailure"];
+
+/// The report of the `default` profile, under the root. nextest keeps its store at
+/// `target/nextest` under the workspace root, even when `CARGO_TARGET_DIR` moves the build.
+pub(crate) const REPORT: &str = "target/nextest/default/junit.xml";
+
+/// How much older than the step's start the report may look, for file systems that keep
+/// coarse times.
+const CLOCK_SLACK: Duration = Duration::from_secs(2);
+
+/// Reads the `JUnit` report of `cargo nextest run --profile default`.
+///
+/// # Errors
+///
+/// Never; a report that cannot be read gives `examined = 0`.
+#[expect(clippy::unnecessary_wraps, reason = "a ParserFn returns a Result")]
+pub fn parse(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    let fix = if output.status == Some(NO_TESTS_RUN) {
+        NO_TEST_FIX
+    } else {
+        FIX
+    };
+    let parsed = fresh_report(&context.root.join(REPORT), context.started)
+        .and_then(|text| read_report(&text, context));
+    let Some(mut parsed) = parsed else {
+        return Ok(CheckOutput {
+            examined: 0,
+            findings: exit_finding(output, &[], QM, fix).into_iter().collect(),
+            ..CheckOutput::default()
+        });
+    };
+    let extra = exit_finding(output, &parsed.findings, QM, fix);
+    parsed.findings.extend(extra);
+    Ok(parsed)
+}
+
+/// The report text, when the file exists and is not older than `started`.
+pub(crate) fn fresh_report(path: &Path, started: SystemTime) -> Option<String> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    if modified < earliest(started) {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// The oldest time a report of a step that began at `started` may carry.
+fn earliest(started: SystemTime) -> SystemTime {
+    started.checked_sub(CLOCK_SLACK).unwrap_or(started)
+}
+
+/// The root `testsuites` start tag of a whole report stamped no earlier than `started`, and
+/// the text from that tag on. `None` for a cut, foreign or old report.
+pub(crate) fn report_root(text: &str, started: SystemTime) -> Option<(&str, &str)> {
+    let rest = &text[text.find("<testsuites")?..];
+    let tag = &rest[..rest.find('>')?];
+    if !tag.ends_with('/') && !rest.contains("</testsuites>") {
+        return None;
+    }
+    let stamp = rfc3339(&attribute(tag, "timestamp")?)?;
+    if stamp < earliest(started) {
+        return None;
+    }
+    Some((tag, rest))
+}
+
+/// Each `testcase` of `rest` that ran: its start tag, and its body when one of its attempts
+/// failed. A case with a `skipped` child is left out. `None` for a case cut in the middle.
+pub(crate) fn test_cases(rest: &str) -> Option<Vec<(&str, Option<&str>)>> {
+    let mut cases = Vec::new();
+    for (start, _) in rest.match_indices("<testcase ") {
+        let case = &rest[start..];
+        let case_tag = &case[..case.find('>')?];
+        if case_tag.ends_with('/') {
+            cases.push((case_tag, None));
+            continue;
+        }
+        let body = &case[case_tag.len()..case.find("</testcase>")?];
+        if body.contains("<skipped") {
+            continue;
+        }
+        let failed = FAILED_ATTEMPTS.iter().any(|child| body.contains(child));
+        cases.push((case_tag, failed.then_some(body)));
+    }
+    Some(cases)
+}
+
+/// The names of the test cases with a failed attempt in a whole report stamped no earlier
+/// than `started`, as nextest names them (`hook::tests::a`). `None` for a cut, foreign or old
+/// report.
+pub(crate) fn failed_tests(text: &str, started: SystemTime) -> Option<Vec<String>> {
+    let (_, rest) = report_root(text, started)?;
+    let names = test_cases(rest)?
+        .into_iter()
+        .filter(|(_, body)| body.is_some())
+        .filter_map(|(case_tag, _)| attribute(case_tag, "name"))
+        .collect();
+    Some(names)
+}
+
+/// The count and findings of a whole report, or `None` for a cut, foreign or old one.
+fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
+    let (tag, rest) = report_root(text, context.started)?;
+    let examined = attribute(tag, "tests")?.parse().ok()?;
+    let findings = test_cases(rest)?
+        .into_iter()
+        .filter_map(|(case_tag, body)| Some(failure(context, case_tag, &unescape(body?))))
+        .collect();
+    Some(CheckOutput {
+        examined,
+        findings,
+        skipped: None,
+    })
+}
+
+/// The finding of one test case with a failed attempt, placed at its panic when the output
+/// names one.
+fn failure(context: &ParseContext<'_>, tag: &str, body: &str) -> Finding {
+    let name = attribute(tag, "name").unwrap_or_default();
+    let binary = attribute(tag, "classname").unwrap_or_default();
+    let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
+    let mut lines = panic.map(str::lines).into_iter().flatten();
+    let place = lines.next().map(|line| line.trim_end_matches(':'));
+    let mut parts = place
+        .map(|place| place.rsplitn(3, ':'))
+        .into_iter()
+        .flatten();
+    let (_column, line, path) = (parts.next(), parts.next(), parts.next());
+    let failed = body.contains("<failure") || body.contains("<error");
+    let mut message = if failed {
+        format!("test {binary} {name} failed")
+    } else {
+        format!("test {binary} {name} failed and then passed on a retry")
+    };
+    if let Some(reason) = lines.next().filter(|reason| !reason.trim().is_empty()) {
+        message = format!("{message}: {}", reason.trim());
+    }
+    Finding {
+        qm: QM.to_owned(),
+        path: path.map(|path| relative(context.root, path)),
+        line: line.and_then(|line| line.parse().ok()),
+        value: None,
+        limit: None,
+        message,
+        fix: FIX.to_owned(),
+    }
+}
+
+/// The time of an RFC 3339 stamp such as `2026-11-29T06:36:30.701+01:00`, as nextest writes
+/// it. `None` for any other text or a time before 1970.
+fn rfc3339(text: &str) -> Option<SystemTime> {
+    let (date, time) = text.split_once('T')?;
+    let mut date_parts = date.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (
+        date_parts.next()??,
+        date_parts.next()??,
+        date_parts.next()??,
+    );
+    let (clock, offset) = split_zone(time)?;
+    let (whole, fraction) = clock.split_once('.').unwrap_or((clock, "0"));
+    let mut clock_parts = whole.split(':').map(|part| part.parse::<i64>().ok());
+    let (hour, minute, second) = (
+        clock_parts.next()??,
+        clock_parts.next()??,
+        clock_parts.next()??,
+    );
+    let nanos: u32 = format!("{fraction:0<9}").get(..9)?.parse().ok()?;
+    let days = days_from_civil(year, month, day);
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset;
+    let seconds = u64::try_from(seconds).ok()?;
+    SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds, nanos))
+}
+
+/// The clock part of a time such as `06:36:30.701+01:00`, and its zone offset in seconds.
+fn split_zone(time: &str) -> Option<(&str, i64)> {
+    if let Some(clock) = time.strip_suffix('Z') {
+        return Some((clock, 0));
+    }
+    let (clock, zone) = time.split_at(time.rfind(['+', '-'])?);
+    let sign = if zone.starts_with('-') { -1 } else { 1 };
+    let (hours, minutes) = zone.get(1..)?.split_once(':')?;
+    let seconds = hours.parse::<i64>().ok()? * 3600 + minutes.parse::<i64>().ok()? * 60;
+    Some((clock, sign * seconds))
+}
+
+/// The days from 1970-01-01 to a date of the proleptic Gregorian calendar (H. Hinnant's
+/// `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let month_index = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// The value of the attribute `name` in the start tag `tag`, with XML escapes undone.
+pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
+    let start = tag.find(&format!(" {name}=\""))?;
+    let value = &tag[start + name.len() + 3..];
+    Some(unescape(&value[..value.find('"')?]))
+}
+
+/// `text` with the five predefined XML escapes undone.
+fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use super::*;
+    use crate::checks::ParseContext;
+    use crate::fixture::Fixture;
+    use crate::parsers::sample::{context, cut, output};
+
+    const CLEAN: &[u8] = include_bytes!("../../tests/data/parsers/test-clean.txt");
+    const CLEAN_XML: &str = include_str!("../../tests/data/parsers/test-clean.xml");
+    const FAILING: &[u8] = include_bytes!("../../tests/data/parsers/test-failing.txt");
+    const FAILING_XML: &str = include_str!("../../tests/data/parsers/test-failing.xml");
+    const FLAKY_XML: &str = include_str!("../../tests/data/parsers/test-flaky.xml");
+    const NO_TEST: &[u8] = include_bytes!("../../tests/data/parsers/test-no-test.txt");
+    const NO_TEST_XML: &str = include_str!("../../tests/data/parsers/test-no-test.xml");
+    const COMPILE: &[u8] = include_bytes!("../../tests/data/parsers/test-compile-error.txt");
+
+    /// 2026-11-29T05:00:00Z, before every recorded report's `timestamp`.
+    const BEFORE_SAMPLES: u64 = 1_795_928_400;
+
+    /// A checkout whose target folder holds `junit` as the nextest report, when given.
+    fn checkout(name: &str, junit: Option<&str>) -> Fixture {
+        let fixture = Fixture::new(name);
+        if let Some(text) = junit {
+            fixture.write("target/nextest/default/junit.xml", text);
+        }
+        fixture
+    }
+
+    /// The parse of a step in `fixture` that started before the samples were recorded.
+    fn parsed(fixture: &Fixture, status: i32, stderr: &[u8]) -> crate::checks::CheckOutput {
+        let started = ParseContext {
+            spec: &crate::config::gates::ParseSpec::NONE,
+            started: UNIX_EPOCH + Duration::from_secs(BEFORE_SAMPLES),
+            ..context(fixture.root())
+        };
+        parse(&output(status, b"", stderr), &started).unwrap()
+    }
+
+    #[test]
+    fn test_clean_sample_passes() {
+        let fixture = checkout("parsers-test-clean", Some(CLEAN_XML));
+        let parsed = parsed(&fixture, 0, CLEAN);
+        assert_eq!(parsed.findings, []);
+        assert_eq!(parsed.examined, 2);
+    }
+
+    #[test]
+    fn test_failing_sample_has_findings() {
+        let fixture = checkout("parsers-test-failing", Some(FAILING_XML));
+        let parsed = parsed(&fixture, 100, FAILING);
+        assert_eq!(parsed.examined, 2);
+        let finding = parsed.findings.first().unwrap();
+        assert_eq!(finding.qm, "QM-38");
+        assert_eq!(finding.path, Some(PathBuf::from("src/lib.rs")));
+        assert_eq!(finding.line, Some(16));
+        assert_eq!(
+            finding.fix,
+            "fix the test or the code; never delete the test"
+        );
+    }
+
+    #[test]
+    fn test_empty_output_is_unknown() {
+        // A report older than the step's start is from an earlier run, so it is not read.
+        let fixture = checkout("parsers-test-empty", Some(CLEAN_XML));
+        let later = ParseContext {
+            spec: &crate::config::gates::ParseSpec::NONE,
+            started: SystemTime::now() + Duration::from_secs(60),
+            ..context(fixture.root())
+        };
+        let stale = parse(&output(0, b"", b""), &later).unwrap();
+        assert_eq!(stale.examined, 0);
+        assert_eq!(stale.findings, []);
+        let none = checkout("parsers-test-no-test", Some(NO_TEST_XML));
+        assert_eq!(parsed(&none, 4, NO_TEST).examined, 0);
+    }
+
+    #[test]
+    fn test_malformed_output_is_unknown() {
+        let text = String::from_utf8(cut(CLEAN_XML.as_bytes())).unwrap();
+        let fixture = checkout("parsers-test-malformed", Some(&text));
+        let parsed = parsed(&fixture, 0, CLEAN);
+        assert_eq!(parsed.examined, 0);
+        assert_eq!(parsed.findings, []);
+    }
+
+    #[test]
+    fn test_nonzero_exit_without_findings_fails() {
+        let fixture = checkout("parsers-test-nonzero", None);
+        let parsed = parsed(&fixture, 101, COMPILE);
+        assert_eq!(parsed.findings.len(), 1);
+        assert_eq!(
+            parsed.findings[0].message,
+            "error[E0425]: cannot find value `missing` in this scope"
+        );
+    }
+
+    #[test]
+    fn test_retry_attempts_are_findings() {
+        let rerun = FLAKY_XML.replace("flakyFailure", "rerunFailure");
+        for (name, report) in [("flaky", FLAKY_XML), ("rerun", rerun.as_str())] {
+            let fixture = checkout(&format!("parsers-test-{name}"), Some(report));
+            let parsed = parsed(&fixture, 0, CLEAN);
+            assert_eq!(parsed.examined, 2);
+            assert_eq!(parsed.findings.len(), 1, "{name}");
+            let finding = &parsed.findings[0];
+            assert_eq!(finding.qm, "QM-38");
+            assert_eq!(finding.line, Some(16));
+            assert!(
+                finding.message.contains("on a retry"),
+                "{}",
+                finding.message
+            );
+        }
+    }
+
+    #[test]
+    fn test_no_tests_to_run_asks_for_a_test() {
+        let fixture = checkout("parsers-test-no-tests-to-run", Some(NO_TEST_XML));
+        let parsed = parsed(&fixture, 4, NO_TEST);
+        assert_eq!(parsed.findings.len(), 1);
+        assert_eq!(parsed.findings[0].qm, "QM-38");
+        assert_eq!(parsed.findings[0].message, "error: no tests to run");
+        assert_eq!(parsed.findings[0].fix, "add a test to the changed crate");
+    }
+
+    #[test]
+    fn test_report_stamped_before_the_start_is_not_read() {
+        // The file is new, but its `timestamp` says the run began before this step.
+        let fixture = checkout("parsers-test-old-stamp", Some(CLEAN_XML));
+        let parsed = parse(&output(0, b"", CLEAN), &context(fixture.root())).unwrap();
+        assert_eq!(parsed.examined, 0);
+        let stamp = UNIX_EPOCH + Duration::from_millis(1_795_930_713_254);
+        assert_eq!(rfc3339("2026-11-29T06:38:33.254+01:00"), Some(stamp));
+        assert_eq!(rfc3339("2026-11-29T05:38:33.254Z"), Some(stamp));
+        assert_eq!(rfc3339("2026-11-29T04:38:33.254-01:00"), Some(stamp));
+        assert_eq!(rfc3339("yesterday"), None);
+    }
+}

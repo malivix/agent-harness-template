@@ -1,0 +1,10 @@
+# A multi-repo workspace root (design D-4, acceptance test 2, third fixture). The root has no
+# git. repo-a is a git repo: the acceptance test copies this folder and runs `git init` in
+# repo-a, because a nested .git cannot be committed here. repo-b has no git.
+version = 1
+
+[[repo]]
+path = "repo-a"
+
+[[repo]]
+path = "repo-b"

@@ -1,0 +1,850 @@
+//! Reads `harness/project.toml`: the project policy that nexo's xtask compiled in as constants.
+//!
+//! Every key is optional. A missing file, table or key takes the value nexo's xtask had at
+//! `51e408a`, so the runner on nexo with no `project.toml` behaves as `cargo xtask` did (the
+//! round trip of design section 4, test 1). The one default that depends on the checkout is
+//! `[paths] scratch`: `target` when there is no project file or the root holds a
+//! `Cargo.toml`, else `.harness/out`.
+//!
+//! The keys that feed a trust decision (`[commits]`, which the core `commits` check reads) are
+//! read from the merge-base copy of the file, as `protected.toml` is; see
+//! [`Project::load_trusted`].
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::exit::HarnessError;
+
+mod extra;
+pub use extra::{Ci, FileRule, Forge, Hooks, Owner, Quality, TestList};
+
+/// The path of the file under the root.
+pub const FILE: &str = "harness/project.toml";
+
+/// The variable that allows unpinned tools on a local run. [`LEGACY_ALLOW_UNPINNED`] is read too.
+pub const ALLOW_UNPINNED: &str = "HARNESS_ALLOW_UNPINNED_TOOLS";
+
+/// nexo's name of [`ALLOW_UNPINNED`], still honoured.
+pub const LEGACY_ALLOW_UNPINNED: &str = "NEXO_ALLOW_UNPINNED_TOOLS";
+
+/// The defaults, for callers with no checkout to read, such as tests.
+pub static DEFAULTS: std::sync::LazyLock<Project> = std::sync::LazyLock::new(Project::default);
+
+/// The whole parsed `harness/project.toml`, with defaults for every missing key.
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field is the TOML table of the same name, `[project]` among them"
+)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Project {
+    /// Optional file version; 1 when given.
+    pub version: Option<u32>,
+    /// `[project]`.
+    pub project: Identity,
+    /// `[paths]`.
+    pub paths: Paths,
+    /// `[workspace]`.
+    pub workspace: Workspace,
+    /// `[[unit]]`: the units of a monorepo, and the packages of the `globs` provider.
+    #[serde(rename = "unit")]
+    pub units: Vec<Unit>,
+    /// `[agents]`.
+    pub agents: Agents,
+    /// `[docs]`.
+    pub docs: Docs,
+    /// `[commits]`.
+    pub commits: Commits,
+    /// `[scope]`.
+    pub scope: ScopeInputs,
+    /// `[git]`.
+    pub git: Git,
+    /// `[harness]`.
+    pub harness: HarnessCrate,
+    /// `[accept]`.
+    pub accept: Accept,
+    /// `[doctor]`.
+    pub doctor: Doctor,
+    /// `[repo]`.
+    pub repo: Repo,
+    /// `[owner]`.
+    pub owner: Owner,
+    /// `[forge]`.
+    pub forge: Forge,
+    /// `[ci]`.
+    pub ci: Ci,
+    /// `[quality]`.
+    pub quality: Quality,
+    /// `[hooks]`.
+    pub hooks: Hooks,
+    /// `[[test_list]]`: the test list commands of the `test-lists` check.
+    pub test_list: Vec<TestList>,
+}
+
+/// `[project]`: the name and the variable prefix.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Identity {
+    /// The project name.
+    pub name: String,
+    /// The prefix of project variables, such as `NEXO`.
+    pub env_prefix: String,
+    /// The runner version the project pins; `doctor` reports a mismatch.
+    pub runner_version: Option<String>,
+    /// One sentence that says what the project is.
+    pub description: String,
+    /// The command agents type to run the harness, as hints print it.
+    pub runner: String,
+    /// The language packs `init` and `upgrade` merge.
+    pub packs: Vec<String>,
+    /// The project licence expression (LIC-01).
+    pub license: String,
+}
+
+impl Default for Identity {
+    fn default() -> Self {
+        Self {
+            name: "nexo".to_owned(),
+            env_prefix: "NEXO".to_owned(),
+            runner_version: None,
+            description: String::new(),
+            runner: "harness".to_owned(),
+            packs: Vec::new(),
+            license: String::new(),
+        }
+    }
+}
+
+/// `[paths]`: where the harness keeps its config, its scratch output and its worktrees.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Paths {
+    /// The folder of the harness config files.
+    pub harness_dir: String,
+    /// The scratch folder of records, locks and merge-base builds. `None` picks `target` in a
+    /// cargo workspace, else `.harness/out`.
+    pub scratch: Option<String>,
+    /// The folder of the linked worktrees.
+    pub worktrees: String,
+    /// The runner's state folder.
+    pub state: String,
+    /// The pinned tool installs.
+    pub tools: String,
+    /// The ledger folder.
+    pub ledger: String,
+    /// The run folders of verify, bench and blocked.
+    pub artifacts: String,
+    /// The worktree folders agents create.
+    pub agent_worktrees: Vec<String>,
+    /// Run folders kept per kind.
+    pub keep_runs: u32,
+}
+
+impl Default for Paths {
+    fn default() -> Self {
+        Self {
+            harness_dir: "harness".to_owned(),
+            scratch: None,
+            worktrees: ".worktrees".to_owned(),
+            state: ".harness/state".to_owned(),
+            tools: ".harness/tools".to_owned(),
+            ledger: ".harness/ledger".to_owned(),
+            artifacts: ".artifacts".to_owned(),
+            agent_worktrees: strings(&[".claude/worktrees"]),
+            keep_runs: 10,
+        }
+    }
+}
+
+/// `[workspace]`: the layout and the version control system.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Workspace {
+    /// The layout of the project.
+    pub layout: Layout,
+    /// The version control system. `None` means: git when the root is in a git checkout.
+    pub vcs: Option<Vcs>,
+    /// The default branch; `sync` renders it into the deny rules and the workflow.
+    pub default_branch: Option<String>,
+}
+
+/// The project layout (design D-4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Layout {
+    /// A folder, often with no version control.
+    Folder,
+    /// One repository.
+    #[default]
+    Repo,
+    /// One repository of several units.
+    Monorepo,
+    /// A folder of repositories.
+    MultiRepo,
+}
+
+/// The version control system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Vcs {
+    /// git.
+    Git,
+    /// None: changed files come from the snapshot of the last green run.
+    None,
+}
+
+/// One `[[unit]]` row.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unit {
+    /// The unit name, which `{packages}` renders.
+    pub name: String,
+    /// The unit folder, relative to the root; a glob of its files with `**`, such as
+    /// `services/api/**` or `libs/*/core/**`; or a folder glob without `**`, such as
+    /// `services/*`, which names one package per matching folder (see
+    /// [`crate::verify::packages`]). `{path}` renders the folder part before the first glob
+    /// character.
+    pub path: String,
+    /// The language packs of the unit (design D-4); `init` and `upgrade` read them.
+    #[serde(default)]
+    pub packs: Vec<String>,
+}
+
+impl Unit {
+    /// True when `path` holds a glob character.
+    #[must_use]
+    pub fn is_glob(&self) -> bool {
+        self.path.contains(['*', '?'])
+    }
+
+    /// True when `path` is a folder glob: a glob without `**`, such as `services/*`. Each
+    /// folder it matches is one package, named after the folder's last part.
+    #[must_use]
+    pub fn is_folder_glob(&self) -> bool {
+        self.is_glob() && !self.path.contains("**")
+    }
+
+    /// The unit folder: the path, or the folder part of a glob before its first glob part.
+    #[must_use]
+    pub fn dir(&self) -> PathBuf {
+        let literal: Vec<&str> = self
+            .path
+            .trim_end_matches('/')
+            .split('/')
+            .take_while(|part| !part.contains(['*', '?']))
+            .collect();
+        PathBuf::from(literal.join("/"))
+    }
+
+    /// True when the file `path`, relative to the root, belongs to the unit: it lies under the
+    /// unit folder, matches the file glob, or lies under a folder the folder glob matches.
+    #[must_use]
+    pub fn owns(&self, path: &Path) -> bool {
+        if self.is_folder_glob() {
+            self.folder_of(path).is_some()
+        } else if self.is_glob() {
+            let text = path.to_string_lossy().replace('\\', "/");
+            crate::walk::glob_matches(&self.path, &text)
+        } else {
+            path.starts_with(self.path.trim_end_matches('/'))
+        }
+    }
+
+    /// For a folder glob, the folder the glob matches that holds the file `path`; `None` for
+    /// any other unit or a file outside every matching folder.
+    #[must_use]
+    pub fn folder_of(&self, path: &Path) -> Option<PathBuf> {
+        if !self.is_folder_glob() {
+            return None;
+        }
+        let glob = self.path.trim_end_matches('/');
+        let text = path.to_string_lossy().replace('\\', "/");
+        let parts: Vec<&str> = text.split('/').collect();
+        let mut prefix = String::new();
+        // Only a strict prefix is a folder; the file itself is never a package.
+        for part in parts.iter().take(parts.len().saturating_sub(1)) {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(part);
+            if crate::walk::glob_matches(glob, &prefix) {
+                return Some(PathBuf::from(prefix));
+            }
+        }
+        None
+    }
+}
+
+/// One `##` section of the root agent map.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    /// The heading text.
+    pub name: String,
+    /// True when the section must be there.
+    #[serde(default = "yes")]
+    pub required: bool,
+}
+
+const fn yes() -> bool {
+    true
+}
+
+/// `[agents]`: the agent map files and their limits.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Agents {
+    /// The root agent map.
+    pub root_map: String,
+    /// The Claude file that imports the root map.
+    pub claude_file: String,
+    /// The first line of the Claude file.
+    pub claude_import: String,
+    /// The line limit of the root map and of the Claude file.
+    pub max_lines: usize,
+    /// The line limit of the `## Safety` section.
+    pub max_safety_lines: usize,
+    /// The line limit of every other agent map.
+    pub max_nested_lines: usize,
+    /// The `##` sections of the root map, in order.
+    pub sections: Vec<Section>,
+    /// The agents `sync` writes settings for: `claude`, `codex`.
+    pub tools: Vec<String>,
+    /// The agent-facing files; when set it replaces `[docs] agent_files`.
+    pub agent_files: Option<Vec<String>>,
+    /// The line limit of a `.claude/rules` checklist.
+    pub max_rules_lines: usize,
+    /// The most steps of `## How to work`.
+    pub max_how_to_work_steps: usize,
+}
+
+impl Default for Agents {
+    fn default() -> Self {
+        let section = |name: &str, required: bool| Section {
+            name: name.to_owned(),
+            required,
+        };
+        Self {
+            root_map: "AGENTS.md".to_owned(),
+            claude_file: "CLAUDE.md".to_owned(),
+            claude_import: "@AGENTS.md".to_owned(),
+            max_lines: 100,
+            max_safety_lines: 20,
+            max_nested_lines: 40,
+            sections: vec![
+                section("Safety", true),
+                section("Commands", true),
+                section("Where things live", true),
+                section("How to work", true),
+                section("Rules easy to get wrong here", false),
+                section("Done means", true),
+            ],
+            tools: strings(&["claude", "codex"]),
+            agent_files: None,
+            max_rules_lines: 40,
+            max_how_to_work_steps: 7,
+        }
+    }
+}
+
+/// `[docs]`: the doc scope of `links`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Docs {
+    /// The agent-facing files, which `agents-md` and `links` share.
+    pub agent_files: Vec<String>,
+    /// The doc globs `links` reads besides the agent files.
+    pub link_scope: Vec<String>,
+    /// The file extensions that make a backticked code span read as a repository path.
+    pub path_extensions: Vec<String>,
+    /// The standards folder; pack standards install under `<standards>/<pack>/` (R-2).
+    pub standards: String,
+    /// The plans folder.
+    pub plans: String,
+    /// The decisions folder.
+    pub decisions: String,
+    /// The research folder.
+    pub research: String,
+    /// The runbooks folder.
+    pub runbooks: String,
+    /// The architecture doc.
+    pub architecture: String,
+    /// The owner queue (design D-6).
+    pub owner_queue: String,
+    /// RES-02: months until a research note is due a recheck.
+    pub research_recheck_months: u32,
+    /// SEC-06: days a new dependency release waits.
+    pub dependency_cooldown_days: u32,
+    /// QM-86: days a plan may go without a progress entry.
+    pub plan_stale_days: u32,
+}
+
+impl Default for Docs {
+    fn default() -> Self {
+        Self {
+            agent_files: strings(&[
+                "**/AGENTS.md",
+                "CLAUDE.md",
+                ".agents/skills/**/*.md",
+                ".claude/rules/**/*.md",
+            ]),
+            link_scope: strings(&[
+                "docs/standards/**/*.md",
+                "docs/runbooks/**/*.md",
+                "docs/product/**/*.md",
+                "docs/architecture/**/*.md",
+                "docs/superpowers/**/*.md",
+            ]),
+            path_extensions: strings(&[".md", ".toml", ".rs", ".json", ".yml", ".yaml", ".sh"]),
+            standards: "docs/standards".to_owned(),
+            plans: "docs/plans".to_owned(),
+            decisions: "docs/decisions".to_owned(),
+            research: "docs/research".to_owned(),
+            runbooks: "docs/runbooks".to_owned(),
+            architecture: "docs/architecture/architecture.md".to_owned(),
+            owner_queue: "docs/owner-queue.md".to_owned(),
+            research_recheck_months: 6,
+            dependency_cooldown_days: 7,
+            plan_stale_days: 14,
+        }
+    }
+}
+
+/// `[commits]`: the commit message policy (GIT-01, GIT-02, QM-91).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Commits {
+    /// The longest header.
+    pub max_header: usize,
+    /// The commit types.
+    pub types: Vec<String>,
+    /// The trailers whose value has the word floor.
+    pub checked_trailers: Vec<String>,
+    /// The surface IDs an `Api-change:` value may name instead of a sentence.
+    pub api_surfaces: Vec<String>,
+    /// The folders a `Design:` path value may start with.
+    pub design_folders: Vec<String>,
+    /// The fewest words of a checked trailer value.
+    pub trailer_min_words: usize,
+    /// The values that say nothing on their own.
+    pub trailer_blocklist: Vec<String>,
+    /// The code paths a non-code commit type must not change.
+    pub code_globs: Vec<String>,
+    /// The commit types that must not change [`Self::code_globs`].
+    pub non_code_types: Vec<String>,
+    /// The trailer that discloses a weakened test.
+    pub test_change_trailer: String,
+    /// The trailer a commit that changes a harness path carries (ruling R-11), with a rule ID
+    /// or a file as its value.
+    pub harness_change_trailer: String,
+    /// The harness paths: a commit that changes one needs [`Self::harness_change_trailer`].
+    /// Empty turns the rule off.
+    pub harness_change_globs: Vec<String>,
+    /// The branch types of `workon`.
+    pub branch_types: Vec<String>,
+    /// The commit scopes; documentation for agents.
+    pub scopes: Vec<String>,
+}
+
+impl Default for Commits {
+    fn default() -> Self {
+        Self {
+            max_header: 72,
+            types: strings(&[
+                "feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "style",
+                "revert",
+            ]),
+            checked_trailers: strings(&[
+                "Test-change",
+                "Fails-first",
+                "Large-change",
+                "Api-change",
+                "No-test",
+                "Urgent",
+                "Design",
+            ]),
+            api_surfaces: strings(&[
+                "cli",
+                "envelope",
+                "exit-codes",
+                "error-codes",
+                "config",
+                "state",
+                "api",
+                "mcp",
+                "sdk",
+                "crates",
+                "targets",
+                "telemetry",
+            ]),
+            design_folders: strings(&["docs/plans/", "docs/decisions/"]),
+            trailer_min_words: crate::trailers::MIN_WORDS,
+            trailer_blocklist: strings(crate::trailers::BLOCKLIST),
+            code_globs: strings(&["crates/*/src/**"]),
+            non_code_types: strings(&["docs", "chore"]),
+            test_change_trailer: "Test-change".to_owned(),
+            harness_change_trailer: "Harness-change".to_owned(),
+            harness_change_globs: strings(HARNESS_CHANGE_GLOBS),
+            branch_types: strings(&[
+                "feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build",
+            ]),
+            scopes: Vec::new(),
+        }
+    }
+}
+
+/// `[scope]`: which changed paths mark which packages.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ScopeInputs {
+    /// Paths outside every package that mark every package.
+    pub build_inputs: Vec<String>,
+    /// Paths outside every package that mark only [`Self::harness_packages`].
+    pub harness_inputs: Vec<String>,
+    /// The packages whose tests read [`Self::harness_inputs`].
+    pub harness_packages: Vec<String>,
+}
+
+impl Default for ScopeInputs {
+    fn default() -> Self {
+        Self {
+            build_inputs: strings(crate::verify::crates::BUILD_INPUTS),
+            harness_inputs: strings(crate::verify::crates::HARNESS_TEST_INPUTS),
+            harness_packages: strings(crate::verify::crates::HARNESS_CRATES),
+        }
+    }
+}
+
+/// `[git]`: the git hooks `doctor` looks for.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Git {
+    /// The folder `core.hooksPath` must name.
+    pub hooks_path: String,
+    /// The hook files that folder must hold.
+    pub hooks: Vec<String>,
+}
+
+impl Default for Git {
+    fn default() -> Self {
+        Self {
+            hooks_path: ".githooks".to_owned(),
+            hooks: strings(&["pre-commit", "commit-msg"]),
+        }
+    }
+}
+
+/// `[harness]`: the harness crate inside the project, for the CI merge-base build. nexo builds
+/// its `xtask` member; a project that installs the `harness` binary has no such crate.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HarnessCrate {
+    /// The package name.
+    #[serde(rename = "crate")]
+    pub crate_name: String,
+    /// The crate folder, relative to the root.
+    pub crate_dir: String,
+    /// The git URL of the template repo whose runner a project with no harness crate installs,
+    /// at the tag `v<[project] runner_version>` (S13). Empty: CI cannot install a pinned
+    /// runner, so its install step fails with the fix.
+    pub template_repo: String,
+}
+
+impl Default for HarnessCrate {
+    fn default() -> Self {
+        Self {
+            crate_name: "xtask".to_owned(),
+            crate_dir: "xtask".to_owned(),
+            template_repo: String::new(),
+        }
+    }
+}
+
+/// `[accept]`: the acceptance-test naming of `accept`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Accept {
+    /// The milestone ID pattern.
+    pub milestone_pattern: String,
+    /// The feature ID pattern.
+    pub feature_pattern: String,
+    /// The prefix of an acceptance test name, before the feature ID.
+    pub test_prefix: String,
+}
+
+impl Default for Accept {
+    fn default() -> Self {
+        Self {
+            milestone_pattern: r"^M\d+$".to_owned(),
+            feature_pattern: r"^[A-Z]-\d\d[a-z]?$".to_owned(),
+            test_prefix: "accept_".to_owned(),
+        }
+    }
+}
+
+/// `[doctor]`: the toolchain probes.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Doctor {
+    /// Each probe is an argv whose first line of output `doctor` prints.
+    pub probes: Vec<Vec<String>>,
+}
+
+impl Default for Doctor {
+    fn default() -> Self {
+        Self {
+            probes: vec![strings(&["rustc", "--version"])],
+        }
+    }
+}
+
+/// The package provider (design D-5, xtask report 7b item 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Packages {
+    /// `cargo metadata` members.
+    Cargo,
+    /// The `[[unit]]` rows.
+    Globs,
+    /// No packages: `changed-units` steps always skip, `{packages}` renders nothing.
+    None,
+}
+
+/// `[repo]`: the package provider and the step environment.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Repo {
+    /// The package provider. `None` picks `globs` in a monorepo with `[[unit]]` rows, else
+    /// `cargo` when the root holds a `Cargo.toml`, else `none`.
+    pub packages: Option<Packages>,
+    /// How `{packages}` renders one package; `{name}` and `{path}` expand. `None` gives
+    /// `["-p", "{name}"]` for cargo and `["{path}"]` otherwise.
+    pub package_arg: Option<Vec<String>>,
+    /// Variables a step keeps from the parent environment, on top of the built-in list.
+    pub env_passthrough: Vec<String>,
+}
+
+/// The default harness paths of `[commits] harness_change_globs` (ruling R-11). nexo's xtask
+/// had no such rule; a project that wants the old behaviour sets the key to `[]`.
+pub const HARNESS_CHANGE_GLOBS: &[&str] = &[
+    "harness/**",
+    "packs/**",
+    "runner/**",
+    ".agents/**",
+    "template/**",
+];
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+impl Project {
+    /// Reads `harness/project.toml` under `root`. A missing file gives the defaults.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Config`] when the file exists and is unreadable or invalid, and
+    /// when [`crate::vcs::check_root`] refuses the root: `[workspace] vcs = "none"` at a root
+    /// that holds `.git` (the key is read from the head copy, so honouring it in a git checkout
+    /// would let a branch turn every history check, `protected-diff` among them, into `SKIP`),
+    /// or a root inside another checkout that tracks it (ruling R-32).
+    pub fn load(root: &Path) -> Result<Self, HarnessError> {
+        let path = root.join(FILE);
+        if !path.is_file() {
+            return Ok(Self::default());
+        }
+        let project = Self::parse(&crate::config::read(&path)?, &path)?;
+        crate::vcs::check_root(root, project.workspace.vcs)?;
+        Ok(project)
+    }
+
+    /// Parses the text of a project file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Config`] for a TOML fault, an unknown key or a bad value.
+    pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
+        let mut project: Self = crate::config::parse_toml(text, path)?;
+        if let Some(files) = project.agents.agent_files.clone() {
+            project.docs.agent_files = files;
+        }
+        if let Some(version) = project.version
+            && version != 1
+        {
+            return Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message: "`version` must be 1".to_owned(),
+            });
+        }
+        Ok(project)
+    }
+
+    /// The copy whose trust-bearing keys judge a change: the merge base's file when there is a
+    /// merge base, so a branch cannot loosen the policy that grades it; the defaults when the
+    /// merge base has no file; `head` when there is no merge base.
+    ///
+    /// # Errors
+    ///
+    /// Returns the git error, and [`HarnessError::Config`] when the merge-base copy is invalid.
+    pub fn load_trusted(
+        root: &Path,
+        merge_base: Option<&str>,
+        head: &Self,
+    ) -> Result<Self, HarnessError> {
+        let Some(base) = merge_base else {
+            return Ok(head.clone());
+        };
+        match crate::git::show(root, base, FILE)? {
+            Some(text) => Self::parse(&text, &PathBuf::from(format!("{base}:{FILE}"))),
+            None => Ok(Self::default()),
+        }
+    }
+
+    /// The scratch folder under `root`, as [`Paths::scratch`] says.
+    #[must_use]
+    pub fn scratch(&self, root: &Path) -> PathBuf {
+        match &self.paths.scratch {
+            Some(folder) => root.join(folder),
+            None => default_scratch(root),
+        }
+    }
+
+    /// The package provider, as [`Repo::packages`] says.
+    #[must_use]
+    pub fn packages(&self, root: &Path) -> Packages {
+        self.repo.packages.unwrap_or_else(|| {
+            if self.workspace.layout == Layout::Monorepo && !self.units.is_empty() {
+                Packages::Globs
+            } else if root.join("Cargo.toml").is_file() {
+                Packages::Cargo
+            } else {
+                Packages::None
+            }
+        })
+    }
+
+    /// The argv of one package in `{packages}`, as [`Repo::package_arg`] says.
+    #[must_use]
+    pub fn package_arg(&self, root: &Path) -> Vec<String> {
+        self.repo.package_arg.clone().unwrap_or_else(|| {
+            if self.packages(root) == Packages::Cargo {
+                strings(&["-p", "{name}"])
+            } else {
+                strings(&["{path}"])
+            }
+        })
+    }
+}
+
+/// The scratch folder with no `[paths] scratch`: `target` in a cargo workspace, else
+/// `.harness/out`.
+#[must_use]
+pub fn default_scratch(root: &Path) -> PathBuf {
+    if root.join("Cargo.toml").is_file() {
+        root.join("target")
+    } else {
+        root.join(".harness").join("out")
+    }
+}
+
+/// The scratch folder of the checkout at `root`. With no `harness/project.toml` it is
+/// `target`, as nexo's xtask had it. A project file that cannot be read gives the default;
+/// `verify` loads the file strictly first, so its fault is reported there.
+#[must_use]
+pub fn scratch_of(root: &Path) -> PathBuf {
+    if !root.join(FILE).is_file() {
+        return root.join("target");
+    }
+    Project::load(root).map_or_else(|_| default_scratch(root), |project| project.scratch(root))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    #[test]
+    fn missing_file_gives_the_nexo_values() {
+        let fixture = Fixture::new("project_missing_file");
+        let project = Project::load(fixture.root()).unwrap();
+        assert_eq!(project, Project::default());
+        assert_eq!(project.commits.max_header, 72);
+        assert_eq!(project.agents.max_lines, 100);
+        assert_eq!(project.scope.harness_packages, ["xtask"]);
+    }
+
+    #[test]
+    fn no_vcs_setting_is_refused_in_a_git_checkout() {
+        let fixture = Fixture::new("project_no_vcs_in_git");
+        fixture.write(FILE, "[workspace]\nvcs = \"none\"\n");
+        assert_eq!(
+            Project::load(fixture.root()).unwrap().workspace.vcs,
+            Some(Vcs::None)
+        );
+        fixture.git_init();
+        let error = Project::load(fixture.root()).unwrap_err();
+        assert!(error.to_string().contains("in a git checkout"), "{error}");
+    }
+
+    #[test]
+    fn written_out_nexo_file_equals_the_defaults() {
+        let text = include_str!("../../tests/data/project.nexo.toml");
+        let mut project = Project::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(project.version, Some(1));
+        assert_eq!(project.project.runner, "cargo xtask");
+        project.version = None;
+        // The one key whose default is the template's, not nexo's: hints say `harness`.
+        project.project.runner = Identity::default().runner;
+        assert_eq!(project, Project::default());
+    }
+
+    #[test]
+    fn template_file_parses() {
+        let text = include_str!("../../../template/harness/project.toml");
+        let project = Project::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(project.project.runner, "harness");
+        assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
+        assert_eq!(project.owner.login, "owner-login");
+        assert_eq!(project.docs.agent_files[0], "**/AGENTS.md");
+    }
+
+    #[test]
+    fn partial_file_keeps_the_other_defaults() {
+        let text = "[commits]\nmax_header = 50\n[workspace]\nvcs = \"none\"\nlayout = \"folder\"\n";
+        let project = Project::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(project.commits.max_header, 50);
+        assert_eq!(project.commits.types, Commits::default().types);
+        assert_eq!(project.workspace.vcs, Some(Vcs::None));
+        assert_eq!(project.workspace.layout, Layout::Folder);
+    }
+
+    #[test]
+    fn unknown_key_is_a_config_error() {
+        let error = Project::parse("[commits]\nmax_headr = 50\n", Path::new(FILE)).unwrap_err();
+        assert!(
+            matches!(error, HarnessError::Config { line: Some(2), .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn scratch_and_provider_follow_cargo() {
+        let fixture = Fixture::new("project_scratch_cargo");
+        let project = Project::default();
+        assert_eq!(
+            project.scratch(fixture.root()),
+            fixture.root().join(".harness/out")
+        );
+        assert_eq!(project.packages(fixture.root()), Packages::None);
+        assert_eq!(project.package_arg(fixture.root()), ["{path}"]);
+        fixture.write("Cargo.toml", "[workspace]\n");
+        assert_eq!(
+            project.scratch(fixture.root()),
+            fixture.root().join("target")
+        );
+        assert_eq!(project.packages(fixture.root()), Packages::Cargo);
+        assert_eq!(project.package_arg(fixture.root()), ["-p", "{name}"]);
+    }
+}

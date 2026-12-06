@@ -1,0 +1,118 @@
+# The gate steps that `cargo xtask verify` runs (harness.md section 6).
+# Each step is a program with an argument list, or an in-process check. No step is a shell string.
+# Each fast-tier timeout_s is the larger of a floor and twice the step's cold wall time from
+# SQ-25, rounded up to 10 s (docs/research/spikes/2026-11-29-sq-25-fast-tier-cold-times.md).
+# The floors are fmt 30, clippy 120, test 180 and doctest 60, which sum to 390. Owner decision
+# 2026-12-01 moved test-integrity to the full tier and diff-coverage to CI.
+
+version = 1
+
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "fmt"
+program = "cargo"
+args = ["fmt", "--all", "--check", "--", "-v"]
+timeout_s = 30
+
+# clippy lints the changed crates only, as test and doctest do; a shared build input such as
+# Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning
+# without `-D warnings` in the rustc flags; the clippy docs advise that form
+# (https://doc.rust-lang.org/clippy/usage.html). Proposed by the agent on 2026-12-02.
+[[fast]]
+id = "clippy"
+program = "cargo"
+args = ["clippy", "--locked", "{packages}", "--all-targets", "--message-format", "json"]
+scope = "changed-crates"
+env = { CARGO_BUILD_WARNINGS = "deny" }
+timeout_s = 120
+
+[[fast]]
+id = "test"
+program = "cargo"
+args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "{packages}"]
+tool = "cargo-nextest"
+scope = "changed-crates"
+timeout_s = 180
+
+[[fast]]
+id = "doctest"
+program = "cargo"
+args = ["test", "--doc", "--locked", "{packages}"]
+scope = "changed-crates"
+packages = "lib"
+timeout_s = 60
+
+[[fast]]
+id = "unsafe-scope"
+check = "unsafe-scope"
+
+[[fast]]
+id = "commits"
+check = "commits"
+
+# CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook
+# recorded. Owner approval in chat on 2026-12-03. CI has no record, so the check skips there.
+[[fast]]
+id = "fails-first"
+check = "fails-first"
+when_changed = ["**/*.rs"]
+
+[[fast]]
+id = "agents-md"
+check = "agents-md"
+
+[[fast]]
+id = "links"
+check = "links"
+
+# The full tier. With --ci, test-integrity also compares the nextest test lists of the head
+# and the merge base. Since the owner's decision of 2026-11-29, a finding a Test-change:
+# trailer disclosed with no approval reports as QM-40.unapproved. Since the owner's decision of
+# 2026-12-02 every test-integrity row reports; none gates.
+[[full]]
+id = "test-integrity"
+check = "test-integrity"
+
+# QM-38 on every crate of the workspace. CI runs it on Linux only, and macOS runs it locally.
+[[full]]
+id = "test-all"
+program = "cargo"
+args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
+tool = "cargo-nextest"
+timeout_s = 1800
+
+# cargo-deny on licences, bans and sources (QM-61). Advisories wait for the owner's first
+# networked run and for CI, so `--offline` keeps the run from fetching anything.
+[[full]]
+id = "deps-policy"
+program = "cargo-deny"
+args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
+tool = "cargo-deny"
+timeout_s = 120
+
+# QM-108: protected paths changed against the merge base, and an ADR moved to Accepted. Since
+# the owner's decision of 2026-11-29, a protected path with no code owner's approval of the
+# head commit is the report row QM-108.unapproved. Local-state paths and ADR changes still gate.
+[[full]]
+id = "protected-diff"
+check = "protected-diff"
+defer_to_ci = true
+
+# QM-52: coverage of the changed lines of src files, from the cargo-llvm-cov JSON export. It is
+# a report on every crate at M0. CARGO_LLVM_COV_SETUP=no stops cargo-llvm-cov from installing
+# the llvm-tools component itself; a toolchain without it gives the install command.
+[[full]]
+id = "diff-coverage"
+program = "cargo"
+args = ["llvm-cov", "--locked", "--workspace", "--json"]
+tool = "cargo-llvm-cov"
+env = { CARGO_LLVM_COV_SETUP = "no" }
+when_changed = ["crates/*/src/**", "xtask/src/**"]
+report_only = true
+# Owner decision 2026-12-01: CI only, so a local full run skips its 30 to 60 s.
+defer_to_ci = true
+# The first run took 32.3 s. On the self-hosted runner it took 58 s against the old 70 s
+# limit, and a cold local run went over 70 s once. 180 s is about three times the runner's.
+timeout_s = 180

@@ -1,0 +1,212 @@
+use super::*;
+use crate::commands::init::{self, Options, Who};
+use crate::fixture::Fixture;
+use crate::scaffold::lock::Class;
+
+const AGENTS: &str =
+    "<!-- harness:managed:start -->\n# {{project.name}}\n<!-- harness:managed:end -->\n";
+
+/// A small template source of `version` with `docs` files, beside the shipped core pack.
+fn source_at(fixture: &Fixture, dir: &str, version: &str, docs: &[(&str, &str)]) -> Source {
+    fixture.write(&format!("{dir}/VERSION"), &format!("{version}\n"));
+    fixture.write(&format!("{dir}/template/AGENTS.md"), AGENTS);
+    fixture.write(
+        &format!("{dir}/template/harness/project.toml"),
+        include_str!("../../../../template/harness/project.toml"),
+    );
+    fixture.write(
+        &format!("{dir}/template/harness/policy.toml"),
+        include_str!("../../../../template/harness/policy.toml"),
+    );
+    fixture.write(
+        &format!("{dir}/packs/core/pack.toml"),
+        include_str!("../../../../packs/core/pack.toml"),
+    );
+    fixture.write(
+        &format!("{dir}/harness-template.toml"),
+        "version = 1\nlocal = [\"harness/project.toml\", \"harness/policy.toml\"]\n",
+    );
+    for (path, text) in docs {
+        fixture.write(&format!("{dir}/template/{path}"), text);
+    }
+    source::open(&fixture.root().join(dir)).unwrap()
+}
+
+fn read(fixture: &Fixture, path: &str) -> String {
+    std::fs::read_to_string(fixture.root().join("app").join(path)).unwrap()
+}
+
+/// A project installed from v1 with two local edits, and the v2 source with a rename.
+fn v1_project_and_v2(fixture: &Fixture) -> (PathBuf, Source) {
+    let v1 = source_at(
+        fixture,
+        "v1",
+        "0.1.0",
+        &[
+            ("docs/a.md", "a1\n"),
+            ("docs/b.md", "b1\n"),
+            ("docs/gone.md", "g1\n"),
+            ("docs/kept-gone.md", "k1\n"),
+        ],
+    );
+    let root = fixture.root().join("app");
+    std::fs::create_dir_all(&root).unwrap();
+    let options = Options {
+        from: Some(v1.dir),
+        packs: Some(Vec::new()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(&root, &options, Who::Agent).unwrap();
+    fixture.write("app/docs/b.md", "b local\n");
+    fixture.write("app/docs/kept-gone.md", "k local\n");
+    let v2 = source_at(
+        fixture,
+        "v2",
+        "0.2.0",
+        &[
+            ("docs/a2.md", "a2\n"),
+            ("docs/b.md", "b2\n"),
+            ("docs/c.md", "c2\n"),
+        ],
+    );
+    fixture.write(
+        "v2/migrations/0.2.0.toml",
+        "version = 1\n[[rename]]\nfrom = \"docs/a.md\"\nto = \"docs/a2.md\"\n",
+    );
+    (root, v2)
+}
+
+#[test]
+fn v1_to_v2_updates_keeps_edits_and_removes_dropped_files() {
+    let fixture = Fixture::new("upgrade_v1_v2");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let check = run_in(&root, &v2, Mode::Check).unwrap();
+    let planned = check.lines.join("\n");
+    assert_eq!(check.code, ExitCode::Failed, "{planned}");
+    for line in [
+        "migrate: 0.2.0 would run",
+        "skip-edited  docs/b.md",
+        "add          docs/c.md",
+        "remove       docs/gone.md",
+        "leave-edited docs/kept-gone.md",
+    ] {
+        assert!(planned.contains(line), "{line} in\n{planned}");
+    }
+    assert_eq!(
+        read(&fixture, "docs/gone.md"),
+        "g1\n",
+        "check changes nothing"
+    );
+
+    let report = run_in(&root, &v2, Mode::Apply).unwrap();
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains("migrate: renamed docs/a.md to docs/a2.md"),
+        "{text}"
+    );
+    assert!(text.contains("update       docs/a2.md"), "{text}");
+    assert_eq!(read(&fixture, "docs/a2.md"), "a2\n");
+    assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
+    assert_eq!(read(&fixture, "docs/b.md.harness-new"), "b2\n");
+    assert_eq!(read(&fixture, "docs/c.md"), "c2\n");
+    assert!(!root.join("docs/gone.md").exists());
+    assert_eq!(read(&fixture, "docs/kept-gone.md"), "k local\n");
+    let lock = Lock::load(&root).unwrap().unwrap();
+    assert_eq!(lock.template_version, "0.2.0");
+    assert_eq!(
+        lock.entry("docs/a2.md").map(|entry| entry.class),
+        Some(Class::Template)
+    );
+    assert!(lock.entry("docs/gone.md").is_none() && lock.entry("docs/kept-gone.md").is_none());
+    let outputs = crate::sync::render(&root).unwrap();
+    assert_eq!(crate::sync::drift(&root, &outputs), Vec::<String>::new());
+
+    // A kept local edit against an unchanged template is no drift.
+    std::fs::remove_file(root.join("docs/b.md.harness-new")).unwrap();
+    let again = run_in(&root, &v2, Mode::Check).unwrap();
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+    assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
+}
+
+#[test]
+fn a_project_without_a_lock_is_a_usage_error() {
+    let fixture = Fixture::new("upgrade_no_lock");
+    let source = source_at(&fixture, "v1", "0.1.0", &[]);
+    let error = run_in(fixture.root(), &source, Mode::Check).unwrap_err();
+    assert!(matches!(error, HarnessError::Usage(_)), "{error}");
+    assert!(matches!(
+        parse(&["--from".to_owned()]),
+        Err(HarnessError::Usage(_))
+    ));
+    assert_eq!(
+        parse(&["dir".to_owned(), "--check".to_owned()]).unwrap(),
+        (Some(PathBuf::from("dir")), Mode::Check)
+    );
+}
+
+#[test]
+fn pack_units_never_give_a_glob_as_a_unit_folder() {
+    let fixture = Fixture::new("upgrade_pack_units");
+    fixture.write("services/api/go.mod", "module api\n");
+    fixture.write("services/worker/go.mod", "module worker\n");
+    let mut project = crate::config::project::Project::default();
+    let unit = |name: &str, path: &str, packs: &[&str]| crate::config::project::Unit {
+        name: name.to_owned(),
+        path: path.to_owned(),
+        packs: packs.iter().map(|pack| (*pack).to_owned()).collect(),
+    };
+    project.units = vec![
+        unit("web", "apps/web/**", &["typescript"]),
+        unit("services", "services/*", &["go"]),
+        unit("docs", "docs", &[]),
+    ];
+    let found: Vec<(String, String, Vec<String>)> = pack_units(fixture.root(), &project)
+        .into_iter()
+        .map(|(found, packs)| (found.name, found.path, packs.to_vec()))
+        .collect();
+    let row = |name: &str, path: &str, pack: &str| {
+        (name.to_owned(), path.to_owned(), vec![pack.to_owned()])
+    };
+    assert_eq!(
+        found,
+        [
+            row("web", "apps/web", "typescript"),
+            row("api", "services/api", "go"),
+            row("worker", "services/worker", "go"),
+        ]
+    );
+}
+
+/// An upgrade never deletes a real folder that stands where the template has a link: the
+/// plan says skip-edited, and the report says how to settle it.
+#[test]
+fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
+    let fixture = Fixture::new("upgrade_keeps_a_real_skills_folder");
+    let root = fixture.root().join("app");
+    std::fs::create_dir_all(&root).unwrap();
+    let options = Options {
+        from: Some(source::built_in()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(&root, &options, Who::Agent).unwrap();
+    let skills = root.join(".claude/skills");
+    assert!(
+        std::fs::symlink_metadata(&skills)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    std::fs::remove_file(&skills).unwrap();
+    fixture.write("app/.claude/skills/mine/SKILL.md", "my skill\n");
+    let source = source::open(&source::built_in()).unwrap();
+    let check = run_in(&root, &source, Mode::Check).unwrap();
+    let planned = check.lines.join("\n");
+    assert!(planned.contains("skip-edited  .claude/skills"), "{planned}");
+    let report = run_in(&root, &source, Mode::Apply).unwrap();
+    let text = report.lines.join("\n");
+    assert_eq!(read(&fixture, ".claude/skills/mine/SKILL.md"), "my skill\n");
+    assert!(text.contains(".claude/skills is a real folder"), "{text}");
+    assert!(!root.join(".claude/skills.harness-new").exists());
+}

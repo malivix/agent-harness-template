@@ -1,0 +1,154 @@
+# The machine copy of the quality rows (docs/standards/quality-measures.md), merged by
+# `harness init` from the language packs. Each step has at least one row (HAR-10).
+
+version = 1
+
+[[row]]
+qm = "QM-91"
+step = "commits"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "header 72 characters; trailer at least 8 words; 0 merge commits"
+direction = "down"
+tool = "git harness"
+
+[[row]]
+qm = "QM-91.trailers"
+step = "commits"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "trailer at least 8 words, inside the trailer block"
+direction = "down"
+tool = "git harness"
+
+[[row]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "100 lines; Safety at most 20 lines; nested AGENTS.md at most 40 lines"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-82"
+step = "links"
+tier = "fast (local), scheduled (outside, opens an issue)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-96.generated"
+step = "generated-drift"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 generated files that differ from `harness sync` output"
+direction = "down"
+tool = "harness sync --check"
+
+[[row]]
+qm = "QM-108"
+step = "protected-diff"
+tier = "full, CI"
+mode = "gate"
+stage = "gate"
+threshold = "0 local-state paths; 0 ADRs moved to Accepted without approval"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[row]]
+qm = "QM-108.unapproved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[row]]
+qm = "QM-108.core"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 core changes without the owner's approval of the head commit in CI"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[row]]
+qm = "QM-108.core-local"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[row]]
+qm = "QM-108.approved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "harness with `gh`, merge-base build"
+
+[[row]]
+qm = "QM-82"
+step = "links-online"
+tier = "scheduled"
+mode = "report"
+stage = "report"
+threshold = "0 broken outside links"
+direction = "down"
+tool = "lychee"
+
+[[row]]
+qm = "QM-01"
+step = "runner-fmt"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "rustfmt"
+
+[[row]]
+qm = "QM-05"
+step = "runner-clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "clippy -D warnings"
+
+[[row]]
+qm = "QM-38"
+step = "runner-test"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo test"
+
+[[row]]
+qm = "QM-05"
+step = "runner-doc"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo doc -D warnings"

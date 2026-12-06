@@ -1,0 +1,201 @@
+//! Writes the ledger records of one gate run (design D-7 item 1).
+//!
+//! - one `verify` record per `FAIL` or `UNKNOWN` row, classed by rule ([`classify`]), with the
+//!   QM IDs of its step record;
+//! - one `verify` record of class `flaky` per `PASS` row whose step's last record failed on the
+//!   same clean commit;
+//! - one `run` record with every step and its end, which `improve` reads to find checks that
+//!   never fail and rules that never fire.
+//!
+//! A ledger fault is ignored: the ledger never changes the run's outcome (report-first).
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::path::Path;
+
+use crate::config::gates::Action;
+use crate::exit::HarnessError;
+use crate::ledger::classify::{RowFacts, classify};
+use crate::ledger::{self, Class, Entry};
+use crate::record::StepRecord;
+use crate::verify::logs;
+use crate::verify::plan::{PlannedStep, Tier};
+use crate::verify::render::{Row, RowKind};
+
+/// The facts of the run the records share.
+#[derive(Debug)]
+pub(super) struct RunFacts<'a> {
+    /// The checkout.
+    pub root: &'a Path,
+    /// The tier name.
+    pub tier: &'a str,
+    /// The planned steps.
+    pub planned: &'a [PlannedStep],
+    /// The process environment.
+    pub vars: &'a [(OsString, OsString)],
+    /// The clock, in Unix seconds.
+    pub now: u64,
+}
+
+/// Writes the records of the rows of a gate run in `tier` at the real clock.
+pub(super) fn record_run(
+    root: &Path,
+    tier: Tier,
+    (planned, vars): (&[PlannedStep], &[(OsString, OsString)]),
+    rows: &[Row],
+) {
+    let facts = RunFacts {
+        root,
+        tier: tier.name(),
+        planned,
+        vars,
+        now: crate::clock::now(),
+    };
+    record(&facts, rows);
+}
+
+/// Writes one record for a run that stopped on `error` before its rows: `config-error` for a
+/// config fault, `tool-missing` for a missing tool or setting. A usage error writes nothing.
+pub(super) fn record_error(
+    root: &Path,
+    tier: Tier,
+    error: &HarnessError,
+    vars: &[(OsString, OsString)],
+) {
+    let class = match error {
+        HarnessError::Config { .. } => Class::ConfigError,
+        HarnessError::Environment { .. } => Class::ToolMissing,
+        HarnessError::Usage(_) => return,
+    };
+    let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
+    entry.repo = ledger::repo_name(root);
+    entry.session = ledger::session_of(vars);
+    entry.summary = error
+        .to_string()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // The ledger is a report: a write fault never changes the run.
+    let _ignored = ledger::append(&ledger::root_for(root), &entry).is_ok();
+}
+
+/// Writes the records of `rows`, ignoring any fault.
+pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
+    let ledger_root = ledger::root_for(facts.root);
+    let repo = ledger::repo_name(facts.root);
+    let session = ledger::session_of(facts.vars);
+    let head = clean_head(facts.root);
+    let earlier = ledger::read_all(&ledger_root);
+    let stamp = |mut entry: Entry| {
+        entry.repo.clone_from(&repo);
+        entry.session.clone_from(&session);
+        entry.head.clone_from(&head);
+        entry
+    };
+    let mut steps = Vec::new();
+    for row in rows {
+        let end = match row.kind {
+            RowKind::Pass => "pass",
+            RowKind::Fail => "fail",
+            RowKind::Unknown => "unknown",
+            RowKind::Skip | RowKind::Defer | RowKind::Report | RowKind::GateDiff => continue,
+        };
+        steps.push((row.id.clone(), end.to_owned()));
+        let entry = if row.kind.fails() {
+            Some(failure(facts, row))
+        } else {
+            flaky(&earlier, &repo, head.as_deref(), row, facts.now)
+        };
+        if let Some(entry) = entry {
+            // The ledger is a report: a write fault never changes the run.
+            let _ignored = ledger::append(&ledger_root, &stamp(entry)).is_ok();
+        }
+    }
+    let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
+    run.steps = steps;
+    run.summary = format!("{} steps ran", run.steps.len());
+    let _ignored = ledger::append(&ledger_root, &stamp(run)).is_ok();
+}
+
+/// The `HEAD` commit when the tree is clean, else `None`: only a clean commit tells a flaky step
+/// from a fixed one.
+fn clean_head(root: &Path) -> Option<String> {
+    if !root.join(".git").exists() {
+        return None;
+    }
+    let clean = crate::git::is_clean(root).ok()?;
+    clean
+        .then(|| crate::git::commit_of(root, "HEAD").ok().flatten())
+        .flatten()
+}
+
+/// The record of a failing or unknown row.
+fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
+    let step = facts
+        .planned
+        .iter()
+        .find(|planned| planned.step.id == row.id)
+        .map(|planned| &planned.step);
+    let parser = step.map_or("", |step| match &step.action {
+        Action::Check(_) => "check",
+        Action::Program { .. } => step.parse.parser_of(&step.id),
+    });
+    let summary = row.lines.first().map_or("", String::as_str);
+    let class = classify(&RowFacts {
+        step: &row.id,
+        parser,
+        unknown: row.kind == RowKind::Unknown,
+        summary,
+    });
+    let mut entry = Entry::new("verify", &row.id, class, facts.now);
+    let record = read_record(facts.root, &row.id);
+    let mut rules: BTreeSet<String> = record
+        .iter()
+        .flat_map(|record| record.findings.iter().map(|finding| finding.qm.clone()))
+        .collect();
+    if rules.is_empty()
+        && let Some(measure) = step.and_then(|step| step.parse.measure.clone())
+    {
+        rules.insert(measure);
+    }
+    entry.rules = rules.into_iter().collect();
+    entry.measured = record.iter().any(|record| {
+        record
+            .findings
+            .iter()
+            .any(|finding| finding.value.is_some() && finding.limit.is_some())
+    });
+    summary.clone_into(&mut entry.summary);
+    entry
+}
+
+/// A `flaky` record when the step's last record in `earlier` failed on the same clean commit.
+fn flaky(
+    earlier: &[ledger::Line],
+    repo: &str,
+    head: Option<&str>,
+    row: &Row,
+    now: u64,
+) -> Option<Entry> {
+    let head = head?;
+    let last = earlier.iter().rev().find(|line| {
+        line.kind == "verify" && line.entry.repo == repo && line.entry.check == row.id
+    })?;
+    let failed_here = last.entry.head.as_deref() == Some(head) && last.entry.class != Class::Flaky;
+    failed_here.then(|| {
+        let mut entry = Entry::new("verify", &row.id, Class::Flaky, now);
+        entry.rules.clone_from(&last.entry.rules);
+        entry.summary = format!(
+            "failed ({}) then passed on the same commit",
+            last.entry.class.name()
+        );
+        entry
+    })
+}
+
+/// The step record of `step` this run wrote, if it reads.
+fn read_record(root: &Path, step: &str) -> Option<StepRecord> {
+    let path = logs::records_folder(root).join(format!("{step}.json"));
+    let text = std::fs::read_to_string(path).ok()?;
+    StepRecord::from_json(&text).ok()
+}

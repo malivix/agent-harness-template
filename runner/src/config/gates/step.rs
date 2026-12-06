@@ -1,0 +1,34 @@
+//! The `Step` type of the `gates` module, in its own file (CODE-13).
+
+use std::collections::BTreeMap;
+
+use super::{Action, PackageFilter, ParseSpec, Scope};
+
+/// One gate step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    /// The step ID, unique within its tier and in kebab case.
+    pub id: String,
+    /// What the step runs.
+    pub action: Action,
+    /// A key in `harness/tools.toml`.
+    pub tool: Option<String>,
+    /// Fixed values added to the cleared environment.
+    pub env: BTreeMap<String, String>,
+    /// Which crates the step covers.
+    pub scope: Scope,
+    /// Which of those crates `{packages}` names.
+    pub packages: PackageFilter,
+    /// Globs. The step is skipped unless a changed path matches one.
+    pub when_changed: Vec<String>,
+    /// The kill limit in seconds. Required for a program step.
+    pub timeout_s: Option<u32>,
+    /// True when the step runs only with `--ci`.
+    pub defer_to_ci: bool,
+    /// True when the step's findings never fail the run.
+    pub report_only: bool,
+    /// How a program step's output is read.
+    pub parse: ParseSpec,
+    /// The folder a program step runs in, relative to the root; `None` runs it at the root.
+    pub dir: Option<String>,
+}

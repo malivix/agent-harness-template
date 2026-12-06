@@ -1,0 +1,84 @@
+# The cargo-deny policy of QM-61 (security.md SEC-05, SEC-07; licensing.md LIC-03).
+# Keys follow the docs of the cargo-deny version pinned in harness/tools.toml.
+# This file is protected (harness/policy.toml, group rust-config). Only the owner changes it.
+
+[graph]
+# Every feature is on, so a crate behind a feature is checked too.
+all-features = true
+# No `targets` list: every target's dependencies are checked.
+# `exclude-dev` stays unset, so dev-dependencies are checked too (QM-61 part (a)).
+
+[advisories]
+# The deps-policy step runs `check licenses bans sources` offline. Advisories need the
+# advisory database, so CI runs them in a networked step (QM-64).
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+maximum-db-staleness = "P7D"
+
+[licenses]
+# The LIC-03 allowed group for a project under MIT OR Apache-2.0. Every other licence is
+# denied. A project under another licence edits this list in the same change as its LIC-01 line.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+# The list is policy, not usage: a licence that no crate uses yet stays on it quietly.
+unused-allowed-license = "allow"
+# A licence outside the group for one crate needs an SCX entry in supply-chain/exceptions.toml
+# (SEC-08), named in the line that applies it:
+# exceptions = [
+#   # SCX-001: MIT-0 for some-crate, through some-parent.
+#   { allow = ["MIT-0"], crate = "some-crate" },
+# ]
+exceptions = []
+
+[licenses.private]
+# Workspace crates with `publish = false` need no licence entry. Set false for published crates.
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# A path dependency between workspace crates carries no version, and that is not a wildcard.
+allow-wildcard-paths = true
+# A duplicate version that cannot be removed yet needs an SCX entry:
+# skip = [{ crate = "syn@2.0.0", reason = "SCX-002: <parent> pulls syn 2 while the workspace uses syn 3" }]
+skip = []
+# Layer rules (CODE-12, dependencies point down). Each workspace crate of
+# harness/architecture.toml gets one entry. Its wrappers are the crates of its own layer or a
+# higher one, so an upward edge fails. A crate listed as its own only wrapper allows no
+# dependent, since an empty list bans the crate itself. `harness sync` can generate these
+# entries from harness/architecture.toml. Example for layers types < core < adapters < bin:
+# deny = [
+#   { crate = "app-types", reason = "CODE-12: only types or higher layer crates depend on it", wrappers = ["app-core", "app-store", "app"] },
+#   { crate = "app-core", reason = "CODE-12: only core or higher layer crates depend on it", wrappers = ["app-store", "app"] },
+#   { crate = "app-store", reason = "CODE-12: only adapters or higher layer crates depend on it", wrappers = ["app"] },
+#   { crate = "app", reason = "CODE-12: no crate depends on the binary", wrappers = ["app"] },
+# ]
+deny = []
+
+[bans.build]
+# Every lockfile crate allowed to run a build script (SEC-07). The harness dependency file
+# also lists the proc macros. Add a crate here in the same change that adds it to Cargo.lock.
+allow-build-scripts = []
+executables = "deny"
+interpreted = "deny"
+enable-builtin-globs = true
+# A file a package ships but the project never runs needs an SCX entry:
+# bypass = [{ crate = "some-crate", allow-globs = ["ci/*.sh"] }]
+bypass = []
+include-dependencies = true
+include-archives = true
+
+[sources]
+# Only crates.io is allowed. No `allow-git` entry exists.
+unknown-registry = "deny"
+unknown-git = "deny"

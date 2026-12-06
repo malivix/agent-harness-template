@@ -1,0 +1,63 @@
+# The clippy.toml of a pure crate (CODE-03, CODE-21): a crate whose harness/architecture.toml
+# entry sets io = false. Clippy reads only the nearest clippy.toml, so this file is the root
+# clippy.toml plus the I/O bans at the end of each list. Copy it into the crate folder as
+# clippy.toml. A test keeps every copy equal to the root except the I/O rows (planned QM-04
+# family); each I/O row needs a planted fault (HAR-12).
+too-many-lines-threshold = 80        # QM-10
+too-many-arguments-threshold = 5     # QM-11
+excessive-nesting-threshold = 5      # QM-12
+max-fn-params-bools = 1              # QM-11: one bool parameter (the QM row; an earlier config said 0)
+max-struct-bools = 2                 # QM-11
+type-complexity-threshold = 200      # QM-13
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+avoid-breaking-exported-api = false
+
+# Bans from code.md, async.md, design.md and performance.md. Each std row needs a planted fault
+# in the pack's lint fixtures (HAR-12). A row whose crate is not yet a dependency waits for the
+# change that adds the crate. `await-holding-invalid-types` waits for a redacting secret type.
+disallowed-methods = [
+  { path = "std::thread::spawn", reason = "ASYNC-01: start work through the Spawner port" },
+  { path = "std::sync::mpsc::channel", reason = "ASYNC-06: use a bounded channel" },
+  { path = "std::io::stdout", reason = "CODE-41: write through the crate's output module" },
+  { path = "std::io::stderr", reason = "CODE-41: write through the crate's output module" },
+  { path = "std::process::abort", reason = "CODE-17: return an error, or stop through the exit port" },
+  { path = "std::thread::sleep", reason = "PERF-08: a blocking call; wait through the Timer port or spawn_blocking" },
+  { path = "std::collections::HashMap::with_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashMap::with_capacity_and_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashSet::with_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashSet::with_capacity_and_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::vec::Vec::insert", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::vec::Vec::remove", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::string::String::insert", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::string::String::insert_str", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  # I/O entry points.
+  { path = "std::fs::read", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::read_to_string", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::write", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::File::open", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::File::create", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::OpenOptions::open", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::create_dir_all", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::fs::remove_file", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::net::TcpStream::connect", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::net::TcpListener::bind", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::net::UdpSocket::bind", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::env::var", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::env::var_os", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::env::set_var", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::process::Command::new", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::time::SystemTime::now", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::time::Instant::now", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+]
+disallowed-types = [
+  { path = "std::collections::LinkedList", reason = "DES-11: use Vec or VecDeque" },
+  { path = "std::hash::BuildHasherDefault", reason = "DES-13: keys from outside input use the std hasher" },
+  # I/O entry points.
+  { path = "std::fs::File", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+  { path = "std::net::TcpStream", reason = "CODE-21: a pure crate does no I/O; take the data from an adapter crate" },
+]

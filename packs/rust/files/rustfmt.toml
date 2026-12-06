@@ -1,0 +1,5 @@
+# Stable rustfmt options only (code.md, Rust supplement). The fmt step runs
+# `cargo fmt --all --check` (QM-01).
+style_edition = "2024"
+max_width = 100
+newline_style = "Unix"

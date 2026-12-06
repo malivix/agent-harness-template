@@ -1,0 +1,719 @@
+//! Git helpers for checks.
+//!
+//! Every function runs git as a program with an argument list, never through a shell, from the
+//! given root. A revision that starts with `-` is refused, so git never reads it as an option.
+//! Paths come back relative to the root, sorted and without repeats.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use crate::exit::HarnessError;
+
+mod commit;
+pub use commit::Commit;
+
+mod ignore_rule;
+pub mod worktree;
+pub use ignore_rule::IgnoreRule;
+
+/// The null device. A hooks path there holds no hook.
+#[cfg(not(windows))]
+const NULL_DEVICE: &str = "/dev/null";
+#[cfg(windows)]
+const NULL_DEVICE: &str = "NUL";
+
+/// Variables that would point git at another repository than the one at the root, or at
+/// attributes from another tree than the checkout's own.
+const REPO_VARIABLES: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_ATTR_SOURCE"];
+
+/// Whether a git call keeps the caller's `GIT_INDEX_FILE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Index {
+    /// Keep it. Only the staged diff reads the index a pre-commit hook names.
+    Keep,
+    /// Remove it, so git reads the index of the checkout at the root.
+    Drop,
+}
+
+/// Which changes [`changed_files`] lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Changes {
+    /// The staged paths only, index against `HEAD`, as `verify --staged` reads them.
+    Staged,
+    /// The working tree against a base, plus untracked files that are not ignored.
+    WorkingTree,
+}
+
+fn environment(what: String) -> HarnessError {
+    HarnessError::Environment {
+        what,
+        install: "install git and run xtask inside a git checkout".to_owned(),
+    }
+}
+
+/// A git command in `root` that reads the repository at `root` only.
+fn plain_command(root: &Path, index: Index) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(root);
+    for name in REPO_VARIABLES {
+        command.env_remove(name);
+    }
+    if index == Index::Drop {
+        command.env_remove("GIT_INDEX_FILE");
+    }
+    command
+}
+
+/// The git command every helper runs. In tests its env is the scoped fixture env instead, so
+/// no outer `GIT_*` variable reaches a fixture repository.
+///
+/// Replace objects are off for every call. A `git replace` keeps the SHA of a commit and
+/// shows another tree, so with them on a SHA no longer names its content.
+fn command(root: &Path, index: Index) -> Command {
+    #[cfg(test)]
+    let mut command = {
+        let mut command = plain_command(root, index);
+        crate::fixture::isolate(&mut command, root);
+        command
+    };
+    #[cfg(not(test))]
+    let mut command = plain_command(root, index);
+    command.env("GIT_NO_REPLACE_OBJECTS", "1");
+    command
+}
+
+/// The `-c` flags that turn off each config setting that can run a program or change file
+/// content during a checkout or an add: hooks, `core.fsmonitor`, the attributes file, line
+/// end conversion, the untracked cache, sparse checkout and submodule recursion.
+fn neutral_flags() -> Vec<String> {
+    [
+        format!("core.hooksPath={NULL_DEVICE}"),
+        "core.fsmonitor=false".to_owned(),
+        format!("core.attributesFile={NULL_DEVICE}"),
+        "core.autocrlf=false".to_owned(),
+        "core.safecrlf=false".to_owned(),
+        "core.untrackedCache=false".to_owned(),
+        "core.sparseCheckout=false".to_owned(),
+        "submodule.recurse=false".to_owned(),
+    ]
+    .into_iter()
+    .flat_map(|pair| ["-c".to_owned(), pair])
+    .collect()
+}
+
+/// Runs git with `args` in `root`. Only a git that cannot start is an error here.
+fn run(root: &Path, args: &[&str]) -> Result<Output, HarnessError> {
+    run_with(root, args, Index::Drop)
+}
+
+fn run_with(root: &Path, args: &[&str], index: Index) -> Result<Output, HarnessError> {
+    command(root, index)
+        .args(args)
+        .output()
+        .map_err(|error| environment(format!("git did not run: {error}")))
+}
+
+/// Runs git and returns stdout. A non-zero exit is an error.
+fn run_ok(root: &Path, args: &[&str]) -> Result<String, HarnessError> {
+    output_text(root, args, &run(root, args)?)
+}
+
+fn output_text(root: &Path, args: &[&str], output: &Output) -> Result<String, HarnessError> {
+    if !output.status.success() {
+        return Err(environment(format!(
+            "git {} failed in {}: {}",
+            args.join(" "),
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Refuses a revision that git would read as an option.
+fn reject_option(rev: &str) -> Result<(), HarnessError> {
+    if rev.is_empty() || rev.starts_with('-') {
+        return Err(HarnessError::Usage(format!(
+            "`{rev}` is not a revision; give a branch name or a commit SHA"
+        )));
+    }
+    Ok(())
+}
+
+/// The commit SHA that `rev` names, or `None` when it names no commit.
+fn resolve(root: &Path, rev: &str) -> Result<Option<String>, HarnessError> {
+    let spec = format!("{rev}^{{commit}}");
+    let output = run(root, &["rev-parse", "--verify", "--quiet", &spec])?;
+    let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((output.status.success() && !sha.is_empty()).then_some(sha))
+}
+
+/// How many parents `sha` has.
+fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
+    let text = run_ok(root, &["rev-list", "--parents", "-n", "1", sha])?;
+    Ok(text.split_whitespace().count().saturating_sub(1))
+}
+
+/// Splits NUL-separated git output into paths.
+fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    text.split('\0')
+        .filter(|name| !name.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The merge base of `HEAD` and the default branch.
+///
+/// The branch is `origin/<default_branch>` when that exists, else the local branch. The answer
+/// is `None` when there is no commit yet, when `HEAD` is a first commit with no parent, when
+/// neither branch exists, or when the two share no commit.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a branch name that starts with `-`.
+pub fn merge_base(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
+    reject_option(default_branch)?;
+    let Some(head) = resolve(root, "HEAD")? else {
+        return Ok(None);
+    };
+    if parent_count(root, &head)? == 0 {
+        return Ok(None);
+    }
+    let Some(target) = branch_commit(root, default_branch)? else {
+        return Ok(None);
+    };
+    let output = run(root, &["merge-base", &head, &target])?;
+    match output.status.code() {
+        Some(0) => Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        )),
+        Some(1) => Ok(None),
+        _ => Err(environment(format!(
+            "git merge-base failed in {}: {}",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))),
+    }
+}
+
+/// The commit of the default branch: `origin/<default_branch>` when that exists, else the
+/// local branch, else `None`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for a
+/// branch name that starts with `-`.
+pub fn branch_commit(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
+    reject_option(default_branch)?;
+    for name in [
+        format!("refs/remotes/origin/{default_branch}"),
+        format!("refs/heads/{default_branch}"),
+    ] {
+        if let Some(sha) = resolve(root, &name)? {
+            return Ok(Some(sha));
+        }
+    }
+    Ok(None)
+}
+
+/// The branch that `refs/remotes/origin/HEAD` points at, such as `main`, or `None` when the
+/// clone has no such ref.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn origin_head(root: &Path) -> Result<Option<String>, HarnessError> {
+    let output = run(
+        root,
+        &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+    )?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let name = text.trim().strip_prefix("refs/remotes/origin/");
+    Ok(name
+        .filter(|name| output.status.success() && !name.is_empty())
+        .map(str::to_owned))
+}
+
+/// The branch `HEAD` is on, or `None` for a detached `HEAD`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn current_branch(root: &Path) -> Result<Option<String>, HarnessError> {
+    let output = run(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((output.status.success() && !name.is_empty()).then_some(name))
+}
+
+/// The commit SHA that `rev` names, or `None` when it names no commit.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for a
+/// `rev` that starts with `-`.
+pub fn commit_of(root: &Path, rev: &str) -> Result<Option<String>, HarnessError> {
+    reject_option(rev)?;
+    resolve(root, rev)
+}
+
+/// The text of `git diff <base>`: the working tree against `base`. The flags fix the `a/` and
+/// `b/` prefixes and turn off external diff programs and colour, so the user's git config
+/// cannot change the text a reader parses.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` that starts with `-`.
+pub fn diff(root: &Path, base: &str) -> Result<String, HarnessError> {
+    reject_option(base)?;
+    run_ok(
+        root,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            base,
+            "--",
+        ],
+    )
+}
+
+/// The text of `git diff <base> <head>`: the commit `head` against `base`, with no working tree
+/// change. The flags are those of [`diff`].
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a revision that starts with `-`.
+pub fn diff_commits(root: &Path, base: &str, head: &str) -> Result<String, HarnessError> {
+    reject_option(base)?;
+    reject_option(head)?;
+    run_ok(
+        root,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            base,
+            head,
+            "--",
+        ],
+    )
+}
+
+/// The paths the commit `head` changed against `base`, with no working tree change. A deleted
+/// path is listed too.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a revision that starts with `-`.
+pub fn changed_commits(root: &Path, base: &str, head: &str) -> Result<Vec<PathBuf>, HarnessError> {
+    reject_option(base)?;
+    reject_option(head)?;
+    let text = run_ok(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            base,
+            head,
+            "--",
+        ],
+    )?;
+    Ok(paths(&text).collect::<BTreeSet<_>>().into_iter().collect())
+}
+
+/// True when the checkout at `root` has no staged, unstaged or untracked change, by
+/// `git status --porcelain`. An ignored file is not a change. So a file hidden by
+/// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.
+/// CI checks a clean clone, where no such file exists, so its `required` job is the backstop.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
+    let text = run_ok(
+        root,
+        &["status", "--porcelain", "-z", "--untracked-files=all"],
+    )?;
+    Ok(text.is_empty())
+}
+
+/// True when `path` in the checkout at `root` has no staged, unstaged or untracked change, by
+/// `git status --porcelain -- <path>`. As in [`is_clean`], an ignored file is not a change.
+/// The neutral `-c` flags keep hooks, `core.fsmonitor` and the attributes file off.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn is_clean_at(root: &Path, path: &str) -> Result<bool, HarnessError> {
+    let flags = neutral_flags();
+    let mut args: Vec<&str> = flags.iter().map(String::as_str).collect();
+    args.extend([
+        "status",
+        "--porcelain",
+        "-z",
+        "--untracked-files=all",
+        "--",
+        path,
+    ]);
+    let text = run_ok(root, &args)?;
+    Ok(text.is_empty())
+}
+
+/// The tree hash of the folder `path` at `rev`, by `git rev-parse <rev>:<path>`, or `None`
+/// when `rev` holds no such folder.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for a
+/// `rev` that starts with `-`.
+pub fn tree_of(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
+    object_of(root, rev, path, "tree")
+}
+
+/// The blob hash of the file `path` at `rev`, or `None` when `rev` holds no such file.
+///
+/// # Errors
+///
+/// As [`tree_of`].
+pub fn blob_of(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
+    object_of(root, rev, path, "blob")
+}
+
+/// The hash of `path` at `rev` when that object has the type `kind`.
+fn object_of(
+    root: &Path,
+    rev: &str,
+    path: &str,
+    kind: &str,
+) -> Result<Option<String>, HarnessError> {
+    reject_option(rev)?;
+    // Text after the colon is all path, so the object type is checked on its own.
+    let spec = format!("{rev}:{path}");
+    let output = run(root, &["rev-parse", "--verify", "--quiet", &spec])?;
+    let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if !output.status.success() || sha.is_empty() {
+        return Ok(None);
+    }
+    let found = run(root, &["cat-file", "-t", &sha])?;
+    let matches = found.status.success() && String::from_utf8_lossy(&found.stdout).trim() == kind;
+    Ok(matches.then_some(sha))
+}
+
+/// The root of the main checkout of the repository at `root`, the parent of the shared
+/// `.git` folder. A linked worktree answers with the checkout it was made from.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, or the answer has no
+/// parent folder.
+pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
+    let text = run_ok(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let common = PathBuf::from(text.trim_end_matches(['\n', '\r']));
+    common.parent().map(PathBuf::from).ok_or_else(|| {
+        environment(format!(
+            "git common dir has no parent: {}",
+            common.display()
+        ))
+    })
+}
+
+/// The comment string of commit messages: `core.commentString`, else `core.commentChar`, as
+/// git reads them. `None` when neither is set.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn comment_string(root: &Path) -> Result<Option<String>, HarnessError> {
+    for key in ["core.commentString", "core.commentChar"] {
+        let output = run(root, &["config", "--get", key])?;
+        let value = String::from_utf8_lossy(&output.stdout)
+            .trim_end_matches(['\n', '\r'])
+            .to_owned();
+        if output.status.success() && !value.is_empty() {
+            return Ok(Some(value));
+        }
+    }
+    Ok(None)
+}
+
+/// The object ID of git's empty tree (SHA-1 repositories): the base of a first run, which
+/// counts every file as changed (ruling R-16).
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// The changed paths of the checkout at `root`, relative to it.
+///
+/// - [`Changes::Staged`]: the staged paths only, index against `HEAD`. `base` is not read.
+/// - [`Changes::WorkingTree`] with `base: Some(rev)`: the working tree against `rev`, plus
+///   untracked files that are not ignored. Committed and uncommitted changes both count.
+/// - [`Changes::WorkingTree`] with `base: None`: the working tree against `HEAD`, plus
+///   untracked files. With no commit yet, every tracked file, plus untracked files.
+///
+/// A deleted path is listed too, so a check that opens a changed file must allow it to be gone.
+/// Renames show as a delete and an add.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` that starts with `-`.
+pub fn changed_files(
+    root: &Path,
+    base: Option<&str>,
+    changes: Changes,
+) -> Result<Vec<PathBuf>, HarnessError> {
+    let diff = ["diff", "--name-only", "-z", "--no-renames"];
+    let mut found = BTreeSet::new();
+    if changes == Changes::Staged {
+        let args = [&diff[..], &["--cached", "--"]].concat();
+        let text = output_text(root, &args, &run_with(root, &args, Index::Keep)?)?;
+        found.extend(paths(&text));
+        return Ok(found.into_iter().collect());
+    }
+    let text = match base {
+        Some(rev) => {
+            reject_option(rev)?;
+            run_ok(root, &[&diff[..], &[rev, "--"]].concat())?
+        }
+        None if resolve(root, "HEAD")?.is_some() => {
+            run_ok(root, &[&diff[..], &["HEAD", "--"]].concat())?
+        }
+        None => run_ok(root, &["ls-files", "-z"])?,
+    };
+    found.extend(paths(&text));
+    let untracked = run_ok(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    found.extend(paths(&untracked));
+    Ok(found.into_iter().collect())
+}
+
+/// The text of `path` at `rev`, or `None` when `rev` has no such path.
+///
+/// Bytes that are not UTF-8 are replaced.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or `rev` names no commit, and
+/// [`HarnessError::Usage`] for a `rev` that starts with `-`.
+pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
+    reject_option(rev)?;
+    let Some(sha) = resolve(root, rev)? else {
+        return Err(environment(format!(
+            "`{rev}` names no commit in {}",
+            root.display()
+        )));
+    };
+    let object = format!("{sha}:{path}");
+    if !run(root, &["cat-file", "-e", &object])?.status.success() {
+        return Ok(None);
+    }
+    run_ok(root, &["cat-file", "blob", &object]).map(Some)
+}
+
+/// True when the commit `rev` holds `path`, by `git cat-file -e <rev>:<path>`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for
+/// a `rev` that starts with `-`.
+pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError> {
+    reject_option(rev)?;
+    let object = format!("{rev}:{path}");
+    Ok(run(root, &["cat-file", "-e", &object])?.status.success())
+}
+
+/// Every path the index of the checkout at `root` tracks, by `git ls-files -z`, with the case
+/// the index holds. A root with no git repository at or above it tracks nothing.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run, or fails for any other reason,
+/// such as a broken `.git` file.
+pub fn tracked_files(root: &Path) -> Result<BTreeSet<PathBuf>, HarnessError> {
+    let args = ["ls-files", "-z"];
+    let output = run(root, &args)?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() && stderr.contains("not a git repository (or any") {
+        return Ok(BTreeSet::new());
+    }
+    let text = output_text(root, &args, &output)?;
+    Ok(paths(&text).collect())
+}
+
+/// The ignore rule that matches `path`, by `git check-ignore -v --no-index`. `None` when no
+/// rule matches.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn ignore_rule(root: &Path, path: &str) -> Result<Option<IgnoreRule>, HarnessError> {
+    let output = run(root, &["check-ignore", "-v", "--no-index", "--", path])?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let Some((rule, _)) = text.lines().next().and_then(|line| line.split_once('\t')) else {
+        return Ok(None);
+    };
+    let mut parts = rule.splitn(3, ':');
+    let (Some(source), Some(line), Some(pattern)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(IgnoreRule {
+        source: PathBuf::from(source),
+        line: line.parse().ok(),
+        pattern: pattern.to_owned(),
+    }))
+}
+
+/// Every file path in the tree of `rev`, relative to the root.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `rev` that starts with `-`.
+pub fn files_at(root: &Path, rev: &str) -> Result<BTreeSet<PathBuf>, HarnessError> {
+    reject_option(rev)?;
+    let text = run_ok(root, &["ls-tree", "-r", "-z", "--name-only", rev])?;
+    Ok(paths(&text).collect())
+}
+
+/// The commits on `HEAD` that `base` does not hold, oldest first.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` that starts with `-`.
+pub fn commits(root: &Path, base: &str) -> Result<Vec<Commit>, HarnessError> {
+    commits_to(root, base, "HEAD")
+}
+
+/// The commits on `tip` that `base` does not hold, oldest first.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` or `tip` that starts with `-`.
+pub fn commits_to(root: &Path, base: &str, tip: &str) -> Result<Vec<Commit>, HarnessError> {
+    reject_option(base)?;
+    reject_option(tip)?;
+    let range = format!("{base}..{tip}");
+    let list = run_ok(root, &["rev-list", "--reverse", &range])?;
+    let mut found = Vec::new();
+    for sha in list.split_whitespace() {
+        let parents = parent_count(root, sha)?;
+        let message = run_ok(root, &["log", "-1", "--format=%B", sha])?;
+        let files = run_ok(
+            root,
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--root",
+                sha,
+            ],
+        )?;
+        found.push(Commit {
+            sha: sha.to_owned(),
+            parents: u8::try_from(parents).unwrap_or(u8::MAX),
+            message,
+            files: paths(&files).collect(),
+        });
+    }
+    Ok(found)
+}
+
+/// The path as text for a git argument. A path that is not UTF-8 is an error.
+fn path_arg(path: &Path) -> Result<&str, HarnessError> {
+    path.to_str()
+        .ok_or_else(|| environment(format!("{} is not a UTF-8 path", path.display())))
+}
+
+/// Adds a linked worktree at `path` with a detached `HEAD` at `rev`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `rev` that starts with `-`.
+pub fn worktree_add(root: &Path, path: &Path, rev: &str) -> Result<(), HarnessError> {
+    reject_option(rev)?;
+    let path = path_arg(path)?;
+    run_ok(root, &["worktree", "add", "--quiet", "--detach", path, rev]).map(drop)
+}
+
+/// The flags of [`neutral_flags`], plus `core.symlinks=true` and `core.eol=lf`. The export
+/// and its re-hash pass them, so a link is written as a link and no line end is changed.
+fn export_flags() -> Vec<String> {
+    let mut flags = neutral_flags();
+    for pair in ["core.symlinks=true", "core.eol=lf"] {
+        flags.extend(["-c".to_owned(), pair.to_owned()]);
+    }
+    flags
+}
+
+/// Adds a linked worktree at `path` with a detached `HEAD` at `rev`, as [`worktree_add`]
+/// does, with the neutral `-c` flags plus `core.symlinks=true` and `core.eol=lf`. So no
+/// hook, `core.fsmonitor` program or attributes file of the repository runs or applies
+/// during the checkout.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `rev` that starts with `-`.
+pub fn worktree_add_hookless(root: &Path, path: &Path, rev: &str) -> Result<(), HarnessError> {
+    reject_option(rev)?;
+    let path = path_arg(path)?;
+    let flags = export_flags();
+    let mut args: Vec<&str> = flags.iter().map(String::as_str).collect();
+    args.extend(["worktree", "add", "--quiet", "--detach", path, rev]);
+    run_ok(root, &args).map(drop)
+}
+
+/// Removes the linked worktree at `path`, with any change in it, and prunes its record.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn worktree_remove(root: &Path, path: &Path) -> Result<(), HarnessError> {
+    let text = path_arg(path)?;
+    if path.exists() {
+        run_ok(root, &["worktree", "remove", "--force", text])?;
+    }
+    worktree_prune(root)
+}
+
+/// Sets `core.hooksPath` of the repository at `root` to `path`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn set_hooks_path(root: &Path, path: &str) -> Result<(), HarnessError> {
+    reject_option(path)?;
+    run_ok(root, &["config", "core.hooksPath", path]).map(drop)
+}
+
+/// Prunes the record of each linked worktree whose folder is gone.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn worktree_prune(root: &Path) -> Result<(), HarnessError> {
+    run_ok(root, &["worktree", "prune"]).map(drop)
+}
+
+#[cfg(test)]
+mod tests;

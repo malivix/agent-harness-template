@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="2" failures="0" errors="0" uuid="10f5be35-391e-4ef9-a509-a7da2a513d54" timestamp="2026-11-29T06:38:32.905+01:00" time="0.011">
+    <testsuite name="fixture-pass" tests="2" disabled="0" errors="0" failures="0">
+        <testcase name="tests::adds" classname="fixture-pass" timestamp="2026-11-29T06:38:32.906+01:00" time="0.011">
+        </testcase>
+        <testcase name="tests::adds_zero" classname="fixture-pass" timestamp="2026-11-29T06:38:32.906+01:00" time="0.011">
+        </testcase>
+    </testsuite>
+</testsuites>

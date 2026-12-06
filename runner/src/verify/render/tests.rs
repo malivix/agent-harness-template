@@ -1,0 +1,552 @@
+//! The tests of the `render` module, in their own file.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use super::*;
+use crate::config::gates::Step;
+use crate::config::gates::{Action, PackageFilter, Scope};
+use crate::record::Finding;
+use crate::verify::logs;
+
+const LOGS: &str = ".artifacts/verify/20261129T000000Z";
+
+fn step(id: &str) -> Step {
+    Step {
+        id: id.to_owned(),
+        action: Action::Check(id.to_owned()),
+        tool: None,
+        env: BTreeMap::new(),
+        scope: Scope::Workspace,
+        packages: PackageFilter::All,
+        when_changed: Vec::new(),
+        timeout_s: None,
+        defer_to_ci: false,
+        report_only: false,
+        parse: crate::config::gates::ParseSpec::NONE,
+        dir: None,
+    }
+}
+
+fn finding(qm: &str) -> Finding {
+    Finding {
+        qm: qm.to_owned(),
+        path: Some(PathBuf::from("src/lib.rs")),
+        line: Some(4),
+        value: None,
+        limit: None,
+        message: "bad thing".to_owned(),
+        fix: "do the fix".to_owned(),
+    }
+}
+
+fn quality(stage: &str) -> QualityFile {
+    QualityFile::from_toml(&format!(
+        "version = 1\n[[row]]\nqm = \"QM-50\"\nstep = \"demo\"\ntier = \"fast\"\n\
+         mode = \"report\"\nstage = \"{stage}\"\nthreshold = \"0\"\ndirection = \"down\"\n\
+         tool = \"xtask\"\n"
+    ))
+    .unwrap()
+}
+
+fn row_for(step: &Step, ending: &Ending, quality: &QualityFile, tail: &[String]) -> Row {
+    let log = Path::new(LOGS).join("demo.log");
+    step_row(&StepEnd {
+        step,
+        ending,
+        wall: Duration::from_millis(1500),
+        quality,
+        log: &log,
+        tail,
+    })
+    .0
+}
+
+fn checked(examined: u64, findings: Vec<Finding>) -> Ending {
+    Ending::Checked(CheckOutput {
+        examined,
+        findings,
+        skipped: None,
+    })
+}
+
+fn row(kind: RowKind) -> Row {
+    Row {
+        id: "demo".to_owned(),
+        kind,
+        lines: vec!["summary".to_owned()],
+    }
+}
+
+fn code_of(rows: &[Row]) -> ExitCode {
+    render(rows, Path::new(LOGS)).1
+}
+
+#[test]
+fn examined_nothing_prints_the_step_fix() {
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let doctest = step("doctest");
+    let row = row_for(&doctest, &checked(0, Vec::new()), &quality, &[]);
+    assert_eq!(row.kind, RowKind::Unknown);
+    assert_eq!(
+        row.lines[1],
+        "fix: add a doc example to a public item of the changed crate; if it has one, the \
+         output was cut, so read the log"
+    );
+    let other = row_for(&step("demo"), &checked(0, Vec::new()), &quality, &[]);
+    assert_eq!(other.lines[1], UNKNOWN_FIX);
+}
+
+/// A failing row with `extra` output lines, a fix line and a log line.
+fn long_failure(id: &str, extra: usize) -> Row {
+    let mut lines = vec!["exited with 1".to_owned()];
+    lines.extend((1..=extra).map(|index| format!("output line {index}")));
+    lines.push(format!("fix: repair {id}"));
+    lines.push(log_line(&Path::new(LOGS).join(format!("{id}.log"))));
+    Row {
+        id: id.to_owned(),
+        kind: RowKind::Fail,
+        lines,
+    }
+}
+
+#[test]
+fn planted_render_long_failure_is_cut_to_40_lines() {
+    let mut failing = long_failure("demo", 4000);
+    failing.lines.push("fix: run cargo fmt --all".to_owned());
+    failing
+        .lines
+        .extend((4000..=5000).map(|index| format!("output line {index}")));
+    let (printed, code) = render(&[failing], Path::new(LOGS));
+    assert_eq!(code, ExitCode::Failed);
+    assert!(printed.len() <= RUN_MAX, "{}", printed.len());
+    assert_eq!(printed[0], "FAIL      demo: exited with 1");
+    assert!(
+        printed
+            .iter()
+            .any(|line| line == "fix: run cargo fmt --all")
+    );
+    assert!(printed.iter().any(|line| line == "fix: repair demo"));
+    assert!(
+        printed
+            .iter()
+            .any(|line| line.starts_with("log: ") && line.ends_with("demo.log"))
+    );
+    let note = &printed[printed.len() - 2];
+    assert!(note.starts_with("... "), "{note}");
+    assert!(note.contains("lines cut"), "{note}");
+    assert!(note.contains(LOGS), "{note}");
+    assert!(printed.last().unwrap().starts_with("0 passed, 1 failed"));
+}
+
+#[test]
+fn planted_render_many_failing_rows_fit_in_40_lines() {
+    let rows: Vec<Row> = (0..20)
+        .map(|index| long_failure(&format!("step{index}"), 10))
+        .collect();
+    let (printed, code) = render(&rows, Path::new(LOGS));
+    assert_eq!(code, ExitCode::Failed);
+    assert!(printed.len() <= RUN_MAX, "{}", printed.len());
+    let shown: Vec<&String> = printed
+        .iter()
+        .filter(|line| line.starts_with("FAIL "))
+        .collect();
+    assert!(shown.len() >= 2, "{printed:?}");
+    for header in shown {
+        let id = header
+            .trim_start_matches("FAIL")
+            .trim_start()
+            .split(':')
+            .next()
+            .unwrap();
+        assert!(
+            printed.contains(&format!("fix: repair {id}")),
+            "{id}: {printed:?}"
+        );
+        assert!(
+            printed
+                .iter()
+                .any(|line| line.starts_with("log: ") && line.ends_with(&format!("{id}.log"))),
+            "{id}: {printed:?}"
+        );
+    }
+    let note = &printed[printed.len() - 2];
+    assert!(note.contains("failing rows left out"), "{note}");
+    assert!(note.contains(LOGS), "{note}");
+    assert!(printed.last().unwrap().starts_with("0 passed, 20 failed"));
+}
+
+#[test]
+fn short_failing_run_prints_in_full_without_passing_rows() {
+    let rows = vec![
+        row(RowKind::Pass),
+        long_failure("demo", 3),
+        row(RowKind::Skip),
+        row(RowKind::Report),
+    ];
+    let (printed, code) = render(&rows, Path::new(LOGS));
+    assert_eq!(code, ExitCode::Failed);
+    assert_eq!(
+        printed,
+        [
+            "FAIL      demo: exited with 1".to_owned(),
+            "output line 1".to_owned(),
+            "output line 2".to_owned(),
+            "output line 3".to_owned(),
+            "fix: repair demo".to_owned(),
+            format!("log: {LOGS}/demo.log"),
+            format!("2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {LOGS}"),
+        ]
+    );
+}
+
+#[test]
+fn passing_run_prints_only_the_summary_line() {
+    let mut rows: Vec<Row> = (0..40).map(|_| row(RowKind::Pass)).collect();
+    rows.extend([
+        row(RowKind::Defer),
+        row(RowKind::Skip),
+        row(RowKind::Report),
+        row(RowKind::GateDiff),
+    ]);
+    let (printed, code) = render(&rows, Path::new(LOGS));
+    assert_eq!(code, ExitCode::Success);
+    assert_eq!(
+        printed,
+        [format!(
+            "41 passed, 0 failed, 0 unknown, 1 deferred, 1 skipped. Logs: {LOGS}"
+        )]
+    );
+}
+
+#[test]
+fn report_pass_prints_at_most_30_lines() {
+    let rows: Vec<Row> = (0..40).map(|_| row(RowKind::Report)).collect();
+    let (printed, code) = render_report(&rows, Path::new(LOGS));
+    assert_eq!(code, ExitCode::Success);
+    assert_eq!(printed.len(), PASS_MAX);
+    assert_eq!(printed[0], "REPORT    demo: summary");
+    assert!(
+        printed
+            .iter()
+            .any(|line| line.contains("12 more rows left out")),
+        "{printed:?}"
+    );
+    assert!(printed.last().unwrap().starts_with("40 passed"));
+}
+
+#[test]
+fn record_lines_hold_every_row() {
+    let rows = vec![
+        row(RowKind::Pass),
+        row(RowKind::Skip),
+        long_failure("demo", 1),
+    ];
+    let lines = record_lines(&rows, Path::new(LOGS));
+    assert_eq!(
+        lines,
+        [
+            "PASS      demo: summary".to_owned(),
+            "SKIP      demo: summary".to_owned(),
+            "FAIL      demo: exited with 1".to_owned(),
+            "output line 1".to_owned(),
+            "fix: repair demo".to_owned(),
+            format!("log: {LOGS}/demo.log"),
+            format!("1 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {LOGS}"),
+        ]
+    );
+}
+
+#[test]
+fn record_lines_cut_a_long_failure_to_200_lines() {
+    let rows = vec![row(RowKind::Pass), long_failure("demo", 5000)];
+    let lines = record_lines(&rows, Path::new(LOGS));
+    assert_eq!(lines[0], "PASS      demo: summary");
+    let failing = &lines[1..lines.len() - 1];
+    assert_eq!(failing.len(), 200);
+    assert_eq!(failing[0], "FAIL      demo: exited with 1");
+    assert!(failing.iter().any(|line| line == "fix: repair demo"));
+    assert!(
+        failing
+            .iter()
+            .any(|line| line == &format!("log: {LOGS}/demo.log"))
+    );
+    assert!(
+        lines
+            .last()
+            .unwrap()
+            .starts_with("1 passed, 1 failed, 0 unknown")
+    );
+}
+
+#[test]
+fn fail_without_diagnostics_prints_log_tail() {
+    let text = (1..=50)
+        .map(|index| format!("log line {index}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let tail = logs::last_lines(&text, 20);
+    let ending = Ending::Exited {
+        status: Some(1),
+        parsed: Ok(CheckOutput {
+            examined: 4,
+            findings: Vec::new(),
+            ..CheckOutput::default()
+        }),
+    };
+    let failing = row_for(&step("demo"), &ending, &quality("gate"), &tail);
+    assert_eq!(failing.kind, RowKind::Fail);
+    let count = failing.lines.len();
+    let expected: Vec<String> = (31..=50).map(|index| format!("log line {index}")).collect();
+    assert_eq!(failing.lines[count - 21..count - 1], expected[..]);
+    assert_eq!(failing.lines[count - 1], format!("log: {LOGS}/demo.log"));
+}
+
+#[test]
+fn unknown_row_when_examined_is_zero() {
+    let ending = Ending::Exited {
+        status: Some(0),
+        parsed: Ok(CheckOutput::default()),
+    };
+    let unknown = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(unknown.kind, RowKind::Unknown);
+    assert_eq!(code_of(&[unknown]), ExitCode::Failed);
+}
+
+#[test]
+fn report_row_never_fails() {
+    let mut demo = step("demo");
+    demo.report_only = true;
+    let ending = checked(
+        3,
+        vec![finding("QM-50"), finding("QM-50"), finding("QM-50")],
+    );
+    let report = row_for(&demo, &ending, &quality("gate"), &[]);
+    assert_eq!(report.kind, RowKind::Report);
+    assert_eq!(code_of(&[report]), ExitCode::Success);
+}
+
+#[test]
+fn report_row_unknown_still_fails() {
+    let mut demo = step("demo");
+    demo.report_only = true;
+    let unknown = row_for(&demo, &checked(0, Vec::new()), &quality("report"), &[]);
+    assert_eq!(unknown.kind, RowKind::Unknown);
+    assert_eq!(code_of(&[unknown]), ExitCode::Failed);
+}
+
+#[test]
+fn finding_on_non_gate_row_passes() {
+    let ending = checked(2, vec![finding("QM-50")]);
+    let passing = row_for(&step("demo"), &ending, &quality("report"), &[]);
+    assert_eq!(passing.kind, RowKind::Pass);
+    let failing = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(failing.kind, RowKind::Fail);
+    assert!(
+        failing
+            .lines
+            .contains(&"src/lib.rs:4: demo: bad thing; do the fix".to_owned())
+    );
+}
+
+/// A report finding prints on a passing run, so the agent and the reviewer see it, and the
+/// run still passes (owner decision 2026-12-02).
+#[test]
+fn report_findings_print_on_a_passing_run() {
+    let ending = checked(2, vec![finding("QM-50")]);
+    let passing = row_for(&step("demo"), &ending, &quality("report"), &[]);
+    let (printed, code) = render(&[passing], Path::new(LOGS));
+    assert_eq!(code, ExitCode::Success);
+    assert_eq!(
+        printed,
+        [
+            "PASS      demo: 2 examined in 1.5 s, 1 findings on rows that do not gate".to_owned(),
+            "src/lib.rs:4: demo: bad thing; do the fix".to_owned(),
+            format!("1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {LOGS}"),
+        ]
+    );
+}
+
+#[test]
+fn finding_without_qm_row_is_unknown() {
+    let ending = checked(2, vec![finding("QM-99")]);
+    let unknown = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(unknown.kind, RowKind::Unknown);
+    assert!(
+        unknown
+            .lines
+            .iter()
+            .any(|line| line.starts_with("fix: ") && line.contains("HAR-10")),
+        "{:?}",
+        unknown.lines
+    );
+}
+
+#[test]
+fn branch_copy_is_judged_by_its_base_rows() {
+    let mut copy = step("demo-branch");
+    copy.report_only = true;
+    let ending = checked(1, vec![finding("QM-50")]);
+    let row = row_for(&copy, &ending, &quality("gate"), &[]);
+    assert_eq!(row.kind, RowKind::Report, "{:?}", row.lines);
+}
+
+#[test]
+fn gate_diff_row_never_fails() {
+    let diff = gate_diff_row("fmt", "the branch removed or changed this step");
+    assert_eq!(diff.kind, RowKind::GateDiff);
+    assert_eq!(code_of(&[diff]), ExitCode::Success);
+}
+
+#[test]
+fn last_line_format() {
+    let mut rows = Vec::new();
+    rows.extend((0..3).map(|_| row(RowKind::Pass)));
+    rows.push(row(RowKind::Fail));
+    rows.push(row(RowKind::Defer));
+    rows.extend((0..2).map(|_| row(RowKind::Skip)));
+    let (printed, _) = render(&rows, Path::new(LOGS));
+    assert_eq!(
+        printed.last().unwrap(),
+        &format!("3 passed, 1 failed, 0 unknown, 1 deferred, 2 skipped. Logs: {LOGS}")
+    );
+}
+
+#[test]
+fn exit_code_one_on_any_bad_state() {
+    assert_eq!(code_of(&[row(RowKind::Fail)]), ExitCode::Failed);
+    assert_eq!(code_of(&[row(RowKind::Unknown)]), ExitCode::Failed);
+    assert_eq!(code_of(&[row(RowKind::Skip)]), ExitCode::Success);
+    assert_eq!(ExitCode::Failed as u8, 1);
+}
+
+fn report_step() -> Step {
+    let mut demo = step("demo");
+    demo.report_only = true;
+    demo
+}
+
+fn exited(status: Option<i32>, examined: u64, findings: Vec<Finding>) -> Ending {
+    Ending::Exited {
+        status,
+        parsed: Ok(CheckOutput {
+            examined,
+            findings,
+            skipped: None,
+        }),
+    }
+}
+
+#[test]
+fn report_row_ended_by_signal_fails() {
+    let ending = exited(None, 3, Vec::new());
+    let row = row_for(&report_step(), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Fail);
+}
+
+#[test]
+fn report_row_nonzero_exit_without_findings_fails() {
+    let ending = exited(Some(2), 3, Vec::new());
+    let row = row_for(&report_step(), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Fail);
+}
+
+#[test]
+fn report_row_nonzero_exit_with_findings_reports() {
+    let ending = exited(Some(1), 2, vec![finding("QM-50"), finding("QM-50")]);
+    let row = row_for(&report_step(), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Report);
+}
+
+#[test]
+fn cut_always_keeps_line_zero() {
+    let mut lines = vec!["FAIL      demo: header".to_owned()];
+    lines.extend((0..300).map(|index| format!("fix: step {index}")));
+    let kept = cut(lines, FAIL_MAX);
+    assert!(kept.len() <= FAIL_MAX);
+    assert_eq!(kept[0], "FAIL      demo: header");
+    assert!(kept.iter().any(|line| line.contains("lines cut")));
+}
+
+#[expect(clippy::unnecessary_wraps, reason = "a ParserFn returns a Result")]
+fn never(
+    _: &crate::checks::ProgramOutput,
+    _: &ParseContext<'_>,
+) -> Result<CheckOutput, crate::exit::HarnessError> {
+    Ok(CheckOutput::default())
+}
+
+#[test]
+fn timed_out_reports_the_limit() {
+    let run = ProgramRun {
+        timed_out: true,
+        wall: Duration::from_millis(1400),
+        ..ProgramRun::default()
+    };
+    let context = ParseContext {
+        spec: &crate::config::gates::ParseSpec::NONE,
+        root: Path::new("."),
+        started: std::time::SystemTime::now(),
+        merge_base: None,
+    };
+    let ending = program_ending(&run, Duration::from_secs(1), never, &context);
+    assert_eq!(
+        ending,
+        Ending::TimedOut {
+            limit: Duration::from_secs(1)
+        }
+    );
+}
+
+#[test]
+fn skipped_output_renders_as_a_skip_row() {
+    let ending = Ending::Checked(CheckOutput {
+        skipped: Some("not a pull request event: push".to_owned()),
+        ..CheckOutput::default()
+    });
+    let made = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(made.kind, RowKind::Skip);
+    assert_eq!(made.lines, ["not a pull request event: push"]);
+}
+
+#[test]
+fn skipped_output_with_a_gate_finding_still_fails() {
+    let ending = Ending::Checked(CheckOutput {
+        examined: 1,
+        findings: vec![finding("QM-50")],
+        skipped: Some("not a pull request event: push".to_owned()),
+    });
+    let made = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(made.kind, RowKind::Fail);
+}
+
+#[test]
+fn skipped_output_with_a_nonzero_exit_still_fails() {
+    let ending = Ending::Exited {
+        status: Some(2),
+        parsed: Ok(CheckOutput {
+            examined: 1,
+            findings: Vec::new(),
+            skipped: Some("nothing to do".to_owned()),
+        }),
+    };
+    let made = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert_eq!(made.kind, RowKind::Fail);
+}
+
+/// A step that could not start names `tools install` only when it pins a tool; else it names
+/// the program, which `tools install` would skip.
+#[test]
+fn a_fault_fix_names_the_program_of_an_unpinned_step() {
+    let mut unpinned = step("lint");
+    unpinned.action = Action::Program {
+        program: "eslint".to_owned(),
+        args: Vec::new(),
+    };
+    let text = fault_fix(&unpinned);
+    assert!(text.contains("install eslint"), "{text}");
+    assert!(!text.contains("tools install with"), "{text}");
+    let mut pinned = unpinned;
+    pinned.tool = Some("eslint".to_owned());
+    assert!(fault_fix(&pinned).contains("cargo xtask tools install"));
+}

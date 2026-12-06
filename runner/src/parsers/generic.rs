@@ -1,0 +1,456 @@
+//! The language-neutral parsers that a `harness/gates.toml` step picks with `parser = "..."`
+//! (design D-5). Each finding carries the step's `measure`, so every finding still needs a
+//! quality row (HAR-10), and a step that examined nothing is still `UNKNOWN` (HAR-09).
+//!
+//! - `exit-code`: the run is the one item. A non-zero exit is one finding: the first line that
+//!   starts with `error`, else the last non-empty line of stderr, then stdout.
+//! - `junit`: the `JUnit` XML file at `report`, when it is no older than the step's start. The
+//!   count of `testcase` elements that ran is `examined`; each case with a `failure` or
+//!   `error` child is a finding. A missing, old or cut report examined nothing.
+//! - `sarif`: the SARIF 2.1 log at `report`, else on stdout. Each result is a finding at its
+//!   first physical location. `examined` is the number of artifacts the log lists, else the
+//!   number of results, and at least 1 for a valid log with a run. Output that is no SARIF log
+//!   examined nothing.
+//! - `lines`: each line of stdout and stderr that the `pattern` regex matches is a finding,
+//!   placed by its named groups `path` and `line`, with the text of `msg`. The run is the one
+//!   item when the program exited; a non-zero exit with no match is one finding, as
+//!   `exit-code` gives it.
+
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+
+use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
+use crate::exit::HarnessError;
+use crate::parsers::relative;
+use crate::parsers::test::{attribute, fresh_report, test_cases};
+use crate::record::Finding;
+
+/// The fix line of a generic finding.
+const FIX: &str = "fix the problem the tool reports; the step log holds its full output";
+
+/// The fix line of a failed test case.
+const TEST_FIX: &str = "fix the test or the code; never delete the test";
+
+fn config(context: &ParseContext<'_>, message: &str) -> HarnessError {
+    HarnessError::Config {
+        path: PathBuf::from("harness/gates.toml"),
+        line: None,
+        message: format!(
+            "{message} (parser `{}`)",
+            context.spec.parser.as_deref().unwrap_or_default()
+        ),
+    }
+}
+
+/// The measure of the step, which the loader made sure is set.
+fn measure(context: &ParseContext<'_>) -> Result<String, HarnessError> {
+    context
+        .spec
+        .measure
+        .clone()
+        .ok_or_else(|| config(context, "the step has no `measure`"))
+}
+
+fn finding(qm: &str, path: Option<PathBuf>, line: Option<u32>, message: String) -> Finding {
+    Finding {
+        qm: qm.to_owned(),
+        path,
+        line,
+        value: None,
+        limit: None,
+        message,
+        fix: FIX.to_owned(),
+    }
+}
+
+/// The finding of a non-zero exit with no other finding: the first `error` line, else the last
+/// non-empty line of stderr, then of stdout. `None` for a zero exit.
+fn exit_line_finding(output: &ProgramOutput, qm: &str) -> Option<Finding> {
+    let code = output.status?;
+    if code == 0 {
+        return None;
+    }
+    let streams = [&output.stderr, &output.stdout].map(|stream| String::from_utf8_lossy(stream));
+    let error = streams.iter().find_map(|text| {
+        text.lines()
+            .map(str::trim)
+            .find(|line| line.to_ascii_lowercase().starts_with("error"))
+            .map(str::to_owned)
+    });
+    let last = || {
+        streams.iter().find_map(|text| {
+            text.lines()
+                .map(str::trim)
+                .rfind(|line| !line.is_empty())
+                .map(str::to_owned)
+        })
+    };
+    let text = error.or_else(last).unwrap_or_default();
+    let message = if text.is_empty() {
+        format!("the program exited with {code} and printed nothing")
+    } else {
+        format!("the program exited with {code}: {text}")
+    };
+    Some(finding(qm, None, None, message))
+}
+
+/// The `exit-code` parser.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the step has no `measure`.
+pub fn exit_code(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    Ok(CheckOutput {
+        examined: u64::from(output.status.is_some()),
+        findings: exit_line_finding(output, &qm).into_iter().collect(),
+        skipped: None,
+    })
+}
+
+/// The `junit` parser.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the step has no `measure` or no `report`.
+pub fn junit(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    let report = context
+        .spec
+        .report
+        .as_deref()
+        .ok_or_else(|| config(context, "the step has no `report`"))?;
+    let parsed = fresh_report(&context.root.join(report), context.started)
+        .and_then(|text| read_junit(&text, &qm, context.root));
+    let Some(mut parsed) = parsed else {
+        return Ok(CheckOutput {
+            examined: 0,
+            findings: exit_line_finding(output, &qm).into_iter().collect(),
+            skipped: None,
+        });
+    };
+    if parsed.findings.is_empty()
+        && let Some(extra) = exit_line_finding(output, &qm)
+    {
+        parsed.findings.push(extra);
+    }
+    Ok(parsed)
+}
+
+/// The count of cases that ran and the failed ones, of a whole `JUnit` report whose root is
+/// `testsuites` or one `testsuite`. `None` for a cut or foreign report.
+fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
+    let start = text
+        .find("<testsuites")
+        .or_else(|| text.find("<testsuite"))?;
+    let rest = &text[start..];
+    let closed = rest.contains("</testsuites>") || rest.contains("</testsuite>");
+    let tag_end = rest.find('>')?;
+    if !closed && !rest[..tag_end].ends_with('/') {
+        return None;
+    }
+    let cases = test_cases(rest)?;
+    let examined = u64::try_from(cases.len()).ok()?;
+    let findings = cases
+        .into_iter()
+        .filter(|(_, body)| {
+            body.is_some_and(|body| body.contains("<failure") || body.contains("<error"))
+        })
+        .map(|(tag, _)| {
+            let name = attribute(tag, "name").unwrap_or_default();
+            let class = attribute(tag, "classname").unwrap_or_default();
+            let file = attribute(tag, "file").map(|file| relative(root, &file));
+            let line = attribute(tag, "line").and_then(|line| line.parse().ok());
+            Finding {
+                fix: TEST_FIX.to_owned(),
+                ..finding(qm, file, line, format!("test {class} {name} failed"))
+            }
+        })
+        .collect();
+    Some(CheckOutput {
+        examined,
+        findings,
+        skipped: None,
+    })
+}
+
+/// The `sarif` parser.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the step has no `measure`.
+pub fn sarif(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    let text = match context.spec.report.as_deref() {
+        Some(report) => fresh_report(&context.root.join(report), context.started),
+        None => Some(String::from_utf8_lossy(&output.stdout).into_owned()),
+    };
+    let parsed = text.and_then(|text| read_sarif(&text, &qm, context.root));
+    Ok(parsed.unwrap_or_else(|| CheckOutput {
+        examined: 0,
+        findings: exit_line_finding(output, &qm).into_iter().collect(),
+        skipped: None,
+    }))
+}
+
+/// The findings of a SARIF log, or `None` when the text is no SARIF log with a run.
+fn read_sarif(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
+    let log: serde_json::Value = serde_json::from_str(text).ok()?;
+    let runs = log.get("runs")?.as_array()?;
+    if runs.is_empty() {
+        return None;
+    }
+    let mut artifacts: u64 = 0;
+    let mut findings = Vec::new();
+    for run in runs {
+        let listed = run.get("artifacts").and_then(serde_json::Value::as_array);
+        artifacts = artifacts.saturating_add(listed.map_or(0, |list| list.len() as u64));
+        let results = run.get("results").and_then(serde_json::Value::as_array);
+        for result in results.into_iter().flatten() {
+            findings.push(sarif_finding(result, qm, root));
+        }
+    }
+    let examined = artifacts.max(findings.len() as u64).max(1);
+    Some(CheckOutput {
+        examined,
+        findings,
+        skipped: None,
+    })
+}
+
+/// One SARIF result as a finding: its rule ID and message, at its first physical location.
+fn sarif_finding(result: &serde_json::Value, qm: &str, root: &Path) -> Finding {
+    let text = result
+        .pointer("/message/text")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("a result with no message");
+    let message = match result.get("ruleId").and_then(serde_json::Value::as_str) {
+        Some(rule) => format!("{rule}: {text}"),
+        None => text.to_owned(),
+    };
+    let location = result.pointer("/locations/0/physicalLocation");
+    let path = location
+        .and_then(|place| place.pointer("/artifactLocation/uri"))
+        .and_then(serde_json::Value::as_str)
+        .map(|uri| relative(root, uri.strip_prefix("file://").unwrap_or(uri)));
+    let line = location
+        .and_then(|place| place.pointer("/region/startLine"))
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|line| u32::try_from(line).ok());
+    finding(qm, path, line, message)
+}
+
+/// The `lines` parser.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when the step has no `measure`, no `pattern`, or a
+/// pattern that does not compile.
+pub fn lines(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    let qm = measure(context)?;
+    let pattern = context
+        .spec
+        .pattern
+        .as_deref()
+        .ok_or_else(|| config(context, "the step has no `pattern`"))?;
+    let regex = Regex::new(pattern)
+        .map_err(|error| config(context, &format!("`pattern` does not compile: {error}")))?;
+    let mut findings = Vec::new();
+    for stream in [&output.stdout, &output.stderr] {
+        for line in String::from_utf8_lossy(stream).lines() {
+            let Some(found) = regex.captures(line) else {
+                continue;
+            };
+            let message = found.name("msg").map_or_else(
+                || line.trim().to_owned(),
+                |text| text.as_str().trim().to_owned(),
+            );
+            let path = found
+                .name("path")
+                .map(|path| relative(context.root, path.as_str()));
+            let number = found
+                .name("line")
+                .and_then(|number| number.as_str().parse().ok());
+            findings.push(finding(&qm, path, number, message));
+        }
+    }
+    if findings.is_empty()
+        && let Some(extra) = exit_line_finding(output, &qm)
+    {
+        findings.push(extra);
+    }
+    Ok(CheckOutput {
+        examined: u64::from(output.status.is_some()),
+        findings,
+        skipped: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::gates::ParseSpec;
+    use crate::fixture::Fixture;
+    use crate::parsers::sample;
+
+    fn spec(parser: &str, report: Option<&str>, pattern: Option<&str>) -> ParseSpec {
+        ParseSpec {
+            parser: Some(parser.to_owned()),
+            measure: Some("QM-38".to_owned()),
+            report: report.map(str::to_owned),
+            pattern: pattern.map(str::to_owned),
+        }
+    }
+
+    fn context<'a>(root: &'a Path, spec: &'a ParseSpec) -> ParseContext<'a> {
+        ParseContext {
+            spec,
+            ..sample::context(root)
+        }
+    }
+
+    #[test]
+    fn exit_code_passes_on_zero_and_names_the_error_line() {
+        let spec = spec("exit-code", None, None);
+        let ctx = context(Path::new("/r"), &spec);
+        let ok = exit_code(&sample::output(0, b"fine\n", b""), &ctx).unwrap();
+        assert_eq!((ok.examined, ok.findings.len()), (1, 0));
+        let bad = exit_code(
+            &sample::output(1, b"x\n", b"warn\nError: boom\nend\n"),
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(bad.findings.len(), 1);
+        assert_eq!(bad.findings[0].qm, "QM-38");
+        assert_eq!(
+            bad.findings[0].message,
+            "the program exited with 1: Error: boom"
+        );
+        let quiet = exit_code(&sample::output(2, b"", b"  \nlast words\n"), &ctx).unwrap();
+        assert_eq!(
+            quiet.findings[0].message,
+            "the program exited with 2: last words"
+        );
+        let signal = ProgramOutput {
+            status: None,
+            ..ProgramOutput::default()
+        };
+        assert_eq!(exit_code(&signal, &ctx).unwrap().examined, 0);
+    }
+
+    #[test]
+    fn exit_code_without_measure_is_a_config_error() {
+        let spec = ParseSpec {
+            parser: Some("exit-code".to_owned()),
+            ..ParseSpec::default()
+        };
+        let ctx = context(Path::new("/r"), &spec);
+        let error = exit_code(&sample::output(0, b"", b""), &ctx).unwrap_err();
+        assert!(error.to_string().contains("no `measure`"), "{error}");
+    }
+
+    const PYTEST: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" timestamp="2026-12-05T21:00:00.000000+01:00"><testcase classname="test_a" name="test_ok" time="0.001" /><testcase classname="test_a" name="test_bad" file="test_a.py" line="7" time="0.001"><failure message="assert 1 == 2">assert 1 == 2</failure></testcase><testcase classname="test_a" name="test_skip" time="0.0"><skipped message="no">no</skipped></testcase></testsuite></testsuites>"#;
+
+    #[test]
+    fn junit_counts_cases_that_ran_and_finds_failures() {
+        let fixture = Fixture::new("generic_junit_counts");
+        let spec = spec("junit", Some("out/junit.xml"), None);
+        let ctx = context(fixture.root(), &spec);
+        let missing = junit(&sample::output(0, b"", b""), &ctx).unwrap();
+        assert_eq!(missing.examined, 0);
+        fixture.write("out/junit.xml", PYTEST);
+        let found = junit(&sample::output(1, b"", b""), &ctx).unwrap();
+        assert_eq!(found.examined, 2);
+        assert_eq!(found.findings.len(), 1);
+        assert_eq!(found.findings[0].message, "test test_a test_bad failed");
+        assert_eq!(found.findings[0].path, Some(PathBuf::from("test_a.py")));
+        assert_eq!(found.findings[0].line, Some(7));
+        fixture.write(
+            "out/junit.xml",
+            &sample::cut(PYTEST.as_bytes())
+                .iter()
+                .map(|b| char::from(*b))
+                .collect::<String>(),
+        );
+        assert_eq!(
+            junit(&sample::output(0, b"", b""), &ctx).unwrap().examined,
+            0
+        );
+    }
+
+    #[test]
+    fn junit_ignores_a_report_older_than_the_step() {
+        let fixture = Fixture::new("generic_junit_old");
+        fixture.write("junit.xml", PYTEST);
+        let spec = spec("junit", Some("junit.xml"), None);
+        let ctx = ParseContext {
+            started: std::time::SystemTime::now() + std::time::Duration::from_secs(60),
+            ..context(fixture.root(), &spec)
+        };
+        assert_eq!(
+            junit(&sample::output(0, b"", b""), &ctx).unwrap().examined,
+            0
+        );
+    }
+
+    const SARIF: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ruff"}},"artifacts":[{"location":{"uri":"a.py"}},{"location":{"uri":"b.py"}},{"location":{"uri":"c.py"}}],"results":[{"ruleId":"F401","message":{"text":"`os` imported but unused"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]}]}]}"#;
+
+    #[test]
+    fn sarif_reads_results_from_stdout_or_the_report() {
+        let fixture = Fixture::new("generic_sarif");
+        let spec_out = spec("sarif", None, None);
+        let ctx = context(fixture.root(), &spec_out);
+        let found = sarif(&sample::output(1, SARIF.as_bytes(), b""), &ctx).unwrap();
+        assert_eq!(found.examined, 3);
+        assert_eq!(found.findings.len(), 1);
+        assert_eq!(found.findings[0].message, "F401: `os` imported but unused");
+        assert_eq!(found.findings[0].path, Some(PathBuf::from("a.py")));
+        assert_eq!(found.findings[0].line, Some(1));
+        let clean = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}"#;
+        let ok = sarif(&sample::output(0, clean.as_bytes(), b""), &ctx).unwrap();
+        assert_eq!((ok.examined, ok.findings.len()), (1, 0));
+        let junk = sarif(&sample::output(2, b"not json", b"Error: crashed"), &ctx).unwrap();
+        assert_eq!(junk.examined, 0);
+        let spec_file = spec("sarif", Some("r.sarif"), None);
+        fixture.write("r.sarif", SARIF);
+        let from_file = context(fixture.root(), &spec_file);
+        assert_eq!(
+            sarif(&sample::output(1, b"", b""), &from_file)
+                .unwrap()
+                .findings
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn lines_matches_named_groups() {
+        let pattern = r"^(?P<path>[^:]+):(?P<line>\d+):\d+: (?P<msg>.+)$";
+        let spec = spec("lines", None, Some(pattern));
+        let ctx = context(Path::new("/r"), &spec);
+        let out = b"src/a.py:3:1: E501 line too long\nFound 1 error.\n";
+        let found = lines(&sample::output(1, out, b""), &ctx).unwrap();
+        assert_eq!(found.examined, 1);
+        assert_eq!(found.findings.len(), 1);
+        assert_eq!(found.findings[0].path, Some(PathBuf::from("src/a.py")));
+        assert_eq!(found.findings[0].line, Some(3));
+        assert_eq!(found.findings[0].message, "E501 line too long");
+        let clean = lines(&sample::output(0, b"All checks passed!\n", b""), &ctx).unwrap();
+        assert_eq!((clean.examined, clean.findings.len()), (1, 0));
+        let crashed = lines(&sample::output(2, b"", b"panic\n"), &ctx).unwrap();
+        assert_eq!(crashed.findings.len(), 1);
+    }
+}

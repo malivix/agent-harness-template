@@ -1,0 +1,23 @@
+//! The `Finding` type of the `record` module, in its own file (CODE-13).
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// One problem a step found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    /// The measure the finding counts against, such as `QM-31`.
+    pub qm: String,
+    /// The file of the problem, relative to the checkout root.
+    pub path: Option<PathBuf>,
+    /// The 1-based line of the problem.
+    pub line: Option<u32>,
+    /// The measured value, when the measure has one.
+    pub value: Option<String>,
+    /// The limit the value broke.
+    pub limit: Option<String>,
+    /// What is wrong.
+    pub message: String,
+    /// The fix line.
+    pub fix: String,
+}

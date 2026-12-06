@@ -1,0 +1,58 @@
+# The acceptance IDs of each milestone, for `cargo xtask accept <milestone>`.
+# Each ID comes from the "Delivers" row of its milestone in docs/product/roadmap.md, with
+# each range such as L-01 to L-05 written out. Each ID has one home milestone.
+# M0 lists no ID, so `accept M0` runs zero tests. The roadmap starts the range at M1.
+
+version = 1
+
+[[milestone]]
+id = "M0"
+accept = []
+
+[[milestone]]
+id = "M1"
+accept = [
+  "T-01", "T-08",
+  "P-01", "P-02", "P-04", "P-11", "P-12",
+  "S-01", "S-02", "S-03", "S-12", "S-13", "S-16",
+  "D-01", "D-04",
+  "L-01", "L-02", "L-03", "L-04", "L-05", "L-09",
+  "H-01", "H-02", "H-03",
+  "X-01", "X-03", "X-04",
+  "O-01", "O-02", "O-03",
+  "W-06a",
+  # A-01 moved from M3: its stdio env references close M1 (owner, 2026-12-05; M1 plan step 6);
+  # header references add tests under the same ID in M3. **Proposed.**
+  "A-01",
+]
+
+[[milestone]]
+id = "M2"
+accept = [
+  "T-10", "D-02", "D-06", "L-14", "H-05", "H-09",
+  "I-01", "I-02", "I-03", "I-04", "I-05", "I-06",
+  "X-02", "N-03",
+]
+
+[[milestone]]
+id = "M3"
+accept = [
+  "T-02", "T-03", "T-04",
+  "P-05",
+  "D-05", "D-08",
+  "A-02", "A-03", "A-04", "A-05", "A-06", "A-07",
+  "A-08", "A-09", "A-10", "A-11", "A-12", "A-13",
+]
+
+[[milestone]]
+id = "M4"
+accept = [
+  "P-03", "P-06", "P-07", "P-10",
+  "H-06",
+  "S-04", "S-05", "S-06", "S-07", "S-08", "S-09", "S-10a", "S-10b", "S-10c", "S-11", "S-17",
+  "E-01", "E-02a", "E-02b", "E-02c", "E-03",
+]
+
+[[milestone]]
+id = "M5"
+accept = ["N-02", "N-05"]

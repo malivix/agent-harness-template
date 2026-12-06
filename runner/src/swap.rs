@@ -1,0 +1,150 @@
+//! Replaces a file in one rename, so a reader sees the old file or the new one, never a part
+//! of either.
+
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
+
+use crate::exit::HarnessError;
+
+/// The temp file beside `dest`: `.<name>.new-<process id>`.
+fn temp_of(dest: &Path) -> PathBuf {
+    let name = dest
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    dest.with_file_name(format!(".{name}.new-{}", std::process::id()))
+}
+
+/// Writes a new file beside `dest` through `write`, syncs it to disk, then renames it over
+/// `dest`.
+///
+/// The temp file is created new, so a file or link that already holds its name is an error
+/// and is never written through. `install` is the hint of the error. When the temp file
+/// already exists, the hint names it instead.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when the temp file cannot be created, written,
+/// synced or renamed. A temp file that cannot be removed after a failure is named too.
+pub fn replace_file(
+    dest: &Path,
+    install: &str,
+    write: impl FnOnce(&mut File) -> std::io::Result<()>,
+) -> Result<(), HarnessError> {
+    let problem = |error: &std::io::Error| HarnessError::Environment {
+        what: format!("cannot write {}: {error}", dest.display()),
+        install: install.to_owned(),
+    };
+    let temp = temp_of(dest);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|error| {
+            let mut failure = problem(&error);
+            // A crash can leave the temp file, and a later run with the same process id then
+            // stops here. The hint names the file, so the owner knows what to remove.
+            if error.kind() == std::io::ErrorKind::AlreadyExists
+                && let HarnessError::Environment { install: hint, .. } = &mut failure
+            {
+                *hint = format!(
+                    "{} is left from an earlier run; remove it if no other run is writing, \
+                     then retry",
+                    temp.display()
+                );
+            }
+            failure
+        })?;
+    let written = write(&mut file)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            std::fs::rename(&temp, dest)
+        });
+    let Err(error) = written else {
+        return Ok(());
+    };
+    let mut failure = problem(&error);
+    // This call made the temp file, so it removes it. One that stays is named in the error.
+    if let Err(left) = std::fs::remove_file(&temp)
+        && left.kind() != std::io::ErrorKind::NotFound
+        && let HarnessError::Environment { what, .. } = &mut failure
+    {
+        *what = format!("{what}; {} remains: {left}", temp.display());
+    }
+    Err(failure)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use super::*;
+    use crate::fixture::Fixture;
+
+    #[test]
+    fn writes_new_text() {
+        let fixture = Fixture::new("swap_writes_new_text");
+        let dest = fixture.root().join("a.txt");
+        fixture.write("a.txt", "old\n");
+        replace_file(&dest, "hint", |file| file.write_all(b"new\n")).unwrap();
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "new\n");
+        assert!(!temp_of(&dest).exists());
+    }
+
+    #[test]
+    fn failed_write_keeps_old_file() {
+        let fixture = Fixture::new("swap_failed_write_keeps_old_file");
+        let dest = fixture.root().join("a.txt");
+        fixture.write("a.txt", "old\n");
+        let result = replace_file(&dest, "hint", |_| Err(std::io::Error::other("full disk")));
+        match result {
+            Err(HarnessError::Environment { what, install }) => {
+                assert!(what.contains("cannot write"), "{what}");
+                assert!(what.contains("full disk"), "{what}");
+                assert_eq!(install, "hint");
+            }
+            other => panic!("expected an environment error, got {other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "old\n");
+        assert!(!temp_of(&dest).exists());
+    }
+
+    #[test]
+    fn existing_temp_is_left_alone() {
+        let fixture = Fixture::new("swap_existing_temp_is_left_alone");
+        let dest = fixture.root().join("a.txt");
+        let temp = temp_of(&dest);
+        std::fs::write(&temp, "planted\n").unwrap();
+        let result = replace_file(&dest, "hint", |file| file.write_all(b"new\n"));
+        match result {
+            Err(HarnessError::Environment { what, .. }) => {
+                assert!(what.contains("cannot write"), "{what}");
+            }
+            other => panic!("expected an environment error, got {other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&temp).unwrap(), "planted\n");
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    fn existing_temp_is_named_in_hint() {
+        let fixture = Fixture::new("swap_existing_temp_is_named_in_hint");
+        let dest = fixture.root().join("a.txt");
+        let temp = temp_of(&dest);
+        std::fs::write(&temp, "left by a crash\n").unwrap();
+        let result = replace_file(&dest, "hint", |file| file.write_all(b"new\n"));
+        match result {
+            Err(HarnessError::Environment { install, .. }) => assert_eq!(
+                install,
+                format!(
+                    "{} is left from an earlier run; remove it if no other run is writing, \
+                     then retry",
+                    temp.display()
+                )
+            ),
+            other => panic!("expected an environment error, got {other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&temp).unwrap(), "left by a crash\n");
+        assert!(!dest.exists());
+    }
+}

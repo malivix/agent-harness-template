@@ -1,0 +1,18 @@
+[
+  {
+    "commit_id": "6f992e8e9d8e6aaea2cceffda1b146ba0c5646d1",
+    "state": "APPROVED",
+    "submitted_at": "2026-11-28T23:36:32Z",
+    "user": {
+      "login": "ghaaf-nexo-agent[bot]"
+    }
+  },
+  {
+    "commit_id": "6f992e8e9d8e6aaea2cceffda1b146ba0c5646d1",
+    "state": "COMMENTED",
+    "submitted_at": "2026-11-28T23:37:08Z",
+    "user": {
+      "login": "copilot-pull-request-reviewer[bot]"
+    }
+  }
+]

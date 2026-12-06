@@ -1,0 +1,324 @@
+# The machine copy of the rows of docs/standards/quality-measures.md.
+# A row change edits that file and this one in one commit (section 1.7).
+# Each step that runs has at least one row here (HAR-10). Later tasks add their rows.
+
+version = 1
+
+[[row]]
+qm = "QM-01"
+step = "fmt"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "rustfmt"
+
+[[row]]
+qm = "QM-05"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "clippy -D warnings"
+
+[[row]]
+qm = "QM-10"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "80"
+direction = "down"
+tool = "clippy too_many_lines"
+
+[[row]]
+qm = "QM-11"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "5; 1; 2"
+direction = "down"
+tool = "clippy"
+
+[[row]]
+qm = "QM-12"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "5 (changed from 4)"
+direction = "down"
+tool = "clippy excessive_nesting"
+
+[[row]]
+qm = "QM-13"
+step = "clippy"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "200 (this design's choice)"
+direction = "down"
+tool = "clippy type_complexity"
+
+[[row]]
+qm = "QM-109"
+step = "clippy"
+tier = "fast (marked crates), full (report run)"
+mode = "gate"
+stage = "gate"
+threshold = "0 in marked crates"
+direction = "down"
+tool = "clippy"
+
+[[row]]
+qm = "QM-38"
+step = "test"
+tier = "fast (changed crates), full (workspace)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo-nextest"
+
+# Plan 4 task 8: QM-38 on the full tier's workspace run.
+[[row]]
+qm = "QM-38"
+step = "test-all"
+tier = "fast (changed crates), full (workspace)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "cargo-nextest"
+
+[[row]]
+qm = "QM-39"
+step = "doctest"
+tier = "fast, full"
+mode = "gate"
+stage = "gate"
+threshold = "0 failing"
+direction = "down"
+tool = "cargo test --doc"
+
+[[row]]
+qm = "QM-33"
+step = "unsafe-scope"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "xtask"
+
+# QM-40 exact parts: removed tests, fewer assertions, new skips, manifest switches and, in CI,
+# tests that no longer run. The fast tier passes a finding on a Test-change: trailer. Since the
+# owner's decision of 2026-11-29, CI also reports a disclosed finding with no approval.
+[[row]]
+qm = "QM-40"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "0 without a Test-change: trailer, which discloses only"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-40 early-exit part: a return or ? before the first assertion. A report since the owner's
+# decision of 2026-12-02.
+[[row]]
+qm = "QM-40.early-exit"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-40 findings a Test-change: trailer disclosed in the full tier. They stay in the record for
+# the evidence list and never fail the tier. With --ci a disclosed finding is QM-40.approved
+# or, with no approval, QM-40.unapproved (the owner's decision of 2026-11-29).
+[[row]]
+qm = "QM-40.disclosed"
+step = "test-integrity"
+tier = "full"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-40 findings a code owner's approval of the head commit passed in CI. They stay in the
+# record, as QM-40.disclosed findings do, and never fail the run (plan 3 task 15 ruling).
+[[row]]
+qm = "QM-40.approved"
+step = "test-integrity"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-40.unapproved: findings a Test-change: trailer disclosed in CI with no code owner's
+# approval of the head commit. The owner decided on 2026-11-29 that the owner no longer
+# reviews agent pull requests, so they never fail the run. The gate can return once the
+# GitHub App route (question 119) exists.
+[[row]]
+qm = "QM-40.unapproved"
+step = "test-integrity"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-213: new tests in the branch diff that never failed in a run the test-runs hook recorded
+# (CODE-28). Local only; CI has no record and skips. Owner approval in chat on 2026-12-03.
+[[row]]
+qm = "QM-213"
+step = "fails-first"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the agent and the review"
+direction = "down"
+tool = "syn and git xtask"
+
+# QM-91: commit header, trailer values and type against changed paths, from the merge base to
+# the head. A merge commit counts too, so history stays linear (GIT-05).
+[[row]]
+qm = "QM-91"
+step = "commits"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "header 72 characters; trailer at least 8 words; 0 merge commits"
+direction = "down"
+tool = "git xtask"
+
+# QM-91.trailers: the GIT-02 trailer rules, a report since the owner's decision of 2026-12-02.
+# The header rules of QM-91 still gate.
+[[row]]
+qm = "QM-91.trailers"
+step = "commits"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "trailer at least 8 words, inside the trailer block"
+direction = "down"
+tool = "git xtask"
+
+# QM-61: cargo-deny licences, bans, duplicate versions, wildcards and sources under deny.toml.
+# The advisories part waits for the owner's first networked run and for CI (plan 3 decision
+# log), so the step runs `check licenses bans sources` with `--offline`.
+[[row]]
+qm = "QM-61"
+step = "deps-policy"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0; unmaintained and unsound all; yanked deny; licence confidence 0.93; database staleness 7 days"
+direction = "down"
+tool = "cargo-deny"
+
+# QM-96: AGENTS.md and CLAUDE.md limits, sections in order, and no repeated line.
+[[row]]
+qm = "QM-96"
+step = "agents-md"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "100 lines; Safety at most 20 lines; crate AGENTS.md at most 40 lines"
+direction = "down"
+tool = "xtask"
+
+# QM-82: local links, heading anchors, backticked paths in the agent files, and path case.
+[[row]]
+qm = "QM-82"
+step = "links"
+tier = "fast (local), scheduled (outside, opens an issue)"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "xtask"
+
+# QM-108: paths under .worktrees/, .harness/ or .artifacts/ in the diff, and an ADR moved to
+# Accepted. It reads the reviews from GitHub, so it runs in CI only.
+[[row]]
+qm = "QM-108"
+step = "protected-diff"
+tier = "full, CI"
+mode = "gate"
+stage = "gate"
+threshold = "0 local-state paths; 0 ADRs moved to Accepted without approval"
+direction = "down"
+tool = "xtask with `gh`, merge-base build"
+
+# QM-108.unapproved: protected paths changed with no code owner's approval of the head commit.
+# The owner decided on 2026-11-29 that the owner no longer reviews agent pull requests, so they
+# never fail the run. The gate can return once the GitHub App route (question 119) exists.
+[[row]]
+qm = "QM-108.unapproved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "xtask with `gh`, merge-base build"
+
+# QM-108.core: a core path changed in a CI pull request run, with no owner approval of the
+# head commit. A report since the owner's later decision of 2026-12-02 (harness.md 15.1).
+[[row]]
+qm = "QM-108.core"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 core changes without the owner's approval of the head commit in CI"
+direction = "down"
+tool = "xtask with `gh`, merge-base build"
+
+# QM-108.core-local: a core path changed in a run with no approval to read, such as a local
+# run. Only CI reads the owner's approval, so it is listed and never fails the run.
+[[row]]
+qm = "QM-108.core-local"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the record"
+direction = "down"
+tool = "xtask with `gh`, merge-base build"
+
+# QM-108.approved: protected-diff findings a code owner's approval of the head commit passed.
+# They stay in the record and never fail the run (plan 3 task 15 ruling).
+[[row]]
+qm = "QM-108.approved"
+step = "protected-diff"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the owner"
+direction = "down"
+tool = "xtask with `gh`, merge-base build"
+
+# QM-52: diff coverage on changed executable lines, a report on every crate from M0. Core
+# crates gate after M1 and SQ-05.
+[[row]]
+qm = "QM-52"
+step = "diff-coverage"
+tier = "full (CI)"
+mode = "report"
+stage = "report"
+threshold = "90 percent"
+direction = "up"
+tool = "own xtask over llvm-cov JSON"

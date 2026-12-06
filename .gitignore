@@ -1,0 +1,6 @@
+.claude/worktrees/
+.artifacts/
+.harness/
+
+# Local-only research inputs (private project details); never committed.
+.private/

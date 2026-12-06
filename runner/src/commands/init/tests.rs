@@ -1,0 +1,277 @@
+use super::*;
+use crate::config::gates::GatesFile;
+use crate::config::project::Project;
+use crate::fixture::Fixture;
+
+fn options() -> Options {
+    Options {
+        from: Some(source::built_in()),
+        yes: true,
+        ..Options::default()
+    }
+}
+
+fn read(fixture: &Fixture, path: &str) -> String {
+    std::fs::read_to_string(fixture.root().join(path)).unwrap()
+}
+
+#[test]
+fn a_python_folder_without_git_gets_the_python_pack_and_no_drift() {
+    let fixture = Fixture::new("init_python_folder");
+    fixture.write("pyproject.toml", "[project]\nname = \"demo\"\n");
+    fixture.write("README.md", "# my readme\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    let project = Project::load(fixture.root()).unwrap();
+    assert_eq!(project.project.packs, ["python", "core"]);
+    assert_eq!(
+        project.workspace.layout,
+        crate::config::project::Layout::Folder
+    );
+    assert_eq!(
+        read(&fixture, "README.md"),
+        "# my readme\n",
+        "a local file stays"
+    );
+    let gates = GatesFile::load(fixture.root()).unwrap();
+    assert!(gates.fast.iter().any(|step| step.id == "py-test"));
+    assert!(gates.full.iter().any(|step| step.id == "test-lists"));
+    let outputs = crate::sync::render(fixture.root()).unwrap();
+    assert_eq!(
+        crate::sync::drift(fixture.root(), &outputs),
+        Vec::<String>::new()
+    );
+    assert!(!fixture.root().join(".github").exists());
+    assert!(read(&fixture, "AGENTS.md").starts_with("# init_python_folder\n"));
+    assert_eq!(read(&fixture, "CLAUDE.md"), "@AGENTS.md\n");
+    assert!(
+        fixture
+            .root()
+            .join("docs/standards/python/python.md")
+            .is_file()
+    );
+    let lock = Lock::load(fixture.root()).unwrap().unwrap();
+    assert_eq!(
+        lock.template_version,
+        source::open(&source::built_in()).unwrap().version
+    );
+    assert_eq!(
+        lock.entry("README.md").map(|entry| entry.class),
+        Some(Class::Local)
+    );
+    assert_eq!(
+        lock.entry("AGENTS.md").map(|entry| entry.class),
+        Some(Class::Generated)
+    );
+    let link = std::fs::read_link(fixture.root().join(".claude/skills")).unwrap();
+    assert_eq!(link, Path::new("../.agents/skills"));
+    let again = run_in(fixture.root(), &options(), Who::Agent).unwrap_err();
+    assert!(matches!(again, HarnessError::Usage(_)), "{again}");
+}
+
+#[test]
+fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
+    let fixture = Fixture::new("init_rust_ts_monorepo");
+    fixture.git_init();
+    fixture.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    fixture.write("crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
+    fixture.write("apps/web/package.json", "{}\n");
+    fixture.write(".gitignore", "/dist\n");
+    fixture.write("docs/standards/code.md", "# our own code rules\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains("git config core.hooksPath .githooks"),
+        "{text}"
+    );
+    assert!(
+        text.contains("docs/standards/code.md.harness-new"),
+        "{text}"
+    );
+    let project = Project::load(fixture.root()).unwrap();
+    assert_eq!(project.project.packs, ["rust", "core"]);
+    assert_eq!(
+        project.units.first().map(|unit| unit.name.as_str()),
+        Some("web")
+    );
+    let gates = GatesFile::load(fixture.root()).unwrap();
+    let ts = gates
+        .fast
+        .iter()
+        .find(|step| step.id == "ts-test-web")
+        .unwrap();
+    assert_eq!(ts.dir.as_deref(), Some("apps/web"));
+    let ignore = read(&fixture, ".gitignore");
+    assert!(
+        ignore.starts_with("/dist\n") && ignore.contains("target/") && ignore.contains(".harness/")
+    );
+    let cargo: toml::Table = toml::from_str(&read(&fixture, "Cargo.toml")).unwrap();
+    assert_eq!(cargo["workspace"]["members"][0].as_str(), Some("crates/*"));
+    assert!(cargo["workspace"].get("package").is_some(), "{cargo:?}");
+    assert!(read(&fixture, "rust-toolchain.toml").contains("channel = \"1.100.0\""));
+    assert!(fixture.root().join("crates/AGENTS.md").is_file());
+    assert!(fixture.root().join(".github/workflows/ci.yml").is_file());
+    assert!(fixture.root().join(".githooks/pre-commit").is_file());
+    let outputs = crate::sync::render(fixture.root()).unwrap();
+    assert_eq!(
+        crate::sync::drift(fixture.root(), &outputs),
+        Vec::<String>::new()
+    );
+}
+
+/// A multi-repo root lists its repos in `harness/workspace.toml`, keeps the repos' packs out of
+/// the root, and sends edits to the policy hook.
+#[test]
+fn a_multi_repo_root_lists_its_repos_in_workspace_toml() {
+    let fixture = Fixture::new("init_multi_repo_root");
+    fixture.write("repo-a/.git/HEAD", "ref: refs/heads/main\n");
+    fixture.write("repo-a/pyproject.toml", "[project]\nname = \"a\"\n");
+    fixture.write("repo-b/pyproject.toml", "[project]\nname = \"b\"\n");
+    fixture.write("notes/todo.txt", "x\n");
+    let multi = Options {
+        layout: Some("multi-repo".to_owned()),
+        ..options()
+    };
+    let report = run_in(fixture.root(), &multi, Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    let loaded = crate::workspace::Workspace::load(fixture.root()).unwrap();
+    let names: Vec<String> = loaded.repos().into_iter().map(|repo| repo.name).collect();
+    assert_eq!(names, ["repo-a", "repo-b"]);
+    let project = Project::load(fixture.root()).unwrap();
+    assert_eq!(project.project.packs, ["core"]);
+    assert_eq!(project.units, []);
+    let settings: serde_json::Value =
+        serde_json::from_str(&read(&fixture, ".claude/settings.json")).unwrap();
+    let pre: Vec<&str> = settings["hooks"]["PreToolUse"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|group| group["matcher"].as_str())
+        .collect();
+    assert_eq!(pre, ["Bash", "Edit|Write|MultiEdit|NotebookEdit"]);
+    let outputs = crate::sync::render(fixture.root()).unwrap();
+    assert_eq!(
+        crate::sync::drift(fixture.root(), &outputs),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn bad_flags_are_usage_errors() {
+    for args in [
+        vec!["--vcs".to_owned()],
+        vec!["--colour".to_owned(), "x".to_owned()],
+    ] {
+        assert!(
+            matches!(parse(&args), Err(HarnessError::Usage(_))),
+            "{args:?}"
+        );
+    }
+    let parsed = parse(&[
+        "--packs".to_owned(),
+        "rust, go".to_owned(),
+        "--yes".to_owned(),
+    ])
+    .unwrap();
+    assert_eq!(parsed.packs, Some(vec!["rust".to_owned(), "go".to_owned()]));
+    assert!(parsed.yes);
+    let fixture = Fixture::new("init_bad_pack");
+    let options = Options {
+        packs: Some(vec!["cobol".to_owned()]),
+        ..options()
+    };
+    assert!(matches!(
+        run_in(fixture.root(), &options, Who::Agent),
+        Err(HarnessError::Usage(_))
+    ));
+}
+
+#[test]
+fn a_person_run_sets_the_hooks_path() {
+    let fixture = Fixture::new("init_person_hooks_path");
+    fixture.git_init();
+    let report = run_in(fixture.root(), &options(), Who::Person).unwrap();
+    assert!(
+        report
+            .lines
+            .iter()
+            .any(|line| line == "init: set core.hooksPath to .githooks"),
+        "{:?}",
+        report.lines
+    );
+    // The fixture's own git calls override core.hooksPath, so read the repository config file.
+    let config = read(&fixture, ".git/config");
+    assert!(config.contains("hooksPath = .githooks"), "{config}");
+}
+
+/// Ruling R-17: an `AGENTS.md` with no managed markers keeps its title on line 1; the block
+/// goes after it, and the project's own text stays.
+#[test]
+fn an_agents_md_without_markers_keeps_its_title_first() {
+    let fixture = Fixture::new("init_agents_md_without_markers");
+    fixture.write("pyproject.toml", "[project]\nname = \"demo\"\n");
+    fixture.write(
+        "AGENTS.md",
+        "# Demo\n\nOur own intro.\n\n## Notes\n\nmine\n",
+    );
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    let text = read(&fixture, "AGENTS.md");
+    assert!(text.starts_with("# Demo\n\n"), "{text}");
+    let marker = text.find(crate::sync::agents_md::START).unwrap();
+    assert!(marker > 0, "{text}");
+    assert!(
+        text.contains("Our own intro.") && text.contains("mine"),
+        "{text}"
+    );
+    let outputs = crate::sync::render(fixture.root()).unwrap();
+    assert_eq!(
+        crate::sync::drift(fixture.root(), &outputs),
+        Vec::<String>::new()
+    );
+}
+
+/// Ruling R-16: `init` ends with the install command when a pinned tool is missing.
+#[test]
+fn init_names_the_tools_install_when_pins_are_missing() {
+    let fixture = Fixture::new("init_names_the_tools_install");
+    fixture.write("pyproject.toml", "[project]\nname = \"demo\"\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    let last = report.lines.last().unwrap();
+    assert!(last.contains("pinned tools are not installed"), "{last}");
+    assert!(last.contains("ruff 0.17.6"), "{last}");
+    assert!(last.ends_with("next: harness tools install"), "{last}");
+}
+
+/// Ruling R-19: a pack set whose fast tier sums past the deadline gets a warning, not a
+/// refusal.
+#[test]
+fn a_rust_and_python_monorepo_warns_about_the_fast_budget() {
+    let fixture = Fixture::new("init_rust_python_budget");
+    fixture.git_init();
+    fixture.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    fixture.write("crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
+    fixture.write("services/ml/pyproject.toml", "[project]\nname = \"ml\"\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    let text = report.lines.join("\n");
+    assert!(text.contains("init: warning: the fast steps"), "{text}");
+    assert!(text.contains("over the 480 s deadline"), "{text}");
+    let gates = GatesFile::load(fixture.root()).unwrap();
+    assert!(gates.fast_budget() > crate::config::gates::FAST_DEADLINE_S);
+}
+
+/// A real `.claude/skills` folder, where the template wants a link, is the project's own: init
+/// keeps every file in it, says so with the next step, and installs everything else.
+#[test]
+fn init_keeps_a_real_folder_where_the_template_wants_a_link() {
+    let fixture = Fixture::new("init_keeps_a_real_skills_folder");
+    fixture.write(".claude/skills/mine/SKILL.md", "my skill\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(read(&fixture, ".claude/skills/mine/SKILL.md"), "my skill\n");
+    let text = report.lines.join("\n");
+    assert!(text.contains(".claude/skills is a real folder"), "{text}");
+    assert!(fixture.root().join("AGENTS.md").is_file());
+    assert!(!fixture.root().join(".claude/skills.harness-new").exists());
+}

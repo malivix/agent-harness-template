@@ -1,0 +1,142 @@
+//! The registry of in-process checks and the types every check and parser shares.
+//!
+//! A check never prints. It returns a [`CheckOutput`], and `verify` or `check-harness` renders
+//! it. A problem prints as `path:line: check-id: message; fix`.
+
+use std::path::{Path, PathBuf};
+
+use crate::config::project::Project;
+use crate::exit::HarnessError;
+
+pub mod agents_md;
+pub mod attrs;
+pub mod commits;
+pub(crate) mod doc_text;
+pub mod fails_first;
+pub mod generated_drift;
+pub mod in_flight;
+pub mod links;
+pub mod members;
+pub mod protected_diff;
+pub mod test_integrity;
+pub mod test_lists;
+#[cfg(test)]
+pub(crate) mod test_support;
+pub mod tree;
+pub mod unsafe_scope;
+
+mod approval;
+pub use approval::Approval;
+
+mod check_output;
+pub use check_output::CheckOutput;
+
+mod check_entry;
+pub use check_entry::CheckEntry;
+
+mod program_output;
+pub use program_output::ProgramOutput;
+
+mod parse_context;
+pub use parse_context::ParseContext;
+
+/// What a check reads.
+#[derive(Clone, Copy, Debug)]
+pub struct CheckContext<'a> {
+    /// The checkout the check reads.
+    pub root: &'a Path,
+    /// The merge-base commit SHA, or `None` on the first commit or with no default branch.
+    pub merge_base: Option<&'a str>,
+    /// True when the changed files are the staged files only.
+    pub staged: bool,
+    /// True when the run is the CI run.
+    pub ci: bool,
+    /// The changed paths, relative to `root`.
+    pub changed_files: &'a [PathBuf],
+    /// The changed crates, or every crate with `--all-crates`.
+    pub packages: &'a [String],
+    /// The GitHub reviews, code owners and head of a CI pull request run. `None` elsewhere,
+    /// and then no finding passes on an owner's approval.
+    pub approval: Option<&'a Approval>,
+    /// The checkout's own `harness/project.toml` (or its defaults).
+    pub project: &'a Project,
+    /// The copy of `harness/project.toml` whose trust-bearing keys judge the change: the
+    /// merge base's copy, as [`Project::load_trusted`] picks it. The core checks read it.
+    pub policy: &'a Project,
+}
+
+/// An in-process check.
+pub type CheckFn = fn(&CheckContext<'_>) -> Result<CheckOutput, HarnessError>;
+
+/// Every in-process check. Each check task adds its row.
+pub const CHECKS: &[CheckEntry] = &[
+    CheckEntry {
+        id: "unsafe-scope",
+        run: unsafe_scope::run,
+        harness: false,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "test-integrity",
+        run: test_integrity::run,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "commits",
+        run: commits::run,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "fails-first",
+        run: fails_first::run,
+        harness: false,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "agents-md",
+        run: agents_md::run,
+        harness: true,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "links",
+        run: links::run,
+        harness: true,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "generated-drift",
+        run: generated_drift::run,
+        harness: true,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "test-lists",
+        run: test_lists::run,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "protected-diff",
+        run: protected_diff::run,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "in-flight",
+        run: in_flight::run,
+        harness: false,
+        needs_merge_base: true,
+    },
+];
+
+/// Builds a step record from a program's output (HAR-11).
+pub type ParserFn = fn(&ProgramOutput, &ParseContext<'_>) -> Result<CheckOutput, HarnessError>;
+
+/// The entry of `registry` with the ID `id`.
+#[must_use]
+pub fn find<'a>(registry: &'a [CheckEntry], id: &str) -> Option<&'a CheckEntry> {
+    registry.iter().find(|entry| entry.id == id)
+}

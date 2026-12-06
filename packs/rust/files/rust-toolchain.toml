@@ -1,0 +1,7 @@
+# The pinned toolchain. It is the MSRV (COMPAT-07): Cargo.toml rust-version and clippy.toml msrv
+# carry the same version. `harness init` fills the channel from harness/project.toml [ci] rust_toolchain.
+# llvm-tools serves cargo-llvm-cov (diff coverage, QM-52).
+[toolchain]
+channel = "{{ci.rust_toolchain}}"
+components = ["rustfmt", "clippy", "llvm-tools"]
+profile = "minimal"

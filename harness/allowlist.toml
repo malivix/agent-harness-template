@@ -1,0 +1,22 @@
+# The dependency allowlist (security.md section 4.1, QM-62). This file is protected: only the
+# owner changes it, through a pull request. Owner class: local.
+#
+# One `[[crate]]` row per direct dependency in any manifest, with no version (the lockfile is
+# the pin). Keys: `name`, `tier` ("runtime" for what ships to users, "dev" otherwise),
+# `used_by` (the units or packages that use it), `why`, `licence` (the SPDX expression from the
+# package manager's metadata), `build_script` and `proc_macro` (build-time code, SEC-07), and
+# the optional `responsible` and `unsafe`.
+#
+# [[crate]]
+# name = "serde"
+# tier = "runtime"
+# used_by = ["api"]
+# why = "one sentence: what it does here and why no smaller choice fits"
+# licence = "MIT OR Apache-2.0"
+# build_script = false
+# proc_macro = true
+
+version = 1
+
+# Every locked package with build-time code, direct or not.
+build_time = []

@@ -1,0 +1,3 @@
+# Gitignore-style patterns. A worktree that Claude Code creates gets a copy of each ignored
+# file that a pattern matches. Add a pattern only for an ignored file that a worktree needs,
+# such as a local config file. The template needs none, so this file holds no pattern.

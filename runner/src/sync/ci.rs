@@ -1,0 +1,304 @@
+//! The CI workflows, from `[ci]`, `[forge]` and `[workspace]` of `harness/project.toml`.
+//! They hold no gate logic: they install the toolchain, the runner and the packs' tools, then
+//! call `verify` (harness.md section 15). Every action is pinned by full SHA (SEC-09), the
+//! job token reaches only the gh setup and the verify steps, and caches are left to the
+//! project. Whole files: YAML has no managed block here.
+
+use super::{Inputs, Output};
+use crate::config::project::Project;
+
+const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
+const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
+const GH: &str =
+    "sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0";
+const UPLOAD: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
+
+/// `ci.yml`, and `scheduled.yml` when `[ci] schedule` has a line.
+#[must_use]
+pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
+    let mut out = vec![Output {
+        path: ".github/workflows/ci.yml".to_owned(),
+        text: ci(inputs),
+        executable: false,
+    }];
+    if !inputs.project.ci.schedule.is_empty() {
+        out.push(Output {
+            path: ".github/workflows/scheduled.yml".to_owned(),
+            text: scheduled(inputs),
+            executable: false,
+        });
+    }
+    out
+}
+
+/// The package that holds the `harness` binary in the template repo.
+const RUNNER_PACKAGE: &str = "harness-runner";
+
+/// `[project] runner_version` without a leading `v`, or empty.
+fn pinned_version(project: &Project) -> &str {
+    project
+        .project
+        .runner_version
+        .as_deref()
+        .map_or("", |version| version.trim().trim_start_matches('v'))
+}
+
+/// The shell line that installs the runner (S13): `[ci] install_harness` when set, else the
+/// runner of `[harness] template_repo` at the tag `v<[project] runner_version>`. Without both,
+/// a line that fails with the fix, so CI never installs an unpinned runner.
+#[must_use]
+pub fn install_line(project: &Project) -> String {
+    if !project.ci.install_harness.trim().is_empty() {
+        return project.ci.install_harness.clone();
+    }
+    let repo = project.harness.template_repo.trim();
+    let version = pinned_version(project);
+    if repo.is_empty() || version.is_empty() {
+        return "echo \"harness: set [harness] template_repo and [project] runner_version in \
+                harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
+            .to_owned();
+    }
+    format!("cargo install --locked --git {repo} --tag v{version} {RUNNER_PACKAGE}")
+}
+
+fn runs_on(inputs: &Inputs<'_>) -> String {
+    format!("[{}]", inputs.project.forge.ci_runner.join(", "))
+}
+
+/// The setup steps every job shares, up to and including `tools install`.
+fn setup(inputs: &Inputs<'_>, token: &str) -> String {
+    let ci = &inputs.project.ci;
+    let runner = &inputs.project.project.runner;
+    let mut text = format!(
+        "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\
+         \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n          components: {}\n\
+         \x20     - uses: {GH}\n        with:\n          version: \"{}\"\n          github-token: {token}\n\
+         \x20     - run: {}\n",
+        ci.rust_toolchain,
+        ci.rust_components.join(", "),
+        ci.gh_version,
+        install_line(inputs.project),
+    );
+    for line in ci
+        .setup
+        .iter()
+        .cloned()
+        .chain([format!("{runner} tools install")])
+    {
+        text += "      - run: ";
+        text += &line;
+        text += "\n";
+    }
+    text
+}
+
+fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
+    let runner = &inputs.project.project.runner;
+    format!(
+        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      contents: read\n      pull-requests: read\n    steps:\n{}\
+         \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
+         \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
+        runs_on(inputs),
+        setup(inputs, "${{ github.token }}"),
+    )
+}
+
+fn ci(inputs: &Inputs<'_>) -> String {
+    let branch = inputs.default_branch();
+    let required = &inputs.project.forge.required_job;
+    format!(
+        "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
+         # CI installs the toolchain, the runner and the pinned tools and calls the runner; it holds\n\
+         # no gate logic. Branch rules require only the `{required}` job.\n\
+         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted]\n\n\
+         permissions:\n  contents: read\n\n\
+         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.ref }}}}\n  cancel-in-progress: true\n\n\
+         jobs:\n{}{}{}\
+         \x20 {required}:\n    if: always()\n    needs: [fast, full]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
+         \x20     - run: test \"$RESULTS\" = \"success success\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
+        job(inputs, "fast", 60),
+        job(inputs, "full", 120),
+        upgrade_job(inputs),
+        runs_on(inputs),
+    )
+}
+
+/// The `upgrade-check` job (design D-3, S14): `harness upgrade --check` against a clone of the
+/// pinned template, as a report. It is not in `required`'s `needs` and may fail without
+/// failing the run. Only a project with a template repo and a runner pin gets it. It does not
+/// depend on the lock file, which `init` writes after the first sync.
+fn upgrade_job(inputs: &Inputs<'_>) -> String {
+    let project = inputs.project;
+    let repo = project.harness.template_repo.trim();
+    let version = pinned_version(project);
+    if repo.is_empty() || version.is_empty() {
+        return String::new();
+    }
+    let runner = &project.project.runner;
+    format!(
+        "  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
+         \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
+         \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n\
+         \x20     - run: {}\n\
+         \x20     - run: git clone --quiet --depth 1 --branch v{version} {repo} \"$RUNNER_TEMP/harness-template\"\n\
+         \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
+        runs_on(inputs),
+        project.ci.rust_toolchain,
+        install_line(project),
+    )
+}
+
+fn scheduled(inputs: &Inputs<'_>) -> String {
+    let runner = &inputs.project.project.runner;
+    let crons: Vec<String> = inputs
+        .project
+        .ci
+        .schedule
+        .iter()
+        .map(|cron| format!("    - cron: \"{cron}\"\n"))
+        .collect();
+    let crons = crons.concat();
+    format!(
+        "# Written by `harness sync` from harness/project.toml [ci]; do not edit. The scheduled tier\n\
+         # never blocks a pull request; a failure opens an issue.\n\
+         name: scheduled\n\non:\n  schedule:\n{crons}\n\
+         permissions:\n  contents: read\n\n\
+         concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
+         jobs:\n{}  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
+         \x20     - run: {runner} verify scheduled --ci\n\
+         \x20     - if: failure()\n        run: gh issue create --title \"scheduled verify failed\" --body \"$RUN_URL\"\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n          RUN_URL: ${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}\n",
+        improve_job(inputs),
+        runs_on(inputs),
+        setup(inputs, "${{ github.token }}"),
+    )
+}
+
+/// The `improve` job (design D-7, S14): `harness improve` writes its proposals in the job's
+/// checkout, and the job keeps them as an artifact for a person or agent to open as pull
+/// requests. It changes no file on the default branch. The ledger is local state, so a fresh
+/// CI checkout holds only the records the job's own runs wrote.
+fn improve_job(inputs: &Inputs<'_>) -> String {
+    let runner = &inputs.project.project.runner;
+    format!(
+        "  improve:\n    runs-on: {}\n    timeout-minutes: 30\n    permissions:\n      contents: read\n    steps:\n{}\
+         \x20     - run: {runner} improve\n\
+         \x20     - uses: {UPLOAD}\n        with:\n          name: improve-proposals\n          path: docs/harness/proposals/\n          if-no-files-found: ignore\n          retention-days: 30\n\n",
+        runs_on(inputs),
+        setup(inputs, "${{ github.token }}"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::project::Project;
+
+    fn pinned(repo: &str, version: Option<&str>) -> Project {
+        let mut project = Project::default();
+        project.harness.crate_dir = String::new();
+        project.harness.template_repo = repo.to_owned();
+        project.project.runner_version = version.map(str::to_owned);
+        project
+    }
+
+    /// The CI installs the runner at the pinned tag of `[harness] template_repo` (S13), never
+    /// an unpinned branch head.
+    #[test]
+    fn the_runner_is_installed_at_its_pinned_tag() {
+        let project = pinned(
+            "https://example.test/org/agent-harness-template",
+            Some("0.3.1"),
+        );
+        assert_eq!(
+            install_line(&project),
+            "cargo install --locked --git https://example.test/org/agent-harness-template \
+             --tag v0.3.1 harness-runner"
+        );
+    }
+
+    /// With no repo or no version there is nothing pinned to install, so the step fails with
+    /// the fix instead of installing whatever a branch holds.
+    #[test]
+    fn an_unpinned_runner_fails_the_ci_step() {
+        for project in [
+            pinned("", Some("0.3.1")),
+            pinned("https://example.test/t", None),
+        ] {
+            let line = install_line(&project);
+            assert!(line.ends_with("exit 1"), "{line}");
+            assert!(line.contains("template_repo"), "{line}");
+            assert!(!line.contains("cargo install"), "{line}");
+        }
+    }
+
+    /// An explicit `[ci] install_harness` line wins, as this repo builds the runner from its
+    /// own checkout.
+    #[test]
+    fn an_explicit_install_line_wins() {
+        let mut project = pinned("https://example.test/t", Some("0.3.1"));
+        project.ci.install_harness = "cargo install --locked --path runner".to_owned();
+        assert_eq!(
+            install_line(&project),
+            "cargo install --locked --path runner"
+        );
+    }
+
+    /// The workflows of `project` for a project at `root`.
+    fn workflows(root: &std::path::Path, project: &Project) -> Vec<Output> {
+        let raw = toml::Table::new();
+        let policy = crate::policy::Policy::parse(
+            include_str!("../../../template/harness/policy.toml"),
+            std::path::Path::new("p"),
+        )
+        .unwrap();
+        render(&Inputs {
+            root,
+            project,
+            raw: &raw,
+            policy: &policy,
+            git: true,
+        })
+    }
+
+    fn text_of<'a>(outputs: &'a [Output], path: &str) -> &'a str {
+        &outputs.iter().find(|out| out.path == path).unwrap().text
+    }
+
+    /// S14: a project with a pinned template gets an `upgrade --check` job that reports drift
+    /// against it and never blocks `required`.
+    #[test]
+    fn ci_reports_template_drift_without_blocking() {
+        let fixture = crate::fixture::Fixture::new("ci_upgrade_check_job");
+        let unpinned = pinned("", Some("0.3.1"));
+        let without = workflows(fixture.root(), &unpinned);
+        assert!(!text_of(&without, ".github/workflows/ci.yml").contains("upgrade --check"));
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(ci.contains("  upgrade-check:\n"), "{ci}");
+        assert!(ci.contains("continue-on-error: true"), "{ci}");
+        assert!(
+            ci.contains("git clone --quiet --depth 1 --branch v0.3.1 https://example.test/t"),
+            "{ci}"
+        );
+        assert!(ci.contains("harness upgrade --check --from"), "{ci}");
+        assert!(ci.contains("needs: [fast, full]"), "{ci}");
+    }
+
+    /// S14: the scheduled workflow runs `harness improve` and keeps its proposals as an
+    /// artifact; it changes no file on the default branch.
+    #[test]
+    fn the_scheduled_workflow_runs_improve_as_a_report() {
+        let fixture = crate::fixture::Fixture::new("ci_improve_job");
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        assert!(scheduled.contains("  improve:\n"), "{scheduled}");
+        assert!(scheduled.contains("run: harness improve"), "{scheduled}");
+        assert!(
+            scheduled.contains("path: docs/harness/proposals/"),
+            "{scheduled}"
+        );
+        assert!(!scheduled.contains("contents: write"), "{scheduled}");
+    }
+}

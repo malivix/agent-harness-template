@@ -1,0 +1,15 @@
+//! The `Verdict` type of the `plan` module, in its own file (CODE-13).
+
+/// What the planner decided for one step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// The step runs.
+    Run,
+    /// A skip rule decided that the step has no inputs. The text is the reason.
+    Skip(String),
+    /// The step has `defer_to_ci = true` and the run is local.
+    Defer,
+    /// The branch removed this default-branch step. It does not run; the run prints only its
+    /// `GATE-DIFF` row.
+    Removed,
+}

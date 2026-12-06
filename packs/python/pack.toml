@@ -1,0 +1,193 @@
+# The python pack (design D-5): baseline steps with the generic parsers. Schema: docs/packs.md.
+# `{{unit}}` is the unit folder (`.` for a single-unit project); `{{unit_name}}` its name. A
+# step of a unit outside the root runs in that folder (`dir`), gets the id suffix
+# `-<unit_name>`, and `when_changed` globs under the folder.
+
+version = 1
+
+[pack]
+name = "python"
+version = "0.1.0"
+description = "Python: ruff format and check, mypy, pytest with JUnit, pip-audit."
+detect = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"]
+per_unit = true
+build_inputs = ["pyproject.toml", "uv.lock", "requirements*.txt", "setup.cfg", "ruff.toml", "mypy.ini"]
+
+[project]
+code_globs = ["src/**", "**/*.py"]
+path_extensions = [".py"]
+doctor_probes = [["python3", "--version"], ["ruff", "--version"], ["pytest", "--version"]]
+ci_setup = ["python3 -m pip install ruff mypy pytest pip-audit"]
+
+# The language-neutral test-integrity: `test-lists` compares these names at the head and at the
+# merge base (core pack, QM-40).
+[test_list]
+argv = ["pytest", "--collect-only", "-q"]
+pattern = '^(?P<name>\S+::\S+)$'
+
+[hooks]
+test_commands = ["pytest", "python -m pytest", "python3 -m pytest"]
+
+[[hooks.format]]
+glob = "**/*.py"
+program = "ruff"
+args = ["format"]
+
+[[hooks.lint]]
+glob = "**/*.py"
+program = "ruff"
+args = ["check", "--output-format", "concise"]
+
+[standards]
+dir = "standards"
+
+[rules]
+dir = "rules"
+
+# ---- Gate steps. The fast-tier timeouts sum to 180 s (Proposed budget), so two python or go
+# units fit a project's 480 s fast tier beside core. The rust pack (390 s) leaves 90 s, which
+# only the typescript pack fits; such a project lowers one set by hand.
+
+# QM-01: files ruff would reformat. The harness folders are excluded by name: ruff reads
+# .gitignore only inside a git repository, and .harness/tools holds the pinned tools' venvs.
+[[gates.fast]]
+id = "py-format"
+program = "ruff"
+tool = "ruff"
+args = ["format", "--check", "--output-format", "concise", "--extend-exclude", ".harness", "--extend-exclude", ".artifacts", "."]
+parser = "lines"
+pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>unformatted: .+)$'
+measure = "QM-01"
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+timeout_s = 15
+
+# QM-05: ruff lint findings, one line each.
+[[gates.fast]]
+id = "py-lint"
+program = "ruff"
+tool = "ruff"
+args = ["check", "--output-format", "concise", "--no-cache", "--extend-exclude", ".harness", "--extend-exclude", ".artifacts", "."]
+parser = "lines"
+pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+timeout_s = 30
+
+# QM-05 (type part): mypy errors. Proposed: the catalogue has no type-check row; type errors are
+# build diagnostics, as they are inside the rust pack's clippy row.
+[[gates.fast]]
+id = "py-types"
+program = "mypy"
+tool = "mypy"
+args = ["--no-error-summary", "--hide-error-context", "--no-color-output", "--exclude", '(^|/)\.(harness|artifacts)/', "."]
+parser = "lines"
+pattern = '^(?P<path>[^:\s]+):(?P<line>\d+): error: (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.py", "pyproject.toml", "mypy.ini"]
+timeout_s = 60
+
+# QM-38: failed tests, from the JUnit report pytest writes.
+[[gates.fast]]
+id = "py-test"
+program = "pytest"
+tool = "pytest"
+args = ["-q", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
+parser = "junit"
+report = "{{unit}}/.harness/out/pytest.xml"
+measure = "QM-38"
+timeout_s = 75
+
+# QM-64: advisories on a fresh database; needs the network, so CI only, report.
+[[gates.full]]
+id = "py-audit"
+program = "pip-audit"
+tool = "pip-audit"
+args = ["--progress-spinner", "off", "."]
+parser = "exit-code"
+measure = "QM-64"
+report_only = true
+defer_to_ci = true
+timeout_s = 300
+
+# ---- Quality rows
+
+[[quality]]
+qm = "QM-01"
+step = "py-format"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "ruff format"
+
+[[quality]]
+qm = "QM-05"
+step = "py-lint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "ruff check"
+
+[[quality]]
+qm = "QM-05"
+step = "py-types"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "mypy"
+
+[[quality]]
+qm = "QM-38"
+step = "py-test"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "pytest"
+
+[[quality]]
+qm = "QM-64"
+step = "py-audit"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 known advisories"
+direction = "down"
+tool = "pip-audit"
+
+# ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`, the
+# program name). Ruling R-15. `install = "pypi"`: `harness tools install` puts each in
+# its own environment under .harness/tools/ with uv, else pipx. Each runs isolated from the
+# project environment; a project whose tests or types need its own packages drops the `tool`
+# key of that step and runs its own copy.
+
+[[tools]]
+name = "ruff"
+version = "0.17.6"
+source = "https://github.com/astral-sh/ruff"
+install = "pypi"
+
+[[tools]]
+name = "mypy"
+version = "2.4.1"
+source = "https://github.com/python/mypy"
+install = "pypi"
+
+[[tools]]
+name = "pytest"
+version = "9.2.0"
+source = "https://github.com/pytest-dev/pytest"
+install = "pypi"
+
+[[tools]]
+name = "pip-audit"
+version = "2.10.1"
+source = "https://github.com/pypa/pip-audit"
+install = "pypi"
+ci_only = true

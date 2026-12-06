@@ -1,0 +1,10 @@
+# cargo-nextest settings for the `test` step (harness.md section 6).
+# QM-38 counts failed tests with zero retries.
+
+[profile.default]
+retries = 0
+
+# The `test` parser reads this JUnit report at target/nextest/default/junit.xml.
+# JUnit XML is nextest's documented machine-readable output.
+[profile.default.junit]
+path = "junit.xml"

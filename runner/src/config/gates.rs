@@ -1,0 +1,736 @@
+//! Reads `harness/gates.toml`, the gate steps of each tier (harness.md section 6).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Deserialize;
+use toml::Spanned;
+
+use crate::checks::{self, CheckEntry};
+
+mod scope;
+pub use scope::Scope;
+
+mod package_filter;
+pub use package_filter::PackageFilter;
+
+mod step;
+pub use step::Step;
+
+mod parse_spec;
+pub use parse_spec::ParseSpec;
+
+mod gates_file;
+pub use gates_file::{GatesFile, budget};
+
+/// The placeholders an argument may be. Each one is a whole argument.
+pub const PLACEHOLDERS: &[&str] = &["{packages}", "{core_packages}", "{diff_file}"];
+
+/// The largest `timeout_s` of one step.
+const MAX_TIMEOUT_S: u32 = 3600;
+
+/// The deadline of the whole fast tier (harness.md section 4.3).
+pub const FAST_DEADLINE_S: u32 = 480;
+
+/// What a step runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A program with an argument list, never through a shell.
+    Program {
+        /// A bare program name. `cargo` resolves to the `CARGO` variable.
+        program: String,
+        /// The arguments, passed as is apart from whole-argument placeholders.
+        args: Vec<String>,
+    },
+    /// An in-process check, named by its registry ID.
+    Check(String),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFile {
+    version: Spanned<u32>,
+    repo: RawRepo,
+    #[serde(default)]
+    fast: Vec<RawStep>,
+    #[serde(default)]
+    full: Vec<RawStep>,
+    #[serde(default)]
+    scheduled: Vec<RawStep>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRepo {
+    default_branch: Spanned<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawStep {
+    id: Spanned<String>,
+    program: Option<String>,
+    args: Option<Vec<String>>,
+    check: Option<String>,
+    tool: Option<String>,
+    env: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    scope: Scope,
+    #[serde(default)]
+    packages: PackageFilter,
+    #[serde(default)]
+    when_changed: Vec<String>,
+    timeout_s: Option<u32>,
+    #[serde(default)]
+    defer_to_ci: bool,
+    #[serde(default)]
+    report_only: bool,
+    parser: Option<String>,
+    measure: Option<String>,
+    report: Option<String>,
+    pattern: Option<String>,
+    dir: Option<String>,
+}
+
+/// A fault and the line it sits on.
+type Fault = (Option<u32>, String);
+
+/// True for kebab case: lower-case words of letters and digits joined by `-`.
+fn is_kebab(id: &str) -> bool {
+    !id.is_empty()
+        && id.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
+}
+
+/// True for a branch name that git takes as is and that cannot read as an option.
+fn is_branch_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+/// Checks the program name and each argument of a program step.
+fn check_program(id: &str, program: &str, args: &[String]) -> Result<(), String> {
+    let bare = !program.is_empty()
+        && !program.contains(['/', '\\'])
+        && !program.chars().any(char::is_whitespace);
+    if !bare {
+        return Err(format!(
+            "step `{id}`: `{program}` is not a bare program name; give the name only, with no path or shell text"
+        ));
+    }
+    if program.contains('{') {
+        return Err(format!(
+            "step `{id}`: `program = \"{program}\"` holds `{{`; placeholders go in `args` only"
+        ));
+    }
+    for arg in args {
+        if PLACEHOLDERS.contains(&arg.as_str()) || !arg.contains('{') {
+            continue;
+        }
+        let known = PLACEHOLDERS.iter().find(|name| arg.contains(*name));
+        return Err(match known {
+            Some(name) => format!(
+                "step `{id}`: placeholder {name} must be a whole argument, not part of `{arg}`"
+            ),
+            None => format!(
+                "step `{id}`: unknown placeholder in `{arg}`; use one of {}",
+                PLACEHOLDERS.join(", ")
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Checks that no env value holds `{`. Placeholders expand in `args` only.
+fn check_env(id: &str, env: Option<&BTreeMap<String, String>>) -> Result<(), String> {
+    for (name, value) in env.into_iter().flatten() {
+        if value.contains('{') {
+            return Err(format!(
+                "step `{id}`: env value of `{name}` holds `{{`; placeholders go in `args` only"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks each `when_changed` glob: not empty, relative, not ending in `/`, and free of the
+/// `[` and `{` forms the walker does not support.
+fn check_globs(id: &str, globs: &[String]) -> Result<(), String> {
+    for glob in globs {
+        let bad = glob.is_empty()
+            || glob.starts_with('/')
+            || glob.ends_with('/')
+            || glob.contains(['[', '{']);
+        if bad {
+            return Err(format!(
+                "step `{id}`: `when_changed` glob `{glob}` is invalid; give a relative path glob \
+                 with `*`, `**` and `?` only, no leading or trailing `/`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks `dir`: a program step only, a relative folder with no `..` part.
+fn check_dir(id: &str, dir: Option<&str>, action: &Action) -> Result<(), String> {
+    let Some(dir) = dir else {
+        return Ok(());
+    };
+    if matches!(action, Action::Check(_)) {
+        return Err(format!("step `{id}`: a check step takes no `dir`"));
+    }
+    let bad = dir.is_empty()
+        || dir.starts_with('/')
+        || dir.contains('\\')
+        || dir.split('/').any(|part| part == "..");
+    if bad {
+        return Err(format!(
+            "step `{id}`: `dir = \"{dir}\"` must be a relative folder with no `..` part"
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the timeout of a step. A program step needs one.
+fn check_timeout(id: &str, timeout_s: Option<u32>, action: &Action) -> Result<(), String> {
+    match timeout_s {
+        None if matches!(action, Action::Program { .. }) => Err(format!(
+            "step `{id}`: a program step needs `timeout_s`, at most {MAX_TIMEOUT_S}"
+        )),
+        Some(0) => Err(format!("step `{id}`: `timeout_s` must be above 0")),
+        Some(value) if value > MAX_TIMEOUT_S => Err(format!(
+            "step `{id}`: `timeout_s = {value}` is over the limit of {MAX_TIMEOUT_S}"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Builds the action of a step: exactly one of `program` and `check`. With a `registry`, a
+/// check must name one of its entries; with none, any check name is taken.
+fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, String> {
+    let id = raw.id.get_ref().clone();
+    match (raw.program.take(), raw.check.take()) {
+        (Some(_), Some(_)) => Err(format!(
+            "step `{id}` sets both `program` and `check`; keep one"
+        )),
+        (None, None) => Err(format!("step `{id}` needs `program` or `check`")),
+        (Some(program), None) => {
+            let args = raw.args.take().unwrap_or_default();
+            check_program(&id, &program, &args)?;
+            Ok(Action::Program { program, args })
+        }
+        (None, Some(check)) => {
+            if raw.args.is_some() || raw.env.is_some() || raw.tool.is_some() {
+                return Err(format!(
+                    "step `{id}`: a check step takes no `args`, `env` or `tool`"
+                ));
+            }
+            if registry.is_some_and(|known| checks::find(known, &check).is_none()) {
+                return Err(format!(
+                    "step `{id}`: `{check}` is not an xtask check; name an entry of CHECKS"
+                ));
+            }
+            Ok(Action::Check(check))
+        }
+    }
+}
+
+/// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
+/// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, whose regex compiles and
+/// names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
+fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
+    let any = parse.parser.is_some()
+        || parse.measure.is_some()
+        || parse.report.is_some()
+        || parse.pattern.is_some();
+    if !any {
+        return Ok(());
+    }
+    if matches!(action, Action::Check(_)) {
+        return Err(format!(
+            "step `{id}`: a check step takes no `parser`, `measure`, `report` or `pattern`"
+        ));
+    }
+    let name = parse.parser_of(id);
+    let generic = crate::parsers::GENERIC.contains(&name);
+    match (&parse.measure, generic) {
+        (None, true) => {
+            return Err(format!(
+                "step `{id}`: parser `{name}` needs `measure`, the QM ID of its findings"
+            ));
+        }
+        (Some(_), false) => {
+            return Err(format!(
+                "step `{id}`: `measure` goes with a generic parser ({}) only",
+                crate::parsers::GENERIC.join(", ")
+            ));
+        }
+        (Some(measure), true) if !crate::config::quality::is_measure_id(measure) => {
+            return Err(format!(
+                "step `{id}`: `measure = \"{measure}\"` is not a QM ID such as QM-38"
+            ));
+        }
+        (Some(_) | None, _) => {}
+    }
+    if parse.report.is_some() && !matches!(name, "junit" | "sarif") {
+        return Err(format!(
+            "step `{id}`: `report` goes with the `junit` and `sarif` parsers only"
+        ));
+    }
+    if name == "junit" && parse.report.is_none() {
+        return Err(format!(
+            "step `{id}`: parser `junit` needs `report`, the path of the JUnit XML file"
+        ));
+    }
+    match (&parse.pattern, name) {
+        (Some(pattern), "lines") => {
+            let regex = regex::Regex::new(pattern)
+                .map_err(|error| format!("step `{id}`: `pattern` does not compile: {error}"))?;
+            if !regex.capture_names().flatten().any(|group| group == "msg") {
+                return Err(format!(
+                    "step `{id}`: `pattern` needs the named group `msg` (and may name `path` \
+                     and `line`)"
+                ));
+            }
+            Ok(())
+        }
+        (None, "lines") => Err(format!("step `{id}`: parser `lines` needs `pattern`")),
+        (Some(_), _) => Err(format!(
+            "step `{id}`: `pattern` goes with the `lines` parser only"
+        )),
+        (None, _) => Ok(()),
+    }
+}
+
+/// Refuses `packages = "lib"` outside `scope = "changed-crates"`, the only scope whose
+/// `{packages}` the filter narrows.
+fn check_packages(id: &str, packages: PackageFilter, scope: Scope) -> Result<(), String> {
+    if packages == PackageFilter::Lib && scope != Scope::ChangedCrates {
+        return Err(format!(
+            "step `{id}`: `packages = \"lib\"` needs `scope = \"changed-crates\"`"
+        ));
+    }
+    Ok(())
+}
+
+fn check_step(
+    text: &str,
+    mut raw: RawStep,
+    registry: Option<&[CheckEntry]>,
+) -> Result<Step, Fault> {
+    let line = super::line_at(text, raw.id.span().start);
+    let id = raw.id.get_ref().clone();
+    if !is_kebab(&id) {
+        return Err((line, format!("step id `{id}` must be kebab case")));
+    }
+    let action = action(&mut raw, registry).map_err(|message| (line, message))?;
+    let parse = ParseSpec {
+        parser: raw.parser.take(),
+        measure: raw.measure.take(),
+        report: raw.report.take(),
+        pattern: raw.pattern.take(),
+    };
+    check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
+    check_timeout(&id, raw.timeout_s, &action)
+        .and_then(|()| check_dir(&id, raw.dir.as_deref(), &action))
+        .and_then(|()| check_packages(&id, raw.packages, raw.scope))
+        .and_then(|()| check_env(&id, raw.env.as_ref()))
+        .and_then(|()| check_globs(&id, &raw.when_changed))
+        .map_err(|message| (line, message))?;
+    Ok(Step {
+        id,
+        action,
+        tool: raw.tool,
+        env: raw.env.unwrap_or_default(),
+        scope: raw.scope,
+        packages: raw.packages,
+        when_changed: raw.when_changed,
+        timeout_s: raw.timeout_s,
+        defer_to_ci: raw.defer_to_ci,
+        report_only: raw.report_only,
+        parse,
+        dir: raw.dir,
+    })
+}
+
+/// Checks every step of one tier, and that no ID repeats in it.
+fn check_tier(
+    text: &str,
+    raw: Vec<RawStep>,
+    registry: Option<&[CheckEntry]>,
+) -> Result<Vec<Step>, Fault> {
+    let mut seen = BTreeSet::new();
+    let mut steps = Vec::new();
+    for row in raw {
+        let line = super::line_at(text, row.id.span().start);
+        let step = check_step(text, row, registry)?;
+        if !seen.insert(step.id.clone()) {
+            return Err((
+                line,
+                format!(
+                    "step id `{}` appears twice in its tier; rename one",
+                    step.id
+                ),
+            ));
+        }
+        steps.push(step);
+    }
+    Ok(steps)
+}
+
+/// Checks the file-level keys.
+fn check_file(
+    text: &str,
+    raw: RawFile,
+    registry: Option<&[CheckEntry]>,
+) -> Result<GatesFile, Fault> {
+    if *raw.version.get_ref() != 1 {
+        let line = super::line_at(text, raw.version.span().start);
+        return Err((line, "`version` must be 1".to_owned()));
+    }
+    let default_branch = raw.repo.default_branch.get_ref().clone();
+    if !is_branch_name(&default_branch) {
+        let line = super::line_at(text, raw.repo.default_branch.span().start);
+        return Err((
+            line,
+            format!("`{default_branch}` is not a valid branch name"),
+        ));
+    }
+    // Ruling R-19: a fast tier whose `timeout_s` values sum past the deadline still loads, so a
+    // monorepo with several packs works. `init` warns about it, and `verify` enforces the
+    // deadline on the steps it plans, which in a monorepo are the changed units only.
+    let fast = check_tier(text, raw.fast, registry)?;
+    Ok(GatesFile {
+        default_branch,
+        fast,
+        full: check_tier(text, raw.full, registry)?,
+        scheduled: check_tier(text, raw.scheduled, registry)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::checks::{CheckContext, CheckEntry, CheckOutput};
+    use crate::exit::HarnessError;
+
+    const FMT: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+
+    fn config_message(result: Result<GatesFile, HarnessError>) -> String {
+        match result {
+            Err(HarnessError::Config { message, .. }) => message,
+            other => panic!("expected a config error, got {other:?}"),
+        }
+    }
+
+    fn parse(steps: &str) -> Result<GatesFile, HarnessError> {
+        GatesFile::from_toml(&format!("{FMT}{steps}"))
+    }
+
+    const PROGRAM: &str = "[[fast]]\nid = \"t\"\nprogram = \"python3\"\ntimeout_s = 9\n";
+
+    #[test]
+    fn generic_parser_keys_load() {
+        let file = parse(&format!(
+            "{PROGRAM}parser = \"lines\"\nmeasure = \"QM-05\"\npattern = '(?P<msg>.+)'\n"
+        ))
+        .unwrap();
+        let step = &file.fast[0];
+        assert_eq!(step.parse.parser_of(&step.id), "lines");
+        assert_eq!(step.parse.measure.as_deref(), Some("QM-05"));
+        let plain = parse(PROGRAM).unwrap();
+        assert_eq!(plain.fast[0].parse, ParseSpec::NONE);
+        assert_eq!(plain.fast[0].parse.parser_of("t"), "t");
+    }
+
+    #[test]
+    fn generic_parser_keys_are_checked() {
+        let cases = [
+            ("parser = \"exit-code\"\n", "needs `measure`"),
+            (
+                "parser = \"exit-code\"\nmeasure = \"X-1\"\n",
+                "is not a QM ID",
+            ),
+            ("measure = \"QM-01\"\n", "goes with a generic parser"),
+            (
+                "parser = \"junit\"\nmeasure = \"QM-38\"\n",
+                "needs `report`",
+            ),
+            (
+                "parser = \"exit-code\"\nmeasure = \"QM-1\"\nreport = \"r\"\n",
+                "`report` goes with",
+            ),
+            (
+                "parser = \"lines\"\nmeasure = \"QM-1\"\n",
+                "needs `pattern`",
+            ),
+            (
+                "parser = \"lines\"\nmeasure = \"QM-1\"\npattern = '('\n",
+                "does not compile",
+            ),
+            (
+                "parser = \"lines\"\nmeasure = \"QM-1\"\npattern = '(?P<m>.)'\n",
+                "named group `msg`",
+            ),
+            (
+                "parser = \"sarif\"\nmeasure = \"QM-1\"\npattern = 'x'\n",
+                "`pattern` goes with",
+            ),
+        ];
+        for (keys, expected) in cases {
+            let message = config_message(parse(&format!("{PROGRAM}{keys}")));
+            assert!(message.contains(expected), "{keys}: {message}");
+        }
+        let check = "[[fast]]\nid = \"links\"\ncheck = \"links\"\nparser = \"exit-code\"\n";
+        assert!(config_message(parse(check)).contains("a check step takes no"));
+    }
+
+    #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+    fn pass(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+        Ok(CheckOutput::default())
+    }
+
+    #[test]
+    fn loads_the_fast_steps() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let file = GatesFile::load(&root).unwrap();
+        assert_eq!(file.default_branch, "main");
+        let ids: Vec<&str> = file.fast.iter().map(|step| step.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "fmt",
+                "clippy",
+                "test",
+                "doctest",
+                "unsafe-scope",
+                "commits",
+                "fails-first",
+                "agents-md",
+                "links",
+            ]
+        );
+        let total: u32 = file.fast.iter().filter_map(|step| step.timeout_s).sum();
+        assert_eq!(total, 390);
+        let step = &file.fast[0];
+        assert_eq!(step.id, "fmt");
+        assert_eq!(step.timeout_s, Some(30));
+        assert_eq!(
+            step.action,
+            Action::Program {
+                program: "cargo".to_owned(),
+                args: ["fmt", "--all", "--check", "--", "-v"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            }
+        );
+        assert_eq!(step.scope, Scope::Workspace);
+        let full: Vec<&str> = file.full.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(
+            full,
+            [
+                "test-integrity",
+                "test-all",
+                "deps-policy",
+                "protected-diff",
+                "diff-coverage"
+            ]
+        );
+        assert_eq!(file.scheduled, []);
+    }
+
+    #[test]
+    fn packages_filter_loads_strictly() {
+        let step = "[[fast]]\nid = \"doctest\"\nprogram = \"cargo\"\ntimeout_s = 60\n\
+                    scope = \"changed-crates\"\n";
+        let plain = parse(step).unwrap();
+        assert_eq!(plain.fast[0].packages, PackageFilter::All);
+        let lib = parse(&format!("{step}packages = \"lib\"\n")).unwrap();
+        assert_eq!(lib.fast[0].packages, PackageFilter::Lib);
+        let message = config_message(parse(&format!("{step}packages = \"bins\"\n")));
+        assert!(message.contains("unknown variant `bins`"), "{message}");
+    }
+
+    #[test]
+    fn lib_packages_needs_changed_crates_scope() {
+        let step = "[[fast]]\nid = \"doctest\"\nprogram = \"cargo\"\ntimeout_s = 60\n\
+                    packages = \"lib\"\n";
+        let message = config_message(parse(step));
+        assert!(message.contains("scope = \"changed-crates\""), "{message}");
+    }
+
+    #[test]
+    fn rejects_program_beside_check() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\ncheck = \"a\"\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("both"));
+    }
+
+    #[test]
+    fn rejects_neither_program_nor_check() {
+        let text = "[[fast]]\nid = \"a\"\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("`program` or `check`"));
+    }
+
+    #[test]
+    fn rejects_program_with_path() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"/bin/sh\"\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("bare program name"));
+    }
+
+    #[test]
+    fn rejects_missing_timeout() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\n";
+        assert!(config_message(parse(text)).contains("timeout_s"));
+    }
+
+    #[test]
+    fn rejects_timeout_over_3600() {
+        let text = "[[full]]\nid = \"a\"\nprogram = \"cargo\"\ntimeout_s = 3601\n";
+        assert!(config_message(parse(text)).contains("3600"));
+    }
+
+    #[test]
+    fn rejects_duplicate_id_in_tier() {
+        let step = "[[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\ntimeout_s = 5\n";
+        let message = config_message(parse(&format!("{step}{step}")));
+        assert!(
+            message.contains("`fmt`") && message.contains("twice"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_placeholder() {
+        let text =
+            "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\nargs = [\"{crates}\"]\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("{crates}"));
+    }
+
+    #[test]
+    fn rejects_placeholder_inside_argument() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\nargs = [\"-p={packages}\"]\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("whole argument"));
+    }
+
+    #[test]
+    fn rejects_bad_when_changed_globs() {
+        for glob in ["", "/src/*.rs", "docs/", "src/[ab].rs", "src/{a,b}.rs"] {
+            let text = format!(
+                "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\nwhen_changed = [\"{glob}\"]\ntimeout_s = 5\n"
+            );
+            let message = config_message(parse(&text));
+            assert!(message.contains("when_changed"), "{glob}: {message}");
+        }
+    }
+
+    #[test]
+    fn rejects_brace_in_program() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"{packages}\"\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("program"));
+    }
+
+    #[test]
+    fn rejects_brace_in_env_value() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\nenv = { A = \"{packages}\" }\ntimeout_s = 5\n";
+        assert!(config_message(parse(text)).contains("env"));
+    }
+
+    #[test]
+    fn rejects_unknown_check_id() {
+        let text = format!("{FMT}[[fast]]\nid = \"nope\"\ncheck = \"nope\"\n");
+        let message = config_message(GatesFile::from_toml_with(&text, &[]));
+        assert!(message.contains("`nope`"), "{message}");
+    }
+
+    /// The default branch's copy may name a check the branch deleted.
+    #[test]
+    fn any_check_reading_takes_an_unknown_check() {
+        let text = format!("{FMT}[[fast]]\nid = \"nope\"\ncheck = \"nope\"\n");
+        let file = GatesFile::from_toml_any_check(&text).unwrap();
+        assert_eq!(file.fast[0].action, Action::Check("nope".to_owned()));
+        let bad = format!("{FMT}[[fast]]\nid = \"Nope\"\ncheck = \"nope\"\n");
+        let message = config_message(GatesFile::from_toml_any_check(&bad));
+        assert!(message.contains("kebab case"), "{message}");
+    }
+
+    #[test]
+    fn accepts_a_registered_check() {
+        let registry = [CheckEntry {
+            id: "layers",
+            run: pass,
+            harness: true,
+            needs_merge_base: false,
+        }];
+        let text = format!("{FMT}[[fast]]\nid = \"layers\"\ncheck = \"layers\"\n");
+        let file = GatesFile::from_toml_with(&text, &registry).unwrap();
+        assert_eq!(file.fast[0].action, Action::Check("layers".to_owned()));
+    }
+
+    #[test]
+    fn accepts_the_index_example_fields() {
+        let text = "[[fast]]\nid = \"test\"\nprogram = \"cargo\"\n\
+                    args = [\"nextest\", \"{packages}\"]\nscope = \"changed-crates\"\n\
+                    when_changed = [\"**/*.rs\"]\nenv = { RUST_BACKTRACE = \"1\" }\n\
+                    timeout_s = 240\n\
+                    [[full]]\nid = \"mutants\"\nprogram = \"cargo\"\n\
+                    args = [\"mutants\", \"{diff_file}\", \"{core_packages}\"]\n\
+                    tool = \"cargo-mutants\"\ndefer_to_ci = true\ntimeout_s = 1800\n";
+        let file = parse(text).unwrap();
+        assert_eq!(file.fast[0].scope, Scope::ChangedCrates);
+        assert_eq!(file.fast[0].when_changed, ["**/*.rs"]);
+        assert_eq!(
+            file.fast[0].env.get("RUST_BACKTRACE").map(String::as_str),
+            Some("1")
+        );
+        assert!(file.full[0].defer_to_ci);
+        assert_eq!(file.full[0].tool.as_deref(), Some("cargo-mutants"));
+    }
+
+    /// Ruling R-19: a fast tier over the deadline loads (it used to be refused); its budget
+    /// shows the overrun, which `init` warns about and `verify` enforces on planned steps.
+    #[test]
+    fn fast_tier_over_the_deadline_loads_with_its_budget() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\ntimeout_s = 400\n\
+                    [[fast]]\nid = \"b\"\nprogram = \"cargo\"\ntimeout_s = 81\n";
+        let file = parse(text).unwrap();
+        assert_eq!(file.fast_budget(), 481);
+        assert!(file.fast_budget() > FAST_DEADLINE_S);
+    }
+
+    #[test]
+    fn rejects_unknown_key_with_its_line() {
+        let text = "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\ntimeout = 5\n";
+        match parse(text) {
+            Err(HarnessError::Config { line, message, .. }) => {
+                assert_eq!(line, Some(7));
+                assert!(message.contains("timeout"), "{message}");
+            }
+            other => panic!("expected a config error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn dir_is_a_relative_folder_of_a_program_step() {
+        let ok = "[[fast]]\nid = \"a\"\nprogram = \"go\"\ndir = \"svc/api\"\ntimeout_s = 5\n";
+        assert_eq!(parse(ok).unwrap().fast[0].dir.as_deref(), Some("svc/api"));
+        for bad in ["/abs", "../up", "a/../b", ""] {
+            let text =
+                format!("[[fast]]\nid = \"a\"\nprogram = \"go\"\ndir = \"{bad}\"\ntimeout_s = 5\n");
+            assert!(
+                config_message(parse(&text)).contains("relative folder"),
+                "{bad}"
+            );
+        }
+        let check = "[[fast]]\nid = \"a\"\ncheck = \"links\"\ndir = \"x\"\n";
+        assert!(config_message(parse(check)).contains("takes no `dir`"));
+    }
+}

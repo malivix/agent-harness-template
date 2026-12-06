@@ -1,0 +1,56 @@
+//! A test helper program for the verify runner. No gate step names it.
+//!
+//! Modes:
+//!
+//! - `sleep <ms>` sleeps, then exits 0.
+//! - `lines <n>` prints `line 1` to `line <n>`, then exits 0.
+//! - `exit <code>` prints its environment as `NAME=value` lines, then exits with `code`.
+//! - `empty` prints nothing and exits 0.
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use harness_runner::output;
+
+/// The usage line for a bad command line.
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty>";
+
+fn main() -> std::io::Result<ExitCode> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["sleep", ms] => match ms.parse::<u64>() {
+            Ok(ms) => {
+                std::thread::sleep(Duration::from_millis(ms));
+                Ok(ExitCode::SUCCESS)
+            }
+            Err(_) => usage(),
+        },
+        ["lines", count] => match count.parse::<u64>() {
+            Ok(count) => {
+                for index in 1..=count {
+                    output::line(&format!("line {index}"))?;
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            Err(_) => usage(),
+        },
+        ["exit", code] => match code.parse::<u8>() {
+            Ok(code) => {
+                for (name, value) in std::env::vars_os() {
+                    let line = format!("{}={}", name.to_string_lossy(), value.to_string_lossy());
+                    output::line(&line)?;
+                }
+                Ok(ExitCode::from(code))
+            }
+            Err(_) => usage(),
+        },
+        ["empty"] => Ok(ExitCode::SUCCESS),
+        _ => usage(),
+    }
+}
+
+fn usage() -> std::io::Result<ExitCode> {
+    output::error_line(USAGE)?;
+    Ok(ExitCode::from(2))
+}

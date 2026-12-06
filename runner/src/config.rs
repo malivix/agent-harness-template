@@ -1,0 +1,44 @@
+//! Readers for the harness config files that `xtask` owns.
+
+pub mod architecture;
+pub mod gates;
+pub mod milestones;
+pub mod project;
+pub mod quality;
+pub mod tools;
+
+use std::path::Path;
+
+use crate::exit::HarnessError;
+
+/// The 1-based line of the byte offset `at` in `text`.
+pub(crate) fn line_at(text: &str, at: usize) -> Option<u32> {
+    let before = text.get(..at)?;
+    u32::try_from(before.matches('\n').count() + 1).ok()
+}
+
+/// The 1-based line number of the 0-based line `index`.
+pub(crate) fn line_number(index: usize) -> Option<u32> {
+    u32::try_from(index.saturating_add(1)).ok()
+}
+
+/// Reads the harness file at `path`. A missing or unreadable file is a config error.
+pub(crate) fn read(path: &Path) -> Result<String, HarnessError> {
+    std::fs::read_to_string(path).map_err(|error| HarnessError::Config {
+        path: path.to_path_buf(),
+        line: None,
+        message: format!("cannot read the file: {error}"),
+    })
+}
+
+/// Parses TOML into `T`. A parse fault is a config error with the line of its span.
+pub(crate) fn parse_toml<T: serde::de::DeserializeOwned>(
+    text: &str,
+    path: &Path,
+) -> Result<T, HarnessError> {
+    toml::from_str(text).map_err(|error| HarnessError::Config {
+        path: path.to_path_buf(),
+        line: error.span().and_then(|span| line_at(text, span.start)),
+        message: error.message().to_owned(),
+    })
+}

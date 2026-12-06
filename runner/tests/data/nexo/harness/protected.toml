@@ -1,0 +1,53 @@
+# The rules that the protected-diff check (QM-108) reads. The source is
+# docs/standards/harness.md, section 9. The merge-base copy of this file is the one that counts,
+# so a branch cannot narrow the list it is checked against.
+
+# A new line that a content rule matches, in a file its globs match, is a finding.
+[[deny_content]]
+id = "adr-accept"
+paths = ["docs/decisions/*.md"]
+adds_line = '(?i)\bstatus\W*:\W*accepted'
+reason = "only the owner accepts an ADR"
+
+# Protected files (section 9). The paths are relative to the checkout root. protected-diff
+# reads the list, and .github/CODEOWNERS must name an owner for each path.
+
+[protected]
+paths = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".claude/rules/**",
+  "harness/**",
+  "supply-chain/**",
+  ".cargo/audit.toml",
+  "**/tests/secret_canary.rs",
+  "THREATS.md",
+  "docs/quality/history.jsonl",
+  "xtask/**",
+  ".claude/settings.json",
+  ".agents/agents/**",
+  ".codex/**",
+  ".githooks/**",
+  ".github/workflows/**",
+  ".github/CODEOWNERS",
+  ".gitattributes",
+  ".worktreeinclude",
+  "Cargo.toml",
+  "clippy.toml",
+  "crates/*/clippy.toml",
+  "rustfmt.toml",
+  "deny.toml",
+  "typos.toml",
+  ".rumdl.toml",
+  "rust-toolchain.toml",
+  ".cargo/config.toml",
+  ".cargo/mutants.toml",
+  ".config/nextest.toml",
+  "docs/standards/**",
+  "contracts/**",
+  "REUSE.toml",
+  "LICENSE*",
+  "LICENSES/**",
+  "vendor/**",
+]
+reason = "changing it changes a rule; an independent review checks it"

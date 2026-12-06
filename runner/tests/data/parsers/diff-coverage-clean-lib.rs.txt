@@ -1,0 +1,29 @@
+/// Adds two numbers.
+pub fn add(left: u64, right: u64) -> u64 {
+    left + right
+}
+
+/// Picks the larger number.
+pub fn larger(left: u64, right: u64) -> u64 {
+    if left > right {
+        left
+    } else {
+        right
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds() {
+        assert_eq!(add(1, 2), 3);
+    }
+
+    #[test]
+    fn picks_each_side() {
+        assert_eq!(larger(3, 2), 3);
+        assert_eq!(larger(2, 3), 3);
+    }
+}

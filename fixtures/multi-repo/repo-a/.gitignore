@@ -1,0 +1,5 @@
+# Written by `harness`.
+.harness/
+.artifacts/
+.worktrees/
+__pycache__/

@@ -1,0 +1,42 @@
+# Limits from the QM rows of docs/standards/quality-measures.md. Each ban names
+# its rule in the reason.
+msrv = "1.100.0"
+too-many-lines-threshold = 80
+too-many-arguments-threshold = 5
+excessive-nesting-threshold = 5
+max-fn-params-bools = 0
+max-struct-bools = 2
+type-complexity-threshold = 200
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+avoid-breaking-exported-api = false
+
+# Bans from code.md, async.md and design.md. SQ-49 confirmed that each path
+# resolves on the pinned toolchain, and each std row has a planted fault in
+# xtask/tests/data/lints (owner question 23). Rows whose crate is not yet a
+# dependency wait for the milestone that adds the crate. The SQ-49 note lists
+# them.
+# `await-holding-invalid-types` waits for the redacting secret type.
+disallowed-methods = [
+  { path = "std::thread::spawn", reason = "ASYNC-01: start work through the Spawner port" },
+  { path = "std::sync::mpsc::channel", reason = "ASYNC-06: use a bounded channel" },
+  { path = "std::io::stdout", reason = "CODE-41: write through the crate's output module" },
+  { path = "std::io::stderr", reason = "CODE-41: write through the crate's output module" },
+  { path = "std::process::abort", reason = "CODE-17: return an error, or stop through the exit port" },
+  { path = "std::collections::HashMap::with_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashMap::with_capacity_and_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashSet::with_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::collections::HashSet::with_capacity_and_hasher", reason = "DES-13: keys from outside input use the std hasher" },
+  { path = "std::vec::Vec::insert", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::vec::Vec::remove", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::string::String::insert", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+  { path = "std::string::String::insert_str", reason = "DES-17: a linear call per item needs a bound: or once: reason" },
+]
+disallowed-types = [
+  { path = "std::collections::LinkedList", reason = "DES-11: use Vec or VecDeque" },
+  { path = "std::hash::BuildHasherDefault", reason = "DES-13: keys from outside input use the std hasher" },
+]

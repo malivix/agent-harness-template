@@ -1,0 +1,9 @@
+Formatting /work/fixture/src/lib.rs
+Diff in /work/fixture/src/lib.rs:5:
+     a + b⏎
+ }⏎
+ ⏎
+-fn bad( )  {}⏎
++fn bad() {}⏎
+ ⏎
+Spent 0.000 secs in the parsing phase, and 0.000 secs in the formatting phase

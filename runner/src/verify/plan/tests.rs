@@ -1,0 +1,596 @@
+//! The tests of the `plan` module, in their own file.
+
+use std::path::PathBuf;
+
+use super::*;
+use crate::checks::{CheckContext, CheckEntry, CheckOutput};
+use crate::config::gates::{Action, GatesFile};
+use crate::exit::{ExitCode, HarnessError};
+
+const HEAD: &str = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+const FMT: &str = "[[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\nargs = [\"fmt\"]\ntimeout_s = 30\n";
+const TEST: &str =
+    "[[fast]]\nid = \"test\"\nprogram = \"cargo\"\nscope = \"changed-crates\"\ntimeout_s = 60\n";
+const DOCS: &str =
+    "[[fast]]\nid = \"docs\"\nprogram = \"cargo\"\nwhen_changed = [\"docs/**\"]\ntimeout_s = 10\n";
+const MUTANTS: &str =
+    "[[fast]]\nid = \"mutants\"\nprogram = \"cargo\"\ndefer_to_ci = true\ntimeout_s = 100\n";
+const DIFF: &str = "[[fast]]\nid = \"diff-check\"\ncheck = \"diff-check\"\n";
+const DOCTEST: &str = "[[fast]]\nid = \"doctest\"\nprogram = \"cargo\"\n\
+                       scope = \"changed-crates\"\npackages = \"lib\"\ntimeout_s = 60\n";
+const LAYERS: &str = "[[fast]]\nid = \"layers\"\ncheck = \"layers\"\n";
+const AGENTS: &str = "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\n";
+const AGENTS_DOCS: &str =
+    "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\nwhen_changed = [\"docs/**\"]\n";
+const COMMITS: &str = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
+const AGENTS_EXTRA: &str = "[[fast]]\nid = \"agents-extra\"\ncheck = \"agents-md\"\n";
+
+#[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+fn pass(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+    Ok(CheckOutput::default())
+}
+
+const REGISTRY: &[CheckEntry] = &[
+    CheckEntry {
+        id: "agents-md",
+        run: pass,
+        harness: true,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "diff-check",
+        run: pass,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "layers",
+        run: pass,
+        harness: false,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "commits",
+        run: pass,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "protected-diff",
+        run: pass,
+        harness: false,
+        needs_merge_base: true,
+    },
+];
+
+fn gates(steps: &[&str]) -> GatesFile {
+    GatesFile::from_toml_with(&format!("{HEAD}{}", steps.concat()), REGISTRY).unwrap()
+}
+
+/// What the default branch holds, as the test owns it.
+enum Base {
+    Copy(GatesFile),
+    Mismatch(GatesFile),
+    Scaffold,
+    NoRef,
+}
+
+/// A run on a branch whose gates file equals the default branch's, with a change in
+/// `xtask/` and a merge base.
+struct Case {
+    branch: GatesFile,
+    base: Base,
+    filter: Vec<String>,
+    changed: Vec<PathBuf>,
+    packages: Vec<String>,
+    lib_packages: Vec<String>,
+    merge_base: Option<String>,
+    history: History,
+    crates: CrateScope,
+    place: Place,
+    tier: Tier,
+}
+
+impl Case {
+    fn new(steps: &[&str]) -> Self {
+        Self {
+            branch: gates(steps),
+            base: Base::Copy(gates(steps)),
+            filter: Vec::new(),
+            changed: vec![PathBuf::from("xtask/src/lib.rs")],
+            packages: Vec::new(),
+            lib_packages: Vec::new(),
+            merge_base: Some("abc123".to_owned()),
+            history: History::AsFound,
+            crates: CrateScope::Changed,
+            place: Place::Local,
+            tier: Tier::Fast,
+        }
+    }
+
+    fn plan(&self) -> Result<Vec<PlannedStep>, HarnessError> {
+        plan(&PlanInput {
+            tier: self.tier,
+            branch: &self.branch,
+            baseline: match &self.base {
+                Base::Copy(file) => Baseline::Default(file),
+                Base::Mismatch(file) => Baseline::Mismatch(file),
+                Base::Scaffold => Baseline::Scaffold,
+                Base::NoRef => Baseline::NoRef,
+            },
+            registry: REGISTRY,
+            filter: &self.filter,
+            changed_files: &self.changed,
+            packages: &self.packages,
+            lib_packages: &self.lib_packages,
+            merge_base: self.merge_base.as_deref(),
+            history: self.history,
+            crates: self.crates,
+            place: self.place,
+        })
+    }
+
+    fn verdict(&self, id: &str) -> Verdict {
+        let planned = self.plan().unwrap();
+        planned
+            .into_iter()
+            .find(|entry| entry.step.id == id)
+            .map(|entry| entry.verdict)
+            .unwrap()
+    }
+}
+
+fn ids(planned: &[PlannedStep]) -> Vec<&str> {
+    planned.iter().map(|entry| entry.step.id.as_str()).collect()
+}
+
+#[test]
+fn step_filter_keeps_named_steps() {
+    let mut case = Case::new(&[FMT, TEST, AGENTS]);
+    case.filter = vec!["fmt".to_owned()];
+    assert_eq!(ids(&case.plan().unwrap()), ["fmt"]);
+}
+
+#[test]
+fn unknown_step_filter_is_usage() {
+    let mut case = Case::new(&[FMT]);
+    case.filter = vec!["nope".to_owned()];
+    let error = case.plan().unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Usage);
+    assert!(error.to_string().contains("nope"), "{error}");
+}
+
+#[test]
+fn changed_crates_scope_skips_when_none_changed() {
+    let case = Case::new(&[TEST]);
+    assert_eq!(
+        case.verdict("test"),
+        Verdict::Skip("no crate changed".to_owned())
+    );
+}
+
+#[test]
+fn lib_packages_step_skips_without_a_library_crate() {
+    let mut case = Case::new(&[DOCTEST]);
+    case.packages = vec!["nexo".to_owned()];
+    assert_eq!(
+        case.verdict("doctest"),
+        Verdict::Skip("no changed crate has a library target".to_owned())
+    );
+    case.merge_base = None;
+    assert_eq!(
+        case.verdict("doctest"),
+        Verdict::Skip("no changed crate has a library target".to_owned())
+    );
+}
+
+#[test]
+fn lib_packages_step_runs_with_a_library_crate() {
+    let mut case = Case::new(&[DOCTEST]);
+    case.packages = vec!["nexo".to_owned(), "xtask".to_owned()];
+    case.lib_packages = vec!["xtask".to_owned()];
+    assert_eq!(case.verdict("doctest"), Verdict::Run);
+}
+
+#[test]
+fn when_changed_skips_on_no_match() {
+    let case = Case::new(&[DOCS]);
+    assert_eq!(
+        case.verdict("docs"),
+        Verdict::Skip("no changed path matches".to_owned())
+    );
+}
+
+#[test]
+fn all_crates_flag_overrides_skip() {
+    let mut case = Case::new(&[TEST]);
+    case.crates = CrateScope::All;
+    assert_eq!(case.verdict("test"), Verdict::Run);
+}
+
+#[test]
+fn defer_to_ci_defers_without_ci_flag() {
+    let case = Case::new(&[MUTANTS]);
+    assert_eq!(case.verdict("mutants"), Verdict::Defer);
+}
+
+#[test]
+fn defer_to_ci_runs_with_ci_flag() {
+    let mut case = Case::new(&[MUTANTS]);
+    case.place = Place::Ci;
+    assert_eq!(case.verdict("mutants"), Verdict::Run);
+}
+
+#[test]
+fn check_needing_merge_base_skips_without_one() {
+    let mut case = Case::new(&[DIFF]);
+    case.merge_base = None;
+    assert_eq!(
+        case.verdict("diff-check"),
+        Verdict::Skip("no merge base".to_owned())
+    );
+}
+
+#[test]
+fn missing_merge_base_fails_on_ci_pull_request() {
+    let mut case = Case::new(&[DIFF]);
+    case.merge_base = None;
+    case.place = Place::CiPullRequest;
+    let error = case.plan().unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Config);
+    assert!(
+        error.to_string().contains("fetch the full history"),
+        "{error}"
+    );
+}
+
+/// Option B of harness.md section 15.1: the branch gates its own steps, so a removed step only
+/// gets its `GATE-DIFF` mark and does not run.
+#[test]
+fn removed_step_is_marked_and_does_not_run() {
+    let mut case = Case::new(&[LAYERS]);
+    case.base = Base::Copy(gates(&[FMT, LAYERS]));
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "layers", "fmt"]);
+    let fmt = planned.iter().find(|entry| entry.step.id == "fmt").unwrap();
+    assert!(fmt.gate_diff);
+    assert_eq!(fmt.verdict, Verdict::Removed);
+    let layers = planned
+        .iter()
+        .find(|entry| entry.step.id == "layers")
+        .unwrap();
+    assert!(!layers.gate_diff);
+}
+
+#[test]
+fn changed_step_runs_branch_version() {
+    // The fast tier caps its timeouts at 480 seconds in all, so this case uses the full tier.
+    let full = FMT.replace("[[fast]]", "[[full]]");
+    let mut case = Case::new(&[&full]);
+    case.tier = Tier::Full;
+    case.branch = gates(&[&full.replace("timeout_s = 30", "timeout_s = 900")]);
+    let planned = case.plan().unwrap();
+    let fmt: Vec<&PlannedStep> = planned.iter().filter(|e| e.step.id == "fmt").collect();
+    assert_eq!(fmt.len(), 1);
+    assert_eq!(fmt[0].step.timeout_s, Some(900));
+    assert!(fmt[0].gate_diff);
+}
+
+#[test]
+fn added_step_runs() {
+    let mut case = Case::new(&[FMT]);
+    case.branch = gates(&[FMT, LAYERS]);
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "layers"]);
+    let layers = &planned[2];
+    assert_eq!(layers.step.action, Action::Check("layers".to_owned()));
+    assert_eq!(layers.verdict, Verdict::Run);
+    assert!(!layers.gate_diff);
+    assert!(!planned[1].gate_diff);
+}
+
+#[test]
+fn first_scaffold_runs_branch_copy() {
+    let mut case = Case::new(&[FMT, LAYERS]);
+    case.base = Base::Scaffold;
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "layers"]);
+    let gate_steps = planned.iter().filter(|entry| entry.step.id != "agents-md");
+    assert!(gate_steps.clone().count() == 2 && gate_steps.into_iter().all(|e| e.gate_diff));
+}
+
+#[test]
+fn harness_checks_come_first_once() {
+    let case = Case::new(&[FMT, AGENTS]);
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt"]);
+}
+
+fn config_message(case: &Case) -> String {
+    let error = case.plan().unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Config, "{error}");
+    error.to_string()
+}
+
+#[test]
+fn ci_without_merge_base_is_config() {
+    let mut case = Case::new(&[FMT]);
+    case.merge_base = None;
+    case.place = Place::Ci;
+    assert!(config_message(&case).contains("fetch the full history"));
+}
+
+#[test]
+fn ci_without_default_ref_is_config() {
+    for place in [Place::Ci, Place::CiPullRequest] {
+        let mut case = Case::new(&[FMT]);
+        case.base = Base::NoRef;
+        case.place = place;
+        assert!(config_message(&case).contains("fetch the full history"));
+    }
+}
+
+#[test]
+fn default_tip_run_without_merge_base_fails_closed() {
+    let mut case = Case::new(&[TEST, DIFF]);
+    case.merge_base = None;
+    case.place = Place::CiDefaultTip;
+    assert_eq!(case.verdict("test"), Verdict::Run);
+    assert_eq!(
+        case.verdict("diff-check"),
+        Verdict::Skip("no merge base".to_owned())
+    );
+    case.base = Base::NoRef;
+    assert!(config_message(&case).contains("fetch the full history"));
+}
+
+#[test]
+fn local_run_without_merge_base_fails_closed() {
+    let mut case = Case::new(&[TEST, DOCS, DIFF]);
+    case.merge_base = None;
+    assert_eq!(case.verdict("test"), Verdict::Run);
+    assert_eq!(case.verdict("docs"), Verdict::Run);
+    assert_eq!(
+        case.verdict("diff-check"),
+        Verdict::Skip("no merge base".to_owned())
+    );
+}
+
+#[test]
+fn local_run_without_default_ref_marks_every_step() {
+    let mut case = Case::new(&[FMT, LAYERS]);
+    case.base = Base::NoRef;
+    let planned = case.plan().unwrap();
+    let gate_steps: Vec<&PlannedStep> = planned
+        .iter()
+        .filter(|e| e.step.id != "agents-md")
+        .collect();
+    assert_eq!(gate_steps.len(), 2);
+    assert!(gate_steps.iter().all(|entry| entry.gate_diff));
+}
+
+#[test]
+fn mismatched_default_copy_marks_every_step() {
+    let mut case = Case::new(&[FMT, LAYERS]);
+    case.base = Base::Mismatch(gates(&[FMT, LAYERS]));
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "layers"]);
+    assert!(planned[1..].iter().all(|entry| entry.gate_diff));
+    assert!(
+        !planned[0].gate_diff,
+        "the plain harness step is not a gates step"
+    );
+}
+
+#[test]
+fn harness_check_runs_its_branch_form() {
+    let mut case = Case::new(&[FMT, AGENTS]);
+    case.base = Base::Copy(gates(&[FMT, AGENTS_DOCS]));
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt"]);
+    assert_eq!(planned[0].step.when_changed, Vec::<String>::new());
+    assert!(planned[0].gate_diff);
+}
+
+#[test]
+fn branch_added_harness_step_runs_as_report() {
+    let mut case = Case::new(&[FMT]);
+    case.branch = gates(&[FMT, AGENTS_DOCS, AGENTS_EXTRA]);
+    let planned = case.plan().unwrap();
+    // The step under the check's own ID is the front step in its branch form. A step that
+    // names the check under another ID runs as a report.
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "agents-extra"]);
+    assert_ne!(planned[0].step, harness_step("agents-md"));
+    assert!(!planned[0].step.report_only);
+    assert!(planned[2].step.report_only && !planned[1].step.report_only);
+    assert_eq!(planned[0].step.when_changed, ["docs/**"]);
+}
+
+#[test]
+fn first_scaffold_harness_step_naming_a_check_is_a_report() {
+    let mut case = Case::new(&[
+        FMT,
+        AGENTS,
+        AGENTS_DOCS
+            .replace("agents-md\"\nc", "agents-docs\"\nc")
+            .as_str(),
+    ]);
+    case.base = Base::Scaffold;
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "agents-docs"]);
+    assert!(planned[2].step.report_only);
+}
+
+#[test]
+fn first_scaffold_report_copy_of_a_harness_step_runs_once() {
+    let report = "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\nreport_only = true\n";
+    let mut case = Case::new(&[FMT, report]);
+    case.base = Base::Scaffold;
+    assert_eq!(ids(&case.plan().unwrap()), ["agents-md", "fmt"]);
+}
+
+#[test]
+fn first_scaffold_plain_harness_copy_runs_once() {
+    let mut case = Case::new(&[FMT, AGENTS]);
+    case.base = Base::Scaffold;
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt"]);
+    assert!(!planned[0].step.report_only);
+}
+
+#[test]
+fn ci_on_the_default_branch_tip_runs_every_step() {
+    for place in [Place::Ci, Place::CiPullRequest] {
+        let mut case = Case::new(&[TEST, DOCS, DIFF]);
+        case.merge_base = None;
+        case.history = History::DefaultTip;
+        case.place = place;
+        assert_eq!(case.verdict("test"), Verdict::Run);
+        assert_eq!(case.verdict("docs"), Verdict::Run);
+        assert_eq!(
+            case.verdict("diff-check"),
+            Verdict::Skip("no merge base".to_owned())
+        );
+    }
+}
+
+#[test]
+fn diff_coverage_without_merge_base_skips() {
+    let step = "[[full]]\nid = \"diff-coverage\"\nprogram = \"cargo\"\nargs = [\"llvm-cov\"]\n\
+                timeout_s = 70\n";
+    for history in [History::AsFound, History::DefaultTip] {
+        let mut case = Case::new(&[step]);
+        case.tier = Tier::Full;
+        case.merge_base = None;
+        case.history = history;
+        assert_eq!(
+            case.verdict("diff-coverage"),
+            Verdict::Skip("no merge base".to_owned()),
+            "{history:?}"
+        );
+    }
+}
+
+#[test]
+fn removed_step_is_unknown_to_a_step_filter() {
+    let mut case = Case::new(&[LAYERS]);
+    case.base = Base::Copy(gates(&[FMT, LAYERS]));
+    case.filter = vec!["fmt".to_owned()];
+    let error = case.plan().unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Usage);
+    case.filter = vec!["layers".to_owned()];
+    assert_eq!(ids(&case.plan().unwrap()), ["layers"]);
+}
+
+/// The merge-base run passes the default copy as the branch file, so it plans the
+/// default-branch steps unmarked, as before option B.
+#[test]
+fn default_copy_as_branch_plans_default_steps() {
+    let default = gates(&[FMT, AGENTS_DOCS, LAYERS]);
+    let mut case = Case::new(&[FMT, AGENTS_DOCS, LAYERS]);
+    case.branch = default.clone();
+    case.base = Base::Copy(default);
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "fmt", "layers"]);
+    assert_eq!(planned[0].step.when_changed, ["docs/**"]);
+    assert!(planned.iter().all(|entry| !entry.gate_diff));
+    assert!(
+        planned
+            .iter()
+            .all(|entry| entry.verdict != Verdict::Removed)
+    );
+}
+
+/// Protect the judges (design D-7 item 5, ruling R-28): a core check that the default copy
+/// holds is never removed by the branch. It runs in its default form and keeps its
+/// `GATE-DIFF` mark.
+#[test]
+fn a_core_check_the_branch_removed_runs_from_the_default_copy() {
+    let mut case = Case::new(&[FMT]);
+    case.base = Base::Copy(gates(&[FMT, COMMITS]));
+    let planned = case.plan().unwrap();
+    let commits = planned
+        .iter()
+        .find(|entry| entry.step.id == "commits")
+        .unwrap();
+    assert_eq!(commits.verdict, Verdict::Run);
+    assert!(commits.gate_diff);
+    assert_eq!(commits.step.action, Action::Check("commits".to_owned()));
+    assert!(!commits.step.report_only);
+}
+
+/// A branch may not weaken a core check: `report_only`, a `when_changed` list, a renamed ID
+/// or a program in its place all leave the default form running.
+#[test]
+fn a_core_check_the_branch_weakened_runs_in_its_default_form() {
+    let weakened = [
+        COMMITS.replace(
+            "check = \"commits\"",
+            "check = \"commits\"\nreport_only = true",
+        ),
+        COMMITS.replace(
+            "check = \"commits\"",
+            "check = \"commits\"\nwhen_changed = [\"nothing/**\"]",
+        ),
+        COMMITS.replace("id = \"commits\"", "id = \"commits-renamed\""),
+        COMMITS.replace(
+            "check = \"commits\"",
+            "program = \"true\"\nparser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 5",
+        ),
+    ];
+    for branch in &weakened {
+        let mut case = Case::new(&[FMT, COMMITS]);
+        case.branch = gates(&[FMT, branch]);
+        let planned = case.plan().unwrap();
+        let commits: Vec<&PlannedStep> = planned
+            .iter()
+            .filter(|entry| entry.step.id == "commits")
+            .collect();
+        assert_eq!(commits.len(), 1, "{branch}");
+        assert_eq!(commits[0].verdict, Verdict::Run, "{branch}");
+        assert!(commits[0].gate_diff, "{branch}");
+        assert_eq!(
+            commits[0].step,
+            gates(&[COMMITS]).fast[0],
+            "the default form runs for {branch}"
+        );
+    }
+}
+
+/// A branch may still add a core check the default copy lacks; it runs in its branch form.
+#[test]
+fn a_core_check_the_branch_added_runs_in_its_branch_form() {
+    let mut case = Case::new(&[FMT]);
+    case.branch = gates(&[FMT, COMMITS]);
+    let planned = case.plan().unwrap();
+    let commits = planned
+        .iter()
+        .find(|entry| entry.step.id == "commits")
+        .unwrap();
+    assert_eq!(commits.verdict, Verdict::Run);
+    assert!(!commits.gate_diff);
+}
+
+/// The task's planted case: a branch that sets `report_only` on `protected-diff` still runs
+/// it as a gate, in its default form.
+#[test]
+fn protected_diff_made_report_only_still_gates() {
+    let core =
+        "[[full]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\ndefer_to_ci = true\n";
+    let weak = core.replace(
+        "defer_to_ci = true",
+        "defer_to_ci = true\nreport_only = true",
+    );
+    let mut case = Case::new(&[core]);
+    case.tier = Tier::Full;
+    case.place = Place::CiPullRequest;
+    case.branch = gates(&[&weak]);
+    let planned = case.plan().unwrap();
+    let step = planned
+        .iter()
+        .find(|entry| entry.step.id == "protected-diff")
+        .unwrap();
+    assert!(!step.step.report_only);
+    assert!(step.gate_diff);
+    assert_eq!(step.verdict, Verdict::Run);
+}

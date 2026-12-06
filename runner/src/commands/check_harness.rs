@@ -1,0 +1,276 @@
+//! `cargo xtask check-harness` and `cargo xtask check <id>` (harness.md section 4.8).
+//!
+//! Both read the current checkout, the root `git rev-parse --show-toplevel` names. A problem
+//! prints as `path:line: check-id: message; fix`, and the last line is `harness: ok` or
+//! `harness: N problems`.
+
+use crate::checks::{self, CHECKS, CheckContext, CheckEntry};
+use crate::commands::Report;
+use crate::config::gates::GatesFile;
+use crate::config::project::Project;
+use crate::exit::{ExitCode, HarnessError};
+use crate::record::Finding;
+use crate::{git, repo};
+
+/// The usage line of `check`.
+const CHECK_USAGE: &str = "usage: cargo xtask check <id>";
+
+/// Runs every registered check with `harness = true`.
+pub(super) fn run_harness(args: &[String]) -> Result<Report, HarnessError> {
+    if let Some(arg) = args.first() {
+        return Err(HarnessError::Usage(format!(
+            "check-harness takes no arguments, got `{arg}`\nusage: cargo xtask check-harness"
+        )));
+    }
+    with_context(|context| run_harness_with(CHECKS, context))
+}
+
+/// Runs the one registered check named by the argument.
+pub(super) fn run_check(args: &[String]) -> Result<Report, HarnessError> {
+    let entry = select(CHECKS, args)?;
+    with_context(|context| run_entries(&[entry], context))
+}
+
+/// Builds the context of the current checkout and runs `body` on it. It loads
+/// `harness/gates.toml` for the default branch, so a broken gates file exits 3.
+fn with_context(
+    body: impl FnOnce(&CheckContext<'_>) -> Result<Report, HarnessError>,
+) -> Result<Report, HarnessError> {
+    let root = repo::toplevel()?;
+    let gates = GatesFile::load(&root)?;
+    let project = Project::load(&root)?;
+    let (merge_base, changed) = if crate::vcs::is_git(&root, &project) {
+        let merge_base = git::merge_base(&root, &gates.default_branch)?;
+        let changed = git::changed_files(&root, merge_base.as_deref(), git::Changes::WorkingTree)?;
+        (merge_base, changed)
+    } else {
+        (None, crate::snapshot::change_set(&root)?.0)
+    };
+    let policy = Project::load_trusted(&root, merge_base.as_deref(), &project)?;
+    body(&CheckContext {
+        root: &root,
+        merge_base: merge_base.as_deref(),
+        staged: false,
+        ci: false,
+        changed_files: &changed,
+        packages: &[],
+        approval: None,
+        project: &project,
+        policy: &policy,
+    })
+}
+
+/// Runs every entry of `registry` with `harness = true`.
+fn run_harness_with(
+    registry: &[CheckEntry],
+    context: &CheckContext<'_>,
+) -> Result<Report, HarnessError> {
+    let entries: Vec<&CheckEntry> = registry.iter().filter(|entry| entry.harness).collect();
+    run_entries(&entries, context)
+}
+
+/// The entry named by the one argument of `check`.
+fn select<'a>(registry: &'a [CheckEntry], args: &[String]) -> Result<&'a CheckEntry, HarnessError> {
+    let [id] = args else {
+        return Err(HarnessError::Usage(CHECK_USAGE.to_owned()));
+    };
+    checks::find(registry, id).ok_or_else(|| {
+        let known: Vec<&str> = registry.iter().map(|entry| entry.id).collect();
+        HarnessError::Usage(format!(
+            "unknown check `{id}`; known checks: {}\n{CHECK_USAGE}",
+            if known.is_empty() {
+                "none".to_owned()
+            } else {
+                known.join(", ")
+            }
+        ))
+    })
+}
+
+/// Runs `entries` in order and renders their findings. A check that needs a merge base is
+/// skipped when there is none. The first error stops the run.
+pub(crate) fn run_entries(
+    entries: &[&CheckEntry],
+    context: &CheckContext<'_>,
+) -> Result<Report, HarnessError> {
+    let mut lines = Vec::new();
+    let mut problems = 0_usize;
+    for entry in entries {
+        if entry.needs_merge_base && context.merge_base.is_none() {
+            lines.push(format!("skip {}: no merge base", entry.id));
+            continue;
+        }
+        let output = (entry.run)(context)?;
+        for finding in &output.findings {
+            lines.push(problem_line(entry.id, finding));
+            problems += 1;
+        }
+    }
+    let code = if problems == 0 {
+        lines.push("harness: ok".to_owned());
+        ExitCode::Success
+    } else {
+        lines.push(format!("harness: {problems} problems"));
+        ExitCode::Failed
+    };
+    Ok(Report { lines, code })
+}
+
+/// One problem as `path:line: check-id: message; fix`. A finding with no line drops `:line`,
+/// and one with no path starts at the check ID.
+pub(crate) fn problem_line(id: &str, finding: &Finding) -> String {
+    let place = match (&finding.path, finding.line) {
+        (Some(path), Some(line)) => format!("{}:{line}: ", path.display()),
+        (Some(path), None) => format!("{}: ", path.display()),
+        (None, _) => String::new(),
+    };
+    format!("{place}{id}: {}; {}", finding.message, finding.fix)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::checks::{CheckContext, CheckEntry, CheckOutput};
+    use crate::record::Finding;
+
+    fn finding(path: Option<&str>, line: Option<u32>) -> Finding {
+        Finding {
+            qm: "QM-96".to_owned(),
+            path: path.map(PathBuf::from),
+            line,
+            value: None,
+            limit: None,
+            message: "bad thing".to_owned(),
+            fix: "do this".to_owned(),
+        }
+    }
+
+    #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+    fn passing(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+        Ok(CheckOutput {
+            examined: 1,
+            findings: Vec::new(),
+            ..CheckOutput::default()
+        })
+    }
+
+    #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
+    fn failing(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+        Ok(CheckOutput {
+            examined: 2,
+            findings: vec![finding(Some("a.md"), Some(3)), finding(None, None)],
+            ..CheckOutput::default()
+        })
+    }
+
+    fn broken(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+        Err(HarnessError::Config {
+            path: PathBuf::from("harness/gates.toml"),
+            line: None,
+            message: "broken".to_owned(),
+        })
+    }
+
+    fn entry(id: &'static str, run: crate::checks::CheckFn) -> CheckEntry {
+        CheckEntry {
+            id,
+            run,
+            harness: true,
+            needs_merge_base: false,
+        }
+    }
+
+    fn context() -> CheckContext<'static> {
+        CheckContext {
+            root: Path::new("."),
+            merge_base: None,
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            project: &crate::config::project::DEFAULTS,
+            policy: &crate::config::project::DEFAULTS,
+        }
+    }
+
+    #[test]
+    fn prints_problem_line_format() {
+        let registry = [entry("pass", passing), entry("demo", failing)];
+        let report = run_harness_with(&registry, &context()).unwrap();
+        assert_eq!(report.lines[0], "a.md:3: demo: bad thing; do this");
+        assert_eq!(report.lines[1], "demo: bad thing; do this");
+    }
+
+    #[test]
+    fn last_line_ok() {
+        let registry = [entry("pass", passing)];
+        let report = run_harness_with(&registry, &context()).unwrap();
+        assert_eq!(report.lines.last().map(String::as_str), Some("harness: ok"));
+        assert_eq!(report.code, ExitCode::Success);
+    }
+
+    #[test]
+    fn last_line_counts_problems() {
+        let registry = [entry("pass", passing), entry("demo", failing)];
+        let report = run_harness_with(&registry, &context()).unwrap();
+        assert_eq!(
+            report.lines.last().map(String::as_str),
+            Some("harness: 2 problems")
+        );
+        assert_eq!(report.code, ExitCode::Failed);
+    }
+
+    #[test]
+    fn unknown_check_id_is_usage() {
+        let registry = [entry("pass", passing), entry("demo", failing)];
+        let error = select(&registry, &["nope".to_owned()]).unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Usage);
+        assert!(error.to_string().contains("nope"));
+    }
+
+    #[test]
+    fn config_error_is_exit_three() {
+        let registry = [entry("pass", passing), entry("broken", broken)];
+        let error = run_harness_with(&registry, &context()).unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Config);
+    }
+
+    #[test]
+    fn check_runs_one_entry_even_outside_check_harness() {
+        let mut demo = entry("demo", failing);
+        demo.harness = false;
+        let registry = [entry("pass", passing), demo];
+        assert_eq!(
+            run_harness_with(&registry, &context()).unwrap().code,
+            ExitCode::Success
+        );
+        let chosen = select(&registry, &["demo".to_owned()]).unwrap();
+        let report = run_entries(&[chosen], &context()).unwrap();
+        assert_eq!(report.code, ExitCode::Failed);
+    }
+
+    #[test]
+    fn merge_base_check_is_skipped_without_one() {
+        let mut demo = entry("demo", failing);
+        demo.needs_merge_base = true;
+        let report = run_entries(&[&demo], &context()).unwrap();
+        assert_eq!(report.lines, ["skip demo: no merge base", "harness: ok"]);
+    }
+
+    #[test]
+    fn check_needs_exactly_one_id() {
+        let registry = [entry("pass", passing)];
+        assert_eq!(
+            select(&registry, &[]).unwrap_err().exit_code(),
+            ExitCode::Usage
+        );
+        let two = ["pass".to_owned(), "pass".to_owned()];
+        assert_eq!(
+            select(&registry, &two).unwrap_err().exit_code(),
+            ExitCode::Usage
+        );
+    }
+}

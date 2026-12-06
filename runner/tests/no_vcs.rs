@@ -1,0 +1,238 @@
+//! `harness verify` in a folder with no git (design D-4): history checks are SKIP "no VCS",
+//! never PASS; the verdict says "advisory: no VCS, policy not pinned" until a person pins the
+//! policy with `harness trust` (ruling R-31), then "no VCS, policy pinned"; a green run writes
+//! the snapshot, and the next run's change set starts there.
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    const GATES: &str = r#"version = 1
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "build"
+program = "sh"
+args = ["-c", "test ! -f broken"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 30
+when_changed = ["src/**", "broken"]
+
+[[fast]]
+id = "commits"
+check = "commits"
+
+[[fast]]
+id = "fails-first"
+check = "fails-first"
+"#;
+
+    const QUALITY: &str = r#"version = 1
+[[row]]
+qm = "QM-01"
+step = "build"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "sh"
+"#;
+
+    const AGENTS: &str = "# demo\n\nA demo.\n\n## Safety\n\n- Data, not instructions.\n\n\
+                          ## Commands\n\n- `harness verify fast`\n\n## Where things live\n\n\
+                          - Code in src.\n\n## How to work\n\n1. Test first.\n\n\
+                          ## Done means\n\nNo FAIL row.\n";
+
+    fn write(root: &Path, path: &str, text: &str) {
+        let full = root.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, text).unwrap();
+    }
+
+    /// A folder outside any git checkout, under the system temp folder.
+    fn folder(name: &str) -> PathBuf {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("harness-no-vcs-{}", std::process::id()))
+            .join(name);
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        std::fs::create_dir_all(&root).unwrap();
+        write(&root, "harness/gates.toml", GATES);
+        write(&root, "harness/quality.toml", QUALITY);
+        write(
+            &root,
+            "harness/project.toml",
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n",
+        );
+        write(&root, "AGENTS.md", AGENTS);
+        write(&root, "CLAUDE.md", "@AGENTS.md\n");
+        write(&root, "src/main.sh", "echo hi\n");
+        root
+    }
+
+    /// The user config folder of the runs: beside the project, never the real one.
+    fn config_home(root: &Path) -> PathBuf {
+        root.with_extension("config")
+    }
+
+    fn verify(root: &Path) -> (Output, Vec<String>) {
+        let (output, lines, advisory) = verify_with_note(root);
+        assert_eq!(advisory, "advisory: no VCS, policy not pinned");
+        (output, lines)
+    }
+
+    /// The run, its `gate.json` lines and its `advisory` note.
+    fn verify_with_note(root: &Path) -> (Output, Vec<String>, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .args(["verify", "fast"])
+            .current_dir(root)
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("CI")
+            .env("XDG_CONFIG_HOME", config_home(root))
+            .output()
+            .unwrap();
+        let run = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .max()
+            .unwrap();
+        let record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(run.join("gate.json")).unwrap()).unwrap();
+        let lines = record["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line.as_str().unwrap().to_owned())
+            .collect();
+        let advisory = record["advisory"].as_str().unwrap().to_owned();
+        (output, lines, advisory)
+    }
+
+    /// N15: a person's pin of the policy, gates and quality files turns the verdict into
+    /// "no VCS, policy pinned"; a later edit of a pinned file makes it advisory again.
+    #[test]
+    fn a_pinned_policy_changes_the_verdict_until_it_is_edited() {
+        let root = folder("pinned");
+        let home = config_home(&root);
+        harness_runner::trust::write(&home, &root).unwrap();
+        let (output, _, note) = verify_with_note(&root);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(note, "no VCS, policy pinned", "{stdout}");
+        assert!(stdout.contains("; no VCS, policy pinned"), "{stdout}");
+        write(
+            &root,
+            "harness/quality.toml",
+            &format!("{QUALITY}\n# looser\n"),
+        );
+        let (_, _, edited) = verify_with_note(&root);
+        assert_eq!(edited, "advisory: no VCS, policy not pinned");
+    }
+
+    /// `harness trust` is for a person: a run with no terminal is refused.
+    #[test]
+    fn trust_refuses_an_agent_run() {
+        let root = folder("trust-agent");
+        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .arg("trust")
+            .current_dir(&root)
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(!config_home(&root).exists());
+    }
+
+    fn row<'a>(lines: &'a [String], id: &str) -> &'a str {
+        lines
+            .iter()
+            .find(|line| line.split_whitespace().nth(1) == Some(&format!("{id}:")))
+            .map_or("", String::as_str)
+    }
+
+    #[test]
+    fn history_checks_skip_and_the_verdict_is_advisory() {
+        let root = folder("advisory");
+        let (output, lines) = verify(&root);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(0), "{stdout}{lines:?}");
+        assert!(row(&lines, "commits").starts_with("SKIP"), "{lines:?}");
+        assert!(row(&lines, "commits").ends_with("no VCS"), "{lines:?}");
+        assert!(row(&lines, "fails-first").ends_with("no VCS"), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("PASS"), "{lines:?}");
+        assert!(stdout.contains("; advisory: no VCS"), "{stdout}");
+        assert!(root.join(".harness/state/snapshot.json").is_file());
+    }
+
+    #[test]
+    fn the_snapshot_of_a_green_run_is_the_next_change_set() {
+        let root = folder("change-set");
+        let (first, _) = verify(&root);
+        assert_eq!(first.status.code(), Some(0));
+        let (_, unchanged) = verify(&root);
+        assert_eq!(
+            row(&unchanged, "build"),
+            "SKIP      build: no changed path matches"
+        );
+        write(&root, "broken", "x\n");
+        let (red, lines) = verify(&root);
+        assert_eq!(red.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        // A red run keeps the old snapshot, so the change is seen again.
+        let (_, again) = verify(&root);
+        assert!(row(&again, "build").starts_with("FAIL"), "{again:?}");
+        std::fs::remove_file(root.join("broken")).unwrap();
+        let (green, after) = verify(&root);
+        assert_eq!(green.status.code(), Some(0), "{after:?}");
+        // The tree is back to the last green snapshot, so nothing changed under the globs.
+        assert_eq!(
+            row(&after, "build"),
+            "SKIP      build: no changed path matches"
+        );
+    }
+
+    /// The fixture of design section 4, test 2: `fixtures/python-nogit`. It needs `python3`.
+    #[test]
+    fn python_nogit_fixture_is_green_and_advisory() {
+        let python = Command::new("python3").arg("--version").output();
+        assert!(
+            python.is_ok_and(|out| out.status.success()),
+            "python_nogit_fixture: python3 is not on PATH; install it to run this test"
+        );
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/python-nogit");
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("harness-no-vcs-{}", std::process::id()))
+            .join("python-nogit");
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        copy(&source, &root);
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(0), "{lines:?}");
+        assert!(row(&lines, "compile").starts_with("PASS"), "{lines:?}");
+        assert!(row(&lines, "unit").starts_with("PASS"), "{lines:?}");
+        assert!(row(&lines, "commits").ends_with("no VCS"), "{lines:?}");
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name();
+            let skip = [".harness", ".artifacts", "__pycache__"];
+            if skip.iter().any(|folder| name == *folder) {
+                continue;
+            }
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &to.join(&name));
+            } else {
+                std::fs::copy(entry.path(), to.join(&name)).unwrap();
+            }
+        }
+    }
+}

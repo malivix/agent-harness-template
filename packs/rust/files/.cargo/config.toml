@@ -1,0 +1,14 @@
+# Cargo settings for every build in the workspace.
+# No project-command alias: the harness runs as the `harness` binary (design D-1).
+
+[registry]
+# SEC-06 and QM-63: a new crate version waits out the cooldown. The number of days lives in
+# harness/project.toml [docs] dependency_cooldown_days; keep the two equal. Cargo versions
+# before the one that added this key ignore it.
+global-min-publish-age = "7 days"
+
+[build]
+# Every build fails on a warning, so `warn` in the lint table fails like `deny` locally and in
+# CI. Setting it only in the clippy step environment (CARGO_BUILD_WARNINGS=deny) let a
+# local `cargo build` pass where the gate failed (configs report F3).
+warnings = "deny"

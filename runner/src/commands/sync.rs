@@ -1,0 +1,73 @@
+//! `harness sync [--check]`: writes the generated files ([`crate::sync`]). With `--check` it
+//! writes nothing, lists each file that differs from what it would write, and exits 1 when one
+//! does.
+
+use std::path::Path;
+
+use super::Report;
+use crate::exit::{ExitCode, HarnessError};
+use crate::repo;
+
+const USAGE: &str = "usage: harness sync [--check]";
+
+/// Runs `sync` in the current checkout.
+pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    let mode = match args {
+        [] => Mode::Write,
+        [flag] if flag == "--check" => Mode::Check,
+        _ => return Err(HarnessError::Usage(USAGE.to_owned())),
+    };
+    let root = repo::toplevel()?;
+    run_in(&root, mode)
+}
+
+/// Whether `sync` writes the files or only compares them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Write each file that differs.
+    Write,
+    /// Write nothing; list each file that differs and exit 1 when one does.
+    Check,
+}
+
+/// Runs `sync` for the project at `root`.
+///
+/// # Errors
+///
+/// Returns the config error of a bad project or policy file, or a write error.
+pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
+    let outputs = crate::sync::render(root)?;
+    if mode == Mode::Check {
+        let drift = crate::sync::drift(root, &outputs);
+        let mut lines: Vec<String> = drift
+            .iter()
+            .map(|path| format!("{path}: differs from `harness sync` output; fix: harness sync"))
+            .collect();
+        let code = if drift.is_empty() {
+            lines.push(format!(
+                "sync: {} generated files up to date",
+                outputs.len()
+            ));
+            ExitCode::Success
+        } else {
+            lines.push(format!(
+                "sync: {} of {} generated files differ",
+                drift.len(),
+                outputs.len()
+            ));
+            ExitCode::Failed
+        };
+        return Ok(Report { lines, code });
+    }
+    let written = crate::sync::write(root, &outputs)?;
+    let mut lines: Vec<String> = written.iter().map(|path| format!("wrote {path}")).collect();
+    lines.push(format!(
+        "sync: {} of {} generated files written",
+        written.len(),
+        outputs.len()
+    ));
+    Ok(Report {
+        lines,
+        code: ExitCode::Success,
+    })
+}

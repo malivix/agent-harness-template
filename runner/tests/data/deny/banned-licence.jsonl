@@ -1,0 +1,22 @@
+{"fields":{"level":"INFO","message":"using config from <fixture>/deny.toml","timestamp":"2026-11-29T09:50:55.272511Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"fetching crates for <fixture>/Cargo.toml","timestamp":"2026-11-29T09:50:55.272796Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"fetched crates in 59.185209ms","timestamp":"2026-11-29T09:50:55.331981Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"gathering crates for <fixture>/Cargo.toml","timestamp":"2026-11-29T09:50:55.332101Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"gathered 1 crates in 97ms","timestamp":"2026-11-29T09:50:55.430134Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"no workspace dependencies were declared","timestamp":"2026-11-29T09:50:55.447159Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"checking sources...","timestamp":"2026-11-29T09:50:55.447491Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"sources checked in 0ms","timestamp":"2026-11-29T09:50:55.447585Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"checking bans...","timestamp":"2026-11-29T09:50:55.447499Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"checking licenses...","timestamp":"2026-11-29T09:50:55.447496Z"},"type":"log"}
+{"fields":{"level":"INFO","message":"bans checked in 0ms","timestamp":"2026-11-29T09:50:55.447781Z"},"type":"log"}
+{"fields":{"code":"rejected","graphs":[{"Krate":{"name":"licence-fault","version":"0.1.0"}}],"labels":[{"column":12,"line":5,"message":"","span":"GPL-3.0-only"},{"column":12,"line":5,"message":"rejected: license is not explicitly allowed","span":"GPL-3.0-only"}],"message":"failed to satisfy license requirements","notes":["GPL-3.0-only - GNU General Public License v3.0 only:","  - OSI approved","  - FSF Free/Libre","  - Copyleft"],"severity":"error"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":23,"message":"unmatched license allowance","span":"Apache-2.0"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":24,"message":"unmatched license allowance","span":"Apache-2.0 WITH LLVM-exception"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":25,"message":"unmatched license allowance","span":"BSD-2-Clause"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":26,"message":"unmatched license allowance","span":"BSD-3-Clause"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":27,"message":"unmatched license allowance","span":"ISC"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":22,"message":"unmatched license allowance","span":"MIT"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":29,"message":"unmatched license allowance","span":"Unicode-3.0"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":28,"message":"unmatched license allowance","span":"Zlib"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
+{"fields":{"level":"INFO","message":"licenses checked in 5ms","timestamp":"2026-11-29T09:50:55.453448Z"},"type":"log"}
+{"fields":{"bans":{"errors":0,"helps":0,"notes":0,"warnings":0},"licenses":{"errors":1,"helps":0,"notes":8,"warnings":0},"sources":{"errors":0,"helps":0,"notes":0,"warnings":0}},"type":"summary"}

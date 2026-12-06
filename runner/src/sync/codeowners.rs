@@ -1,0 +1,149 @@
+//! `CODEOWNERS` from the protected groups and the critical list of `harness/policy.toml`, with
+//! the compiled-in critical floor: one line per path, naming `[owner] login`, inside a managed block. A path with no `/` but a
+//! leading `*` matches at any depth; any other path is anchored at the root.
+
+use super::{HASH_END, HASH_START, Inputs, Output, replace_block};
+use crate::checks::protected_diff::core_globs;
+
+/// The rendered file at the first `[forge] codeowners` path.
+#[must_use]
+pub fn render(inputs: &Inputs<'_>) -> Output {
+    let path = inputs
+        .project
+        .forge
+        .codeowners
+        .first()
+        .cloned()
+        .unwrap_or_else(|| ".github/CODEOWNERS".to_owned());
+    let owner = format!("@{}", inputs.project.owner.login);
+    let packs = inputs.packs();
+    let mut lines = vec![
+        HASH_START.to_owned(),
+        "# Written by `harness sync` from harness/policy.toml [[protected]] and [critical]."
+            .to_owned(),
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    let groups = inputs.policy.protected.iter().filter(|group| {
+        group
+            .pack
+            .as_ref()
+            .is_none_or(|pack| packs.iter().any(|have| have == pack))
+    });
+    for group in groups {
+        lines.push(format!("# {}: {}", group.id, group.reason));
+        for glob in &group.paths {
+            let pattern = anchor(glob);
+            if seen.insert(pattern.clone()) {
+                lines.push(format!("{pattern} {owner}"));
+            }
+        }
+    }
+    let critical = critical_paths(inputs);
+    if !critical.is_empty() {
+        lines.push("# critical: never below T3".to_owned());
+        for glob in critical {
+            let pattern = anchor(&glob);
+            if seen.insert(pattern.clone()) {
+                lines.push(format!("{pattern} {owner}"));
+            }
+        }
+    }
+    lines.push(HASH_END.to_owned());
+    let block = format!("{}\n", lines.join("\n"));
+    Output {
+        text: replace_block(
+            inputs.current(&path).as_deref(),
+            &block,
+            HASH_START,
+            HASH_END,
+        ),
+        path,
+        executable: false,
+    }
+}
+
+/// The `[critical] paths` of the policy, then each core path of `protected-diff` the table
+/// lacks ([`core_globs`]: the compiled-in floor and the build inputs). A deleted or shortened
+/// table still leaves their owners, so `protected-diff` can find an owner to approve each
+/// critical change.
+fn critical_paths(inputs: &Inputs<'_>) -> Vec<String> {
+    let mut paths: Vec<String> = inputs
+        .policy
+        .critical
+        .as_ref()
+        .and_then(|table| table.get("paths"))
+        .and_then(toml::Value::as_array)
+        .map_or_else(Vec::new, |paths| {
+            paths
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
+    // Every core path `protected-diff` reads, so each one has an owner who can approve it.
+    for glob in core_globs(&inputs.project.harness.crate_dir, &[]) {
+        if !paths.contains(&glob) {
+            paths.push(glob);
+        }
+    }
+    paths
+}
+
+/// The CODEOWNERS pattern of a policy glob.
+fn anchor(glob: &str) -> String {
+    if glob.starts_with('*') || glob.starts_with('/') {
+        glob.to_owned()
+    } else {
+        format!("/{glob}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_paths_are_anchored_and_star_paths_float() {
+        assert_eq!(anchor("AGENTS.md"), "/AGENTS.md");
+        assert_eq!(anchor("**/tests/**"), "**/tests/**");
+        assert_eq!(anchor("*.snap"), "*.snap");
+        assert_eq!(anchor("harness/**"), "/harness/**");
+    }
+
+    /// The compiled-in critical floor gets an owner even when the policy has no `[critical]`
+    /// table, so `protected-diff` always has someone who can approve a critical change.
+    #[test]
+    fn the_critical_floor_has_an_owner_without_a_critical_table() {
+        let project = crate::config::project::Project::default();
+        let raw = toml::Table::new();
+        let mut table: toml::Table = include_str!("../../../template/harness/policy.toml")
+            .parse()
+            .unwrap();
+        table.remove("critical");
+        let text = toml::to_string(&table).unwrap();
+        let policy = crate::policy::Policy::parse(&text, std::path::Path::new("p")).unwrap();
+        let inputs = Inputs {
+            root: std::path::Path::new("."),
+            project: &project,
+            raw: &raw,
+            policy: &policy,
+            git: true,
+        };
+        let rendered = render(&inputs).text;
+        for path in [
+            "/harness/quality.toml",
+            "/harness/tools.toml",
+            "/.githooks/**",
+            "/CODEOWNERS",
+            "/.github/workflows/**",
+            "/Cargo.lock",
+        ] {
+            assert!(
+                rendered
+                    .lines()
+                    .any(|line| line.starts_with(&format!("{path} @"))),
+                "{path} in {rendered}"
+            );
+        }
+    }
+}

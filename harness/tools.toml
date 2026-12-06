@@ -1,0 +1,4 @@
+# Pinned outside tools (harness.md section 8.2), merged by `harness init` from the packs.
+# `harness tools install` installs them under .harness/tools.
+
+[tool]

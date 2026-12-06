@@ -1,0 +1,232 @@
+//! Test fixtures: a folder under `target/xtask-fixtures/<test-name>/`, with an optional git
+//! repository.
+//!
+//! Fixture git calls clear their env and never read the user's global or system git config, so
+//! the user's hooks and signing stay out. Every value goes through `-c` and `GIT_*` variables on
+//! the one command, and commits pass `--no-verify`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The null device that stands in for the global git config.
+#[cfg(not(windows))]
+const NULL_DEVICE: &str = "/dev/null";
+#[cfg(windows)]
+const NULL_DEVICE: &str = "NUL";
+
+/// The fixed author and committer.
+const NAME: &str = "fixture";
+const EMAIL: &str = "fixture@example.invalid";
+/// The fixed author and committer date, 2026-01-01 00:00:00 UTC.
+const DATE: &str = "1767225600 +0000";
+
+/// Variables kept from the test process: the program search path and, on Windows, the
+/// system folder that git needs to start.
+const KEPT_VARIABLES: &[&str] = &["PATH", "SYSTEMROOT"];
+
+/// Clears the env of a git command and refills only what git needs. `HOME` is `home`, and no
+/// global or system config is read. Any `GIT_*` variable of the outer process, such as
+/// `GIT_INDEX_FILE` from a hook or `GIT_CONFIG_COUNT`, is gone.
+pub(crate) fn isolate(command: &mut Command, home: &Path) {
+    command.env_clear();
+    for name in KEPT_VARIABLES {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    command
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+}
+
+/// A fixture folder for one test.
+#[derive(Debug)]
+pub(crate) struct Fixture {
+    root: PathBuf,
+}
+
+impl Fixture {
+    /// Creates `target/xtask-fixtures/<test_name>/`, after removing an older copy.
+    pub(crate) fn new(test_name: &str) -> Self {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("xtask-fixtures")
+            .join(test_name);
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("remove the old fixture");
+        }
+        std::fs::create_dir_all(&root).expect("create the fixture folder");
+        Self { root }
+    }
+
+    /// The fixture folder.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Writes `text` to `path` under the fixture, creating parent folders.
+    pub(crate) fn write(&self, path: &str, text: &str) {
+        let full = self.root.join(path);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent).expect("create the parent folder");
+        }
+        std::fs::write(&full, text).expect("write the fixture file");
+    }
+
+    /// Runs `git init` with `main` as the first branch and no template, so no sample hooks.
+    pub(crate) fn git_init(&self) {
+        self.git(&["init", "--quiet", "--template="]);
+    }
+
+    /// Stages everything and commits it without hooks. Returns the new commit SHA.
+    pub(crate) fn commit(&self, message: &str) -> String {
+        self.commit_with(|| Command::new("git"), message)
+    }
+
+    /// As [`Fixture::commit`], with each git command started from `make`. A test uses it to
+    /// show that env set on the command does not reach git.
+    pub(crate) fn commit_with(&self, make: impl Fn() -> Command, message: &str) -> String {
+        self.git_with(make(), &["add", "-A"]);
+        let commit = [
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--allow-empty",
+            "-m",
+            message,
+        ];
+        self.git_with(make(), &commit);
+        self.git_with(make(), &["rev-parse", "HEAD"])
+    }
+
+    /// Runs git in the fixture with the fixed identity and no outside config. Returns stdout,
+    /// trimmed.
+    pub(crate) fn git(&self, args: &[&str]) -> String {
+        self.git_with(Command::new("git"), args)
+    }
+
+    /// As [`Fixture::git`], starting from `command`. Its env is cleared first.
+    pub(crate) fn git_with(&self, mut command: Command, args: &[&str]) -> String {
+        let ceiling = self.root.parent().unwrap_or(&self.root);
+        isolate(&mut command, &self.root);
+        command
+            .current_dir(&self.root)
+            .env("GIT_CEILING_DIRECTORIES", ceiling)
+            .env("GIT_AUTHOR_NAME", NAME)
+            .env("GIT_AUTHOR_EMAIL", EMAIL)
+            .env("GIT_AUTHOR_DATE", DATE)
+            .env("GIT_COMMITTER_NAME", NAME)
+            .env("GIT_COMMITTER_EMAIL", EMAIL)
+            .env("GIT_COMMITTER_DATE", DATE)
+            .args(["-c", "commit.gpgsign=false"])
+            .args(["-c", "init.defaultBranch=main"])
+            .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
+            .args(args);
+        let output = command.output().expect("run git");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A git command whose own env plants a `pre-commit` hook through `GIT_CONFIG_COUNT`.
+    fn planted(hooks: &Path) -> Command {
+        let mut command = Command::new("git");
+        command
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "core.hooksPath")
+            .env("GIT_CONFIG_VALUE_0", hooks);
+        command
+    }
+
+    #[cfg(unix)]
+    fn plant_hook(fixture: &Fixture) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let hooks = fixture.root().join("hooks");
+        let marker = fixture.root().join("hook-ran");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("pre-commit");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (hooks, marker)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn planted_hook_runs_without_isolation() {
+        let fixture = Fixture::new("planted_hook_runs_without_isolation");
+        fixture.git_init();
+        let (hooks, marker) = plant_hook(&fixture);
+        fixture.write("a.md", "a\n");
+        fixture.git(&["add", "-A"]);
+        let status = planted(&hooks)
+            .current_dir(fixture.root())
+            .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["-c", "commit.gpgsign=false", "-c", "user.name=x"])
+            .args([
+                "-c",
+                "user.email=x@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "a",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(
+            marker.exists(),
+            "the planted hook must work for the next test to mean anything"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fixture_commit_ignores_planted_hook() {
+        let fixture = Fixture::new("fixture_commit_ignores_planted_hook");
+        fixture.git_init();
+        let (hooks, marker) = plant_hook(&fixture);
+        fixture.write("a.md", "a\n");
+        let sha = fixture.commit_with(|| planted(&hooks), "a");
+        assert_eq!(sha.len(), 40);
+        assert!(
+            !marker.exists(),
+            "the fixture ran a hook from the outer env"
+        );
+    }
+
+    #[test]
+    fn git_init_copies_no_template() {
+        let fixture = Fixture::new("git_init_copies_no_template");
+        fixture.git_init();
+        assert!(
+            !fixture
+                .root()
+                .join(".git")
+                .join("hooks")
+                .join("pre-commit.sample")
+                .exists()
+        );
+        assert!(!fixture.root().join(".git").join("description").exists());
+    }
+
+    #[test]
+    fn fixture_git_sees_no_outer_variables() {
+        let fixture = Fixture::new("fixture_git_sees_no_outer_variables");
+        fixture.git_init();
+        let mut command = Command::new("git");
+        command.env("GIT_INDEX_FILE", "/nonexistent/index");
+        let listed = fixture.git_with(command, &["ls-files"]);
+        assert_eq!(listed, "");
+    }
+}

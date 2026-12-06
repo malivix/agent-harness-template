@@ -1,0 +1,80 @@
+# The gate steps of `harness verify` (harness.md section 6), merged by `harness init` from
+# the language packs. Owner class: local. Edit freely; `harness upgrade` reports pack
+# changes and never overwrites this file.
+
+version = 1
+
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "commits"
+check = "commits"
+
+[[fast]]
+id = "agents-md"
+check = "agents-md"
+
+[[fast]]
+id = "links"
+check = "links"
+
+[[fast]]
+id = "generated-drift"
+check = "generated-drift"
+
+# The runner crate (unit `runner`), with generic parsers because the crate keeps its own cargo
+# workspace in runner/. Fast-tier timeouts: 30 + 180 + 240 = 450 s, under the 480 s deadline.
+[[fast]]
+id = "runner-fmt"
+program = "cargo"
+args = ["fmt", "--all", "--check"]
+dir = "runner"
+when_changed = ["runner/**"]
+timeout_s = 30
+parser = "exit-code"
+measure = "QM-01"
+
+[[fast]]
+id = "runner-clippy"
+program = "cargo"
+args = ["clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warnings"]
+dir = "runner"
+when_changed = ["runner/**", "packs/**", "template/**"]
+timeout_s = 180
+parser = "exit-code"
+measure = "QM-05"
+
+[[fast]]
+id = "runner-test"
+program = "cargo"
+args = ["test", "--locked", "--offline"]
+dir = "runner"
+when_changed = ["runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**"]
+timeout_s = 240
+parser = "exit-code"
+measure = "QM-38"
+
+[[full]]
+id = "runner-doc"
+program = "cargo"
+args = ["doc", "--locked", "--offline", "--no-deps"]
+dir = "runner"
+when_changed = ["runner/**"]
+timeout_s = 300
+parser = "exit-code"
+measure = "QM-05"
+env = { RUSTDOCFLAGS = "-D warnings" }
+
+[[full]]
+id = "protected-diff"
+check = "protected-diff"
+defer_to_ci = true
+
+[[scheduled]]
+id = "links-online"
+program = "lychee"
+args = ["--no-progress", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
+timeout_s = 600
+parser = "exit-code"
+measure = "QM-82"

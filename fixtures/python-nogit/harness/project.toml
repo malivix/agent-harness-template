@@ -1,0 +1,16 @@
+# A Python folder with no git (design section 4, test 2, first fixture).
+version = 1
+
+[project]
+name = "python-nogit"
+env_prefix = "PYNOGIT"
+
+[workspace]
+layout = "folder"
+vcs = "none"
+
+[docs]
+path_extensions = [".md", ".toml", ".py", ".json"]
+
+[doctor]
+probes = [["python3", "--version"]]

@@ -1,0 +1,103 @@
+version = 1
+layers = ["types", "core", "ports", "adapters", "faces", "bin"]
+
+[crates.nexo-model]
+layer = "types"
+io = false
+core = true
+
+[crates.nexo-api]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-protocol]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-schema]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-catalog]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-config]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-codegen]
+layer = "core"
+io = false
+core = true
+
+[crates.nexo-runtime]
+layer = "ports"
+io = false
+core = true
+
+[crates.nexo-http]
+layer = "adapters"
+
+[crates.nexo-auth]
+layer = "adapters"
+
+[crates.nexo-mcp]
+layer = "adapters"
+
+[crates.nexo-registry]
+layer = "adapters"
+
+[crates.nexo-openapi]
+layer = "adapters"
+
+[crates.nexo-graphql]
+layer = "adapters"
+
+[crates.nexo-grpc]
+layer = "adapters"
+
+[crates.nexo-a2a]
+layer = "adapters"
+
+[crates.nexo-wrap]
+layer = "adapters"
+
+[crates.nexo-store]
+layer = "adapters"
+
+[crates.nexo-sandbox]
+layer = "adapters"
+unsafe = true
+
+[crates.nexo-codemode]
+layer = "adapters"
+
+[crates.nexo-worker]
+layer = "adapters"
+
+[crates.nexo-engine-js]
+layer = "adapters"
+
+[crates.nexo-engine-py]
+layer = "adapters"
+
+[crates.nexo-testkit]
+layer = "adapters"
+
+[crates.nexo-daemon]
+layer = "faces"
+
+[crates.nexo-cli]
+layer = "faces"
+
+[crates.nexo-gateway]
+layer = "faces"
+
+[crates.nexo]
+layer = "bin"

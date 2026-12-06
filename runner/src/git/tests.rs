@@ -1,0 +1,343 @@
+//! The tests of the `git` module, in their own file.
+
+use super::*;
+use crate::fixture::Fixture;
+
+#[test]
+fn has_path_reads_the_given_commit() {
+    let (fixture, base) = on_branch("has_path_reads_the_given_commit");
+    assert!(has_path(fixture.root(), &base, "README.md").unwrap());
+    assert!(!has_path(fixture.root(), &base, "a.rs").unwrap());
+    assert!(has_path(fixture.root(), "HEAD", "a.rs").unwrap());
+    let error = has_path(fixture.root(), "-x", "a.rs").unwrap_err();
+    assert!(
+        matches!(&error, HarnessError::Usage(text) if text.contains("is not a revision")),
+        "{error}"
+    );
+}
+
+#[test]
+fn worktree_add_then_remove() {
+    let (fixture, base) = on_branch("worktree_add_then_remove");
+    let path = fixture.root().join("scratch").join("base");
+    worktree_add(fixture.root(), &path, &base).unwrap();
+    assert!(path.join("README.md").is_file());
+    assert!(
+        !path.join("a.rs").exists(),
+        "the worktree holds the base commit"
+    );
+    worktree_remove(fixture.root(), &path).unwrap();
+    assert!(!path.exists());
+    assert_eq!(
+        fixture
+            .git(&["worktree", "list", "--porcelain"])
+            .lines()
+            .count(),
+        3
+    );
+    worktree_remove(fixture.root(), &path).unwrap();
+}
+
+fn on_branch(name: &str) -> (Fixture, String) {
+    let fixture = Fixture::new(name);
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    let base = fixture.commit("base");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("a.rs", "fn a() {}\n");
+    fixture.commit("add a");
+    (fixture, base)
+}
+
+/// True when `command` removes the variable `name` from the child env.
+fn removes(command: &Command, name: &str) -> bool {
+    command
+        .get_envs()
+        .any(|(key, value)| key == name && value.is_none())
+}
+
+/// The value `command` sets for `name`.
+fn value(command: &Command, name: &str) -> Option<String> {
+    command
+        .get_envs()
+        .find(|(key, _)| *key == name)
+        .and_then(|(_, value)| value.map(|text| text.to_string_lossy().into_owned()))
+}
+
+#[test]
+fn drops_index_file_except_for_staged() {
+    let root = Path::new("/repo");
+    assert!(removes(&plain_command(root, Index::Drop), "GIT_INDEX_FILE"));
+    let staged = plain_command(root, Index::Keep);
+    assert!(!removes(&staged, "GIT_INDEX_FILE"));
+    for name in ["GIT_DIR", "GIT_WORK_TREE"] {
+        assert!(removes(&staged, name), "{name}");
+    }
+}
+
+#[test]
+fn test_runs_use_the_fixture_env() {
+    let root = Path::new("/repo");
+    let built = command(root, Index::Keep);
+    assert_eq!(value(&built, "HOME").as_deref(), Some("/repo"));
+    assert_eq!(value(&built, "GIT_CONFIG_NOSYSTEM").as_deref(), Some("1"));
+    assert_eq!(value(&built, "GIT_INDEX_FILE"), None);
+}
+
+#[test]
+fn merge_base_none_on_first_commit() {
+    let fixture = Fixture::new("merge_base_none_on_first_commit");
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    fixture.commit("base");
+    assert_eq!(merge_base(fixture.root(), "main").unwrap(), None);
+}
+
+#[test]
+fn merge_base_found_on_branch() {
+    let (fixture, base) = on_branch("merge_base_found_on_branch");
+    assert_eq!(merge_base(fixture.root(), "main").unwrap(), Some(base));
+}
+
+#[test]
+fn merge_base_none_without_default_branch() {
+    let (fixture, _) = on_branch("merge_base_none_without_default_branch");
+    assert_eq!(merge_base(fixture.root(), "trunk").unwrap(), None);
+}
+
+#[test]
+fn merge_base_none_before_first_commit() {
+    let fixture = Fixture::new("merge_base_none_before_first_commit");
+    fixture.git_init();
+    assert_eq!(merge_base(fixture.root(), "main").unwrap(), None);
+}
+
+#[test]
+fn branch_commit_finds_local_branch_if_any() {
+    let (fixture, base) = on_branch("branch_commit_finds_local_branch_or_none");
+    assert_eq!(branch_commit(fixture.root(), "main").unwrap(), Some(base));
+    assert_eq!(branch_commit(fixture.root(), "trunk").unwrap(), None);
+    assert!(matches!(
+        branch_commit(fixture.root(), "--all"),
+        Err(HarnessError::Usage(ref text)) if text.contains("is not a revision")
+    ));
+}
+
+#[test]
+fn reads_the_branch_names_of_a_clone() {
+    let (source, _) = on_branch("origin_head_and_current_branch_source");
+    source.git(&["switch", "--quiet", "main"]);
+    let clone = Fixture::new("origin_head_and_current_branch_clone");
+    let url = format!("file://{}", source.root().display());
+    clone.git(&["clone", "--quiet", &url, "."]);
+    assert_eq!(origin_head(clone.root()).unwrap().as_deref(), Some("main"));
+    assert_eq!(
+        current_branch(clone.root()).unwrap().as_deref(),
+        Some("main")
+    );
+    assert_eq!(origin_head(source.root()).unwrap(), None);
+    source.git(&["switch", "--quiet", "--detach", "HEAD"]);
+    assert_eq!(current_branch(source.root()).unwrap(), None);
+}
+
+#[test]
+fn diff_holds_the_branch_change() {
+    let (fixture, base) = on_branch("diff_holds_the_branch_change");
+    let text = diff(fixture.root(), &base).unwrap();
+    assert!(text.contains("+fn a() {}"), "{text}");
+}
+
+#[test]
+fn commit_range_ignores_working_tree() {
+    let (fixture, base) = on_branch("commit_range_ignores_working_tree");
+    fixture.write("a.rs", "fn edited() {}\n");
+    fixture.write("b.rs", "fn b() {}\n");
+    let text = diff_commits(fixture.root(), &base, "HEAD").unwrap();
+    assert!(text.contains("+fn a() {}"), "{text}");
+    assert!(!text.contains("edited"), "{text}");
+    let files = changed_commits(fixture.root(), &base, "HEAD").unwrap();
+    assert_eq!(files, [PathBuf::from("a.rs")]);
+}
+
+#[test]
+fn is_clean_sees_untracked_files() {
+    let (fixture, _) = on_branch("is_clean_sees_untracked_files");
+    assert!(is_clean(fixture.root()).unwrap());
+    fixture.write("new.rs", "fn n() {}\n");
+    assert!(!is_clean(fixture.root()).unwrap());
+}
+
+#[test]
+fn comment_string_reads_core_config() {
+    let (fixture, _) = on_branch("comment_string_reads_core_config");
+    assert_eq!(comment_string(fixture.root()).unwrap(), None);
+    fixture.git(&["config", "core.commentChar", ";"]);
+    assert_eq!(
+        comment_string(fixture.root()).unwrap().as_deref(),
+        Some(";")
+    );
+    fixture.git(&["config", "core.commentString", "//"]);
+    assert_eq!(
+        comment_string(fixture.root()).unwrap().as_deref(),
+        Some("//")
+    );
+}
+
+#[test]
+fn changed_files_lists_branch_diff() {
+    let (fixture, base) = on_branch("changed_files_lists_branch_diff");
+    let files = changed_files(fixture.root(), Some(&base), Changes::WorkingTree).unwrap();
+    assert_eq!(files, [PathBuf::from("a.rs")]);
+}
+
+#[test]
+fn changed_files_staged_only() {
+    let fixture = Fixture::new("changed_files_staged_only");
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    fixture.commit("base");
+    fixture.write("a.rs", "fn a() {}\n");
+    fixture.git(&["add", "a.rs"]);
+    fixture.write("b.rs", "fn b() {}\n");
+    let files = changed_files(fixture.root(), None, Changes::Staged).unwrap();
+    assert_eq!(files, [PathBuf::from("a.rs")]);
+}
+
+#[test]
+fn changed_files_against_head_adds_untracked() {
+    let fixture = Fixture::new("changed_files_against_head_adds_untracked");
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    fixture.commit("base");
+    fixture.write("README.md", "changed\n");
+    fixture.write("new dir/b.rs", "fn b() {}\n");
+    let files = changed_files(fixture.root(), None, Changes::WorkingTree).unwrap();
+    assert_eq!(
+        files,
+        [PathBuf::from("README.md"), PathBuf::from("new dir/b.rs")]
+    );
+}
+
+#[test]
+fn changed_files_without_commits_lists_tracked() {
+    let fixture = Fixture::new("changed_files_without_commits_lists_tracked");
+    fixture.git_init();
+    fixture.write("a.rs", "fn a() {}\n");
+    fixture.git(&["add", "a.rs"]);
+    let files = changed_files(fixture.root(), None, Changes::WorkingTree).unwrap();
+    assert_eq!(files, [PathBuf::from("a.rs")]);
+}
+
+#[test]
+fn show_missing_path_is_none() {
+    let fixture = Fixture::new("show_missing_path_is_none");
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    fixture.commit("base");
+    assert_eq!(show(fixture.root(), "main", "nope").unwrap(), None);
+    assert_eq!(
+        show(fixture.root(), "main", "README.md")
+            .unwrap()
+            .as_deref(),
+        Some("base\n")
+    );
+}
+
+#[test]
+fn files_at_lists_the_tree_of_a_revision() {
+    let (fixture, base) = on_branch("files_at_lists_the_tree_of_a_revision");
+    let at_base = files_at(fixture.root(), &base).unwrap();
+    assert_eq!(
+        at_base.into_iter().collect::<Vec<_>>(),
+        [PathBuf::from("README.md")]
+    );
+    assert_eq!(files_at(fixture.root(), "HEAD").unwrap().len(), 2);
+}
+
+#[test]
+fn show_unknown_revision_is_an_error() {
+    let fixture = Fixture::new("show_unknown_revision_is_an_error");
+    fixture.git_init();
+    fixture.write("README.md", "base\n");
+    fixture.commit("base");
+    assert!(matches!(
+        show(fixture.root(), "nope", "README.md"),
+        Err(HarnessError::Environment { ref what, .. }) if what.contains("names no commit")
+    ));
+}
+
+#[test]
+fn commits_lists_branch_commits_oldest_first() {
+    let (fixture, base) = on_branch("commits_lists_branch_commits_oldest_first");
+    fixture.write("b.rs", "fn b() {}\n");
+    let head = fixture.commit("add b\n\nWhy: b is needed.");
+    let found = commits(fixture.root(), &base).unwrap();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].message.trim(), "add a");
+    assert_eq!(found[0].files, [PathBuf::from("a.rs")]);
+    assert_eq!(found[1].sha, head);
+    assert_eq!(found[1].parents, 1);
+    assert_eq!(found[1].message.trim(), "add b\n\nWhy: b is needed.");
+    assert_eq!(found[1].files, [PathBuf::from("b.rs")]);
+}
+
+#[test]
+fn rejects_a_revision_that_reads_as_an_option() {
+    let (fixture, _) = on_branch("rejects_a_revision_that_reads_as_an_option");
+    assert!(matches!(
+        commits(fixture.root(), "--all"),
+        Err(HarnessError::Usage(ref text)) if text.contains("is not a revision")
+    ));
+    assert!(matches!(
+        changed_files(fixture.root(), Some("--cached"), Changes::WorkingTree),
+        Err(HarnessError::Usage(ref text)) if text.contains("is not a revision")
+    ));
+}
+
+#[test]
+fn tree_of_names_folders_only() {
+    let (fixture, base) = on_branch("git_tree_of_names_folders_only");
+    fixture.write("sub/b.rs", "fn b() {}\n");
+    fixture.commit("add sub");
+    let tree = fixture.git(&["rev-parse", "HEAD:sub"]);
+    assert_eq!(tree_of(fixture.root(), "HEAD", "sub").unwrap(), Some(tree));
+    assert_eq!(tree_of(fixture.root(), "HEAD", "a.rs").unwrap(), None);
+    assert_eq!(tree_of(fixture.root(), &base, "sub").unwrap(), None);
+    match tree_of(fixture.root(), "--all", "sub") {
+        Err(HarnessError::Usage(text)) => assert!(text.contains("--all"), "{text}"),
+        other => panic!("expected a usage error, got {other:?}"),
+    }
+}
+
+#[test]
+fn is_clean_at_reads_one_folder() {
+    let (fixture, _) = on_branch("git_is_clean_at_reads_one_folder");
+    fixture.write("sub/b.rs", "fn b() {}\n");
+    assert!(!is_clean_at(fixture.root(), "sub").unwrap());
+    assert!(is_clean_at(fixture.root(), "other").unwrap());
+    fixture.commit("add sub");
+    fixture.write("a.rs", "fn a() { }\n");
+    assert!(is_clean_at(fixture.root(), "sub").unwrap());
+    assert!(!is_clean_at(fixture.root(), "a.rs").unwrap());
+}
+
+#[test]
+fn main_checkout_of_a_worktree_is_its_origin() {
+    let (fixture, base) = on_branch("git_main_checkout_of_a_worktree_is_its_origin");
+    let path = fixture.root().join("wt");
+    worktree_add(fixture.root(), &path, &base).unwrap();
+    let main = std::fs::canonicalize(fixture.root()).unwrap();
+    let found = std::fs::canonicalize(main_checkout_of(&path).unwrap()).unwrap();
+    assert_eq!(found, main);
+    let again = std::fs::canonicalize(main_checkout_of(fixture.root()).unwrap()).unwrap();
+    assert_eq!(again, main);
+}
+
+#[test]
+fn plain_command_drops_attr_source() {
+    let command = plain_command(Path::new("."), Index::Drop);
+    let removed = command
+        .get_envs()
+        .any(|(name, value)| name == "GIT_ATTR_SOURCE" && value.is_none());
+    assert!(removed);
+}

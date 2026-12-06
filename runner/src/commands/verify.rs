@@ -1,0 +1,1213 @@
+//! `cargo xtask verify <fast|full|scheduled>` (harness.md section 4.3).
+//!
+//! It parses the flags, loads the branch's and the default branch's `harness/gates.toml` and
+//! `harness/quality.toml`, plans, runs each step and renders one row per step. A program step
+//! with no parser is a config error before any step runs.
+//!
+//! A finding gates by the stage of the default-branch quality row, or of the branch row when
+//! that one is stricter, so a branch cannot demote the row that judges its own change. Only a
+//! first scaffold or a run with no default-branch ref reads the branch copy alone.
+//!
+//! The default branch is the one `refs/remotes/origin/HEAD` names. Else, on a CI push or
+//! schedule run, it is the name GitHub gives; on a local run it is the branch file's
+//! `[repo] default_branch`. A CI run with no default-branch ref or no merge base is a config
+//! error, except a push or schedule run at the default branch tip. A program step whose
+//! `tool` is set needs the pinned copy under `.harness/tools/bin` of the main checkout, where
+//! `tools install` puts it, else the run exits 4 with the install command (`pins.rs`). A
+//! linked worktree reads the same copies. A local run may opt out with
+//! `HARNESS_ALLOW_UNPINNED_TOOLS=1` (nexo's `NEXO_ALLOW_UNPINNED_TOOLS=1` works too), and each
+//! such row then says `UNPINNED`.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+
+use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn};
+use crate::commands::Report;
+use crate::config::gates::{Action, FAST_DEADLINE_S, GatesFile, Step};
+use crate::config::project::{Project, Vcs};
+use crate::config::quality::QualityFile;
+use crate::exit::{ExitCode, HarnessError};
+use crate::parsers::{self, PARSERS};
+use crate::record::StepRecord;
+use crate::verify::plan::{
+    self, CrateScope, History, Place, PlanInput, PlannedStep, Tier, Verdict,
+};
+use crate::verify::render::{self, Ending, Row, RowKind, StepEnd};
+use crate::verify::run_step::{self, ProgramSpec};
+use crate::verify::{GateRecord, base, crates, logs, packages};
+use crate::{git, repo, snapshot};
+
+mod base_run;
+
+mod ci_approval;
+
+mod event_file;
+
+mod default_branch;
+pub use default_branch::DefaultCopy;
+use default_branch::{config, default_copy, effective_quality};
+pub(super) use default_branch::{default_name, effective_merge_base};
+
+mod event;
+
+mod expansion;
+pub use expansion::{Expansion, expand, step_expansion};
+use expansion::{PackageInputs, expansion};
+
+mod pins;
+pub use pins::Unpinned;
+
+mod run_input;
+pub use run_input::RunInput;
+
+mod run_lock;
+
+mod runner_pin;
+
+mod run_result;
+pub use run_result::RunResult;
+
+mod ledger_rows;
+
+mod theirs;
+
+mod per_unit;
+
+mod workspace;
+
+/// The usage line of `verify`.
+const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
+                     [--all-crates] [--report-only] [--from-base]";
+
+/// How many log lines a failure with no parsed diagnostic prints.
+const TAIL_LINES: usize = 20;
+
+/// The kill limit of a program step with no `timeout_s`. The loader requires one, so this is
+/// only a floor for the type.
+const MAX_TIMEOUT: Duration = Duration::from_secs(3600);
+
+/// How the rows of a run count: `--report-only` makes every row a `REPORT`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rows {
+    /// Rows fail the run as their kind says.
+    Gate,
+    /// Every row prints as `REPORT`, and the run exits 0 unless the config fails to load.
+    ReportOnly,
+}
+
+/// Which level of a CI pull request run this is: `--from-base` marks the merge-base run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Level {
+    /// The run the CI job starts. On a pull request event it starts the merge-base run.
+    Top,
+    /// The merge-base run itself. It starts no further run.
+    FromBase,
+}
+
+/// The parsed command line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Options {
+    tier: Tier,
+    staged: bool,
+    ci: bool,
+    filter: Vec<String>,
+    crates: CrateScope,
+    rows: Rows,
+    level: Level,
+    /// The core step IDs the merge-base run already ran, in the branch pass after it. Their
+    /// rows print as `REPORT`, and their records go to `target/quality-report/`, so the
+    /// merge-base records in `target/quality/` stay. Empty on every other run; no flag sets it.
+    core_reports: Vec<String>,
+}
+
+fn usage(text: &str) -> HarnessError {
+    HarnessError::Usage(format!("{text}\n{USAGE}"))
+}
+
+fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
+    let Some((tier, rest)) = args.split_first() else {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    };
+    let tier = Tier::parse(tier).ok_or_else(|| usage(&format!("unknown tier `{tier}`")))?;
+    let mut options = Options {
+        tier,
+        staged: false,
+        ci: false,
+        filter: Vec::new(),
+        crates: CrateScope::Changed,
+        rows: Rows::Gate,
+        level: Level::Top,
+        core_reports: Vec::new(),
+    };
+    let mut rest = rest.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--staged" => options.staged = true,
+            "--ci" => options.ci = true,
+            "--all-crates" => options.crates = CrateScope::All,
+            "--report-only" => options.rows = Rows::ReportOnly,
+            "--from-base" => options.level = Level::FromBase,
+            "--step" => match rest.next() {
+                Some(id) if !id.starts_with('-') => options.filter.push(id.clone()),
+                Some(_) | None => return Err(usage("`--step` needs a step ID")),
+            },
+            other => return Err(usage(&format!("unknown argument `{other}`"))),
+        }
+    }
+    Ok(options)
+}
+
+/// Runs `verify` on the current checkout. The deadline clock starts once the run holds the
+/// checkout lock, so a wait never turns into `timeout` rows.
+pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    if let Some(root) = std::env::current_dir()
+        .ok()
+        .and_then(|here| crate::workspace::root_of(&here))
+    {
+        return workspace::run(&root, args);
+    }
+    let options = parse_options(args)?;
+    let root = repo::toplevel()?;
+    // A local run waits for another local run in this checkout, because both rebuild the
+    // same test fixtures under `target/`. CI runs never share a checkout, and the CI
+    // merge-base run starts a nested `verify`, so CI takes no lock.
+    let _lock = if options.ci {
+        None
+    } else {
+        Some(run_lock::acquire(&root)?)
+    };
+    if options.ci {
+        runner_pin::check(&Project::load(&root)?, runner_pin::RUNNING)?;
+    }
+    let started = Instant::now();
+    let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
+        return base_run::run(&root, &options, &vars, started);
+    }
+    run_in(&root, &options, &vars, started)
+        .inspect_err(|error| ledger_rows::record_error(&root, options.tier, error, &vars))
+}
+
+/// What the run reads before it plans.
+#[derive(Debug)]
+struct Inputs {
+    /// The no-VCS snapshot taken at the start of the run, or `None` in a git checkout. A
+    /// green run writes it, so the next run's change set starts there.
+    snapshot: Option<snapshot::Snapshot>,
+    /// The folder of each package, for `{path}` in `[repo] package_arg`.
+    package_dirs: Vec<(String, String)>,
+    project: Project,
+    branch: GatesFile,
+    quality: QualityFile,
+    name: String,
+    copy: DefaultCopy,
+    merge_base: Option<String>,
+    history: History,
+    place: Place,
+    changed: Vec<PathBuf>,
+    packages: Vec<String>,
+    lib_packages: Vec<String>,
+    /// True for the merge-base run of a CI pull request: `branch` is the default copy.
+    from_base: bool,
+    /// The working tree's own `harness/gates.toml` in a merge-base run, when this build can
+    /// load it and the branch changed it since the merge base. It tells a `--step` ID the
+    /// branch added from an unknown one. The branch pass runs that step.
+    tree_file: Option<GatesFile>,
+    /// Why a local run is a first run against an empty base (ruling R-16), or `None`.
+    first_run: Option<String>,
+}
+
+impl Inputs {
+    /// The reason each `GATE-DIFF` row prints: the first run's, else the default copy's.
+    fn gate_diff_reason(&self) -> String {
+        match &self.first_run {
+            Some(why) => format!("first run: {why}; the branch copy ran"),
+            None => self.copy.reason(&self.name),
+        }
+    }
+}
+
+/// Reads the gate files, the default branch and the change set. A CI run without history
+/// stops here, before `cargo metadata` runs.
+///
+/// A run plans from the branch's own `harness/gates.toml`, in branch form, and reads the
+/// default branch's copy only to mark each step the branch removed or changed (option B of
+/// harness.md section 15.1). The merge-base run of a CI pull request (`--from-base`) plans
+/// from the default branch's copy alone. A step the branch adds then runs only in the branch
+/// pass, and a branch file this build cannot load, such as one that names a newer check, does
+/// not stop that run.
+fn read_inputs(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+) -> Result<Inputs, HarnessError> {
+    let project = Project::load(root)?;
+    let place = place(options, env_var(vars, "GITHUB_EVENT_NAME"));
+    if !crate::vcs::is_git(root, &project) {
+        return read_inputs_no_vcs(root, options, project, place);
+    }
+    let from_base = options.level == Level::FromBase && place == Place::CiPullRequest;
+    // A merge-base run may skip any load error of the branch file, not only an unknown check.
+    // It plans from the default copy, and `run_filter` drops no `--step` ID without the branch
+    // file. When the branch changed the file, the branch pass loads it again with its own
+    // build and fails the run on any error. When it did not, the file is the merge base's own
+    // copy, which this build loads.
+    let loaded = match GatesFile::load(root) {
+        Ok(file) => Some(file),
+        Err(_) if from_base => None,
+        Err(error) => return Err(error),
+    };
+    let (name, copy, mut first_run) = default_of(root, (place, vars), &project, loaded.as_ref())?;
+    let quality = effective_quality(root, &name, &copy, QualityFile::load(root)?)?;
+    let (branch, tree_file) = match (from_base, &copy, loaded) {
+        (true, DefaultCopy::Found(file) | DefaultCopy::Mismatch(file), tree_file) => {
+            (file.clone(), tree_file)
+        }
+        (_, _, Some(file)) => (file, None),
+        (_, _, None) => (GatesFile::load(root)?, None),
+    };
+    let found = merge_base_of(root, place, &name, &mut first_run)?;
+    let at_tip = first_run.is_none() && at_default_tip(root, &name)?;
+    // A tip with a merge base is `History::DefaultTip` below. A root-commit tip has no merge
+    // base, so only `Place::CiDefaultTip` lets that run pass `check_history`.
+    let place = if place == Place::Ci && at_tip && found.is_none() {
+        Place::CiDefaultTip
+    } else {
+        place
+    };
+    plan::check_history(place, copy.baseline(), found.as_deref())?;
+    let had_base = found.is_some();
+    let merge_base = effective_merge_base(root, found)?;
+    // Only `HEAD` at the default branch commit counts as the tip. A `HEAD` behind the tip
+    // also equals its merge base, but a CI run there is still refused (fail closed).
+    let history = if had_base && merge_base.is_none() && at_tip {
+        History::DefaultTip
+    } else {
+        History::AsFound
+    };
+    let changed = changed_of(root, options, first_run.as_deref(), merge_base.as_deref())?;
+    // An unchanged tree file is the merge base's copy. A step it holds that the default tip
+    // removed is no branch-added step.
+    let gates_path = Path::new("harness").join("gates.toml");
+    let tree_file = tree_file.filter(|_| changed.contains(&gates_path));
+    let workspace = packages::workspace_packages(root, &project)?;
+    let packages = select_packages(
+        (root, &workspace),
+        options.crates,
+        merge_base.as_deref(),
+        &changed,
+        &project,
+    );
+    let package_dirs = packages::package_dirs(&workspace);
+    let lib_packages = workspace
+        .iter()
+        .filter(|krate| krate.has_lib && packages.contains(&krate.name))
+        .map(|krate| krate.name.clone())
+        .collect();
+    Ok(Inputs {
+        snapshot: None,
+        package_dirs,
+        project,
+        branch,
+        quality,
+        name,
+        copy,
+        merge_base,
+        history,
+        place,
+        changed,
+        packages,
+        lib_packages,
+        from_base,
+        tree_file,
+        first_run,
+    })
+}
+
+/// The default branch of a git run, its copy, and why the run is a first run (ruling R-16).
+/// A local run takes the name from `[workspace] default_branch` of `harness/project.toml`,
+/// else from `[repo] default_branch` of the gates file. A first run trusts no default copy.
+fn default_of(
+    root: &Path,
+    (place, vars): (Place, &[(OsString, OsString)]),
+    project: &Project,
+    loaded: Option<&GatesFile>,
+) -> Result<(String, DefaultCopy, Option<String>), HarnessError> {
+    let from_file = project
+        .workspace
+        .default_branch
+        .clone()
+        .unwrap_or_else(|| loaded.map_or_else(String::new, |file| file.default_branch.clone()));
+    let name = default_name(root, &from_file, place, vars)?;
+    let first_run = if place == Place::Local {
+        default_branch::first_run_reason(root, &name)?
+    } else {
+        None
+    };
+    let copy = if first_run.is_some() {
+        DefaultCopy::NoRef
+    } else {
+        default_copy(root, &name)?
+    };
+    Ok((name, copy, first_run))
+}
+
+/// The merge base with `name`, or `None`. A first run has none, and a local run with no merge
+/// base becomes a first run (ruling R-16).
+fn merge_base_of(
+    root: &Path,
+    place: Place,
+    name: &str,
+    first_run: &mut Option<String>,
+) -> Result<Option<String>, HarnessError> {
+    if first_run.is_some() {
+        return Ok(None);
+    }
+    let found = git::merge_base(root, name)?;
+    if place == Place::Local && found.is_none() {
+        *first_run = Some(format!("no merge base with {name}"));
+    }
+    Ok(found)
+}
+
+/// The changed files of a git run. A first run compares with an empty base, so every file
+/// counts as changed (ruling R-16).
+fn changed_of(
+    root: &Path,
+    options: &Options,
+    first_run: Option<&str>,
+    merge_base: Option<&str>,
+) -> Result<Vec<PathBuf>, HarnessError> {
+    let changes = if options.staged {
+        git::Changes::Staged
+    } else {
+        git::Changes::WorkingTree
+    };
+    let base = if first_run.is_some() {
+        Some(git::EMPTY_TREE)
+    } else {
+        merge_base
+    };
+    git::changed_files(root, base, changes)
+}
+
+/// Reads the inputs of a checkout with no version control (design D-4): the gates and quality
+/// files as they stand (there is no default branch to compare with, so no step is a
+/// `GATE-DIFF`), and the change set of the snapshot of the last green run.
+fn read_inputs_no_vcs(
+    root: &Path,
+    options: &Options,
+    project: Project,
+    place: Place,
+) -> Result<Inputs, HarnessError> {
+    let branch = GatesFile::load(root)?;
+    let quality = QualityFile::load(root)?;
+    let (changed, taken) = snapshot::change_set(root)?;
+    let workspace = packages::workspace_packages(root, &project)?;
+    let packages = match options.crates {
+        CrateScope::All => workspace.iter().map(|krate| krate.name.clone()).collect(),
+        CrateScope::Changed => packages::changed_packages(root, &project, &workspace, &changed),
+    };
+    let lib_packages = workspace
+        .iter()
+        .filter(|krate| krate.has_lib && packages.contains(&krate.name))
+        .map(|krate| krate.name.clone())
+        .collect();
+    Ok(Inputs {
+        snapshot: Some(taken),
+        package_dirs: packages::package_dirs(&workspace),
+        project,
+        name: branch.default_branch.clone(),
+        copy: DefaultCopy::Found(branch.clone()),
+        branch,
+        quality,
+        merge_base: None,
+        history: History::Snapshot,
+        place,
+        changed,
+        packages,
+        lib_packages,
+        from_base: false,
+        tree_file: None,
+        first_run: None,
+    })
+}
+
+/// True when `HEAD` is the commit of the default branch `name`: a push or schedule run on the
+/// default branch itself. Such a run has no change set, so it covers every crate, and each
+/// step that reads the merge base prints a skip.
+fn at_default_tip(root: &Path, name: &str) -> Result<bool, HarnessError> {
+    let tip = git::branch_commit(root, name)?;
+    Ok(tip.is_some() && tip == git::commit_of(root, "HEAD")?)
+}
+
+/// Plans the run from what [`read_inputs`] found.
+fn plan_run(inputs: &Inputs, options: &Options) -> Result<Vec<PlannedStep>, HarnessError> {
+    plan::plan(&PlanInput {
+        tier: options.tier,
+        branch: &inputs.branch,
+        baseline: inputs.copy.baseline(),
+        registry: CHECKS,
+        filter: &options.filter,
+        changed_files: &inputs.changed,
+        packages: &inputs.packages,
+        lib_packages: &inputs.lib_packages,
+        merge_base: inputs.merge_base.as_deref(),
+        history: inputs.history,
+        crates: options.crates,
+        place: inputs.place,
+    })
+}
+
+/// Runs `verify` on the checkout at `root`, with `vars` as the process environment and the
+/// deadline counted from `started`.
+fn run_in(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    started: Instant,
+) -> Result<Report, HarnessError> {
+    let inputs = read_inputs(root, options, vars)?;
+    let merge_base = inputs.merge_base.as_deref();
+    let Some(filter) = run_filter(options, &inputs) else {
+        return Ok(Report {
+            lines: vec![NO_BASE_STEP.to_owned()],
+            code: ExitCode::Success,
+        });
+    };
+    let planned = plan_run(
+        &inputs,
+        &Options {
+            filter,
+            ..options.clone()
+        },
+    )?;
+    check_parsers(&planned, PARSERS)?;
+    let (vcs, tools_root) = vcs_and_tools_root(root, &inputs)?;
+    let pinning = pin_policy(options, vars);
+    let unpinned = pins::check(root, &tools_root, &planned, pinning, path_var(vars))?;
+    let (head, clean) = start_records(root, options, vcs)?;
+    let run_dir = logs::create_run(root, SystemTime::now())?;
+    let expansion = expansion(
+        root,
+        &run_dir,
+        &planned,
+        package_inputs(root, &inputs),
+        merge_base,
+    )?;
+    let approval = if options.ci {
+        approval_of(root, vars, merge_base, &planned)?
+    } else {
+        None
+    };
+    let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
+    let context = CheckContext {
+        root,
+        merge_base,
+        staged: options.staged,
+        ci: options.ci,
+        changed_files: &inputs.changed,
+        packages: &inputs.packages,
+        approval: approval.as_ref(),
+        project: &inputs.project,
+        policy: &policy,
+    };
+    let reason = inputs.gate_diff_reason();
+    let result = run_steps(&RunInput {
+        root,
+        tools_root: &tools_root,
+        run_dir: &run_dir,
+        planned: &planned,
+        context: &context,
+        quality: &inputs.quality,
+        registry: CHECKS,
+        parsers: PARSERS,
+        parent_env: vars,
+        place: inputs.place,
+        expansion: &expansion,
+        deadline: (options.tier == Tier::Fast)
+            .then(|| Duration::from_secs(u64::from(FAST_DEADLINE_S))),
+        started,
+        gate_diff_reason: &reason,
+        unpinned: &unpinned,
+        report_only: options.rows == Rows::ReportOnly,
+        report_steps: &options.core_reports,
+    })?;
+    write_timing(&run_dir, options.tier, &result)?;
+    if options.rows == Rows::ReportOnly {
+        // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
+        // it, and its records stay in `target/quality-report/`.
+        let (lines, code) = render::render_report(&as_reports(result.rows), &run_dir);
+        return Ok(Report { lines, code });
+    }
+    let report = end_gate_run(
+        (root, options, vars),
+        &planned,
+        result.rows,
+        (&run_dir, inputs.snapshot.as_ref()),
+        (head, clean),
+    )?;
+    let over = over_budget(options.tier, &planned);
+    Ok(notes(report, inputs.first_run.as_deref(), over))
+}
+
+/// `report` with the first-run note on its verdict line and the budget note first.
+fn notes(report: Report, first_run: Option<&str>, over_budget: Option<u32>) -> Report {
+    let report = first_run_note(report, first_run);
+    let Some(total) = over_budget else {
+        return report;
+    };
+    let mut lines = vec![budget_note(total)];
+    lines.extend(report.lines);
+    Report { lines, ..report }
+}
+
+/// The planned budget of a fast run when it passes the deadline (ruling R-19).
+fn over_budget(tier: Tier, planned: &[PlannedStep]) -> Option<u32> {
+    (tier == Tier::Fast)
+        .then(|| planned_budget(planned))
+        .filter(|total| *total > FAST_DEADLINE_S)
+}
+
+/// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
+fn planned_budget(planned: &[PlannedStep]) -> u32 {
+    crate::config::gates::budget(
+        planned
+            .iter()
+            .filter(|entry| entry.verdict == Verdict::Run)
+            .map(|entry| &entry.step),
+    )
+}
+
+/// The line of a fast run whose planned steps may not fit the deadline (ruling R-19): the
+/// deadline holds, so a step still running at it is killed and fails as a timeout.
+fn budget_note(total: u32) -> String {
+    format!(
+        "budget: the planned fast steps allow {total} s, over the {FAST_DEADLINE_S} s deadline; \
+         a step still running at the deadline FAILs as a timeout. Fix: lower `timeout_s` in \
+         harness/gates.toml, or move a step to the full tier"
+    )
+}
+
+/// `report` with the first-run note on its verdict line: the steps that need a merge base
+/// were skipped, never passed (ruling R-16).
+fn first_run_note(mut report: Report, first_run: Option<&str>) -> Report {
+    if let (Some(why), Some(last)) = (first_run, report.lines.last_mut()) {
+        *last = format!("{last}; first run ({why}): steps that need a merge base were skipped");
+    }
+    report
+}
+
+/// Ends a gate run: the core steps of a merge-base run as reports, the `THEIRS` rows
+/// ([`theirs`]), the ledger records ([`ledger_rows`]), then [`finish_run`].
+fn end_gate_run(
+    (root, options, vars): (&Path, &Options, &[(OsString, OsString)]),
+    planned: &[PlannedStep],
+    rows: Vec<Row>,
+    (run_dir, taken): (&Path, Option<&snapshot::Snapshot>),
+    (head, clean): (Option<String>, bool),
+) -> Result<Report, HarnessError> {
+    let rows = core_as_reports(rows, &options.core_reports);
+    let (rows, theirs) = theirs::attribute(root, rows, options, vars);
+    ledger_rows::record_run(root, options.tier, (planned, vars), &rows);
+    finish_run((root, options), run_dir, &rows, taken, (head, clean))
+        .map(|report| theirs::note(report, theirs))
+}
+
+/// The version control of the run, and the checkout whose `.harness/tools` holds the pinned
+/// tools: the main checkout with git, the root itself with no VCS.
+fn vcs_and_tools_root(root: &Path, inputs: &Inputs) -> Result<(Vcs, PathBuf), HarnessError> {
+    Ok(if inputs.snapshot.is_none() {
+        (Vcs::Git, git::main_checkout_of(root)?)
+    } else {
+        (Vcs::None, root.to_path_buf())
+    })
+}
+
+/// The `PATH` of the process environment `vars`.
+fn path_var(vars: &[(OsString, OsString)]) -> Option<&std::ffi::OsStr> {
+    vars.iter()
+        .find(|(key, _)| key == "PATH")
+        .map(|(_, value)| value.as_os_str())
+}
+
+/// The package inputs of the placeholder expansion.
+fn package_inputs(root: &Path, inputs: &Inputs) -> PackageInputs {
+    PackageInputs {
+        packages: inputs.packages.clone(),
+        lib_packages: inputs.lib_packages.clone(),
+        package_arg: package_arg(root, &inputs.project),
+        package_dirs: inputs.package_dirs.clone(),
+    }
+}
+
+/// Ends a gate run: [`finish_gate_run`] in a git checkout; with no VCS the advisory record,
+/// and the snapshot `taken` at the start written after a green run of the whole tier.
+fn finish_run(
+    (root, options): (&Path, &Options),
+    run_dir: &Path,
+    rows: &[Row],
+    taken: Option<&snapshot::Snapshot>,
+    (head, clean): (Option<String>, bool),
+) -> Result<Report, HarnessError> {
+    let Some(taken) = taken else {
+        return finish_gate_run(root, options, run_dir, rows, (head, clean));
+    };
+    let mut report = finish_gate_run_advisory(root, options, run_dir, rows)?;
+    // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
+    // change set as it was, so the next run checks the same files again.
+    if report.code == ExitCode::Success && options.filter.is_empty() {
+        snapshot::write(root, taken)?;
+        report.lines.push(format!(
+            "snapshot: {} files in {}",
+            taken.files.len(),
+            snapshot::FILE
+        ));
+    }
+    Ok(report)
+}
+
+/// [`finish_gate_run`] for a checkout with no version control: no head, no clean tree, and
+/// the verdict line and `gate.json` carry the policy-pin note of [`crate::trust`]:
+/// `no VCS, policy pinned` when a person pinned the judged files and they still match, else
+/// `advisory: no VCS, policy not pinned`. The checks that need history were skipped, never
+/// passed, either way.
+fn finish_gate_run_advisory(
+    root: &Path,
+    options: &Options,
+    run_dir: &Path,
+    rows: &[Row],
+) -> Result<Report, HarnessError> {
+    logs::copy_records(root, run_dir)?;
+    let home = crate::trust::process_config_home();
+    let note = crate::trust::status(home.as_deref(), root).note();
+    let (mut lines, code) = render::render(rows, run_dir);
+    if let Some(last) = lines.last_mut() {
+        *last = format!("{last}; {note}");
+    }
+    let mut recorded = render::record_lines(rows, run_dir);
+    if let Some(last) = recorded.last_mut() {
+        *last = format!("{last}; {note}");
+    }
+    let mut record = gate_record(options, (None, false), &recorded, code);
+    record.advisory = Some(note.to_owned());
+    record.write(run_dir)?;
+    Ok(Report { lines, code })
+}
+
+/// Each row of a step in `core` as a `REPORT` row, as [`as_reports`] makes it. A `GATE-DIFF`
+/// row stays, so it still shows and still counts as no row.
+fn core_as_reports(rows: Vec<Row>, core: &[String]) -> Vec<Row> {
+    rows.into_iter()
+        .map(|row| {
+            if row.kind != RowKind::GateDiff && core.contains(&row.id) {
+                as_report(row)
+            } else {
+                row
+            }
+        })
+        .collect()
+}
+
+/// Clears the step records of the folder this run writes, and returns the `HEAD` commit and
+/// whether the tree is clean. A gate run also names that checkout in [`logs::HEAD_FILE`]. A
+/// report pass leaves the file alone: it names what measured the gate records in
+/// `target/quality/`, and a report pass writes none of them. The branch pass after a
+/// merge-base run keeps `target/quality/`, which holds the merge-base core records.
+fn start_records(
+    root: &Path,
+    options: &Options,
+    vcs: Vcs,
+) -> Result<(Option<String>, bool), HarnessError> {
+    let (head, clean) = match vcs {
+        Vcs::Git => (git::commit_of(root, "HEAD")?, git::is_clean(root)?),
+        Vcs::None => (None, false),
+    };
+    match options.rows {
+        Rows::Gate => {
+            if options.core_reports.is_empty() {
+                logs::clear_records(root)?;
+            } else {
+                logs::clear_records_in(&logs::report_records_folder(root))?;
+            }
+            let measured = head
+                .clone()
+                .map(|commit| logs::MeasuredHead { commit, clean });
+            logs::write_head(root, measured.as_ref())?;
+        }
+        Rows::ReportOnly => logs::clear_records_in(&logs::report_records_folder(root))?,
+    }
+    Ok((head, clean))
+}
+
+/// Ends a gate run whose steps wrote `rows`: it copies the records into `run_dir`, writes
+/// [`logs::HEAD_FILE`] again with the tree state at the end, and writes `gate.json`.
+fn finish_gate_run(
+    root: &Path,
+    options: &Options,
+    run_dir: &Path,
+    rows: &[Row],
+    (head, clean): (Option<String>, bool),
+) -> Result<Report, HarnessError> {
+    logs::copy_records(root, run_dir)?;
+    let (lines, code) = render::render(rows, run_dir);
+    let clean = clean_at_end(root, (head.as_deref(), clean))?;
+    let at_end = head
+        .clone()
+        .map(|commit| logs::MeasuredHead { commit, clean });
+    logs::write_head(root, at_end.as_ref())?;
+    let recorded = render::record_lines(rows, run_dir);
+    gate_record(options, (head, clean), &recorded, code).write(run_dir)?;
+    Ok(Report { lines, code })
+}
+
+/// The line of a merge-base run whose `--step` IDs all name steps the branch added.
+const NO_BASE_STEP: &str =
+    "merge-base run: no --step names a step of the merge-base gates file; 0 steps ran";
+
+/// The `--step` IDs the run plans with. A merge-base run drops an ID only when its own gates
+/// file and harness checks lack it and the working tree's changed gates file defines it: a
+/// step the branch added, which the branch pass runs. A core step ID of [`base::CORE_STEPS`]
+/// is never dropped, so a branch cannot turn the core run into one that runs no step. Every other ID stays, so a typo
+/// is still a usage error. `None` when every given ID was dropped: the run then has no step.
+fn run_filter(options: &Options, inputs: &Inputs) -> Option<Vec<String>> {
+    if !inputs.from_base || options.filter.is_empty() {
+        return Some(options.filter.clone());
+    }
+    let steps = options.tier.steps(&inputs.branch);
+    let known = |id: &String| {
+        steps.iter().any(|step| &step.id == id)
+            || CHECKS.iter().any(|entry| entry.harness && entry.id == id)
+    };
+    let added = |id: &String| {
+        inputs
+            .tree_file
+            .as_ref()
+            .is_some_and(|file| options.tier.steps(file).iter().any(|step| &step.id == id))
+    };
+    let kept: Vec<String> = options
+        .filter
+        .iter()
+        .filter(|id| known(id) || !added(id) || base::CORE_STEPS.contains(&id.as_str()))
+        .cloned()
+        .collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// Each row of `rows` as a `REPORT` row whose summary names the kind it had, so no row fails
+/// the run.
+fn as_reports(rows: Vec<Row>) -> Vec<Row> {
+    rows.into_iter().map(as_report).collect()
+}
+
+/// `row` as a `REPORT` row whose summary names the kind it had.
+fn as_report(row: Row) -> Row {
+    match row.kind {
+        RowKind::Report => row,
+        kind @ (RowKind::Pass
+        | RowKind::Fail
+        | RowKind::Unknown
+        | RowKind::Defer
+        | RowKind::Skip
+        | RowKind::GateDiff) => {
+            let summary = row.lines.first().map_or("", String::as_str);
+            Row {
+                lines: vec![format!("was {}: {summary}", kind.label())],
+                kind: RowKind::Report,
+                id: row.id,
+            }
+        }
+    }
+}
+
+/// The checks that read the owner's approval (harness.md section 15.2). `commits` reads only
+/// its checked head, so a fast CI run does not count GitHub's test merge as a branch commit.
+const APPROVAL_CHECKS: &[&str] = &["protected-diff", "test-integrity", "commits"];
+
+/// The approval checks that read only the checked pull request head, which git and the event
+/// file give. Every other approval check needs the GitHub reads.
+const HEAD_ONLY_CHECKS: &[&str] = &["commits"];
+
+/// True when a step that runs is a check that reads the owner's approval. Only then does a CI
+/// run read the pull request head, and [`needs_github`] says whether it reads GitHub too.
+fn reads_approval(planned: &[PlannedStep]) -> bool {
+    planned.iter().any(|planned| {
+        matches!(planned.verdict, Verdict::Run)
+            && matches!(&planned.step.action, Action::Check(id) if APPROVAL_CHECKS.contains(&id.as_str()))
+    })
+}
+
+/// True when a step that runs is an approval check that is not in [`HEAD_ONLY_CHECKS`]. Only
+/// then does a CI run read the reviews, the comments, the author and the code owners from
+/// GitHub. A fast run, whose one approval check is `commits`, reads no GitHub API.
+fn needs_github(planned: &[PlannedStep]) -> bool {
+    planned.iter().any(|planned| {
+        matches!(planned.verdict, Verdict::Run)
+            && matches!(&planned.step.action, Action::Check(id)
+                if APPROVAL_CHECKS.contains(&id.as_str())
+                    && !HEAD_ONLY_CHECKS.contains(&id.as_str()))
+    })
+}
+
+/// The approval facts the checks of a `--ci` run read. A run whose steps read no approval gets
+/// `None`. GitHub is read only when [`needs_github`] says so, else only the head.
+///
+/// # Errors
+///
+/// Returns the error of [`ci_approval::read`] or [`ci_approval::read_head`].
+fn approval_of(
+    root: &Path,
+    vars: &[(OsString, OsString)],
+    merge_base: Option<&str>,
+    planned: &[PlannedStep],
+) -> Result<Option<checks::Approval>, HarnessError> {
+    if !reads_approval(planned) {
+        return Ok(None);
+    }
+    let event =
+        env_var(vars, "GITHUB_EVENT_PATH").and_then(|file| std::fs::read_to_string(file).ok());
+    if needs_github(planned) {
+        ci_approval::read(root, vars, merge_base, event.as_deref())
+    } else {
+        ci_approval::read_head(root, vars, event.as_deref())
+    }
+}
+
+/// The packages the run covers: every crate with `--all-crates` or with no merge base, which
+/// fails closed, else the crates the change touches.
+fn select_packages(
+    (root, workspace): (&Path, &[crates::Crate]),
+    scope: CrateScope,
+    merge_base: Option<&str>,
+    changed: &[PathBuf],
+    project: &Project,
+) -> Vec<String> {
+    match (scope, merge_base) {
+        (CrateScope::All, _) | (CrateScope::Changed, None) => {
+            workspace.iter().map(|krate| krate.name.clone()).collect()
+        }
+        (CrateScope::Changed, Some(_)) => {
+            packages::changed_packages(root, project, workspace, changed)
+        }
+    }
+}
+
+/// The argv of one package in `{packages}`: empty for cargo's `-p <name>` (the default of the
+/// cargo provider), else `[repo] package_arg` or `{path}`.
+fn package_arg(root: &Path, project: &Project) -> Vec<String> {
+    let words = project.package_arg(root);
+    if words == ["-p", "{name}"] {
+        Vec::new()
+    } else {
+        words
+    }
+}
+
+/// The value of the variable `wanted` in the environment snapshot `vars`, when it is UTF-8.
+fn env_var<'a>(vars: &'a [(OsString, OsString)], wanted: &str) -> Option<&'a str> {
+    vars.iter()
+        .find(|(key, _)| key == wanted)
+        .and_then(|(_, value)| value.to_str())
+}
+
+/// The pin policy: unpinned tools are allowed only on a local run with
+/// [`pins::ALLOW_UNPINNED`] set to `1`. `--ci` never honours it, and neither does a run on a
+/// CI runner, where `GITHUB_ACTIONS` or `CI` is set.
+fn pin_policy(options: &Options, vars: &[(OsString, OsString)]) -> pins::Policy {
+    let runner = ["GITHUB_ACTIONS", "CI"]
+        .iter()
+        .any(|name| env_var(vars, name).is_some_and(|value| !value.is_empty()));
+    let opted_out = [pins::ALLOW_UNPINNED, pins::LEGACY_ALLOW_UNPINNED]
+        .iter()
+        .any(|name| env_var(vars, name) == Some("1"));
+    if !options.ci && !runner && opted_out {
+        pins::Policy::AllowUnpinned
+    } else {
+        pins::Policy::Pinned
+    }
+}
+
+/// Where the run happens: `--ci` and the CI event name. A review event is a pull request
+/// run too, so it sees a new approval (harness.md section 15.2).
+fn place(options: &Options, event_name: Option<&str>) -> Place {
+    match (options.ci, event_name) {
+        (false, _) => Place::Local,
+        (true, Some(name)) if event::PULL_REQUEST_EVENTS.contains(&name) => Place::CiPullRequest,
+        (true, _) => Place::Ci,
+    }
+}
+
+/// Refuses a planned program step with no parser (HAR-11). A removed step is left out.
+fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<(), HarnessError> {
+    // A removed step does not run, and the branch may have deleted its parser with it.
+    for entry in planned
+        .iter()
+        .filter(|entry| entry.verdict != Verdict::Removed)
+    {
+        let is_program = matches!(entry.step.action, Action::Program { .. });
+        let name = entry.step.parse.parser_of(&entry.step.id);
+        if is_program && parsers::find_in(table, name).is_none() {
+            return Err(config(if entry.step.parse.parser.is_some() {
+                format!(
+                    "step {}: no parser named `{name}`; use one of {} or a built-in parser \
+                     (HAR-11)",
+                    entry.step.id,
+                    parsers::GENERIC.join(", ")
+                )
+            } else {
+                format!(
+                    "no parser for step {}; set `parser` in harness/gates.toml (one of {}) or \
+                     add its parser to PARSERS in runner/src/parsers.rs (HAR-11)",
+                    entry.step.id,
+                    parsers::GENERIC.join(", ")
+                )
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// Runs each planned step in order and builds its rows. Each step's record goes to
+/// `target/quality/<step>.json`. At the deadline the running step is killed, and each step
+/// not yet done fails with `timeout`.
+///
+/// # Errors
+///
+/// Returns the error of an in-process check, and [`HarnessError::Environment`] when a log or
+/// record cannot be written.
+pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
+    let started = input.started;
+    let mut rows = Vec::new();
+    let mut walls = Vec::new();
+    for planned in &per_unit::split(input) {
+        if planned.verdict == Verdict::Removed {
+            // The branch removed the step: it does not run and writes no record.
+        } else if let Some(row) = render::verdict_row(planned) {
+            logs::write_record_in(
+                &records_folder(input, &planned.step.id),
+                &skipped_record(&planned.step),
+            )?;
+            rows.push(row);
+        } else {
+            let left = input
+                .deadline
+                .map(|deadline| deadline.saturating_sub(started.elapsed()));
+            let (row, wall) = run_one(input, &planned.step, left)?;
+            walls.push((planned.step.id.clone(), wall));
+            rows.push(row);
+        }
+        if planned.gate_diff {
+            rows.push(render::gate_diff_row(
+                &planned.step.id,
+                input.gate_diff_reason,
+            ));
+        }
+    }
+    Ok(RunResult {
+        rows,
+        walls,
+        wall: started.elapsed(),
+    })
+}
+
+/// The folder the run writes the record of the step `id` to.
+fn records_folder(input: &RunInput<'_>, id: &str) -> PathBuf {
+    if input.report_only || input.report_steps.iter().any(|step| step == id) {
+        logs::report_records_folder(input.root)
+    } else {
+        logs::records_folder(input.root)
+    }
+}
+
+fn skipped_record(step: &Step) -> StepRecord {
+    StepRecord {
+        step: step.id.clone(),
+        examined: 0,
+        state: crate::record::StepState::Skipped,
+        findings: Vec::new(),
+    }
+}
+
+/// Runs one step with `left` time before the deadline, and writes its record.
+fn run_one(
+    input: &RunInput<'_>,
+    step: &Step,
+    left: Option<Duration>,
+) -> Result<(Row, Duration), HarnessError> {
+    let log = input.run_dir.join(format!("{}.log", step.id));
+    let begun = Instant::now();
+    let ending = match (&step.action, left) {
+        (_, Some(Duration::ZERO)) => {
+            write_log(
+                &log,
+                "xtask: the tier deadline passed before this step started\n",
+            )?;
+            Ending::TimedOut {
+                limit: input.deadline.unwrap_or_default(),
+            }
+        }
+        (Action::Check(id), _) => run_check(input, id, &log)?,
+        (Action::Program { program, args }, _) => {
+            run_program_step(input, step, (program, args), left, &log)?
+        }
+    };
+    let ending = past_deadline(input, ending, &log)?;
+    let wall = begun.elapsed();
+    let tail = match (&step.action, &ending) {
+        (Action::Program { .. }, _) | (_, Ending::TimedOut { .. }) => {
+            logs::read_tail(&log, TAIL_LINES)
+        }
+        (Action::Check(_), _) => Vec::new(),
+    };
+    let (mut row, record) = render::step_row(&StepEnd {
+        step,
+        ending: &ending,
+        wall,
+        quality: input.quality,
+        log: &log,
+        tail: &tail,
+    });
+    logs::write_record_in(&records_folder(input, &step.id), &record)?;
+    if let (Some(note), Some(summary)) = (input.unpinned.get(&step.id), row.lines.first_mut()) {
+        *summary = format!("{note}; {summary}");
+    }
+    Ok((row, wall))
+}
+
+/// A step that ended after the deadline becomes `FAIL timeout`, whatever it found. An
+/// in-process check cannot be killed, so this is where its overrun shows.
+fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<Ending, HarnessError> {
+    let Some(deadline) = input.deadline else {
+        return Ok(ending);
+    };
+    if matches!(ending, Ending::TimedOut { .. }) || input.started.elapsed() <= deadline {
+        return Ok(ending);
+    }
+    let text = format!(
+        "{}xtask: the step ended after the tier deadline of {} s\n",
+        std::fs::read_to_string(log).unwrap_or_default(),
+        deadline.as_secs()
+    );
+    write_log(log, &text)?;
+    Ok(Ending::TimedOut { limit: deadline })
+}
+
+/// Runs an in-process check and writes its finding lines to the log.
+fn run_check(input: &RunInput<'_>, id: &str, log: &Path) -> Result<Ending, HarnessError> {
+    let entry = checks::find(input.registry, id).ok_or_else(|| {
+        config(format!(
+            "step {id} names no xtask check; name an entry of CHECKS"
+        ))
+    })?;
+    let output = (entry.run)(input.context)?;
+    let mut text = format!("xtask check {id}: {} examined\n", output.examined);
+    for finding in &output.findings {
+        text.push_str(&crate::commands::problem_line(id, finding));
+        text.push('\n');
+    }
+    write_log(log, &text)?;
+    Ok(Ending::Checked(output))
+}
+
+/// Runs a program step under its own timeout and the time left before the deadline.
+fn run_program_step(
+    input: &RunInput<'_>,
+    step: &Step,
+    (program, args): (&str, &[String]),
+    left: Option<Duration>,
+    log: &Path,
+) -> Result<Ending, HarnessError> {
+    let parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
+        .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
+    let env = run_step::step_env_with(
+        input.parent_env,
+        input.tools_root,
+        input.place,
+        &step.env,
+        &input.context.project.repo.env_passthrough,
+    )?;
+    let own = step.timeout_s.map_or(MAX_TIMEOUT, |seconds| {
+        Duration::from_secs(u64::from(seconds))
+    });
+    let spec = ProgramSpec {
+        program: run_step::resolve_program(program, &env),
+        args: expand(args, &step_expansion(input.expansion, step.packages)),
+        env,
+        cwd: step
+            .dir
+            .as_ref()
+            .map_or_else(|| input.root.to_path_buf(), |dir| input.root.join(dir)),
+        timeout: left.map_or(own, |left| own.min(left)),
+        log: log.to_path_buf(),
+    };
+    let limit = spec.timeout;
+    let context = ParseContext {
+        spec: &step.parse,
+        root: input.root,
+        started: SystemTime::now(),
+        merge_base: input.context.merge_base,
+    };
+    Ok(render::program_ending(
+        &run_step::run_program(&spec),
+        limit,
+        parser,
+        &context,
+    ))
+}
+
+fn write_log(log: &Path, text: &str) -> Result<(), HarnessError> {
+    std::fs::write(log, text).map_err(|error| HarnessError::Environment {
+        what: format!("cannot write the log {}: {error}", log.display()),
+        install: "check that the checkout folder is writable".to_owned(),
+    })
+}
+
+/// Whether the run checked one clean commit: the tree was clean at the start, is clean at the
+/// end, and `HEAD` is still `head`. A commit or an edit made during the run gives false. An
+/// edit made and then reverted during the run is not seen.
+fn clean_at_end(root: &Path, (head, clean): (Option<&str>, bool)) -> Result<bool, HarnessError> {
+    if !clean {
+        return Ok(false);
+    }
+    Ok(git::is_clean(root)? && git::commit_of(root, "HEAD")?.as_deref() == head)
+}
+
+/// The record `evidence` reads from the run folder: the tier, the head commit at the start and
+/// whether the tree was clean at the start and the end with that head, the exit code, the
+/// printed lines, and the `--step` and `--staged` limits.
+fn gate_record(
+    options: &Options,
+    (head, clean): (Option<String>, bool),
+    lines: &[String],
+    code: ExitCode,
+) -> GateRecord {
+    GateRecord {
+        tier: options.tier.name().to_owned(),
+        head,
+        clean,
+        code: code as u8,
+        lines: lines.to_vec(),
+        steps: options.filter.clone(),
+        staged: options.staged,
+        advisory: None,
+    }
+}
+
+/// Writes the wall time of the tier and of each step to `timing.json` (QM-103).
+fn write_timing(run_dir: &Path, tier: Tier, result: &RunResult) -> Result<(), HarnessError> {
+    let steps: Vec<serde_json::Value> = result
+        .walls
+        .iter()
+        .map(|(step, wall)| serde_json::json!({ "step": step, "wall_ms": wall.as_millis() }))
+        .collect();
+    let value = serde_json::json!({
+        "tier": tier.name(),
+        "wall_ms": result.wall.as_millis(),
+        "steps": steps,
+    });
+    write_log(&run_dir.join("timing.json"), &format!("{value:#}\n"))
+}
+
+#[cfg(test)]
+mod tests;

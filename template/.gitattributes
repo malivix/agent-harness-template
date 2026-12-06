@@ -1,0 +1,3 @@
+# Every text file uses LF line endings (COMPAT-10). Language packs add their lockfile lines,
+# such as the rust pack's `Cargo.lock linguist-generated=true`.
+* text=auto eol=lf

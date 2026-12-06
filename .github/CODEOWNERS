@@ -1,0 +1,46 @@
+# harness:managed:start
+# Written by `harness sync` from harness/policy.toml [[protected]] and [critical].
+# agent-instructions: changing it changes what every agent is told
+/AGENTS.md @owner-login
+/CLAUDE.md @owner-login
+/.claude/rules/** @owner-login
+/.claude/settings.json @owner-login
+/.agents/agents/** @owner-login
+/.codex/** @owner-login
+# harness-config: changing it changes a gate or a rule
+/harness/** @owner-login
+/.githooks/** @owner-login
+/.github/workflows/** @owner-login
+/.gitattributes @owner-login
+/.worktreeinclude @owner-login
+# standards: only the owner changes a rule (STD-01); the runner writes the history file
+/docs/standards/** @owner-login
+/docs/quality/history.jsonl @owner-login
+# supply-chain: an exception, licence or threat entry is an owner decision (SEC-08, LIC-01)
+/supply-chain/** @owner-login
+/THREATS.md @owner-login
+**/tests/secret_canary.* @owner-login
+/contracts/** @owner-login
+/vendor/** @owner-login
+/REUSE.toml @owner-login
+/LICENSE* @owner-login
+/LICENSES/** @owner-login
+/typos.toml @owner-login
+/.rumdl.toml @owner-login
+# tests-and-decisions: the owner sees test and ADR changes; test-integrity and the adr-accept rule are the checks
+**/tests/** @owner-login
+*.snap @owner-login
+/docs/decisions/** @owner-login
+# critical: never below T3
+/harness/policy.toml @owner-login
+/harness/gates.toml @owner-login
+/harness/quality.toml @owner-login
+/.github/CODEOWNERS @owner-login
+/CODEOWNERS @owner-login
+/docs/CODEOWNERS @owner-login
+/Cargo.toml @owner-login
+/Cargo.lock @owner-login
+/.cargo/config.toml @owner-login
+/harness/project.toml @owner-login
+/harness/tools.toml @owner-login
+# harness:managed:end

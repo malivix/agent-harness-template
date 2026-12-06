@@ -1,0 +1,48 @@
+# Review rules for the protected files of docs/standards/harness.md, section 9.
+# The last matching rule wins, and every rule names the one owner.
+# The owner approves every change to this file.
+
+/AGENTS.md @malivix
+/CLAUDE.md @malivix
+/.claude/rules/ @malivix
+/harness/ @malivix
+/supply-chain/ @malivix
+/.cargo/audit.toml @malivix
+**/tests/secret_canary.rs @malivix
+/THREATS.md @malivix
+/docs/quality/history.jsonl @malivix
+/xtask/ @malivix
+/.claude/settings.json @malivix
+/.agents/agents/ @malivix
+/.codex/ @malivix
+/.githooks/ @malivix
+/.github/workflows/ @malivix
+/.github/CODEOWNERS @malivix
+/.gitattributes @malivix
+/.worktreeinclude @malivix
+/Cargo.toml @malivix
+/Cargo.lock @malivix
+/clippy.toml @malivix
+/crates/*/clippy.toml @malivix
+/rustfmt.toml @malivix
+/deny.toml @malivix
+/typos.toml @malivix
+/.rumdl.toml @malivix
+/rust-toolchain.toml @malivix
+/.cargo/config.toml @malivix
+/.cargo/mutants.toml @malivix
+/.config/nextest.toml @malivix
+/docs/standards/ @malivix
+/contracts/ @malivix
+/REUSE.toml @malivix
+/LICENSE* @malivix
+/LICENSES/ @malivix
+/vendor/ @malivix
+
+# Test paths, snapshots and ADRs (section 9). Fuzz corpus and trycmd paths do not exist yet.
+**/tests/** @malivix
+proptest-regressions/ @malivix
+/fuzz/corpus/ @malivix
+*.snap @malivix
+*.trycmd @malivix
+/docs/decisions/ @malivix

@@ -1,0 +1,149 @@
+# The template repo's own harness (dogfood): written by hand from a core-only `harness init`,
+# because the rust pack would install a root Cargo.toml and root rust files, while the runner
+# keeps its own workspace in runner/. The runner steps live in harness/gates.toml with
+# `dir = "runner"`. There is no harness.lock: this repo is the template, so it never upgrades.
+#
+# Project settings that the harness reads. Template files never hold these values; they say
+# "the project" or "the owner" and point here (design D-2). `harness sync` renders the managed
+# section of AGENTS.md, CLAUDE.md, the agent settings, CODEOWNERS, the CI workflow and the git
+# hooks from this file and policy.toml. Every default below is the value the source project used.
+# Owner class: local. `harness upgrade` never overwrites this file; it reports new keys.
+
+version = 1
+
+[project]
+name = "agent-harness-template"      # shown in AGENTS.md, README.md and reports
+description = "The agent harness template: the `harness` runner, the template files and the language packs."
+runner = "harness"                   # the command agents type
+runner_version = "0.1.0"             # `harness doctor` reports a mismatch with the installed binary
+packs = ["core"]                     # language packs merged by `harness init` and `harness upgrade`
+license = "MIT OR Apache-2.0"        # LIC-01: stated once, inherited by every package
+env_prefix = "HARNESS"               # e.g. HARNESS_ALLOW_UNPINNED_TOOLS
+
+[owner]
+name = "the owner"                   # the person who decides (glossary: owner)
+login = "owner-login"                     # forge login; CODEOWNERS names it for every protected path
+contact = "private vulnerability reporting on the forge"  # SECURITY.md (SEC-13)
+bot_login = ""                       # GIT-15: the machine user or app agents push as; empty = owner account
+
+[workspace]
+layout = "monorepo"                      # "folder" | "repo" | "monorepo" | "multi-repo" (design D-4)
+vcs = "git"                          # "git" | "none"
+default_branch = "main"
+
+# Monorepo units. A changed file maps to its unit; steps with scope = "changed-units" run per unit.
+# path: a folder, a file glob with ** (one unit), or a folder glob such as "services/*" (one unit
+# per matched folder, named after it). docs/layouts.md has the details.
+# [[unit]]
+# name = "api"
+# path = "services/api"
+# packs = ["rust"]
+
+[[unit]]
+name = "runner"
+path = "runner"
+packs = []
+
+[forge]
+kind = "github"                      # "github" | "none"; other forges need a provider in the runner
+codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]
+ci_runner = ["ubuntu-latest"]        # runs-on labels, such as a self-hosted runner label
+required_job = "required"            # the one CI job the branch ruleset requires
+rulesets = ["linear-history", "signed-commits"]   # set by the owner in forge settings (T4)
+
+[paths]
+scratch = ".harness/out"             # step reports and merge-base builds; the rust pack uses target/
+state = ".harness/state"
+tools = ".harness/tools"
+ledger = ".harness/ledger"
+artifacts = ".artifacts"             # verify, bench and blocked run folders
+worktrees = ".worktrees"
+agent_worktrees = [".claude/worktrees"]
+keep_runs = 10                       # run folders kept per kind
+
+[docs]
+standards = "docs/standards"
+plans = "docs/plans"
+decisions = "docs/decisions"
+research = "docs/research"
+runbooks = "docs/runbooks"
+architecture = "docs/architecture/architecture.md"
+owner_queue = "docs/owner-queue.md"
+link_scope = ["docs/*.md", "docs/guide/**/*.md", "runner/NOTES.md"]
+path_extensions = [".md", ".toml", ".json", ".yml", ".yaml", ".sh"]  # packs add theirs, e.g. ".rs"
+research_recheck_months = 6          # RES-02, QM-98
+dependency_cooldown_days = 7         # SEC-06, RES-06, QM-63
+plan_stale_days = 14                 # QM-86
+
+[agents]
+tools = []                           # dogfood: no agent settings until the runner is on every agent PATH (Proposed)
+root_map = "AGENTS.md"
+claude_import = "@AGENTS.md"         # first line of CLAUDE.md
+agent_files = ["AGENTS.md", "CLAUDE.md"]   # dogfood: template/, packs/ and fixtures/ hold other projects' maps
+max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
+max_safety_lines = 20                # QM-96: the Safety section
+max_nested_lines = 40                # QM-96: a nested AGENTS.md
+max_rules_lines = 40                 # a .claude/rules file (harness.md section 3)
+max_how_to_work_steps = 7
+sections = [
+  { name = "Safety", required = true },
+  { name = "Commands", required = true },
+  { name = "Where things live", required = true },
+  { name = "How to work", required = true },
+  { name = "Rules easy to get wrong here", required = false },
+  { name = "Done means", required = true },
+]
+
+[commits]
+max_header = 72                      # GIT-01, QM-91
+types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "style", "revert"]
+branch_types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build"]
+scopes = ["harness", "docs", "ci", "deps"]   # plus one scope per unit or package
+checked_trailers = ["Test-change", "Fails-first", "Large-change", "Api-change", "No-test", "Urgent", "Design"]
+test_change_trailer = "Test-change"
+trailer_min_words = 8
+trailer_blocklist = ["fix", "update", "n/a", "none", "wip", "tbd"]
+non_code_types = ["docs", "chore"]   # GIT-04: these never touch code_globs
+code_globs = ["runner/src/**"]              # the rust pack sets ["crates/*/src/**"]
+design_folders = ["docs/plans/", "docs/decisions/"]
+api_surfaces = []                    # COMPAT-01 surface IDs that an Api-change trailer may name
+# R-11: a commit that changes a harness path needs this trailer. Empty globs turn the check off.
+harness_change_trailer = "Harness-change"
+harness_change_globs = ["harness/**", "packs/**", "runner/**", ".agents/**", "template/**"]
+
+[git]
+hooks_path = ".githooks"
+hooks = ["pre-commit", "commit-msg"]
+
+[scope]
+# Files that mark every unit as changed. Packs add their build inputs (Cargo.toml, package.json).
+build_inputs = ["runner/Cargo.toml", "runner/Cargo.lock", "runner/rust-toolchain.toml", "runner/clippy.toml"]
+harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
+harness_packages = []
+
+[accept]
+milestone_pattern = '^M\d+$'         # DONE-07
+feature_pattern = '^[A-Z]-\d{2}[a-z]?$'
+test_prefix = "accept_"
+
+[quality]
+id_prefix = "QM-"
+
+[hooks]
+lint_limit_s = 60
+lint_max_chars = 4000
+test_record_max_bytes = 1048576
+test_report_max_age_s = 600
+test_commands = []
+
+[harness]
+crate = ""
+crate_dir = ""
+
+[doctor]
+probes = []
+
+[ci]
+setup = []
+# The runner is built from this checkout, not fetched.
+install_harness = "cargo install --locked --path runner"

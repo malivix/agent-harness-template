@@ -1,0 +1,5 @@
+# Harness state, run folders and worktrees. Language packs add their build output.
+.harness/
+.artifacts/
+.worktrees/
+.claude/worktrees/

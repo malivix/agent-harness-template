@@ -1,0 +1,31 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+────────────
+ Nextest run ID aab937c3-f318-4e4b-aab1-5c60ef4f2eb6 with nextest profile: default
+    Starting 2 tests across 1 binary
+        PASS [   0.007s] fixture-fail tests::adds_zero
+        FAIL [   0.007s] fixture-fail tests::adds
+──── STDOUT:             fixture-fail tests::adds
+
+running 1 test
+test tests::adds ... FAILED
+
+failures:
+
+failures:
+    tests::adds
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+──── STDERR:             fixture-fail tests::adds
+
+thread 'tests::adds' (202527197) panicked at src/lib.rs:16:9:
+assertion `left == right` failed
+  left: 3
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  Cancelling due to test failure
+────────────
+     Summary [   0.008s] 2 tests run: 1 passed, 1 failed, 0 skipped
+        FAIL [   0.007s] fixture-fail tests::adds
+error: test run failed

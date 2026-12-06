@@ -1,0 +1,189 @@
+# The typescript pack (design D-5): baseline steps with the generic parsers. Schema:
+# docs/packs.md. The steps' tools are pinned in [[tools]] below and installed with npm by
+# `harness tools install` (ruling R-15). The CI setup line still installs the unit's own
+# dependencies, which eslint configs and tests import.
+
+version = 1
+
+[pack]
+name = "typescript"
+version = "0.1.0"
+description = "TypeScript: prettier, eslint, tsc, vitest with JUnit, npm audit."
+detect = ["tsconfig.json", "package.json"]
+per_unit = true
+build_inputs = ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig*.json", "eslint.config.*", ".prettierrc*", "vitest.config.*"]
+
+[project]
+code_globs = ["src/**", "**/*.ts", "**/*.tsx"]
+path_extensions = [".ts", ".tsx", ".js", ".mjs"]
+doctor_probes = [["node", "--version"], ["tsc", "--version"]]
+ci_setup = ["npm ci --prefix {{unit}}", "echo \"$GITHUB_WORKSPACE/{{unit}}/node_modules/.bin\" >> \"$GITHUB_PATH\""]
+
+[test_list]
+argv = ["vitest", "list"]
+
+[hooks]
+test_commands = ["vitest", "npx vitest", "npm test", "jest", "npx jest"]
+
+[[hooks.format]]
+glob = "**/*.{ts,tsx,js,mjs,json}"
+program = "prettier"
+args = ["--write"]
+
+[[hooks.lint]]
+glob = "**/*.{ts,tsx}"
+program = "eslint"
+args = ["--max-warnings", "0"]
+
+[standards]
+dir = "standards"
+
+[rules]
+dir = "rules"
+
+# ---- Gate steps. The fast-tier timeouts sum to 90 s, so the pack fits beside the rust pack's
+# 390 s in the 480 s fast tier.
+
+# QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
+# Only the code files: `--check .` would also judge the markdown and JSON that the harness
+# installs, which are not prettier's style. Prettier expands the globs and skips node_modules.
+[[gates.fast]]
+id = "ts-format"
+program = "prettier"
+tool = "prettier"
+args = ["--check", "--no-error-on-unmatched-pattern", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs"]
+parser = "lines"
+pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
+measure = "QM-01"
+timeout_s = 15
+
+# QM-05: eslint problems; the stylish form puts the path on its own line, so findings carry the
+# line and message only.
+[[gates.fast]]
+id = "ts-lint"
+program = "eslint"
+tool = "eslint"
+args = ["--max-warnings", "0", "."]
+parser = "lines"
+pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "eslint.config.*", "package.json"]
+timeout_s = 20
+
+# QM-05 (type part, Proposed as in the python pack): tsc errors.
+[[gates.fast]]
+id = "ts-types"
+program = "tsc"
+tool = "tsc"
+args = ["--noEmit", "--pretty", "false", "-p", "."]
+parser = "lines"
+pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+timeout_s = 25
+
+# QM-38: failed tests from vitest's JUnit report; the report path is relative to the unit folder.
+# Checked with vitest 5.1.2 in the template acceptance run: a failing test is a
+# finding, not an UNKNOWN row.
+[[gates.fast]]
+id = "ts-test"
+program = "vitest"
+tool = "vitest"
+args = ["run", "--reporter=junit", "--outputFile=.harness/out/vitest.xml"]
+parser = "junit"
+report = "{{unit}}/.harness/out/vitest.xml"
+measure = "QM-38"
+timeout_s = 30
+
+# QM-64: advisories; needs the network, so CI only, report.
+[[gates.full]]
+id = "ts-audit"
+program = "npm"
+args = ["audit", "--omit", "dev"]
+parser = "exit-code"
+measure = "QM-64"
+report_only = true
+defer_to_ci = true
+timeout_s = 300
+
+# ---- Quality rows
+
+[[quality]]
+qm = "QM-01"
+step = "ts-format"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "prettier"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-lint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "eslint"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-types"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "tsc"
+
+[[quality]]
+qm = "QM-38"
+step = "ts-test"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "vitest"
+
+[[quality]]
+qm = "QM-64"
+step = "ts-audit"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 known advisories"
+direction = "down"
+tool = "npm audit"
+
+# ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`, the
+# program name). Ruling R-15. `install = "npm"`: `harness tools install` puts each in
+# its own prefix under .harness/tools/npm/, with install scripts off. `npm audit` is part of
+# the Node.js toolchain, which the project pins itself (`engines`, `.nvmrc`).
+
+[[tools]]
+name = "prettier"
+version = "3.10.1"
+source = "https://github.com/prettier/prettier"
+install = "npm"
+
+[[tools]]
+name = "eslint"
+version = "10.16.0"
+source = "https://github.com/eslint/eslint"
+install = "npm"
+
+[[tools]]
+name = "tsc"
+version = "7.0.2"
+source = "https://github.com/microsoft/TypeScript"
+install = "npm"
+package = "typescript"
+
+[[tools]]
+name = "vitest"
+version = "5.1.2"
+source = "https://github.com/vitest-dev/vitest"
+install = "npm"

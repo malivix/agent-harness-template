@@ -1,0 +1,3 @@
+# Rust pack entries, merged into .gitignore by `harness init` and `harness upgrade`.
+target/
+*.pending-snap

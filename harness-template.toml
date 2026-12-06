@@ -1,0 +1,32 @@
+# The owner class of each file under template/ (design D-2, D-3). `harness init` and
+# `harness upgrade` read it. A file that no list names is class `template`: it is byte-identical
+# in every project, and an upgrade replaces it while the local copy still matches its lock digest.
+#
+# - local: the project owns the file after init. Init writes it only when it is missing; upgrade
+#   never touches it (`skip-local`) and adds it only when it is missing.
+# - merged: init and upgrade add each template line that is missing from the project file and
+#   keep every other line.
+#
+# Files that `harness sync` writes (class `generated`) and the files a language pack installs
+# (class `pack`) are not listed here; the lock records their class.
+
+version = 1
+
+local = [
+  "README.md",
+  "ARCHITECTURE.md",
+  "THREATS.md",
+  "SECURITY.md",
+  "docs/owner-queue.md",
+  "docs/quality/history.jsonl",
+  "docs/product/**",
+  "docs/architecture/architecture.md",
+  "docs/decisions/README.md",
+  "docs/research/open-spikes.md",
+  "harness/policy.toml",
+  "harness/allowlist.toml",
+  "harness/project.toml",
+  ".worktreeinclude",
+]
+
+merged = [".gitignore", ".gitattributes"]

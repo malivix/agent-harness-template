@@ -1,0 +1,134 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "harness-runner"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Gate runner of the agent harness template (extracted from nexo's xtask)."
+# `harness` is the runner; `step-probe` is a test helper.
+default-run = "harness"
+
+[[bin]]
+name = "harness"
+path = "src/main.rs"
+
+[[bin]]
+name = "step-probe"
+path = "src/bin/step-probe.rs"
+
+[dependencies]
+cargo_metadata = "=0.23.1"
+globset = "=0.4.21"
+# `span-locations` makes a span report its line outside a proc macro.
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+regex = "=1.13.2"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
+syn = { version = "=3.0.10", features = ["full", "visit"] }
+toml = "=1.2.2"
+
+# Same dev profile as nexo.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Lint table copied from nexo's root Cargo.toml [workspace.lints.*] (d9cb23f).
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+bare_urls = "deny"
+invalid_rust_codeblocks = "deny"
+redundant_explicit_links = "deny"
+# Comment and doc lints (owner question 23).
+missing_crate_level_docs = "deny"
+unescaped_backticks = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Noise allow list. It never holds a pedantic lint that a code.md row keeps on.
+similar_names = "allow"
+# Crash paths.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+# Output and debug.
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+# Suppression goes through #[expect] with a reason.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# Unsafe proof.
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+# Size limits. The numbers live in clippy.toml.
+too_many_lines = "deny"
+too_many_arguments = "deny"
+fn_params_excessive_bools = "deny"
+excessive_nesting = "deny"
+# Common faults.
+panic_in_result_fn = "deny"
+let_underscore_must_use = "deny"
+await_holding_lock = "deny"
+redundant_clone = "deny"
+# Checked arithmetic and indexing: allow here, deny in crates with
+# checked_arithmetic = true (QM-109).
+indexing_slicing = "allow"
+arithmetic_side_effects = "allow"
+as_conversions = "allow"
+string_slice = "allow"
+# Modules, matches and the clippy.toml bans.
+mod_module_files = "deny"
+wildcard_enum_match_arm = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+# Async and API lints (async.md, api-design.md).
+await_holding_refcell_ref = "deny"
+await_holding_invalid_type = "deny"
+let_underscore_future = "deny"
+future_not_send = "deny"
+infallible_try_from = "deny"
+fallible_impl_from = "deny"
+# Comment and doc lints (owner question 23).
+unnecessary_safety_comment = "deny"
+unnecessary_safety_doc = "deny"
+doc_paragraphs_missing_punctuation = "deny"
+# Clarity lints (owner question 23).
+unreachable = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+shadow_unrelated = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+# Pattern lints (owner question 23).
+clone_on_ref_ptr = "deny"
+mutex_atomic = "deny"
+mutex_integer = "deny"
+mem_forget = "deny"
+# Data structure lints (owner question 23).
+rc_buffer = "deny"
+iter_over_hash_type = "deny"
+# Test lints (owner question 23). QM-42 stays the main check.
+assertions_on_result_states = "deny"
+
+[lints.cargo]
+unused_dependencies = "deny"

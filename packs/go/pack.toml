@@ -1,0 +1,179 @@
+# The go pack (design D-5): baseline steps with the generic parsers. Schema: docs/packs.md.
+# Every step runs in the module folder (`dir` for a unit outside the root).
+
+version = 1
+
+[pack]
+name = "go"
+version = "0.1.0"
+description = "Go: gofmt, go vet, golangci-lint, go test through gotestsum with JUnit, govulncheck."
+detect = ["go.mod"]
+per_unit = true
+build_inputs = ["go.mod", "go.sum", "go.work", ".golangci.yml", ".golangci.yaml"]
+
+[project]
+code_globs = ["**/*.go"]
+path_extensions = [".go"]
+doctor_probes = [["go", "version"], ["golangci-lint", "--version"]]
+ci_setup = ["go install gotest.tools/gotestsum@v1.12.3", "go install golang.org/x/vuln/cmd/govulncheck@v1.1.4"]
+
+[test_list]
+argv = ["go", "test", "-list", ".", "./..."]
+pattern = '^(?P<name>(?:Test|Example|Fuzz|Benchmark)\w*)$'
+
+[hooks]
+test_commands = ["go test", "gotestsum"]
+
+[[hooks.format]]
+glob = "**/*.go"
+program = "gofmt"
+args = ["-w"]
+
+[[hooks.lint]]
+glob = "**/*.go"
+program = "go"
+args = ["vet"]
+
+[standards]
+dir = "standards"
+
+[rules]
+dir = "rules"
+
+# ---- Gate steps. Fast-tier timeouts sum to 180 s (Proposed budget; see the python pack).
+
+# QM-01: files gofmt would change; `gofmt -l` lists them and exits 0.
+[[gates.fast]]
+id = "go-format"
+program = "gofmt"
+args = ["-l", "."]
+parser = "lines"
+pattern = '^(?P<msg>(?P<path>\S+\.go))$'
+measure = "QM-01"
+when_changed = ["**/*.go"]
+timeout_s = 15
+
+# QM-05: go vet diagnostics.
+[[gates.fast]]
+id = "go-vet"
+program = "go"
+args = ["vet", "./..."]
+parser = "lines"
+pattern = '^(?:vet: )?(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.go", "go.mod", "go.sum"]
+timeout_s = 45
+
+# QM-38: failed tests from the JUnit report gotestsum writes.
+[[gates.fast]]
+id = "go-test"
+program = "gotestsum"
+tool = "gotestsum"
+args = ["--format", "dots", "--junitfile", ".harness/out/go-test.xml", "--", "./..."]
+parser = "junit"
+report = "{{unit}}/.harness/out/go-test.xml"
+measure = "QM-38"
+timeout_s = 120
+
+# QM-05: golangci-lint (v2 text output, one line per issue). Full tier: a cold run is slow.
+[[gates.full]]
+id = "go-lint"
+program = "golangci-lint"
+tool = "golangci-lint"
+args = ["run", "--output.text.path", "stdout", "--output.text.print-issued-lines=false", "--output.text.colors=false", "./..."]
+parser = "lines"
+pattern = '^(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.go", "go.mod", ".golangci.yml", ".golangci.yaml"]
+timeout_s = 600
+
+# QM-64: known vulnerabilities in called code; needs the network, so CI only, report.
+[[gates.full]]
+id = "go-vuln"
+program = "govulncheck"
+tool = "govulncheck"
+args = ["./..."]
+parser = "exit-code"
+measure = "QM-64"
+report_only = true
+defer_to_ci = true
+timeout_s = 300
+
+# ---- Quality rows
+
+[[quality]]
+qm = "QM-01"
+step = "go-format"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "gofmt"
+
+[[quality]]
+qm = "QM-05"
+step = "go-vet"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "go vet"
+
+[[quality]]
+qm = "QM-38"
+step = "go-test"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "gotestsum"
+
+[[quality]]
+qm = "QM-05"
+step = "go-lint"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "golangci-lint"
+
+[[quality]]
+qm = "QM-64"
+step = "go-vuln"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 known advisories"
+direction = "down"
+tool = "govulncheck"
+
+# ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`, the
+# program name). Ruling R-15. `install = "go"`: `go install <package>@v<version>` with
+# GOBIN at .harness/tools/bin; the Go checksum database checks each module. `gofmt` and
+# `go vet` are part of the Go toolchain, which go.mod pins (`go` and `toolchain` lines).
+
+[[tools]]
+name = "gotestsum"
+version = "1.13.0"
+source = "https://github.com/gotestyourself/gotestsum"
+install = "go"
+package = "gotest.tools/gotestsum"
+
+[[tools]]
+name = "golangci-lint"
+version = "2.15.0"
+source = "https://github.com/golangci/golangci-lint"
+install = "go"
+package = "github.com/golangci/golangci-lint/v2/cmd/golangci-lint"
+
+[[tools]]
+name = "govulncheck"
+version = "1.10.0"
+source = "https://go.googlesource.com/vuln"
+install = "go"
+package = "golang.org/x/vuln/cmd/govulncheck"
+version_args = ["-version"]

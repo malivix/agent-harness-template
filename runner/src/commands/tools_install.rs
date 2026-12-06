@@ -1,0 +1,873 @@
+//! `tools install`: puts every pinned tool into the main checkout's `.harness/tools/`. A
+//! linked worktree has no copy of its own, and `verify` there reads the same folder.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::Report;
+use crate::config::tools::{
+    Install, Installed, Tool, ToolsFile, bin_folder, binary_path, probe_installed,
+};
+use crate::exit::{ExitCode, HarnessError};
+use crate::hash::sha256_file;
+use crate::repo;
+
+const USAGE: &str = "usage: cargo xtask tools install";
+/// A generic client name for outside requests.
+const USER_AGENT: &str = "rust-version-check/1.0";
+
+fn environment(what: String, install: &str) -> HarnessError {
+    HarnessError::Environment {
+        what,
+        install: install.to_owned(),
+    }
+}
+
+/// The arguments of `cargo` that install a `Cargo` row.
+#[must_use]
+pub fn cargo_install_args(root: &Path, tool: &Tool) -> Vec<String> {
+    vec![
+        "install".to_owned(),
+        "--locked".to_owned(),
+        "--version".to_owned(),
+        tool.version.clone(),
+        "--root".to_owned(),
+        root.join(".harness").join("tools").display().to_string(),
+        tool.key.clone(),
+    ]
+}
+
+/// The arguments of `curl` that download `url` into `dest`. Only HTTPS is followed.
+#[must_use]
+pub fn curl_args(url: &str, dest: &Path) -> Vec<String> {
+    [
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--user-agent",
+        USER_AGENT,
+        "--output",
+    ]
+    .iter()
+    .map(|arg| (*arg).to_owned())
+    .chain([dest.display().to_string(), url.to_owned()])
+    .collect()
+}
+
+/// Compares the hash of `file` with `expected`. A mismatch deletes the file.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] on a mismatch or when the hash cannot be read.
+pub fn verify_download(file: &Path, expected: &str) -> Result<(), HarnessError> {
+    let actual = sha256_file(file)?;
+    if actual.eq_ignore_ascii_case(expected) {
+        return Ok(());
+    }
+    let removal = std::fs::remove_file(file);
+    let note = match removal {
+        Ok(()) => "the file was deleted".to_owned(),
+        Err(error) => format!("the file could not be deleted: {error}"),
+    };
+    Err(environment(
+        format!(
+            "SHA-256 mismatch for {}: expected {expected}, got {actual}; {note}",
+            file.display()
+        ),
+        "check the url and sha256 in harness/tools.toml",
+    ))
+}
+
+fn run_program(program: &str, args: &[String]) -> Result<(), HarnessError> {
+    run_program_with(program, args, &[])
+}
+
+/// [`run_program`] with the extra environment `env`.
+fn run_program_with(
+    program: &str,
+    args: &[String],
+    env: &[(&str, PathBuf)],
+) -> Result<(), HarnessError> {
+    let status = Command::new(program)
+        .args(args)
+        .envs(env.iter().map(|(key, value)| (*key, value.as_os_str())))
+        .status()
+        .map_err(|error| environment(format!("{program} did not run: {error}"), program))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(environment(
+            format!("{program} exited with {status}"),
+            "read the output above and run the command again",
+        ))
+    }
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<(), HarnessError> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        .map_err(|error| environment(format!("chmod failed: {error}"), "check folder rights"))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) -> Result<(), HarnessError> {
+    Ok(())
+}
+
+/// Deletes the `.part` file when `result` is an error, and passes `result` on.
+fn remove_part_on_error<T>(
+    part: &Path,
+    result: Result<T, HarnessError>,
+) -> Result<T, HarnessError> {
+    if result.is_err() {
+        match std::fs::remove_file(part) {
+            // A missing file is normal after a hash mismatch, which deletes it already.
+            Ok(()) | Err(_) => {}
+        }
+    }
+    result
+}
+
+fn install_binary(root: &Path, tool: &Tool, url: &str) -> Result<(), HarnessError> {
+    let folder = bin_folder(root);
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| environment(format!("no tools folder: {error}"), "check folder rights"))?;
+    let part = folder.join(format!("{}.part", tool.key));
+    let expected = tool.sha256.as_deref().unwrap_or_default();
+    let fetched = run_program("curl", &curl_args(url, &part))
+        .and_then(|()| verify_download(&part, expected))
+        .and_then(|()| make_executable(&part));
+    remove_part_on_error(&part, fetched)?;
+    std::fs::rename(&part, binary_path(root, &tool.key))
+        .map_err(|error| environment(format!("rename failed: {error}"), "check folder rights"))
+}
+
+/// The crates.io API address of the crate `key`.
+#[must_use]
+pub fn crate_api_url(key: &str) -> String {
+    format!("https://crates.io/api/v1/crates/{key}")
+}
+
+/// The `crate.repository` field of a crates.io API answer.
+#[must_use]
+pub fn repository_from_json(text: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    value
+        .get("crate")?
+        .get("repository")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+fn normalized(url: &str) -> String {
+    let trimmed = url.trim().trim_end_matches('/');
+    let bare = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+    bare.trim_end_matches('/').to_ascii_lowercase()
+}
+
+/// True when two repository URLs match, ignoring a trailing slash, `.git` and case.
+#[must_use]
+pub fn same_repository(left: &str, right: &str) -> bool {
+    normalized(left) == normalized(right)
+}
+
+/// Compares the repository of the crates.io answer with the recorded `source` (SEC-09).
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when the answer has no repository or it differs.
+pub fn check_crate_source(tool: &Tool, source: &str, answer: &str) -> Result<(), HarnessError> {
+    match repository_from_json(answer) {
+        Some(found) if same_repository(&found, source) => Ok(()),
+        Some(found) => Err(environment(
+            format!(
+                "crates.io lists {found} as the repository of {}, not {source}",
+                tool.key
+            ),
+            "check the source in harness/tools.toml; nothing was installed",
+        )),
+        None => Err(environment(
+            format!("crates.io lists no repository for {}", tool.key),
+            "check the crate name in harness/tools.toml; nothing was installed",
+        )),
+    }
+}
+
+/// The curl arguments that print the crates.io answer for `key` on stdout.
+fn curl_get_args(key: &str) -> Vec<String> {
+    curl_get_url_args(&crate_api_url(key))
+}
+
+/// The curl arguments that print the answer of `url` on stdout. Only HTTPS is followed.
+fn curl_get_url_args(url: &str) -> Vec<String> {
+    [
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--user-agent",
+        USER_AGENT,
+    ]
+    .iter()
+    .map(|arg| (*arg).to_owned())
+    .chain([url.to_owned()])
+    .collect()
+}
+
+fn fetch_crate_source(tool: &Tool) -> Result<(), HarnessError> {
+    let output = Command::new("curl")
+        .args(curl_get_args(&tool.key))
+        .output()
+        .map_err(|error| environment(format!("curl did not run: {error}"), "install curl"))?;
+    if !output.status.success() {
+        return Err(environment(
+            format!("crates.io lookup for {} failed", tool.key),
+            "run the command again",
+        ));
+    }
+    check_crate_source(tool, &tool.source, &String::from_utf8_lossy(&output.stdout))
+}
+
+/// The folder of the npm, uv and pipx installs of `kind` under `root`.
+fn kind_folder(root: &Path, kind: &str) -> PathBuf {
+    root.join(".harness").join("tools").join(kind)
+}
+
+/// The prefix of the npm install of `key`: its own `node_modules` under
+/// `.harness/tools/npm/<key>`, so two tools never share a dependency tree.
+#[must_use]
+pub fn npm_prefix(root: &Path, key: &str) -> PathBuf {
+    kind_folder(root, "npm").join(key)
+}
+
+/// The arguments of `npm` that install `package` at the pinned version into its prefix.
+/// Install scripts do not run (SEC rules: no code runs at install).
+#[must_use]
+pub fn npm_install_args(root: &Path, tool: &Tool, package: &str) -> Vec<String> {
+    vec![
+        "install".to_owned(),
+        "--prefix".to_owned(),
+        npm_prefix(root, &tool.key).display().to_string(),
+        "--save-exact".to_owned(),
+        "--ignore-scripts".to_owned(),
+        "--no-audit".to_owned(),
+        "--no-fund".to_owned(),
+        format!("{package}@{}", tool.version),
+    ]
+}
+
+/// The arguments of `uv` (or `pipx`, the same form) that install `package` at the pinned
+/// version, replacing an older copy.
+#[must_use]
+pub fn pypi_install_args(tool: &Tool, package: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if tool_on_path("uv") {
+        args.push("tool".to_owned());
+    }
+    args.extend([
+        "install".to_owned(),
+        "--force".to_owned(),
+        format!("{package}=={}", tool.version),
+    ]);
+    args
+}
+
+/// The arguments of `go` that install `package` at the pinned version.
+#[must_use]
+pub fn go_install_args(tool: &Tool, package: &str) -> Vec<String> {
+    vec!["install".to_owned(), format!("{package}@v{}", tool.version)]
+}
+
+/// True when `program` is a file in a `PATH` folder.
+fn tool_on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|folder| {
+            folder
+                .join(format!("{program}{}", std::env::consts::EXE_SUFFIX))
+                .is_file()
+        })
+    })
+}
+
+/// Links `.harness/tools/bin/<key>` to `target`, the program an npm install wrote.
+#[cfg(unix)]
+fn link_program(root: &Path, key: &str, target: &Path) -> Result<(), HarnessError> {
+    let link = binary_path(root, key);
+    std::fs::create_dir_all(bin_folder(root))
+        .and_then(|()| std::os::unix::fs::symlink(target, &link))
+        .map_err(|error| {
+            environment(
+                format!("cannot link {}: {error}", link.display()),
+                "check folder rights",
+            )
+        })
+}
+
+#[cfg(not(unix))]
+fn link_program(_root: &Path, key: &str, _target: &Path) -> Result<(), HarnessError> {
+    Err(environment(
+        format!("npm installs of {key} are linked on unix only"),
+        "install the tool by hand and set HARNESS_ALLOW_UNPINNED_TOOLS=1",
+    ))
+}
+
+fn install_npm(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
+    fetch_registry_source(tool, &npm_api_url(package, &tool.version), npm_repository)?;
+    let prefix = npm_prefix(root, &tool.key);
+    std::fs::create_dir_all(&prefix)
+        .map_err(|error| environment(format!("no npm folder: {error}"), "check folder rights"))?;
+    run_program("npm", &npm_install_args(root, tool, package))?;
+    let program = prefix.join("node_modules").join(".bin").join(format!(
+        "{}{}",
+        tool.key,
+        std::env::consts::EXE_SUFFIX
+    ));
+    if !program.exists() {
+        return Err(environment(
+            format!(
+                "npm package {package} has no program {}; the row key must name the program",
+                tool.key
+            ),
+            "set the key to the program name and `package` to the npm package",
+        ));
+    }
+    link_program(root, &tool.key, &program)
+}
+
+fn install_pypi(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
+    fetch_registry_source(
+        tool,
+        &pypi_api_url(package, &tool.version),
+        pypi_repositories,
+    )?;
+    let bin = bin_folder(root);
+    std::fs::create_dir_all(&bin)
+        .map_err(|error| environment(format!("no tools folder: {error}"), "check folder rights"))?;
+    let args = pypi_install_args(tool, package);
+    if tool_on_path("uv") {
+        let env = [
+            ("UV_TOOL_DIR", kind_folder(root, "uv")),
+            ("UV_TOOL_BIN_DIR", bin),
+        ];
+        return run_program_with("uv", &args, &env);
+    }
+    if tool_on_path("pipx") {
+        let env = [
+            ("PIPX_HOME", kind_folder(root, "pipx")),
+            ("PIPX_BIN_DIR", bin),
+        ];
+        return run_program_with("pipx", &args, &env);
+    }
+    Err(environment(
+        format!(
+            "{} is a Python tool, and neither uv nor pipx is on the PATH",
+            tool.key
+        ),
+        "uv (https://docs.astral.sh/uv/) or pipx",
+    ))
+}
+
+fn install_go(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
+    // `go install` checks each module against the Go checksum database (sum.golang.org), so
+    // no registry lookup runs here.
+    let bin = bin_folder(root);
+    std::fs::create_dir_all(&bin)
+        .map_err(|error| environment(format!("no tools folder: {error}"), "check folder rights"))?;
+    run_program_with("go", &go_install_args(tool, package), &[("GOBIN", bin)])
+}
+
+/// The npm registry address of `package` at `version`.
+#[must_use]
+pub fn npm_api_url(package: &str, version: &str) -> String {
+    format!("https://registry.npmjs.org/{package}/{version}")
+}
+
+/// The JSON address of `package` at `version` on the Python Package Index.
+#[must_use]
+pub fn pypi_api_url(package: &str, version: &str) -> String {
+    format!("https://pypi.org/pypi/{package}/{version}/json")
+}
+
+/// `url` as a plain https address: `git+https://`, `git://` and `git+ssh://git@` forms and the
+/// `github:` shorthand become `https://`.
+fn plain_url(url: &str) -> String {
+    let url = url.trim();
+    if let Some(rest) = url.strip_prefix("github:") {
+        return format!("https://github.com/{rest}");
+    }
+    let url = url.strip_prefix("git+").unwrap_or(url);
+    if let Some(rest) = url.strip_prefix("ssh://git@") {
+        return format!("https://{rest}");
+    }
+    if let Some(rest) = url.strip_prefix("git://") {
+        return format!("https://{rest}");
+    }
+    url.to_owned()
+}
+
+/// The `repository` of an npm registry answer, a string or a table with `url`.
+#[must_use]
+pub fn npm_repository(text: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let repository = value.get("repository");
+    let url = repository
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| repository?.get("url")?.as_str());
+    url.map(plain_url).into_iter().collect()
+}
+
+/// The project URLs and home page of a Python Package Index JSON answer.
+#[must_use]
+pub fn pypi_repositories(text: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let Some(info) = value.get("info") else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = info
+        .get("project_urls")
+        .and_then(serde_json::Value::as_object)
+        .map_or_else(Vec::new, |urls| {
+            urls.values()
+                .filter_map(serde_json::Value::as_str)
+                .map(plain_url)
+                .collect()
+        });
+    found.extend(
+        info.get("home_page")
+            .and_then(serde_json::Value::as_str)
+            .map(plain_url),
+    );
+    found
+}
+
+/// Checks that the registry answer lists the recorded `source` (SEC-09), as
+/// [`check_crate_source`] does for crates.io.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when no listed address matches.
+pub fn check_registry_source(tool: &Tool, listed: &[String]) -> Result<(), HarnessError> {
+    if listed.iter().any(|url| same_repository(url, &tool.source)) {
+        return Ok(());
+    }
+    Err(environment(
+        format!(
+            "the registry lists {} for {}, not {}",
+            if listed.is_empty() {
+                "no repository".to_owned()
+            } else {
+                listed.join(", ")
+            },
+            tool.key,
+            tool.source
+        ),
+        "check the source and package in harness/tools.toml; nothing was installed",
+    ))
+}
+
+fn fetch_registry_source(
+    tool: &Tool,
+    url: &str,
+    read: fn(&str) -> Vec<String>,
+) -> Result<(), HarnessError> {
+    let output = Command::new("curl")
+        .args(curl_get_url_args(url))
+        .output()
+        .map_err(|error| environment(format!("curl did not run: {error}"), "install curl"))?;
+    if !output.status.success() {
+        return Err(environment(
+            format!("registry lookup of {} at {url} failed", tool.key),
+            "check the package and version in harness/tools.toml, then run the command again",
+        ));
+    }
+    check_registry_source(tool, &read(&String::from_utf8_lossy(&output.stdout)))
+}
+
+fn install_one(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
+    match &tool.install {
+        Install::Cargo => {
+            fetch_crate_source(tool)?;
+            run_program("cargo", &cargo_install_args(root, tool))
+        }
+        Install::Binary { url } => install_binary(root, tool, url),
+        Install::Npm { package } => install_npm(root, tool, package),
+        Install::Pypi { package } => install_pypi(root, tool, package),
+        Install::Go { package } => install_go(root, tool, package),
+    }
+}
+
+/// Fails unless the installed copy reports exactly the pinned version.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] for a different version, none, or no program.
+pub fn verify_installed(tool: &Tool, found: &Installed) -> Result<(), HarnessError> {
+    let what = match found {
+        Installed::Version(version) if *version == tool.version => return Ok(()),
+        Installed::Version(version) => format!(
+            "{} is {version} after install, pinned {}",
+            tool.key, tool.version
+        ),
+        Installed::Unreadable => format!("{} reports no version after install", tool.key),
+        Installed::Absent => format!("{} is missing after install", tool.key),
+    };
+    Err(environment(
+        what,
+        "check harness/tools.toml and run the install again",
+    ))
+}
+
+/// The record of the copy of `key` that install wrote: its SHA-256, in
+/// `.harness/tools/sha256/<key>`.
+#[must_use]
+pub fn record_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".harness").join("tools").join("sha256").join(key)
+}
+
+/// True when the copy of `tool` is the one install wrote: its SHA-256 equals the record, and
+/// it reports the pinned version. A copy with no record, or another hash, may be a planted
+/// file, so it is never trusted on its version alone.
+///
+/// # Errors
+///
+/// Returns the error of hashing the copy or of running it.
+pub fn trusted_install(root: &Path, tool: &Tool) -> Result<bool, HarnessError> {
+    let program = binary_path(root, &tool.key);
+    let Ok(recorded) = std::fs::read_to_string(record_path(root, &tool.key)) else {
+        return Ok(false);
+    };
+    if !program.is_file() || sha256_file(&program)? != recorded.trim() {
+        return Ok(false);
+    }
+    Ok(probe_installed(root, tool)? == Installed::Version(tool.version.clone()))
+}
+
+/// Writes the record of the copy of `tool` that install just wrote.
+fn write_record(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
+    let record = record_path(root, &tool.key);
+    let hash = sha256_file(&binary_path(root, &tool.key))?;
+    let written = record
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&record, format!("{hash}\n")));
+    written.map_err(|error| {
+        environment(
+            format!("cannot write {}: {error}", record.display()),
+            "check folder rights",
+        )
+    })
+}
+
+/// Deletes an untrusted copy of `tool` and its record, so the install writes a fresh one.
+fn remove_untrusted(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
+    for path in [binary_path(root, &tool.key), record_path(root, &tool.key)] {
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(environment(
+                    format!("cannot remove {}: {error}", path.display()),
+                    "delete the file by hand, then run the install again",
+                ));
+            }
+            Ok(()) | Err(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// Runs the command for the main checkout. It downloads; an agent may run it, under the
+/// owner's decision of 2026-11-29.
+pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    if args != ["install"] {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    }
+    let root = repo::main_checkout()?;
+    let file = ToolsFile::load(&root)?;
+    let mut lines = Vec::new();
+    for tool in file.tools() {
+        if trusted_install(&root, tool)? {
+            lines.push(format!("{} {}: already installed", tool.key, tool.version));
+            continue;
+        }
+        remove_untrusted(&root, tool)?;
+        install_one(&root, tool)?;
+        verify_installed(tool, &probe_installed(&root, tool)?)?;
+        write_record(&root, tool)?;
+        lines.push(format!("{} {}: installed", tool.key, tool.version));
+    }
+    Ok(Report {
+        lines,
+        code: ExitCode::Success,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool() -> Tool {
+        Tool {
+            key: "cargo-deny".to_owned(),
+            version: "0.21.0".to_owned(),
+            source: "https://example.test".to_owned(),
+            sha256: None,
+            ci_only: false,
+            install: Install::Cargo,
+            version_args: vec!["--version".to_owned()],
+        }
+    }
+
+    fn fixture(name: &str) -> std::path::PathBuf {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/xtask-fixtures")
+            .join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn builds_the_cargo_install_arguments() {
+        let args = cargo_install_args(Path::new("/repo"), &tool());
+        let tools = Path::new("/repo").join(".harness").join("tools");
+        assert_eq!(
+            args,
+            [
+                "install",
+                "--locked",
+                "--version",
+                "0.21.0",
+                "--root",
+                tools.to_str().unwrap(),
+                "cargo-deny"
+            ]
+        );
+    }
+
+    #[test]
+    fn builds_the_curl_arguments() {
+        let args = curl_args("https://x.test/a", Path::new("out/a.part"));
+        assert_eq!(args.last().map(String::as_str), Some("https://x.test/a"));
+        assert!(args.windows(2).any(|pair| pair == ["--proto", "=https"]));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--output", "out/a.part"])
+        );
+        assert!(args.iter().all(|arg| !arg.contains("sh -c")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_matching_hash_keeps_the_file() {
+        let folder = fixture("a_matching_hash_keeps_the_file");
+        let file = folder.join("abc.bin");
+        std::fs::write(&file, b"abc").unwrap();
+        let abc = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+        let result = verify_download(&file, abc);
+        let kept = file.exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        result.unwrap();
+        assert!(kept);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mismatch_fails_the_install() {
+        let folder = fixture("a_mismatch_deletes_the_file_and_exits_four");
+        let file = folder.join("abc.bin");
+        std::fs::write(&file, b"abc").unwrap();
+        let result = verify_download(&file, &"0".repeat(64));
+        let kept = file.exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let error = result.unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Environment);
+        assert!(!kept);
+    }
+
+    #[test]
+    fn rejects_other_arguments() {
+        assert!(matches!(run(&[]), Err(HarnessError::Usage(_))));
+    }
+
+    #[test]
+    fn curl_refuses_non_https_redirects() {
+        let args = curl_args("https://x.test/a", Path::new("a.part"));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--proto-redir", "=https"])
+        );
+    }
+
+    #[test]
+    fn reads_the_crate_repository_from_the_api() {
+        assert_eq!(
+            crate_api_url("cargo-deny"),
+            "https://crates.io/api/v1/crates/cargo-deny"
+        );
+        let json = r#"{"crate":{"repository":"https://github.com/a/b"}}"#;
+        assert_eq!(
+            repository_from_json(json).as_deref(),
+            Some("https://github.com/a/b")
+        );
+        assert_eq!(repository_from_json("{}"), None);
+        assert_eq!(repository_from_json("not json"), None);
+    }
+
+    fn pinned(install: Install) -> Tool {
+        Tool {
+            key: "tsc".to_owned(),
+            version: "5.9.3".to_owned(),
+            source: "https://github.com/microsoft/TypeScript".to_owned(),
+            install,
+            ..tool()
+        }
+    }
+
+    #[test]
+    fn builds_the_npm_pypi_and_go_arguments() {
+        let npm = pinned(Install::Npm {
+            package: "typescript".to_owned(),
+        });
+        let args = npm_install_args(Path::new("/repo"), &npm, "typescript");
+        let prefix = Path::new("/repo/.harness/tools/npm/tsc");
+        assert!(
+            args.windows(2)
+                .any(|pair| pair[0] == "--prefix" && pair[1] == prefix.to_str().unwrap())
+        );
+        assert!(args.contains(&"--ignore-scripts".to_owned()));
+        assert_eq!(args.last().map(String::as_str), Some("typescript@5.9.3"));
+        let pypi = pypi_install_args(&pinned(Install::Cargo), "ruff");
+        assert_eq!(pypi.last().map(String::as_str), Some("ruff==5.9.3"));
+        assert!(pypi.contains(&"--force".to_owned()));
+        let go = go_install_args(&pinned(Install::Cargo), "gotest.tools/gotestsum");
+        assert_eq!(go, ["install", "gotest.tools/gotestsum@v5.9.3"]);
+    }
+
+    #[test]
+    fn reads_the_npm_and_pypi_repositories() {
+        let npm = r#"{"repository":{"type":"git","url":"git+https://github.com/microsoft/TypeScript.git"}}"#;
+        assert_eq!(
+            npm_repository(npm),
+            ["https://github.com/microsoft/TypeScript.git"]
+        );
+        assert_eq!(
+            npm_repository(r#"{"repository":"github:prettier/prettier"}"#),
+            ["https://github.com/prettier/prettier"]
+        );
+        assert_eq!(npm_repository("{}"), Vec::<String>::new());
+        let pypi = r#"{"info":{"home_page":null,"project_urls":{"Source":"https://github.com/astral-sh/ruff","Docs":"https://docs.astral.sh/ruff"}}}"#;
+        let found = pypi_repositories(pypi);
+        assert!(
+            found.contains(&"https://github.com/astral-sh/ruff".to_owned()),
+            "{found:?}"
+        );
+        let tsc = pinned(Install::Npm {
+            package: "typescript".to_owned(),
+        });
+        check_registry_source(&tsc, &npm_repository(npm)).unwrap();
+        let error = check_registry_source(&tsc, &["https://github.com/evil/ts".to_owned()]);
+        assert_eq!(error.unwrap_err().exit_code(), ExitCode::Environment);
+        assert!(check_registry_source(&tsc, &[]).is_err());
+    }
+
+    #[test]
+    fn same_repository_ignores_url_spelling() {
+        assert!(same_repository(
+            "https://github.com/A/b.git/",
+            "https://github.com/a/b"
+        ));
+        assert!(same_repository(
+            "https://github.com/a/b/",
+            "https://github.com/a/b.git"
+        ));
+        assert!(!same_repository(
+            "https://github.com/a/b",
+            "https://github.com/a/c"
+        ));
+    }
+
+    #[test]
+    fn a_source_mismatch_exits_four() {
+        let json = r#"{"crate":{"repository":"https://github.com/evil/cargo-deny"}}"#;
+        let error = check_crate_source(&tool(), "https://example.test", json).unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Environment);
+        let ok = r#"{"crate":{"repository":"https://example.test/"}}"#;
+        check_crate_source(&tool(), "https://example.test", ok).unwrap();
+        let missing = check_crate_source(&tool(), "https://example.test", "{}");
+        assert!(missing.is_err());
+    }
+
+    #[test]
+    fn an_installed_version_must_match_the_pin() {
+        let pin = tool();
+        verify_installed(&pin, &Installed::Version("0.21.0".to_owned())).unwrap();
+        for found in [
+            Installed::Version("0.20.0".to_owned()),
+            Installed::Unreadable,
+            Installed::Absent,
+        ] {
+            let error = verify_installed(&pin, &found).unwrap_err();
+            assert_eq!(error.exit_code(), ExitCode::Environment);
+        }
+    }
+
+    /// A copy that only reports the pinned version is not trusted: it may be a planted file.
+    #[test]
+    fn a_binary_without_its_record_is_not_installed() {
+        let root = fixture("a_binary_without_its_record_is_not_installed");
+        let pin = tool();
+        std::fs::create_dir_all(bin_folder(&root)).unwrap();
+        std::fs::write(binary_path(&root, &pin.key), b"planted").unwrap();
+        let without = trusted_install(&root, &pin).unwrap();
+        std::fs::create_dir_all(record_path(&root, &pin.key).parent().unwrap()).unwrap();
+        std::fs::write(record_path(&root, &pin.key), "0".repeat(64)).unwrap();
+        let other = trusted_install(&root, &pin).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(!without);
+        assert!(!other);
+    }
+
+    /// The record holds the SHA-256 of the copy that install wrote, so a later run trusts it.
+    #[cfg(unix)]
+    #[test]
+    fn a_recorded_binary_at_the_pin_is_installed() {
+        let root = fixture("a_recorded_binary_at_the_pin_is_installed");
+        let pin = tool();
+        std::fs::create_dir_all(bin_folder(&root)).unwrap();
+        let program = binary_path(&root, &pin.key);
+        std::fs::write(&program, "#!/bin/sh\necho 'cargo-deny 0.21.0'\n").unwrap();
+        make_executable(&program).unwrap();
+        write_record(&root, &pin).unwrap();
+        let trusted = trusted_install(&root, &pin).unwrap();
+        std::fs::write(&program, "#!/bin/sh\necho 'cargo-deny 0.21.0 '\n").unwrap();
+        let changed = trusted_install(&root, &pin).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(trusted);
+        assert!(!changed);
+    }
+
+    #[test]
+    fn a_failed_download_removes_the_part_file() {
+        let folder = fixture("a_failed_download_removes_the_part_file");
+        let part = folder.join("x.part");
+        std::fs::write(&part, b"half").unwrap();
+        let failed: Result<(), HarnessError> = Err(environment("curl failed".to_owned(), "retry"));
+        let result = remove_part_on_error(&part, failed);
+        let kept = part.exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(result.is_err());
+        assert!(!kept);
+    }
+}

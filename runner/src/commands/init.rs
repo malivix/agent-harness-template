@@ -1,0 +1,516 @@
+//! `harness init`: installs the harness into the current folder (design D-2, D-3, D-5).
+//!
+//! It copies `template/` so each template-owned file is byte-identical, picks the packs (the
+//! named ones, else the detected ones; `core` always, last), merges them into
+//! `harness/gates.toml`, `quality.toml` and `tools.toml`, writes `harness/project.toml` from the
+//! template text with the answers set, installs the pack files, runs `harness sync`, and
+//! writes `harness/harness.lock`. With git it sets `core.hooksPath` only when a person runs it;
+//! an agent run prints the command (ruling R-9).
+
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+
+use super::Report;
+use crate::exit::{ExitCode, HarnessError};
+use crate::pack::merge::{Application, Merged, merge_for};
+use crate::pack::render::Unit;
+use crate::pack::{self, Pack};
+use crate::scaffold::detect::{self, Asked, Choice};
+use crate::scaffold::files;
+use crate::scaffold::install::install_all;
+use crate::scaffold::lock::{Class, Entry, Lock};
+use crate::scaffold::project_file::{self, Settings};
+use crate::scaffold::source::{self, Source};
+
+const USAGE: &str = "usage: harness init [--packs <a,b>] [--layout folder|repo|monorepo|multi-repo] \
+                     [--vcs git|none] [--name <name>] [--owner <login>] [--from <dir>] [--yes]";
+
+/// The project file path.
+const PROJECT: &str = "harness/project.toml";
+
+/// Whether a person or an agent runs the command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Who {
+    /// A person at a terminal.
+    Person,
+    /// An agent, or no terminal.
+    Agent,
+}
+
+/// The command-line answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// `--from`.
+    pub from: Option<PathBuf>,
+    /// `--packs`.
+    pub packs: Option<Vec<String>>,
+    /// `--layout`.
+    pub layout: Option<String>,
+    /// `--vcs`.
+    pub vcs: Option<String>,
+    /// `--name`.
+    pub name: Option<String>,
+    /// `--owner`.
+    pub owner: Option<String>,
+    /// `--yes`: no question first.
+    pub yes: bool,
+}
+
+fn parse(args: &[String]) -> Result<Options, HarnessError> {
+    let mut options = Options::default();
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        if flag == "--yes" {
+            options.yes = true;
+            continue;
+        }
+        let value = rest
+            .next()
+            .cloned()
+            .ok_or_else(|| HarnessError::Usage(format!("`{flag}` needs a value\n{USAGE}")))?;
+        match flag.as_str() {
+            "--from" => options.from = Some(PathBuf::from(value)),
+            "--packs" => {
+                options.packs = Some(
+                    value
+                        .split(',')
+                        .map(|name| name.trim().to_owned())
+                        .collect(),
+                );
+            }
+            "--layout" => options.layout = Some(value),
+            "--vcs" => options.vcs = Some(value),
+            "--name" => options.name = Some(value),
+            "--owner" => options.owner = Some(value),
+            _ => {
+                return Err(HarnessError::Usage(format!(
+                    "unknown flag `{flag}`\n{USAGE}"
+                )));
+            }
+        }
+    }
+    Ok(options)
+}
+
+/// A person runs the command when stdin is a terminal and no agent variable is set.
+#[must_use]
+pub fn who() -> Who {
+    let agent = std::env::var_os("CLAUDECODE").is_some()
+        || std::env::vars_os().any(|(key, _)| key.to_string_lossy().starts_with("CODEX_"));
+    if std::io::stdin().is_terminal() && !agent {
+        Who::Person
+    } else {
+        Who::Agent
+    }
+}
+
+/// Runs `init` in the current folder.
+pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    let options = parse(args)?;
+    let root = std::env::current_dir().map_err(|error| HarnessError::Environment {
+        what: format!("cannot read the current folder: {error}"),
+        install: "run init from the project folder".to_owned(),
+    })?;
+    let who = who();
+    if who == Who::Person && !options.yes {
+        let question = format!("Install the harness into {}? [y/N]", root.display());
+        if !crate::output::ask(&question).unwrap_or(false) {
+            return Ok(Report {
+                lines: vec!["init: stopped; nothing was written".to_owned()],
+                code: ExitCode::Success,
+            });
+        }
+    }
+    run_in(&root, &options, who)
+}
+
+/// Installs the harness into `root`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Usage`] for a bad answer or a folder that already has a lock,
+/// [`HarnessError::Config`] for a pack or project file problem, and
+/// [`HarnessError::Environment`] when a file cannot be written or git fails.
+pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, HarnessError> {
+    if root.join(crate::scaffold::lock::FILE).is_file() {
+        return Err(HarnessError::Usage(
+            "this folder already has harness/harness.lock; run `harness upgrade --from <dir>`"
+                .to_owned(),
+        ));
+    }
+    let source = source::resolve(options.from.as_deref())?;
+    let settings_base = answers(root, options)?;
+    let all: Vec<Pack> = pack::names(&source.packs())
+        .iter()
+        .map(|name| pack::load(&source.packs(), name))
+        .collect::<Result<_, _>>()?;
+    let mut choice = choose(root, &all, options)?;
+    if settings_base.layout == "multi-repo" {
+        // Each repo keeps its own harness and packs; the root holds the workspace files.
+        choice.units.clear();
+        if options.packs.is_none() {
+            choice.root.clear();
+        }
+    }
+    let mut settings = settings_base;
+    settings.runner_version.clone_from(&source.version);
+    settings.template_repo = source.origin_url();
+    settings.packs = choice
+        .root
+        .iter()
+        .cloned()
+        .chain(["core".to_owned()])
+        .collect();
+    if settings.layout.is_empty() {
+        settings.layout = default_layout(&settings.vcs, &choice);
+    }
+    settings.units.clone_from(&choice.units);
+    let apps = applications(&all, &choice, &settings.name)?;
+    // init writes `[harness] crate_dir = ""`: the project installs the runner, so it has no
+    // harness crate (ruling R-18).
+    let merged = merge_for(&apps, &settings.default_branch, "")?;
+    let mut lock = Lock {
+        version: 1,
+        template_version: source.version.clone(),
+        packs: used_names(&apps),
+        files: Vec::new(),
+    };
+    let mut lines = write_project(root, &source, &settings, &merged)?;
+    lines.extend(install_files(root, &source, &mut lock)?);
+    lines.extend(write_seeds(root, &merged, &mut lock)?);
+    if settings.layout == "multi-repo" {
+        lines.push(write_workspace(root, &all)?);
+    }
+    lines.extend(sync_and_lock(root, &mut lock)?);
+    lines.push(hooks_line(root, &settings.vcs, who)?);
+    lines.extend(budget_line(&merged)?);
+    lines.push(format!(
+        "init: {} files installed; packs {}; layout {}; vcs {}",
+        lock.files.len(),
+        lock.packs.join(", "),
+        settings.layout,
+        settings.vcs
+    ));
+    lines.extend(tools_line(root, &settings.vcs)?);
+    Ok(Report {
+        lines,
+        code: ExitCode::Success,
+    })
+}
+
+/// The warning of a merged fast tier whose `timeout_s` values sum past the deadline (ruling
+/// R-19). `init` does not refuse it: `verify` keeps the deadline on the steps it plans, which
+/// in a monorepo are the changed units only.
+fn budget_line(merged: &crate::pack::merge::Merged) -> Result<Option<String>, HarnessError> {
+    use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
+    let total = GatesFile::from_toml(&merged.gates)?.fast_budget();
+    Ok((total > FAST_DEADLINE_S).then(|| {
+        format!(
+            "init: warning: the fast steps' timeout_s values sum to {total} s, over the \
+             {FAST_DEADLINE_S} s deadline of verify fast; a run that plans them all may FAIL \
+             with timeouts. Lower timeout_s in harness/gates.toml, or move steps to the full tier"
+        )
+    }))
+}
+
+/// The last line of `init` when a pinned tool is not installed yet (ruling R-16): the command
+/// that installs them, so the first `verify fast` reaches rows.
+fn tools_line(root: &Path, vcs: &str) -> Result<Option<String>, HarnessError> {
+    use crate::config::tools::ToolsFile;
+    if !root.join("harness").join("tools.toml").is_file() {
+        return Ok(None);
+    }
+    let file = ToolsFile::load(root)?;
+    let tools_root = if vcs == "git" {
+        crate::git::main_checkout_of(root).unwrap_or_else(|_| root.to_path_buf())
+    } else {
+        root.to_path_buf()
+    };
+    let mut missing = Vec::new();
+    for tool in file.tools() {
+        if !super::tools_install::trusted_install(&tools_root, tool)? {
+            missing.push(format!("{} {}", tool.key, tool.version));
+        }
+    }
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    let runner = crate::config::project::Project::load(root)
+        .map_or_else(|_| "harness".to_owned(), |project| project.project.runner);
+    Ok(Some(format!(
+        "init: {} pinned tools are not installed ({}); next: {runner} tools install",
+        missing.len(),
+        missing.join(", ")
+    )))
+}
+
+/// The answers that do not depend on the packs.
+fn answers(root: &Path, options: &Options) -> Result<Settings, HarnessError> {
+    let vcs = options.vcs.clone().unwrap_or_else(|| {
+        if root.join(".git").exists() {
+            "git"
+        } else {
+            "none"
+        }
+        .to_owned()
+    });
+    if !matches!(vcs.as_str(), "git" | "none") {
+        return Err(HarnessError::Usage(format!(
+            "`--vcs {vcs}`: give git or none\n{USAGE}"
+        )));
+    }
+    let layout = options.layout.clone().unwrap_or_default();
+    if !matches!(
+        layout.as_str(),
+        "" | "folder" | "repo" | "monorepo" | "multi-repo"
+    ) {
+        return Err(HarnessError::Usage(format!(
+            "`--layout {layout}` is not a layout\n{USAGE}"
+        )));
+    }
+    let name = options.name.clone().unwrap_or_else(|| {
+        root.file_name().map_or_else(
+            || "project".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    });
+    let default_branch = if vcs == "git" {
+        crate::git::current_branch(root).ok().flatten()
+    } else {
+        None
+    }
+    .unwrap_or_else(|| "main".to_owned());
+    Ok(Settings {
+        name,
+        owner: options.owner.clone(),
+        vcs,
+        layout,
+        default_branch,
+        ..Settings::default()
+    })
+}
+
+fn choose(root: &Path, all: &[Pack], options: &Options) -> Result<Choice, HarnessError> {
+    let Some(named) = &options.packs else {
+        let refs: Vec<&Pack> = all.iter().collect();
+        return Ok(detect::choose(root, &refs, Asked::Detect));
+    };
+    let mut refs = Vec::new();
+    for name in named.iter().filter(|name| !name.is_empty()) {
+        let found = all
+            .iter()
+            .find(|pack| pack.meta.name == *name)
+            .ok_or_else(|| {
+                let known: Vec<&str> = all.iter().map(|pack| pack.meta.name.as_str()).collect();
+                HarnessError::Usage(format!(
+                    "no pack `{name}`; the packs are {}",
+                    known.join(", ")
+                ))
+            })?;
+        refs.push(found);
+    }
+    Ok(detect::choose(root, &refs, Asked::Named))
+}
+
+fn default_layout(vcs: &str, choice: &Choice) -> String {
+    if vcs == "none" {
+        "folder"
+    } else if choice.units.is_empty() {
+        "repo"
+    } else {
+        "monorepo"
+    }
+    .to_owned()
+}
+
+/// The applications: root packs, then unit packs, then `core` at the root.
+fn applications<'a>(
+    all: &'a [Pack],
+    choice: &Choice,
+    project: &str,
+) -> Result<Vec<Application<'a>>, HarnessError> {
+    let find = |name: &str| {
+        all.iter()
+            .find(|pack| pack.meta.name == name)
+            .ok_or_else(|| HarnessError::Usage(format!("no pack `{name}`")))
+    };
+    let root = Unit {
+        name: project.to_owned(),
+        path: ".".to_owned(),
+    };
+    let mut apps = Vec::new();
+    for name in &choice.root {
+        apps.push(Application {
+            pack: find(name)?,
+            unit: root.clone(),
+        });
+    }
+    for unit in &choice.units {
+        for name in &unit.packs {
+            apps.push(Application {
+                pack: find(name)?,
+                unit: Unit {
+                    name: unit.name.clone(),
+                    path: unit.path.clone(),
+                },
+            });
+        }
+    }
+    apps.push(Application {
+        pack: find("core")?,
+        unit: root,
+    });
+    Ok(apps)
+}
+
+fn used_names(apps: &[Application<'_>]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for app in apps {
+        if !names.contains(&app.pack.meta.name) {
+            names.push(app.pack.meta.name.clone());
+        }
+    }
+    names
+}
+
+/// Writes `harness/project.toml` unless the project has one.
+fn write_project(
+    root: &Path,
+    source: &Source,
+    settings: &Settings,
+    merged: &Merged,
+) -> Result<Vec<String>, HarnessError> {
+    let path = root.join(PROJECT);
+    if path.is_file() {
+        return Ok(vec![format!("init: kept the project's {PROJECT}")]);
+    }
+    let template_path = source.template().join(PROJECT);
+    let template = crate::config::read(&template_path)?;
+    crate::sync::write_file(
+        &path,
+        &project_file::render(&template, settings, &merged.seeds),
+    )?;
+    Ok(Vec::new())
+}
+
+/// Installs the template and pack files.
+fn install_files(
+    root: &Path,
+    source: &Source,
+    lock: &mut Lock,
+) -> Result<Vec<String>, HarnessError> {
+    let items = files::desired(root, source, &lock.packs)?;
+    install_all(root, &items, &[PROJECT], lock)
+}
+
+/// Writes `gates.toml`, `quality.toml` and `tools.toml` unless the project has them.
+fn write_seeds(root: &Path, merged: &Merged, lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
+    let mut lines = Vec::new();
+    for (path, text) in [
+        ("harness/gates.toml", &merged.gates),
+        ("harness/quality.toml", &merged.quality),
+        ("harness/tools.toml", &merged.tools),
+    ] {
+        let full = root.join(path);
+        if full.is_file() {
+            lines.push(format!("init: kept the project's {path}"));
+        } else {
+            crate::sync::write_file(&full, text)?;
+        }
+        let sha256 = crate::scaffold::lock::disk_digest(root, path).unwrap_or_default();
+        lock.set(Entry {
+            path: path.to_owned(),
+            class: Class::Local,
+            sha256,
+            source: "init".to_owned(),
+        });
+    }
+    Ok(lines)
+}
+
+/// Runs `harness sync`, records the generated files, and writes the lock.
+fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
+    let outputs = crate::sync::render(root)?;
+    crate::sync::write(root, &outputs)?;
+    for output in &outputs {
+        lock.set(crate::scaffold::upgrade::generated(
+            &output.path,
+            &output.text,
+        ));
+    }
+    lock.write(root)?;
+    Ok(vec![format!(
+        "init: sync wrote {} generated files",
+        outputs.len()
+    )])
+}
+
+/// Sets `core.hooksPath` for a person; prints the command for an agent (ruling R-9).
+/// Writes `harness/workspace.toml` of a multi-repo root (design D-4), unless it exists: one
+/// `[[repo]]` per folder under the root that has `.git`, a `harness/` folder or a file a pack
+/// detects. The file is the project's own (local); init does not track it in the lock.
+fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
+    let path = root.join(crate::workspace::FILE);
+    if path.is_file() {
+        return Ok(format!(
+            "init: kept the existing {}",
+            crate::workspace::FILE
+        ));
+    }
+    let refs: Vec<&Pack> = all.iter().collect();
+    let mut repos: Vec<String> = std::fs::read_dir(root)
+        .map_or_else(
+            |_| Vec::new(),
+            |entries| entries.flatten().map(|entry| entry.path()).collect(),
+        )
+        .into_iter()
+        .filter(|dir| dir.is_dir() && !detect::skipped(dir))
+        .filter(|dir| {
+            dir.join(".git").exists()
+                || dir.join("harness").is_dir()
+                || detect::choose(dir, &refs, Asked::Detect) != Choice::default()
+        })
+        .filter_map(|dir| Some(dir.file_name()?.to_string_lossy().into_owned()))
+        .filter(|name| name != "harness" && name != "docs")
+        .collect();
+    repos.sort();
+    let mut text = String::from(
+        "# The repos of this multi-repo workspace (docs/layouts.md). Each repo has its own\n\
+         # harness: run `harness init` inside it.\nversion = 1\n",
+    );
+    for repo in &repos {
+        text.push_str("\n[[repo]]\npath = \"");
+        text.push_str(repo);
+        text.push_str("\"\n");
+    }
+    crate::sync::write_file(&path, &text)?;
+    Ok(format!(
+        "init: {} lists {}; run `harness init` in each repo that has no harness/",
+        crate::workspace::FILE,
+        if repos.is_empty() {
+            "no repo yet".to_owned()
+        } else {
+            repos.join(", ")
+        }
+    ))
+}
+
+fn hooks_line(root: &Path, vcs: &str, who: Who) -> Result<String, HarnessError> {
+    let project = crate::config::project::Project::load(root)?;
+    let hooks = project.git.hooks_path;
+    if vcs != "git" {
+        return Ok("init: no git, so no git hooks".to_owned());
+    }
+    match who {
+        Who::Person => {
+            crate::git::set_hooks_path(root, &hooks)?;
+            Ok(format!("init: set core.hooksPath to {hooks}"))
+        }
+        Who::Agent => Ok(format!(
+            "init: an agent may not change git config; the owner runs: git config core.hooksPath {hooks}"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests;

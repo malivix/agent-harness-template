@@ -1,0 +1,487 @@
+//! The merge-base run of `verify --ci` on a pull request event (harness.md section 15.1,
+//! option B).
+//!
+//! The run reads the [`BaseFacts`] and asks [`base::plan`] what runs from the merge base. The
+//! core steps of the tier come from the default-branch tip's `harness/gates.toml`, read with
+//! `git show`: the copy the merge-base run plans from. When one runs, the run adds a detached worktree outside the checkout (see
+//! [`base_dir`]), builds `xtask` there with `cargo build --locked
+//! --release`, and runs that `xtask` in the branch tree with `verify <tier> --ci --from-base`
+//! and one `--step` per core step.
+//!
+//! The branch build then runs the branch's own `harness/gates.toml` as the gate, with those
+//! core steps as report rows. That pass goes after the merge-base run, so no
+//! `harness/gates.toml` program of the branch runs before the merge-base build. The run exits
+//! with the worse code of the two. The branch pass keeps the merge-base run's records in
+//! `target/quality/` and writes its own core-step records to `target/quality-report/`.
+//!
+//! The worktree sits outside the checkout because cargo merges each `.cargo/config.toml` up
+//! the parent folders. Inside the checkout, the branch's own cargo config would change the
+//! build of the gate. The build also drops each variable that picks a toolchain or changes
+//! rustc, so the branch's variables do not pick the merge base's toolchain.
+//!
+//! This is no isolation from the branch. The branch's own xtask binary runs this module, and
+//! branch code builds it first: `build.rs`, the branch cargo config and `tools install`. That
+//! code can skip the merge-base run or write `$CARGO_HOME/config.toml`, which the merge-base
+//! build still reads. Such a change touches a core path, which `protected-diff` reports as
+//! `QM-108.core`; the independent review is the stop.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Instant;
+
+use super::{Options, event};
+use crate::commands::Report;
+use crate::config::gates::GatesFile;
+use crate::config::project::{HarnessCrate, Project};
+use crate::exit::{ExitCode, HarnessError};
+use crate::git;
+use crate::verify::base::{self, BaseFacts, BasePlan};
+use crate::verify::plan::CrateScope;
+
+/// The marker files of the merge base, under `[harness] crate_dir` of its
+/// `harness/project.toml` (`xtask` by default).
+const CRATE_MANIFEST: &str = "Cargo.toml";
+const BASE_RUN_FILE: &str = "src/verify/base.rs";
+
+/// The `[harness]` table of the merge base's `harness/project.toml`, else the defaults.
+fn harness_crate(root: &Path, sha: &str) -> Result<HarnessCrate, HarnessError> {
+    let head = Project::load(root)?;
+    Ok(Project::load_trusted(root, Some(sha), &head)?.harness)
+}
+
+/// `name` under the crate folder `dir`.
+fn in_crate(dir: &str, name: &str) -> String {
+    let dir = dir.trim_end_matches('/');
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+/// The gates file, whose default-branch copy names the core steps of each tier.
+const GATES_FILE: &str = "harness/gates.toml";
+
+/// The line before the rows of the branch pass.
+const BRANCH_HEADER: &str = "branch run: the branch's own steps gate; core steps report";
+
+/// Runs `verify` for a CI pull request event, as the module docs say.
+///
+/// # Errors
+///
+/// Returns the errors of the branch run, of git, and [`HarnessError::Environment`] when the
+/// merge-base build or run cannot start or the build fails.
+pub(super) fn run(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    started: Instant,
+) -> Result<Report, HarnessError> {
+    let facts = facts(root, options, vars)?;
+    match base::plan(&facts) {
+        BasePlan::BranchOnly { reason } => {
+            let report = super::run_in(root, options, vars, started)?;
+            let mut lines = vec![reason.to_owned()];
+            lines.extend(report.lines);
+            Ok(Report {
+                lines,
+                code: report.code,
+            })
+        }
+        BasePlan::BaseCore { sha, steps } => {
+            let core = Options {
+                filter: steps.clone(),
+                ..options.clone()
+            };
+            let gate = gate_from_base(root, &core, vars, &sha)?;
+            let branch = Options {
+                core_reports: steps,
+                ..options.clone()
+            };
+            // A fresh clock: the release build above must not use up the pass's deadline.
+            let branch = super::run_in(root, &branch, vars, Instant::now());
+            Ok(with_branch_pass(gate, branch))
+        }
+    }
+}
+
+/// The merge-base run's report, then the branch pass under [`BRANCH_HEADER`]. The code is the
+/// worse of the two ([`worse`]). A pass that stops with an error prints the error.
+fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Report {
+    let mut lines = gate.lines;
+    lines.push(BRANCH_HEADER.to_owned());
+    let branch_code = match branch {
+        Ok(branch) => {
+            lines.extend(branch.lines);
+            branch.code
+        }
+        Err(error) => {
+            lines.extend(error.to_string().lines().map(str::to_owned));
+            error.exit_code()
+        }
+    };
+    Report {
+        lines,
+        code: worse(gate.code, branch_code),
+    }
+}
+
+/// The worse of two exit codes: any failure beats success, and between two failures the
+/// higher code wins, so an environment or config error is not hidden by a failed step.
+fn worse(first: ExitCode, second: ExitCode) -> ExitCode {
+    if (second as u8) > (first as u8) {
+        second
+    } else {
+        first
+    }
+}
+
+/// The facts of the plan: the merge base, its two marker files and the core steps of the tier
+/// in the default-branch tip's gates file.
+fn facts(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+) -> Result<BaseFacts, HarnessError> {
+    let branch = GatesFile::load(root)?;
+    let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
+    let name = super::default_name(root, &branch.default_branch, place, vars)?;
+    let found = git::merge_base(root, &name)?;
+    let Some(merge_base) = super::effective_merge_base(root, found)? else {
+        return Ok(BaseFacts::default());
+    };
+    // The core steps come from the default-branch tip, the copy the merge-base run plans
+    // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
+    let text = match git::branch_commit(root, &name)? {
+        Some(tip) => git::show(root, &tip, GATES_FILE)?,
+        None => None,
+    };
+    let harness = harness_crate(root, &merge_base)?;
+    if harness.crate_dir.trim_matches('/').is_empty() {
+        return Ok(BaseFacts {
+            engine: base::Engine::Installed,
+            core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+            merge_base: Some(merge_base),
+            ..BaseFacts::default()
+        });
+    }
+    let manifest = in_crate(&harness.crate_dir, CRATE_MANIFEST);
+    let base_run = in_crate(&harness.crate_dir, BASE_RUN_FILE);
+    Ok(BaseFacts {
+        engine: base::Engine::Crate,
+        base_has_xtask: git::has_path(root, &merge_base, &manifest)?,
+        base_has_base_run: git::has_path(root, &merge_base, &base_run)?,
+        core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+        merge_base: Some(merge_base),
+    })
+}
+
+/// Builds the merge base in [`base_dir`] and runs its core steps. The worktree is removed
+/// afterwards, whatever the result.
+fn gate_from_base(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    sha: &str,
+) -> Result<Report, HarnessError> {
+    let dir = base_dir(root, vars)?;
+    git::worktree_remove(root, &dir)?;
+    git::worktree_add(root, &dir, sha)?;
+    let result = build_then_run(root, &dir, options, vars, sha);
+    git::worktree_remove(root, &dir)?;
+    result
+}
+
+/// The folder of the merge-base worktree: `ci-base` in `RUNNER_TEMP` on a GitHub runner, else
+/// `<checkout name>.ci-base` beside the checkout. The name is fixed, so the next run clears
+/// the folder a killed run left. A folder inside the checkout is refused, because the
+/// branch's cargo config would then apply to the build.
+fn base_dir(root: &Path, vars: &[(OsString, OsString)]) -> Result<PathBuf, HarnessError> {
+    let refuse = |what: String| HarnessError::Environment {
+        what,
+        install: "set RUNNER_TEMP to an absolute folder outside the checkout".to_owned(),
+    };
+    let dir = match event::var(vars, "RUNNER_TEMP").filter(|temp| !temp.is_empty()) {
+        Some(temp) if Path::new(temp).is_absolute() => Path::new(temp).join("ci-base"),
+        Some(temp) => return Err(refuse(format!("RUNNER_TEMP `{temp}` is not absolute"))),
+        None => {
+            let (Some(parent), Some(name)) = (root.parent(), root.file_name()) else {
+                return Err(refuse(format!(
+                    "the checkout {} has no parent folder for the merge-base worktree",
+                    root.display()
+                )));
+            };
+            let mut name = name.to_os_string();
+            name.push(".ci-base");
+            parent.join(name)
+        }
+    };
+    if dir.starts_with(root) {
+        return Err(refuse(format!(
+            "the merge-base worktree {} sits inside the checkout, so the branch's cargo \
+             config would apply to its build",
+            dir.display()
+        )));
+    }
+    Ok(dir)
+}
+
+/// The variables of the merge-base build: the run's, without each one that picks the
+/// toolchain, names rustc or sets cargo config, and without `GH_TOKEN`, which no build needs. `CARGO_HOME` stays, for the registry cache,
+/// so its `config.toml` still applies to the build.
+fn build_vars(vars: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
+    vars.iter()
+        .filter(|(key, _)| {
+            let key = key.to_string_lossy();
+            let cargo = key == "CARGO" || (key.starts_with("CARGO_") && key != "CARGO_HOME");
+            let rustc = key.starts_with("RUSTC") || key.starts_with("RUSTDOC");
+            let token = key == "GH_TOKEN";
+            !(cargo || rustc || token || key == "RUSTFLAGS" || key == "RUSTUP_TOOLCHAIN")
+        })
+        .cloned()
+        .collect()
+}
+
+fn build_then_run(
+    root: &Path,
+    dir: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    sha: &str,
+) -> Result<Report, HarnessError> {
+    let target = dir.join("target");
+    let harness = harness_crate(root, sha)?;
+    let begun = Instant::now();
+    let mut build = Command::new("cargo");
+    build
+        .current_dir(dir)
+        .env_clear()
+        .envs(build_vars(vars))
+        .args(["build", "--locked", "--release", "-p", &harness.crate_name])
+        .arg("--target-dir")
+        .arg(&target);
+    let built = output_of(&mut build, "cargo build of the merge base")?;
+    if !built.status.success() {
+        return Err(HarnessError::Environment {
+            what: format!(
+                "the merge-base build at {sha} failed: {}",
+                last_line(&built.stderr)
+            ),
+            install: "read the build error; the merge-base code is the default branch's".to_owned(),
+        });
+    }
+    let mut lines = vec![format!(
+        "merge-base build: {sha} built in {:.1} s",
+        begun.elapsed().as_secs_f64()
+    )];
+    let binary = target.join("release").join(format!(
+        "{}{}",
+        harness.crate_name,
+        std::env::consts::EXE_SUFFIX
+    ));
+    let mut gate = Command::new(&binary);
+    gate.current_dir(root)
+        .env_clear()
+        .envs(vars.iter().map(|(key, value)| (key, value)))
+        .args(base_args(options));
+    let ran = output_of(&mut gate, "the merge-base xtask")?;
+    lines.push(format!("merge-base run: {sha}"));
+    lines.extend(text_lines(&ran.stdout));
+    lines.extend(text_lines(&ran.stderr));
+    Ok(Report {
+        lines,
+        code: exit_code(ran.status.code()),
+    })
+}
+
+/// The arguments of the merge-base run: the same tier, filter and crate scope, with
+/// `--ci --from-base`.
+fn base_args(options: &Options) -> Vec<String> {
+    let mut args = vec![
+        "verify".to_owned(),
+        options.tier.name().to_owned(),
+        "--ci".to_owned(),
+        "--from-base".to_owned(),
+    ];
+    if options.staged {
+        args.push("--staged".to_owned());
+    }
+    for id in &options.filter {
+        args.push("--step".to_owned());
+        args.push(id.clone());
+    }
+    if options.crates == CrateScope::All {
+        args.push("--all-crates".to_owned());
+    }
+    args
+}
+
+fn output_of(command: &mut Command, what: &str) -> Result<Output, HarnessError> {
+    command.output().map_err(|error| HarnessError::Environment {
+        what: format!("{what} did not start: {error}"),
+        install: "install the pinned toolchain from rust-toolchain.toml".to_owned(),
+    })
+}
+
+fn text_lines(bytes: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn last_line(bytes: &[u8]) -> String {
+    text_lines(bytes)
+        .into_iter()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+}
+
+/// The exit code of the merge-base run. A signal or an unknown code fails the run.
+fn exit_code(status: Option<i32>) -> ExitCode {
+    match status {
+        Some(0) => ExitCode::Success,
+        Some(2) => ExitCode::Usage,
+        Some(3) => ExitCode::Config,
+        Some(4) => ExitCode::Environment,
+        Some(_) | None => ExitCode::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::verify::{Level, Rows};
+    use crate::verify::plan::Tier;
+
+    #[test]
+    fn base_args_forward_the_run() {
+        let options = Options {
+            tier: Tier::Full,
+            staged: false,
+            ci: true,
+            filter: vec!["test-all".to_owned()],
+            crates: CrateScope::All,
+            rows: Rows::Gate,
+            level: Level::Top,
+            core_reports: Vec::new(),
+        };
+        assert_eq!(
+            base_args(&options),
+            [
+                "verify",
+                "full",
+                "--ci",
+                "--from-base",
+                "--step",
+                "test-all",
+                "--all-crates"
+            ]
+        );
+    }
+
+    fn os_vars(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+        pairs
+            .iter()
+            .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+            .collect()
+    }
+
+    #[test]
+    fn base_dir_sits_outside_the_checkout() {
+        // An absolute folder on every host, Windows included.
+        let work = Path::new(env!("CARGO_MANIFEST_DIR")).join("work");
+        let root = work.join("repo");
+        let temp = work.join("_temp");
+        let runner = os_vars(&[("RUNNER_TEMP", temp.to_str().unwrap())]);
+        assert_eq!(base_dir(&root, &runner).unwrap(), temp.join("ci-base"));
+        assert_eq!(base_dir(&root, &[]).unwrap(), work.join("repo.ci-base"));
+        let target = root.join("target");
+        let inside = os_vars(&[("RUNNER_TEMP", target.to_str().unwrap())]);
+        let inside_error = base_dir(&root, &inside).unwrap_err();
+        assert!(
+            matches!(&inside_error, HarnessError::Environment { what, .. } if what.contains("inside the checkout")),
+            "{inside_error}"
+        );
+        let relative = os_vars(&[("RUNNER_TEMP", "temp")]);
+        let error = base_dir(&root, &relative).unwrap_err();
+        assert!(
+            matches!(&error, HarnessError::Environment { what, .. } if what.contains("not absolute")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn build_vars_drop_toolchain_overrides() {
+        let vars = os_vars(&[
+            ("PATH", "/bin"),
+            ("CARGO_HOME", "/cargo"),
+            ("RUSTUP_HOME", "/rustup"),
+            ("CARGO", "/bin/cargo"),
+            ("CARGO_TARGET_DIR", "/t"),
+            ("CARGO_BUILD_RUSTC_WRAPPER", "w"),
+            ("CARGO_ENCODED_RUSTFLAGS", "x"),
+            ("RUSTC", "r"),
+            ("RUSTC_WRAPPER", "w"),
+            ("RUSTC_WORKSPACE_WRAPPER", "w"),
+            ("RUSTDOCFLAGS", "d"),
+            ("RUSTFLAGS", "f"),
+            ("RUSTUP_TOOLCHAIN", "stable"),
+            ("GH_TOKEN", "t"),
+        ]);
+        let kept: Vec<String> = build_vars(&vars)
+            .into_iter()
+            .map(|(key, _)| key.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(kept, ["PATH", "CARGO_HOME", "RUSTUP_HOME"]);
+    }
+
+    #[test]
+    fn branch_pass_error_fails_a_passing_gate() {
+        let gate = |code| Report {
+            lines: vec!["gate".to_owned()],
+            code,
+        };
+        let error = || HarnessError::Usage("unknown step `x`".to_owned());
+        let report = with_branch_pass(gate(ExitCode::Success), Err(error()));
+        assert_eq!(report.code, ExitCode::Usage);
+        assert_eq!(report.lines, ["gate", BRANCH_HEADER, "unknown step `x`"]);
+        let failed = with_branch_pass(gate(ExitCode::Failed), Err(error()));
+        assert_eq!(failed.code, ExitCode::Usage);
+        let passed = Report {
+            lines: vec!["REPORT    a".to_owned()],
+            code: ExitCode::Success,
+        };
+        let reported = with_branch_pass(gate(ExitCode::Failed), Ok(passed));
+        assert_eq!(reported.code, ExitCode::Failed);
+        assert_eq!(reported.lines, ["gate", BRANCH_HEADER, "REPORT    a"]);
+    }
+
+    /// Option B: the branch pass gates, so its failure fails a passing merge-base run.
+    #[test]
+    fn failing_branch_pass_fails_a_passing_base_run() {
+        let report = |code| Report {
+            lines: vec!["x".to_owned()],
+            code,
+        };
+        let run = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Failed)));
+        assert_eq!(run.code, ExitCode::Failed);
+        let both = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Success)));
+        assert_eq!(both.code, ExitCode::Success);
+        assert_eq!(
+            worse(ExitCode::Environment, ExitCode::Failed),
+            ExitCode::Environment
+        );
+        assert_eq!(worse(ExitCode::Failed, ExitCode::Config), ExitCode::Config);
+    }
+
+    #[test]
+    fn exit_code_keeps_the_harness_codes() {
+        assert_eq!(exit_code(Some(0)), ExitCode::Success);
+        assert_eq!(exit_code(Some(1)), ExitCode::Failed);
+        assert_eq!(exit_code(Some(3)), ExitCode::Config);
+        assert_eq!(exit_code(Some(101)), ExitCode::Failed);
+        assert_eq!(exit_code(None), ExitCode::Failed);
+    }
+}

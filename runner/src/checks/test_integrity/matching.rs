@@ -1,0 +1,229 @@
+//! Pairs the tests and helpers of the merge base with those of the head, and finds what got
+//! weaker.
+//!
+//! An item matches by file and name. Several head items with one key are each compared, and
+//! more of them at the head than at the merge base is a finding. An item no key matches can
+//! pair with one head item of a new key that has the same function name and body hash: a move.
+//! Failing that, it pairs with one head item of a new key in the same file, of the same kind and
+//! with the same body hash: a rename, which counts as a move. Each head item stands for one move.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use super::inventory::{ItemKind, TestItem};
+use super::{FIX, QM, QM_EARLY_EXIT};
+use crate::record::Finding;
+
+mod matched;
+pub use matched::Matched;
+
+/// A test that moved, by its name at the merge base and at the head.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    /// The name at the merge base, as in `tests::adds`.
+    pub from: String,
+    /// The name at the head.
+    pub to: String,
+}
+
+type Key<'a> = (&'a Path, &'a str);
+
+fn key(item: &TestItem) -> Key<'_> {
+    (item.path.as_path(), item.name.as_str())
+}
+
+fn finding(qm: &str, item: &TestItem, message: String) -> Finding {
+    Finding {
+        qm: qm.to_owned(),
+        path: Some(item.path.clone()),
+        line: item.line,
+        value: None,
+        limit: None,
+        message,
+        fix: FIX.to_owned(),
+    }
+}
+
+/// Compares the merge-base items with the head items.
+#[must_use]
+pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
+    let mut old_by_key: BTreeMap<Key<'_>, Vec<&TestItem>> = BTreeMap::new();
+    let mut order: Vec<Key<'_>> = Vec::new();
+    for item in base {
+        let entry = old_by_key.entry(key(item)).or_default();
+        if entry.is_empty() {
+            order.push(key(item));
+        }
+        entry.push(item);
+    }
+    let mut new_by_key: BTreeMap<Key<'_>, Vec<&TestItem>> = BTreeMap::new();
+    for item in head {
+        if old_by_key.contains_key(&key(item)) {
+            new_by_key.entry(key(item)).or_default().push(item);
+        }
+    }
+    let mut pool = Pool::new(head, |item| !old_by_key.contains_key(&key(item)));
+    let mut matched = Matched::default();
+    for name in order {
+        let olds = old_by_key.get(&name).map_or(&[][..], Vec::as_slice);
+        let news = new_by_key.get(&name).map_or(&[][..], Vec::as_slice);
+        if let (Some(first), Some(second)) = (olds.first(), news.get(1))
+            && news.len() > olds.len()
+        {
+            matched.findings.push(finding(
+                QM,
+                second,
+                format!(
+                    "{} {} is defined {} times at the head and {} at the merge base",
+                    first.kind.label(),
+                    first.name,
+                    news.len(),
+                    olds.len()
+                ),
+            ));
+        }
+        for (index, new) in news.iter().enumerate() {
+            if let Some(old) = olds.get(index).or(olds.first()) {
+                matched.findings.extend(weakened(old, new));
+            }
+        }
+        for old in olds.iter().skip(news.len()) {
+            let moved = pool.take(old);
+            if let Some(new) = moved {
+                matched.moves.push(Move {
+                    from: old.name.clone(),
+                    to: new.name.clone(),
+                });
+                matched.findings.extend(weakened(old, new));
+            } else if old.kind == ItemKind::Test || old.assertions > 0 {
+                matched.findings.push(removed(old));
+            }
+        }
+    }
+    matched
+}
+
+/// The head items of new keys, for moves and renames. Each item pairs at most once.
+struct Pool<'a> {
+    head: &'a [TestItem],
+    /// By kind, function name and body hash: a move.
+    moves: BTreeMap<(ItemKind, String, u64), Vec<usize>>,
+    /// By file, kind and body hash: a rename in the same file.
+    renames: BTreeMap<(PathBuf, ItemKind, u64), Vec<usize>>,
+    used: Vec<bool>,
+}
+
+impl<'a> Pool<'a> {
+    fn new(head: &'a [TestItem], is_new: impl Fn(&TestItem) -> bool) -> Self {
+        let mut pool = Self {
+            head,
+            moves: BTreeMap::new(),
+            renames: BTreeMap::new(),
+            used: vec![false; head.len()],
+        };
+        for (index, item) in head.iter().enumerate().rev() {
+            if is_new(item) {
+                pool.moves
+                    .entry((item.kind, item.function().to_owned(), item.body_hash))
+                    .or_default()
+                    .push(index);
+                pool.renames
+                    .entry((item.path.clone(), item.kind, item.body_hash))
+                    .or_default()
+                    .push(index);
+            }
+        }
+        pool
+    }
+
+    /// The head item `old` moved to: a move first, then a rename.
+    fn take(&mut self, old: &TestItem) -> Option<&'a TestItem> {
+        let moved = self
+            .moves
+            .get_mut(&(old.kind, old.function().to_owned(), old.body_hash))
+            .and_then(|list| next_unused(list, &mut self.used));
+        let index = moved.or_else(|| {
+            self.renames
+                .get_mut(&(old.path.clone(), old.kind, old.body_hash))
+                .and_then(|list| next_unused(list, &mut self.used))
+        })?;
+        self.head.get(index)
+    }
+}
+
+/// Pops indexes off `list` until one is unused, and marks it used.
+fn next_unused(list: &mut Vec<usize>, used: &mut [bool]) -> Option<usize> {
+    while let Some(index) = list.pop() {
+        if let Some(slot) = used.get_mut(index)
+            && !*slot
+        {
+            *slot = true;
+            return Some(index);
+        }
+    }
+    None
+}
+
+fn removed(old: &TestItem) -> Finding {
+    let message = match old.kind {
+        ItemKind::Test => format!("test {} was removed", old.name),
+        ItemKind::Helper => format!(
+            "helper {}, which held {} assertions, was removed",
+            old.name, old.assertions
+        ),
+    };
+    // The merge-base line would point at another item in the head file.
+    let mut found = finding(QM, old, message);
+    found.line = None;
+    found
+}
+
+/// The findings of one item that exists at both ends. A helper is compared by its
+/// assertions only, and a test that became a helper lost its test attribute.
+fn weakened(old: &TestItem, new: &TestItem) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    if new.assertions < old.assertions {
+        let mut found = finding(
+            QM,
+            new,
+            format!(
+                "{} {} went from {} assertions to {}",
+                new.kind.label(),
+                new.name,
+                old.assertions,
+                new.assertions
+            ),
+        );
+        found.value = Some(new.assertions.to_string());
+        found.limit = Some(old.assertions.to_string());
+        findings.push(found);
+    }
+    if new.kind == ItemKind::Helper {
+        if old.kind != ItemKind::Helper {
+            findings.push(finding(
+                QM,
+                new,
+                format!("test {} lost its test attribute", new.name),
+            ));
+        }
+        return findings;
+    }
+    if new.ignored && !old.ignored {
+        findings.push(finding(
+            QM,
+            new,
+            format!("test {} gained an attribute that skips it", new.name),
+        ));
+    }
+    if new.early_exit && !old.early_exit {
+        findings.push(finding(
+            QM_EARLY_EXIT,
+            new,
+            format!(
+                "test {} gained a return or ? before its first assertion",
+                new.name
+            ),
+        ));
+    }
+    findings
+}

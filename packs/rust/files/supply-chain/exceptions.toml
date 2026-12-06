@@ -1,0 +1,16 @@
+# Supply-chain exceptions (SEC-08). Each entry has an ID, a reason, an owner and an expiry.
+# The count never rises without the owner's approval. The config line that applies an
+# exception (deny.toml, Cargo.lock) names its ID in a comment or reason.
+# Kinds: cooldown, licence, multiple-versions, build-bypass.
+
+version = 1
+
+# [[exception]]
+# id = "SCX-001"
+# kind = "licence"
+# licence = "MIT-0"
+# crates = ["example-crate"]
+# reason = "why the exception is safe, in one or two sentences"
+# owner = "owner"
+# approved = "YYYY-MM-DD"
+# expires = "YYYY-MM-DD"

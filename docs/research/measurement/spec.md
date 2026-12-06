@@ -410,8 +410,9 @@ assertion is discarded and counted.
 **Agents and models.** Claude Code with `claude-opus-5-5` at its default effort, and Codex with
 its default model. The main model is pinned and recorded per run. Claude Code also calls a smaller
 model for background work, so the runs belong to gantry's Track B (native configuration, model mix
-disclosed), not Track A. This compares arms of one agent, never agents with each other. Claude Code runs first. Codex joins once
-gantry's Codex driver exists.
+disclosed), not Track A. This compares arms of one agent, never agents with each other. Both
+agents are in the pilot (the owner's decision, 2026-12-06): Claude Code starts first, and Codex
+starts on the same tasks and arms as soon as gantry's Codex driver exists.
 
 **Repetitions.** Three trials per task and arm in the pilot. Phase 3 sets its own count from the
 pilot's measured σd, using `n ≈ (2.8 × σd / effect)²`.
@@ -502,10 +503,9 @@ input price ($5). Check the prices again before any spend.
   **$5–20 per run** until a calibration run measures it.
 - **Phase 0 and Phase 1:** no agent spend. The K2 classifier and the K11 and K12 judges on about
   40 PRs cost under $50.
-- **Phase 2, Claude Code only:** (20 tasks × 3 arms + 6 held-out × 2 arms) × 3 trials = 216 runs,
-  or about **$1,100–4,300**. A 6-run calibration first (about $30–120) replaces the range with a
-  measured one. Adding Codex roughly doubles the runs; its cost depends on the plan or API key
-  used.
+- **Phase 2, per agent:** (20 tasks × 3 arms + 6 held-out × 2 arms) × 3 trials = 216 runs, or
+  about **$1,100–4,300** API-equivalent for Claude Code. A 6-run calibration first (about
+  $30–120) replaces the range with a measured one. Codex adds another 216 runs, 432 in all.
 - **Phase 3:** set from the pilot's σd and per-run cost. Ablations on 30 tasks × 5 components × 3
   trials are about 450 runs, so expect **$2,000–9,000** unless the pilot shows lower per-run cost.
 - **Engineering time** is the larger cost: gantry items 2–6 are several weeks of agent work, most
@@ -526,15 +526,20 @@ What this changes:
   so K6 is marked "self-reported" in the results, and the proxy stays a later upgrade.
 - **Rate limits are noise.** A run that hits a usage limit is stopped and rerun, never graded,
   and the count is reported.
+- **Codex is included** (the owner's decision, 2026-12-06), on the owner's own Codex sign-in,
+  assumed to be the ChatGPT plan the owner already uses for Codex. That doubles the pilot to 432
+  runs, 216 on each agent's capacity, spread over off-hours, which the owner accepted.
+  `codex exec --json` reports tokens but no price, so Codex cost is priced from a dated OpenAI
+  price table checked into the results, and is marked self-reported unless the proxy also works
+  for Codex.
 - **Terms.** Before the pilot, the owner checks that automated benchmark runs are allowed under
-  the subscription's terms.
+  both subscriptions' terms.
 
 ## 9. Open questions for the owner
 
-1. **Spend (T4).** Answered: the runs use the owner's subscription (Section 8). Still open: may
-   the pilot use about one to four days of subscription capacity, spread over off-hours? Do
-   automated benchmark runs fit the subscription's terms? Is Codex included in the pilot, and on
-   which plan?
+1. **Spend (T4).** Answered on 2026-12-06: the runs use the owner's subscriptions, Codex is
+   included, and off-hours capacity is fine (Section 8). Still open: do automated benchmark runs
+   fit both subscriptions' terms?
 2. **Thresholds (T3).** Are the decision rules in Section 4 the right ones: 30% less attention, at
    most 15% more cost, no worse quality, and, when the result stays inconclusive, keep the
    template and let Phase 3 cut the parts that show no benefit?

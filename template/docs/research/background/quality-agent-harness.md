@@ -9,7 +9,7 @@ Scope: what published practice says about harnesses for AI coding agents, which 
 
 Companion notes. This note adds to them and does not repeat them:
 
-- [agent-harness.md](agent-harness.md): local harness examples, vendor hook docs, the kit's safety gaps.
+- agent-harness.md (nexo research, not shipped): local harness examples, vendor hook docs, the kit's safety gaps.
 - rust-quality.md (rust pack): lint tables, tiers, supply chain, release tools.
 - [quality-complexity.md](quality-complexity.md): complexity and size measures (cyclomatic, cognitive, nesting, length, Halstead, CRAP, hotspots, suppression integrity).
 - [quality-performance.md](quality-performance.md): benchmark, binary size and build time measures.
@@ -65,7 +65,7 @@ Terms used here:
 
 ## 2. Published practice: what the sources say
 
-Sixteen sources were opened today. The table names what each adds beyond [agent-harness.md section 5](agent-harness.md).
+Sixteen sources were opened today. The table names what each adds beyond agent-harness.md section 5, not shipped.
 
 | Source | Adds |
 | --- | --- |
@@ -172,7 +172,7 @@ Recommendation: clippy first, ast-grep second, xtask for counts. dylint only whe
 ### 3.7 Worktrees, sandbox and permissions
 
 1. **Measures.** Sandbox escapes asked for (commands run outside the sandbox), hook denies and asks per session, edits outside the worktree.
-2. **Evidence.** Anthropic reports sandboxing cut permission prompts by 84 percent in internal use, and states filesystem and network isolation are both needed ([S], engineering post). Codex workspace-write mode keeps network off and makes `.git` read-only inside writable roots ([S], OpenAI sandbox docs). Spotify runs its agent in a container with few binaries and no access to nearby systems [A]. Vendor hook docs say hooks are not a security boundary ([agent-harness.md section 5](agent-harness.md)).
+2. **Evidence.** Anthropic reports sandboxing cut permission prompts by 84 percent in internal use, and states filesystem and network isolation are both needed ([S], engineering post). Codex workspace-write mode keeps network off and makes `.git` read-only inside writable roots ([S], OpenAI sandbox docs). Spotify runs its agent in a container with few binaries and no access to nearby systems [A]. Vendor hook docs say hooks are not a security boundary (agent-harness.md section 5, not shipped).
 3. **Tool.** Each agent's OS sandbox, plus `harness-guard`. Claude Code `claude_code.tool_decision` events carry the decision source [V: monitoring docs].
 4. **xtask call.** `cargo xtask session-report <otel export file>` counts denies, asks and errors per session from an OTel log export. The export path is a local file the person configures.
 5. **Threshold.** n/a for counts. Zero edits outside the worktree (the guard blocks them).
@@ -264,7 +264,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 | h. Test edits | rewriting the test | A changed line inside an existing test body, in the same branch as a change to non-test code of that crate. |
 
 1. **Measures.** The eight counts above per crate.
-2. **Evidence.** Test edits are the main Claude cheat on ImpossibleBench; OpenAI models also special-case and overload equality [A]. METR saw equality overrides and grader patching [A]. EvilGenie used test-file edit detection as one of three detectors [A]. kompas already uses a `Test-change:` trailer ([agent-harness.md section 1.4](agent-harness.md)).
+2. **Evidence.** Test edits are the main Claude cheat on ImpossibleBench; OpenAI models also special-case and overload equality [A]. METR saw equality overrides and grader patching [A]. EvilGenie used test-file edit detection as one of three detectors [A]. kompas already uses a `Test-change:` trailer (agent-harness.md section 1.4, not shipped).
 3. **Tool.** No Rust tool found. xtask with `syn`, `proc-macro2` and `git show <merge-base>:<path>`. Parts c and d could also be ast-grep rules.
 4. **xtask call.** `cargo xtask check test-integrity` prints one line per finding, with the test path and the fix: "restore the assertion, or add `Test-change: <why>` and ask the person".
 5. **Threshold.** a, b (fall), c, e, f, h: zero unless the branch carries a `Test-change:` trailer that the person approves. b (zero-assert tests) and g: ratchet. Source: this note; no study gives numbers.
@@ -345,7 +345,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 ### 4.10 Harness self-test
 
 1. **Measures.** Planted-fault detection: planted faults each check catches, divided by planted faults. This is mutation testing applied to the harness.
-2. **Evidence.** METR: patch the checker when a hack is found [A]. axo scanners run their own cases first ([agent-harness.md section 1.3](agent-harness.md)). Böckeler asks whether a silent sensor means quality or weak detection [A].
+2. **Evidence.** METR: patch the checker when a hack is found [A]. axo scanners run their own cases first (agent-harness.md section 1.3, not shipped). Böckeler asks whether a silent sensor means quality or weak detection [A].
 3. **Tool.** xtask unit tests; cargo-mutants on the `xtask` and `harness-guard` crates.
 4. **xtask call.** `cargo nextest run -p xtask -p harness-guard`, plus `cargo mutants -p harness-guard` in the scheduled tier.
 5. **Threshold.** 100 percent planted-fault detection; zero missed mutants in `harness-guard`. Source: this note's choice for safety code.
@@ -419,7 +419,7 @@ A feature pull request never writes `history.jsonl`. The only writer is the sche
 
 ## 6. What belongs in rules and what in checks
 
-Böckeler splits a harness into guides that act before and sensors that act after [A]. Claude Code's docs say a rule that must hold every time belongs in a hook or setting, not in prose ([agent-harness.md section 5](agent-harness.md)). The standard already turns a `review` rule into a check when it is broken twice ([harness.md section 10](../../standards/harness.md)).
+Böckeler splits a harness into guides that act before and sensors that act after [A]. Claude Code's docs say a rule that must hold every time belongs in a hook or setting, not in prose (agent-harness.md section 5, not shipped). The standard already turns a `review` rule into a check when it is broken twice ([harness.md section 10](../../standards/harness.md)).
 
 | Put it in a machine check when | Put it in a prose rule when |
 | --- | --- |

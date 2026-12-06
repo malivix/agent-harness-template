@@ -64,7 +64,7 @@ Companion: `rust-quality.md` covers lints, complexity, coverage, mutation and su
 | rust_arkitect | 0.3.7 | 2025-01-25 | https://github.com/pfazzi/rust_arkitect | inactive since 2025-01 | test library | Skip [V crates.io, GitHub] |
 | kimun (`km`) | 0.53.0 | 2026-11-25 | https://github.com/lnds/kimun | yes, created 2026-02 | `--format json` | `km tc` temporal coupling, `km hotspots`, `km churn`, `km deps` cycles [V README] |
 | codelore | 0.30.0 | 2026-09-09 | https://github.com/emrecdr/codelore | young | [U] | Change coupling crossed with the import graph [V search summary only] |
-| git-moves-together | 2.8.3 | 2025-08-04 | https://codeberg.org/PurpleBooth/git-moves-together | slow | [U] | File co-change only [V crates.io] |
+| git-moves-together | 2.8.3 | 2025-08-04 | https://crates.io/crates/git-moves-together | slow | [U] | File co-change only [V crates.io] |
 | rust-code-analysis-cli | 0.0.25 | 2023-01-13 | https://github.com/mozilla/rust-code-analysis | repo active (pushed 2026-11-26), no release since 2023 | JSON | Do not depend on the published binary [V] |
 
 ### Corrections to `rust-quality.md`

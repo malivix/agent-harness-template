@@ -389,11 +389,26 @@ tier = "T4"
 decision = "deny"
 patterns = ["gh pr review --approve|-a"]
 when = [{ head = "gh pr review", flags_any = ["--approve", "-a"], value_flags = ["-b", "-F", "-R"] }]
-reason = "an approving review is the owner's; agents never write an Approved-head: comment"
+reason = "an approving review is the owner's"
 match = ["gh pr review --approve 12", "gh pr review -a 12", "gh pr review 12 --approve"]
 not_match = ["gh pr review --comment 12 -b ok"]
 enforced_by = "hook:policy"
 gap = "Prefix rules miss a flag after the operands or a global option before the subcommand; the policy hook matches the `when` entries anywhere."
+
+[[command]]
+id = "gh-owner-approval"
+tier = "T4"
+decision = "deny"
+when = [
+  { head = "gh pr|issue edit", args_any = ["*owner-approved*"] },
+  { head = "gh label", args_any = ["*owner-approved*"] },
+  { head = "gh pr|issue comment", args_any = ["/approve*"] },
+]
+reason = "the owner-approved label and a /approve comment are the owner's approval (ruling R-87); agents never add them"
+match = ["gh pr edit 12 --add-label owner-approved", "gh issue edit 12 --add-label bug,owner-approved", "gh label create owner-approved", "gh pr comment 12 --body /approve", "gh pr comment 12 -b '/approve 4975e80'", "gh issue comment 12 --body '/approve'"]
+not_match = ["gh pr edit 12 --add-label bug", "gh pr comment 12 --body 'looks fine'", "gh pr comment 12 --body 'please /approve'"]
+enforced_by = "hook:policy"
+gap = "No literal prefix form: the label and the comment body come after flags. The hook misses a value joined with `=` (`--body=/approve`) and a body file; `gh api` writes are denied by gh-api-write. Defense in depth only: the owner's token can still act as the owner."
 
 [[command]]
 id = "gh-pr-merge-admin"

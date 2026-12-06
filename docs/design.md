@@ -164,6 +164,21 @@ Rules:
 - In headless runs "ask" means deny, and the agent records it with `harness blocked`.
 - Sandboxing is the default where the agent supports it.
 
+The tiers are enforced in two places of different strength. The security boundary is CI on the
+pull request, which runs the core checks from the merge-base copy (D-7 item 5), together with
+the forge's required code-owner review of every protected and core path: the branch ruleset
+requires the `required` check and a code owner's review, and `protected-diff` fails an
+unapproved T3 change in CI. The agent can reach neither. The policy hook, the local git hooks,
+the ledger and `harness trust` run on the agent's machine; they are guard rails against
+accidents and casual edits, not against a determined local agent. So the owner sets up the
+boundary once per project: land CODEOWNERS on the default branch, protect it with the required
+check and code-owner review (stale approvals dismissed), set `core.hooksPath`, and trust the
+project's Codex hooks. Without the ruleset the CI rows and CODEOWNERS only report.
+
+`harness sync` keeps to the same line: the project-file keys that decide what CI runs, who owns
+a path and what the hooks call render from the merge base's copy, so a branch cannot widen its
+own CI or hooks (ruling R-80).
+
 ### D-7 Self-improvement loop, report-first
 
 nexo built a Stop hook, a scorecard and evidence gates, then removed them because they caused
@@ -188,7 +203,13 @@ scheduled or CI job, not a gate in the turn.
 5. **Protect the judges.**
    - Core checks run from the merge-base copy, as nexo does today. A project that installs the
      runner trusts the pinned binary and runs each core step in its default-branch form, so a
-     branch cannot delete or weaken it (ruling R-28).
+     branch cannot delete or weaken it (ruling R-28). A project that holds its harness crate,
+     nexo's `xtask` or this repo's `runner/`, builds the merge-base copy of the crate in CI and
+     runs the core checks from that build.
+   - That build is no sandbox: the branch's own binary starts the merge-base run, and branch
+     code builds first. So a change to the engine is a core change (`QM-108.core`, a gate),
+     and the owner's required review on the forge is the stop. Local hooks and the ledger are
+     guard rails, not the boundary (D-6).
    - A PR may not change the check that grades it.
    - Only one harness change is in flight at a time.
 6. **Scope.** Inside a workspace, agents improve config, packs, skills, rules and docs. Engine

@@ -37,8 +37,11 @@ The runner is one binary, and the target project needs no Rust. Prebuilt release
 owner publishes this repo. `harness/project.toml` pins `[project] runner_version`, and `harness
 doctor` reports a mismatch. The generated CI installs the runner from `[harness] template_repo`
 at the tag `v<runner_version>` (`init` fills the repo from the template clone's `origin`); with
-either key empty the install step fails with the fix. `verify --ci` refuses a runner whose
-version is not the pin.
+either key empty the install step fails with the fix. A tag can be moved, so set `[harness]
+runner_rev` to the full commit ID (40 or 64 hex digits) of that tag: CI then installs with
+`--rev` and the upgrade check clones that commit. `verify --ci` refuses a runner whose version
+is not the pin, and reads the pin from the merge base's project file, so a branch cannot drop it
+(ruling R-81).
 
 ## 3. Start a project
 
@@ -130,6 +133,27 @@ Claude Code and Codex alike:
   file that does not load, denies the call with the reason. Each denial adds a `hook` record
   to the ledger.
 
+**Where the security boundary is.** The policy hook, the local git hooks and the ledger are
+guard rails against accidents and casual edits. They run on the agent's machine, so they do not
+stop a determined local agent: it can skip a hook, edit a file another way or rewrite local
+state. The boundary is two things the agent cannot reach:
+
+1. CI on the pull request, which runs the core checks from the merge-base copy: the merge-base
+   build of the harness crate where the project has one (nexo's `xtask`, this repo's `runner/`),
+   else the pinned runner with the default-branch gates (ruling R-28).
+2. The forge's required code-owner review of every protected and core path. `protected-diff`
+   fails a CI pull request run that changes one without the owner's review of its head commit,
+   and the branch ruleset makes the owner's review of those paths required.
+
+Both depend on the owner's forge settings in section 5. Without them the hooks are all there is.
+
+`harness sync` follows the same line. The keys of `harness/project.toml` that decide what CI
+installs and runs, who owns a path and what the git hooks call (`[ci]`, `[harness]`, `[forge]`,
+`[project] runner` and `runner_version`, `[git] hooks_path` and `hooks`, `[owner] login` and
+`bot_login`, `[workspace] default_branch`) render from the merge base's copy. A branch that
+edits them gets a `held:` line from sync and no change to CI, CODEOWNERS or the hooks
+(ruling R-80).
+
 An agent never asks the owner step by step. It writes T3 items with
 `harness owner-queue add`, and keeps working on other tasks. It asks one consolidated question
 (`harness owner-queue ask`) only when the queue blocks all remaining work. An approved plan or
@@ -138,13 +162,27 @@ stop with `harness blocked "<reason>"`.
 
 ## 5. The owner's job
 
+Set up once, after `init` (an agent may not do these):
+
+1. Land the `init` commit, or at least CODEOWNERS, on the default branch yourself. Before
+   CODEOWNERS is there, no review can approve anything (ruling R-29).
+2. Protect the default branch on the forge: require the `required` status check, require a
+   pull request with review from code owners, and dismiss stale approvals when new commits are
+   pushed. Without this ruleset CI and CODEOWNERS only report; with it they are the boundary
+   of section 4.
+3. Run `git config core.hooksPath .githooks` in each clone (`init` does it when you run it).
+4. Trust the project's Codex hooks in Codex, when the project uses Codex.
+
+Then:
+
 - Answer the owner queue (`docs/owner-queue.md`) when asked; it holds every pending T3 item.
 - Accept or reject ADRs and plans; this covers the work inside them.
-- Run the steps an agent may not run: setting `core.hooksPath`, branch rulesets on the forge,
-  trusting Codex hooks, publishing.
-- Approve a T3 pull request (protected or core paths) by a review of its head commit. When you
-  add the harness to an existing repo, land the `init` commit (or CODEOWNERS) on the default
-  branch yourself first: before CODEOWNERS is there, no review can approve anything.
+- Run the other steps an agent may not run, such as publishing.
+- Approve a T3 pull request (protected or core paths) by a review of its head commit.
+- Change a trust-bearing key of `harness/project.toml` (section 4) in two pull requests: the
+  first changes the key and needs your review, as the project file is a core path; after it
+  merges, `harness sync` renders the new value, and the second pull request carries the
+  regenerated CI, CODEOWNERS or hooks, which need your review too (ruling R-80).
 - In a folder with no git, run `harness trust` after you review the policy, gates and quality
   files. It pins their digests in your config folder; `verify` then ends `no VCS, policy
   pinned` until one of them changes (ruling R-31).
@@ -156,7 +194,8 @@ The runner and the policy hook write every failure, denial and `blocked` call to
 ledger in `.harness/ledger/`, with a tail anchor in `.harness/state/ledger-anchor` that shows a
 truncated or removed file. Agents may add only `note` records (`harness ledger add`), which
 count as no evidence. The chain and anchor show accidents and casual edits, not a determined
-local agent; CI and the merge base are the security boundary. A scheduled job runs
+local agent: the ledger is a guard rail, and the boundary is CI on the merge-base build plus the
+forge's required code-owner review (section 4). A scheduled job runs
 `harness improve`, which first checks the ledger and writes nothing when it does not verify. The
 generated scheduled workflow runs it too and keeps the proposals as an artifact; it changes no
 file on the default branch. `improve` groups failures by class and rule
@@ -177,8 +216,12 @@ Safety rules:
 - A new check ships with a planted violation and a nearest valid input, and starts as a report.
 - Core checks (`commits`, `test-integrity`, `test-lists`, `protected-diff`) run in their
   default-branch form, so a pull request that deletes or weakens one is still graded by it
-  (ruling R-28). `protected-diff` reads its rules from the merge base's `harness/policy.toml`,
-  never from the branch.
+  (ruling R-28). Where the project holds its own harness crate (`[harness] crate_dir`), CI
+  builds the merge-base copy of that crate and runs the core checks from that build. The
+  branch's own binary still starts that run, so a branch that changes the crate is a core
+  change that needs the owner's review; the review is the stop, not the code. `protected-diff`
+  reads its rules from the merge base's `harness/policy.toml`, never from the branch, and
+  `test-lists` reads `[[test_list]]` from the merge base's project file.
 - One harness change is in flight at a time (`docs/harness/in-flight.md`, one entry per change
   with `Status:` and `Branch:` lines). The `in-flight` check reports a branch that adds a second
   one against the merge-base copy; `improve --force` needs a person at a terminal with no agent
@@ -205,7 +248,13 @@ The plan compares each file with its digest in `harness.lock`:
 - A file you edited is kept, and the new version is written next to it as `<file>.harness-new`.
   Merge the two, then delete the `.harness-new` file. Git shows it until you do.
 - Local files are never touched.
-- Renames and moved keys run from `migrations/<version>.toml`.
+- Renames and moved keys run from `migrations/<version>.toml`. A lock or migration path must
+  stay inside the project: an absolute path, a `..` part or a folder link that leaves the root
+  is refused.
+- A generated CI workflow or git hook is replaced only while it holds what `harness sync` last
+  wrote (the lock records its digest). The project's own version stays, and the generated one
+  goes next to it as `.harness-new`. `init` does the same with a CI workflow or hook that was
+  there before it (ruling R-82). Harness never writes through a link.
 
 An agent can run the upgrade with the skill `upgrade-harness`, settle the `.harness-new`
 files, and merge on green CI. CI reports when a project falls behind the template.

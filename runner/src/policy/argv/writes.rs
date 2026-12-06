@@ -7,8 +7,9 @@
 //! `unlink`, `shred`; `chmod`, `chown`, `chgrp`, `chflags`; `touch`; `sed -i`, `perl -i`,
 //! `ruby -i`, `gawk -i inplace`; `curl -o`, `wget -O`, `sort -o`; editors; compressors that
 //! replace their input; `find -delete` and `-fprint`; `patch`; and git's `checkout`, `restore`,
-//! `reset --`, `rm`, `mv`, `apply` and `am`. A recursive delete, copy or move reaches the
-//! whole tree under its path ([`Reach::Tree`]).
+//! `reset --`, `rm`, `mv`, `apply` and `am`; and archive extraction (`tar -x`, `unzip`), which
+//! writes unknown names into its folder. A recursive delete, copy, move or extraction reaches
+//! the whole tree under its path ([`Reach::Tree`]).
 
 use super::{Dyn, Input, Judged, Patch, Reach, Tok, Write};
 
@@ -202,6 +203,7 @@ pub(super) fn of(program: &str, words: &[Tok], stdin: Option<&Input>, out: &mut 
         }
         "find" => find(args, out),
         "patch" => patch(args, stdin, out),
+        "tar" | "bsdtar" | "gtar" | "unzip" => extract(program, args, out),
         editor if EDITORS.contains(&editor) => {
             write_all(out, &parse(args, &[]).plain, Reach::File);
         }
@@ -210,6 +212,44 @@ pub(super) fn of(program: &str, words: &[Tok], stdin: Option<&Input>, out: &mut 
         }
         _ => in_place(program, args, out),
     }
+}
+
+/// `tar` in extract mode and `unzip`: the folder they extract into (`-C`, `--directory`, `-d`,
+/// else the command's folder) reaches the tree, since the archive names the files.
+fn extract(program: &str, args: &[Tok], out: &mut Judged) {
+    let names: &[&str] = if program == "unzip" {
+        &["-d", "-x", "-P"]
+    } else {
+        &[
+            "-C",
+            "--directory",
+            "-f",
+            "--file",
+            "-T",
+            "-X",
+            "-b",
+            "-H",
+            "--format",
+        ]
+    };
+    let parsed = parse(args, names);
+    let old_style = args
+        .first()
+        .is_some_and(|word| !word.text.starts_with('-') && word.text.contains('x'));
+    let extracting = program == "unzip"
+        || old_style
+        || parsed.has("-x")
+        || parsed.has("--extract")
+        || parsed.has("--get");
+    if !extracting || (program == "unzip" && (parsed.has("-l") || parsed.has("-t"))) {
+        return;
+    }
+    let folder = parsed
+        .values_of(&["-C", "--directory", "-d"])
+        .last()
+        .map(|word| (word.text.clone(), word.dynamic));
+    let (path, dynamic) = folder.unwrap_or_else(|| (".".to_owned(), Dyn::Static));
+    write(out, &path, Reach::Tree, dynamic);
 }
 
 /// `rm`, `unlink`, `shred`, `rmdir`: each plain word; a recursive `rm` and `rmdir` reach the

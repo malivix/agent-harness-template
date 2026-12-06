@@ -171,7 +171,7 @@ fn judges(home: &Path) -> Result<(Policy, Project), HarnessError> {
     let head = Project::load(home)?;
     let branch = default_branch(home, &head);
     let base = merge_base(home, &branch);
-    let project = Project::load_trusted(home, base.as_deref(), &head).unwrap_or(head);
+    let project = Project::load_trusted(home, base.as_deref(), &head)?;
     let mut homes = vec![home.to_path_buf()];
     homes.extend(workspace::outer_root(home));
     for folder in &homes {
@@ -577,6 +577,15 @@ mod tests {
             "git -C harness checkout origin/x -- policy.toml",
             config.as_str(),
             "printf x > ~/.config/harness/trust/x.toml",
+            "cp -r /tmp/h/harness .",
+            "cp -R /tmp/h/. harness/",
+            "rsync -a /tmp/h/ harness/",
+            "git checkout origin/x -- harness",
+            "git restore --source origin/x .github",
+            "git checkout origin/x -- .",
+            "tar -xf /tmp/h.tar -C harness",
+            "tar xzf /tmp/h.tgz",
+            "unzip /tmp/h.zip -d .github",
             "rm harness/*.toml",
             "rm -rf *",
             "rm -f .git[h]ooks/*",
@@ -614,6 +623,10 @@ mod tests {
             "printf x > .claude/settings.local.json",
             "rm -f *.log",
             "cd src && rm -rf build",
+            "tar -tf /tmp/h.tar",
+            "tar -czf /tmp/out.tgz harness",
+            "unzip -l /tmp/h.zip",
+            "tar -xf /tmp/h.tar -C /tmp/out",
         ] {
             let reply = shell(root, root, command);
             assert_eq!(
@@ -678,6 +691,39 @@ mod tests {
         let reply = policy(fixture.root(), payload.to_string().as_bytes());
         assert_eq!(reply.exit, BLOCK, "{:?}", reply.err);
         assert_eq!(reply.denied.as_deref(), Some("gh-release"));
+    }
+
+    /// Review finding 7: the trusted project file comes from the merge base; a branch that drops
+    /// a pack in its own copy keeps the pack's deny rules, and a merge-base copy that does not
+    /// load fails closed.
+    #[test]
+    fn a_branch_cannot_drop_a_pack_from_its_own_project_file() {
+        let fixture = project("hook_policy_drop_pack");
+        let packed = "[project]\npacks = [\"rust\"]\n";
+        fixture.write("harness/project.toml", packed);
+        fixture.git_init();
+        fixture.commit("chore: first");
+        fixture.commit("chore: second");
+        fixture.git(&["checkout", "--quiet", "-b", "feat/x"]);
+        fixture.write("harness/project.toml", "[project]\npacks = []\n");
+        fixture.commit("chore: drop the pack");
+        let payload = serde_json::json!({
+            "cwd": fixture.root(),
+            "tool_input": {"command": "cargo publish"}
+        });
+        let reply = policy(fixture.root(), payload.to_string().as_bytes());
+        assert_eq!(reply.denied.as_deref(), Some("publish"), "{:?}", reply.err);
+        fixture.git(&["checkout", "--quiet", "main"]);
+        fixture.write("harness/project.toml", "[project\n");
+        fixture.commit("chore: break it");
+        fixture.git(&["checkout", "--quiet", "-b", "feat/y"]);
+        fixture.write("harness/project.toml", "[project]\npacks = []\n");
+        fixture.commit("chore: mend it on the branch");
+        let broken = policy(fixture.root(), payload.to_string().as_bytes());
+        assert_eq!(
+            broken.exit, BLOCK,
+            "a trusted copy that does not load denies"
+        );
     }
 
     /// Review finding 7: a branch that names itself the default branch in its own project file

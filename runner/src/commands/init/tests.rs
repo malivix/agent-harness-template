@@ -111,6 +111,12 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     assert!(read(&fixture, "rust-toolchain.toml").contains("channel = \"1.100.0\""));
     assert!(fixture.root().join("crates/AGENTS.md").is_file());
     assert!(fixture.root().join(".github/workflows/ci.yml").is_file());
+    assert!(
+        fixture
+            .root()
+            .join(".github/workflows/owner-approval.yml")
+            .is_file()
+    );
     assert!(fixture.root().join(".githooks/pre-commit").is_file());
     let outputs = crate::sync::render(fixture.root()).unwrap();
     assert_eq!(

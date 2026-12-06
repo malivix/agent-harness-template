@@ -7,7 +7,7 @@ use super::event_file::EventHeads;
 use crate::checks::Approval;
 use crate::exit::HarnessError;
 use crate::git;
-use crate::github::{self, CodeOwners, PullRequest};
+use crate::github::{self, CodeOwners, PullRequest, Status, WorkflowRun};
 
 /// What the checkout must agree with: the `GITHUB_SHA` value and the text of the event file at
 /// `GITHUB_EVENT_PATH`, `None` when it cannot be read.
@@ -21,13 +21,15 @@ pub(super) struct Checkout<'a> {
 /// The pull request comes from `GITHUB_REF` and `GITHUB_REPOSITORY` in `vars`. The code
 /// owners come from `.github/CODEOWNERS` at the merge base, so a branch cannot add its own
 /// approver. The head comes from [`head_of`]. With no merge base no path has an owner, and
-/// nothing is approved. The comments are those on the head, and none when the head is
-/// unknown. The pull request author comes from the API too.
+/// nothing is approved. The statuses are those of the head commit, and none when the head is
+/// unknown; the `owner-approval` workflow's status among them approves (ruling R-87) once
+/// [`verify_runs`] has checked the run it names against `repository.default_branch` of the
+/// event file.
 ///
 /// # Errors
 ///
-/// Returns the error of [`github::reviews`], [`github::commit_comments`],
-/// [`github::pull_request_author`] or of git. So a failed read fails the run closed.
+/// Returns the error of [`github::reviews`], [`github::commit_statuses`],
+/// [`github::workflow_run`] or of git. So a failed read fails the run closed.
 pub(super) fn read(
     root: &Path,
     vars: &[(OsString, OsString)],
@@ -51,15 +53,20 @@ pub(super) fn read(
         event,
     };
     let head = head_of(root, &checkout)?;
-    let comments = match &head {
-        Ok(sha) => github::commit_comments(root, &pull, sha)?,
+    let mut statuses = match &head {
+        Ok(sha) => github::commit_statuses(root, &pull, sha)?,
         Err(_) => Vec::new(),
     };
-    let pr_author = github::pull_request_author(root, &pull)?;
+    let default_branch = super::event::default_branch(vars);
+    verify_runs(
+        &mut statuses,
+        &pull.repository,
+        default_branch.as_deref(),
+        &mut |id| github::workflow_run(root, &pull, id),
+    )?;
     Ok(Some(Approval {
         reviews,
-        comments,
-        pr_author,
+        statuses,
         owners,
         head,
     }))
@@ -67,7 +74,7 @@ pub(super) fn read(
 
 /// The [`Approval`] of a `--ci` run on a pull request ref when only `commits` reads it, else
 /// `None`. The head comes from [`head_of`], from git and the event file. Nothing is read from
-/// GitHub, so the reviews, the comments and the code owners are empty and the author is blank.
+/// GitHub, so the reviews, the statuses and the code owners are empty.
 /// So nothing is approved, and a GitHub outage cannot fail the run.
 ///
 /// # Errors
@@ -91,11 +98,52 @@ pub(super) fn read_head(
     };
     Ok(Some(Approval {
         reviews: Vec::new(),
-        comments: Vec::new(),
-        pr_author: String::new(),
+        statuses: Vec::new(),
         owners: CodeOwners::default(),
         head: head_of(root, &checkout)?,
     }))
+}
+
+/// Sets `run_verified` on each owner-approval status of [`github::ACTIONS_BOT`] whose
+/// `target_url` names a workflow run ([`github::run_id`]) that `fetch` reads as a genuine run of
+/// the owner-approval workflow in `repository` on `default_branch` ([`github::genuine_run`]).
+/// A status with no such link, or a run with no default branch to compare, stays unverified,
+/// so it approves nothing. Each run is read once.
+///
+/// # Errors
+///
+/// Returns the error of `fetch`, so a failed read fails the run closed.
+pub(super) fn verify_runs(
+    statuses: &mut [Status],
+    repository: &str,
+    default_branch: Option<&str>,
+    fetch: &mut dyn FnMut(u64) -> Result<WorkflowRun, HarnessError>,
+) -> Result<(), HarnessError> {
+    let Some(default_branch) = default_branch else {
+        return Ok(());
+    };
+    let mut seen: Vec<(u64, bool)> = Vec::new();
+    for status in statuses.iter_mut().filter(|status| {
+        status.context == github::OWNER_APPROVAL_CONTEXT
+            && status.creator.eq_ignore_ascii_case(github::ACTIONS_BOT)
+    }) {
+        let Some(id) = github::run_id(&status.target_url) else {
+            continue;
+        };
+        let known = seen
+            .iter()
+            .find(|(known, _)| *known == id)
+            .map(|(_, genuine)| *genuine);
+        let genuine = if let Some(genuine) = known {
+            genuine
+        } else {
+            let genuine = github::genuine_run(&fetch(id)?, repository, default_branch);
+            seen.push((id, genuine));
+            genuine
+        };
+        status.run_verified = genuine;
+    }
+    Ok(())
 }
 
 /// The pull request head an approval must name, or why it is unknown.
@@ -183,6 +231,112 @@ mod tests {
             from,
         ]);
         fixture
+    }
+
+    /// The bot's owner-approval status linking run `id`.
+    fn bot_status(target_url: &str) -> Status {
+        Status {
+            context: github::OWNER_APPROVAL_CONTEXT.to_owned(),
+            state: "success".to_owned(),
+            creator: github::ACTIONS_BOT.to_owned(),
+            created_at: "2026-12-06T10:00:00Z".to_owned(),
+            commit_sha: "abc".to_owned(),
+            target_url: target_url.to_owned(),
+            run_verified: false,
+        }
+    }
+
+    fn genuine_run() -> WorkflowRun {
+        WorkflowRun {
+            path: github::OWNER_APPROVAL_WORKFLOW.to_owned(),
+            event: "pull_request_target".to_owned(),
+            head_branch: "main".to_owned(),
+            repository: "o/r".to_owned(),
+        }
+    }
+
+    /// Whether the bot status linking `target_url` is verified when the API returns `run`.
+    fn verified(target_url: &str, run: &WorkflowRun) -> bool {
+        let mut statuses = [bot_status(target_url)];
+        verify_runs(&mut statuses, "o/r", Some("main"), &mut |_| Ok(run.clone())).unwrap();
+        statuses[0].run_verified
+    }
+
+    const RUN_URL: &str = "https://github.com/o/r/actions/runs/42";
+
+    #[test]
+    fn planted_genuine_run_verifies_the_status() {
+        assert!(verified(RUN_URL, &genuine_run()));
+    }
+
+    #[test]
+    fn planted_forged_runs_do_not_verify() {
+        for run in [
+            WorkflowRun {
+                event: "push".to_owned(),
+                ..genuine_run()
+            },
+            WorkflowRun {
+                path: ".github/workflows/x.yml".to_owned(),
+                ..genuine_run()
+            },
+            WorkflowRun {
+                head_branch: "feat/x".to_owned(),
+                ..genuine_run()
+            },
+            WorkflowRun {
+                repository: "other/r".to_owned(),
+                ..genuine_run()
+            },
+        ] {
+            assert!(!verified(RUN_URL, &run), "{run:?}");
+        }
+    }
+
+    #[test]
+    fn planted_missing_or_garbled_link_does_not_verify() {
+        for url in [
+            "",
+            "https://github.com/o/r/pull/7",
+            "https://github.com/o/r/actions/runs/x",
+        ] {
+            let mut statuses = [bot_status(url)];
+            verify_runs(&mut statuses, "o/r", Some("main"), &mut |_| {
+                panic!("no run to read for {url:?}")
+            })
+            .unwrap();
+            assert!(!statuses[0].run_verified, "{url}");
+        }
+    }
+
+    /// With no default branch to compare nothing is verified; another context or creator is
+    /// never read; a failed read fails the run closed.
+    #[test]
+    fn no_branch_other_statuses_and_failed_reads() {
+        let mut statuses = [bot_status(RUN_URL)];
+        verify_runs(&mut statuses, "o/r", None, &mut |_| Ok(genuine_run())).unwrap();
+        assert!(!statuses[0].run_verified);
+        let mut others = [
+            Status {
+                creator: "owner".to_owned(),
+                ..bot_status(RUN_URL)
+            },
+            Status {
+                context: "ci/x".to_owned(),
+                ..bot_status(RUN_URL)
+            },
+        ];
+        verify_runs(&mut others, "o/r", Some("main"), &mut |_| panic!("read")).unwrap();
+        assert!(others.iter().all(|status| !status.run_verified));
+        let mut failing = [bot_status(RUN_URL)];
+        let error = verify_runs(&mut failing, "o/r", Some("main"), &mut |_| {
+            Err(HarnessError::Environment {
+                what: "gh failed".to_owned(),
+                install: "x".to_owned(),
+            })
+        })
+        .unwrap_err();
+        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
     }
 
     #[test]
@@ -293,8 +447,7 @@ mod tests {
         let text = event(&tip);
         let expected = Approval {
             reviews: Vec::new(),
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::default(),
             head: Ok(tip),
         };

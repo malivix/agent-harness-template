@@ -425,8 +425,7 @@ fn fast_ci_run_reads_the_head_without_github() {
     let commits = [check_step("commits", Verdict::Run)];
     let expected = checks::Approval {
         reviews: Vec::new(),
-        comments: Vec::new(),
-        pr_author: String::new(),
+        statuses: Vec::new(),
         owners: crate::github::CodeOwners::default(),
         head: Ok(head),
     };

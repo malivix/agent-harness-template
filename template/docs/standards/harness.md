@@ -351,7 +351,7 @@ Not stopped by this model: an ordinary check, tool configs, and a branch that sk
 
 ### 12.2 Owner approval at the head commit
 
-No pull request needs the owner's approval, except for the T3 and T4 acts of [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides). A change to a protected or core path is such an act (design D-6). The owner approves it by a review of the head commit on the forge; the owner's own pull request may use an `Approved-head: <sha>` comment instead. A new push needs a new approval.
+No pull request needs the owner's approval, except for the T3 and T4 acts of [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides). A change to a protected or core path is such an act (design D-6). The owner approves it by a review of the head commit on the forge; on the owner's own pull request, which the forge does not let them review, the owner instead comments on the head commit itself (not in the pull request conversation) with one line `Approved-head: <sha>`, where `<sha>` is the full commit ID. With `gh`: `gh api repos/<owner>/<repo>/commits/<sha>/comments -f body='Approved-head: <sha>'`. A new push needs a new approval.
 
 | Finding | Result |
 | --- | --- |

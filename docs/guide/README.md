@@ -103,7 +103,9 @@ Details per layout: [layouts.md](../../template/docs/layouts.md).
 6. Push, open a pull request, and get an independent review (skill `review-change`).
 7. Merge on green CI and a review with no blocker, when the diff stays within tier T2. A change
    to a protected or core path is T3: no hook stops the edit, but CI fails `protected-diff`
-   until the owner approves the head commit with a review on the forge.
+   until the owner approves the head commit: by a review on the forge, or, on a pull request the
+   owner opened, by a comment on the head commit itself (not in the pull request conversation)
+   whose one line is `Approved-head: <full commit ID>`.
 
 The policy decides what an agent may do alone:
 

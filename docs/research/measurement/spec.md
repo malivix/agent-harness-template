@@ -343,17 +343,16 @@ These thresholds are T3 choices (Section 9).
 ### Phase 0: freeze the baseline (now, before the switch lands)
 
 - Record the last nexo commit merged under xtask and the date window of the baseline.
-- **Snapshot the session logs.** Only 10 Claude Code transcripts for nexo remain locally, the
-  oldest from 2026-12-02, while nexo PRs go back to 2026-11-28. Claude Code deletes old
+- **Snapshot the session logs.** Only 10 Claude Code transcript files for nexo remain locally.
+  They are long sessions and still hold records back to 2026-11-28, when nexo began, so nothing
+  is lost yet (checked with `gan field` on 2026-12-06). Claude Code deletes old
   transcripts after `cleanupPeriodDays` (the default is 30 days, per its settings docs; not
   checked on this machine). Copy the nexo transcripts and Codex sessions to a private folder
   outside every repo, and raise `cleanupPeriodDays`. This is the owner's user setting.
 - Run the field extractor once on the snapshot and store only the aggregates (Section 6).
 
-What the snapshot already shows: the nexo sessions from 2026-12-02 to 2026-12-06 used about 60M
-output tokens, 10.1B cache-read tokens and 311M cache-write tokens, almost all on Opus 5.5, while
-74 PRs merged. The Codex sessions on disk have no nexo work after 2026-12-02, so a Codex field
-baseline will be thin.
+What the logs already show is in [the Phase 0 results](results/2026-12-06-phase0.md). Codex did
+almost no nexo work, so a Codex field baseline will be thin.
 
 ### Phase 1: field comparison on nexo and plumbline
 
@@ -496,10 +495,10 @@ Prices are Anthropic list prices as of 2026-11-03, from the Claude API reference
 input, $20 output and $0.20 cache read per million tokens. Cache writes are assumed at 1.25× the
 input price ($5). Check the prices again before any spend.
 
-- **What real work costs now.** The nexo sessions from 2026-12-02 to 2026-12-06 come to about
-  $4,800 at those prices (cache reads about $2,000, cache writes about $1,560, output about
-  $1,210), for 74 merged PRs. That is about **$65 per merged PR**, including orchestration,
-  research and abandoned work. A bounded gantry task should cost far less; this spec assumes
+- **What real work costs now.** `gan field` puts nexo's Claude Code work from 2026-11-28 to
+  2026-12-06 at about $4,680 API-equivalent for 139 merged PRs, or about **$34 per merged PR**
+  ($42 in the first four days, $26 after), including orchestration, research and abandoned work
+  ([Phase 0 results](results/2026-12-06-phase0.md)). A bounded gantry task should cost far less; this spec assumes
   **$5–20 per run** until a calibration run measures it.
 - **Phase 0 and Phase 1:** no agent spend. The K2 classifier and the K11 and K12 judges on about
   40 PRs cost under $50.
@@ -515,8 +514,8 @@ input price ($5). Check the prices again before any spend.
 subscription, not an API key, and the dollar figures above are API-equivalent cost, not a bill.
 What this changes:
 
-- **Budget is usage time, not dollars.** nexo used about $4,800 API-equivalent in five days on the
-  same subscription. The pilot's 216 runs at $5–20 each are about one to four days of similar
+- **Budget is usage time, not dollars.** nexo used about $4,700 API-equivalent in nine days on the
+  same subscription. The pilot's 216 runs at $5–20 each are about two to eight days of similar
   use. Runs are spread over off-hours across a week, and they never run while the owner works,
   so the experiment does not compete with real work.
 - **The cost source.** gantry's metering proxy is the trusted source for K6 only if Claude Code,
@@ -547,7 +546,8 @@ What this changes:
    for consistency and mergeability (K12), and mark decisions in five PRs (K11). Without it, the
    judges are not trusted.
 4. **Session logs.** Will you snapshot the nexo transcripts and raise `cleanupPeriodDays` now?
-   The earliest nexo sessions (2026-11-28 to 2026-12-01) may already be gone.
+   Nothing is lost yet, but the logs live only on this machine, and the agent was refused
+   permission to copy them.
 5. **New tools (T3).** Approve `cargo-mutants`, `mutmut`, `jscpd`, `lizard` and the import-rule
    tools for the measurement work (in gantry, not in projects that use the template)?
 6. **Home of the extractor.** gantry (`gan field`) as proposed, or a `harness` subcommand? A

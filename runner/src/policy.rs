@@ -166,6 +166,12 @@ pub const PROTECTED_EDITS: &[&str] = &[
     "/docs/CODEOWNERS",
     "/.github/workflows/**",
     "/.githooks/**",
+    "/.claude/settings.json",
+    "/.codex/hooks.json",
+    "/.codex/config.toml",
+    "/.codex/rules/**",
+    "/harness/harness.lock",
+    "/harness/workspace.toml",
 ];
 
 /// The layouts a `[[path_rule]] layout` may name.

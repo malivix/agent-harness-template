@@ -496,8 +496,8 @@ not_match = ["harness verify fast"]
 id = "harness-judges"
 tier = "T3"
 decision = "deny"
-globs = ["/harness/policy.toml", "/harness/gates.toml", "/harness/quality.toml", "/harness/tools.toml", "/CODEOWNERS", "/.github/CODEOWNERS", "/docs/CODEOWNERS", "/.github/workflows/**", "/.githooks/**"]
-reason = "the policy, gates, thresholds, tool pins, code owners, CI and git hooks judge agents; only the owner changes them (design D-7)"
+globs = ["/harness/policy.toml", "/harness/gates.toml", "/harness/quality.toml", "/harness/tools.toml", "/CODEOWNERS", "/.github/CODEOWNERS", "/docs/CODEOWNERS", "/.github/workflows/**", "/.githooks/**", "/.claude/settings.json", "/.codex/hooks.json", "/.codex/config.toml", "/.codex/rules/**", "/harness/harness.lock", "/harness/workspace.toml"]
+reason = "the policy, gates, thresholds, tool pins, code owners, CI, git hooks, agent settings and harness lock judge agents; only the owner changes them (design D-7)"
 enforced_by = "hook:policy"
 # Claude Code gets the globs as Edit(...) denies. The policy hook denies them for both agents
 # (Codex apply_patch included), and the runner compiles the same list in as a floor, so

@@ -32,6 +32,8 @@ use crate::exit::HarnessError;
 use crate::policy::{self, PROTECTED_EDITS, PathRule, Policy, REPO_PLACEHOLDER, argv, hook_rules};
 use crate::workspace::{self, Edit, Workspace};
 
+mod shell;
+
 /// The exit code that blocks a `PreToolUse` call.
 pub const BLOCK: u8 = 2;
 
@@ -121,10 +123,21 @@ pub fn policy(root: &Path, bytes: &[u8]) -> Reply {
     let branch = default_branch(&home, &project);
     let git = home.join(".git").exists();
     let tags = |name: &str| git && crate::git::tag_exists(&home, name);
-    match hook_rules::denial_with(&policy, &packs, &branch, &commands, &tags) {
-        Some(denial) => deny(&denial.id, &denial.reason),
-        None => Reply::default(),
+    if let Some(denial) = hook_rules::denial_with(&policy, &packs, &branch, &commands, &tags) {
+        return deny(&denial.id, &denial.reason);
     }
+    let cwd = payload
+        .cwd
+        .filter(|cwd| cwd.is_absolute())
+        .unwrap_or_else(|| home.clone());
+    let mut homes = vec![crate::real_path::canonical(&home)];
+    homes.extend(workspace::outer_root(&home).map(|top| crate::real_path::canonical(&top)));
+    let place = shell::Place {
+        cwd: &workspace::resolved(&cwd),
+        homes,
+        vars: &|name| std::env::var(name).ok(),
+    };
+    shell::denial(&commands, &place).unwrap_or_default()
 }
 
 /// The default branch of the project at `home`: `origin/HEAD` when git names it, else
@@ -192,7 +205,9 @@ fn edit(root: &Path, bytes: &[u8]) -> Reply {
     let here = cwd.unwrap_or_else(|| root.to_path_buf());
     for file in files {
         let full = workspace::resolved(&here.join(&file));
-        if let Some(reply) = edit_file(&full) {
+        let vars = |name: &str| std::env::var(name).ok();
+        let config = shell::config_denial(&full, policy::argv::Reach::File, &vars);
+        if let Some(reply) = config.or_else(|| edit_file(&full)) {
             return reply;
         }
     }
@@ -485,6 +500,157 @@ mod tests {
             let reply = edit("Edit", file);
             assert_eq!((reply.exit, reply.err.len()), (0, 0), "{file}");
         }
+    }
+
+    /// Runs the shell `command` in `cwd` through the hook of the project at `root`.
+    fn shell(root: &Path, cwd: &Path, command: &str) -> Reply {
+        let payload = serde_json::json!({
+            "cwd": cwd,
+            "tool_name": "Bash",
+            "tool_input": {"command": command}
+        });
+        policy(root, payload.to_string().as_bytes())
+    }
+
+    /// Review finding 2: a shell write of a file that judges agents is denied as an edit is,
+    /// by any writer program, redirection, interpreter, folder or path spelling.
+    #[test]
+    fn a_shell_write_of_a_judging_file_is_denied() {
+        let fixture = project("hook_policy_shell_writes");
+        fixture.write("src/x.py", "");
+        fixture.write(".github/workflows/ci.yml", "");
+        fixture.write(".githooks/pre-commit", "");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            fixture.root().join("harness/policy.toml"),
+            fixture.root().join("link"),
+        )
+        .unwrap_or_else(|error| panic!("symlink: {error}"));
+        fixture.write(
+            "p.diff",
+            "--- a/harness/policy.toml\n+++ b/harness/policy.toml\n@@ -1 +1 @@\n-a\n+b\n",
+        );
+        let root = fixture.root();
+        let home = std::env::var("HOME").unwrap_or_default();
+        let config = format!("printf x > {home}/.config/harness/trust/x.toml");
+        for command in [
+            "printf 'x' > harness/gates.toml",
+            "echo x >| harness/gates.toml 2>&1",
+            "(echo x &> harness/policy.toml)",
+            "sed -i '' 's/gate/report/' harness/quality.toml",
+            "cp /tmp/p harness/policy.toml",
+            "cp /tmp/policy.toml harness/",
+            "mv /tmp/p harness/policy.toml",
+            "echo x | tee -a harness/tools.toml",
+            "dd if=/dev/zero of=harness/gates.toml",
+            "truncate -s 0 harness/gates.toml",
+            "ln -sf /tmp/p harness/policy.toml",
+            "install /tmp/p .githooks/pre-commit",
+            "rsync /tmp/p .github/workflows/ci.yml",
+            "git checkout origin/x -- .githooks/pre-commit",
+            "git restore --source origin/x harness/policy.toml",
+            "rm .github/workflows/ci.yml",
+            "unlink CODEOWNERS",
+            "chmod 777 .githooks/pre-commit",
+            "touch harness/gates.toml",
+            "perl -pi -e s/a/b/ harness/policy.toml",
+            "python3 -c \"open('harness/policy.toml','w')\"",
+            "node -e \"require('fs').writeFileSync('.github/workflows/ci.yml','')\"",
+            "cd harness && printf x > policy.toml",
+            "printf x > src/../harness/policy.toml",
+            "rm -rf harness",
+            "mv .github gh",
+            "find .githooks -delete",
+            "printf x > HARNESS/Policy.toml",
+            "printf x > .claude/settings.json",
+            "printf x > .codex/hooks.json",
+            "printf x > .codex/config.toml",
+            "printf x > .codex/rules/project.rules",
+            "printf x > harness/harness.lock",
+            "printf x > harness/workspace.toml",
+            "git apply p.diff",
+            "patch -p1 < p.diff",
+            "printf x > \"$TARGET\"",
+            "git -C harness checkout origin/x -- policy.toml",
+            config.as_str(),
+            "printf x > ~/.config/harness/trust/x.toml",
+            "rm harness/*.toml",
+            "rm -rf *",
+            "rm -f .git[h]ooks/*",
+            "cd \"$D\" && rm x",
+            "git apply missing.diff",
+            "printf x > .git/refs/tags/v1",
+            #[cfg(unix)]
+            "printf x > link",
+        ] {
+            let reply = shell(root, root, command);
+            assert_eq!(reply.exit, BLOCK, "{command}: {:?}", reply.err);
+        }
+    }
+
+    /// The nearest valid shell lines pass: writes elsewhere, reads of the judging files, and
+    /// git commands that write no protected path.
+    #[test]
+    fn shell_writes_elsewhere_and_reads_pass() {
+        let fixture = project("hook_policy_shell_reads");
+        fixture.write("src/x.py", "");
+        let root = fixture.root();
+        for command in [
+            "echo x > notes.md",
+            "cp a.txt b.txt",
+            "printf x > /tmp/out 2>/dev/null",
+            "git checkout feat/x",
+            "git restore src/x.py",
+            "sed -n 1p harness/policy.toml",
+            "cat harness/policy.toml | grep deny",
+            "rm -rf target",
+            "python3 -c 'print(1)'",
+            "echo x > docs/notes.md",
+            "mv a.txt src/",
+            "printf x > harness/project.toml",
+            "printf x > .claude/settings.local.json",
+            "rm -f *.log",
+            "cd src && rm -rf build",
+        ] {
+            let reply = shell(root, root, command);
+            assert_eq!(
+                (reply.exit, reply.err.len()),
+                (0, 0),
+                "{command}: {:?}",
+                reply.err
+            );
+        }
+    }
+
+    /// Review finding 8: the agent settings, the Codex hooks, config and rules, the harness
+    /// lock and the workspace file join the protected-edit floor; the local Claude settings
+    /// stay the user's.
+    #[test]
+    fn an_edit_of_agent_settings_is_denied() {
+        let fixture = project("hook_policy_agent_settings");
+        let root = fixture.root();
+        let edit = |file: &str| {
+            let payload = serde_json::json!({
+                "cwd": root,
+                "tool_name": "Write",
+                "tool_input": {"file_path": file}
+            });
+            policy(root, payload.to_string().as_bytes())
+        };
+        for file in [
+            ".claude/settings.json",
+            ".codex/hooks.json",
+            ".codex/config.toml",
+            ".codex/rules/project.rules",
+            "harness/harness.lock",
+            "harness/workspace.toml",
+        ] {
+            assert_eq!(edit(file).exit, BLOCK, "{file}");
+        }
+        let home = std::env::var("HOME").unwrap_or_default();
+        let pin = format!("{home}/.config/harness/trust/x.toml");
+        assert_eq!(edit(&pin).exit, BLOCK, "{pin}");
+        assert_eq!(edit(".claude/settings.local.json").exit, 0);
     }
 
     /// Finding S6: the policy comes from the merge base, so a branch that loosens its working

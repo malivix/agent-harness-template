@@ -45,6 +45,10 @@ const MAX_DEPTH: usize = 8;
 /// The variables the hook reads a path or a `cd` with, from its own environment.
 pub const PATH_VARIABLES: &[&str] = &["HOME", "TMPDIR", "XDG_CONFIG_HOME", "OLDPWD", "CDPATH"];
 
+/// The most words the hook judges for one line, wrappers and runners included; past it the
+/// line is refused, so a line whose wrappers or runners fan out cannot hang the hook.
+const MAX_WORK: usize = 1 << 22;
+
 /// The ID of the refusal of a command the hook cannot judge.
 pub const DYNAMIC: &str = "dynamic-command";
 
@@ -159,6 +163,8 @@ pub struct Judged {
     /// The variables of [`PATH_VARIABLES`] the line may set, export or unset: a path read
     /// with one of them is decided when the line runs (PR 6 review finding S3).
     pub shadowed: Vec<String>,
+    /// The words judged so far, against [`MAX_WORK`].
+    work: usize,
     /// What the hook cannot judge.
     pub refusals: Vec<Refusal>,
 }
@@ -403,6 +409,17 @@ const XARGS_VALUES: &[&str] = &[
     "--process-slot-var",
 ];
 
+/// The options of `flock` that take a value.
+const FLOCK_VALUES: &[&str] = &[
+    "-w",
+    "--wait",
+    "--timeout",
+    "-E",
+    "--conflict-exit-code",
+    "-c",
+    "--command",
+];
+
 /// The wrappers taken off a command.
 const WRAPPERS: &[Wrapper] = &[
     Wrapper {
@@ -529,15 +546,7 @@ const WRAPPERS: &[Wrapper] = &[
     },
     Wrapper {
         name: "flock",
-        with_value: &[
-            "-w",
-            "--wait",
-            "--timeout",
-            "-E",
-            "--conflict-exit-code",
-            "-c",
-            "--command",
-        ],
+        with_value: FLOCK_VALUES,
         plain: 1,
     },
     Wrapper {
@@ -651,9 +660,96 @@ const TMUX_TYPING: &[&str] = &["send-keys", "send", "paste-buffer", "pasteb"];
 /// The words that give GNU `parallel` its arguments; without one it reads them from stdin.
 const PARALLEL_INPUTS: &[&str] = &[":::", ":::+", "::::", "::::+", "-a", "--arg-file"];
 
-/// How many suffixes of a runner's words are judged: its program sits among the first plain
-/// words, after its options and their values.
-const RUNNER_SUFFIXES: usize = 16;
+/// Spends `words` of the line's work budget; false, with one refusal, once it is spent.
+fn spend(out: &mut Judged, words: usize) -> bool {
+    if out.work > MAX_WORK {
+        return false;
+    }
+    out.work += words.max(1);
+    if out.work > MAX_WORK {
+        out.refuse(
+            DYNAMIC,
+            "cannot judge a line that takes this much work; run it in plainer steps",
+        );
+        return false;
+    }
+    true
+}
+
+/// True when the word at `at` of `words` may be the value of the option before it.
+fn may_be_value(words: &[Tok], at: usize) -> bool {
+    at.checked_sub(1)
+        .and_then(|before| words.get(before))
+        .is_some_and(|before| {
+            before.text.starts_with('-') && before.text != "--" && !before.text.contains('=')
+        })
+}
+
+/// The indexes of the plain words of `tail` that may be the program a runner runs: each one
+/// up to and including the first that cannot be the value of an option.
+fn program_candidates(tail: &[Tok]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (at, word) in tail.iter().enumerate() {
+        if word.text.starts_with('-') {
+            continue;
+        }
+        out.push(at);
+        if !may_be_value(tail, at) {
+            break;
+        }
+    }
+    out
+}
+
+/// The index after the first of `subcommands` in `words`, past the program's options and
+/// their values; `None` when another subcommand comes first.
+fn subcommand_end(words: &[Tok], subcommands: &[&str]) -> Option<usize> {
+    for (at, word) in words.iter().enumerate().skip(1) {
+        if word.text.starts_with('-') {
+            continue;
+        }
+        if subcommands.contains(&word.text.as_str()) {
+            return Some(at + 1);
+        }
+        if !may_be_value(words, at) {
+            return None;
+        }
+    }
+    None
+}
+
+/// The `-c` (`--command`) script of a wrapper whose options taking a value are
+/// `with_value`: among its own options, or among the options right after its first plain
+/// word (its file), never in the program it wraps.
+fn own_command(words: &[Tok], with_value: &[&str]) -> Option<Tok> {
+    let mut at = 1;
+    let mut file = false;
+    while let Some(word) = words.get(at) {
+        let text = word.text.as_str();
+        if text == "-c" || text == "--command" {
+            return words.get(at + 1).cloned();
+        }
+        if let Some(value) = text.strip_prefix("--command=") {
+            return Some(Tok {
+                text: value.to_owned(),
+                ..word.clone()
+            });
+        }
+        if text == "--" {
+            return None;
+        }
+        if text.starts_with('-') {
+            at += if takes_value(text, with_value) { 2 } else { 1 };
+            continue;
+        }
+        if file {
+            return None;
+        }
+        file = true;
+        at += 1;
+    }
+    None
+}
 
 /// True for a word of short options glued together, such as `-iu`.
 fn is_cluster(word: &str) -> bool {
@@ -820,6 +916,9 @@ fn strip(mut words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Jud
         return;
     }
     loop {
+        if !spend(out, words.len()) {
+            return;
+        }
         let start = words
             .iter()
             .position(|word| !is_assignment(&word.text) && !KEYWORDS.contains(&word.text.as_str()))
@@ -850,7 +949,7 @@ fn strip(mut words: Vec<Tok>, stdin: Option<&Input>, depth: usize, out: &mut Jud
             continue;
         }
         if program == "flock"
-            && let Some(script) = option_value(&words, &["-c", "--command"])
+            && let Some(script) = own_command(&words, FLOCK_VALUES)
         {
             return script_word(&script, depth, out);
         }
@@ -880,11 +979,8 @@ fn runner(program: &str, words: &[Tok], depth: usize, out: &mut Judged) -> bool 
     };
     let start = if subcommands.is_empty() {
         1
-    } else if words
-        .get(1)
-        .is_some_and(|word| subcommands.contains(&word.text.as_str()))
-    {
-        2
+    } else if let Some(end) = subcommand_end(words, subcommands) {
+        end
     } else {
         return false;
     };
@@ -904,22 +1000,24 @@ fn runner(program: &str, words: &[Tok], depth: usize, out: &mut Judged) -> bool 
         );
         return true;
     }
-    let plain: Vec<usize> = (0..tail.len())
-        .filter(|at| !tail[*at].text.starts_with('-'))
-        .collect();
-    for (rank, at) in plain.iter().enumerate() {
-        let word = &tail[*at];
+    // A script runner may run any plain word, as a script or as the start of a command
+    // (tmux chains commands); another runs the first plain word no option takes.
+    let candidates: Vec<usize> = if *runs == Runs::Script {
+        (0..tail.len())
+            .filter(|at| !tail[*at].text.starts_with('-'))
+            .collect()
+    } else {
+        program_candidates(tail)
+    };
+    for at in candidates {
+        let word = &tail[at];
         if *runs == Runs::Script {
             script_word(word, depth, out);
         } else if word.dynamic != Dyn::Static {
-            // The first plain word may be the program; a later one is an argument.
-            if rank == 0 {
-                out.refuse(DYNAMIC, DYNAMIC_REASON);
-            }
-            continue;
+            out.refuse(DYNAMIC, DYNAMIC_REASON);
         }
-        if rank < RUNNER_SUFFIXES && word.dynamic == Dyn::Static {
-            strip(tail[*at..].to_vec(), None, depth + 1, out);
+        if word.dynamic == Dyn::Static {
+            strip(tail[at..].to_vec(), None, depth + 1, out);
         }
     }
     true
@@ -1046,11 +1144,9 @@ fn script_word(script: &Tok, depth: usize, out: &mut Judged) {
     commands_at(&script.text, depth + 1, out);
 }
 
-/// `script`: GNU reads `-c <command>`; BSD runs the words after its output file.
+/// `script`: GNU reads `-c <command>` among its options; BSD runs the words after its output
+/// file. Both are judged, and a `-c` of the program BSD runs is that program's own.
 fn script_command(words: &[Tok], depth: usize, out: &mut Judged) {
-    if let Some(found) = option_value(words, &["-c", "--command"]) {
-        return script_word(&found, depth, out);
-    }
     let options = Wrapper {
         name: "script",
         with_value: &[
@@ -1061,11 +1157,16 @@ fn script_command(words: &[Tok], depth: usize, out: &mut Judged) {
             "-I",
             "-O",
             "-B",
+            "-c",
+            "--command",
             "--log-in",
             "--log-out",
         ],
         plain: 1,
     };
+    if let Some(found) = own_command(words, options.with_value) {
+        script_word(&found, depth, out);
+    }
     let length = wrapper_length(words, &options);
     strip(words[length..].to_vec(), None, depth + 1, out);
 }

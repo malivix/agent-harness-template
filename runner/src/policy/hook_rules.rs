@@ -1114,6 +1114,9 @@ mod tests {
             "bundle exec gh release create v1",
             "screen -dmS x gh release create v1",
             "nix-shell --run 'gh release create v1'",
+            "uv -q run gh release create v1",
+            "npm --prefix x exec gh release create v1",
+            "pnpm --silent exec gh release create v1",
         ] {
             assert_eq!(deny(command).as_deref(), Some("gh-release"), "{command}");
         }
@@ -1135,6 +1138,54 @@ mod tests {
             "strace -f ls",
         ] {
             assert_eq!(deny(command), None, "{command}");
+        }
+    }
+
+    /// The command a runner or wrapper runs is judged past any number of options, and a `-c`
+    /// of the wrapped program is not read as the wrapper's own.
+    #[test]
+    fn a_runner_or_wrapper_option_cannot_hide_the_program() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        let options = "--with a ".repeat(16);
+        let release = format!("uv run {options}gh release create v1");
+        assert_eq!(deny(&release).as_deref(), Some("gh-release"));
+        for command in [
+            "flock /tmp/l git -c a=b push --force",
+            "script -q /dev/null git -c a=b push --force",
+        ] {
+            assert_eq!(
+                deny(command).as_deref(),
+                Some("git-force-push"),
+                "{command}"
+            );
+        }
+        assert_eq!(
+            deny("flock /tmp/l -c 'git push --force'").as_deref(),
+            Some("git-force-push")
+        );
+        assert_eq!(
+            deny("npx eslint a b c d e f g h i j k l m n o p q r s"),
+            None
+        );
+    }
+
+    /// A line whose runners or wrappers fan out is refused within a work budget, in bounded
+    /// time, not judged until the hook hangs.
+    #[test]
+    fn a_line_that_fans_out_is_refused_in_bounded_time() {
+        let policy = policy();
+        let deny = |command: &str| denial(&policy, &[], "main", command).map(|found| found.id);
+        for line in [
+            format!("{}gh release create v1", "npx ".repeat(60)),
+            format!("{}gh release create v1", "tmux ".repeat(60)),
+            format!("{}gh release create v1", "parallel ::: ".repeat(30)),
+            format!("{}gh release create v1", "env ".repeat(65_000)),
+        ] {
+            let start = std::time::Instant::now();
+            assert!(deny(&line).is_some(), "{}", &line[..40]);
+            let took = start.elapsed();
+            assert!(took < std::time::Duration::from_secs(20), "{took:?}");
         }
     }
 

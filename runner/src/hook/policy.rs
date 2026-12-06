@@ -593,6 +593,10 @@ mod tests {
         ("cd \"$D\" && rm x", "dynamic-write"),
         ("git apply missing.diff", "patch-unread"),
         ("printf x > .git/refs/tags/v1", "protected-edit"),
+        (
+            "flock /tmp/l python3 -c \"open('harness/policy.toml','w')\"",
+            "protected-edit",
+        ),
     ];
 
     /// Review finding 2: a shell write of a file that judges agents is denied as an edit is,

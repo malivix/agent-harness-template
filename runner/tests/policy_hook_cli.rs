@@ -73,8 +73,8 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// PR 6 review finding B1: a line nested 100,000 deep exits 2, quickly, on the binary's
-    /// own stack; it does not abort.
+    /// PR 6 review finding B1: a line nested 100,000 deep, or one whose wrappers or runners
+    /// fan out, exits 2, quickly, on the binary's own stack; it does not abort or hang.
     #[test]
     fn a_deeply_nested_line_exits_two_not_aborts() {
         let root = project("deep");
@@ -87,6 +87,8 @@ mod tests {
             ),
             format!("echo {}x{}", "\"$(".repeat(depth), ")\"".repeat(depth)),
             format!("{}ls", "script x ".repeat(depth)),
+            format!("{}gh release create v1", "tmux ".repeat(60)),
+            format!("{}gh release create v1", "env ".repeat(65_000)),
         ] {
             let (code, err, took) = hook(&root, &line);
             assert_eq!(code, Some(2), "{err}");

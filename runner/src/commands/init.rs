@@ -381,7 +381,7 @@ fn write_project(
     merged: &Merged,
 ) -> Result<Vec<String>, HarnessError> {
     let path = root.join(PROJECT);
-    if path.is_file() {
+    if present(&path) {
         return Ok(vec![format!("init: kept the project's {PROJECT}")]);
     }
     let template_path = source.template().join(PROJECT);
@@ -391,6 +391,13 @@ fn write_project(
         &project_file::render(&template, settings, &merged.seeds),
     )?;
     Ok(Vec::new())
+}
+
+/// True when anything stands at `path`: a file, a folder or a link, even a broken one. Init
+/// keeps it as the project's and never writes through a link (`symlink_metadata`, not
+/// `is_file`, which follows the link).
+fn present(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
 }
 
 /// Installs the template and pack files.
@@ -412,7 +419,7 @@ fn write_seeds(root: &Path, merged: &Merged, lock: &mut Lock) -> Result<Vec<Stri
         ("harness/tools.toml", &merged.tools),
     ] {
         let full = root.join(path);
-        if full.is_file() {
+        if present(&full) {
             lines.push(format!("init: kept the project's {path}"));
         } else {
             crate::sync::write_file(&full, text)?;
@@ -431,7 +438,10 @@ fn write_seeds(root: &Path, merged: &Merged, lock: &mut Lock) -> Result<Vec<Stri
 /// Runs `harness sync`, records the generated files, and writes the lock.
 fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
     let outputs = crate::sync::render(root)?;
-    crate::sync::write(root, &outputs)?;
+    // An existing CI workflow or git hook is the project's own: it stays, and the generated
+    // copy goes next to it (finding 10). The lock records the generated text, so a later sync
+    // replaces the file only once it holds that text.
+    let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::KeepExisting)?;
     for output in &outputs {
         lock.set(crate::scaffold::upgrade::generated(
             &output.path,
@@ -439,10 +449,12 @@ fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessErr
         ));
     }
     lock.write(root)?;
-    Ok(vec![format!(
+    let mut lines = done.kept_lines("init");
+    lines.push(format!(
         "init: sync wrote {} generated files",
-        outputs.len()
-    )])
+        outputs.len() - done.kept.len()
+    ));
+    Ok(lines)
 }
 
 /// Sets `core.hooksPath` for a person; prints the command for an agent (ruling R-9).
@@ -451,7 +463,7 @@ fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessErr
 /// detects. The file is the project's own (local); init does not track it in the lock.
 fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
     let path = root.join(crate::workspace::FILE);
-    if path.is_file() {
+    if present(&path) {
         return Ok(format!(
             "init: kept the existing {}",
             crate::workspace::FILE

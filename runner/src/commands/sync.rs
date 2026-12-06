@@ -75,8 +75,10 @@ pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
         };
         return Ok(Report { lines, code });
     }
-    let written = crate::sync::write(root, &outputs)?;
+    let done = crate::sync::write_recorded(root, &outputs)?;
+    let written = &done.written;
     let mut lines: Vec<String> = written.iter().map(|path| format!("wrote {path}")).collect();
+    lines.extend(done.kept_lines("sync"));
     lines.extend(held);
     lines.push(format!(
         "sync: {} of {} generated files written",

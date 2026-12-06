@@ -275,3 +275,71 @@ fn init_keeps_a_real_folder_where_the_template_wants_a_link() {
     assert!(fixture.root().join("AGENTS.md").is_file());
     assert!(!fixture.root().join(".claude/skills.harness-new").exists());
 }
+
+/// Finding 10: init keeps the project's own CI workflow and git hook. The generated copies go
+/// next to them as `.harness-new`, and the report says so. A later `harness sync` overwrites
+/// only a file that still holds what sync last wrote.
+#[test]
+fn init_keeps_an_existing_ci_workflow_and_hook() {
+    let fixture = Fixture::new("init_keeps_an_existing_ci_workflow");
+    fixture.git_init();
+    fixture.write(".github/workflows/ci.yml", "name: ours\n");
+    fixture.write(".githooks/pre-commit", "#!/bin/sh\necho ours\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert_eq!(read(&fixture, ".github/workflows/ci.yml"), "name: ours\n");
+    assert_eq!(
+        read(&fixture, ".githooks/pre-commit"),
+        "#!/bin/sh\necho ours\n"
+    );
+    assert!(read(&fixture, ".github/workflows/ci.yml.harness-new").contains("verify fast --ci"));
+    assert!(read(&fixture, ".githooks/pre-commit.harness-new").contains("verify fast --staged"));
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains(".github/workflows/ci.yml.harness-new"),
+        "{text}"
+    );
+    // A later sync keeps the project's file again: it never held what sync wrote.
+    let again =
+        crate::commands::sync::run_in(fixture.root(), crate::commands::sync::Mode::Write).unwrap();
+    assert_eq!(read(&fixture, ".github/workflows/ci.yml"), "name: ours\n");
+    assert!(
+        again
+            .lines
+            .iter()
+            .any(|line| line.contains("ci.yml.harness-new")),
+        "{:?}",
+        again.lines
+    );
+    // Once the project takes the generated copy, sync owns the file again.
+    let ours = read(&fixture, ".github/workflows/ci.yml.harness-new");
+    fixture.write(".github/workflows/ci.yml", &ours);
+    std::fs::remove_file(fixture.root().join(".github/workflows/ci.yml.harness-new")).unwrap();
+    fixture.write(
+        "harness/project.toml",
+        &read(&fixture, "harness/project.toml").replace("setup = []", "setup = [\"echo more\"]"),
+    );
+    crate::commands::sync::run_in(fixture.root(), crate::commands::sync::Mode::Write).unwrap();
+    assert!(read(&fixture, ".github/workflows/ci.yml").contains("run: echo more"));
+}
+
+/// Finding 15: a link where init writes a seed file, even a broken one, is the project's.
+/// Init keeps it and never writes through it.
+#[cfg(unix)]
+#[test]
+fn init_keeps_a_link_at_a_seed_file() {
+    let fixture = Fixture::new("init_keeps_a_link_at_a_seed_file");
+    std::fs::create_dir_all(fixture.root().join("harness")).unwrap();
+    let link = fixture.root().join("harness/quality.toml");
+    std::os::unix::fs::symlink("../elsewhere/quality.toml", &link).unwrap();
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    let meta = std::fs::symlink_metadata(&link).unwrap();
+    assert!(meta.file_type().is_symlink());
+    assert!(!fixture.root().join("elsewhere/quality.toml").exists());
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains("kept the project's harness/quality.toml"),
+        "{text}"
+    );
+}

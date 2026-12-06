@@ -59,6 +59,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         ),
         path,
         executable: false,
+        whole: false,
     }
 }
 

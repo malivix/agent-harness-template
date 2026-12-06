@@ -49,6 +49,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
         path: PATH.to_owned(),
         text: pretty(&Value::Object(root)),
         executable: false,
+        whole: false,
     })
 }
 

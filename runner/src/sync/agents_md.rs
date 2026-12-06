@@ -33,6 +33,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
             path: root_map,
             text,
             executable: false,
+            whole: false,
         });
     }
     if inputs.has_agent("claude") {
@@ -49,6 +50,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
             path,
             text,
             executable: false,
+            whole: false,
         });
     }
     Ok(out)

@@ -205,6 +205,7 @@ pub fn git_hooks(inputs: &Inputs<'_>) -> Vec<Output> {
                 path: format!("{folder}/{name}"),
                 text: format!("#!/bin/sh\nset -eu\n{line}\n"),
                 executable: true,
+                whole: true,
             })
         })
         .collect()

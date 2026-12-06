@@ -43,7 +43,51 @@ pub struct Output {
     pub text: String,
     /// True for a file that must be executable.
     pub executable: bool,
+    /// True for a file `sync` writes whole (the CI workflows and the git hooks), with no
+    /// managed block that keeps the project's own text. Such a file that holds the project's
+    /// own text is never overwritten ([`write_guarded`]).
+    pub whole: bool,
 }
+
+/// Which existing whole-file outputs [`write_guarded`] may overwrite.
+#[derive(Clone, Copy, Debug)]
+pub enum Prior<'a> {
+    /// Any: the project keeps no record of what sync wrote (no `harness/harness.lock`).
+    Overwrite,
+    /// None: `harness init`, where an existing file is the project's own.
+    KeepExisting,
+    /// Those whose bytes still have the digest sync last wrote, by path (the generated
+    /// entries of `harness/harness.lock`).
+    Recorded(&'a std::collections::BTreeMap<String, String>),
+}
+
+/// What [`write_guarded`] did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    /// Each path written.
+    pub written: Vec<String>,
+    /// Each path kept as the project's, with the `.harness-new` copy written next to it.
+    pub kept: Vec<String>,
+}
+
+impl Written {
+    /// One report line per kept file, prefixed by `command`.
+    #[must_use]
+    pub fn kept_lines(&self, command: &str) -> Vec<String> {
+        self.kept
+            .iter()
+            .map(|path| {
+                format!(
+                    "{command}: kept the project's {path}; the generated copy is \
+                     {path}{NEW_SUFFIX}; settle it, then `harness sync` owns the file"
+                )
+            })
+            .collect()
+    }
+}
+
+/// The suffix of a generated copy written next to the project's own file.
+const NEW_SUFFIX: &str = crate::scaffold::install::NEW_SUFFIX;
 
 /// What the renderers read.
 #[derive(Debug)]
@@ -193,25 +237,130 @@ pub fn drift(root: &Path, outputs: &[Output]) -> Vec<String> {
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written.
 pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessError> {
-    let changed = drift(root, outputs);
-    for output in outputs {
-        let path = root.join(&output.path);
-        if changed.contains(&output.path) {
-            write_file(&path, &output.text)?;
-        }
-        if output.executable {
-            make_executable(&path)?;
-        }
-    }
-    Ok(changed)
+    Ok(write_guarded(root, outputs, Prior::Overwrite)?.written)
 }
 
-/// Writes `text` to `path`, making its folder first.
+/// Writes each output that differs, as [`write`], except where the file is the project's own:
+/// a link at the output path, or an existing whole-file output (see [`Output::whole`]) that
+/// `prior` does not let sync overwrite. Such a file stays, and the rendered text goes next to
+/// it as `<path>.harness-new` (ruling R-10). A managed-block output keeps the project's text
+/// outside its block, so it is always written.
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Environment`] when the folder or file cannot be written.
+/// Returns [`HarnessError::Environment`] when a file cannot be written.
+pub fn write_guarded(
+    root: &Path,
+    outputs: &[Output],
+    prior: Prior<'_>,
+) -> Result<Written, HarnessError> {
+    let changed = drift(root, outputs);
+    let mut done = Written::default();
+    for output in outputs {
+        let path = root.join(&output.path);
+        if !changed.contains(&output.path) {
+            if output.executable {
+                make_executable(&path)?;
+            }
+            continue;
+        }
+        if is_projects_own(&path, output, prior) {
+            let copy = root.join(format!("{}{NEW_SUFFIX}", output.path));
+            replace_file(&copy, &output.text)?;
+            done.kept.push(output.path.clone());
+            continue;
+        }
+        write_file(&path, &output.text)?;
+        if output.executable {
+            make_executable(&path)?;
+        }
+        done.written.push(output.path.clone());
+    }
+    Ok(done)
+}
+
+/// [`write_guarded`] with the record of `harness/harness.lock`: a whole-file output is
+/// replaced only while it holds what sync last wrote. With no lock, as in a hand-written
+/// harness, every output is replaced. The lock then records each output the disk now holds.
+///
+/// # Errors
+///
+/// Returns the error of the lock or of a write.
+pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, HarnessError> {
+    use crate::scaffold::lock::{Class, Lock};
+    let Some(mut lock) = Lock::load(root)? else {
+        return write_guarded(root, outputs, Prior::Overwrite);
+    };
+    let digests: std::collections::BTreeMap<String, String> = lock
+        .files
+        .iter()
+        .filter(|entry| entry.class == Class::Generated)
+        .map(|entry| (entry.path.clone(), entry.sha256.clone()))
+        .collect();
+    let done = write_guarded(root, outputs, Prior::Recorded(&digests))?;
+    let before = lock.clone();
+    for output in outputs
+        .iter()
+        .filter(|output| !done.kept.contains(&output.path))
+    {
+        lock.set(crate::scaffold::upgrade::generated(
+            &output.path,
+            &output.text,
+        ));
+    }
+    if lock != before {
+        lock.write(root)?;
+    }
+    Ok(done)
+}
+
+/// True when the existing file at `path` is the project's own, so sync keeps it: a link (sync
+/// never writes through one), or a whole-file output that `prior` does not let sync replace.
+/// A file that cannot be read counts as the project's.
+fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    if !output.whole {
+        return false;
+    }
+    match prior {
+        Prior::Overwrite => false,
+        Prior::KeepExisting => true,
+        Prior::Recorded(digests) => std::fs::read(path).map_or(true, |bytes| {
+            digests.get(&output.path) != Some(&crate::scaffold::lock::digest(&bytes))
+        }),
+    }
+}
+
+/// Writes `text` to `path` as a real file: a link there is removed first, never followed.
+fn replace_file(path: &Path, text: &str) -> Result<(), HarnessError> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        std::fs::remove_file(path).map_err(|error| unwritable(path, &error))?;
+    }
+    write_file(path, text)
+}
+
+/// Writes `text` to `path`, making its folder first. A link at `path` is refused: harness
+/// never writes through one, as it would change the file the link names.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when the folder or file cannot be written, or `path`
+/// is a link.
 pub fn write_file(path: &Path, text: &str) -> Result<(), HarnessError> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(HarnessError::Environment {
+            what: format!(
+                "{} is a link, and harness never writes through one",
+                path.display()
+            ),
+            install: "replace the link with a real file, or remove it".to_owned(),
+        });
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
     }
@@ -400,6 +549,29 @@ mod tests {
             drift(fixture.root(), &rendered.outputs),
             Vec::<String>::new()
         );
+    }
+
+    /// Sync never writes through a link, such as `CLAUDE.md` linked to `AGENTS.md`: the link
+    /// and the file it names stay, and the generated text goes to `.harness-new`.
+    #[cfg(unix)]
+    #[test]
+    fn sync_never_writes_through_a_link() {
+        let fixture = Fixture::new("sync_never_writes_through_a_link");
+        fixture.write("AGENTS.md", "# ours\n");
+        std::os::unix::fs::symlink("AGENTS.md", fixture.root().join("CLAUDE.md")).unwrap();
+        let output = Output {
+            path: "CLAUDE.md".to_owned(),
+            text: "@AGENTS.md\n".to_owned(),
+            executable: false,
+            whole: false,
+        };
+        let done = write_guarded(fixture.root(), &[output], Prior::Overwrite).unwrap();
+        assert_eq!(done.kept, ["CLAUDE.md"]);
+        let agents = std::fs::read_to_string(fixture.root().join("AGENTS.md")).unwrap();
+        assert_eq!(agents, "# ours\n");
+        let copy = std::fs::read_to_string(fixture.root().join("CLAUDE.md.harness-new")).unwrap();
+        assert_eq!(copy, "@AGENTS.md\n");
+        write_file(&fixture.root().join("CLAUDE.md"), "x").unwrap_err();
     }
 
     /// With no commit to trust, such as before the first commit, the head copy renders.

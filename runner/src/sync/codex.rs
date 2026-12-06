@@ -78,5 +78,6 @@ fn output(path: &str, text: String) -> Output {
         path: path.to_owned(),
         text,
         executable: false,
+        whole: false,
     }
 }

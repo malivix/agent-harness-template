@@ -20,12 +20,14 @@ pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
         path: ".github/workflows/ci.yml".to_owned(),
         text: ci(inputs),
         executable: false,
+        whole: true,
     }];
     if !inputs.project.ci.schedule.is_empty() {
         out.push(Output {
             path: ".github/workflows/scheduled.yml".to_owned(),
             text: scheduled(inputs),
             executable: false,
+            whole: true,
         });
     }
     out

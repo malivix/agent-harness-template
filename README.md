@@ -77,7 +77,9 @@ git config core.hooksPath .githooks
 
 - On GitHub, protect the default branch: require the `required` CI check and a code-owner review.
   This review, with CI running the checks from the default branch, is what stops an agent from
-  weakening the checks. Local hooks only catch mistakes.
+  weakening the checks. Local hooks only catch mistakes. Without the review, `/approve` still
+  gates protected paths, but a pull request that edits its own CI workflow can make `required`
+  pass (ruling R-88). This repo runs that way.
 - In Codex, trust the project hooks when it asks.
 - To approve a pull request that changes a protected or core path, comment `/approve` on it;
   the `owner-approval` workflow marks the head commit approved and reruns the failed CI jobs.

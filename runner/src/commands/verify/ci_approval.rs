@@ -21,13 +21,12 @@ pub(super) struct Checkout<'a> {
 /// The pull request comes from `GITHUB_REF` and `GITHUB_REPOSITORY` in `vars`. The code
 /// owners come from `.github/CODEOWNERS` at the merge base, so a branch cannot add its own
 /// approver. The head comes from [`head_of`]. With no merge base no path has an owner, and
-/// nothing is approved. The comments are those on the head, and none when the head is
-/// unknown. The pull request author comes from the API too.
+/// nothing is approved. The statuses are those of the head commit, and none when the head is
+/// unknown; the `owner-approval` workflow's status among them approves (ruling R-87).
 ///
 /// # Errors
 ///
-/// Returns the error of [`github::reviews`], [`github::commit_comments`],
-/// [`github::pull_request_author`] or of git. So a failed read fails the run closed.
+/// Returns the error of [`github::reviews`], [`github::commit_statuses`] or of git. So a failed read fails the run closed.
 pub(super) fn read(
     root: &Path,
     vars: &[(OsString, OsString)],
@@ -51,15 +50,13 @@ pub(super) fn read(
         event,
     };
     let head = head_of(root, &checkout)?;
-    let comments = match &head {
-        Ok(sha) => github::commit_comments(root, &pull, sha)?,
+    let statuses = match &head {
+        Ok(sha) => github::commit_statuses(root, &pull, sha)?,
         Err(_) => Vec::new(),
     };
-    let pr_author = github::pull_request_author(root, &pull)?;
     Ok(Some(Approval {
         reviews,
-        comments,
-        pr_author,
+        statuses,
         owners,
         head,
     }))
@@ -67,7 +64,7 @@ pub(super) fn read(
 
 /// The [`Approval`] of a `--ci` run on a pull request ref when only `commits` reads it, else
 /// `None`. The head comes from [`head_of`], from git and the event file. Nothing is read from
-/// GitHub, so the reviews, the comments and the code owners are empty and the author is blank.
+/// GitHub, so the reviews, the statuses and the code owners are empty.
 /// So nothing is approved, and a GitHub outage cannot fail the run.
 ///
 /// # Errors
@@ -91,8 +88,7 @@ pub(super) fn read_head(
     };
     Ok(Some(Approval {
         reviews: Vec::new(),
-        comments: Vec::new(),
-        pr_author: String::new(),
+        statuses: Vec::new(),
         owners: CodeOwners::default(),
         head: head_of(root, &checkout)?,
     }))
@@ -293,8 +289,7 @@ mod tests {
         let text = event(&tip);
         let expected = Approval {
             reviews: Vec::new(),
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::default(),
             head: Ok(tip),
         };

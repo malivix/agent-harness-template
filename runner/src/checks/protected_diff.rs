@@ -27,8 +27,9 @@
 //!
 //! A finding moves to [`QM_APPROVED`], a report row, when [`owner_approved_head`] is true for
 //! the [`Approval`] of the run ([harness.md section 15.2]): the owner's review of the head
-//! commit on the forge, or the owner's `Approved-head:` comment on their own pull request. It
-//! stays in the record.
+//! commit on the forge, or the `harness/owner-approval` status that the `owner-approval`
+//! workflow sets on the head when the owner adds the `owner-approved` label or comments
+//! `/approve` (ruling R-87). It stays in the record.
 //!
 //! Without that approval, a CI pull request run puts a protected path on [`QM_UNAPPROVED`]
 //! and a core path on [`QM_CORE`]. Their stage is data: the core pack's rows gate them, as
@@ -57,7 +58,7 @@ use std::path::{Path, PathBuf};
 use crate::checks::{Approval, CheckContext, CheckOutput};
 use crate::exit::HarnessError;
 use crate::git::{self, Changes};
-use crate::github::{Comment, Review};
+use crate::github::{ACTIONS_BOT, OWNER_APPROVAL_CONTEXT, Review, Status};
 use crate::record::Finding;
 use crate::verify::plan::Place;
 
@@ -255,9 +256,8 @@ pub fn approved(approval: Option<&Approval>, path: Option<&Path>) -> bool {
         (Some(approval), Some(path)) => approval.head.as_ref().is_ok_and(|head| {
             owner_approved_head(
                 &approval.reviews,
-                &approval.comments,
+                &approval.statuses,
                 &approval.owners.owners_of(path),
-                &approval.pr_author,
                 head,
             )
         }),
@@ -265,64 +265,54 @@ pub fn approved(approval: Option<&Approval>, path: Option<&Path>) -> bool {
     }
 }
 
-/// True when a code owner approved `head`, by a review or by an `Approved-head:` comment.
+/// True when a code owner approved `head`, by a review or by the owner-approval status.
 ///
 /// Per owner, the latest review that decides counts: `APPROVED`, `CHANGES_REQUESTED` or
 /// `DISMISSED`. A `COMMENTED` or `PENDING` review changes nothing. The answer is true when one
 /// owner approves `head` and no owner's latest review requests changes, as harness.md section
 /// 15.2 reads "a code owner's review". The veto holds for both ways of approving.
 ///
-/// An owner approves `head` with a latest review that approves it, or with a comment
-/// (`owner_comment_approves`). A login ending in `[bot]` never counts, as GIT-15 sets for the
-/// GitHub App. Logins compare without case. `reviews` and `comments` are oldest first.
+/// `head` is approved with a latest owner review that approves it, or with the latest
+/// `harness/owner-approval` status of `github-actions[bot]`, if it is `success`. The status approves only a path that has a code owner, so a path with
+/// no owner stays unapproved, as with a review. A review login ending in `[bot]` never counts,
+/// as GIT-15 sets for the GitHub App. Logins compare without case. `reviews` and `statuses`
+/// are oldest first.
 #[must_use]
 pub fn owner_approved_head(
     reviews: &[Review],
-    comments: &[Comment],
+    statuses: &[Status],
     owners: &[String],
-    pr_author: &str,
     head: &str,
 ) -> bool {
     let latest = latest_by_owner(reviews, owners);
     let by_review = latest
         .iter()
         .any(|review| review.state == "APPROVED" && review.commit_sha == head);
-    let by_comment = owner_comment_approves(comments, owners, pr_author, head);
+    let by_status = !owners.is_empty() && status_approves(statuses, head);
     !head.is_empty()
-        && (by_review || by_comment)
+        && (by_review || by_status)
         && !latest
             .iter()
             .any(|review| review.state == "CHANGES_REQUESTED")
 }
 
-/// True when one comment meets all four conditions of the `Approved-head:` rule (harness.md
-/// section 15.2, **Proposed**):
+/// True when the owner-approval workflow approved `head` (ruling R-87, **Proposed**): of the
+/// statuses on `head` with the context [`OWNER_APPROVAL_CONTEXT`] that [`ACTIONS_BOT`] set,
+/// the latest is `success`.
 ///
-/// - its author is one of `owners`, and no `[bot]` login;
-/// - `pr_author` is that same owner, so the comment never approves an agent's pull request;
-/// - it sits on `head`, a full hex object ID (40 digits for SHA-1, 64 for SHA-256);
-/// - one whole line of its body equals `Approved-head: <head>`, with no text around it.
-fn owner_comment_approves(
-    comments: &[Comment],
-    owners: &[String],
-    pr_author: &str,
-    head: &str,
-) -> bool {
-    let full_sha = crate::git::is_object_id(head);
-    if !full_sha {
-        return false;
-    }
-    let wanted = format!("Approved-head: {head}");
-    comments.iter().any(|comment| {
-        !comment.author.is_empty()
-            && !comment.author.ends_with("[bot]")
-            && owners
-                .iter()
-                .any(|owner| comment.author.eq_ignore_ascii_case(owner))
-            && comment.author.eq_ignore_ascii_case(pr_author)
-            && comment.commit_sha == head
-            && comment.body.lines().any(|line| line == wanted)
-    })
+/// Only a status a workflow set with its `GITHUB_TOKEN` counts. One set with a personal
+/// token, the owner's or an agent's, never does, and neither does one on another commit. A
+/// later status of the bot, such as a `failure`, takes the approval back; a status of anyone
+/// else changes nothing.
+fn status_approves(statuses: &[Status], head: &str) -> bool {
+    statuses
+        .iter()
+        .rfind(|status| {
+            status.context == OWNER_APPROVAL_CONTEXT
+                && status.creator.eq_ignore_ascii_case(ACTIONS_BOT)
+                && status.commit_sha == head
+        })
+        .is_some_and(|status| status.state == "success")
 }
 
 /// True when an owner of `path` has a latest deciding review that approves another commit.
@@ -718,8 +708,7 @@ mod tests {
     fn approval(reviews: Vec<Review>, head: &str) -> Approval {
         Approval {
             reviews,
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::parse(CODEOWNERS_TEXT),
             head: Ok(head.to_owned()),
         }
@@ -883,8 +872,7 @@ mod tests {
         let app = "ghaaf-nexo-agent[bot]";
         let given = Approval {
             reviews: vec![review(app, "APPROVED", &head)],
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::parse(&format!("* @{OWNER} @{app}\n")),
             head: Ok(head.clone()),
         };
@@ -932,8 +920,7 @@ mod tests {
         );
         let given = Approval {
             reviews: vec![review("second", "APPROVED", &head)],
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::parse("* @malivix\n/crates/foo/ @second\n"),
             head: Ok(head.clone()),
         };
@@ -950,8 +937,7 @@ mod tests {
         );
         let given = Approval {
             reviews: vec![review(OWNER, "APPROVED", &head)],
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::parse("/crates/ @malivix\n"),
             head: Ok(head.clone()),
         };
@@ -1157,8 +1143,7 @@ mod tests {
             changed("missing_head_reason_in_message", PROTECTED, "# changed\n");
         let given = Approval {
             reviews: vec![review(OWNER, "APPROVED", &head)],
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::parse(CODEOWNERS_TEXT),
             head: Err("the event file at GITHUB_EVENT_PATH cannot be read".to_owned()),
         };
@@ -1220,17 +1205,11 @@ mod tests {
             review(OWNER, "APPROVED", "bbb"),
             review(OWNER, "CHANGES_REQUESTED", "bbb"),
         ];
-        assert!(!owner_approved_head(
-            &later_changes,
-            &[],
-            &owners,
-            "",
-            "bbb"
-        ));
+        assert!(!owner_approved_head(&later_changes, &[], &owners, "bbb"));
         let upper = [review("MALIVIX", "APPROVED", "bbb")];
-        assert!(owner_approved_head(&upper, &[], &owners, "", "bbb"));
-        assert!(!owner_approved_head(&upper, &[], &[], "", "bbb"));
-        assert!(!owner_approved_head(&upper, &[], &owners, "", ""));
+        assert!(owner_approved_head(&upper, &[], &owners, "bbb"));
+        assert!(!owner_approved_head(&upper, &[], &[], "bbb"));
+        assert!(!owner_approved_head(&upper, &[], &owners, ""));
     }
 
     /// harness.md section 15.2 asks for "a code owner's review": one owner is enough, and an
@@ -1239,144 +1218,144 @@ mod tests {
     fn one_of_two_owners_approves() {
         let owners = [OWNER.to_owned(), "second-owner".to_owned()];
         let one = [review(OWNER, "APPROVED", "bbb")];
-        assert!(owner_approved_head(&one, &[], &owners, "", "bbb"));
+        assert!(owner_approved_head(&one, &[], &owners, "bbb"));
         let blocked = [
             review(OWNER, "APPROVED", "bbb"),
             review("second-owner", "CHANGES_REQUESTED", "bbb"),
         ];
-        assert!(!owner_approved_head(&blocked, &[], &owners, "", "bbb"));
+        assert!(!owner_approved_head(&blocked, &[], &owners, "bbb"));
     }
 
-    /// A 40-character head SHA and its parent, for the `Approved-head:` tests.
+    /// A 40-character head SHA and its parent, for the status tests.
     const HEAD: &str = "4975e8098dd66033f7ce91b8c3d2222aacdc4da0";
     const PARENT: &str = "622ffd7d77a5562464d142b5c3e7e2a6dc47465d";
-    /// The GitHub App that agents push as (GIT-15).
-    const APP: &str = "ghaaf-nexo-agent[bot]";
 
-    fn comment(author: &str, body: &str, commit_sha: &str) -> Comment {
-        Comment {
-            author: author.to_owned(),
-            body: body.to_owned(),
-            commit_sha: commit_sha.to_owned(),
+    /// A status on `sha`, set by `creator`, with `context` and `state`, at minute `minute`.
+    fn status(context: &str, state: &str, creator: &str, sha: &str, minute: u8) -> Status {
+        Status {
+            context: context.to_owned(),
+            state: state.to_owned(),
+            creator: creator.to_owned(),
+            created_at: format!("2026-12-06T10:{minute:02}:00Z"),
+            commit_sha: sha.to_owned(),
         }
     }
 
-    /// The owner's `Approved-head:` line for `sha`.
-    fn approved_line(sha: &str) -> String {
-        format!("Approved-head: {sha}")
+    /// The workflow's success status on `sha`.
+    fn bot_success(sha: &str) -> Status {
+        status(OWNER_APPROVAL_CONTEXT, "success", ACTIONS_BOT, sha, 1)
     }
 
-    /// The rule on `comments` alone, with the owner as the only code owner.
-    fn comment_rule(comments: &[Comment], pr_author: &str) -> bool {
-        owner_approved_head(&[], comments, &[OWNER.to_owned()], pr_author, HEAD)
+    /// The rule on `statuses` alone, with the owner as the only code owner.
+    fn status_rule(statuses: &[Status]) -> bool {
+        owner_approved_head(&[], statuses, &[OWNER.to_owned()], HEAD)
     }
 
     #[test]
-    fn owner_comment_on_head_approves_owner_pr() {
-        let body = format!("Checked the diff.\r\n{}\r\n", approved_line(HEAD));
-        assert!(comment_rule(&[comment(OWNER, &body, HEAD)], OWNER));
-        let upper = comment("MALIVIX", &approved_line(HEAD), HEAD);
-        assert!(comment_rule(&[upper], "Malivix"));
-    }
-
-    /// A SHA-256 repository names its head with 64 hex digits; the rule reads it as full.
-    #[test]
-    fn owner_comment_on_a_sha256_head_approves() {
-        let head = crate::git::EMPTY_TREE_SHA256;
-        let comments = [comment(OWNER, &approved_line(head), head)];
+    fn planted_bot_status_on_head_approves() {
+        assert!(status_rule(&[bot_success(HEAD)]));
+        let upper = status(
+            OWNER_APPROVAL_CONTEXT,
+            "success",
+            "GitHub-Actions[bot]",
+            HEAD,
+            1,
+        );
+        assert!(status_rule(&[upper]));
+        let sha256 = crate::git::EMPTY_TREE_SHA256;
         assert!(owner_approved_head(
             &[],
-            &comments,
+            &[bot_success(sha256)],
             &[OWNER.to_owned()],
-            OWNER,
-            head
+            sha256
         ));
     }
 
+    /// A status set with a personal token, the owner's or an agent's, never approves.
     #[test]
-    fn comment_on_older_commit_does_not_count() {
-        let on_parent = comment(OWNER, &approved_line(HEAD), PARENT);
-        assert!(!comment_rule(&[on_parent], OWNER));
-        let names_parent = comment(OWNER, &approved_line(PARENT), HEAD);
-        assert!(!comment_rule(&[names_parent], OWNER));
-    }
-
-    #[test]
-    fn comment_with_short_sha_does_not_count() {
-        let short = comment(OWNER, &approved_line(&HEAD[..7]), HEAD);
-        assert!(!comment_rule(&[short], OWNER));
-        let short_head = [comment(OWNER, &approved_line(&HEAD[..7]), &HEAD[..7])];
-        assert!(!owner_approved_head(
-            &[],
-            &short_head,
-            &[OWNER.to_owned()],
-            OWNER,
-            &HEAD[..7]
-        ));
-    }
-
-    #[test]
-    fn comment_from_app_does_not_count() {
-        let owners = [OWNER.to_owned(), APP.to_owned()];
-        let from_app = [comment(APP, &approved_line(HEAD), HEAD)];
-        assert!(!owner_approved_head(&[], &from_app, &owners, APP, HEAD));
-        assert!(!owner_approved_head(&[], &from_app, &owners, OWNER, HEAD));
-        let from_other = [comment("someone-else", &approved_line(HEAD), HEAD)];
-        assert!(!comment_rule(&from_other, "someone-else"));
-    }
-
-    #[test]
-    fn comment_does_not_approve_an_agent_pr() {
-        let owners = [OWNER.to_owned(), APP.to_owned()];
-        let from_owner = [comment(OWNER, &approved_line(HEAD), HEAD)];
-        assert!(!owner_approved_head(&[], &from_owner, &owners, APP, HEAD));
-        assert!(!comment_rule(&from_owner, ""));
-        assert!(!comment_rule(&from_owner, "someone-else"));
-    }
-
-    #[test]
-    fn sha_inside_a_sentence_does_not_count() {
-        for body in [
-            format!("I think {} is fine", approved_line(HEAD)),
-            format!("{} is fine", approved_line(HEAD)),
-            format!(" {}", approved_line(HEAD)),
-            format!("{} ", approved_line(HEAD)),
-            format!("approved-head: {HEAD}"),
-            format!("Approved-head:{HEAD}"),
-        ] {
-            let found = comment_rule(&[comment(OWNER, &body, HEAD)], OWNER);
-            assert!(!found, "{body:?}");
+    fn planted_token_status_does_not_approve() {
+        for creator in [OWNER, "ghaaf-nexo-agent[bot]", "someone-else", ""] {
+            let forged = status(OWNER_APPROVAL_CONTEXT, "success", creator, HEAD, 1);
+            assert!(!status_rule(&[forged]), "{creator}");
         }
+    }
+
+    #[test]
+    fn planted_other_context_does_not_approve() {
+        for context in [
+            "ci/approval",
+            "harness/owner-approval/x",
+            "Harness/Owner-Approval",
+        ] {
+            let other = status(context, "success", ACTIONS_BOT, HEAD, 1);
+            assert!(!status_rule(&[other]), "{context}");
+        }
+    }
+
+    #[test]
+    fn planted_status_on_another_commit_does_not_approve() {
+        assert!(!status_rule(&[bot_success(PARENT)]));
+    }
+
+    #[test]
+    fn planted_missing_status_does_not_approve() {
+        assert!(!status_rule(&[]));
+        let pending = status(OWNER_APPROVAL_CONTEXT, "pending", ACTIONS_BOT, HEAD, 1);
+        assert!(!status_rule(&[pending]));
+    }
+
+    /// The latest status of the bot wins: a later `failure` takes the approval back, and a
+    /// later status of anyone else changes nothing.
+    #[test]
+    fn the_latest_bot_status_wins() {
+        let revoked = [
+            bot_success(HEAD),
+            status(OWNER_APPROVAL_CONTEXT, "failure", ACTIONS_BOT, HEAD, 2),
+        ];
+        assert!(!status_rule(&revoked));
+        let renewed = [
+            status(OWNER_APPROVAL_CONTEXT, "failure", ACTIONS_BOT, HEAD, 0),
+            bot_success(HEAD),
+        ];
+        assert!(status_rule(&renewed));
+        let other_after = [
+            bot_success(HEAD),
+            status(OWNER_APPROVAL_CONTEXT, "failure", OWNER, HEAD, 2),
+        ];
+        assert!(status_rule(&other_after));
+    }
+
+    /// The status approves only a path with a code owner, so with no CODEOWNERS entry the
+    /// check stays closed, as for a review.
+    #[test]
+    fn status_does_not_approve_a_path_with_no_owner() {
+        assert!(!owner_approved_head(&[], &[bot_success(HEAD)], &[], HEAD));
     }
 
     #[test]
     fn review_path_still_works() {
         let reviews = [review(OWNER, "APPROVED", HEAD)];
         let owners = [OWNER.to_owned()];
-        assert!(owner_approved_head(&reviews, &[], &owners, APP, HEAD));
+        assert!(owner_approved_head(&reviews, &[], &owners, HEAD));
         let stale = [review(OWNER, "APPROVED", PARENT)];
-        assert!(!owner_approved_head(&stale, &[], &owners, APP, HEAD));
+        assert!(!owner_approved_head(&stale, &[], &owners, HEAD));
     }
 
-    /// An owner's changes request vetoes the comment path too, as it vetoes a review.
+    /// An owner's changes request vetoes the status too, as it vetoes a review.
     #[test]
-    fn changes_request_vetoes_owner_comment() {
+    fn changes_request_vetoes_the_status() {
         let owners = [OWNER.to_owned(), "second-owner".to_owned()];
         let reviews = [review("second-owner", "CHANGES_REQUESTED", HEAD)];
-        let comments = [comment(OWNER, &approved_line(HEAD), HEAD)];
-        assert!(!owner_approved_head(
-            &reviews, &comments, &owners, OWNER, HEAD
-        ));
-        assert!(owner_approved_head(&[], &comments, &owners, OWNER, HEAD));
+        let statuses = [bot_success(HEAD)];
+        assert!(!owner_approved_head(&reviews, &statuses, &owners, HEAD));
+        assert!(owner_approved_head(&[], &statuses, &owners, HEAD));
     }
 
-    /// The gate on a protected change, with the owner's comment `body` on the real head of an
-    /// owner-authored pull request.
-    fn comment_gate(test: &str, body: &dyn Fn(&str) -> String) -> CheckOutput {
+    /// The gate on a protected change, with `statuses` on the real head.
+    fn status_gate(test: &str, statuses: &dyn Fn(&str) -> Vec<Status>) -> CheckOutput {
         let (fixture, base, head) = changed(test, PROTECTED, "# changed\n");
         let given = Approval {
-            comments: vec![comment(OWNER, &body(&head), &head)],
-            pr_author: OWNER.to_owned(),
+            statuses: statuses(&head),
             ..approval(Vec::new(), &head)
         };
         run(&context(&fixture, &base, Some(&given))).unwrap()
@@ -1506,18 +1485,23 @@ mod tests {
     }
 
     #[test]
-    fn planted_protected_diff_approved_head_trailing_text() {
-        let output = comment_gate(
-            "planted_protected_diff_approved_head_trailing_text",
-            &|head| format!("{} looks fine", approved_line(head)),
-        );
+    fn planted_protected_diff_forged_status() {
+        let output = status_gate("planted_protected_diff_forged_status", &|head| {
+            vec![status(OWNER_APPROVAL_CONTEXT, "success", OWNER, head, 1)]
+        });
         one_unapproved(&output, PROTECTED, NO_APPROVAL);
     }
 
     #[test]
-    fn clean_protected_diff_approved_head_comment() {
-        let output = comment_gate("clean_protected_diff_approved_head_comment", &|head| {
-            approved_line(head)
+    fn clean_protected_diff_owner_approval_status() {
+        let output = status_gate("clean_protected_diff_owner_approval_status", &|head| {
+            vec![status(
+                OWNER_APPROVAL_CONTEXT,
+                "success",
+                ACTIONS_BOT,
+                head,
+                1,
+            )]
         });
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(output.findings[0].qm, "QM-108.approved");
@@ -1572,8 +1556,7 @@ mod tests {
         let without = run(&context(&fixture, &base, Some(&unapproved))).unwrap();
         assert_eq!(qms(&without), ["QM-108.core"]);
         let given = Approval {
-            comments: vec![comment(OWNER, &approved_line(&head), &head)],
-            pr_author: OWNER.to_owned(),
+            statuses: vec![bot_success(&head)],
             ..approval(Vec::new(), &head)
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
@@ -1885,8 +1868,7 @@ mod tests {
         let head = fixture.commit("init");
         let given = Approval {
             reviews: vec![review(OWNER, "APPROVED", &head)],
-            comments: Vec::new(),
-            pr_author: String::new(),
+            statuses: Vec::new(),
             owners: CodeOwners::default(),
             head: Ok(head.clone()),
         };

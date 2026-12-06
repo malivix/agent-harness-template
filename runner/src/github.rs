@@ -1,7 +1,7 @@
 //! GitHub reads for the owner-approval checks ([harness.md section 15.2]).
 //!
-//! [`reviews`], [`commit_comments`] and [`pull_request_author`] run `gh api` as a program with
-//! an argument list, with a GET request only. The pull request comes from
+//! [`reviews`] and [`commit_statuses`] run `gh api` as a program with an argument list, with a
+//! GET request only. The pull request comes from
 //! [`PullRequest::from_ref`], which reads the `GITHUB_REF` and `GITHUB_REPOSITORY` values the
 //! caller passes in. [`code_owners()`] reads `.github/CODEOWNERS`
 //! at a given commit into [`CodeOwners`]. No test calls GitHub: the parser reads recorded
@@ -26,13 +26,19 @@ pub use code_owners::CodeOwners;
 mod review;
 pub use review::Review;
 
-mod comment;
-pub use comment::Comment;
+mod status;
+pub use status::Status;
 
 /// The GitHub CLI.
 const GH: &str = "gh";
 /// The code owners file, relative to the root.
 pub const CODEOWNERS: &str = ".github/CODEOWNERS";
+/// The context of the commit status that the `owner-approval` workflow sets when the owner
+/// approves a pull request head (ruling R-87).
+pub const OWNER_APPROVAL_CONTEXT: &str = "harness/owner-approval";
+/// The login GitHub gives a status set with a workflow's `GITHUB_TOKEN`. Only a status by this
+/// creator approves; one set with a personal token never does (ruling R-87).
+pub const ACTIONS_BOT: &str = "github-actions[bot]";
 
 #[derive(Deserialize)]
 struct RawReview {
@@ -63,72 +69,44 @@ fn fetch(program: &str, root: &Path, pull: &PullRequest) -> Result<Vec<Review>, 
         "repos/{}/pulls/{}/reviews?per_page=100",
         pull.repository, pull.number
     );
-    parse_reviews(&get(program, root, &endpoint, Pages::All)?)
+    parse_reviews(&get(program, root, &endpoint)?)
 }
 
-/// The comments on commit `sha` of the pull request's repository, oldest first, read with
-/// `gh api --paginate` from `repos/{owner}/{repo}/commits/{sha}/comments`.
+/// The statuses of commit `sha` of the pull request's repository, oldest first, read with
+/// `gh api --paginate` from `repos/{owner}/{repo}/commits/{sha}/statuses`.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when `gh` cannot start, when it fails, or when its
-/// output is not the JSON of a comment list.
-pub fn commit_comments(
+/// output is not the JSON of a status list.
+pub fn commit_statuses(
     root: &Path,
     pull: &PullRequest,
     sha: &str,
-) -> Result<Vec<Comment>, HarnessError> {
-    fetch_comments(GH, root, pull, sha)
+) -> Result<Vec<Status>, HarnessError> {
+    fetch_statuses(GH, root, pull, sha)
 }
 
-/// [`commit_comments`] with the program named, so a test can name one that does not exist.
-fn fetch_comments(
+/// [`commit_statuses`] with the program named, so a test can name one that does not exist.
+fn fetch_statuses(
     program: &str,
     root: &Path,
     pull: &PullRequest,
     sha: &str,
-) -> Result<Vec<Comment>, HarnessError> {
+) -> Result<Vec<Status>, HarnessError> {
     let endpoint = format!(
-        "repos/{}/commits/{sha}/comments?per_page=100",
+        "repos/{}/commits/{sha}/statuses?per_page=100",
         pull.repository
     );
-    parse_comments(&get(program, root, &endpoint, Pages::All)?)
+    parse_statuses(&get(program, root, &endpoint)?, sha)
 }
 
-/// The login of the author of `pull`, the `user.login` of `repos/{owner}/{repo}/pulls/{n}`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `gh` cannot start, when it fails, or when its
-/// output is not the JSON of a pull request with a user.
-pub fn pull_request_author(root: &Path, pull: &PullRequest) -> Result<String, HarnessError> {
-    fetch_author(GH, root, pull)
-}
-
-/// [`pull_request_author`] with the program named, so a test can name one that does not exist.
-fn fetch_author(program: &str, root: &Path, pull: &PullRequest) -> Result<String, HarnessError> {
-    let endpoint = format!("repos/{}/pulls/{}", pull.repository, pull.number);
-    parse_pull_author(&get(program, root, &endpoint, Pages::One)?)
-}
-
-/// Whether a `gh api` read follows the next-page links.
-#[derive(Clone, Copy)]
-enum Pages {
-    One,
-    All,
-}
-
-/// The standard output of `gh api --method GET <endpoint>`, with `--paginate` for
-/// [`Pages::All`].
-fn get(program: &str, root: &Path, endpoint: &str, pages: Pages) -> Result<String, HarnessError> {
-    let mut args = vec!["api"];
-    if matches!(pages, Pages::All) {
-        args.push("--paginate");
-    }
-    args.extend(["--method", "GET", endpoint]);
+/// The standard output of `gh api --paginate --method GET <endpoint>`.
+fn get(program: &str, root: &Path, endpoint: &str) -> Result<String, HarnessError> {
+    let args = ["api", "--paginate", "--method", "GET", endpoint];
     let output = Command::new(program)
         .current_dir(root)
-        .args(&args)
+        .args(args)
         .output()
         .map_err(|error| HarnessError::Environment {
             what: format!("`{program}` did not run: {error}"),
@@ -181,56 +159,41 @@ pub fn parse_reviews(text: &str) -> Result<Vec<Review>, HarnessError> {
 }
 
 #[derive(Deserialize)]
-struct RawComment {
-    user: Option<RawUser>,
-    body: String,
-    commit_id: String,
+struct RawStatus {
+    context: String,
+    state: String,
+    creator: Option<RawUser>,
+    created_at: String,
 }
 
-#[derive(Deserialize)]
-struct RawPull {
-    user: Option<RawUser>,
-}
-
-/// The comments in `text`, in API order, which is oldest first. `text` holds one JSON array,
-/// or the several arrays that `gh api --paginate` prints one after another. A comment with no
-/// user, a deleted account, is left out.
+/// The statuses in `text`, the statuses of commit `sha`, oldest first by `created_at`. `text`
+/// holds one JSON array, or the several arrays that `gh api --paginate` prints one after
+/// another. The API lists newest first, so on a tie of times the one it lists first sorts last.
+/// A status with no creator, a deleted account, keeps an empty creator.
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Environment`] when `text` is not a list of commit comments.
-pub fn parse_comments(text: &str) -> Result<Vec<Comment>, HarnessError> {
-    let mut comments = Vec::new();
-    for page in serde_json::Deserializer::from_str(text).into_iter::<Vec<RawComment>>() {
-        let page = page.map_err(|error| HarnessError::Environment {
-            what: format!("the GitHub commit comment list is not JSON this harness reads: {error}"),
-            install: "check that `gh api` returns the head commit comments".to_owned(),
-        })?;
-        comments.extend(page.into_iter().filter_map(|comment| {
-            Some(Comment {
-                author: comment.user?.login,
-                body: comment.body,
-                commit_sha: comment.commit_id,
-            })
-        }));
+/// Returns [`HarnessError::Environment`] when `text` is not a list of commit statuses.
+pub fn parse_statuses(text: &str, sha: &str) -> Result<Vec<Status>, HarnessError> {
+    let mut raw = Vec::new();
+    for page in serde_json::Deserializer::from_str(text).into_iter::<Vec<RawStatus>>() {
+        raw.extend(page.map_err(|error| HarnessError::Environment {
+            what: format!("the GitHub commit status list is not JSON this harness reads: {error}"),
+            install: "check that `gh api` returns the head commit statuses".to_owned(),
+        })?);
     }
-    Ok(comments)
-}
-
-/// The `user.login` of the pull request in `text`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `text` is not a pull request, or names no user.
-pub fn parse_pull_author(text: &str) -> Result<String, HarnessError> {
-    let no_author = |why: String| HarnessError::Environment {
-        what: format!("the GitHub pull request names no author: {why}"),
-        install: "check that `gh api` returns the pull request".to_owned(),
-    };
-    let pull: RawPull = serde_json::from_str(text).map_err(|error| no_author(error.to_string()))?;
-    pull.user
-        .map(|user| user.login)
-        .ok_or_else(|| no_author("its user is null".to_owned()))
+    raw.reverse();
+    raw.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+    Ok(raw
+        .into_iter()
+        .map(|status| Status {
+            context: status.context,
+            state: status.state,
+            creator: status.creator.map_or_default(|user| user.login),
+            created_at: status.created_at,
+            commit_sha: sha.to_owned(),
+        })
+        .collect())
 }
 
 /// The rules of `.github/CODEOWNERS` at `rev`. With no file there, no path has an owner, so
@@ -330,12 +293,13 @@ mod tests {
         );
     }
 
-    /// A recorded-shape commit comment list: the owner's comment, an App's and a deleted
-    /// account's.
-    const COMMENTS: &str = r#"[
-        {"id": 1, "user": {"login": "malivix", "type": "User"}, "body": "Approved-head: 4975e8098dd66033f7ce91b8c3d2222aacdc4da0\r\n", "commit_id": "4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "path": null, "position": null, "line": null, "author_association": "OWNER", "created_at": "2026-11-29T01:00:00Z"},
-        {"id": 2, "user": {"login": "ghaaf-nexo-agent[bot]", "type": "Bot"}, "body": "ok", "commit_id": "4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "path": null, "position": null, "line": null, "author_association": "NONE", "created_at": "2026-11-29T02:00:00Z"},
-        {"id": 3, "user": null, "body": "gone", "commit_id": "4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "path": null, "position": null, "line": null, "author_association": "NONE", "created_at": "2026-11-29T03:00:00Z"}
+    /// A recorded-shape commit status list, newest first as the API gives it: the
+    /// owner-approval workflow's success, a status the owner's token set, and one of a deleted
+    /// account.
+    const STATUSES: &str = r#"[
+        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 3, "state": "success", "description": "Approved by malivix via label", "target_url": "https://github.com/ghaaf-labs/nexo/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
+        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 2, "state": "success", "description": "set by hand", "target_url": null, "context": "harness/owner-approval", "created_at": "2026-11-29T02:00:00Z", "updated_at": "2026-11-29T02:00:00Z", "creator": {"login": "malivix", "type": "User"}},
+        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 1, "state": "pending", "description": null, "target_url": null, "context": "ci/other", "created_at": "2026-11-29T01:00:00Z", "updated_at": "2026-11-29T01:00:00Z", "creator": null}
     ]"#;
 
     fn pull() -> PullRequest {
@@ -354,67 +318,71 @@ mod tests {
     }
 
     #[test]
-    fn parses_recorded_comments() {
+    fn parses_recorded_statuses_oldest_first() {
         let sha = "4975e8098dd66033f7ce91b8c3d2222aacdc4da0";
-        let comment = |author: &str, body: &str| Comment {
-            author: author.to_owned(),
-            body: body.to_owned(),
+        let status = |context: &str, state: &str, creator: &str, at: &str| Status {
+            context: context.to_owned(),
+            state: state.to_owned(),
+            creator: creator.to_owned(),
+            created_at: at.to_owned(),
             commit_sha: sha.to_owned(),
         };
         assert_eq!(
-            parse_comments(COMMENTS).unwrap(),
+            parse_statuses(STATUSES, sha).unwrap(),
             [
-                comment("malivix", &format!("Approved-head: {sha}\r\n")),
-                comment("ghaaf-nexo-agent[bot]", "ok"),
+                status("ci/other", "pending", "", "2026-11-29T01:00:00Z"),
+                status(
+                    OWNER_APPROVAL_CONTEXT,
+                    "success",
+                    "malivix",
+                    "2026-11-29T02:00:00Z"
+                ),
+                status(
+                    OWNER_APPROVAL_CONTEXT,
+                    "success",
+                    ACTIONS_BOT,
+                    "2026-11-29T03:00:00Z"
+                ),
             ]
         );
-        let pages = format!("{COMMENTS}[]");
-        assert_eq!(parse_comments(&pages).unwrap().len(), 2);
+        let pages = format!("{STATUSES}[]");
+        assert_eq!(parse_statuses(&pages, sha).unwrap().len(), 3);
+    }
+
+    /// Two statuses with the same time keep the API's newest-first meaning: the one listed
+    /// first sorts last.
+    #[test]
+    fn a_tie_of_times_keeps_the_api_order_newest_last() {
+        let text = r#"[
+            {"context": "c", "state": "failure", "creator": {"login": "a"}, "created_at": "2026-11-29T01:00:00Z"},
+            {"context": "c", "state": "success", "creator": {"login": "a"}, "created_at": "2026-11-29T01:00:00Z"}
+        ]"#;
+        let states: Vec<String> = parse_statuses(text, "abc")
+            .unwrap()
+            .into_iter()
+            .map(|status| status.state)
+            .collect();
+        assert_eq!(states, ["success", "failure"]);
     }
 
     #[test]
-    fn rejects_text_that_is_not_a_comment_list() {
-        let error = parse_comments("{\"message\": \"Not Found\"}").unwrap_err();
+    fn rejects_text_that_is_not_a_status_list() {
+        let error = parse_statuses("{\"message\": \"Not Found\"}", "abc").unwrap_err();
         assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
         assert!(
-            environment_what(&error).starts_with("the GitHub commit comment list is not JSON"),
+            environment_what(&error).starts_with("the GitHub commit status list is not JSON"),
             "{error}"
         );
     }
 
     #[test]
-    fn parses_pull_request_author() {
-        let text = r#"{"number": 18, "user": {"login": "malivix"}, "head": {"sha": "abc"}}"#;
-        assert_eq!(parse_pull_author(text).unwrap(), "malivix");
-    }
-
-    #[test]
-    fn pull_request_with_no_user_is_environment_error() {
-        for text in [
-            r#"{"number": 18, "user": null}"#,
-            r#"{"message": "Not Found"}"#,
-            "not json",
-        ] {
-            let error = parse_pull_author(text).unwrap_err();
-            assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-            assert!(
-                environment_what(&error).starts_with("the GitHub pull request names no author"),
-                "{text}: {error}"
-            );
-        }
-    }
-
-    #[test]
-    fn missing_gh_fails_comment_reads() {
-        let comments = fetch_comments("xtask-no-such-gh", Path::new("."), &pull(), "abc");
-        let author = fetch_author("xtask-no-such-gh", Path::new("."), &pull());
-        for error in [comments.unwrap_err(), author.unwrap_err()] {
-            assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-            assert!(
-                environment_what(&error).starts_with("`xtask-no-such-gh` did not run"),
-                "{error}"
-            );
-        }
+    fn missing_gh_fails_status_reads() {
+        let error = fetch_statuses("xtask-no-such-gh", Path::new("."), &pull(), "abc").unwrap_err();
+        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
+        assert!(
+            environment_what(&error).starts_with("`xtask-no-such-gh` did not run"),
+            "{error}"
+        );
     }
 
     /// A `gh` that starts but exits non-zero, as on a 403 or a 404, fails each read closed.
@@ -425,8 +393,7 @@ mod tests {
         let root = fixture.root();
         let errors = [
             fetch("rustc", root, &pull()).unwrap_err(),
-            fetch_comments("rustc", root, &pull(), "abc").unwrap_err(),
-            fetch_author("rustc", root, &pull()).unwrap_err(),
+            fetch_statuses("rustc", root, &pull(), "abc").unwrap_err(),
         ];
         for error in errors {
             assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);

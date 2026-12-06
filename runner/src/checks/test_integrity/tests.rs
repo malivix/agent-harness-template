@@ -8,7 +8,7 @@ use crate::checks::test_support::{Krate, workspace};
 use crate::config::gates::GatesFile;
 use crate::config::quality::QualityFile;
 use crate::fixture::Fixture;
-use crate::github::{CodeOwners, Comment, Review};
+use crate::github::{ACTIONS_BOT, CodeOwners, OWNER_APPROVAL_CONTEXT, Review, Status};
 use crate::verify::render::{Ending, RowKind, StepEnd, step_row};
 
 const QUALITY_TEXT: &str = include_str!("../../../tests/data/nexo/harness/quality.toml");
@@ -370,8 +370,7 @@ fn trailer_without_approval_reports_in_ci_full() {
     };
     let approval = |commit_sha: &str| Approval {
         reviews: vec![review(commit_sha)],
-        comments: Vec::new(),
-        pr_author: String::new(),
+        statuses: Vec::new(),
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head.clone()),
     };
@@ -398,30 +397,31 @@ fn trailer_without_approval_reports_in_ci_full() {
     assert_eq!(gating[0].path.as_deref(), Some(Path::new(LIB)));
 }
 
-/// With `--ci` the owner's `Approved-head:` comment on the head of the owner's own pull
-/// request passes a finding, as an approving review does. On an App's pull request it does not.
+/// With `--ci` the `owner-approval` workflow's status on the head passes a finding, as an
+/// approving review does (ruling R-87). The same status set with a personal token does not.
 #[test]
-fn owner_comment_passes_finding_in_ci() {
-    let (fixture, base) = form_one("owner_comment_passes_finding_in_ci", "test: drop a");
+fn owner_approval_status_passes_finding_in_ci() {
+    let (fixture, base) = form_one("owner_approval_status_passes_finding_in_ci", "test: drop a");
     let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let approval = |pr_author: &str| Approval {
+    let approval = |creator: &str| Approval {
         reviews: Vec::new(),
-        comments: vec![Comment {
-            author: "owner".to_owned(),
-            body: format!("Approved-head: {head}\n"),
+        statuses: vec![Status {
+            context: OWNER_APPROVAL_CONTEXT.to_owned(),
+            state: "success".to_owned(),
+            creator: creator.to_owned(),
+            created_at: "2026-12-06T10:00:00Z".to_owned(),
             commit_sha: head.clone(),
         }],
-        pr_author: pr_author.to_owned(),
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head.clone()),
     };
-    let approved = in_ci_with(&fixture, &base, Some(&approval("owner")));
+    let approved = in_ci_with(&fixture, &base, Some(&approval(ACTIONS_BOT)));
     assert_eq!(approved.findings.len(), 1, "{:?}", approved.findings);
     assert_eq!(approved.findings[0].qm, "QM-40.approved");
-    let agent = in_ci_with(&fixture, &base, Some(&approval("some-app[bot]")));
-    assert_eq!(agent.findings.len(), 1, "{:?}", agent.findings);
-    assert_eq!(agent.findings[0].qm, "QM-40");
-    assert_eq!(agent.findings[0].message, "test a was removed");
+    let forged = in_ci_with(&fixture, &base, Some(&approval("owner")));
+    assert_eq!(forged.findings.len(), 1, "{:?}", forged.findings);
+    assert_eq!(forged.findings[0].qm, "QM-40");
+    assert_eq!(forged.findings[0].message, "test a was removed");
 }
 
 /// The row kind of one `--ci` run, judged with the shipped full-tier `test-integrity` step of
@@ -602,8 +602,7 @@ fn listing_removal_follows_owner_approval() {
             state: "APPROVED".to_owned(),
             commit_sha: head.clone(),
         }],
-        comments: Vec::new(),
-        pr_author: String::new(),
+        statuses: Vec::new(),
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head),
     };

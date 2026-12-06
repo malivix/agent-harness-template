@@ -30,18 +30,34 @@ pub enum Mode {
     Check,
 }
 
+/// One line per trust-bearing key the head copy changed: the render used the trusted value
+/// (ruling R-80).
+fn held_lines(held: &[String]) -> Vec<String> {
+    held.iter()
+        .map(|key| {
+            format!(
+                "held: harness/project.toml `{key}` renders from the merge base's copy; it \
+                 takes effect once the change is merged and `harness sync` runs again"
+            )
+        })
+        .collect()
+}
+
 /// Runs `sync` for the project at `root`.
 ///
 /// # Errors
 ///
 /// Returns the config error of a bad project or policy file, or a write error.
 pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
-    let outputs = crate::sync::render(root)?;
+    let rendered = crate::sync::render_held(root, None)?;
+    let outputs = rendered.outputs;
+    let held = held_lines(&rendered.held);
     if mode == Mode::Check {
         let drift = crate::sync::drift(root, &outputs);
         let mut lines: Vec<String> = drift
             .iter()
             .map(|path| format!("{path}: differs from `harness sync` output; fix: harness sync"))
+            .chain(held)
             .collect();
         let code = if drift.is_empty() {
             lines.push(format!(
@@ -61,6 +77,7 @@ pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
     }
     let written = crate::sync::write(root, &outputs)?;
     let mut lines: Vec<String> = written.iter().map(|path| format!("wrote {path}")).collect();
+    lines.extend(held);
     lines.push(format!(
         "sync: {} of {} generated files written",
         written.len(),

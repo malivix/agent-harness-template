@@ -177,11 +177,12 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     } else {
         Some(run_lock::acquire(&root)?)
     };
+    let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     if options.ci {
-        runner_pin::check(&Project::load(&root)?, runner_pin::RUNNING)?;
+        let base = event::base_ref(&vars);
+        runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
     }
     let started = Instant::now();
-    let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
         return base_run::run(&root, &options, &vars, started);
     }

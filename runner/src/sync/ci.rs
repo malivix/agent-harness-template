@@ -43,9 +43,28 @@ fn pinned_version(project: &Project) -> &str {
         .map_or("", |version| version.trim().trim_start_matches('v'))
 }
 
+/// `[harness] runner_rev`: `None` when empty, else `Ok` with a full SHA-1 or SHA-256 commit ID
+/// (40 or 64 lowercase hex digits), else `Err` with the value.
+fn runner_rev(project: &Project) -> Option<Result<&str, &str>> {
+    let rev = project.harness.runner_rev.trim();
+    if rev.is_empty() {
+        return None;
+    }
+    let hex = rev
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    Some(if hex && matches!(rev.len(), 40 | 64) {
+        Ok(rev)
+    } else {
+        Err(rev)
+    })
+}
+
 /// The shell line that installs the runner (S13): `[ci] install_harness` when set, else the
-/// runner of `[harness] template_repo` at the tag `v<[project] runner_version>`. Without both,
-/// a line that fails with the fix, so CI never installs an unpinned runner.
+/// runner of `[harness] template_repo` at the commit `[harness] runner_rev`, else at the tag
+/// `v<[project] runner_version>`, which the template repo could move. Without a repo and a
+/// pin, or with a `runner_rev` that is no full commit ID, a line that fails with the fix, so
+/// CI never installs an unpinned runner.
 #[must_use]
 pub fn install_line(project: &Project) -> String {
     if !project.ci.install_harness.trim().is_empty() {
@@ -53,12 +72,35 @@ pub fn install_line(project: &Project) -> String {
     }
     let repo = project.harness.template_repo.trim();
     let version = pinned_version(project);
-    if repo.is_empty() || version.is_empty() {
-        return "echo \"harness: set [harness] template_repo and [project] runner_version in \
-                harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
-            .to_owned();
+    match runner_rev(project) {
+        Some(Err(_)) => "echo \"harness: [harness] runner_rev in harness/project.toml must be \
+                         a full commit ID of 40 or 64 hex digits\" >&2 && exit 1"
+            .to_owned(),
+        Some(Ok(rev)) if !repo.is_empty() => {
+            format!("cargo install --locked --git {repo} --rev {rev} {RUNNER_PACKAGE}")
+        }
+        _ if repo.is_empty() || version.is_empty() => {
+            "echo \"harness: set [harness] template_repo and [project] runner_version in \
+             harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
+                .to_owned()
+        }
+        _ => format!("cargo install --locked --git {repo} --tag v{version} {RUNNER_PACKAGE}"),
     }
-    format!("cargo install --locked --git {repo} --tag v{version} {RUNNER_PACKAGE}")
+}
+
+/// The lines that put the pinned template in `$RUNNER_TEMP/harness-template`: a clone of the
+/// commit `runner_rev`, else of the tag `v<version>`.
+fn clone_template(project: &Project, repo: &str, version: &str) -> String {
+    let dir = "\"$RUNNER_TEMP/harness-template\"";
+    match runner_rev(project) {
+        Some(Ok(rev)) => format!(
+            "      - run: git clone --quiet {repo} {dir}\n\
+             \x20     - run: git -C {dir} checkout --quiet --detach {rev}\n"
+        ),
+        Some(Err(_)) | None => {
+            format!("      - run: git clone --quiet --depth 1 --branch v{version} {repo} {dir}\n")
+        }
+    }
 }
 
 fn runs_on(inputs: &Inputs<'_>) -> String {
@@ -139,12 +181,12 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         "  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
          \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n\
-         \x20     - run: {}\n\
-         \x20     - run: git clone --quiet --depth 1 --branch v{version} {repo} \"$RUNNER_TEMP/harness-template\"\n\
+         \x20     - run: {}\n{}\
          \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
         runs_on(inputs),
         project.ci.rust_toolchain,
         install_line(project),
+        clone_template(project, repo, version),
     )
 }
 
@@ -214,6 +256,57 @@ mod tests {
             "cargo install --locked --git https://example.test/org/agent-harness-template \
              --tag v0.3.1 harness-runner"
         );
+    }
+
+    /// S13: a tag can move, a commit cannot. `[harness] runner_rev` (SHA-1 or SHA-256 hex)
+    /// installs that commit; a value that is no full commit ID fails the step.
+    #[test]
+    fn a_runner_rev_installs_that_commit() {
+        let sha1 = "0123456789abcdef0123456789abcdef01234567";
+        let sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for rev in [sha1, sha256] {
+            let mut project = pinned("https://example.test/t", Some("0.3.1"));
+            project.harness.runner_rev = rev.to_owned();
+            assert_eq!(
+                install_line(&project),
+                format!(
+                    "cargo install --locked --git https://example.test/t --rev {rev} \
+                     harness-runner"
+                )
+            );
+        }
+        for bad in [
+            "main",
+            "v0.3.1",
+            "0123456",
+            &format!("{sha1}0"),
+            "--upload-pack=x",
+        ] {
+            let mut project = pinned("https://example.test/t", Some("0.3.1"));
+            project.harness.runner_rev = bad.to_owned();
+            let line = install_line(&project);
+            assert!(line.ends_with("exit 1"), "{bad}: {line}");
+            assert!(line.contains("runner_rev"), "{bad}: {line}");
+            assert!(!line.contains("cargo install"), "{bad}: {line}");
+        }
+    }
+
+    /// The upgrade check clones the pinned commit too, not the tag.
+    #[test]
+    fn the_upgrade_check_clones_the_runner_rev() {
+        let fixture = crate::fixture::Fixture::new("ci_upgrade_check_rev");
+        let mut project = pinned("https://example.test/t", Some("0.3.1"));
+        project.harness.runner_rev = "0123456789abcdef0123456789abcdef01234567".to_owned();
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(
+            ci.contains(
+                "git -C \"$RUNNER_TEMP/harness-template\" checkout --quiet --detach \
+                 0123456789abcdef0123456789abcdef01234567"
+            ),
+            "{ci}"
+        );
+        assert!(!ci.contains("--branch v0.3.1"), "{ci}");
     }
 
     /// With no repo or no version there is nothing pinned to install, so the step fails with

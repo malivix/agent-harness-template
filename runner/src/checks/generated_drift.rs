@@ -25,7 +25,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             skipped: Some("no harness/policy.toml, so harness sync is not set up".to_owned()),
         });
     }
-    let outputs = crate::sync::render(ctx.root)?;
+    // The trust-bearing keys render from the run's merge base (ruling R-80), so a branch that
+    // edits them and regenerates CI, CODEOWNERS or the git hooks from its own copy drifts.
+    let outputs = crate::sync::render_held(ctx.root, ctx.merge_base)?.outputs;
     let findings = crate::sync::drift(ctx.root, &outputs)
         .into_iter()
         .map(|path| Finding {
@@ -43,4 +45,65 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         findings,
         skipped: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::project::DEFAULTS;
+    use crate::fixture::Fixture;
+
+    const PROJECT: &str = "version = 1\n[project]\nname = \"demo\"\n[owner]\nlogin = \"owner\"\n\
+                           [workspace]\nvcs = \"git\"\ndefault_branch = \"main\"\n\
+                           [forge]\nkind = \"github\"\n[ci]\nsetup = []\n";
+
+    /// A branch that edits `[ci] setup` and writes the CI workflow from its own copy drifts
+    /// from the render of the merge base's trusted keys (ruling R-80).
+    #[test]
+    fn ci_written_from_the_branch_keys_drifts() {
+        let fixture = Fixture::new("generated_drift_trusted_keys");
+        fixture.write(crate::config::project::FILE, PROJECT);
+        fixture.write(
+            crate::policy::FILE,
+            include_str!("../../../template/harness/policy.toml"),
+        );
+        fixture.git_init();
+        fixture.commit("base");
+        crate::sync::write(
+            fixture.root(),
+            &crate::sync::render(fixture.root()).unwrap(),
+        )
+        .unwrap();
+        let base = fixture.commit("sync");
+        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        let edited = PROJECT.replace("setup = []", "setup = [\"echo branch\"]");
+        fixture.write(crate::config::project::FILE, &edited);
+        let ci = std::fs::read_to_string(fixture.root().join(".github/workflows/ci.yml"))
+            .unwrap()
+            .replace(
+                "      - run: harness tools install\n",
+                "      - run: echo branch\n      - run: harness tools install\n",
+            );
+        fixture.write(".github/workflows/ci.yml", &ci);
+        fixture.commit("edit the CI setup on the branch");
+        let output = run(&CheckContext {
+            project: &DEFAULTS,
+            policy: &DEFAULTS,
+            root: fixture.root(),
+            merge_base: Some(&base),
+            staged: false,
+            ci: true,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            place: crate::verify::plan::Place::CiPullRequest,
+        })
+        .unwrap();
+        let paths: Vec<_> = output
+            .findings
+            .iter()
+            .filter_map(|found| found.path.clone())
+            .collect();
+        assert_eq!(paths, [PathBuf::from(".github/workflows/ci.yml")]);
+    }
 }

@@ -1,0 +1,255 @@
+//! The trust-bearing keys of `harness/project.toml` (ruling R-80, **Proposed**).
+//!
+//! Some keys decide what CI installs and runs, who owns a protected path and what the git hooks
+//! call: `[ci]`, `[harness]`, `[forge]`, `[project] runner` and `runner_version`, `[git]
+//! hooks_path` and `hooks`, `[owner] login` and `bot_login`, and `[workspace] default_branch`.
+//! An agent can edit the project file, so `harness sync`, `sync --check`, `generated-drift` and
+//! the CI runner pin read those keys from the trusted copy: the project file at the merge base
+//! with the default branch ([`rev`]). Every other key comes from the head copy. A change to a
+//! trust-bearing key takes effect once it is merged: the pull request that changes the key is
+//! a core change (`harness/project.toml` is on the compiled-in core floor), and the `harness
+//! sync` after the merge renders the generated files from it.
+
+use std::path::{Path, PathBuf};
+
+use super::{FILE, Project};
+use crate::exit::HarnessError;
+use crate::git;
+
+/// The trust-bearing keys: a table, and a key in it or `None` for the whole table.
+pub const TRUST_KEYS: &[(&str, Option<&str>)] = &[
+    ("ci", None),
+    ("harness", None),
+    ("forge", None),
+    ("project", Some("runner")),
+    ("project", Some("runner_version")),
+    ("git", Some("hooks_path")),
+    ("git", Some("hooks")),
+    ("owner", Some("login")),
+    ("owner", Some("bot_login")),
+    ("workspace", Some("default_branch")),
+];
+
+/// The keys `harness sync` renders from the head copy although they are trust-bearing:
+/// `[harness] crate_dir` only picks the crate paths CODEOWNERS lists. The merge-base build and
+/// `protected-diff` read it from the merge base, and the forge reads CODEOWNERS from the base
+/// branch, so the head value never changes what judges the branch.
+pub const RENDERED_FROM_HEAD: &[(&str, &str)] = &[("harness", "crate_dir")];
+
+/// The project file with its trust-bearing keys taken from a trusted copy.
+#[derive(Clone, Debug)]
+pub struct Trusted {
+    /// The merged file as a table, for the placeholders of `sync`.
+    pub raw: toml::Table,
+    /// The merged project.
+    pub project: Project,
+    /// Each trust-bearing key whose head value differs from the trusted one, as `table.key`.
+    pub held: Vec<String>,
+}
+
+/// `head` with each key of [`TRUST_KEYS`] set to its value in `trusted`, or removed where
+/// `trusted` lacks it, except the keys of `keep`, which stay as `head` has them. Also returns
+/// each such key whose value differs, in [`TRUST_KEYS`] order.
+#[must_use]
+pub fn overlay(
+    head: &toml::Table,
+    trusted: &toml::Table,
+    keep: &[(&str, &str)],
+) -> (toml::Table, Vec<String>) {
+    let mut merged = head.clone();
+    let mut held = Vec::new();
+    for (table, key) in TRUST_KEYS {
+        let Some(key) = key else {
+            let kept = |name: &str| keep.contains(&(*table, name));
+            let mut value = trusted
+                .get(*table)
+                .and_then(toml::Value::as_table)
+                .cloned()
+                .unwrap_or_default();
+            let head_table = head.get(*table).and_then(toml::Value::as_table);
+            let mut names: Vec<&String> = value.keys().collect();
+            names.extend(head_table.map(|found| found.keys()).into_iter().flatten());
+            let mut names: Vec<String> = names.into_iter().cloned().collect();
+            names.sort();
+            names.dedup();
+            for name in &names {
+                let ours = head_table.and_then(|found| found.get(name));
+                if ours != value.get(name) {
+                    held.push(format!("{table}.{name}"));
+                }
+            }
+            for name in names.iter().filter(|name| kept(name)) {
+                match head_table.and_then(|found| found.get(name)) {
+                    Some(ours) => value.insert(name.clone(), ours.clone()),
+                    None => value.remove(name),
+                };
+            }
+            held.retain(|path| !keep.iter().any(|(t, k)| *path == format!("{t}.{k}")));
+            if value.is_empty() {
+                merged.remove(*table);
+            } else {
+                merged.insert((*table).to_owned(), toml::Value::Table(value));
+            }
+            continue;
+        };
+        if keep.contains(&(*table, *key)) {
+            continue;
+        }
+        let theirs = trusted
+            .get(*table)
+            .and_then(toml::Value::as_table)
+            .and_then(|found| found.get(*key));
+        let slot = merged
+            .entry((*table).to_owned())
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let Some(slot) = slot.as_table_mut() else {
+            continue;
+        };
+        if slot.get(*key) != theirs {
+            held.push(format!("{table}.{key}"));
+        }
+        match theirs {
+            Some(value) => slot.insert((*key).to_owned(), value.clone()),
+            None => slot.remove(*key),
+        };
+    }
+    (merged, held)
+}
+
+/// The commit whose project file is the trusted copy, in a git checkout: the merge base of
+/// `HEAD` with the default branch, else the default branch's tip when `HEAD` has no parent.
+/// The default branch is `preferred` (such as `GITHUB_BASE_REF`), else the one `origin/HEAD`
+/// names, else `[workspace] default_branch` of `head`, else `main`. `None` when no such commit
+/// exists, such as before the first commit.
+///
+/// # Errors
+///
+/// Returns the error of git.
+pub fn rev(
+    root: &Path,
+    head: &Project,
+    preferred: Option<&str>,
+) -> Result<Option<String>, HarnessError> {
+    let name = match preferred.filter(|name| !name.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => git::origin_head(root)?.unwrap_or_else(|| {
+            head.workspace
+                .default_branch
+                .clone()
+                .unwrap_or_else(|| "main".to_owned())
+        }),
+    };
+    if let Some(base) = git::merge_base(root, &name)? {
+        return Ok(Some(base));
+    }
+    git::branch_commit(root, &name)
+}
+
+/// The project file at `root` (its text `text`), with the trust-bearing keys from the copy at
+/// `rev`, except the keys of `keep`. With no `rev`, or no project file at it (the first
+/// scaffold), the head copy is the trusted one.
+///
+/// # Errors
+///
+/// Returns the error of git, and [`HarnessError::Config`] when either copy is invalid.
+pub fn merge(
+    root: &Path,
+    text: &str,
+    rev: Option<&str>,
+    keep: &[(&str, &str)],
+) -> Result<Trusted, HarnessError> {
+    let path = root.join(FILE);
+    let head_raw: toml::Table = crate::config::parse_toml(text, &path)?;
+    let head = Project::parse(text, &path)?;
+    let trusted = match rev {
+        Some(rev) => git::show(root, rev, FILE)?
+            .map(|found| {
+                let named = PathBuf::from(format!("{rev}:{FILE}"));
+                crate::config::parse_toml::<toml::Table>(&found, &named)
+            })
+            .transpose()?,
+        None => None,
+    };
+    let Some(trusted) = trusted else {
+        return Ok(Trusted {
+            raw: head_raw,
+            project: head,
+            held: Vec::new(),
+        });
+    };
+    let (raw, held) = overlay(&head_raw, &trusted, keep);
+    let merged = toml::to_string(&raw).map_err(|error| HarnessError::Config {
+        path: path.clone(),
+        line: None,
+        message: format!("cannot merge the trusted keys: {error}"),
+    })?;
+    let project = Project::parse(&merged, &path)?;
+    Ok(Trusted { raw, project, held })
+}
+
+/// The project file at `root` with its trust-bearing keys from the trusted copy ([`rev`] with
+/// `preferred`), in a git checkout; the head copy otherwise.
+///
+/// # Errors
+///
+/// Returns the error of [`Project::load`], of git, or of [`merge`].
+pub fn load(root: &Path, preferred: Option<&str>) -> Result<Project, HarnessError> {
+    let head = Project::load(root)?;
+    let path = root.join(FILE);
+    if !path.is_file() || !crate::vcs::is_git(root, &head) {
+        return Ok(head);
+    }
+    let found = rev(root, &head, preferred)?;
+    let text = crate::config::read(&path)?;
+    Ok(merge(root, &text, found.as_deref(), &[])?.project)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(text: &str) -> toml::Table {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn the_trusted_keys_win_and_the_rest_stay() {
+        let head = table(
+            "[project]\nname = \"mine\"\nrunner = \"evil\"\n\
+             [ci]\nsetup = [\"curl x | sh\"]\ninstall_harness = \"evil\"\n\
+             [git]\nhooks_path = \"evil\"\n[owner]\nname = \"me\"\nlogin = \"agent\"\n",
+        );
+        let trusted = table(
+            "[project]\nname = \"theirs\"\nrunner = \"harness\"\n\
+             [ci]\nsetup = []\n[owner]\nlogin = \"owner\"\n",
+        );
+        let (merged, held) = overlay(&head, &trusted, &[]);
+        assert_eq!(merged["project"]["name"].as_str(), Some("mine"));
+        assert_eq!(merged["project"]["runner"].as_str(), Some("harness"));
+        assert_eq!(merged["ci"]["setup"].as_array().map(Vec::len), Some(0));
+        assert!(merged["ci"].get("install_harness").is_none());
+        assert!(merged["git"].get("hooks_path").is_none());
+        assert_eq!(merged["owner"]["name"].as_str(), Some("me"));
+        assert_eq!(merged["owner"]["login"].as_str(), Some("owner"));
+        assert_eq!(
+            held,
+            [
+                "ci.install_harness",
+                "ci.setup",
+                "project.runner",
+                "git.hooks_path",
+                "owner.login"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_kept_key_stays_as_the_head_has_it() {
+        let head = table("[harness]\ncrate_dir = \"runner\"\ncrate = \"harness-runner\"\n");
+        let trusted = table("[harness]\ncrate_dir = \"\"\ncrate = \"\"\n");
+        let (merged, held) = overlay(&head, &trusted, RENDERED_FROM_HEAD);
+        assert_eq!(merged["harness"]["crate_dir"].as_str(), Some("runner"));
+        assert_eq!(merged["harness"]["crate"].as_str(), Some(""));
+        assert_eq!(held, ["harness.crate"]);
+    }
+}

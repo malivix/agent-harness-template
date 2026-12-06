@@ -8,6 +8,22 @@ use crate::exit::HarnessError;
 /// The version of this binary.
 pub(super) const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
+/// [`check`] on the project at `root` with its trust-bearing keys (`[harness]`, `[project]
+/// runner_version`) from the trusted copy: the merge base with `default_branch`, else with the
+/// default branch the checkout names (ruling R-80). A branch cannot drop the pin it runs under.
+///
+/// # Errors
+///
+/// As [`check`], and the error of loading the project or of git.
+pub(super) fn check_root(
+    root: &std::path::Path,
+    default_branch: Option<&str>,
+    running: &str,
+) -> Result<(), HarnessError> {
+    let project = crate::config::project::trusted::load(root, default_branch)?;
+    check(&project, running)
+}
+
 /// Refuses `running` when the project installs the runner and pins another version. A
 /// project with a harness crate, or with no pin, passes.
 ///
@@ -56,6 +72,28 @@ mod tests {
         assert!(error.to_string().contains("0.2.0"), "{error}");
         check(&project("", Some("0.1.0")), "0.1.0").unwrap();
         check(&project("", Some("v0.1.0")), "0.1.0").unwrap();
+    }
+
+    /// S13: the pin comes from the trusted copy, so a branch that deletes `runner_version` or
+    /// names a harness crate is still held to the merge base's pin.
+    #[test]
+    fn a_branch_cannot_drop_the_pin() {
+        let fixture = crate::fixture::Fixture::new("runner_pin_trusted");
+        let pinned = "version = 1\n[project]\nrunner_version = \"0.2.0\"\n\
+                      [workspace]\nvcs = \"git\"\ndefault_branch = \"main\"\n\
+                      [harness]\ncrate = \"\"\ncrate_dir = \"\"\n";
+        fixture.write(crate::config::project::FILE, pinned);
+        fixture.git_init();
+        fixture.commit("base");
+        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture.write(
+            crate::config::project::FILE,
+            "version = 1\n[workspace]\nvcs = \"git\"\ndefault_branch = \"main\"\n\
+             [harness]\ncrate = \"xtask\"\ncrate_dir = \"xtask\"\n",
+        );
+        fixture.commit("drop the pin");
+        let error = check_root(fixture.root(), Some("main"), "0.1.0").unwrap_err();
+        assert!(error.to_string().contains("0.2.0"), "{error}");
     }
 
     #[test]

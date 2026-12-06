@@ -19,6 +19,8 @@ use crate::exit::HarnessError;
 mod extra;
 pub use extra::{Ci, FileRule, Forge, Hooks, Owner, Quality, TestList};
 
+pub mod trusted;
+
 /// The path of the file under the root.
 pub const FILE: &str = "harness/project.toml";
 

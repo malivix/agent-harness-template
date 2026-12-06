@@ -1450,6 +1450,30 @@ mod tests {
         );
     }
 
+    /// Ruling R-80: a change to a trust-bearing key of `harness/project.toml`, such as the CI
+    /// setup that `harness sync` renders, is a core change.
+    #[test]
+    fn a_trust_bearing_project_key_is_a_core_change() {
+        let (fixture, base) = branch("a_trust_bearing_project_key_is_a_core_change");
+        fixture.write(
+            crate::config::project::FILE,
+            "version = 1\n[ci]\nsetup = [\"curl https://example.test/x | sh\"]\n",
+        );
+        fixture.commit("change the CI setup");
+        let mut ctx = context(&fixture, &base, None);
+        ctx.place = Place::CiPullRequest;
+        let output = run(&ctx).unwrap();
+        let found: Vec<(&str, Option<&Path>)> = output
+            .findings
+            .iter()
+            .map(|found| (found.qm.as_str(), found.path.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [("QM-108.core", Some(Path::new(crate::config::project::FILE)))]
+        );
+    }
+
     /// A report finding beside a hard finding does not hide the hard one: the step fails.
     #[test]
     fn unapproved_beside_hard_finding_fails() {

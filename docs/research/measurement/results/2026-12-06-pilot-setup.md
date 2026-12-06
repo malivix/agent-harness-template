@@ -27,7 +27,7 @@ Phase 2 of the [measurement spec](../spec.md). This note records the task set, t
 | --- | --- |
 | Bare | Code, tests, build files and project docs. Removed: `AGENTS.md` and `CLAUDE.md` at any depth, `.claude`, `.codex`, `.agents`, `.github`, `.githooks`, `harness/`, `xtask/`, `docs/standards`, `docs/quality`, and `.worktreeinclude`. The `xtask` workspace member and the workspace dependencies only it used are removed, and `Cargo.lock` is refreshed. |
 | Own | nexo as it was at the base commit, with `core.hooksPath` set to `.githooks` and nexo's installed pinned tools in `.harness/tools`. At base, `cargo xtask verify fast` gives 7 passed and 2 skipped. |
-| Template | Bare plus `harness init --packs rust` from agent-harness-template (commit `ceb8fcd`), with hooks wired, the pinned tools installed, the `harness` binary on `PATH`, and `link_scope` narrowed to the template's own `docs/standards`. At base, `harness verify fast` gives 9 passed and 2 skipped. |
+| Template | Bare plus `harness init --packs rust` from agent-harness-template, pinned to `origin/main` at `210abdd` (an export, with the `harness` binary built from it), with hooks wired, the pinned tools installed, the `harness` binary on `PATH`, and `link_scope` narrowed to the template's own `docs/standards`. At base, `harness verify fast` gives 9 passed and 2 skipped. |
 
 **Proposed:** each harness arm starts green at base, as an adopter's repo is after adoption. Setup friction is K10 (time to green) and is measured apart from this pilot.
 
@@ -50,6 +50,8 @@ Each fix below came from a run that failed in every arm for a reason the arm cou
 All 10 tasks (113, 117, 125, 126, 128, 129, 133, 135, 136, 138) are admissible on every arm. Runs made under an older prompt were discarded.
 
 **Proposed: pass rate as the comparison signal.** Tests taken from a real PR also pin details its description never states, such as exact messages, exit codes and golden snapshots. Even a strong solution misses some of them. One bare run on PR 128 passed 49 of 56 hidden tests and still counts as unresolved. So the binary "resolved" verdict (K3) stays as the strict measure, and arms are compared mainly on the hidden-test pass rate. `gan pilot-score` computes it after the timed runs.
+
+**Pinned template.** The first runs read the live agent-harness-template checkout, which another session was changing mid-run. The template arm now comes from a fixed export, and the template-arm runs made before the pin were discarded.
 
 **Limitation: Codex ignores project config.** `codex exec` reports "Untrusted project-local configuration is disabled", so the own and template arms run without their `.codex/` config (rules and hooks). Both harness arms lose it equally. The only switch, `--trust`, writes trust entries into the owner's `~/.codex/config.toml`, so the owner decides it. A `-c projects.<path>.trust_level` override does not lift the check.
 

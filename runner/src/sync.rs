@@ -8,7 +8,7 @@
 //! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (harness hook
 //!   entries) and `.codex/rules/project.rules` (a managed block of prefix rules);
 //! - with git: `.githooks/pre-commit` and `commit-msg`; with git and a forge: `CODEOWNERS`
-//!   (a managed block) and the CI workflows (whole files).
+//!   (a managed block) and the CI and owner-approval workflows (whole files).
 //!
 //! Each renderer takes the file's current text, so content outside the managed parts stays.
 //! `--check` renders and compares, and the `generated-drift` check runs the same compare.
@@ -24,6 +24,7 @@ pub mod ci;
 pub mod codeowners;
 pub mod codex;
 pub mod hooks;
+pub mod owner_approval;
 pub mod settings;
 
 /// The template text of the `AGENTS.md` managed section, installed by `init`.

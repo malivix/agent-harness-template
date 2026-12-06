@@ -9,19 +9,23 @@ use crate::config::project::Project;
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
-const GH: &str =
+pub(super) const GH: &str =
     "sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0";
 const UPLOAD: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
 
-/// `ci.yml`, and `scheduled.yml` when `[ci] schedule` has a line.
+/// `ci.yml`, `owner-approval.yml` (ruling R-87), and `scheduled.yml` when `[ci] schedule`
+/// has a line.
 #[must_use]
 pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
-    let mut out = vec![Output {
-        path: ".github/workflows/ci.yml".to_owned(),
-        text: ci(inputs),
-        executable: false,
-        whole: true,
-    }];
+    let mut out = vec![
+        Output {
+            path: ".github/workflows/ci.yml".to_owned(),
+            text: ci(inputs),
+            executable: false,
+            whole: true,
+        },
+        super::owner_approval::render(inputs),
+    ];
     if !inputs.project.ci.schedule.is_empty() {
         out.push(Output {
             path: ".github/workflows/scheduled.yml".to_owned(),
@@ -105,7 +109,7 @@ fn clone_template(project: &Project, repo: &str, version: &str) -> String {
     }
 }
 
-fn runs_on(inputs: &Inputs<'_>) -> String {
+pub(super) fn runs_on(inputs: &Inputs<'_>) -> String {
     format!("[{}]", inputs.project.forge.ci_runner.join(", "))
 }
 
@@ -139,7 +143,7 @@ fn setup(inputs: &Inputs<'_>, token: &str) -> String {
 fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
     let runner = &inputs.project.project.runner;
     format!(
-        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      contents: read\n      pull-requests: read\n    steps:\n{}\
+        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
          \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
         runs_on(inputs),
@@ -395,6 +399,18 @@ mod tests {
             "{scheduled}"
         );
         assert!(!scheduled.contains("contents: write"), "{scheduled}");
+    }
+
+    /// The verify jobs read the head's commit statuses for the owner approval (ruling R-87),
+    /// so their token may read statuses; and sync writes the owner-approval workflow.
+    #[test]
+    fn the_verify_jobs_may_read_commit_statuses() {
+        let fixture = crate::fixture::Fixture::new("ci_statuses_read");
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("      statuses: read\n").count(), 2, "{ci}");
+        assert!(text_of(&outputs, super::super::owner_approval::PATH).contains("owner-approved"));
     }
 
     /// The owner can start the scheduled tier by hand, for example to confirm a fix to it

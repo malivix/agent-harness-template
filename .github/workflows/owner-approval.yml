@@ -1,0 +1,96 @@
+# Written by `harness sync` from harness/project.toml [owner] and [forge]; do not edit.
+# The owner approves the head commit of a pull request with the `owner-approved` label or a
+# `/approve` comment. This workflow sets the `harness/owner-approval` status that
+# protected-diff and test-integrity read, then reruns `ci` (ruling R-87). GitHub runs it
+# from the default branch; it never checks out or runs pull request code.
+name: owner-approval
+
+on:
+  pull_request_target:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  approve:
+    if: >-
+      (github.event_name == 'pull_request_target' && github.event.label.name == 'owner-approved') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/approve'))
+    runs-on: [ubuntu-latest]
+    timeout-minutes: 150
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0
+        with:
+          version: "2.105.0"
+          github-token: ${{ github.token }}
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: "malivix"
+          LABEL: owner-approved
+          SENDER: ${{ github.event.sender.login }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          reply() { gh api --method POST "repos/$GH_REPO/issues/$PR/comments" -f "body=$1" >/dev/null; }
+          prefix=""
+          if [ "$EVENT" = issue_comment ]; then
+            first=$(printf '%s\n' "$BODY" | head -n 1 | tr -d '\r')
+            if [[ ! "$first" =~ ^/approve([[:space:]]+([0-9a-fA-F]{7,}))?[[:space:]]*$ ]]; then
+              exit 0
+            fi
+            prefix=$(printf '%s' "${BASH_REMATCH[2]:-}" | tr '[:upper:]' '[:lower:]')
+            via="a /approve comment"
+          else
+            via="the $LABEL label"
+          fi
+          lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+          if [ -z "$OWNER" ] || [ "$(lower "$SENDER")" != "$(lower "$OWNER")" ]; then
+            if [ "$EVENT" = issue_comment ]; then
+              reply "Not approved: only the owner named in harness/project.toml can approve."
+            else
+              gh api --method DELETE "repos/$GH_REPO/issues/$PR/labels/$LABEL" >/dev/null || true
+            fi
+            exit 0
+          fi
+          read -r state head < <(gh api "repos/$GH_REPO/pulls/$PR" --jq '"\(.state) \(.head.sha)"')
+          if [ "$EVENT" = pull_request_target ]; then
+            gh api --method DELETE "repos/$GH_REPO/issues/$PR/labels/$LABEL" >/dev/null || true
+          fi
+          if [ "$state" != open ]; then
+            reply "Not approved: the pull request is not open."
+            exit 0
+          fi
+          if [ -n "$prefix" ] && [[ "$head" != "$prefix"* ]]; then
+            reply "Not approved: $prefix is not the head commit $head. Check the new commits, then approve again."
+            exit 0
+          fi
+          gh api --method POST "repos/$GH_REPO/statuses/$head" -f state=success \
+            -f context=harness/owner-approval -f "description=Approved by $SENDER via $via" \
+            -f "target_url=$RUN_URL" >/dev/null
+          reply "Approved $head (harness/owner-approval). A new push needs a new approval."
+          run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$head&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then
+            echo "no ci run for $head yet; it reads the status when it runs"
+            exit 0
+          fi
+          if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .status)" != completed ]; then
+            gh run watch "$run" --interval 30 >/dev/null || true
+          fi
+          if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success ]; then
+            gh run rerun "$run"
+          else
+            gh run rerun "$run" --failed
+          fi

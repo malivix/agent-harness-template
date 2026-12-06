@@ -58,7 +58,8 @@ mod tests {
                            [forge]\nkind = \"github\"\n[ci]\nsetup = []\n";
 
     /// A branch that edits `[ci] setup` and writes the CI workflow from its own copy drifts
-    /// from the render of the merge base's trusted keys (ruling R-80).
+    /// from the render of the merge base's trusted keys (ruling R-80), even when the branch
+    /// also repoints `[workspace] default_branch` at itself.
     #[test]
     fn ci_written_from_the_branch_keys_drifts() {
         let fixture = Fixture::new("generated_drift_trusted_keys");
@@ -76,7 +77,9 @@ mod tests {
         .unwrap();
         let base = fixture.commit("sync");
         fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
-        let edited = PROJECT.replace("setup = []", "setup = [\"echo branch\"]");
+        let edited = PROJECT
+            .replace("setup = []", "setup = [\"echo branch\"]")
+            .replace("default_branch = \"main\"", "default_branch = \"feat/x\"");
         fixture.write(crate::config::project::FILE, &edited);
         let ci = std::fs::read_to_string(fixture.root().join(".github/workflows/ci.yml"))
             .unwrap()

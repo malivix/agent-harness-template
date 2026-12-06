@@ -159,7 +159,11 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
     let theirs = ToolsFile::load(fixture.root()).unwrap();
     fixture.write("harness/tools.toml", &rust_core().tools);
     let ours = ToolsFile::load(fixture.root()).unwrap();
-    assert_eq!(ours.tools(), theirs.tools());
+    // The extra links-online step brings its own pinned tool; every other tool matches nexo.
+    let (extra_tools, same): (Vec<_>, Vec<_>) =
+        ours.tools().iter().partition(|tool| tool.key == "lychee");
+    assert_eq!(extra_tools.len(), 1);
+    assert_eq!(same, theirs.tools().iter().collect::<Vec<_>>());
 }
 
 #[test]

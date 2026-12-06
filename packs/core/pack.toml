@@ -60,6 +60,7 @@ requires = "test_list"
 [[gates.scheduled]]
 id = "links-online"
 program = "lychee"
+tool = "lychee"
 args = ["--no-progress", "--exclude-path", ".harness", "--exclude-path", ".artifacts", "--exclude-path", "node_modules", "**/*.md"]
 parser = "exit-code"
 measure = "QM-82"
@@ -202,3 +203,10 @@ stage = "report"
 threshold = "0 tests gone against the merge base"
 direction = "down"
 tool = "harness over the pack's test list command"
+
+# Published 2026-05-01, outside the 7-day cooldown (QM-63). A cargo install: the generated CI
+# runs on a runner image that has cargo.
+[[tools]]
+name = "lychee"
+version = "0.24.2"
+source = "https://github.com/lycheeverse/lychee"

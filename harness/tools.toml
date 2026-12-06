@@ -1,4 +1,7 @@
 # Pinned outside tools (harness.md section 8.2), merged by `harness init` from the packs.
 # `harness tools install` installs them under .harness/tools.
 
-[tool]
+# Published 2026-05-01, outside the 7-day cooldown (QM-63).
+[tool.lychee]
+version = "0.24.2"
+source = "https://github.com/lycheeverse/lychee"

@@ -496,11 +496,10 @@ fn run_in(
         package_inputs(root, &inputs),
         merge_base,
     )?;
-    let approval = if options.ci {
-        approval_of(root, vars, merge_base, &planned)?
-    } else {
-        None
-    };
+    let approval = options
+        .ci
+        .then(|| approval_of(root, vars, merge_base, &planned));
+    let approval = approval.transpose()?.flatten();
     let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
     let context = CheckContext {
         root,
@@ -510,6 +509,7 @@ fn run_in(
         changed_files: &inputs.changed,
         packages: &inputs.packages,
         approval: approval.as_ref(),
+        place: inputs.place,
         project: &inputs.project,
         policy: &policy,
     };

@@ -306,6 +306,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         };
         let output = run(&context).unwrap();
         assert_eq!(output.findings.len(), 1, "{output:?}");

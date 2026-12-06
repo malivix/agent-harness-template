@@ -58,6 +58,9 @@ pub struct CheckContext<'a> {
     /// The GitHub reviews, code owners and head of a CI pull request run. `None` elsewhere,
     /// and then no finding passes on an owner's approval.
     pub approval: Option<&'a Approval>,
+    /// Where the run happens. `ci` alone cannot tell a pull request run, whose unapproved
+    /// protected and core changes land on the CI rows, from a push or schedule run.
+    pub place: crate::verify::plan::Place,
     /// The checkout's own `harness/project.toml` (or its defaults).
     pub project: &'a Project,
     /// The copy of `harness/project.toml` whose trust-bearing keys judge the change: the

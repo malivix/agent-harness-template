@@ -231,6 +231,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: harness_runner::verify::plan::Place::Local,
         };
         let parsers: [(&str, harness_runner::checks::ParserFn); 2] =
             [("slow-a", counting_parser), ("slow-b", counting_parser)];

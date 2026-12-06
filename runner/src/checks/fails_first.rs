@@ -206,6 +206,7 @@ mod tests {
             changed_files: &changed,
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         };
         super::run(&context).unwrap()
     }

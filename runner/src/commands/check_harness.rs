@@ -55,6 +55,7 @@ fn with_context(
         changed_files: &changed,
         packages: &[],
         approval: None,
+        place: crate::verify::plan::Place::Local,
         project: &project,
         policy: &policy,
     })
@@ -191,6 +192,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
             project: &crate::config::project::DEFAULTS,
             policy: &crate::config::project::DEFAULTS,
         }

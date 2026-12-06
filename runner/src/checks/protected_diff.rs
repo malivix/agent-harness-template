@@ -33,9 +33,10 @@
 //! Without that approval, a CI pull request run puts a protected path on [`QM_UNAPPROVED`]
 //! and a core path on [`QM_CORE`]. Their stage is data: the core pack's rows gate them, as
 //! design D-6 makes such a change T3, and nexo's rows report them, since the owner decided on
-//! 2026-11-29 and 2026-12-02 that the owner no longer reviews agent pull requests. A run with
-//! no approval to read, such as a local run, lists both on [`QM_CORE_LOCAL`], a report row
-//! with the next step. The `.worktrees/`, `.harness/` and `.artifacts/` paths and the content
+//! 2026-11-29 and 2026-12-02 that the owner no longer reviews agent pull requests. That holds
+//! for a CI pull request run that read no approval too. A run off CI with no approval to
+//! read, such as a local run, lists both on [`QM_CORE_LOCAL`], a report row with the next
+//! step. The `.worktrees/`, `.harness/` and `.artifacts/` paths and the content
 //! hits stay on [`QM`], the gate.
 //!
 //! A changed path that a glob of [`CORE_PATHS`] or [`CORE_FLOOR`] matches, `harness/gates.toml`
@@ -58,6 +59,7 @@ use crate::exit::HarnessError;
 use crate::git::{self, Changes};
 use crate::github::{Comment, Review};
 use crate::record::Finding;
+use crate::verify::plan::Place;
 
 mod protected_rules;
 use protected_rules::ProtectedRules;
@@ -211,11 +213,13 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             // the project's quality rows set: gate in the core pack, report in nexo (owner
             // decisions 2026-11-29 and 2026-12-02). A run with no approval to read, such as a
             // local run, lists both on the report row `QM-108.core-local` with the next step.
+            // A CI pull request run is judged on the CI rows even when it read no approval.
             // A content hit, such as an ADR moved to Accepted, always gates.
-            let unapproved = match (&hit, ctx.approval) {
-                (Hit::Protected, Some(_)) => QM_UNAPPROVED,
-                (Hit::Core, Some(_)) => QM_CORE,
-                (Hit::Protected | Hit::Core, None) => QM_CORE_LOCAL,
+            let ci_rows = ctx.approval.is_some() || ctx.place == Place::CiPullRequest;
+            let unapproved = match (&hit, ci_rows) {
+                (Hit::Protected, true) => QM_UNAPPROVED,
+                (Hit::Core, true) => QM_CORE,
+                (Hit::Protected | Hit::Core, false) => QM_CORE_LOCAL,
                 (Hit::Worktree | Hit::LocalState(_) | Hit::Content { .. }, _) => QM,
             };
             let no_head = ctx.approval.and_then(|given| given.head.as_ref().err());
@@ -228,7 +232,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
                 .is_some_and(|given| stale_approval(given, &path))
             {
                 (unapproved, STALE.to_owned())
-            } else if ctx.approval.is_none() {
+            } else if !ci_rows {
                 (unapproved, format!("{NO_APPROVAL}; {LOCAL_NEXT}"))
             } else {
                 (unapproved, NO_APPROVAL.to_owned())
@@ -736,6 +740,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval,
+            place: Place::Local,
         }
     }
 
@@ -1416,6 +1421,33 @@ mod tests {
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(output.findings[0].qm, "QM-108");
         assert_eq!(gate_row(output), RowKind::Fail);
+    }
+
+    /// A CI pull request run that read no approval, such as one whose plan held no step that
+    /// reads it, still puts a core path on `QM-108.core` and a protected path on
+    /// `QM-108.unapproved`, which gate in CI; `QM-108.core-local` is for runs off CI only.
+    #[test]
+    fn a_pull_request_run_with_no_approval_lands_on_the_ci_rows() {
+        let (fixture, base) = branch("a_pull_request_run_with_no_approval_lands_on_the_ci_rows");
+        fixture.write(PROTECTED, "# changed\n");
+        fixture.write(GATES, "version = 1\n# changed\n");
+        fixture.commit("change");
+        let mut ctx = context(&fixture, &base, None);
+        ctx.place = Place::CiPullRequest;
+        let output = run(&ctx).unwrap();
+        let mut found: Vec<(&str, &Path)> = output
+            .findings
+            .iter()
+            .filter_map(|found| Some((found.qm.as_str(), found.path.as_deref()?)))
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("QM-108.core", Path::new(GATES)),
+                ("QM-108.unapproved", Path::new(PROTECTED))
+            ]
+        );
     }
 
     /// A report finding beside a hard finding does not hide the hard one: the step fails.

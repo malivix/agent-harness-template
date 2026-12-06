@@ -53,6 +53,7 @@ fn context<'a>(fixture: &'a Fixture, base: &'a str) -> CheckContext<'a> {
         changed_files: &[],
         packages: &[],
         approval: None,
+        place: crate::verify::plan::Place::Local,
     }
 }
 
@@ -66,6 +67,7 @@ fn in_ci_with(fixture: &Fixture, base: &str, approval: Option<&Approval>) -> Che
         policy: &crate::config::project::DEFAULTS,
         ci: true,
         approval,
+        place: crate::verify::plan::Place::Local,
         ..context(fixture, base)
     })
     .unwrap()
@@ -572,6 +574,7 @@ fn listing_removal_follows_owner_approval() {
                 policy: &crate::config::project::DEFAULTS,
                 ci: true,
                 approval,
+                place: crate::verify::plan::Place::Local,
                 ..context(&fixture, &base)
             },
             &head_listing,

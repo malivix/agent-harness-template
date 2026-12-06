@@ -192,6 +192,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         })
         .unwrap()
     }
@@ -416,6 +417,7 @@ mod tests {
             changed_files: &[PathBuf::new()],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         })
         .unwrap();
         assert_eq!(output, CheckOutput::default());
@@ -450,6 +452,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: Some(&approval),
+            place: crate::verify::plan::Place::Local,
         })
         .unwrap()
     }
@@ -521,6 +524,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         })
         .unwrap()
         .findings

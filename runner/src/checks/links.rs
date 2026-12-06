@@ -486,6 +486,7 @@ mod tests {
             changed_files: &[],
             packages: &[],
             approval: None,
+            place: crate::verify::plan::Place::Local,
         };
         let error = run(&context).unwrap_err();
         assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);

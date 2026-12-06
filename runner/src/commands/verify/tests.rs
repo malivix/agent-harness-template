@@ -220,6 +220,7 @@ fn context(root: &Path) -> CheckContext<'_> {
         changed_files: &[],
         packages: &[],
         approval: None,
+        place: crate::verify::plan::Place::Local,
     }
 }
 

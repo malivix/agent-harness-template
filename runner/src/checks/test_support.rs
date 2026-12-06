@@ -56,6 +56,7 @@ pub(crate) fn run(check: CheckFn, fixture: &Fixture) -> CheckOutput {
         changed_files: &[],
         packages: &[],
         approval: None,
+        place: crate::verify::plan::Place::Local,
     };
     check(&context).unwrap()
 }

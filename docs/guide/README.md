@@ -172,7 +172,11 @@ Set up once, after `init` (an agent may not do these):
 2. Protect the default branch on the forge: require the `required` status check, require a
    pull request with review from code owners, and dismiss stale approvals when new commits are
    pushed. Without this ruleset CI and CODEOWNERS only report; with it they are the boundary
-   of section 4.
+   of section 4. You may require only the `required` check and leave the review out, so that
+   no pull request needs `--admin` to merge: `/approve` (step 5) then gates protected and core
+   paths. The cost: GitHub runs a pull request's workflows from its own branch, so a pull
+   request that edits `.github/workflows/` can make `required` pass without running
+   `protected-diff`, and nothing stops it merging (ruling R-88).
 3. Run `git config core.hooksPath .githooks` in each clone (`init` does it when you run it).
 4. Trust the project's Codex hooks in Codex, when the project uses Codex.
 5. Nothing to set up for `/approve`: the `owner-approval` workflow that `harness sync` writes

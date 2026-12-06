@@ -87,8 +87,25 @@ tool = "sh"
     }
 
     /// The run, its `gate.json` lines and its `advisory` note.
+    /// `harness` with no agent session variable of the outer process, as a person runs it:
+    /// an agent session ignores `XDG_CONFIG_HOME` for the pin (review finding 11).
+    fn as_person() -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+        for (key, _) in std::env::vars_os() {
+            let name = key.to_string_lossy();
+            if name == "CLAUDECODE"
+                || name == "HARNESS_AGENT"
+                || name.starts_with("CLAUDE_CODE_")
+                || name.starts_with("CODEX_")
+            {
+                command.env_remove(&key);
+            }
+        }
+        command
+    }
+
     fn verify_with_note(root: &Path) -> (Output, Vec<String>, String) {
-        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        let output = as_person()
             .args(["verify", "fast"])
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")

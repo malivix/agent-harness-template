@@ -461,6 +461,32 @@ mod tests {
         assert!(!multi.compiled_for("claude") && !multi.compiled_for("codex"));
     }
 
+    /// The template's `adr-accept` rule reaches an ADR in a subfolder of `docs/decisions`, as
+    /// the compiled-in floor does.
+    #[test]
+    fn the_template_adr_rule_reaches_subfolders() {
+        let policy = Policy::parse(TEMPLATE, Path::new(FILE)).unwrap();
+        let rule = policy
+            .deny_content
+            .iter()
+            .find(|rule| rule.get("id").and_then(toml::Value::as_str) == Some("adr-accept"))
+            .unwrap();
+        let globs: Vec<&str> = rule["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        for path in ["docs/decisions/0001-a.md", "docs/decisions/old/0002-b.md"] {
+            assert!(
+                globs
+                    .iter()
+                    .any(|glob| crate::walk::glob_matches(glob, path)),
+                "{path}: {globs:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_repo_placeholder_needs_the_multi_repo_layout_and_the_hook() {
         let rule = |extra: &str| {

@@ -366,3 +366,39 @@ fn the_trusted_default_branch_comes_from_git() {
     ]);
     assert_eq!(trusted_default_branch(root), "dev");
 }
+
+/// A repository with SHA-256 object IDs: 64-hex commits, its own empty tree, and the first-run
+/// base [`EMPTY_TREE`] read as that empty tree, so a first run lists every file instead of
+/// failing with "bad revision".
+#[test]
+fn a_sha256_repository_works_end_to_end() {
+    let fixture = Fixture::new("git_sha256_repository");
+    fixture.git(&["init", "--quiet", "--template=", "--object-format=sha256"]);
+    let root = fixture.root();
+    assert_eq!(empty_tree(root).unwrap(), EMPTY_TREE_SHA256);
+    fixture.write("README.md", "base\n");
+    let first = changed_files(root, Some(EMPTY_TREE), Changes::WorkingTree).unwrap();
+    assert_eq!(first, [PathBuf::from("README.md")]);
+    let base = fixture.commit("base");
+    assert!(is_object_id(&base) && base.len() == 64, "{base}");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("a.rs", "fn a() {}\n");
+    fixture.commit("add a");
+    assert_eq!(merge_base(root, "main").unwrap(), Some(base.clone()));
+    assert_eq!(
+        show(root, &base, "README.md").unwrap().as_deref(),
+        Some("base\n")
+    );
+    let all = changed_files(root, Some(EMPTY_TREE), Changes::WorkingTree).unwrap();
+    assert_eq!(all, [PathBuf::from("README.md"), PathBuf::from("a.rs")]);
+    let branch = changed_files(root, Some(&base), Changes::WorkingTree).unwrap();
+    assert_eq!(branch, [PathBuf::from("a.rs")]);
+}
+
+#[test]
+fn an_object_id_is_40_or_64_hex_digits() {
+    assert!(is_object_id(&"a".repeat(40)));
+    assert!(is_object_id(EMPTY_TREE_SHA256));
+    assert!(!is_object_id(&"a".repeat(41)));
+    assert!(!is_object_id(&"g".repeat(40)));
+}

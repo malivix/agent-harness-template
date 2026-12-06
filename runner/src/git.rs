@@ -560,6 +560,11 @@ pub fn changed_files(
     let text = match base {
         Some(rev) => {
             reject_option(rev)?;
+            let rev = if rev == EMPTY_TREE {
+                empty_tree(root)?
+            } else {
+                rev
+            };
             run_ok(root, &[&diff[..], &[rev, "--"]].concat())?
         }
         None if resolve(root, "HEAD")?.is_some() => {

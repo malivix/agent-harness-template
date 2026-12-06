@@ -300,7 +300,7 @@ pub fn owner_approved_head(
 ///
 /// - its author is one of `owners`, and no `[bot]` login;
 /// - `pr_author` is that same owner, so the comment never approves an agent's pull request;
-/// - it sits on `head`, a full 40-character hex SHA;
+/// - it sits on `head`, a full hex object ID (40 digits for SHA-1, 64 for SHA-256);
 /// - one whole line of its body equals `Approved-head: <head>`, with no text around it.
 fn owner_comment_approves(
     comments: &[Comment],
@@ -308,7 +308,7 @@ fn owner_comment_approves(
     pr_author: &str,
     head: &str,
 ) -> bool {
-    let full_sha = head.len() == 40 && head.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let full_sha = crate::git::is_object_id(head);
     if !full_sha {
         return false;
     }
@@ -1277,6 +1277,20 @@ mod tests {
         assert!(comment_rule(&[comment(OWNER, &body, HEAD)], OWNER));
         let upper = comment("MALIVIX", &approved_line(HEAD), HEAD);
         assert!(comment_rule(&[upper], "Malivix"));
+    }
+
+    /// A SHA-256 repository names its head with 64 hex digits; the rule reads it as full.
+    #[test]
+    fn owner_comment_on_a_sha256_head_approves() {
+        let head = crate::git::EMPTY_TREE_SHA256;
+        let comments = [comment(OWNER, &approved_line(head), head)];
+        assert!(owner_approved_head(
+            &[],
+            &comments,
+            &[OWNER.to_owned()],
+            OWNER,
+            head
+        ));
     }
 
     #[test]

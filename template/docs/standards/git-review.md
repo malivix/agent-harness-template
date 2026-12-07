@@ -23,6 +23,7 @@ The `commit-msg` hook and the `commits` step (over `<merge base>..HEAD`) apply t
 | Trailer | Required when | Value |
 | --- | --- | --- |
 | `Test-change:` | Removes a test, changes an assertion, skips or ignores a test, or changes a snapshot | why the old test was wrong |
+| `Harness-change:` | Changes a path in `harness/project.toml` `[commits] harness_change_globs` (by default `harness/**`, `packs/**`, `runner/**`, `.agents/**`, `template/**`) | the rule ID or file it changes |
 | `Fails-first:` | Adds a test for a bug fix | the command and failing line before the fix |
 | `Large-change:` | The pull request is over the GIT-06 limit | why it cannot be split |
 | `Api-change:` | Breaks semver (GIT-12) | what callers must change |

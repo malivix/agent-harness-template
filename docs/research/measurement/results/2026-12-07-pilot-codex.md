@@ -189,6 +189,51 @@ From the spec's [decision rules](../spec.md):
    `claude` CLI.
 4. **K12 judges** on the 90 diffs here, to see whether the harness arms' code reads better.
 
+## Rebuilt task set for the rerun
+
+Steps 1 and 2 above are done in gantry. Every change here is **Proposed**.
+
+- **Writable `.git`.** Codex now runs under a permission profile that allows writes to `.git`.
+  Commits, worktrees and hooks work, and internet and writes outside the bay stay blocked.
+  Harvest leaves the agent's `.worktrees` out. The prompt tells the agent that the working tree
+  is graded and that it may commit.
+- **Prompt sections.** Interface now lists changed signatures of existing functions, which fixes
+  PR 129. Test dependencies now include normal dependencies the tests import, which fixes PR 126's
+  `serde_json`.
+- **Test fixture.** When a PR also changes other source, the gold's change to the `nexo-testkit`
+  fixture now goes with the hidden tests. On 128 and 138 the hidden tests drive fixture tools that
+  the prompt does not describe. Overlaying the gold fixture on a run made 3 of those failures pass.
+- **Skipped hidden tests.** An oracle can now skip named tests (`-- --exact --skip`). A test is
+  skipped only when all of these hold:
+  - it failed in 9 of 9 runs;
+  - it passes on gold;
+  - its assertion pins text or a name that neither the prompt nor the base repo carries.
+
+  Behaviour the prompt states is kept even when every run failed it, such as 128's
+  `titles_and_instructions_are_stripped_at_full`. A failure shared by every arm does not bias the
+  comparison. 17 tests are skipped:
+
+  | Task | Skipped | What the assertion pins |
+  | --- | --- | --- |
+  | 117 | 1 | A hint that names the program; the prompt gives only the error codes |
+  | 125 | 6 | The exact consent message, "`files` comes from ... and has no launch consent" |
+  | 128 | 4 | `insta` golden files for `nexo list`, header layout included |
+  | 133 | 1 | The exact `--env` help wording |
+  | 138 | 5 | `"secret set"` and `"stored"`/`"deleted"`, the empty-value exit code, the `secret list` line format |
+
+  On 138 the base repo names commands with one word and uses `"removed"`. The runs followed that
+  convention and the gold departed from it.
+- **Task set.** 18 nexo PRs were imported and 14 are admitted on every arm: 113, 117, 120, 123,
+  124, 125, 126, 128, 129, 130, 135, 136, 137, 138.
+  - 133 drops out: with its one test skipped, the base already passes.
+  - 127's base passes.
+  - 148 has no integration tests and 179's gold is test-only.
+  - PRs before 113 change the harness itself, which would confound the arms.
+
+  That is fewer than 20, so 3 trials per arm give 42 runs per arm.
+- **Threat.** The skips were chosen from Codex outcomes, so the Claude Code rerun inherits that
+  choice. The defence is the reason recorded for each test, not the outcome.
+
 ## Open questions for the owner
 
 - **Network in the sandbox.** Four blocked calls need a loopback bind. Allowing network access in

@@ -200,6 +200,12 @@ Steps 1 and 2 above are done in gantry. Every change here is **Proposed**.
 - **Prompt sections.** Interface now lists changed signatures of existing functions, which fixes
   PR 129. Test dependencies now include normal dependencies the tests import, which fixes PR 126's
   `serde_json`.
+- **Re-exports.** Interface now lists a `pub use` the gold adds when the hidden tests import a
+  name from it. In a calibration run on 124, the own arm's tests failed to compile on
+  `nexo_mcp::ClientInfo`, an existing type that the gold re-exports. This changed the 117 and 124
+  prompts.
+- **Calibration.** One run per arm on 124 showed no sandbox denials. Every arm committed, and the
+  harness arms used Conventional Commits headers. Harvest took the committed work.
 - **Test fixture.** When a PR also changes other source, the gold's change to the `nexo-testkit`
   fixture now goes with the hidden tests. On 128 and 138 the hidden tests drive fixture tools that
   the prompt does not describe. Overlaying the gold fixture on a run made 3 of those failures pass.

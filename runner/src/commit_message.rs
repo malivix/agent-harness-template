@@ -41,7 +41,8 @@ pub const FIX_SHORT: &str = "give the trailer at least 8 words";
 /// The fix line of a trailer made only of blocklist words.
 pub const FIX_BLOCKLIST: &str = "say the real reason in the trailer";
 /// The fix line of a GIT-02 trailer line outside the last paragraph (plan 3 decision log).
-pub const FIX_STRAY: &str = "move the trailer into the last paragraph with the other trailers";
+pub const FIX_STRAY: &str = "move the trailer into the last paragraph with the other trailers, with no blank line \
+     between them";
 /// The fix line of a message with text on line 2.
 pub const FIX_BLANK: &str = "leave line 2 of the message blank";
 

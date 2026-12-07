@@ -147,7 +147,11 @@ fn harness_change(commit: &Commit, policy: &Commits) -> Option<Finding> {
             "the commit changes the harness path {} and has no {key}: trailer",
             file.display()
         ),
-        fix: format!("add a `{key}: <rule ID or file>` trailer (ruling R-11)"),
+        fix: format!(
+            "add a `{key}: <rule ID or file>` trailer (ruling R-11), for example \
+             `git commit --amend --trailer '{key}: {}'`",
+            file.display()
+        ),
     })
 }
 
@@ -299,7 +303,10 @@ mod tests {
                        Co-Authored-By: Someone <someone@example.com>\n";
         assert_eq!(
             fixes_of("planted_commits_trailer_outside_the_block", message),
-            ["move the trailer into the last paragraph with the other trailers"]
+            [
+                "move the trailer into the last paragraph with the other trailers, with no blank \
+              line between them"
+            ]
         );
     }
 
@@ -532,7 +539,13 @@ mod tests {
         .collect()
     }
 
-    const HARNESS_FIX: &str = "add a `Harness-change: <rule ID or file>` trailer (ruling R-11)";
+    /// The fix line for a commit that changes `file` with no `Harness-change:` trailer.
+    fn harness_fix(file: &str) -> String {
+        format!(
+            "add a `Harness-change: <rule ID or file>` trailer (ruling R-11), for example \
+             `git commit --amend --trailer 'Harness-change: {file}'`"
+        )
+    }
 
     #[test]
     fn planted_harness_change_without_trailer() {
@@ -544,7 +557,7 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &on)
             ),
-            [HARNESS_FIX]
+            [harness_fix("harness/gates.toml")]
         );
         assert_eq!(
             harness_fixes(
@@ -553,7 +566,7 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &on)
             ),
-            [HARNESS_FIX]
+            [harness_fix("packs/rust/pack.toml")]
         );
     }
 
@@ -609,7 +622,7 @@ mod tests {
                 "feat(x): add y\n\nWhy y.\n",
                 (&on, &off)
             ),
-            [HARNESS_FIX]
+            [harness_fix("runner/src/main.rs")]
         );
     }
 }

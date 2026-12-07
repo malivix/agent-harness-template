@@ -104,111 +104,110 @@ template before the next round.
 
 ## Corrections after the first rerun runs
 
-- **Instruction KB was overstated.** The first count took the whole output of any reader
-  command that named an instruction file, so `cat crates/AGENTS.md crates/x/src/*.rs` counted
-  its source as instructions. Counting only the instruction files gives 37, 47 and 54 KB (the
-  table above), not 65, 88 and 109. The template arm still reads about 16 KB and five commands
-  more than bare, so proposal 5 stands, with a smaller expected effect.
-- **`workon` matters less for the template than ranked.** Most of the `workon` failures were
-  own's `cargo xtask workon`, which a runner change does not touch. In the rerun the profile
-  gives Codex a writable `.git`, and no template run has called `workon` so far. Proposal 1 is
-  now third, after the two `verify` proposals.
-- **Where the template's extra commands go in the rerun** (first 15 runs, 5 per arm): 51.6
-  commands per template run against 38.2 in bare. Most of the difference is git (17.2 against
-  10.0: commits redone after the commit-msg hook rejected a header or trailer), failed commands
-  (10.2 against 5.8) and instruction reads (14.8 against 8.8). The template's `verify` failures
-  in the rerun are mostly real (clippy, test, commit message), apart from `deps-policy` above.
-- **A cross-run leak in the method.** Agents write logs to fixed `/tmp/nexo<task>-*.log` paths,
-  and those files outlive the run, so a later run of the same task, in any arm, could read an
-  earlier run's log. No run has been seen reading a file it did not write. gantry should give
-  each run its own `TMPDIR`.
+### Claims withdrawn
 
-## Proposals, ranked by expected effect
+- **"Instruction reads returned 109 KB per template run against 65 KB in bare."** The count
+  took the whole output of any reader command that named an instruction file, so
+  `cat crates/AGENTS.md crates/x/src/*.rs` counted its source as instructions. Counting only the
+  instruction files gives 37 KB bare, 47 own and 54 template (the table above is corrected).
+- **"`workon` failed in every harness run", as evidence against the template.** Of those
+  failures, 41 were own's `cargo xtask workon`, which a runner change does not touch. Template
+  ran `harness workon` 5 times, and each agent went on in place after one failure. In the rerun
+  `.git` is writable, and no template run has called `workon`.
+- **"Nearly all `verify` failures came from the environment", for the template.** The 219
+  `deps-policy` findings come from stray build output under `heck-0.5.0/y/` in the pilot
+  machine's cargo registry. They fail on the base too and are a confound on the harness arms
+  (bare runs no `deps-policy`), not a template fault. In the rerun, the template's other `verify`
+  failures are real: clippy, tests and commit messages. The `doctest` UNKNOWN already carries a
+  fix line ("add a doc example").
 
-The order below is the first ranking; see the corrections above for the current one (2, 3, 1,
-then 4 to 7).
+### What the rerun shows so far
 
-Each proposal is **Proposed** and lists its evidence, what it should do and the metric that
-confirms it next round.
+First 15 runs, 5 per arm, tasks 117, 124, 125, 128 and 138:
 
-1. **Make the protocol environment-aware: work in place when `.git` cannot be written.**
+- 51.6 commands per template run against 38.2 in bare.
+- Most of the difference:
+  - git, 17.2 against 10.0: commits redone after the commit check rejected a missing
+    `Harness-change:` trailer or one placed after a blank line, in 2 of 5 template runs;
+  - failed commands, 10.2 against 5.8;
+  - instruction reads, 14.8 against 8.8.
+
+### A cross-run leak in the method
+
+Agents write logs to fixed `/tmp/nexo<task>-*.log` paths, and those files outlive the run, so a
+later run of the same task, in any arm, could read an earlier run's log. No run has been seen
+reading a file it did not write. gantry should give each run its own `TMPDIR`.
+
+## Proposals, re-ranked on the corrected evidence
+
+Each proposal is **Proposed**. The ranking keeps only what the corrected evidence supports. The
+rerun will add 111 more runs before any of it is confirmed.
+
+1. **Name the commit rules where agents read them, and give exact fix commands.**
+   [PR #15](https://github.com/malivix/agent-harness-template/pull/15).
    - **Change:**
-     - `harness workon` detects one of three conditions:
-       - a read-only `.git`;
-       - no default branch;
-       - no remote.
-     - In any of those, it prints one line, "work in place; commit if you can; no PR", and exits 0.
-     - `ship-a-change` says the same once, up front.
-   - **Evidence:** every harness run that called `workon` hit this condition. Own failed 41 times in
-     64 calls; each failure cost 1–2 commands and a re-plan, and up to 8 on 128 own.
-   - **Metric:** `workon` failures fall to 0, and commands per run drop by about 2.
-2. **Separate environment failures from code failures in `verify`.**
-   - **Change:** a step that fails for the environment reports `ENV` with the cause and does not
-     gate:
-     - a denied socket or process;
-     - a missing download;
-     - a finding already present on the base.
-   - **Specifics:**
-     - `deps-policy` compares with the base;
-     - `doctest` with nothing to examine reports SKIP;
-     - a sandbox-denied test is named once with "pre-existing, environment".
+     - `AGENTS.md` and the GIT-02 table name the `Harness-change:` trailer;
+     - the fix lines give `git commit --amend --trailer '<key>: <file>'` and say that no blank
+       line may sit between trailers.
    - **Evidence:**
-     - `deps-policy` cost 5–7 commands in each of 8 harness runs;
-     - the loopback test cost 5–7 commands per run on 133 and 135;
-     - own's `verify` failed 74 times in 143 calls.
-   - **Metric:**
-     - K7 (gate false-positive rate) on these runs, near 0;
-     - failed `verify` calls per run;
-     - cache reads.
-3. **Put the failing finding in `verify`'s own output.**
-   - **Change:** the summary prints the first finding of each failed step: file:line, rule and
-     fix. Agents then no longer open `gate.json` or the step logs.
-   - **Evidence:** 4–8 artifact reads per failed verify, in every study.
-   - **Metric:** reads under `.artifacts/` per run drop to about 0.
-4. **Keep independent review, and make it the centre of done.**
+     - commits redone in 2 of 5 template rerun runs;
+     - git commands 17.2 against 10.0 in bare.
+   - **Metric:** re-commits after a `commits` finding per run fall to 0; git commands per run
+     move toward bare.
+2. **Keep independent review, and make it the centre of done.**
    - **Change:**
-     - `review-change` runs once before handover, in every arm that has it;
+     - `review-change` runs once before handover;
      - its findings and fixes go in the handover;
-     - the measurement adds a review-findings count, and the K12 mergeability rubric, beside K3.
-   - **Evidence:** real defects fixed in 7 of 10 tasks, none of which hidden tests cover.
-   - **Metric:** defects found per run, confirmed by a second reader. Review time stays at or
-     below what proposals 1–3 save.
-5. **Load less up front.**
+     - the measurement counts review findings, confirmed by a second reader, beside K3.
+   - **Evidence:** pilot 1's paired reading found review fixing real defects in 7 of 10 tasks,
+     none of which the hidden tests cover. Nothing in the corrections touches this.
+   - **Metric:** confirmed defects found per run; review time below the commands it saves.
+3. **Load less up front.** The effect is smaller than first claimed.
    - **Change:**
-     - AGENTS.md names the two or three skills a change needs, and the agent reads a skill when it
-       reaches that step;
-     - `docs/standards` (225 KB, 20 files) is consulted by ID, never read whole.
-   - **Evidence:** in the harness arms, 3–7 commands went to reading skills and rules before any
-     code. Instruction files read came to 54 KB per template run against 37 KB in bare. Cache reads
-     were ×1.50 bare. No reader saw those reads change the code.
-   - **Metric:**
-     - instruction KB per run, at most bare + 20 KB;
-     - cache-read ratio against bare, at most ×1.2;
-     - no rise in K12 or review findings.
-6. **Quiet `fails-first` on green runs, and make `blocked` say what it is for.**
-   - **Change:**
-     - `fails-first` prints a count, not 16–19 rows, unless it gates;
-     - the `blocked` text says "owner decisions only; an environment failure is not a block";
-     - `harness accept` without milestones prints "no milestones; skipped" and exits 0.
+     - `AGENTS.md` names the two or three skills a change needs, and the agent reads each skill
+       when it reaches that step;
+     - standards are read by ID.
    - **Evidence:**
-     - 16–19 ignored rows per green run;
-     - `blocked` was used for sandbox failures in 133 and 135;
-     - `accept` exited 3 on 129.
-   - **Metric:** verify output bytes; `blocked` calls that are not owner decisions fall to 0.
-7. **Show house style by example, not by rule.**
-   - **Change:** a skill step, "before writing a function, read two neighbours in the same module
-     and match them". The pack could also generate a short house-style page of real examples from
-     the repo.
+     - 54 KB of instruction files per template run against 37 KB in bare (pilot 1);
+     - 14.8 instruction reads against 8.8 (rerun so far).
+   - **Metric:** instruction reads per run within 3 of bare, with no rise in review findings.
+4. **Put the failing finding in `verify`'s own output.**
+   - **Change:** the summary prints the first finding of each failed step: file:line, rule and
+     fix.
    - **Evidence:**
-     - odd-one-out detection is 56–61% in every arm;
-     - no reader found a style choice that came from the standards.
-   - **Metric:** odd-one-out detection for the template arm, at least 15 points below bare.
+     - pilot 1 had 4–8 reads of `.artifacts/` or `gate.json` per failed `verify`, some of them
+       after the machine's `deps-policy` failures;
+     - in the rerun, template agents send `verify` output to `/tmp` logs and grep them.
+   - **Status:** to be re-measured on the rerun before building.
+   - **Metric:** reads under `.artifacts/` and of redirected `verify` logs per run, near 0.
+5. **Quiet `fails-first` on green runs.**
+   - **Change:** print a count, not the rows, unless the step gates.
+   - **Evidence:** 16–19 ignored rows on every green template run in pilot 1. This is the
+     template's own behaviour, not the environment's.
+   - **Metric:** `verify` output bytes on green runs.
+6. **Show house style by example, not by rule.** This one is experimental.
+   - **Change:** a skill step, "read two neighbouring functions in the same module and match
+     them".
+   - **Evidence:** odd-one-out detection is 56–61% in every arm, so the standards did not change
+     style.
+   - **Metric:** template odd-one-out detection at least 15 points below bare.
+
+### Withdrawn or on hold
+
+- **`workon` working in place (was 1): withdrawn.** It has no template evidence (see above).
+- **`verify` reporting ENV instead of FAIL (was 2): on hold.**
+  - Its main case, `deps-policy`, was this machine.
+  - The loopback test depends on the sandbox network question, which is the owner's.
+  - It returns only if the rerun shows template-caused environment false FAILs.
+- **`blocked` and `accept` wording (was part of 6): on hold.**
+  - Both cases came from pilot 1's read-only sandbox (`blocked` used for sandbox failures,
+    `accept` exit 3 on 129).
+  - They return only if the rerun repeats them.
 
 ## What this does not settle
 
-- The rerun (14 tasks, writable `.git`) is still running. Proposal 1 is partly addressed for the
-  next round, because bays now allow commits. `workon` still meets a checkout with no remote and a
-  `master` branch.
+- The rerun (14 tasks, writable `.git`) is still running; the re-ranking above rests on its first
+  15 runs and on pilot 1.
 - Every count above comes from one model (Codex) on one repo (nexo). The paired reading used
   sonnet readers and counts accurate to about ±3 commands.
 - Two items are the owner's: the two open questions in this PR (network in the sandbox, and the

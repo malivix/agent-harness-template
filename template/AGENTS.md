@@ -36,7 +36,7 @@
 
 1. Read the issue or the active plan.
 2. Write the failing test (`write-test` skill) and see it fail, then the code.
-3. Commit with a Conventional Commits header within the `harness/project.toml` [commits] limit and a body that says why. A commit that removes a test, changes an assertion or skips a test adds a `Test-change: <why>` trailer.
+3. Commit with a Conventional Commits header within the `harness/project.toml` [commits] limit and a body that says why. A commit that removes a test, changes an assertion or skips a test adds a `Test-change: <why>` trailer. A commit that touches `harness/` or `.agents/` adds a `Harness-change: <rule ID or file>` trailer.
 4. Push, open a pull request, run the `review-change` skill, then merge with squash once CI `required` is green.
 5. To change the harness itself, use the `improve-harness` skill; to take a new template version, use `upgrade-harness`.
 

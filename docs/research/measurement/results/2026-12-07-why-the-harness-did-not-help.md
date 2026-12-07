@@ -9,7 +9,7 @@ template before the next round.
 - **Behaviour features:** for every run, `gantry/scripts/stream_features.py` counts these from the
   Codex event stream:
   - commands and failed commands;
-  - instruction reads, and the bytes they returned;
+  - instruction reads, and the bytes of the instruction files they named;
   - harness verbs (`verify`, `workon`, `accept`, `blocked`), with their failures;
   - own checks (test, clippy, fmt).
 - **Paired reading:** five readers each took two tasks and read the condensed transcripts of
@@ -47,15 +47,19 @@ template before the next round.
    | Commands | 34.7 | 44.0 | 42.9 |
    | Failed commands | 6.1 | 9.1 | 7.9 |
    | Instruction reads | 7.1 | 10.5 | 12.3 |
-   | Instruction KB | 65 | 88 | 109 |
+   | Instruction KB | 37 | 47 | 54 |
 
-   - **`workon`:** failed in every harness run that tried it. Own ran it 64 times with 41
-     failures. The cause is a read-only `.git`, or "neither origin/main nor main names a commit"
+   - **`workon`:** failed in every harness run that tried it. Own ran nexo's `cargo xtask
+     workon` 64 times with 41 failures; template ran `harness workon` 5 times, and each agent
+     went on in place after one failure. The cause is a read-only `.git`, or "neither origin/main nor main names a commit"
      on a `master` checkout with no remote.
    - **`verify`:** own ran it 143 times with 74 failures; template ran it 67 times with 31.
      Nearly all of the failures came from the environment, not from the change:
-     - `deps-policy` reported 219 "detected executable" findings from the shared cargo registry
-       in every harness run on 125, 126, 136 and 138, costing 5–7 commands per run;
+     - `deps-policy` reported 219 "detected executable" findings in every harness run on 125,
+       126, 136 and 138, costing 5–7 commands per run. They come from stray build output under
+       `heck-0.5.0/y/` in the pilot machine's cargo registry, not from nexo or the template, so
+       they also fail on the base. This is an environment confound on the harness arms (bare
+       runs no `deps-policy`);
      - a pre-existing test needs loopback, and the sandbox denies it, costing 5–7 commands per run
        on 133 and 135 against 2 in bare;
      - `doctest` was UNKNOWN on a crate with no doc examples;
@@ -98,7 +102,31 @@ template before the next round.
 5. **A confound outside the template.** nexo's own README tells agents to run `cargo xtask`. That
    cost bare 12 failed calls and template 8, and on 138 the template run built an xtask crate.
 
+## Corrections after the first rerun runs
+
+- **Instruction KB was overstated.** The first count took the whole output of any reader
+  command that named an instruction file, so `cat crates/AGENTS.md crates/x/src/*.rs` counted
+  its source as instructions. Counting only the instruction files gives 37, 47 and 54 KB (the
+  table above), not 65, 88 and 109. The template arm still reads about 16 KB and five commands
+  more than bare, so proposal 5 stands, with a smaller expected effect.
+- **`workon` matters less for the template than ranked.** Most of the `workon` failures were
+  own's `cargo xtask workon`, which a runner change does not touch. In the rerun the profile
+  gives Codex a writable `.git`, and no template run has called `workon` so far. Proposal 1 is
+  now third, after the two `verify` proposals.
+- **Where the template's extra commands go in the rerun** (first 15 runs, 5 per arm): 51.6
+  commands per template run against 38.2 in bare. Most of the difference is git (17.2 against
+  10.0: commits redone after the commit-msg hook rejected a header or trailer), failed commands
+  (10.2 against 5.8) and instruction reads (14.8 against 8.8). The template's `verify` failures
+  in the rerun are mostly real (clippy, test, commit message), apart from `deps-policy` above.
+- **A cross-run leak in the method.** Agents write logs to fixed `/tmp/nexo<task>-*.log` paths,
+  and those files outlive the run, so a later run of the same task, in any arm, could read an
+  earlier run's log. No run has been seen reading a file it did not write. gantry should give
+  each run its own `TMPDIR`.
+
 ## Proposals, ranked by expected effect
+
+The order below is the first ranking; see the corrections above for the current one (2, 3, 1,
+then 4 to 7).
 
 Each proposal is **Proposed** and lists its evidence, what it should do and the metric that
 confirms it next round.
@@ -151,7 +179,7 @@ confirms it next round.
        reaches that step;
      - `docs/standards` (225 KB, 20 files) is consulted by ID, never read whole.
    - **Evidence:** in the harness arms, 3–7 commands went to reading skills and rules before any
-     code. Instruction reads returned 109 KB per template run against 65 KB in bare. Cache reads
+     code. Instruction files read came to 54 KB per template run against 37 KB in bare. Cache reads
      were ×1.50 bare. No reader saw those reads change the code.
    - **Metric:**
      - instruction KB per run, at most bare + 20 KB;

@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use super::super::reply::Reply;
-use super::{deny, edit_file};
+use super::{Writer, deny, edit_file};
 use crate::policy::PROTECTED_EDITS;
 use crate::policy::argv::{Judged, Patch, Reach, Write};
 use crate::workspace;
@@ -237,7 +237,7 @@ fn path_denial(full: &Path, reach: Reach, place: &Place<'_>) -> Option<Reply> {
     if let Some(reply) = config_denial(full, reach, place.vars) {
         return Some(reply);
     }
-    if let Some(reply) = edit_file(full) {
+    if let Some(reply) = edit_file(full, Writer::Shell) {
         return Some(reply);
     }
     match reach {

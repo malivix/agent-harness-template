@@ -501,7 +501,8 @@ match = ["harness trust"]
 not_match = ["harness verify fast"]
 
 # --------------------------------------------------------------------------------------------
-# Path rules for edit tools. Claude Code enforces them as Edit(...) denies. Codex has no path
+# Path rules for edit tools. Claude Code enforces them as Edit(...) denies, except a rule with
+# `enforced_by = "hook:edit-tools"`, which only the policy hook enforces. Codex has no path
 # deny; its workspace-write sandbox keeps `.git` read-only and the deny is reported as a gap.
 
 [[path_rule]]
@@ -522,8 +523,11 @@ tier = "T1"
 decision = "deny"
 globs = ["/.harness/**"]
 reason = "runner state, tool installs and the ledger; only the runner writes them"
-agents = ["claude"]
-gap = "Codex has no path deny; the ledger is hash-chained (design D-7)."
+enforced_by = "hook:edit-tools"
+gap = "Only the policy hook stops an edit tool here, and a shell write passes; the ledger is hash-chained (design D-7)."
+# Not compiled into Claude Code's Edit(...) denies: Claude Code's sandbox turns such a deny into
+# a write deny that sandboxed Bash meets too, so the runner, a Bash child, could not write its
+# own state (ruling R-89, Proposed). The policy hook denies the edit tools of both agents here.
 
 [[path_rule]]
 id = "git-internals"

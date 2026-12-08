@@ -2,9 +2,24 @@
 
 Phase 2 of the [measurement spec](../spec.md), first agent. The tasks, arms and tooling are in the
 [setup note](2026-12-06-pilot-setup.md). This note holds the arm comparison for Codex. Claude Code
-runs come later.
+runs come later. It covers two runs of the pilot: pilot1 (10 tasks, 90 runs) and pilot2, the rerun
+on the rebuilt task set (14 tasks, 68 runs).
 
 ## Summary
+
+Pilot2 is the final word on Codex so far; its numbers are in
+[Pilot2](#pilot2-the-rebuilt-task-set-68-runs).
+
+- **Pilot2: no resolve difference between arms.** Resolved 0.364 (bare, 22 runs), 0.348 (own, 23)
+  and 0.304 (template, 23). Hidden-test pass rate 0.788, 0.773 and 0.743. Against bare, the paired
+  sign tests give p = 1.000 for resolved and p = 1.000 and 0.688 for the pass rate.
+- **Pilot2: the harness arms cost more.** Against bare, in paired runs, they used about 12 to 14
+  more commands, 3 to 4 more failed commands, about 1.3 million more cached input tokens and about
+  a minute more wall time. They added about 1.5 to 2 more tests.
+- **Part of "the task decides the outcome" is the grader.** Three pilot2 tasks have a hidden test
+  that cannot compile against the prompt's API; see [Grader artefacts](#grader-artefacts).
+
+Pilot1:
 
 - **No arm changed correctness.** On a clean regrade, bare and own each resolved 8 of 30 runs
   and template 7. Mean hidden-test pass rates are 0.786, 0.787 and 0.770. Every paired interval
@@ -239,6 +254,102 @@ Steps 1 and 2 above are done in gantry. Every change here is **Proposed**.
   That is fewer than 20, so 3 trials per arm give 42 runs per arm.
 - **Threat.** The skips were chosen from Codex outcomes, so the Claude Code rerun inherits that
   choice. The defence is the reason recorded for each test, not the outcome.
+
+## Pilot2: the rebuilt task set, 68 runs
+
+Pilot2 reruns Codex on the task set rebuilt in the section above: 14 tasks, the arms bare, own and
+template, a writable `.git` in the bay, the skipped hidden tests. 68 runs are scored: bare 22, own
+23, template 23. The per-test-target time limit is 1200 s, and every run was rescored with it.
+Seven runs had a target cut by the limit; all 68 runs are scored for partial credit. No
+run was resolved by the grader and then failed on rescoring. These numbers replace any earlier figures for
+pilot2.
+
+### Per arm
+
+Means over the runs of each arm.
+
+| Arm | Runs | Resolved | Hidden-test pass rate | Wall (s) | Commands | Failed commands | Git commands | Cached input tokens | Tests added |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bare | 22 | 0.364 | 0.788 | 496 | 35.4 | 6.09 | 7.86 | 2,952,029 | 12.7 |
+| own | 23 | 0.348 | 0.773 | 561 | 47.9 | 8.43 | 12.3 | 4,222,497 | 15.0 |
+| template | 23 | 0.304 | 0.743 | 546 | 46.4 | 9.04 | 13.5 | 4,248,698 | 14.8 |
+
+### Paired differences against bare
+
+Each run is paired with the bare run of the same task and trial: 22 pairs per arm. "Higher" and
+"lower" count the pairs where the arm is above or below bare; p is a two-sided sign test.
+
+| Measure | Arm | Higher / lower | Median diff | Mean diff | p |
+| --- | --- | --- | ---: | ---: | ---: |
+| Resolved | own | 0 / 0 | 0 | 0 | 1.000 |
+| Resolved | template | 0 / 1 | 0 | −0.046 | 1.000 |
+| Hidden-test pass rate | own | 2 / 2 | 0 | +0.020 | 1.000 |
+| Hidden-test pass rate | template | 4 / 2 | 0 | −0.011 | 0.688 |
+| Commands | own | 20 / 2 | +12.5 | +12.7 | <0.001 |
+| Commands | template | 20 / 2 | +13.5 | +11.3 | <0.001 |
+| Failed commands | own | 16 / 5 | +4 | +2.55 | 0.027 |
+| Failed commands | template | 16 / 2 | +3 | +3.00 | 0.001 |
+| Git commands | own | 20 / 0 | +4 | +4.55 | <0.001 |
+| Git commands | template | 18 / 3 | +6 | +5.36 | 0.001 |
+| Cached input tokens | own | 21 / 1 | +1,468,352 | +1,276,567 | <0.001 |
+| Cached input tokens | template | 19 / 3 | +1,404,864 | +1,321,501 | 0.001 |
+| Wall time (s) | own | 17 / 5 | +66.3 | +67.6 | 0.017 |
+| Wall time (s) | template | 17 / 5 | +65.9 | +52.9 | 0.017 |
+| Tests added | own | 15 / 3 | +2 | +1.91 | 0.008 |
+| Tests added | template | 13 / 3 | +1 | +1.68 | 0.021 |
+
+Template against own shows no difference on any measure (all p of 0.21 or more).
+
+### What this says
+
+- **No resolve difference between arms.** Neither harness arm resolves more than bare, and none of
+  the correctness tests comes near significance. The point estimates for template are lower, but a
+  single pair accounts for the resolved gap.
+- **The harness arms cost more.** About 12 to 14 more commands, 3 to 4 more failed commands, about
+  1.3 to 1.4 million more cached input tokens (means 1.28 and 1.32 million, medians 1.47 and 1.40
+  million) and about a minute more wall time (means 68 and 53 s, medians 66 s). The signs are
+  consistent across pairs. The wall-time result is the weakest: it is p = 0.017 over pairs and
+  p = 0.057 and 0.180 over tasks, and the machine load changed at run 60.
+- **They add about 1.5 to 2 more tests per run**, on top of the 12.7 that bare adds. Tests added do
+  not show up as a higher resolve rate on this task set.
+- **Only 2 of 14 tasks tell the arms apart.** PR 113 (template resolves 1 of 2, the others 2 of 2)
+  and PR 124 (hidden-test pass rate 0.469 bare, 0.719 own, 0.490 template). Four tasks (117, 125,
+  135, 136) are solved by every arm. Nine are not resolved in any arm. See
+  [Grader artefacts](#grader-artefacts) for part of the reason.
+
+## Grader artefacts
+
+Some of the "task decides the outcome" result is the grader, not the agents. An audit of the
+prompts against the hidden tests (2026-12-07, read-only, from the diffs and not from cargo runs)
+found these in tasks that are in pilot2 or in the wider import:
+
+- **PR 120.** The prompt's prose says `fixture_mcp_path` returns `PathBuf`; its Interface block and
+  the hidden test need `Result<PathBuf, FixtureBuildError>`. An agent that follows the prose cannot
+  compile the test binary, so all 27 tests in it fail. Pilot2 scores 0 for every arm.
+- **PR 123.** The hidden test calls `RuntimeSettings::default()`; the prompt names the struct and
+  no `Default` impl. The whole test binary fails to compile. The test also asserts exit code 4 for
+  an unknown server where the base docs say 3. About 27 of its assertions pin error codes and
+  message strings that neither the prompt nor the base carries.
+- **PR 129.** The hidden test calls `EditControl::default()`; the prompt gives the struct with no
+  fields and no `Default`. The `accept_config` binary does not compile.
+- **PR 127, 133 and 179 (not in pilot2).** Each has no fail-to-pass signal. 127's grading file
+  passes on the unmodified base. 133's only new test is skipped. 179's gold patch is empty and
+  grading overwrites the one file an agent could edit. A no-op run passes them.
+- **Filters that match nothing.** The grader passes cargo a test filter and checks only the exit
+  status, so a filter that matches no test passes. This is recorded in the v2 design, not in the
+  audit.
+
+Two limits on this. The audit read diffs and did not run cargo, so each "cannot compile" is an
+inference. And pilot2 gives partial credit on 123 (0.41 to 0.43) and 129 (0.63) in every arm, which
+means other test targets in those tasks ran and passed; the compile failure costs the one binary,
+not the whole task. What the grader artefacts do mean is that a "fails in every arm" row for 120,
+123 and 129 says little about the arms.
+
+The task-set v2 design (gantry, `docs/superpowers/specs/2026-12-07-task-set-v2-design.md`)
+addresses these through admission checks. A task is admitted only if the base fails each
+fail-to-pass test, the gold passes all tests, a prompt audit confirms the prompt determines what
+the hidden tests enforce, and every test id runs at least one test. The audit's verdicts for the
+wider set of 17 tasks: 5 admit, 8 fix the prompt, 4 drop.
 
 ## Open questions for the owner
 

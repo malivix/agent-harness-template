@@ -137,10 +137,12 @@ pub struct PathRule {
 
 impl PathRule {
     /// True when the static compilers emit the rule for `agent`: it names the agent (or no
-    /// agent) and is not layout-scoped.
+    /// agent), is not layout-scoped and is not left to the hook's edit-tool check
+    /// ([`EDIT_TOOLS_HOOK`]).
     #[must_use]
     pub fn compiled_for(&self, agent: &str) -> bool {
         self.layout.is_none()
+            && self.enforced_by.as_deref() != Some(EDIT_TOOLS_HOOK)
             && (self.agents.is_empty() || self.agents.iter().any(|name| name == agent))
     }
 
@@ -151,7 +153,22 @@ impl PathRule {
     pub fn hooked(&self) -> bool {
         self.decision == Decision::Deny && self.enforced_by.as_deref() == Some("hook:policy")
     }
+
+    /// True when the policy hook denies an edit-tool call the rule matches: a hooked rule
+    /// ([`Self::hooked`]) or a `deny` rule with `enforced_by = "hook:edit-tools"`
+    /// ([`EDIT_TOOLS_HOOK`]).
+    #[must_use]
+    pub fn edit_tools_hooked(&self) -> bool {
+        self.decision == Decision::Deny && self.enforced_by.as_deref() == Some(EDIT_TOOLS_HOOK)
+    }
 }
+
+/// The `enforced_by` value of a path rule that only the policy hook enforces, and only on
+/// edit-tool calls (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, Codex `apply_patch`): no
+/// static compiler emits it and shell writes pass. Claude Code's sandbox turns an `Edit(<glob>)`
+/// deny into a filesystem write deny that sandboxed Bash meets too, so a folder the runner
+/// writes as a Bash child (`.harness/`) cannot be a static deny (ruling R-89).
+pub const EDIT_TOOLS_HOOK: &str = "hook:edit-tools";
 
 /// The files that judge agents, which the policy hook denies agents to edit in every project
 /// and workspace root whatever the policy says (finding S6): the floor of the `harness-judges`
@@ -350,6 +367,11 @@ fn check_path_rule(rule: &PathRule) -> Result<(), String> {
             LAYOUTS.join(", ")
         ));
     }
+    if rule.enforced_by.as_deref() == Some(EDIT_TOOLS_HOOK) && rule.decision != Decision::Deny {
+        return Err(format!(
+            "`enforced_by = \"{EDIT_TOOLS_HOOK}\"` needs `decision = \"deny\"`"
+        ));
+    }
     let placeholder = rule
         .globs
         .iter()
@@ -511,6 +533,26 @@ mod tests {
             Path::new(FILE),
         )
         .unwrap();
+    }
+
+    /// A rule the hook enforces on edit tools only is a deny that no static compiler emits.
+    #[test]
+    fn an_edit_tools_rule_is_a_hook_only_deny() {
+        let rule = |decision: &str| {
+            format!(
+                "version = 1\n[tiers]\n[defaults]\nunmatched = \"ask\"\n[headless]\n\
+                 [sandbox]\ndefault = true\nmode = \"m\"\nnetwork = false\n\
+                 codex_approval_policy = \"p\"\ncodex_approvals_reviewer = \"r\"\n\
+                 [[path_rule]]\nid = \"x\"\ntier = \"T1\"\ndecision = \"{decision}\"\n\
+                 globs = [\"/.x/**\"]\nreason = \"r\"\nenforced_by = \"hook:edit-tools\"\n"
+            )
+        };
+        let error = Policy::parse(&rule("ask"), Path::new(FILE)).unwrap_err();
+        assert!(error.to_string().contains("hook:edit-tools"), "{error}");
+        let policy = Policy::parse(&rule("deny"), Path::new(FILE)).unwrap();
+        let only = &policy.path_rules[0];
+        assert!(only.edit_tools_hooked() && !only.hooked());
+        assert!(!only.compiled_for("claude") && !only.compiled_for("codex"));
     }
 
     #[test]

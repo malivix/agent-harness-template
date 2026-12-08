@@ -208,4 +208,20 @@ mod tests {
             "a literal {{repo}} rule: {all:?}"
         );
     }
+
+    /// Claude Code's sandbox turns an `Edit(<glob>)` deny into a filesystem write deny that
+    /// sandboxed Bash, and so the runner, also meets. `harness-state` is left to the policy
+    /// hook (ruling R-89), so the runner can still write `.harness/`; other path rules stay.
+    #[test]
+    fn harness_state_is_no_static_edit_deny() {
+        let text = include_str!("../../../template/harness/policy.toml");
+        let policy = Policy::parse(text, std::path::Path::new(crate::policy::FILE)).unwrap();
+        let out = permissions(&policy, &[], "main");
+        let all: Vec<&String> = out.allow.iter().chain(&out.ask).chain(&out.deny).collect();
+        assert!(
+            all.iter().all(|rule| !rule.contains(".harness")),
+            "a static .harness rule: {all:?}"
+        );
+        assert!(out.deny.iter().any(|rule| rule == "Edit(**/.git/**)"));
+    }
 }

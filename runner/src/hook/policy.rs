@@ -9,7 +9,9 @@
 //!   ([`crate::policy::PathRule::hooked`]): a `{repo}/**` glob asks
 //!   [`crate::workspace::edit_decision`], the logic of `harness workspace check-edit`, and any
 //!   other glob matches the path relative to the project root (a `multi-repo` rule: the
-//!   workspace root). A file under no harness root passes.
+//!   workspace root). An edit-tool call also meets the `hook:edit-tools` rules
+//!   ([`crate::policy::PathRule::edit_tools_hooked`]), which a shell write does not. A file
+//!   under no harness root passes.
 //!
 //! The policy that judges is the merge-base copy of `harness/policy.toml` when the project is a
 //! git checkout with a merge base that holds it, else the working-tree copy; a workspace repo
@@ -211,15 +213,24 @@ fn edit(root: &Path, bytes: &[u8]) -> Reply {
         let full = workspace::resolved(&here.join(&file));
         let vars = |name: &str| std::env::var(name).ok();
         let config = shell::config_denial(&full, policy::argv::Reach::File, &vars);
-        if let Some(reply) = config.or_else(|| edit_file(&full)) {
+        if let Some(reply) = config.or_else(|| edit_file(&full, Writer::EditTool)) {
             return reply;
         }
     }
     Reply::default()
 }
 
-/// The denial of the edit of the absolute, resolved path `full`, or `None`.
-fn edit_file(full: &Path) -> Option<Reply> {
+/// What writes a file: an edit tool, or a shell command.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Writer {
+    /// `Edit`, `Write`, `MultiEdit`, `NotebookEdit` or Codex `apply_patch`.
+    EditTool,
+    /// A shell command; it does not meet `hook:edit-tools` rules.
+    Shell,
+}
+
+/// The denial of the write of the absolute, resolved path `full` by `writer`, or `None`.
+fn edit_file(full: &Path, writer: Writer) -> Option<Reply> {
     let folder = full.parent()?;
     let project = crate::repo::harness_root(folder).map(|home| crate::real_path::canonical(&home));
     let top = workspace::outer_root(folder).map(|home| crate::real_path::canonical(&home));
@@ -239,7 +250,10 @@ fn edit_file(full: &Path) -> Option<Reply> {
         Ok((policy, _)) => policy,
         Err(error) => return Some(fail_closed(&error.to_string())),
     };
-    for rule in policy.path_rules.iter().filter(|rule| rule.hooked()) {
+    let applies = |rule: &&PathRule| {
+        rule.hooked() || (writer == Writer::EditTool && rule.edit_tools_hooked())
+    };
+    for rule in policy.path_rules.iter().filter(applies) {
         let why = if rule.layout.as_deref() == Some("multi-repo") {
             let Some(top) = top.as_ref() else {
                 continue;
@@ -768,6 +782,56 @@ mod tests {
             "tar -czf /tmp/out.tgz harness",
             "unzip -l /tmp/h.zip",
             "tar -xf /tmp/h.tar -C /tmp/out",
+        ] {
+            let reply = shell(root, root, command);
+            assert_eq!(
+                (reply.exit, reply.err.len()),
+                (0, 0),
+                "{command}: {:?}",
+                reply.err
+            );
+        }
+    }
+
+    /// The `harness-state` rule keeps every edit tool out of `.harness/` through this hook
+    /// alone (ruling R-89): it is not a static `Edit()` deny, which Claude Code's sandbox would
+    /// also apply to the runner's own writes there. A shell write under `.harness/` passes, as
+    /// the review skill saves its diff there.
+    #[test]
+    fn an_edit_tool_call_under_harness_state_is_denied() {
+        let fixture = project("hook_policy_harness_state");
+        let root = fixture.root();
+        let edit = |tool: &str, key: &str, file: &str| {
+            let payload = serde_json::json!({
+                "cwd": root,
+                "tool_name": tool,
+                "tool_input": {key: file}
+            });
+            policy(root, payload.to_string().as_bytes())
+        };
+        let absolute = root.join(".harness/ledger/verify.jsonl");
+        for (tool, key, file) in [
+            ("Edit", "file_path", ".harness/x"),
+            ("Write", "file_path", ".harness/out/verify.lock"),
+            ("MultiEdit", "file_path", ".harness/state/ledger-anchor"),
+            ("NotebookEdit", "notebook_path", ".harness/out/n.ipynb"),
+            ("Edit", "file_path", &absolute.to_string_lossy()),
+        ] {
+            let reply = edit(tool, key, file);
+            assert_eq!(reply.exit, BLOCK, "{tool} {file}");
+            assert!(reply.err[0].contains("harness-state"), "{:?}", reply.err);
+        }
+        let patch = serde_json::json!({
+            "cwd": root,
+            "tool_name": "apply_patch",
+            "tool_input": {"command": "*** Begin Patch\n*** Add File: .harness/x\n+x\n*** End Patch\n"}
+        });
+        assert_eq!(policy(root, patch.to_string().as_bytes()).exit, BLOCK);
+        let other = edit("Edit", "file_path", "src/harness/x.rs");
+        assert_eq!((other.exit, other.err.len()), (0, 0), "{:?}", other.err);
+        for command in [
+            "git diff origin/main...HEAD > .harness/out/pr.diff",
+            "mkdir -p .harness/out",
         ] {
             let reply = shell(root, root, command);
             assert_eq!(

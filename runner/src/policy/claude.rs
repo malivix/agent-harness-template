@@ -222,6 +222,20 @@ mod tests {
             all.iter().all(|rule| !rule.contains(".harness")),
             "a static .harness rule: {all:?}"
         );
-        assert!(out.deny.iter().any(|rule| rule == "Edit(**/.git/**)"));
+        assert!(out.deny.iter().any(|rule| rule == "Edit(**/.env)"));
+    }
+
+    /// The same sandbox effect stopped `git add` and `git commit` from writing `.git/index.lock`
+    /// in a Claude project, so `git-internals` is left to the policy hook too (ruling R-90).
+    #[test]
+    fn git_internals_is_no_static_edit_deny() {
+        let text = include_str!("../../../template/harness/policy.toml");
+        let policy = Policy::parse(text, std::path::Path::new(crate::policy::FILE)).unwrap();
+        let out = permissions(&policy, &[], "main");
+        let all: Vec<&String> = out.allow.iter().chain(&out.ask).chain(&out.deny).collect();
+        assert!(
+            all.iter().all(|rule| !rule.contains(".git/")),
+            "a static .git rule: {all:?}"
+        );
     }
 }

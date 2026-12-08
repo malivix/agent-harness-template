@@ -793,6 +793,51 @@ mod tests {
         }
     }
 
+    /// The `git-internals` rule keeps every edit tool out of `.git/` through this hook alone
+    /// (ruling R-90), so Claude Code's sandbox lets `git add` and `git commit` write the index.
+    #[test]
+    fn an_edit_tool_call_under_git_internals_is_denied() {
+        let fixture = project("hook_policy_git_internals");
+        let root = fixture.root();
+        let edit = |tool: &str, key: &str, file: &str| {
+            let payload = serde_json::json!({
+                "cwd": root,
+                "tool_name": tool,
+                "tool_input": {key: file}
+            });
+            policy(root, payload.to_string().as_bytes())
+        };
+        let absolute = root.join(".git/HEAD");
+        for (tool, key, file) in [
+            ("Edit", "file_path", ".git/config"),
+            ("Write", "file_path", ".git/index.lock"),
+            ("MultiEdit", "file_path", "src/.git/hooks/pre-commit"),
+            ("NotebookEdit", "notebook_path", ".git/n.ipynb"),
+            ("Write", "file_path", &absolute.to_string_lossy()),
+        ] {
+            let reply = edit(tool, key, file);
+            assert_eq!(reply.exit, BLOCK, "{tool} {file}");
+            assert!(reply.err[0].contains("git-internals"), "{:?}", reply.err);
+        }
+        let patch = serde_json::json!({
+            "cwd": root,
+            "tool_name": "apply_patch",
+            "tool_input": {"command": "*** Begin Patch\n*** Add File: .git/x\n+x\n*** End Patch\n"}
+        });
+        assert_eq!(policy(root, patch.to_string().as_bytes()).exit, BLOCK);
+        let other = edit("Edit", "file_path", ".github/notes.md");
+        assert_eq!((other.exit, other.err.len()), (0, 0), "{:?}", other.err);
+        for command in ["git add -A", "git commit -m 'feat: x'"] {
+            let reply = shell(root, root, command);
+            assert_eq!(
+                (reply.exit, reply.err.len()),
+                (0, 0),
+                "{command}: {:?}",
+                reply.err
+            );
+        }
+    }
+
     /// The `harness-state` rule keeps every edit tool out of `.harness/` through this hook
     /// alone (ruling R-89): it is not a static `Edit()` deny, which Claude Code's sandbox would
     /// also apply to the runner's own writes there. A shell write under `.harness/` passes, as

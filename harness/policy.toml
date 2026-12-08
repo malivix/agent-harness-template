@@ -502,8 +502,9 @@ not_match = ["harness verify fast"]
 
 # --------------------------------------------------------------------------------------------
 # Path rules for edit tools. Claude Code enforces them as Edit(...) denies, except a rule with
-# `enforced_by = "hook:edit-tools"`, which only the policy hook enforces. Codex has no path
-# deny; its workspace-write sandbox keeps `.git` read-only and the deny is reported as a gap.
+# `enforced_by = "hook:edit-tools"`, which only the policy hook enforces (for both agents'
+# edit tools, Codex apply_patch included). Codex has no static path deny; its workspace-write
+# sandbox keeps `.git` read-only, and the static denies are reported as gaps.
 
 [[path_rule]]
 id = "harness-judges"
@@ -535,8 +536,11 @@ tier = "T1"
 decision = "deny"
 globs = ["**/.git/**"]
 reason = "git data; edit through git commands"
-agents = ["claude"]
-gap = "Codex: the workspace-write sandbox keeps .git read-only."
+enforced_by = "hook:edit-tools"
+gap = "Only the policy hook stops an edit tool here, and only inside a harness root; a shell write passes. Codex: the workspace-write sandbox also keeps .git read-only."
+# Not compiled into Claude Code's Edit(...) denies, for the reason of harness-state: the sandbox
+# made Edit(**/.git/**) a write deny for Bash too, so `git add` and `git commit` could not
+# create .git/index.lock (ruling R-90, Proposed).
 
 [[path_rule]]
 id = "secrets"

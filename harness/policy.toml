@@ -76,8 +76,8 @@ codex_approvals_reviewer = "auto_review"
 # `pack = "rust"`, so one file holds every rule and the parity test sees them all.
 #
 # A pattern matches the first words of a command, so a flag later in the line passes
-# (`git push origin x --force`). No hook closes that (rulings R-92 and R-93); the forge ruleset,
-# CI and review are the stop.
+# (`git push origin x --force`). No hook closes that (rulings R-92 and R-93). The forge ruleset,
+# CI and review stop a bad push or merge; nothing here undoes a local delete or a publish.
 #
 # Union of the source harness's Claude settings (allow and deny) and Codex rules.
 # Rules marked "source: Claude only" were missing from the Codex list; the template gives them to
@@ -423,7 +423,22 @@ reason = "publishes a package; only the owner publishes, tags or releases"
 match = ["cargo publish -p core"]
 not_match = ["cargo package --list", "cargo +stable build"]
 gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
-# Other packs add their publish command here (npm publish, twine upload, ...).
+
+[[command]]
+id = "publish-package"
+tier = "T4"
+decision = "deny"
+patterns = [
+  "npm|pnpm|yarn|bun publish",
+  "yarn npm publish",
+  "twine upload",
+  "python|python3 -m twine upload",
+  "uv|poetry|hatch|flit publish",
+]
+reason = "publishes a package; only the owner publishes, tags or releases"
+match = ["npm publish --access public", "yarn npm publish", "twine upload dist/x.whl", "python3 -m twine upload dist/x.whl", "uv publish"]
+not_match = ["npm pack", "uv build", "poetry install"]
+gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
 
 [[command]]
 id = "harness-trust"

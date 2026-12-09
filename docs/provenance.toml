@@ -120,9 +120,9 @@ reason = "Claude/Codex parity"
 
 [[file]]
 path = ".codex/hooks.json"
-action = "retired"
-target = ""
-reason = "agent hooks retired (R-92, R-93)"
+action = "generated"
+target = "harness sync <- policy.toml"
+reason = "Claude/Codex parity"
 
 [[file]]
 path = ".codex/rules/project.rules"

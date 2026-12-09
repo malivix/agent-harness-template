@@ -118,11 +118,15 @@ The policy decides what an agent may do alone:
 
 The harness adds no agent hook (rulings R-92 and R-93): nothing it installs runs before or after an
 agent's tool call. `harness sync` still compiles the rules of `harness/policy.toml` into each
-agent's own permission settings. The template's rules deny the commands that are hard to undo,
-and Claude Code runs any other command without asking (`unmatched = "allow"`; set `"ask"` to be
-asked). A project that upgrades keeps its own `harness/policy.toml`, so it opts in with that
-line and `harness sync`. The rules match a command's first words only, so a flag placed later
-(`git reset HEAD~1 --hard`) passes.
+agent's own permission settings. The template's rules deny common commands that are hard to
+undo, and Claude Code runs any other command without asking (`unmatched = "allow"`; set `"ask"`
+to be asked). The rules match a command's first words only, so a flag placed later
+(`git reset HEAD~1 --hard`) passes. Nothing the harness writes turns on Claude Code's own sandbox.
+
+A project that upgrades keeps its own `harness/policy.toml`, with the asking. To stop the asking,
+first copy the rules `git-clean`, `git-discard-tree`, `rm-recursive-home-or-root` and
+`publish-package` from the template's file, since the older ones refuse fewer forms. Then set
+`unmatched = "allow"` and run `harness sync`.
 
 **Where the security boundary is.** The permission rules, the local git hooks and the ledger are
 guard rails against accidents and casual edits. They run on the agent's machine, so they do not

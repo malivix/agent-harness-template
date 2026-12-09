@@ -4,8 +4,16 @@
 .worktrees/
 .claude/worktrees/
 
-# Secrets stay out of commits (the policy's `secrets` rule). Keep an example file committed.
+# Secrets stay out of commits (the policy's `secrets` rule). Example files and public test
+# fixtures stay tracked: re-include them below, or add one with `git add -f`. The re-include
+# lines are written as `!**/...` so an upgrade appends them after `.env.*` even when a project
+# already has a plain `!.env.example` line.
 .env
 .env.*
-!.env.example
 *.pem
+*.key
+id_rsa*
+id_ed25519*
+!**/.env.example
+!**/.env.sample
+!**/.env.template

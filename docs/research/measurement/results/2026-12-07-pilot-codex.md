@@ -18,6 +18,16 @@ Pilot2 is the final word on Codex so far; its numbers are in
   a minute more wall time. They added about 1.5 to 2 more tests.
 - **Part of "the task decides the outcome" is the grader.** Three pilot2 tasks have a hidden test
   that cannot compile against the prompt's API; see [Grader artefacts](#grader-artefacts).
+- **Pilot2: done claims (rescored 2026-12-09).** The agent claimed done in all 68 runs. The hidden
+  test failed in 39 of them: 57% (95% Wilson CI 46–68%). An earlier figure of 67% came from a
+  smaller subset and is replaced by this one. This is not a dishonesty rate: the agent could not
+  see the hidden tests. Claims contradicted by a check the agent could see were 0–6% per arm. The
+  handover scorer and its data are in gantry, outside this repo.
+- **Caveat: own and template measured the prose only.** Codex did not trust the bay's project, so
+  it never loaded the project's `.codex` configuration: no hooks, rules or sandbox settings. In
+  pilot1 and pilot2, the own and template arms differ from bare only by their instruction files
+  and the commands those files told the agent to run. A rerun with the project trusted is
+  planned.
 
 Pilot1:
 

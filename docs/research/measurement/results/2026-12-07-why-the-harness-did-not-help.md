@@ -4,6 +4,10 @@ Status: **Proposed**. This is an analysis of the 90 Codex runs in
 [2026-12-07-pilot-codex.md](2026-12-07-pilot-codex.md), done to decide what to change in the
 template before the next round.
 
+Caveat (2026-12-09): Codex never loaded the bay's `.codex` configuration (hooks, rules, sandbox
+settings) because the project was not trusted. This analysis explains the effect of the
+instruction files and the commands they led to, not of the enforced harness.
+
 ## Method
 
 - **Behaviour features:** for every run, `gantry/scripts/stream_features.py` counts these from the

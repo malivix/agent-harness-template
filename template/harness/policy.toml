@@ -503,7 +503,8 @@ match = ["harness trust"]
 not_match = ["harness verify fast"]
 
 # --------------------------------------------------------------------------------------------
-# Path rules for edit tools. Claude Code enforces them as Edit(...) denies, except a rule with
+# Path rules for edit tools. Since ruling R-92 no agent runs the policy hook, so where a rule or
+# a `gap` below says the hook denies or routes an edit, nothing does. Claude Code enforces them as Edit(...) denies, except a rule with
 # `enforced_by = "hook:edit-tools"`, which only the policy hook enforces (for both agents'
 # edit tools, Codex apply_patch included). Codex has no static path deny; its workspace-write
 # sandbox keeps `.git` read-only, and the static denies are reported as gaps.

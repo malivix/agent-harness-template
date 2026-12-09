@@ -46,8 +46,9 @@ use super::reply::Reply;
 use super::state::{checkout_root, state_dir};
 use crate::parsers::test as junit;
 
-/// The record file under `.harness/state/`.
-pub const RECORD: &str = "test-runs.jsonl";
+/// The record file under `.harness/state/`. It was `test-runs.jsonl` while `sync` installed the
+/// hook; the new name leaves those old records unread (ruling R-92).
+pub const RECORD: &str = "failed-test-runs.jsonl";
 
 /// The size past which the hook drops the older half of the record, 1 MiB.
 pub const MAX_RECORD_BYTES: usize = 1024 * 1024;

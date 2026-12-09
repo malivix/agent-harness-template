@@ -221,7 +221,10 @@ mod tests {
     fn record(fixture: &Fixture, failed: &[&str]) {
         let checkout = test_runs::checkout_key(fixture.root()).unwrap();
         let line = serde_json::json!({ "checkout": checkout, "failed": failed }).to_string();
-        fixture.write(".harness/state/test-runs.jsonl", &format!("{line}\n"));
+        fixture.write(
+            ".harness/state/failed-test-runs.jsonl",
+            &format!("{line}\n"),
+        );
     }
 
     /// Planted fault, exact form: a new `#[test]` next to an old one, with a record of another
@@ -285,7 +288,7 @@ mod tests {
         let mine = serde_json::json!({ "checkout": own, "failed": ["other"] });
         let line = serde_json::json!({ "checkout": "/elsewhere/.worktrees/b", "failed": ["adds"] });
         fixture.write(
-            ".harness/state/test-runs.jsonl",
+            ".harness/state/failed-test-runs.jsonl",
             &format!("{mine}\n{line}\n"),
         );
         let output = check(&fixture, &base, &["tests/it.rs"]);

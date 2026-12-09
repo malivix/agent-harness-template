@@ -34,7 +34,7 @@ doctor_probes = [["rustc", "--version"]]
 ci_components = ["rustfmt", "clippy", "llvm-tools"]
 ci_setup = []
 
-# Hooks the agents get (harness.md section 5). `format` and `lint` run on each edited file that
+# Hooks `harness hook` can run; `harness sync` installs none (ruling R-92). `format` and `lint` run on each edited file that
 # matches the glob; the rust pack keeps the source harness's built-in Rust hooks (`hook format`
 # runs rustfmt, `hook clippy` runs clippy on the owning packages), so its rules name them.
 [hooks]
@@ -118,7 +118,7 @@ check = "unsafe-scope"
 id = "fails-first"
 check = "fails-first"
 when_changed = ["**/*.rs"]
-note = "CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook recorded. Owner approval in chat on 2026-12-03. CI has no record, so the check skips there."
+note = "CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook recorded. Owner approval in chat on 2026-12-03. It skips with no record, and the harness installs no hook that makes one (ruling R-92)."
 
 [[gates.full]]
 id = "test-integrity"

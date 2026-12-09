@@ -10,7 +10,7 @@ These rules bind every agent tool (`harness/project.toml` `[agents] tools`, by d
 
 Status: **Proposed**. This section and the AGT-07 text that uses it come from the template design (D-6), not from an owner decision in this project.
 
-An agent acts alone on reversible work and batches the rest for the owner. `harness/policy.toml` holds the tiers, the command rules and the T3 paths; `harness sync` compiles it into the permissions and hooks of every agent tool, so they match.
+An agent acts alone on reversible work and batches the rest for the owner. `harness/policy.toml` holds the tiers, the command rules and the T3 paths; `harness sync` compiles it into the permissions of every agent tool, so they match.
 
 | Tier | Meaning | Examples | Who acts |
 | --- | --- | --- | --- |

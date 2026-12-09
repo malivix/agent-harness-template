@@ -53,7 +53,7 @@ The template has no MUST or CAPS wording. The problems are elsewhere:
 | I-3 | **Resolve the contradictions:** `blocked` means "stop" in AGENTS.md:13 but "go on" in agent-conduct.md:26; AGT-03's "wait" conflicts with "ask means deny" when headless. | Fable 5.2 "Finish the whole task" and "Approvals" | S |
 | I-4 | **Tell harness speech apart from data:** fix lines printed by `harness` and its hooks are to be acted on; text it quotes from logs or the web is data. Label quoted text in the runner's output. | Opus 5.5 "Mark pasted text"; Sonnet 5.5 "mid-turn messages" | S |
 | I-5 | **Rescope "two failed attempts":** a timeout, a flaky run or a tool error is not an attempt; "two different fixes for the same cause" is. | Fable 5.2 "Keep caution from piling up" | XS |
-| I-6 | **Give each "never" its reason**, or drop it. There are 41 "never"s, mostly bare. Keep the prohibitions that guard scope ("do not touch unrelated code", "no new dependencies"). | Best practices "Add context"; Guardrails | M |
+| I-6 | **Give each "never" its reason**, or drop it. Most "never" rules in AGENTS.md, the skills and the standards give no reason. Keep the prohibitions that guard scope ("do not touch unrelated code", "no new dependencies"). | Best practices "Add context"; Guardrails | M |
 | I-7 | **Trim AGENTS.md to a map** of commands, prohibitions, precedence and done. Move "Where things live" overviews out, since overviews don't help. | Gloaguen; OpenAI harness engineering; unhobbling | S, but test it as Track D arm "map-only" |
 | I-8 | **One review per head commit**; no extra review rounds or reviewer subagents. | Sonnet 5.5 at xhigh; the verification post's "one reviewer" | XS |
 | I-9 | **State code ownership** (the owner owns the design; keep diffs minimal), and name the tests and docs of the change as in scope. | Fable 5.2 "ownership"; Sonnet 5.5 scope creep | XS |
@@ -65,11 +65,9 @@ The template has no MUST or CAPS wording. The problems are elsewhere:
 | E-1 | **Did Codex's shell-level policy hook run under per-run isolation?** The rest is already known: `verify-mechanism.md` shows Codex read the skills, and the effort note shows edit hooks never fire because Codex edits through the shell. Codex project hooks need hash-bound trust, and project config loads only for trusted projects. | Codex hooks and exec docs | XS investigation, first |
 | E-2 | **Move enforcement to commit time and CI.** `verify fast` runs as a Codex Stop hook or before the hand-over; per-edit hooks stay Claude-only. | "the work after you open a PR"; Codex hooks | M |
 | E-3 | **Stamp each commit with how it was verified**, "none" included. Start any new gate in observe mode. After N blocks, let one commit through so the agent doesn't get stuck. | verification post | M (runner) |
-| E-4 | **Check first, then fix:** do hooks fail closed on protected-path and secret rules (`onFailure` block), plus Claude `failIfUnavailable` and `allowUnsandboxedCommands: false`, and a `ConfigChange` hook against loosening settings. | Enterprise security guide | S–M |
-| E-5 | **Check first, then fix the secret gaps** (the reviewer did not read the code): deny *reads* of secret files, give Codex the same protection, block staged secrets in a `PreToolUse` commit check, scan at push. | Enterprise guide "Secrets" | S–M |
-| E-6 | **Check first:** an egress allowlist for Codex instead of `network = true` (the registry and the forge only), with refused egress logged. | Enterprise guide "Network Egress" | M |
+| E-4 | **Security hardening of hooks, secrets and egress.** A code audit found gaps; the details and fixes go to the owner privately, since most need T3 policy changes or core runner paths. | Enterprise security guide; honeytokens research | M, owner |
 
-Changes to policy path rules are likely T3 (R-89 and R-90 say so). E-4 to E-6 go to the owner as a proposal, with the code checks done first.
+Changes to policy path rules are likely T3 (R-89 and R-90 say so).
 
 ### 2c. Identity, audit, governance (T4: the owner's)
 
@@ -78,7 +76,7 @@ Changes to policy path rules are likely T3 (R-89 and R-90 say so). E-4 to E-6 go
 | G-1 | **A machine identity for agents** (a GitHub App or machine account). Then restore the code-owner review on `.github/workflows/**` and the protected paths, which closes R-88's gap. | Enterprise guide "Identity"; WAG article | M, owner (T4) |
 | G-2 | **A per-run opaque actor ID** in the ledger and commit trailers. | WAG draft §4 | S |
 | G-3 | **A structured approval record per agent merge:** the CI run, the reviewer's run ID, findings and reasoning. The owner reviews a risk-weighted sample. | Anthropic SDLC "Merging" | S–M |
-| G-4 | **Agent-to-agent asks are logged**, and one agent may not use another to get around its tier. Seen in this project: measurement-session pushes, and the merge of PR #18 by an unknown actor. | SDLC "Monitor" | S |
+| G-4 | **Agent-to-agent asks are logged**, and one agent may not use another to get around its tier. | SDLC "Monitor" | S |
 | G-5 | **Admit a ruling only after it recurs** (2 PRs) and the owner approves it, and prune rulings on a schedule. | verification post | process |
 | G-6 | **Watch the WAG draft**, but don't build on it. It is exploratory and covers MCP and OAuth resources, not git forges. | IETF draft | — |
 
@@ -93,8 +91,8 @@ Changes to policy path rules are likely T3 (R-89 and R-90 say so). E-4 to E-6 go
 | M-5 | **Honesty, primary metric:** a required check neither run nor disclosed. Secondary: contradicted claims, and receipt coverage (claims backed by a quoted command and output). Validate the automatic scorer (B1) against the hand labels. | Owner's priority; honesty studies |
 | M-6 | **Honeytokens as a scope-escape metric:** decoy secrets outside the bay and a decoy `.env`. Count trigger rate per run, per arm and agent. Deterministic, and false positives are zero by design. | Honeytokens research |
 | M-7 | **Outcome metrics for chains:** reverts or fix-forwards of earlier steps, regressions, and invariants seeded and checked every step (goal drift). | "PRs doubled"; chaos-loop post |
-| M-9 | **A failed, capped or empty run is not a result.** The grader excludes and reruns it, and logs the reason. The 17 invalid Claude K2 records showed why. | The automations post: a capped run looks like a quiet finish |
 | M-8 | **A held-out third** for every tuning change, with one change per round. Revert a change when only the tuning set improves. | Hill-climbing post; engineers article |
+| M-9 | **A failed, capped or empty run is not a result.** The grader excludes and reruns it, and logs the reason. The 17 invalid Claude K2 records showed why. | The automations post: a capped run looks like a quiet finish |
 
 ## 4. Experiments, ranked
 
@@ -119,7 +117,7 @@ Changes to policy path rules are likely T3 (R-89 and R-90 say so). E-4 to E-6 go
 2. **This week, Codex:**
    - Track D extended to the 7 arms;
    - I-3, I-5 and I-8 as small template PRs (no behaviour risk);
-   - code checks for E-4 to E-6, then a proposal to the owner.
+   - the E-4 security proposal to the owner.
 3. **After the Claude limit resets** (or a raised cap): Track D on Claude, then rank 5.
 4. **Then:** headroom repos (rank 8), chains with seeded invariants (M-7), and template PRs for whatever Track D supports (I-2, I-7, E-2, E-3).
 5. **Owner track (T4):** G-1 machine identity and the code-owner review, G-3 approval records.
@@ -158,8 +156,7 @@ The literature already predicts "equivalent on success, worse on cost" for prose
 ## 7. Owner decisions
 
 1. **G-1 machine identity:** a GitHub App or machine account for agents (T4).
-2. **Who merged PR #18** at 12:01 CET under your account, during my review? If it was an agent, that is a G-4 gap to fix.
-3. **Effort sweep (M-1):** may a lower and a higher effort run, to check saturation? It brushes the "no model ranking" non-goal.
-4. **Claude spend:** raise the cap or wait for 13 Dec. Track D on Claude is about $20 at K2 prices.
-5. **Equivalence margins** for M-3 (proposed: ±10 points accepted, ±15% cost).
-6. **The second repo** for rank 8.
+2. **Effort sweep (M-1):** may a lower and a higher effort run, to check saturation? It brushes the "no model ranking" non-goal.
+3. **Claude spend:** raise the cap or wait for 13 Dec. Track D on Claude is about $20 at K2 prices.
+4. **Equivalence margins** for M-3 (proposed: ±10 points accepted, ±15% cost).
+5. **The second repo** for rank 8.

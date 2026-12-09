@@ -3,7 +3,7 @@
 Source state:
 - the gantry branches `feat/v2-p0` to `feat/v2-p3` and `feat/v2-int`;
 - the notes in `gantry-runs/v2/`, in particular `goals-v2.md`, `next-steps-2026-12-09.md`, `effort-and-harness-changes.md`, `calib-124-126-diagnosis.md` and `v2-k2-rep/verify-mechanism.md`;
-- open PRs #14 and #18.
+- PR #14 (open) and PR #18 (merged later that day).
 
 ## 1. Where we are
 
@@ -27,13 +27,13 @@ Source state:
 
 ## 3. Tracks (run them in parallel)
 
-### Track A: finish the K2 replication. (Update, same day: the Claude batch produced no valid records — usage limit plus a binary removed by the disk cleanup. Claude K2 waits for the limit reset.)
+### Track A: finish the K2 replication
 
-- **Now:** the Claude K2 batch, 18 runs, PID 59472, launched 11:52, expected to end 13:10–13:30.
-- **Checks when it ends:**
+- **Status (same day):** the Claude K2 batch produced no valid records: it hit the usage limit, and a runner binary had been removed by a disk cleanup. Claude K2 waits for the limit reset.
+- **Checks before any number is read:**
   - 18 records with 6 per arm;
-  - spend under the $23.60 cap;
-  - a serial regrade at low load before any number is read.
+  - spend under the cap;
+  - a serial regrade at low load.
 - **Fix:** `rep_stats.py` counts executed verify commands, not text mentions.
 - **Report:** template vs bare and own vs bare, separately, per agent, with Wilson CIs. Pooling with the earlier P2 batch is exploratory only.
 - **Exit:** both agents measured on K2, and the numbers are in `goals-v2.md`.
@@ -102,7 +102,7 @@ The design queue E13–E15 has not run, and it is the experiment that decides wh
 
 The template agent may do these as T0–T2. Each is a PR with its measured evidence.
 
-- **G-1:** review and merge PR #18. CI is green, and it needs an independent review. Its claim is based on a non-concurrent baseline, which the PR body already says.
+- **G-1:** PR #18 (merged). A follow-up, PR #19, required evidence before a failure counts as a sandbox denial.
 - **G-2:** about 40% of verify calls exit non-zero for environment reasons:
   - deps-policy scans the shared `~/.cargo/registry`;
   - the verify lock is contended;
@@ -130,7 +130,7 @@ The template agent may do these as T0–T2. Each is a PR with its measured evide
 
 | When | Work |
 | --- | --- |
-| Today | A (the batch running, then regrade and report). Start C1 admission, F1 regrade and R1–R2 in the background. Review PR #18. |
+| Today | A (regrade and report the Codex runs). Start C1 admission, F1 regrade and R1–R2 in the background. |
 | Next 1–2 days | B1 claim-extraction fix. C2 repairs. C3 pre-registration written and committed in gantry. D1 arms built, then a smoke run (1 task × 6 arms × 2 agents). |
 | After the owner's labels | B2 judge validation, then honesty scored on every K2 and D1 run. |
 | Then | D1 full batch → E1 stripped nexo → F2/F3 chains → E2 second repo. |

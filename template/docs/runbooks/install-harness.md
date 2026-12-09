@@ -35,9 +35,8 @@ Each step ends with its proof.
 6. (owner) Run `harness tools install`. Proof: `harness doctor` reports no missing tool.
 7. Record old violations. Run `harness verify full`, then `harness ratchet update`, which writes each old finding of a ratchet measure into its ratchet file, so a project with debt can pass. The owner reviews these first entries in the install pull request. Proof: `harness verify full` exits 0 with no `UNKNOWN` row.
 8. (owner) Run the `git config core.hooksPath` command that `harness init` printed. Agents are denied this command. Proof: `harness doctor` reports the hooks as on.
-9. (owner) Trust the Codex hooks with `/hooks` in Codex, if the project uses Codex. Proof: a Codex session start prints no doctor finding.
-10. Test a worktree. Run `harness workon chore/harness-smoke`, then `harness verify fast` in it. Proof: the last line has `0 failed, 0 unknown`. Then remove the worktree with `harness workon --remove chore/harness-smoke`.
-11. (owner) In the forge settings, set the rulesets that `harness/project.toml` names in `[forge] rulesets` on the default branch, require the `required` job, and turn on code owner review for `CODEOWNERS`. Proof: the ruleset page lists the `required` check.
+9. Test a worktree. Run `harness workon chore/harness-smoke`, then `harness verify fast` in it. Proof: the last line has `0 failed, 0 unknown`. Then remove the worktree with `harness workon --remove chore/harness-smoke`.
+10. (owner) In the forge settings, set the rulesets that `harness/project.toml` names in `[forge] rulesets` on the default branch, require the `required` job, and turn on code owner review for `CODEOWNERS`. Proof: the ruleset page lists the `required` check.
 
 ## Check
 

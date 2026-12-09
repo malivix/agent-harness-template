@@ -65,7 +65,7 @@ A rule without a `Checked by` line is checked by review only. Tokens:
 | --- | --- |
 | `check:<step-id>` or a bare step ID | A `harness/gates.toml` step with a QM row. |
 | `pack:<role>` | The step a language pack assigns to a role: `lint`, `test`, `test-all`, `doctest`, `deps-policy` or `diff-coverage`. A lint goes inside: `pack:lint (wildcard_enum_match_arm)`. The pack's harness supplement maps each role to its step. |
-| `hook:pre-commit`, `hook:commit-msg` | A git hook ([harness.md section 4.2](harness.md#42-hook-events)). |
+| `hook:pre-commit`, `hook:commit-msg` | A git hook ([harness.md section 4](harness.md#4-hooks)). |
 | `deny-list` | The command rules of `harness/policy.toml` ([harness.md section 6](harness.md#6-command-rules-and-protected-paths-harnesspolicytoml)). |
 | `GATE-DIFF` | The `verify` row for a changed default-branch step. |
 | `CODEOWNERS` | The owner named for a protected path ([harness.md section 8](harness.md#8-protected-files)). |

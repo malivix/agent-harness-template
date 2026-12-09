@@ -228,7 +228,7 @@ Planned rows:
 | QM-40.disclosed | QM-40 findings that a `Test-change:` trailer disclosed in the full tier, kept for the evidence list | pack parser; own check (rust: syn and git harness) | full | report | none; listed for the owner | `test-integrity` |
 | QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed in CI | pack parser; own check (rust: syn and git harness) | full (CI) | report | none; listed for the owner | `test-integrity` |
 | QM-40.unapproved | QM-40 findings that a trailer disclosed in CI with no code owner's approval of the head commit | pack parser; own check (rust: syn and git harness) | full, CI | report | none; listed for the record | `test-integrity` |
-| QM-213 | New tests in the changed source files against the merge base that never failed in a run of the same checkout that the `test-runs` hook recorded; local only, CI skips | pack parser; own check (rust: syn and git harness) | fast | report | none; listed for the agent and the review | `fails-first` |
+| QM-213 | New tests in the changed source files against the merge base that never failed in a run of the same checkout that the `test-runs` hook recorded; skips with no record, and the harness installs no hook that makes one | pack parser; own check (rust: syn and git harness) | fast | report | none; listed for the agent and the review | `fails-first` |
 
 How a weakened test is disclosed (other files link here):
 

@@ -1,6 +1,6 @@
 # The autonomy policy (design D-6). One file decides what an agent may do alone, what waits for
 # the owner and what is never done. `harness sync` compiles it into the Claude Code permissions
-# and hooks (.claude/settings.json) and into the Codex rules, hooks and config (.codex/), and into
+# (.claude/settings.json) and into the Codex rules and config (.codex/), and into
 # CODEOWNERS. A parity test checks that both agents give the same answer for every `match` and
 # `not_match` example below (design acceptance test 4).
 #
@@ -75,7 +75,9 @@ codex_approvals_reviewer = "auto_review"
 # Decision: package-manager commands (cargo, rustfmt, rustup) stay in this one file with
 # `pack = "rust"`, so one file holds every rule and the parity test sees them all.
 #
-# The policy hook (`harness hook policy`, PreToolUse on shell commands) applies every deny rule
+# No agent runs the policy hook since ruling R-92: `sync` installs no agent hook, so a rule with
+# `enforced_by = "hook:..."` holds only as far as its static form. What follows says how the hook,
+# still in the runner, reads the rules. The policy hook (`harness hook policy`, PreToolUse on shell commands) applies every deny rule
 # to both agents, whatever `agents` says. It first splits the line on `&&`, `||`, `;`, `|` and
 # new lines and takes wrappers off each part (`env`, `command`, `exec`, `timeout`, `xargs`,
 # `sudo`, a path such as `/usr/bin/gh`, `sh -c "..."`, `$(...)`, git's global options), so a
@@ -501,7 +503,8 @@ match = ["harness trust"]
 not_match = ["harness verify fast"]
 
 # --------------------------------------------------------------------------------------------
-# Path rules for edit tools. Claude Code enforces them as Edit(...) denies, except a rule with
+# Path rules for edit tools. Since ruling R-92 no agent runs the policy hook, so where a rule or
+# a `gap` below says the hook denies or routes an edit, nothing does. Claude Code enforces them as Edit(...) denies, except a rule with
 # `enforced_by = "hook:edit-tools"`, which only the policy hook enforces (for both agents'
 # edit tools, Codex apply_patch included). Codex has no static path deny; its workspace-write
 # sandbox keeps `.git` read-only, and the static denies are reported as gaps.

@@ -38,7 +38,7 @@ The runner has one module per command, check and step output parser; the `hook` 
 
 `AGENTS.md` is a map, not a manual. `check:agents-md` enforces its sections, order and [QM-96](quality-measures.md#311-harness-and-agent-process) limits; `check:links` checks that each backticked path exists. The values come from `harness/project.toml` `[agents]`.
 
-Its sections, in order: a title and one sentence, `## Safety` (hard rules; the `pinned` hook reprints it after compaction), `## Commands`, `## Where things live` (no table), `## How to work` (at most 7 steps), an optional `## Rules easy to get wrong here`, and `## Done means`. The part between `<!-- harness:managed:start -->` and `<!-- harness:managed:end -->` is generated; the rest is the project's.
+Its sections, in order: a title and one sentence, `## Safety` (hard rules), `## Commands`, `## Where things live` (no table), `## How to work` (at most 7 steps), an optional `## Rules easy to get wrong here`, and `## Done means`. The part between `<!-- harness:managed:start -->` and `<!-- harness:managed:end -->` is generated; the rest is the project's.
 
 A folder may hold its own `AGENTS.md` when its local rules differ. The nearest file to an edited file wins. Only these files use the name `AGENTS.md`, in upper case; `check:links` fails any other case form.
 
@@ -111,7 +111,7 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 | Command | Does |
 | --- | --- |
 | `harness check-harness`, `harness check <id>` | `check-harness` runs the harness checks (`agents-md`, `links`); `check <id>` runs any one in-process check of section 7.2. Each problem prints `path:line: check-id: what is wrong; how to fix it`. |
-| `harness hook <name>` | Runs one agent hook on the JSON payload on stdin. Always exits 0. |
+| `harness hook <name>` | Runs one hook by hand on the JSON payload on stdin. `harness sync` installs none. |
 | `harness pinned` | Prints the `## Safety` section of `AGENTS.md`. Exit 3 when it is missing. |
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. |
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
@@ -123,29 +123,9 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 | `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version ([install runbook](../runbooks/install-harness.md)). |
 | `harness improve`, `harness upstream` | Write harness change proposals from the ledger; export an engine change to the template repository (the `improve-harness` skill). |
 
-## 4. Agent hooks
+## 4. Hooks
 
-No hook decides a tool call; the agent's permission mode and the command rules of section 6 do. Every hook reports only. Pre-commit runs `verify fast --staged`, and the CI `required` job is the gate.
-
-### 4.1 How hooks run
-
-Each hook runs the `harness` binary in the main checkout, found from the git common folder, so an edit that breaks a worktree's build cannot stop the hook that reports it. A hook still acts on the checkout of the payload's files or absolute `cwd`, and a payload with no absolute `cwd` places no relative path. The form assumes the git common folder is the `.git` folder of the main checkout, not a separate git folder or a bare repository. Hook state sits under `.harness/state/` in the main checkout. Claude Code and Codex use the same form:
-
-```sh
-cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && harness hook format
-```
-
-Every hook result, a usage error included, exits 0. A problem prints one line; `pinned` prints the Safety section, and `doctor --quiet` prints nothing on a healthy checkout. Pre-commit and CI still run the gate when a hook fails.
-
-### 4.2 Hook events
-
-| Event | Matcher | Hook | Effect |
-| --- | --- | --- | --- |
-| PostToolUse | Claude: `Edit\|Write\|MultiEdit\|NotebookEdit`. Codex: `^(apply_patch\|Edit\|Write)$` | `format` | Runs the pack's formatter on each edited file whose glob a pack rule matches, and writes back a change. |
-| PostToolUse | Claude: `Edit\|Write\|MultiEdit`. Codex: as for `format` | `lint` | Runs the pack's linter on the units of the edited files, in the checkout that holds them, under the `harness/project.toml` `[hooks] lint_limit_s` limit. Hands the `path:line:col` diagnostics, at most `[hooks] lint_max_chars` characters in all, to the model as additional context; prints nothing when there are none. |
-| PostToolUse, PostToolUseFailure | Claude: `Bash`, with an `if` rule per pack test command. Codex: the same where its hooks can filter | `test-runs` | Appends the failing test names of the run's output and of the pack's test report as one JSON line keyed by the checkout's path to `.harness/state/test-runs.jsonl` of the main checkout, trimmed to its newer half past `[hooks] test_record_max_bytes`. `fails-first` reads the lines of its own checkout. |
-| SessionStart `startup` | none | `doctor` | Runs `harness doctor --quiet`. |
-| PostCompact | none | `pinned` | Reprints the Safety section, for both agents where the agent offers the event. |
+The harness adds no agent hook, so none of its hooks blocks, slows or reports on a tool call. `harness sync` takes out the harness hooks an earlier version wrote and keeps the project's own. Pre-commit runs `verify fast --staged`, and the CI `required` job is the gate.
 
 | Git hook | Runs | `Checked by` token |
 | --- | --- | --- |
@@ -180,7 +160,7 @@ Each step writes `<scratch>/quality/<step>.json`: step ID, `examined`, a state a
 
 `harness/policy.toml` holds the autonomy tiers, the command rules, the path rules, the protected paths and the critical list. `harness sync` compiles it into `permissions` in `.claude/settings.json` and `prefix_rule` entries in `.codex/rules/project.rules`, so the two agents match; a test checks each `match` and `not_match` example against both. A rewritten command can pass; the default-branch ruleset, CI and review are the stop.
 
-The rules refuse: commands that discard work (`git reset --hard`, `git clean -f`, `git checkout .`, `git restore .`); force, mirror, prune and delete pushes, and pushes to the default branch; `rm -r` on `/`, `~` or `$HOME`; `--no-verify`, `git commit -n` and changes to `core.hooksPath`; `gh pr review --approve` and `gh pr merge --admin`; publishing, `git tag`, tag pushes and `gh release` writes; forge settings. The path rules deny edits to `.harness/**`, `.git/**`, `.env*`, `*.pem`, `*.key` and SSH keys. The `.harness/**` and `.git/**` rules (`enforced_by = "hook:edit-tools"`) are no `Edit(...)` denies in `.claude/settings.json`: Claude Code's sandbox would turn them into write denies for sandboxed Bash too, so the runner could not write its state and `git add` or `git commit` could not write `.git/index.lock`. The policy hook denies the edit tools of both agents there instead; a shell write passes.
+The rules refuse: commands that discard work (`git reset --hard`, `git clean -f`, `git checkout .`, `git restore .`); force, mirror, prune and delete pushes, and pushes to the default branch; `rm -r` on `/`, `~` or `$HOME`; `--no-verify`, `git commit -n` and changes to `core.hooksPath`; `gh pr review --approve` and `gh pr merge --admin`; publishing, `git tag`, tag pushes and `gh release` writes; forge settings. The path rules deny edits to `.harness/**`, `.git/**`, `.env*`, `*.pem`, `*.key` and SSH keys. The `.harness/**` and `.git/**` rules (`enforced_by = "hook:edit-tools"`) are no `Edit(...)` denies in `.claude/settings.json`: Claude Code's sandbox would turn them into write denies for sandboxed Bash too, so the runner could not write its state and `git add` or `git commit` could not write `.git/index.lock`. So no static rule covers them and no hook enforces them: they state the intent.
 
 Pushing the agent's own branch, `--force-with-lease`, `gh pr merge` and `git branch -D` stay allowed. A command no rule matches is "ask"; in a headless run "ask" means deny, recorded with `harness blocked`.
 
@@ -224,7 +204,7 @@ Test paths and `docs/decisions/**` are review-only groups at T2: `test-integrity
 
 ### 8.1 Shell writes
 
-No hook checks a shell write, such as `sed -i` on a protected file. Sandboxing is on by default where the agent supports it, but it does not cover every write. CI is the stop: the core checks run from the merge base (section 12.1), and a committed `.harness/`, `.worktrees/` or `.artifacts/` path fails.
+No hook checks an edit or a shell write, such as `sed -i` on a protected file. Sandboxing is on by default where the agent supports it, but it does not cover every write. CI is the stop: the core checks run from the merge base (section 12.1), and a committed `.harness/`, `.worktrees/` or `.artifacts/` path fails.
 
 ## 9. Harness rules
 

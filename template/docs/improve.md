@@ -15,7 +15,7 @@ Records live in `.harness/ledger/<kind>.jsonl`, at the workspace root when the c
 | `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
-| `hook` | the policy hook: one record per denial, `policy-deny`, or `config-error` when it could not judge the call |
+| `hook` | the policy hook, which no agent runs by default: one record per denial, `policy-deny`, or `config-error` when it could not judge the call |
 | `owner` | `harness owner-queue add` and `ask` |
 | `note` | `harness ledger add`: an agent's own note; `improve` does not count notes as evidence |
 
@@ -27,7 +27,7 @@ The chain: `prev` is the lowercase hex SHA-256 of the line before, as written, a
 
 The tail anchor: each append also rewrites `.harness/state/ledger-anchor`, which holds the line count and the hash of the last line of each kind. `harness ledger verify` checks every kind's chain and its tail against the anchor, and exits 1 on a break, a truncated file, a removed kind file, lines the anchor does not record, or records with no anchor. `harness improve` runs the same check first and writes no proposal when it fails.
 
-What this protects, honestly: the chain and the anchor have no key, so they show accidents and casual edits (a truncated file, a hand-edited line), not a determined local agent, which can rewrite a file and its anchor together. The policy rule `harness-state` has the policy hook keep the agents' edit tools out of `.harness/`; a shell write is not stopped, and nothing stronger runs locally. The security boundary is CI and the merge base: the gates that decide a merge run there, from the merge-base copy of the harness.
+What this protects, honestly: the chain and the anchor have no key, so they show accidents and casual edits (a truncated file, a hand-edited line), not a determined local agent, which can rewrite a file and its anchor together. Nothing stops an agent from writing to `.harness/`. The security boundary is CI and the merge base: the gates that decide a merge run there, from the merge-base copy of the harness.
 
 Writing a record never changes the outcome of the command that writes it.
 

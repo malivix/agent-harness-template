@@ -16,7 +16,7 @@ Rust files, steps, hooks and rules that add to the template's `docs/standards/ha
 
 All of the build and lint config files are protected paths at T3 (`harness/policy.toml`, group `rust-config`).
 
-## 2. Steps and hooks
+## 2. Steps
 
 The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `test`, `test-all`, `doctest`, `deps-policy` and `diff-coverage` are the steps of the same ID.
 
@@ -29,9 +29,6 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 | `deps-policy` step | `cargo-deny --locked --offline --format json check licenses bans sources`; CI runs `cargo fetch --locked` first |
 | `diff-coverage` step | `cargo llvm-cov --locked --workspace --json` |
 | `unsafe-scope` check | parses each crate with `syn` and fails `unsafe` outside `unsafe = true` crates (CODE-37) |
-| `format` hook | `rustfmt --edition <edition> --emit stdout` on each edited `.rs` file; the edition comes from the package manifest |
-| `lint` hook | `cargo clippy --locked -p <package>... --all-targets --message-format=short` |
-| `test-runs` hook | `if` rules `Bash(cargo nextest *)` and `Bash(cargo test *)`; reads nextest status lines and libtest `... FAILED` lines |
 | One test | `cargo nextest run --locked -p <package> <test-name>` |
 | Code lines (ratchet) | exclude `#[cfg(test)]` modules |
 | Merge-base build | `cargo build --locked --release` of the runner's pinned version; drops `CARGO*` (except `CARGO_HOME`), `RUSTC*`, `RUSTFLAGS`, `RUSTUP_TOOLCHAIN` |

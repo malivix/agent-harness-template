@@ -58,7 +58,7 @@ S3, the commands and runner leftovers:
   - The parity test has one matcher per agent format. It checks more than 60 examples per
     pack set; for packs `[]` and `["rust"]` it finds 0 failures and 3 documented gaps.
   - `harness hook policy` handles `PreToolUse` for Bash.
-  - Both agents get the format, lint, test-runs, pinned, doctor and policy hooks.
+  - Both agents got, until ruling R-92, the format, lint, test-runs, pinned, doctor and policy hooks.
 - `harness upgrade [--from <dir> | <dir>] [--check]`:
   - The D-3 plan: add, update, keep, skip-edited, skip-local, remove, leave-edited.
   - A `.harness-new` copy goes next to each edited file.

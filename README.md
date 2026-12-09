@@ -5,7 +5,7 @@ work. It gives a project:
 
 - **rules with IDs**: standards for code, tests, docs, security and git, each with a named check;
 - **checks that run**: one gate runner, `harness`, run by agents, git hooks and CI;
-- **agent setup**: `AGENTS.md`, skills, subagents, hooks and permissions for both agents, generated
+- **agent setup**: `AGENTS.md`, skills, subagents and permissions for both agents, generated
   from one policy file so the two always match;
 - **autonomy**: agents work and merge alone on reversible work, and batch the rest into one owner
   queue;
@@ -80,7 +80,6 @@ git config core.hooksPath .githooks
   weakening the checks. Local hooks only catch mistakes. Without the review, `/approve` still
   gates protected paths, but a pull request that edits its own CI workflow can make `required`
   pass (ruling R-88). This repo runs that way.
-- In Codex, trust the project hooks when it asks.
 - To approve a pull request that changes a protected or core path, comment `/approve` on it;
   the `owner-approval` workflow marks the head commit approved and reruns the failed CI jobs.
 

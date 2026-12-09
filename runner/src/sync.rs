@@ -4,9 +4,9 @@
 //! - the managed section of `AGENTS.md`, filled from `harness/templates/AGENTS.md.in`
 //!   (ruling R-13: placeholders are filled in the template's text; the block is never rebuilt);
 //! - `CLAUDE.md` (its first line), `.claude/settings.json` (`permissions.allow`, `ask`, `deny`
-//!   and the harness hook entries; every other key and hook stays);
-//! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (harness hook
-//!   entries) and `.codex/rules/project.rules` (a managed block of prefix rules);
+//!   without the harness hook entries of an earlier version; every other key and hook stays);
+//! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (the
+//!   project's own hooks) and `.codex/rules/project.rules` (a managed block of prefix rules);
 //! - with git: `.githooks/pre-commit` and `commit-msg`; with git and a forge: `CODEOWNERS`
 //!   (a managed block) and the CI and owner-approval workflows (whole files).
 //!
@@ -469,20 +469,6 @@ pub fn replace_block(current: Option<&str>, block: &str, start: &str, end: &str)
         }
         None if current.trim().is_empty() => block.to_owned(),
         None => format!("{block}\n{current}"),
-    }
-}
-
-/// The hook command of `name`, in the form harness.md section 5.1 gives: run from the main
-/// checkout with git, from the hook's folder without.
-#[must_use]
-pub fn hook_command(inputs: &Inputs<'_>, name: &str) -> String {
-    let runner = &inputs.project.project.runner;
-    if inputs.git {
-        format!(
-            "cd \"$(git rev-parse --path-format=absolute --git-common-dir)/..\" && {runner} hook {name}"
-        )
-    } else {
-        format!("{runner} hook {name}")
     }
 }
 

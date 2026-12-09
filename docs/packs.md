@@ -57,7 +57,7 @@ ci_setup = ["pip install ruff"]  # [ci] setup: CI lines before `harness tools in
 argv = ["pytest", "--collect-only", "-q"]
 pattern = '^(?P<name>\S+::\S+)$' # optional; the group `name` is the test name
 
-[hooks]                          # the agent hooks (harness.md section 5)
+[hooks]                          # what `harness hook` runs; `sync` installs none (R-92)
 test_commands = ["pytest"]       # command prefixes the test-runs hook records
 
 [[hooks.format]]                 # run on each edited file that matches `glob`

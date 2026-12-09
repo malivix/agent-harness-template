@@ -1,6 +1,6 @@
 //! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask`,
-//! `permissions.deny` and the hook groups that run a harness hook; every other key and hook
-//! group stays as the project wrote it. A project's own permission rules go in
+//! `permissions.deny` and takes out the hook groups that run a harness hook; every other key
+//! and hook group stays as the project wrote it. A project's own permission rules go in
 //! `.claude/settings.local.json`, which Claude Code merges.
 
 use serde_json::{Map, Value};
@@ -42,9 +42,12 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
         }
     }
     root.insert("permissions".to_owned(), Value::Object(block));
-    let generated = hooks::to_json(inputs, &hooks::claude(inputs));
-    let merged = hooks::merge(root.get("hooks"), generated, &inputs.project.project.runner);
-    root.insert("hooks".to_owned(), merged);
+    let kept = hooks::without_harness(root.get("hooks"), &inputs.project.project.runner);
+    if kept.is_empty() {
+        root.remove("hooks");
+    } else {
+        root.insert("hooks".to_owned(), Value::Object(kept));
+    }
     Ok(Output {
         path: PATH.to_owned(),
         text: pretty(&Value::Object(root)),

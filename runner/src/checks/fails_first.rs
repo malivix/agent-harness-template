@@ -46,6 +46,10 @@ pub const SKIP_NO_RUST: &str = "no changed .rs file";
 /// The reason of a run whose root has no readable checkout path to look up in the record.
 pub const SKIP_NO_CHECKOUT: &str = "cannot read the checkout path that keys the test-run record";
 
+/// The reason of a run whose checkout has no recorded failed test run. The harness ships no hook
+/// that records one (ruling R-92), so a finding per new test would say nothing.
+pub const SKIP_NO_RECORD: &str = "no failed test run is recorded for this checkout";
+
 /// The reason of a run with no merge base and no `HEAD` commit.
 pub const SKIP_NO_BASE: &str = "no commit to find new tests against";
 
@@ -89,6 +93,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     }
     if output.examined == 0 {
         return Ok(skip(SKIP_NO_RUST));
+    }
+    if failed.is_empty() {
+        return Ok(skip(SKIP_NO_RECORD));
     }
     Ok(output)
 }
@@ -214,10 +221,14 @@ mod tests {
     fn record(fixture: &Fixture, failed: &[&str]) {
         let checkout = test_runs::checkout_key(fixture.root()).unwrap();
         let line = serde_json::json!({ "checkout": checkout, "failed": failed }).to_string();
-        fixture.write(".harness/state/test-runs.jsonl", &format!("{line}\n"));
+        fixture.write(
+            ".harness/state/failed-test-runs.jsonl",
+            &format!("{line}\n"),
+        );
     }
 
-    /// Planted fault, exact form: a new `#[test]` next to an old one, with no record.
+    /// Planted fault, exact form: a new `#[test]` next to an old one, with a record of another
+    /// test only.
     #[test]
     fn new_test_with_no_recorded_failure_is_a_finding() {
         let head = BASE.replace(
@@ -225,6 +236,7 @@ mod tests {
             "    #[test]\n    fn new_test() {\n        assert_eq!(super::one(), 1);\n    }\n\n    #[test]\n    fn old_test()",
         );
         let (fixture, base) = repo("fails-first-exact", &[("src/lib.rs", &head)]);
+        record(&fixture, &["tests::old_test"]);
         let output = check(&fixture, &base, &["src/lib.rs"]);
         assert_eq!(output.examined, 1);
         assert_eq!(output.skipped, None);
@@ -272,8 +284,13 @@ mod tests {
     fn another_checkouts_failure_does_not_clear_the_new_test() {
         let text = "#[test]\nfn adds() {\n    assert!(true);\n}\n";
         let (fixture, base) = repo("fails-first-other-checkout", &[("tests/it.rs", text)]);
+        let own = test_runs::checkout_key(fixture.root()).unwrap();
+        let mine = serde_json::json!({ "checkout": own, "failed": ["other"] });
         let line = serde_json::json!({ "checkout": "/elsewhere/.worktrees/b", "failed": ["adds"] });
-        fixture.write(".harness/state/test-runs.jsonl", &format!("{line}\n"));
+        fixture.write(
+            ".harness/state/failed-test-runs.jsonl",
+            &format!("{mine}\n{line}\n"),
+        );
         let output = check(&fixture, &base, &["tests/it.rs"]);
         assert_eq!((output.examined, output.findings.len()), (1, 1));
     }
@@ -285,6 +302,18 @@ mod tests {
         assert!(was_recorded(&failed, "adds"));
         assert!(!was_recorded(&failed, "ds"));
         assert!(!was_recorded(&failed, "tests::add"));
+    }
+
+    /// Without the hook that records runs there is no evidence either way, so the check skips
+    /// rather than name every new test.
+    #[test]
+    fn no_record_skips_with_its_reason() {
+        let (fixture, base) = repo(
+            "fails-first-none",
+            &[("tests/it.rs", "#[test]\nfn a() {}\n")],
+        );
+        let output = check(&fixture, &base, &["tests/it.rs"]);
+        assert_eq!(output.skipped.as_deref(), Some(SKIP_NO_RECORD));
     }
 
     #[test]
@@ -301,6 +330,7 @@ mod tests {
     fn no_merge_base_compares_against_head() {
         let text = "#[test]\nfn on_tip() {\n    assert!(true);\n}\n";
         let (fixture, _base) = repo("fails-first-tip", &[("tests/it.rs", text)]);
+        record(&fixture, &["other"]);
         let output = check_in(&fixture, None, &["tests/it.rs", "src/lib.rs"], Run::Local);
         let names: Vec<&str> = output.findings.iter().map(|f| f.message.as_str()).collect();
         assert_eq!(names, ["new test `on_tip` never failed in a recorded run"]);

@@ -51,7 +51,7 @@ The four states of a change and their evidence. Only the owner changes a rule. T
 
 ### DONE-06 Write the acceptance check before the code
 
-- Rule: Write the acceptance check first and see it fail. After two failed attempts to make it pass, stop, log both in the plan and return the work to the plan. An attempt is a fix you tried; a timeout or a tool that failed to start is not one.
+- Rule: Write the acceptance check first and see it fail. After two failed attempts to make it pass, stop, log both in the plan and return the work to the plan.
 
 ## 4. Milestones
 

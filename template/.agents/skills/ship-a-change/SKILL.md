@@ -6,7 +6,7 @@ description: Start a change in its own worktree, commit it, open a pull request,
 # Ship a change
 
 1. `harness workon <type>/<name>`; the types are `branch_types` in `harness/project.toml`. Work only in the worktree path it prints, never in the main checkout. `workon` never commits, pushes or merges.
-2. Commit small steps. The pre-commit hook runs `harness verify fast --staged`; fix every FAIL row.
+2. Commit small steps. The pre-commit hook runs `harness verify fast --staged`; fix every FAIL row. Before you hand over, committed or not, run `harness verify fast` and fix every FAIL row.
 3. Push, then `gh pr create` with a body that says why, what changed, and the verify summary line.
 4. Run the `review-change` skill. Fix each blocker and major finding, or answer it with evidence.
 5. Find the tier of the diff (autonomy tiers in `docs/standards/agent-conduct.md`). A diff is T2 unless it touches a T3 path in `harness/policy.toml`.

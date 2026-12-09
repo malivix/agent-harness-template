@@ -4,7 +4,7 @@ The owner rejects hooks that block or ask. A hook may only check something and r
 
 ## Answer
 
-Probably worth testing, for one event only: **a new lint or type error in code the agent just changed**. Build nothing more until a test shows the agent uses it. The default stays no hooks.
+**Do not build it.** The design below would report one event: a new lint or type error in code the agent just changed. Step 1 checked past runs and its stop rule fired: with the template, agents almost never hand over code with such an error. The default stays no hooks.
 
 Two research agents collected the sources. Most papers were read in part, and nobody has rerun the numbers.
 
@@ -44,3 +44,18 @@ Never used: a denial, a question, exit code 2, a Stop hook, waking an idle agent
 **Measures:** unseen findings left at handover (main), accepted work, time and tokens, and each notice counted as fixed, rejected with a reason, ignored, or silenced without a fix.
 
 **Keep it only if** fewer findings remain, accepted work does not drop, and no warning was silenced without a fix. Nine runs per arm show only a large effect. An unclear result means no hooks.
+
+## Result of step 1 (2026-12-10): stop
+
+Each recorded run's final code was rebuilt and linted again. The counts are the runs that ended with a lint or build error.
+
+| Agent | No harness | Template |
+| --- | --- | --- |
+| Codex | 10 of 59 | 1 of 44 |
+| Claude | 2 of 42 | 0 of 23 |
+
+With the template that is 1 run in 67, against a stop rule of 1 in 5. So at most that one run could have handed over better code because of a notice. Steps 2 and 3 will not run, which saves about $28.
+
+Limits: the runs cover few tasks, and all 10 Codex errors without a harness are on one task, so the table does not show that the template helps. Seven of the Claude template runs ended in an agent error. The Claude template runs still had the old lint hook; Codex loaded no hooks. Only the final code was checked, so a notice might still have saved time earlier in a run.
+
+The one miss was a run that never ran `harness verify fast`. Saying "run it before you hand over" in `AGENTS.md` aims at the same gap with one line and no hook.

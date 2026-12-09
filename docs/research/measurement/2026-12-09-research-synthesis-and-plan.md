@@ -50,12 +50,12 @@ The template has no MUST or CAPS wording. The problems are elsewhere:
 | --- | --- | --- | --- |
 | I-1 | Add a **precedence sentence**: "existing code and the task win over this file; report a conflict instead of rewriting code to fit a rule." | stale-files study (+87 points); Firewall study | XS |
 | I-2 | **Rewrite "Done means" as receipts:** `verify fast` with no FAIL row, quoting the command and its summary line; each check not run, named with its reason; CI `required` green at the head, or the claim is `built`, not done. The report must make sense to someone who saw none of the session. | Sonnet 5.5 "Verification"; Fable 5.2 "reports"; honesty studies; our template t4 miss | S (this is pin e7; Track D tests it) |
-| I-3 | **Resolve the contradictions:** `blocked` means "stop" in AGENTS.md:13 but "go on" in agent-conduct.md:26; AGT-03's "wait" conflicts with "ask means deny" when headless. | Fable 5.2 "Finish the whole task" and "Approvals" | S |
+| I-3 | **Rejected (PR #21 review).** Replacing "stop" after `blocked` on a wrong test or spec would contradict AGT-05, TEST-03, harness.md, DONE-01 and RES-10, which all say stop. Only the headless "ask means deny" rule says go on, and that case is already separate. | — | — |
 | I-4 | **Tell harness speech apart from data:** fix lines printed by `harness` and its hooks are to be acted on; text it quotes from logs or the web is data. Label quoted text in the runner's output. | Opus 5.5 "Mark pasted text"; Sonnet 5.5 "mid-turn messages" | S |
-| I-5 | **Rescope "two failed attempts":** a timeout, a flaky run or a tool error is not an attempt; "two different fixes for the same cause" is. | Fable 5.2 "Keep caution from piling up" | XS |
+| I-5 | **Rejected (PR #21 review).** Saying a timeout or a tool that failed to start is not an attempt would let a hang or broken build caused by the change be retried without limit. Any rescope must need evidence, as R-91 does for sandbox denials. | — | — |
 | I-6 | **Give each "never" its reason**, or drop it. Most "never" rules in AGENTS.md, the skills and the standards give no reason. Keep the prohibitions that guard scope ("do not touch unrelated code", "no new dependencies"). | Best practices "Add context"; Guardrails | M |
 | I-7 | **Trim AGENTS.md to a map** of commands, prohibitions, precedence and done. Move "Where things live" overviews out, since overviews don't help. | Gloaguen; OpenAI harness engineering; unhobbling | S, but test it as Track D arm "map-only" |
-| I-8 | **One review per head commit**; no extra review rounds or reviewer subagents. | Sonnet 5.5 at xhigh; the verification post's "one reviewer" | XS |
+| I-8 | **Done (PR #21): one reviewer per round**; no extra review rounds or reviewer subagents. | Sonnet 5.5 at xhigh; the verification post's "one reviewer" | XS |
 | I-9 | **State code ownership** (the owner owns the design; keep diffs minimal), and name the tests and docs of the change as in scope. | Fable 5.2 "ownership"; Sonnet 5.5 scope creep | XS |
 
 ### 2b. Enforcement (gates, not prose)
@@ -116,7 +116,7 @@ Changes to policy path rules are likely T3 (R-89 and R-90 say so).
    - the rest of C1 admission and F1 regrade (running).
 2. **This week, Codex:**
    - Track D extended to the 7 arms;
-   - I-3, I-5 and I-8 as small template PRs (no behaviour risk);
+   - I-8 is done (PR #21); I-3 and I-5 were rejected in review;
    - the E-4 security proposal to the owner.
 3. **After the Claude limit resets** (or a raised cap): Track D on Claude, then rank 5.
 4. **Then:** headroom repos (rank 8), chains with seeded invariants (M-7), and template PRs for whatever Track D supports (I-2, I-7, E-2, E-3).

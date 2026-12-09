@@ -2,7 +2,7 @@
 
 Source state:
 - the gantry branches `feat/v2-p0` to `feat/v2-p3` and `feat/v2-int`;
-- the notes in `gantry-runs/v2/`, in particular `goals-v2.md`, `next-steps-2026-12-09.md`, `effort-and-harness-changes.md`, `calib-124-126-diagnosis.md` and `v2-k2-rep/verify-mechanism.md`;
+- the study's working notes, kept outside this repo (`gantry-runs/v2/`), in particular `goals-v2.md`, `next-steps-2026-12-09.md`, `effort-and-harness-changes.md`, `calib-124-126-diagnosis.md` and `v2-k2-rep/verify-mechanism.md`;
 - PR #14 (open) and PR #18 (merged later that day).
 
 ## 1. Where we are

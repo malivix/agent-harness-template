@@ -1,11 +1,11 @@
 //! `pinned`: prints the `## Safety` section of `AGENTS.md` (harness.md section 4.8).
 //!
-//! It reads the `AGENTS.md` of the current checkout, a worktree included, as `cargo xtask hook
-//! pinned` does. Both print the text of [`crate::hook::safety::safety_section`].
+//! It reads the `AGENTS.md` of the current checkout, a worktree included, and
+//! prints the text of [`crate::safety::safety_section`].
 
 use std::path::Path;
 
-use crate::hook::safety::safety_section;
+use crate::safety::safety_section;
 
 use super::Report;
 use crate::exit::{ExitCode, HarnessError};

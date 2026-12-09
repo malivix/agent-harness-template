@@ -24,8 +24,7 @@ Commands (all with `--locked --offline`): `cargo build --all-targets`, `cargo te
   `checks/protected_diff.rs`, `protected_rules.rs`, `checks/test_integrity/tests.rs`,
   `commands/verify/tests.rs`; loaders' "shipped file loads" tests read the same root
   (`config/*.rs`, `commands/accept.rs`, `commands/doctor.rs`).
-- `hook/clippy.rs` tests: package `harness-runner`, second package is the lint fixture
-  `fixture-rc-buffer` (was nexo's `crates/nexo`). `real_path.rs`: `../runner`.
+- `real_path.rs` tests: `../runner`.
 - `tests/lints.rs`: the root is the runner manifest; `[lints]` compared to the runner's.
 - Integration tests that read nexo layout files are renamed `tests/nexo_roundtrip_*.rs`
   (`workflows`, `hook_files`, `githooks`, `clippy_configs`, `deny_layers`). Each test is
@@ -54,7 +53,7 @@ verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass w
   `[scope]` (build, harness inputs and packages), `[git]` (hooks), `[harness]` (crate,
   crate_dir: the merge-base build), `[accept]`, `[doctor] probes`, `[repo]` (step 4).
 - Wired: agents-md, links/doc_text, commits and commit-msg, test-integrity's trailer,
-  changed-crates scope, doctor probes and hooks, base_run's crate, the scratch folder (records,
+  changed-crates scope, doctor probes, base_run's crate, the scratch folder (records,
   locks, merge-base builds), the step environment.
 - Trust: `[commits]` feeds the core `commits` check, so `CheckContext` carries both
   `project` (head) and `policy` (`Project::load_trusted`: the merge-base copy via `git show`,

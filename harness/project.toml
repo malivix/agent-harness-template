@@ -129,13 +129,6 @@ test_prefix = "accept_"
 [quality]
 id_prefix = "QM-"
 
-[hooks]
-lint_limit_s = 60
-lint_max_chars = 4000
-test_record_max_bytes = 1048576
-test_report_max_age_s = 600
-test_commands = []
-
 # This repo is the nexo-like case: the branch holds the engine that judges it. CI on a pull
 # request builds the merge-base copy of runner/ and runs the core checks from that build
 # (base_run.rs), so a branch that weakens a core check is still judged by the old one. An

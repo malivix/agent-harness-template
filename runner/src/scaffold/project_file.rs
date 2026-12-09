@@ -102,7 +102,6 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
         set("ci", "rust_components", strings(&seeds.ci_components));
     }
     set("ci", "setup", strings(&seeds.ci_setup));
-    set("hooks", "test_commands", strings(&seeds.test_commands));
     // The root rust pack's `{packages}` steps name cargo crates; with units the default
     // provider would be `globs`, the units' folders.
     if !settings.units.is_empty() && settings.packs.iter().any(|pack| pack == "rust") {
@@ -111,8 +110,7 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
     blocks(text, settings, seeds)
 }
 
-/// `text` with the `[[unit]]`, `[[hooks.format]]`, `[[hooks.lint]]` and `[[test_list]]`
-/// blocks appended.
+/// `text` with the `[[unit]]` and `[[test_list]]` blocks appended.
 fn blocks(mut text: String, settings: &Settings, seeds: &Seeds) -> String {
     for unit in &settings.units {
         text = append(
@@ -124,19 +122,6 @@ fn blocks(mut text: String, settings: &Settings, seeds: &Seeds) -> String {
                 strings(&unit.packs)
             ),
         );
-    }
-    for (header, rules) in [("hooks.format", &seeds.format), ("hooks.lint", &seeds.lint)] {
-        for rule in rules {
-            text = append(
-                &text,
-                &format!(
-                    "[[{header}]]\nglob = {}\nprogram = {}\nargs = {}\n",
-                    string(&rule.glob),
-                    string(&rule.program),
-                    strings(&rule.args)
-                ),
-            );
-        }
     }
     for list in &seeds.test_lists {
         let mut table = toml::Table::new();
@@ -156,7 +141,7 @@ fn blocks(mut text: String, settings: &Settings, seeds: &Seeds) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::project::{FileRule, Packages, Project, TestList};
+    use crate::config::project::{Packages, Project, TestList};
 
     #[test]
     fn the_template_file_takes_the_answers_and_still_loads() {
@@ -179,11 +164,6 @@ mod tests {
         let seeds = Seeds {
             code_globs: vec!["src/**".to_owned()],
             path_extensions: vec![".rs".to_owned()],
-            format: vec![FileRule {
-                glob: "**/*.rs".to_owned(),
-                program: "rustfmt".to_owned(),
-                args: Vec::new(),
-            }],
             test_lists: vec![TestList {
                 unit: "web".to_owned(),
                 path: "apps/web".to_owned(),
@@ -201,7 +181,6 @@ mod tests {
             project.units.first().map(|unit| unit.path.as_str()),
             Some("apps/web")
         );
-        assert_eq!(project.hooks.format.len(), 1);
         assert_eq!(project.test_list.len(), 1);
         assert!(project.docs.path_extensions.contains(&".rs".to_owned()));
         assert_eq!(project.doctor.probes, Vec::<Vec<String>>::new());

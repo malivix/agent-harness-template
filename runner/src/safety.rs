@@ -1,5 +1,5 @@
-//! The `## Safety` section of `AGENTS.md`, which `xtask pinned` and `xtask hook pinned`
-//! print after a compaction.
+//! The `## Safety` section of `AGENTS.md`, which `harness pinned`
+//! prints.
 
 /// The heading line that opens the section.
 const HEADING: &str = "## Safety";

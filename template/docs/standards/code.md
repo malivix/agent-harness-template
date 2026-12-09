@@ -139,7 +139,7 @@ A port is an interface the core needs, such as a clock. An adapter implements it
 ### CODE-28 A new test fails first
 
 - Rule: Show that each new test fails without the change. A bug fix commit carries a `Fails-first:` trailer with the command and the failing output line.
-- Checked by: `check:commits` (report), `check:fails-first` (report), `review`.
+- Checked by: `check:commits` (report), `review`.
 
 ### CODE-29 Fakes, not mocks
 

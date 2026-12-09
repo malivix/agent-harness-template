@@ -34,22 +34,6 @@ doctor_probes = [["rustc", "--version"]]
 ci_components = ["rustfmt", "clippy", "llvm-tools"]
 ci_setup = []
 
-# Hooks `harness hook` can run; `harness sync` installs none (ruling R-92). `format` and `lint` run on each edited file that
-# matches the glob; the rust pack keeps the source harness's built-in Rust hooks (`hook format`
-# runs rustfmt, `hook clippy` runs clippy on the owning packages), so its rules name them.
-[hooks]
-test_commands = ["cargo nextest", "cargo test"]
-
-[[hooks.format]]
-glob = "**/*.rs"
-program = "rustfmt"
-args = ["--edition", "2024"]
-
-[[hooks.lint]]
-glob = "**/*.rs"
-program = "cargo-clippy"
-args = []
-
 # The pack's files. A key is a path under packs/rust/; the value is the install path. A table
 # value with `when_dir` installs only when that folder exists in the project.
 [files]
@@ -113,12 +97,6 @@ timeout_s = 60
 [[gates.fast]]
 id = "unsafe-scope"
 check = "unsafe-scope"
-
-[[gates.fast]]
-id = "fails-first"
-check = "fails-first"
-when_changed = ["**/*.rs"]
-note = "CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook recorded. Owner approval in chat on 2026-12-03. It skips with no record, and the harness installs no hook that makes one (ruling R-92)."
 
 [[gates.full]]
 id = "test-integrity"
@@ -315,15 +293,6 @@ threshold = "none; listed for the record"
 direction = "down"
 tool = "syn and git xtask"
 
-[[quality]]
-qm = "QM-213"
-step = "fails-first"
-tier = "fast"
-mode = "report"
-stage = "report"
-threshold = "none; listed for the agent and the review"
-direction = "down"
-tool = "syn and git xtask"
 
 [[quality]]
 qm = "QM-61"

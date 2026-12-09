@@ -93,7 +93,7 @@ pub const CHECKS: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "fails-first",
-        run: fails_first::run,
+        run: |_ctx| Ok(fails_first::run()),
         harness: false,
         needs_merge_base: false,
     },

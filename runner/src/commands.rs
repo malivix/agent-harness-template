@@ -28,7 +28,7 @@ pub(crate) use check_harness::problem_line;
 use crate::exit::{ExitCode, HarnessError};
 
 /// The usage line for an unknown or missing command.
-const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|pinned|hook|\
+const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|pinned|\
                      workon|commit-msg|blocked|ratchet|bench|\
                      accept|init|sync|upgrade|workspace|lease|ledger|improve|\
                      owner-queue|stats|upstream|trust> ...";

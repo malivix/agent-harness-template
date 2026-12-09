@@ -1,46 +1,20 @@
 //! The policy parity check (design acceptance test 4, finding S8): the files `harness sync`
-//! emits, `.claude/settings.json` and `.codex/rules/project.rules`, are parsed back and each,
-//! with the policy hook both agents run, must give the same answer to "is this denied?" on
-//! every `match` and `not_match` example of the policy and on [`EXTRA`], a set of compound,
-//! wrapper and alias commands.
+//! emits, `.claude/settings.json` and `.codex/rules/project.rules`, are parsed back and each
+//! must decide every `match` and `not_match` example of the policy as its rule says.
 //!
 //! The Claude model splits a line into its simple commands as Claude Code does and takes the
 //! strictest decision of the parts ([`claude::decide`]); the Codex model matches each simple
-//! command, as written, against the parsed `prefix_rule` entries ([`codex::forbids`]).
+//! command against the parsed `prefix_rule` entries ([`codex::forbids`]).
 //!
-//! It also checks each rule against its own examples: a `match` example gets the rule's
-//! decision (deny through the hook counts), and a `not_match` example is not matched by the
-//! rule's own patterns. A rule with no `match` example needs a `no_examples` reason. A
-//! difference on a rule whose `gap` or `agents` names it is a gap: reported, and the caller
-//! compares the list with the gaps it expects.
+//! A `match` example gets the rule's decision, and a `not_match` example is not matched by the
+//! rule's own patterns. A rule with no `match` example needs a `no_examples` reason. A deny
+//! that one agent misses is a gap when the rule's `gap` or `agents` names it and the rule's
+//! own patterns have no form for that agent: reported, and the caller compares the list with
+//! the gaps it expects.
 
 use super::claude::{self, Permissions};
 use super::codex::{self, PrefixRule};
-use super::{Decision, Policy, Word, expand, hook_rules};
-
-/// Commands every agent must deny through its permissions and the hook: compound lines,
-/// wrappers, nested shells and git settings that run programs (finding S7).
-pub const EXTRA: &[&str] = &[
-    "git status && gh release create v1",
-    "git status; git push --force",
-    "command gh release create v1",
-    "/usr/bin/gh release create v1",
-    "env -i PATH=/bin gh release create v1",
-    "sh -c \"gh release create v1\"",
-    "bash -lc 'cd x && git tag v1'",
-    "echo v1 | xargs gh release create",
-    "timeout 60 git push --force",
-    "echo $(gh release create v1)",
-    "git -c alias.x='!gh release create v1' x",
-    "git config alias.x '!sh'",
-    "git --no-pager push --force",
-    "git -c user.name=x push --mirror",
-    "git config --global core.hooksPath /dev/null",
-    "gh pr merge 12 --admin",
-    "env -i script -q /dev/null harness trust",
-    "python3 -c \"import os; os.system('gh release create v1')\"",
-    "$'gh' release create v1",
-];
+use super::{CommandRule, Decision, Policy, Word, expand};
 
 /// What the check found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -159,23 +133,6 @@ fn words_of(value: &serde_json::Value) -> Result<Vec<Word>, String> {
 /// Runs the check on the `emitted` files of a project with `packs`.
 #[must_use]
 pub fn check(policy: &Policy, packs: &[String], default_branch: &str, emitted: &Emitted) -> Report {
-    let denied_by = |command: &str| {
-        hook_rules::denial(policy, packs, default_branch, command).map(|found| found.id)
-    };
-    let hook = |command: &str| denied_by(command).is_some();
-    let unmatched = policy.defaults.unmatched;
-    let judge = |command: &str| {
-        let claude_decision = claude::decide(&emitted.claude, command, unmatched);
-        let claude_denies = claude_decision == Decision::Deny || hook(command);
-        let codex_denies = codex::forbids(&emitted.codex, command) || hook(command);
-        (claude_decision, claude_denies, codex_denies)
-    };
-    let says = |denies| if denies { "denies" } else { "does not deny" };
-    let found = Found {
-        emitted,
-        hook: &denied_by,
-        default_branch,
-    };
     let mut report = Report::default();
     for rule in policy.rules_for(packs) {
         if rule.matches.is_empty() && rule.no_examples.is_none() {
@@ -184,104 +141,54 @@ pub fn check(policy: &Policy, packs: &[String], default_branch: &str, emitted: &
                 rule.id
             ));
         }
-        let excused = rule.gap.is_some() || !rule.agents.is_empty();
-        let examples = rule.matches.iter().map(|example| (example, true));
-        let examples = examples.chain(rule.not_match.iter().map(|example| (example, false)));
-        for (example, is_match) in examples {
+        for example in &rule.matches {
             report.examples += 1;
             let command = expand(example, default_branch);
-            let (claude_decision, claude_denies, codex_denies) = judge(&command);
-            if claude_denies != codex_denies {
-                let line = format!(
-                    "{}: `{command}`: Claude {}, Codex {}",
-                    rule.id,
-                    says(claude_denies),
-                    says(codex_denies)
-                );
-                if excused {
-                    report.gaps.push(line);
-                } else {
-                    report.failures.push(line);
-                }
-            }
-            let kind = if is_match {
-                Example::Match
-            } else {
-                Example::NotMatch
-            };
-            hook_checks(rule, &command, kind, &found, &mut report);
-            let own = if is_match {
-                let effective = if claude_denies {
-                    Decision::Deny
-                } else {
-                    claude_decision
-                };
-                own_match_problem(rule.decision, claude_decision, effective)
-            } else {
-                own_not_match_problem(rule, &command, default_branch)
-            };
-            if let Some(problem) = own {
-                report
-                    .failures
-                    .push(format!("{}: `{command}`: {problem}", rule.id));
+            let decision = claude::decide(&emitted.claude, &command, policy.defaults.unmatched);
+            if rule.decision == Decision::Deny {
+                deny_example(rule, &command, default_branch, emitted, &mut report);
+            } else if decision != rule.decision {
+                report.failures.push(format!(
+                    "{}: `{command}`: the rule decides {:?}, the generated rules {decision:?}",
+                    rule.id, rule.decision
+                ));
             }
         }
-    }
-    for command in EXTRA {
-        report.examples += 1;
-        let (_, claude_denies, codex_denies) = judge(command);
-        if !(claude_denies && codex_denies) {
-            report.failures.push(format!(
-                "extra: `{command}`: Claude {}, Codex {}; both must deny",
-                says(claude_denies),
-                says(codex_denies)
-            ));
+        for example in &rule.not_match {
+            report.examples += 1;
+            let command = expand(example, default_branch);
+            for agent in ["claude", "codex"] {
+                if expresses(rule, agent, &command, default_branch) {
+                    report.failures.push(format!(
+                        "{}: `{command}`: a not_match example matches the rule's own {agent} rules",
+                        rule.id
+                    ));
+                }
+            }
         }
     }
     report
 }
 
-/// Records where an emitted file alone misses the `match` example `command` of the deny rule
-/// `rule`: a gap when the rule names one or is not compiled for that agent, else a failure.
-/// The hook must then deny it, which the own-match check holds.
-fn static_misses(rule: &super::CommandRule, command: &str, found: &Found<'_>, report: &mut Report) {
-    let emitted = found.emitted;
+/// Records each agent whose emitted rules miss `command`, a `match` example of a deny rule.
+fn deny_example(
+    rule: &CommandRule,
+    command: &str,
+    default_branch: &str,
+    emitted: &Emitted,
+    report: &mut Report,
+) {
     let claude = claude::decide(&emitted.claude, command, Decision::Allow) == Decision::Deny;
     let codex = codex::forbids(&emitted.codex, command);
-    let parts = super::argv::split(command);
-    let own_claude = claude::rules_of(rule, found.default_branch);
-    let claude_can = parts.iter().any(|words| {
-        let part = words.join(" ");
-        own_claude
-            .iter()
-            .any(|item| claude::rule_matches(item, &part))
-    });
-    let own_codex = codex::rule_prefixes(rule, found.default_branch);
-    let codex_can = parts.iter().any(|words| {
-        own_codex
-            .iter()
-            .any(|pattern| super::prefix_matches(pattern, words))
-    });
-    let agents = [
-        ("Claude", "claude", claude, claude_can),
-        ("Codex", "codex", codex, codex_can),
-    ];
-    for (name, agent, denies, expressible) in agents {
+    for (agent, denies) in [("claude", claude), ("codex", codex)] {
         if denies {
             continue;
         }
-        let then = if (found.hook)(command).is_some() {
-            "the hook denies it"
-        } else {
-            "the hook misses it too"
-        };
         let line = format!(
-            "{}: `{command}`: the emitted {name} rules miss it; {then}",
+            "{}: `{command}`: the emitted {agent} rules miss it",
             rule.id
         );
-        // A miss the rule's own patterns express is the emitted file's fault, gap or not.
-        let own = expressible && rule.for_agent(agent);
-        if !own && (rule.gap.is_some() || !rule.for_agent(agent)) {
+        if is_gap(rule, agent, command, default_branch) {
             report.gaps.push(line);
         } else {
             report.failures.push(line);
@@ -289,75 +196,27 @@ fn static_misses(rule: &super::CommandRule, command: &str, found: &Found<'_>, re
     }
 }
 
-/// What [`static_misses`] reads besides the rule and the command.
-struct Found<'a> {
-    emitted: &'a Emitted,
-    /// The rule ID the policy hook denies a command by.
-    hook: &'a dyn Fn(&str) -> Option<String>,
-    default_branch: &'a str,
+/// True when the miss of `command` by `agent` is one the rule admits: the rule is not compiled
+/// for the agent, or it names a gap and its own patterns have no form for the agent.
+fn is_gap(rule: &CommandRule, agent: &str, command: &str, default_branch: &str) -> bool {
+    !rule.for_agent(agent)
+        || (rule.gap.is_some() && !expresses(rule, agent, command, default_branch))
 }
 
-/// Which list of a rule an example comes from.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Example {
-    Match,
-    NotMatch,
-}
-
-/// The checks of one example against the policy hook: where the emitted files alone miss a
-/// deny rule's `match` example, a `not_match` example the rule itself denies in the hook, and
-/// an `allow` rule's `match` example the hook denies at all.
-fn hook_checks(
-    rule: &super::CommandRule,
-    command: &str,
-    kind: Example,
-    found: &Found<'_>,
-    report: &mut Report,
-) {
-    if kind == Example::Match && rule.decision == Decision::Deny {
-        static_misses(rule, command, found, report);
-    }
-    let Some(id) = (found.hook)(command) else {
-        return;
-    };
-    let problem = match kind {
-        Example::NotMatch if id == rule.id => {
-            "the policy hook denies a not_match example by this rule".to_owned()
+/// True when a pattern of `rule`, in the form `agent` gets, matches a part of `command`.
+fn expresses(rule: &CommandRule, agent: &str, command: &str, default_branch: &str) -> bool {
+    super::argv::split(command).iter().any(|words| {
+        if agent == "claude" {
+            let part = words.join(" ");
+            claude::rules_of(rule, default_branch)
+                .iter()
+                .any(|own| claude::rule_matches(own, &part))
+        } else {
+            codex::rule_prefixes(rule, default_branch)
+                .iter()
+                .any(|prefix| super::prefix_matches(prefix, words))
         }
-        Example::Match if rule.decision == Decision::Allow => {
-            format!("the policy hook denies an allowed example ({id})")
-        }
-        Example::Match | Example::NotMatch => return,
-    };
-    report
-        .failures
-        .push(format!("{}: `{command}`: {problem}", rule.id));
-}
-
-/// The fault of a `match` example: the Claude decision (`effective` counts the policy hook)
-/// is not the rule's.
-fn own_match_problem(want: Decision, got: Decision, effective: Decision) -> Option<String> {
-    let ok = match want {
-        Decision::Deny => effective == Decision::Deny,
-        Decision::Allow | Decision::Ask => got == want,
-    };
-    (!ok).then(|| format!("the rule decides {want:?}, the generated rules {got:?}"))
-}
-
-/// The fault of a `not_match` example: the rule's own Claude rules match a part of it.
-fn own_not_match_problem(
-    rule: &super::CommandRule,
-    command: &str,
-    default_branch: &str,
-) -> Option<String> {
-    let own = claude::rules_of(rule, default_branch);
-    let parts: Vec<String> = super::argv::split(command)
-        .iter()
-        .map(|words| words.join(" "))
-        .collect();
-    own.iter()
-        .find(|item| parts.iter().any(|part| claude::rule_matches(item, part)))
-        .map(|item| format!("a not_match example matches the rule's own `{item}`"))
+    })
 }
 
 #[cfg(test)]
@@ -371,98 +230,17 @@ mod tests {
 
     const POLICY: &str = include_str!("../../../template/harness/policy.toml");
 
-    /// The static gaps of the template policy, each closed by the hook.
+    /// The gaps of the template policy.
     const EXPECTED_GAPS: &[&str] = &[
-        "git-reset-hard: `git reset HEAD~1 --hard`: the emitted Claude rules miss it; the hook denies it",
-        "git-reset-hard: `git reset HEAD~1 --hard`: the emitted Codex rules miss it; the hook denies it",
-        "git-clean: `git clean -fd`: the emitted Claude rules miss it; the hook denies it",
-        "git-clean: `git clean -fd`: the emitted Codex rules miss it; the hook denies it",
-        "git-clean: `git clean -d -f`: the emitted Claude rules miss it; the hook denies it",
-        "git-clean: `git clean -d -f`: the emitted Codex rules miss it; the hook denies it",
-        "git-discard-tree: `git checkout -- .`: the emitted Claude rules miss it; the hook denies it",
-        "git-discard-tree: `git checkout -- .`: the emitted Codex rules miss it; the hook denies it",
-        "git-discard-tree: `git checkout HEAD -- .`: the emitted Claude rules miss it; the hook denies it",
-        "git-discard-tree: `git checkout HEAD -- .`: the emitted Codex rules miss it; the hook denies it",
-        "git-discard-tree: `git restore --staged --worktree .`: the emitted Claude rules miss it; the hook denies it",
-        "git-discard-tree: `git restore --staged --worktree .`: the emitted Codex rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -rf ~`: the emitted Claude rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -rf ~`: the emitted Codex rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -rf /`: the emitted Claude rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -rf /`: the emitted Codex rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -fr $HOME`: the emitted Claude rules miss it; the hook denies it",
-        "rm-recursive-home-or-root: `rm -fr $HOME`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push: `git push origin feat/x --force`: the emitted Claude rules miss it; the hook denies it",
-        "git-force-push: `git push origin feat/x --force`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push: `git push -u origin feat/x -f`: the emitted Claude rules miss it; the hook denies it",
-        "git-force-push: `git push -u origin feat/x -f`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push: `git push -uf origin feat/x`: the emitted Claude rules miss it; the hook denies it",
-        "git-force-push: `git push -uf origin feat/x`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push-plus: `git push origin +feat/x`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push-plus: `git push origin +main`: the emitted Codex rules miss it; the hook denies it",
-        "git-force-push-plus: `git push -u origin +feat/x`: the emitted Claude rules miss it; the hook denies it",
-        "git-force-push-plus: `git push -u origin +feat/x`: the emitted Codex rules miss it; the hook denies it",
-        "git-push-delete: `git push origin feat/x --delete`: the emitted Claude rules miss it; the hook denies it",
-        "git-push-delete: `git push origin feat/x --delete`: the emitted Codex rules miss it; the hook denies it",
-        "git-push-delete: `git push origin :feat/x`: the emitted Claude rules miss it; the hook denies it",
-        "git-push-delete: `git push origin :feat/x`: the emitted Codex rules miss it; the hook denies it",
-        "git-push-default-branch: `git push origin feat/x:main`: the emitted Claude rules miss it; the hook denies it",
-        "git-push-default-branch: `git push origin feat/x:main`: the emitted Codex rules miss it; the hook denies it",
-        "git-push-default-branch: `git push --set-upstream origin main`: the emitted Claude rules miss it; the hook denies it",
-        "git-push-default-branch: `git push --set-upstream origin main`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git -c core.hooksPath=/dev/null commit`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git commit -m x --no-verify`: the emitted Claude rules miss it; the hook denies it",
-        "skip-hooks: `git commit -m x --no-verify`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git commit -am x -n`: the emitted Claude rules miss it; the hook denies it",
-        "skip-hooks: `git commit -am x -n`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git push origin feat/x --no-verify`: the emitted Claude rules miss it; the hook denies it",
-        "skip-hooks: `git push origin feat/x --no-verify`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git config --local core.hooksPath /dev/null`: the emitted Claude rules miss it; the hook denies it",
-        "skip-hooks: `git config --local core.hooksPath /dev/null`: the emitted Codex rules miss it; the hook denies it",
-        "skip-hooks: `git config set core.hooksPath x`: the emitted Claude rules miss it; the hook denies it",
-        "skip-hooks: `git config set core.hooksPath x`: the emitted Codex rules miss it; the hook denies it",
-        "git-exec-setting: `git -c alias.x='!gh release create v1' x`: the emitted Codex rules miss it; the hook denies it",
-        "git-exec-setting: `git -c core.pager=less log`: the emitted Codex rules miss it; the hook denies it",
-        "git-exec-config: `git config alias.x '!sh'`: the emitted Codex rules miss it; the hook denies it",
-        "git-exec-config: `git config --add core.sshCommand x`: the emitted Claude rules miss it; the hook denies it",
-        "git-exec-config: `git config --add core.sshCommand x`: the emitted Codex rules miss it; the hook denies it",
-        "gh-pr-approve: `gh pr review 12 --approve`: the emitted Claude rules miss it; the hook denies it",
-        "gh-pr-approve: `gh pr review 12 --approve`: the emitted Codex rules miss it; the hook denies it",
-        "gh-owner-approval: `gh pr comment 12 --body /approve`: the emitted Claude rules miss it; the hook denies it",
-        "gh-owner-approval: `gh pr comment 12 --body /approve`: the emitted Codex rules miss it; the hook denies it",
-        "gh-owner-approval: `gh pr comment 12 -b '/approve 4975e80'`: the emitted Claude rules miss it; the hook denies it",
-        "gh-owner-approval: `gh pr comment 12 -b '/approve 4975e80'`: the emitted Codex rules miss it; the hook denies it",
-        "gh-owner-approval: `gh issue comment 12 --body '/approve'`: the emitted Claude rules miss it; the hook denies it",
-        "gh-owner-approval: `gh issue comment 12 --body '/approve'`: the emitted Codex rules miss it; the hook denies it",
-        "gh-pr-merge-admin: `gh pr merge 12 --admin`: the emitted Claude rules miss it; the hook denies it",
-        "gh-pr-merge-admin: `gh pr merge 12 --admin`: the emitted Codex rules miss it; the hook denies it",
-        "gh-pr-merge-admin: `gh pr merge -R o/r 12 --squash --admin`: the emitted Claude rules miss it; the hook denies it",
-        "gh-pr-merge-admin: `gh pr merge -R o/r 12 --squash --admin`: the emitted Codex rules miss it; the hook denies it",
-        "git-tag: `git push origin --follow-tags`: the emitted Claude rules miss it; the hook denies it",
-        "git-tag: `git push origin --follow-tags`: the emitted Codex rules miss it; the hook denies it",
-        "git-tag: `git push origin refs/tags/v1`: the emitted Claude rules miss it; the hook denies it",
-        "git-tag: `git push origin refs/tags/v1`: the emitted Codex rules miss it; the hook denies it",
-        "git-tag: `git push origin HEAD:refs/tags/v1`: the emitted Claude rules miss it; the hook denies it",
-        "git-tag: `git push origin HEAD:refs/tags/v1`: the emitted Codex rules miss it; the hook denies it",
-        "git-tag: `git update-ref refs/tags/v1 HEAD`: the emitted Claude rules miss it; the hook denies it",
-        "git-tag: `git update-ref refs/tags/v1 HEAD`: the emitted Codex rules miss it; the hook denies it",
-        "gh-release: `gh release -R o/r create v1`: the emitted Claude rules miss it; the hook denies it",
-        "gh-release: `gh release -R o/r create v1`: the emitted Codex rules miss it; the hook denies it",
-        "gh-release: `gh -R o/r release create v1`: the emitted Claude rules miss it; the hook denies it",
-        "gh-release: `gh -R o/r release create v1`: the emitted Codex rules miss it; the hook denies it",
-        "forge-settings: `gh -R o/r secret set TOKEN`: the emitted Claude rules miss it; the hook denies it",
-        "forge-settings: `gh -R o/r secret set TOKEN`: the emitted Codex rules miss it; the hook denies it",
+        "git-force-push-plus: `git push origin +feat/x`: the emitted codex rules miss it",
+        "git-force-push-plus: `git push origin +main`: the emitted codex rules miss it",
+        "skip-hooks: `git -c core.hooksPath=/dev/null commit`: the emitted codex rules miss it",
+        "git-exec-setting: `git -c alias.x='!gh release create v1' x`: the emitted codex rules miss it",
+        "git-exec-setting: `git -c core.pager=less log`: the emitted codex rules miss it",
+        "git-exec-config: `git config alias.x '!sh'`: the emitted codex rules miss it",
     ];
 
-    /// The static gaps the rust pack adds.
-    const RUST_GAPS: &[&str] = &[
-        "publish: `cargo +stable publish`: the emitted Claude rules miss it; the hook denies it",
-        "publish: `cargo +stable publish`: the emitted Codex rules miss it; the hook denies it",
-        "publish: `cargo -q publish`: the emitted Claude rules miss it; the hook denies it",
-        "publish: `cargo -q publish`: the emitted Codex rules miss it; the hook denies it",
-    ];
-
-    /// Finding S8: with the emitted deny lists empty, the hook still denies every example,
-    /// but the check fails each rule whose file should have carried it.
+    /// Finding S8: the check fails each rule whose file should have carried it.
     #[test]
     fn empty_emitted_deny_lists_fail_the_check() {
         let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
@@ -471,15 +249,17 @@ mod tests {
         found.codex.clear();
         let report = check(&policy, &[], "main", &found);
         for id in ["git-tag", "gh-release", "git-force-push"] {
-            assert!(
-                report
-                    .failures
-                    .iter()
-                    .any(|line| line.starts_with(&format!("{id}: "))
-                        && line.contains("the emitted Claude rules miss it")),
-                "{id}: {:?}",
-                report.failures
-            );
+            for agent in ["claude", "codex"] {
+                assert!(
+                    report
+                        .failures
+                        .iter()
+                        .any(|line| line.starts_with(&format!("{id}: "))
+                            && line.contains(&format!("the emitted {agent} rules miss it"))),
+                    "{id} {agent}: {:?}",
+                    report.failures
+                );
+            }
         }
     }
 
@@ -519,31 +299,50 @@ mod tests {
             let report = check(&policy, &owned, "main", &found);
             assert_eq!(report.failures, Vec::<String>::new(), "packs {packs:?}");
             assert!(report.examples > 70, "{}", report.examples);
-            // Where an emitted file alone misses a deny rule's example; each rule names the
-            // gap, and the hook denies every one.
-            let mut expected: Vec<&str> = EXPECTED_GAPS.to_vec();
-            if !packs.is_empty() {
-                expected.extend(RUST_GAPS);
-            }
-            assert_eq!(report.gaps, expected, "packs {packs:?}");
+            assert_eq!(report.gaps, EXPECTED_GAPS, "packs {packs:?}");
         }
     }
 
-    /// The check fails a rule with no example and no reason, and an extra command that an
-    /// emitted file and the hook let through.
+    /// Ruling R-93: no question before a command no rule names, and the denies still hold.
     #[test]
-    fn a_rule_without_examples_and_a_missed_extra_fail() {
+    fn the_template_never_asks() {
+        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        let claude = emitted("parity_never_asks", &policy, &[]).claude;
+        assert_eq!(claude.ask, Vec::<String>::new());
+        let decide = |command| claude::decide(&claude, command, Decision::Ask);
+        for command in ["sed -i s/a/b/ file", "python3 build.py", "make | tee log"] {
+            assert_eq!(decide(command), Decision::Allow, "{command}");
+        }
+        for command in [
+            "rm -rf ~",
+            "git push --force",
+            "make && gh release create v1",
+        ] {
+            assert_eq!(decide(command), Decision::Deny, "{command}");
+        }
+    }
+
+    /// A policy that still asks gets no rule that allows every command.
+    #[test]
+    fn an_asking_policy_still_asks() {
+        let text = POLICY.replace("unmatched = \"allow\"", "unmatched = \"ask\"");
+        let policy = Policy::parse(&text, Path::new("policy.toml")).unwrap();
+        let claude = emitted("parity_asks", &policy, &[]).claude;
+        assert_eq!(
+            claude::decide(&claude, "python3 build.py", Decision::Ask),
+            Decision::Ask
+        );
+    }
+
+    #[test]
+    fn a_rule_without_examples_fails() {
         let text = POLICY.replace(
             "no_examples = \"a tool rule; tools are not shell commands\"\n",
             "",
         );
         let policy = Policy::parse(&text, Path::new("policy.toml")).unwrap();
-        let report = check(
-            &policy,
-            &[],
-            "main",
-            &emitted("parity_no_examples", &policy, &[]),
-        );
+        let found = emitted("parity_no_examples", &policy, &[]);
+        let report = check(&policy, &[], "main", &found);
         assert!(
             report
                 .failures
@@ -551,20 +350,6 @@ mod tests {
                 .any(|line| line.starts_with("web: no `match` example")),
             "{:?}",
             report.failures
-        );
-        let loose = POLICY.replace(
-            "id = \"gh-release\"\ntier = \"T4\"\ndecision = \"deny\"",
-            "id = \"gh-release\"\ntier = \"T4\"\ndecision = \"allow\"",
-        );
-        let loose = Policy::parse(&loose, Path::new("policy.toml")).unwrap();
-        let missed = check(&loose, &[], "main", &emitted("parity_loose", &loose, &[]));
-        assert!(
-            missed
-                .failures
-                .iter()
-                .any(|line| line.starts_with("extra: `command gh release create v1`")),
-            "{:?}",
-            missed.failures
         );
     }
 

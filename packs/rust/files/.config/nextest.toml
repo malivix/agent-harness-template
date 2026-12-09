@@ -4,7 +4,7 @@
 [profile.default]
 retries = 0
 
-# The `test` parser and the test-runs hook read this JUnit report at
+# The `test` parser reads this JUnit report at
 # target/nextest/default/junit.xml. JUnit XML is nextest's documented machine-readable output.
 [profile.default.junit]
 path = "junit.xml"

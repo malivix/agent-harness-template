@@ -124,7 +124,6 @@ These steps run from `harness init` on. Every other row is `planned` and names i
 | `agents-md`, `links` | QM-96, QM-82 | all findings |
 | `protected-diff` | QM-108 | committed `.worktrees/`, `.harness/` or `.artifacts/` paths, and an ADR moved to Accepted without the owner's approval of the head commit |
 | `test-integrity` | QM-40 | nothing; every finding is a report row |
-| `fails-first` | QM-213 | nothing; report only, and CI skips |
 | `verify` itself | QM-100 | a step that examined nothing |
 | pack: format (rust `fmt`) | QM-01 | any format diff |
 | pack: lint (rust `clippy`) | QM-05, QM-10 to QM-13, QM-109 | the lint table and the size limits |
@@ -228,7 +227,6 @@ Planned rows:
 | QM-40.disclosed | QM-40 findings that a `Test-change:` trailer disclosed in the full tier, kept for the evidence list | pack parser; own check (rust: syn and git harness) | full | report | none; listed for the owner | `test-integrity` |
 | QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed in CI | pack parser; own check (rust: syn and git harness) | full (CI) | report | none; listed for the owner | `test-integrity` |
 | QM-40.unapproved | QM-40 findings that a trailer disclosed in CI with no code owner's approval of the head commit | pack parser; own check (rust: syn and git harness) | full, CI | report | none; listed for the record | `test-integrity` |
-| QM-213 | New tests in the changed source files against the merge base that never failed in a run of the same checkout that the `test-runs` hook recorded; skips with no record, and the harness installs no hook that makes one | pack parser; own check (rust: syn and git harness) | fast | report | none; listed for the agent and the review | `fails-first` |
 
 How a weakened test is disclosed (other files link here):
 
@@ -237,7 +235,7 @@ How a weakened test is disclosed (other files link here):
 3. In CI, `test-integrity` runs from the merge-base build ([harness.md section 12.1](harness.md#121-merge-base-checks)).
 4. The independent agent review before each merge is the stop for a weakened test.
 
-Counters: QM-213, a recorded failure is any earlier failing run of the name, so review still reads the `Fails-first:` trailer and the test. QM-38, deleting or ignoring a failing test is a QM-40 finding. QM-40, body-hash matching catches a renamed test; asserting helpers count; the test-list compare catches tests switched off by build config and filters.
+Counters: QM-38, deleting or ignoring a failing test is a QM-40 finding. QM-40, body-hash matching catches a renamed test; asserting helpers count; the test-list compare catches tests switched off by build config and filters.
 
 Rules these rows check: CODE-28, TEST-02, TEST-03, TEST-04, TEST-05, TEST-08, TEST-10, TEST-11, AGT-04.
 

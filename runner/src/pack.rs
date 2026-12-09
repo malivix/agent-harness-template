@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::config::project::FileRule;
 use crate::exit::HarnessError;
 
 pub mod merge;
@@ -52,18 +51,6 @@ pub struct ProjectKeys {
     pub ci_components: Vec<String>,
     /// `[ci] setup`.
     pub ci_setup: Vec<String>,
-}
-
-/// `[hooks]`: the pack's agent hook rules.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct Hooks {
-    /// Command prefixes whose runs the test-runs hook records.
-    pub test_commands: Vec<String>,
-    /// Format rules.
-    pub format: Vec<FileRule>,
-    /// Lint rules.
-    pub lint: Vec<FileRule>,
 }
 
 /// Where a pack file installs.
@@ -124,9 +111,6 @@ pub struct Pack {
     /// `[project]`.
     #[serde(default)]
     pub project: ProjectKeys,
-    /// `[hooks]`.
-    #[serde(default)]
-    pub hooks: Hooks,
     /// `[files]`: pack path to install target.
     #[serde(default)]
     pub files: BTreeMap<String, Target>,
@@ -139,6 +123,9 @@ pub struct Pack {
     /// `[rules]`: installs under `.claude/rules/`.
     #[serde(default)]
     pub rules: Option<Dir>,
+    /// `[hooks]`: rules of the agent hooks that ruling R-93 deleted; kept so an older pack loads.
+    #[serde(default)]
+    pub hooks: crate::config::Retired,
     /// `[test_list]`.
     #[serde(default)]
     pub test_list: Option<TestListCommand>,

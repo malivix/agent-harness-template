@@ -42,3 +42,14 @@ pub(crate) fn parse_toml<T: serde::de::DeserializeOwned>(
         message: error.message().to_owned(),
     })
 }
+
+/// A retired key of a file a project owns: it loads, so an older file still parses, and its
+/// value is not kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Retired;
+
+impl<'de> serde::Deserialize<'de> for Retired {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(deserializer).map(|_| Self)
+    }
+}

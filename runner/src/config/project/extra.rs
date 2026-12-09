@@ -105,54 +105,6 @@ impl Default for Quality {
     }
 }
 
-/// One per-glob hook rule of a pack: run `program args... <file>` on each edited file that
-/// matches `glob`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FileRule {
-    /// The glob of the edited files, relative to the root.
-    pub glob: String,
-    /// The bare program name.
-    pub program: String,
-    /// The arguments; the file path is appended.
-    #[serde(default)]
-    pub args: Vec<String>,
-}
-
-/// `[hooks]`: limits of the agent hooks, and the format and lint rules from the packs.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct Hooks {
-    /// The lint hook's time limit in seconds.
-    pub lint_limit_s: u64,
-    /// The most characters the lint hook hands back.
-    pub lint_max_chars: usize,
-    /// The size cap of the test-runs record.
-    pub test_record_max_bytes: u64,
-    /// The oldest test report the test-runs hook reads.
-    pub test_report_max_age_s: u64,
-    /// The format rules, per glob.
-    pub format: Vec<FileRule>,
-    /// The lint rules, per glob.
-    pub lint: Vec<FileRule>,
-    /// The command prefixes whose runs the test-runs hook records, such as `cargo test`.
-    pub test_commands: Vec<String>,
-}
-
-impl Default for Hooks {
-    fn default() -> Self {
-        Self {
-            lint_limit_s: 60,
-            lint_max_chars: 4000,
-            test_record_max_bytes: 1_048_576,
-            test_report_max_age_s: 600,
-            format: Vec::new(),
-            lint: Vec::new(),
-            test_commands: Vec::new(),
-        }
-    }
-}
-
 /// One `[[test_list]]` row: a command that prints one test name per line, run in `path`. The
 /// language-neutral `test-lists` check compares its output at the head and the merge base.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

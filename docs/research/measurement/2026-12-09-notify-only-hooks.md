@@ -8,19 +8,19 @@ Ruling R-92 removed the harness's agent hooks, because the owner rejects hooks t
 
 ## What our runs show
 
-The final code of each recorded run was rebuilt and linted again. The table counts runs that ended with a lint or build error.
+The final code of each recorded single-task run, bare or with the template, was rebuilt and linted again. The table counts runs that ended with a lint or build error.
 
 | Agent | No harness | Template |
 | --- | --- | --- |
 | Codex | 10 of 59 | 1 of 44 |
-| Claude | 2 of 42 | 0 of 23 |
+| Claude | 2 of 42 | 0 of 16 |
 
-With the template that is 1 run in 67. The rule set before the count was to stop below 1 in 5 of the runs, and harness runs are the ones that matter, since a hook ships with the harness. So no hook was built and no model money was spent.
+With the template that is 1 run in 60. The rule set before the count was to stop below 1 in 5 of the runs, and harness runs are the ones that matter, since a hook ships with the harness. So no hook was built and no model money was spent.
 
 Limits:
 
 - The runs cover few tasks. All 10 Codex errors without a harness are on one task, so the table does not show that the template helps.
-- Seven of the Claude template runs ended in an agent error.
+- Seven more Claude template runs hit the spend limit and did no work, so they are not counted.
 - The Claude template runs still had the old lint hook. Codex loaded no project hooks.
 - Only the final code was checked. A notice might still save time earlier in a run.
 

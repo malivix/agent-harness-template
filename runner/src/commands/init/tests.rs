@@ -126,7 +126,7 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
 }
 
 /// A multi-repo root lists its repos in `harness/workspace.toml`, keeps the repos' packs out of
-/// the root, and sends edits to the policy hook.
+/// the root, and gets no agent hook.
 #[test]
 fn a_multi_repo_root_lists_its_repos_in_workspace_toml() {
     let fixture = Fixture::new("init_multi_repo_root");
@@ -148,13 +148,7 @@ fn a_multi_repo_root_lists_its_repos_in_workspace_toml() {
     assert_eq!(project.units, []);
     let settings: serde_json::Value =
         serde_json::from_str(&read(&fixture, ".claude/settings.json")).unwrap();
-    let pre: Vec<&str> = settings["hooks"]["PreToolUse"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|group| group["matcher"].as_str())
-        .collect();
-    assert_eq!(pre, ["Bash", "Edit|Write|MultiEdit|NotebookEdit"]);
+    assert_eq!(settings.get("hooks"), None, "no agent hook is generated");
     let outputs = crate::sync::render(fixture.root()).unwrap();
     assert_eq!(
         crate::sync::drift(fixture.root(), &outputs),

@@ -5,7 +5,7 @@ Status: **Proposed** (agent, 2026-12-05). The owner can overrule any decision; e
 ## 1. Goal
 
 Give any project the harness quality that nexo reached: rules with IDs, checks that enforce
-them, skills, subagents, hooks for Claude Code and Codex, a gate runner, quality measures and CI.
+them, skills, subagents, a gate runner, quality measures and CI.
 The template must:
 
 1. work in any language;
@@ -140,8 +140,8 @@ compares test lists from a `list_tests` command between the head and the merge b
 
 ### D-6 Autonomy by reversibility
 
-`harness/policy.toml` defines tiers. It is compiled into Claude permissions and hooks and into
-Codex rules and hooks, so the two agents match. A test checks that they match.
+`harness/policy.toml` defines tiers. It is compiled into Claude permissions and into
+Codex rules, so the two agents match. A test checks that they match.
 
 | Tier | Meaning | Who acts |
 | --- | --- | --- |
@@ -168,12 +168,11 @@ The tiers are enforced in two places of different strength. The security boundar
 pull request, which runs the core checks from the merge-base copy (D-7 item 5), together with
 the forge's required code-owner review of every protected and core path: the branch ruleset
 requires the `required` check and a code owner's review, and `protected-diff` fails an
-unapproved T3 change in CI (the owner approves by a review, or by a `/approve` comment, which the `owner-approval` workflow turns into a commit status; R-87). The agent can reach neither. The policy hook, the local git hooks,
+unapproved T3 change in CI (the owner approves by a review, or by a `/approve` comment, which the `owner-approval` workflow turns into a commit status; R-87). The agent can reach neither. The permission rules, the local git hooks,
 the ledger and `harness trust` run on the agent's machine; they are guard rails against
 accidents and casual edits, not against a determined local agent. So the owner sets up the
 boundary once per project: land CODEOWNERS on the default branch, protect it with the required
-check and code-owner review (stale approvals dismissed), set `core.hooksPath`, and trust the
-project's Codex hooks. Without the ruleset the CI rows and CODEOWNERS only report.
+check and code-owner review (stale approvals dismissed), and set `core.hooksPath`. Without the ruleset the CI rows and CODEOWNERS only report.
 
 `harness sync` keeps to the same line: the project-file keys that decide what CI runs, who owns
 a path and what the hooks call render from the merge base's copy, so a branch cannot widen its
@@ -185,8 +184,8 @@ nexo built a Stop hook, a scorecard and evidence gates, then removed them becaus
 friction in the agent's turn (commit bc22ba3). So every new item starts as a report in a
 scheduled or CI job, not a gate in the turn.
 
-1. **Ledger.** The runner and hooks append records to `.harness/ledger/*.jsonl`: verify
-   failures, hook denials, `blocked` calls and near misses. Each record carries a failure class
+1. **Ledger.** The runner appends records to `.harness/ledger/*.jsonl`: verify
+   failures, `blocked` calls and near misses. Each record carries a failure class
    from a closed list, chosen by rule first. The records are hash-chained.
 2. **Proposals.** `harness improve` (scheduled) reads the ledger and writes at most N
    proposals. Each proposal changes one item, by rule ID, and states a prediction that can be

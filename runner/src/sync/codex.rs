@@ -1,5 +1,5 @@
 //! The Codex files: `.codex/config.toml` (a managed block of top-level keys from
-//! `[sandbox]`), `.codex/hooks.json` (the harness hook groups) and `.codex/rules/project.rules`
+//! `[sandbox]`), `.codex/hooks.json` (the project's own hook groups) and `.codex/rules/project.rules`
 //! (a managed block of prefix rules). Content outside the managed parts stays.
 
 use serde_json::{Map, Value};
@@ -24,7 +24,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     let sandbox = &inputs.policy.sandbox;
     let config_block = format!(
         "{HASH_START}\n# Written by `harness sync` from harness/policy.toml [sandbox]. Codex loads this\n\
-         # file, hooks.json and rules/ only in a trusted project; trust each hook with /hooks.\n\
+         # file and rules/ only in a trusted project.\n\
          approval_policy = \"{}\"\napprovals_reviewer = \"{}\"\nsandbox_mode = \"{}\"\n\
          sandbox_workspace_write = {{ network_access = {} }}\n{HASH_END}\n",
         sandbox.codex_approval_policy,
@@ -51,13 +51,13 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         },
         None => Map::new(),
     };
-    let generated = hooks::to_json(inputs, &hooks::codex(inputs));
-    let merged = hooks::merge(root.get("hooks"), generated, &inputs.project.project.runner);
-    root.insert("hooks".to_owned(), merged);
+    // Written even when empty, so an upgrade clears the hooks an earlier version wrote.
+    let kept = hooks::without_harness(root.get("hooks"), &inputs.project.project.runner);
+    root.insert("hooks".to_owned(), Value::Object(kept));
     let rules = codex::prefix_rules(inputs.policy, &inputs.packs(), inputs.default_branch());
     let rules_block = format!(
         "{HASH_START}\n# Written by `harness sync` from the deny rules of harness/policy.toml. Each\n\
-         # rule is a literal command prefix; the policy hook covers flags anywhere in the argv.\n\n{}{HASH_END}\n",
+         # rule is a literal command prefix.\n\n{}{HASH_END}\n",
         codex::render(&rules)
     );
     let rules_text = replace_block(

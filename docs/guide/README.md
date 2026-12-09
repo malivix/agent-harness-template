@@ -116,25 +116,12 @@ The policy decides what an agent may do alone:
 | T3 | thresholds, protected paths, a new dependency, accepting an ADR | owner, batched |
 | T4 | publish, release, forge settings, secrets | owner only |
 
-The policy hook (`harness hook policy`) runs before every shell command and every edit, for
-Claude Code and Codex alike:
+The harness adds no agent hook (ruling R-92): nothing it installs runs before or after an
+agent's tool call. `harness sync` still compiles the rules of `harness/policy.toml` into each
+agent's own permission settings. Those match a command's first words only, so a flag placed later
+(`git reset HEAD~1 --hard`) passes.
 
-- A shell command is split on `&&`, `||`, `;`, `|` and new lines. Each part has its wrappers
-  taken off (`env`, `command`, `exec`, `timeout`, `xargs`, `sudo`, a path such as
-  `/usr/bin/gh`, `sh -c "..."`, `$(...)`, git's global options) and meets every deny rule of
-  `harness/policy.toml`. Git settings that run programs (`git -c alias.x='!...'`,
-  `git config alias.*`, a pager or an editor) and global or system git config writes are
-  denied.
-- An edit of the files that judge agents is denied in every project and workspace root: the
-  policy, gate, quality and tool files under `harness/`, CODEOWNERS, `.github/workflows/` and
-  `.githooks/`. The runner compiles this list in, so deleting the policy rule does not lift it.
-- The policy comes from the merge-base copy of `harness/policy.toml` when there is one, so an
-  edit in the working tree cannot loosen it.
-- The hook fails closed: a payload it cannot read or parse, or a policy, project or workspace
-  file that does not load, denies the call with the reason. Each denial adds a `hook` record
-  to the ledger.
-
-**Where the security boundary is.** The policy hook, the local git hooks and the ledger are
+**Where the security boundary is.** The permission rules, the local git hooks and the ledger are
 guard rails against accidents and casual edits. They run on the agent's machine, so they do not
 stop a determined local agent: it can skip a hook, edit a file another way or rewrite local
 state. The boundary is two things the agent cannot reach:
@@ -178,8 +165,7 @@ Set up once, after `init` (an agent may not do these):
    request that edits `.github/workflows/` can make `required` pass without running
    `protected-diff`, and nothing stops it merging (ruling R-88).
 3. Run `git config core.hooksPath .githooks` in each clone (`init` does it when you run it).
-4. Trust the project's Codex hooks in Codex, when the project uses Codex.
-5. Nothing to set up for `/approve`: the `owner-approval` workflow that `harness sync` writes
+4. Nothing to set up for `/approve`: the `owner-approval` workflow that `harness sync` writes
    asks for its own token permissions (`statuses`, `pull-requests` and `actions` write,
    `contents` read). If its rerun of `ci` fails, the status is already set, so rerun `ci` by
    hand. Where the ruleset of step 2 requires a code-owner review, `/approve` passes only the
@@ -207,7 +193,7 @@ Then:
 
 ## 6. The harness improves itself
 
-The runner and the policy hook write every failure, denial and `blocked` call to a hash-chained
+The runner writes every failure and `blocked` call to a hash-chained
 ledger in `.harness/ledger/`, with a tail anchor in `.harness/state/ledger-anchor` that shows a
 truncated or removed file. Agents may add only `note` records (`harness ledger add`), which
 count as no evidence. The chain and anchor show accidents and casual edits, not a determined
@@ -316,4 +302,4 @@ For a project that already has a harness, nexo for example:
 | `harness stats` | autonomy and failure measures |
 | `harness blocked "<reason>"` | stop and record why |
 | `harness trust` | a person pins the no-VCS policy by digest |
-| `harness hook <name>` | called by agent hooks |
+| `harness hook <name>` | runs one hook by hand; `sync` installs none |

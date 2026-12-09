@@ -15,7 +15,7 @@ Records live in `.harness/ledger/<kind>.jsonl`, at the workspace root when the c
 | `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
-| `hook` | the policy hook: one record per denial, `policy-deny`, or `config-error` when it could not judge the call |
+| `hook` | the policy hook, which no agent runs by default: one record per denial, `policy-deny`, or `config-error` when it could not judge the call |
 | `owner` | `harness owner-queue add` and `ask` |
 | `note` | `harness ledger add`: an agent's own note; `improve` does not count notes as evidence |
 

@@ -92,7 +92,7 @@ For each of these, a repo uses its own copy when it has one, else the root's:
 
 **Proposed:** worktrees live at `<root>/.worktrees/<repo>/<branch-slug>`, so every session of the workspace finds them in one place. `harness workon` refuses a repo without git, because it has no worktrees.
 
-The policy rule `multi-repo-outside-worktree` denies agent edits to a git repo's main checkout. The policy hook, which `harness sync` registers for edit tools while the policy has this rule, runs the logic of `harness workspace check-edit <path>`: exit 0 allows, exit 1 denies with the reason. Files of a no-VCS repo stay editable in place.
+The policy rule `multi-repo-outside-worktree` denies agent edits to a git repo's main checkout. No hook enforces it; `harness workspace check-edit <path>` answers it on request: exit 0 allows, exit 1 denies with the reason. Files of a no-VCS repo stay editable in place.
 
 ### Leases and `THEIRS`
 

@@ -1,142 +1,12 @@
-//! The agent hooks both agents get (harness.md section 5), and the git hooks.
+//! Agent hooks and git hooks.
 //!
-//! | Hook | Claude Code | Codex |
-//! | --- | --- | --- |
-//! | `policy` | `PreToolUse` `Bash` and `Edit\|Write\|MultiEdit\|NotebookEdit` | `PreToolUse` `^Bash$` and `^(apply_patch\|Edit\|Write)$` |
-//! | `format` | `PostToolUse` `Edit\|Write\|MultiEdit\|NotebookEdit` | `PostToolUse` `^(apply_patch\|Edit\|Write)$` |
-//! | `lint` | `PostToolUse` `Edit\|Write\|MultiEdit`, 120 s | `PostToolUse` `^(apply_patch\|Edit\|Write)$`, 120 s |
-//! | `test-runs` | `PostToolUse` and `PostToolUseFailure` `Bash`, one `if` per test command | `PostToolUse` `^Bash$`; the hook filters the command |
-//! | `doctor` | `SessionStart` `startup` | `SessionStart` `startup` |
-//! | `pinned` | `SessionStart` `compact` | `PostCompact` |
-//!
-//! The source harness gave Codex no `test-runs` hook and Claude no `pinned` hook, and neither
-//! had a policy hook; each agent now gets all six.
+//! The harness ships no agent hook (ruling R-92): a hook in the agent's turn blocked or slowed
+//! it and showed no benefit. `sync` takes out the harness hook groups an earlier version wrote
+//! and leaves the project's own.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
-use super::{Inputs, Output, hook_command};
-
-/// One hook command under an event and a matcher.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    /// The event name.
-    pub event: &'static str,
-    /// The matcher, when the event takes one.
-    pub matcher: Option<&'static str>,
-    /// The hook name of `harness hook <name>`.
-    pub name: &'static str,
-    /// Claude Code's `if` filter.
-    pub filter: Option<String>,
-    /// The time limit in seconds.
-    pub timeout: Option<u64>,
-}
-
-const fn entry(event: &'static str, matcher: Option<&'static str>, name: &'static str) -> Entry {
-    Entry {
-        event,
-        matcher,
-        name,
-        filter: None,
-        timeout: None,
-    }
-}
-
-/// The hook entries of Claude Code.
-#[must_use]
-pub fn claude(inputs: &Inputs<'_>) -> Vec<Entry> {
-    let mut out = vec![
-        entry("PreToolUse", Some("Bash"), "policy"),
-        entry(
-            "PreToolUse",
-            Some("Edit|Write|MultiEdit|NotebookEdit"),
-            "policy",
-        ),
-    ];
-    out.push(entry(
-        "PostToolUse",
-        Some("Edit|Write|MultiEdit|NotebookEdit"),
-        "format",
-    ));
-    out.push(Entry {
-        timeout: Some(120),
-        ..entry("PostToolUse", Some("Edit|Write|MultiEdit"), "lint")
-    });
-    for event in ["PostToolUse", "PostToolUseFailure"] {
-        for command in &inputs.project.hooks.test_commands {
-            out.push(Entry {
-                filter: Some(format!("Bash({command} *)")),
-                ..entry(event, Some("Bash"), "test-runs")
-            });
-        }
-    }
-    out.push(entry("SessionStart", Some("startup"), "doctor"));
-    out.push(entry("SessionStart", Some("compact"), "pinned"));
-    out
-}
-
-/// The hook entries of Codex.
-#[must_use]
-pub fn codex(inputs: &Inputs<'_>) -> Vec<Entry> {
-    let edits = Some("^(apply_patch|Edit|Write)$");
-    let mut out = vec![
-        entry("PreToolUse", Some("^Bash$"), "policy"),
-        entry("PreToolUse", edits, "policy"),
-    ];
-    out.push(entry("PostToolUse", edits, "format"));
-    out.push(Entry {
-        timeout: Some(120),
-        ..entry("PostToolUse", edits, "lint")
-    });
-    if !inputs.project.hooks.test_commands.is_empty() {
-        out.push(entry("PostToolUse", Some("^Bash$"), "test-runs"));
-    }
-    out.push(entry("PostCompact", None, "pinned"));
-    out.push(entry("SessionStart", Some("startup"), "doctor"));
-    out
-}
-
-/// The `hooks` object of `entries`: per event, one group per matcher in first-seen order.
-#[must_use]
-pub fn to_json(inputs: &Inputs<'_>, entries: &[Entry]) -> Map<String, Value> {
-    let mut events: Map<String, Value> = Map::new();
-    for item in entries {
-        let mut hook = Map::new();
-        hook.insert("type".to_owned(), json!("command"));
-        if let Some(filter) = &item.filter {
-            hook.insert("if".to_owned(), json!(filter));
-        }
-        hook.insert("command".to_owned(), json!(hook_command(inputs, item.name)));
-        if let Some(timeout) = item.timeout {
-            hook.insert("timeout".to_owned(), json!(timeout));
-        }
-        let groups = events
-            .entry(item.event.to_owned())
-            .or_insert_with(|| Value::Array(Vec::new()));
-        let Value::Array(groups) = groups else {
-            continue;
-        };
-        let matcher = item.matcher.map(Value::from);
-        let same = groups.iter_mut().find(|group| {
-            group.get("matcher") == matcher.as_ref() && group.get("matcher").is_some()
-        });
-        let hook = Value::Object(hook);
-        match same
-            .and_then(|group| group.get_mut("hooks"))
-            .and_then(Value::as_array_mut)
-        {
-            Some(list) if item.name == "test-runs" => list.push(hook),
-            _ => {
-                let mut group = Map::new();
-                if let Some(matcher) = matcher {
-                    group.insert("matcher".to_owned(), matcher);
-                }
-                group.insert("hooks".to_owned(), Value::Array(vec![hook]));
-                groups.push(Value::Object(group));
-            }
-        }
-    }
-    events
-}
+use super::{Inputs, Output};
 
 /// True when a hook group runs a harness hook, so `sync` owns it.
 fn is_harness_group(group: &Value, runner: &str) -> bool {
@@ -155,10 +25,9 @@ fn is_harness_group(group: &Value, runner: &str) -> bool {
         })
 }
 
-/// `current` hooks with every harness group dropped and the `generated` groups added: the
-/// project's own hook groups stay, before the harness's.
+/// `current` hooks with every harness group dropped: the project's own hook groups stay.
 #[must_use]
-pub fn merge(current: Option<&Value>, generated: Map<String, Value>, runner: &str) -> Value {
+pub fn without_harness(current: Option<&Value>, runner: &str) -> Map<String, Value> {
     let mut out: Map<String, Value> = Map::new();
     if let Some(Value::Object(events)) = current {
         for (event, groups) in events {
@@ -173,16 +42,7 @@ pub fn merge(current: Option<&Value>, generated: Map<String, Value>, runner: &st
             }
         }
     }
-    for (event, groups) in generated {
-        let Value::Array(groups) = groups else {
-            continue;
-        };
-        let slot = out.entry(event).or_insert_with(|| Value::Array(Vec::new()));
-        if let Value::Array(list) = slot {
-            list.extend(groups);
-        }
-    }
-    Value::Object(out)
+    out
 }
 
 /// `.githooks/pre-commit` and `commit-msg`, each three lines that call the runner.
@@ -213,51 +73,23 @@ pub fn git_hooks(inputs: &Inputs<'_>) -> Vec<Output> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
-    use crate::config::project::Project;
-    use crate::fixture::Fixture;
-    use crate::policy::Policy;
 
-    const POLICY: &str = include_str!("../../../template/harness/policy.toml");
-
-    /// Whether Claude and Codex send edits to the policy hook under `policy`.
-    fn edit_policy_matchers(root: &std::path::Path, policy: &str) -> (bool, bool) {
-        let project = Project::default();
-        let policy = Policy::parse(policy, std::path::Path::new(crate::policy::FILE)).unwrap();
-        let raw = toml::Table::new();
-        let inputs = Inputs {
-            root,
-            project: &project,
-            raw: &raw,
-            policy: &policy,
-            git: false,
-        };
-        let edit_policy = |entries: Vec<Entry>, matcher: &str| {
-            entries.iter().any(|item| {
-                item.event == "PreToolUse" && item.name == "policy" && item.matcher == Some(matcher)
-            })
-        };
-        (
-            edit_policy(claude(&inputs), "Edit|Write|MultiEdit|NotebookEdit"),
-            edit_policy(codex(&inputs), "^(apply_patch|Edit|Write)$"),
-        )
-    }
-
-    /// Every project sends edits to the policy hook, whatever its policy says: the runner's
-    /// protected-file floor applies in every layout, inside a workspace and in a lone clone.
+    /// An upgrade takes out what an earlier version wrote and keeps the project's own hooks.
     #[test]
-    fn edits_always_go_to_the_policy_hook() {
-        let root = Fixture::new("sync_hooks_multi_repo");
-        root.write(crate::workspace::FILE, "[[repo]]\npath = \"repo-a\"\n");
-        root.write("repo-a/harness/project.toml", "version = 1\n");
-        let alone = Fixture::new("sync_hooks_single_repo");
-        for folder in [root.root(), &root.root().join("repo-a"), alone.root()] {
-            assert_eq!(edit_policy_matchers(folder, POLICY), (true, true));
-        }
-        // The template without its path rules still sends edits to the hook.
-        let start = POLICY.find("[[path_rule]]").unwrap();
-        let end = POLICY.find("[[protected]]").unwrap();
-        let unhooked = format!("{}{}", &POLICY[..start], &POLICY[end..]);
-        assert_eq!(edit_policy_matchers(alone.root(), &unhooked), (true, true));
+    fn only_the_projects_own_hooks_stay() {
+        let own = json!({"hooks": [{"type": "command", "command": "./notify.sh"}]});
+        let harness = |command: &str| json!({"matcher": "Bash", "hooks": [{"type": "command", "command": command}]});
+        let current = json!({
+            "PreToolUse": [harness("cd \"$(git rev-parse)/..\" && harness hook policy")],
+            "PostToolUse": [harness("cargo xtask hook lint"), own],
+        });
+        assert_eq!(
+            Value::Object(without_harness(Some(&current), "harness")),
+            json!({"PostToolUse": [own]})
+        );
+        assert!(without_harness(None, "harness").is_empty());
     }
 }

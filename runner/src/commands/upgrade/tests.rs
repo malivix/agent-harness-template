@@ -227,10 +227,53 @@ fn upgrade_names_the_refusals_the_policy_lacks() {
         let notes: Vec<_> = report
             .lines
             .iter()
-            .filter(|line| line.contains("rules to copy: git-clean;"))
+            .filter(|line| line.contains("rules to copy: git-clean."))
             .collect();
         assert_eq!(notes.len(), 1, "{:?}", report.lines);
     }
     assert_eq!(check.code, applied.code, "{:?}", check.lines);
     assert_eq!(read(&fixture, path), ours);
+}
+
+/// The pack list is the one `harness sync` compiles rules for, not the lock's, which `init`
+/// wrote and nothing updates.
+#[test]
+fn the_notice_uses_the_packs_of_the_project_file() {
+    let fixture = Fixture::new("upgrade_policy_notice_packs");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let path = "harness/policy.toml";
+    let ours = read(&fixture, path).replace("[\"cargo publish\"]", "[\"cargo yank\"]");
+    fixture.write(&format!("app/{path}"), &ours);
+    assert_eq!(policy_notice::lines(&root, &v2), Vec::<String>::new());
+    let project_path = "harness/project.toml";
+    let project = read(&fixture, project_path);
+    let line = project
+        .lines()
+        .find(|line| line.starts_with("packs = "))
+        .unwrap();
+    let edited = project.replacen(line, "packs = [\"core\", \"rust\"]", 1);
+    fixture.write(&format!("app/{project_path}"), &edited);
+    let lines = policy_notice::lines(&root, &v2);
+    assert!(lines[0].contains("rules to copy: publish."), "{lines:?}");
+}
+
+/// A newer template may hold a policy key this runner does not know. The upgrade still runs to
+/// its end and says that it compared nothing.
+#[test]
+fn an_unreadable_policy_never_stops_the_upgrade() {
+    let fixture = Fixture::new("upgrade_policy_notice_unreadable");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let newer = include_str!("../../../../template/harness/policy.toml").to_owned()
+        + "\n[future]\nkey = 1\n";
+    fixture.write("v2/template/harness/policy.toml", &newer);
+    for mode in [Mode::Check, Mode::Apply] {
+        let report = run_in(&root, &v2, mode).unwrap();
+        let text = report.lines.join("\n");
+        assert!(
+            text.contains("could not compare harness/policy.toml"),
+            "{text}"
+        );
+    }
+    let lock = Lock::load(&root).unwrap().unwrap();
+    assert_eq!(lock.template_version, "0.2.0");
 }

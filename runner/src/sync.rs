@@ -119,13 +119,7 @@ impl Inputs<'_> {
     /// The packs the project lists, with `core`.
     #[must_use]
     pub fn packs(&self) -> Vec<String> {
-        let mut packs = self.project.project.packs.clone();
-        for unit in &self.project.units {
-            packs.extend(unit.packs.iter().cloned());
-        }
-        packs.sort();
-        packs.dedup();
-        packs
+        self.project.all_packs()
     }
 
     /// The current text of `path`, or `None`.

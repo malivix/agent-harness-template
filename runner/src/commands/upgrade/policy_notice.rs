@@ -11,26 +11,30 @@ use crate::policy::{Decision, FILE, Policy};
 use crate::scaffold::source::Source;
 
 /// The lines about what the template at `source` refuses and the policy of the project at
-/// `root` does not. Empty when there is nothing to say, or when either has no policy file.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Config`] when a policy file or the project file does not load.
-pub(super) fn lines(
-    root: &Path,
-    source: &Source,
-    packs: &[String],
-) -> Result<Vec<String>, HarnessError> {
+/// `root` does not. Empty when there is nothing to say, or when either has no policy file. A
+/// file that does not load is said, never an error: a notice must not stop an upgrade half way,
+/// and a newer template's policy may hold keys this runner does not know.
+pub(super) fn lines(root: &Path, source: &Source) -> Vec<String> {
     let template_root = source.dir.join("template");
     if !root.join(FILE).is_file() || !template_root.join(FILE).is_file() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
+    load_and_compare(root, &template_root).unwrap_or_else(|error| {
+        vec![format!(
+            "upgrade: could not compare {FILE} with the template's, so a missing refusal is not \
+             named here: {error}"
+        )]
+    })
+}
+
+/// [`compare`] for the project at `root`, with the packs `harness sync` compiles rules for.
+fn load_and_compare(root: &Path, template_root: &Path) -> Result<Vec<String>, HarnessError> {
     let project = crate::config::project::Project::load(root)?;
     let branch = project.workspace.default_branch.as_deref();
     Ok(compare(
         &Policy::load(root)?,
-        &Policy::load(&template_root)?,
-        packs,
+        &Policy::load(template_root)?,
+        &project.all_packs(),
         branch.unwrap_or("main"),
     ))
 }
@@ -42,12 +46,13 @@ fn compare(ours: &Policy, theirs: &Policy, packs: &[String], branch: &str) -> Ve
     let asks = ours.defaults.unmatched != Decision::Allow;
     if !missing.is_empty() {
         let effect = if asks {
-            "copy them before you set unmatched = \"allow\""
+            "before the owner sets unmatched = \"allow\""
         } else {
-            "unmatched = \"allow\" runs those commands with no question, so copy them now"
+            "now, since unmatched = \"allow\" runs those commands with no question"
         };
         return vec![format!(
-            "upgrade: {FILE} refuses less than the template's; rules to copy: {}; {effect}",
+            "upgrade: {FILE} refuses less than the template's; rules to copy: {}. Add their \
+             patterns to your own rules and run harness sync, {effect}",
             missing.join(", ")
         )];
     }
@@ -92,7 +97,8 @@ fn covered(have: &Permissions, rule: &str) -> bool {
     let command = rule
         .strip_prefix("Bash(")
         .and_then(|rest| rest.strip_suffix(')'))
-        .map(|inner| inner.replace('*', "x"));
+        // `*` stands for any text, so no literal pattern of the project may match it.
+        .map(|inner| inner.replace('*', "\u{1}"));
     have.deny.iter().any(|own| {
         own == rule
             || command
@@ -150,9 +156,10 @@ mod tests {
         let asking = compare_to_template(&narrow.replace(ALLOW, ASK));
         assert_eq!(asking.len(), 1, "{asking:?}");
         assert!(
-            asking[0].contains("rules to copy: rm-recursive-home-or-root; copy them before"),
+            asking[0].contains("rules to copy: rm-recursive-home-or-root. Add"),
             "{asking:?}"
         );
+        assert!(asking[0].contains("before the owner"), "{asking:?}");
         let allowing = compare_to_template(&narrow);
         assert!(allowing[0].contains("with no question"), "{allowing:?}");
     }
@@ -166,7 +173,7 @@ mod tests {
         );
         let lines = compare_to_template(&text);
         assert!(
-            lines[0].contains("rules to copy: git-reset-hard, secrets;"),
+            lines[0].contains("rules to copy: git-reset-hard, secrets."),
             "{lines:?}"
         );
     }

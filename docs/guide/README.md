@@ -124,8 +124,9 @@ to be asked). The rules match a command's first words only, so a flag placed lat
 (`git reset HEAD~1 --hard`) passes. Nothing the harness writes turns on Claude Code's own sandbox.
 
 A project that upgrades keeps its own `harness/policy.toml`, with the asking. To stop the asking,
-first copy the rules that `harness upgrade` names from the template's file: the older file
-refuses fewer commands. Then set `unmatched = "allow"` and run `harness sync`.
+first add the patterns of the rules that `harness upgrade` names, from the template's file, to
+your own: the older file refuses fewer commands. Then set `unmatched = "allow"` and run
+`harness sync`.
 
 **Where the security boundary is.** The permission rules, the local git hooks and the ledger are
 guard rails against accidents and casual edits. They run on the agent's machine, so they do not

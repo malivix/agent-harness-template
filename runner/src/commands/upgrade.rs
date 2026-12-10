@@ -90,7 +90,7 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
     lines.extend(plan_lines(&plan));
     let due =
         plan.iter().any(|step| step.action.is_drift()) || source.version != lock.template_version;
-    let notice = policy_notice::lines(root, source, &lock.packs)?;
+    let notice = policy_notice::lines(root, source);
     if mode == Mode::Check {
         lines.extend(notice);
         lines.push(if due {

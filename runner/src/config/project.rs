@@ -672,6 +672,19 @@ fn strings(items: &[&str]) -> Vec<String> {
 }
 
 impl Project {
+    /// The packs of `[project]` and of every unit, sorted, each once. They decide which pack
+    /// rules of the policy apply.
+    #[must_use]
+    pub fn all_packs(&self) -> Vec<String> {
+        let mut packs = self.project.packs.clone();
+        for unit in &self.units {
+            packs.extend(unit.packs.iter().cloned());
+        }
+        packs.sort();
+        packs.dedup();
+        packs
+    }
+
     /// Reads `harness/project.toml` under `root`. A missing file gives the defaults.
     ///
     /// # Errors

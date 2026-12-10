@@ -1,7 +1,8 @@
 //! The command name that hints print. Messages are written with nexo's `cargo xtask`; the
 //! output module swaps it for `[project] runner` of the project the run started in, so every
-//! fix line names the command the project's agents type. With no `harness/project.toml` the
-//! text stays as it is, which keeps the nexo round trip byte-identical.
+//! fix line names the command the project's agents type. A harness with no
+//! `harness/project.toml` keeps the text as it is, which keeps the nexo round trip
+//! byte-identical. Outside any project the name is `harness`.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -12,9 +13,10 @@ pub const WRITTEN: &str = "cargo xtask";
 static NAME: OnceLock<String> = OnceLock::new();
 
 /// Sets the runner name from the project file found at or above `start`. A later call changes
-/// nothing; a missing or invalid file leaves the messages as written.
+/// nothing; a harness with no project file, or a bad one, leaves the messages as written.
 pub fn init_from(start: &Path) {
     let Some(root) = crate::repo::harness_root(start) else {
+        set("harness");
         return;
     };
     if !root.join(crate::config::project::FILE).is_file() {

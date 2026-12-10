@@ -44,7 +44,7 @@ A folder may hold its own `AGENTS.md` when its local rules differ. The nearest f
 
 ### 2.2 CLAUDE.md
 
-The first line is `@AGENTS.md`. Claude-only lines may follow. A line that repeats a line of `AGENTS.md` fails `check:agents-md`.
+The first line is `@AGENTS.md`; `harness sync` adds it where it is missing. Claude-only lines may follow. A line that repeats a line of `AGENTS.md` fails `check:agents-md`.
 
 ## 3. Harness commands
 

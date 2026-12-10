@@ -1,7 +1,8 @@
-//! The managed section of `AGENTS.md` and the first line of `CLAUDE.md`.
+//! The managed section of `AGENTS.md` and the import on the first line of `CLAUDE.md`.
 
 use super::{AGENTS_TEMPLATE, Inputs, Output, fill, replace_block};
 use crate::exit::HarnessError;
+use crate::markdown::{self, MdKind};
 
 /// The start marker of the `AGENTS.md` managed section.
 pub const START: &str = "<!-- harness:managed:start -->";
@@ -40,10 +41,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         let path = inputs.project.agents.claude_file.clone();
         let import = &inputs.project.agents.claude_import;
         let text = match inputs.current(&path) {
-            Some(current) => {
-                let rest = current.split_once('\n').map_or("", |(_, rest)| rest);
-                format!("{import}\n{rest}")
-            }
+            Some(current) => with_import(&current, import),
             None => format!("{import}\n"),
         };
         out.push(Output {
@@ -56,16 +54,35 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     Ok(out)
 }
 
+/// `current`, a Claude file, with `import` as its first line. All other text stays; an import on
+/// a later line, outside code, moves up.
+fn with_import(current: &str, import: &str) -> String {
+    let body = current.strip_prefix('\u{feff}').unwrap_or(current);
+    if body.lines().next().map(str::trim_end) == Some(import) {
+        return body.to_owned();
+    }
+    let rest: String = body
+        .split_inclusive('\n')
+        .zip(markdown::lines(body))
+        .filter(|(line, read)| read.kind == MdKind::Code || line.trim_end() != import)
+        .map(|(line, _)| line)
+        .collect();
+    match rest.trim_start_matches(['\n', '\r']) {
+        "" => format!("{import}\n"),
+        rest => format!("{import}\n\n{rest}"),
+    }
+}
+
 /// `current`, a map with no managed markers, with `block` placed after its title (ruling
-/// R-17): after the first `# ` heading line and the blank line that follows it. A map with no
+/// R-17): after the first `# ` heading line outside a code fence and the blank line that follows it. A map with no
 /// title gets the block at the end, so line 1 is never a marker; `agents-md` then reports the
 /// missing title.
 fn after_title(current: &str, block: &str) -> String {
     let mut offset = 0;
     let mut title_end = None;
-    for line in current.split_inclusive('\n') {
+    for (line, read) in current.split_inclusive('\n').zip(markdown::lines(current)) {
         offset += line.len();
-        if line.starts_with("# ") {
+        if read.kind == MdKind::Heading(1) {
             title_end = Some(offset);
             break;
         }
@@ -127,6 +144,39 @@ mod tests {
         let untitled = after_title("Some notes\n", BLOCK);
         assert!(untitled.starts_with("Some notes\n"), "{untitled}");
         assert!(untitled.ends_with(BLOCK), "{untitled}");
+    }
+
+    /// No line of the project's is taken for the import, and a second run changes nothing.
+    #[test]
+    fn a_claude_file_gets_the_import_once() {
+        for (current, wanted) in [
+            ("", "@AGENTS.md\n"),
+            ("@AGENTS.md", "@AGENTS.md"),
+            ("@AGENTS.md\nours\n", "@AGENTS.md\nours\n"),
+            ("@AGENTS.md\r\nours\r\n", "@AGENTS.md\r\nours\r\n"),
+            ("\u{feff}@AGENTS.md\nours\n", "@AGENTS.md\nours\n"),
+            ("ours", "@AGENTS.md\n\nours"),
+            ("\nours\r\n", "@AGENTS.md\n\nours\r\n"),
+            ("one\n@AGENTS.md\ntwo\n", "@AGENTS.md\n\none\ntwo\n"),
+            (
+                "see @AGENTS.md\n```\n@AGENTS.md\n```\n",
+                "@AGENTS.md\n\nsee @AGENTS.md\n```\n@AGENTS.md\n```\n",
+            ),
+        ] {
+            let once = with_import(current, "@AGENTS.md");
+            assert_eq!(once, wanted);
+            assert_eq!(with_import(&once, "@AGENTS.md"), once);
+        }
+    }
+
+    /// A comment in a code fence is no title: the block never lands inside the fence.
+    #[test]
+    fn a_comment_in_a_code_fence_is_no_title() {
+        let current = "```sh\n# setup\nmake\n```\n\n# Mine\n\ntext\n";
+        assert_eq!(
+            after_title(current, BLOCK),
+            format!("```sh\n# setup\nmake\n```\n\n# Mine\n\n{BLOCK}\ntext\n")
+        );
     }
 
     #[test]

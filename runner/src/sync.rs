@@ -3,7 +3,7 @@
 //!
 //! - the managed section of `AGENTS.md`, filled from `harness/templates/AGENTS.md.in`
 //!   (ruling R-13: placeholders are filled in the template's text; the block is never rebuilt);
-//! - `CLAUDE.md` (its first line), `.claude/settings.json` (`permissions.allow`, `ask`, `deny`
+//! - `CLAUDE.md` (the import on its first line), `.claude/settings.json` (`permissions.allow`, `ask`, `deny`
 //!   without the harness hook entries of an earlier version; every other key and hook stays);
 //! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (the
 //!   project's own hooks) and `.codex/rules/project.rules` (a managed block of prefix rules);
@@ -72,19 +72,165 @@ pub struct Written {
 }
 
 impl Written {
-    /// One report line per kept file, prefixed by `command`.
+    /// One report line per kept file of the project at `root`, prefixed by `command`.
     #[must_use]
-    pub fn kept_lines(&self, command: &str) -> Vec<String> {
+    pub fn kept_lines(&self, root: &Path, command: &str) -> Vec<String> {
         self.kept
             .iter()
             .map(|path| {
                 format!(
                     "{command}: kept the project's {path}; the generated copy is \
-                     {path}{NEW_SUFFIX}; settle it, then `harness sync` owns the file"
+                     {path}{NEW_SUFFIX}. {}",
+                    settle(root, path)
                 )
             })
             .collect()
     }
+}
+
+/// The steps that settle `path`, a file sync keeps as the project's own.
+fn settle(root: &Path, path: &str) -> String {
+    let copy = format!("{path}{NEW_SUFFIX}");
+    let meta = std::fs::symlink_metadata(root.join(path));
+    if meta.is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return format!(
+            "It is a link, which sync never writes through: delete the link, run `harness \
+             sync`, then delete {copy}"
+        );
+    }
+    if path.starts_with(".github/workflows/") {
+        return format!(
+            "To run both, move {path} to another name in .github/workflows, run `harness \
+             sync`, then delete {copy}"
+        );
+    }
+    match path.rsplit_once('/') {
+        Some((_, name @ ("pre-commit" | "commit-msg"))) => format!(
+            "To take the generated hook: mv {copy} {path}. To keep yours: take \"{name}\" out of \
+             [git] hooks in harness/project.toml and delete {copy}; to run the checks from it \
+             too, add the last line of the copy. Once the harness is on the default branch, \
+             keeping yours takes two pull requests: the first takes the generated hook and \
+             changes [git] hooks, the next puts yours back"
+        ),
+        _ => format!("Merge the two by hand into {path}, then delete {copy}"),
+    }
+}
+
+/// The paths among `outputs` that a plain `harness sync` keeps as the project's own, each with
+/// the steps that settle it.
+///
+/// # Errors
+///
+/// Returns the error of `harness/harness.lock`.
+pub fn unsettled(
+    root: &Path,
+    outputs: &[Output],
+) -> Result<std::collections::BTreeMap<String, String>, HarnessError> {
+    let lock = crate::scaffold::lock::Lock::load(root)?;
+    let digests = lock.as_ref().map(recorded);
+    let prior = digests.as_ref().map_or(Prior::Overwrite, Prior::Recorded);
+    Ok(outputs
+        .iter()
+        .filter(|output| is_projects_own(&root.join(&output.path), output, prior))
+        .map(|output| (output.path.clone(), settle(root, &output.path)))
+        .collect())
+}
+
+/// The digest of each generated file `lock` records, by path.
+fn recorded(lock: &crate::scaffold::lock::Lock) -> std::collections::BTreeMap<String, String> {
+    lock.files
+        .iter()
+        .filter(|entry| entry.class == crate::scaffold::lock::Class::Generated)
+        .map(|entry| (entry.path.clone(), entry.sha256.clone()))
+        .collect()
+}
+
+/// What to tell the person before `outputs` are written: the permission rules they change, the
+/// Codex keys the project sets itself, and an owner who cannot approve. Each line starts with
+/// `command`.
+///
+/// # Errors
+///
+/// Returns the config error of a bad project or policy file.
+pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<String>, HarnessError> {
+    let mut out = Vec::new();
+    for output in outputs {
+        let current = std::fs::read_to_string(root.join(&output.path)).ok();
+        match output.path.as_str() {
+            settings::PATH => out.extend(settings::notes(current.as_deref(), &output.text)),
+            codex::CONFIG => out.extend(codex::notes(
+                current.as_deref().unwrap_or_default(),
+                &Policy::load(root)?,
+            )?),
+            owner_approval::PATH => out.extend(owner_note(&Project::load(root)?)),
+            _ => {}
+        }
+    }
+    Ok(out
+        .into_iter()
+        .map(|note| format!("{command}: {note}"))
+        .collect())
+}
+
+/// One line per Codex key the project sets to another value than the policy's: no fault, so
+/// `sync --check` and a `verify` run with `generated-drift` only name it.
+///
+/// # Errors
+///
+/// Returns the config error of a bad project or policy file, or of the Codex config.
+pub fn key_notes(root: &Path) -> Result<Vec<String>, HarnessError> {
+    let Ok(current) = std::fs::read_to_string(root.join(codex::CONFIG)) else {
+        return Ok(Vec::new());
+    };
+    let tools = Project::load(root)?.agents.tools;
+    if !tools.iter().any(|name| name == "codex") || !root.join(crate::policy::FILE).is_file() {
+        return Ok(Vec::new());
+    }
+    let notes = codex::notes(&current, &Policy::load(root)?)?;
+    Ok(notes.iter().map(|note| format!("note: {note}")).collect())
+}
+
+/// Parses each file that `init` renders into from its own text, so that one it cannot read
+/// stops `init` before it writes.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a file that does not parse.
+pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
+    let path = root.join(PROJECT_FILE);
+    let project = if path.is_file() {
+        Project::parse(&crate::config::read(&path)?, &path)?
+    } else {
+        Project::default()
+    };
+    if root.join(crate::policy::FILE).is_file() {
+        Policy::load(root)?;
+    }
+    let text = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let has = |agent: &str| project.agents.tools.iter().any(|name| name == agent);
+    if has("claude") {
+        settings::object(settings::PATH, &text(settings::PATH))?;
+    }
+    if has("codex") {
+        settings::object(codex::HOOKS, &text(codex::HOOKS))?;
+        codex::own_keys(&text(codex::CONFIG))?;
+    }
+    Ok(())
+}
+
+/// The warning of a project whose owner cannot approve a change with `/approve`.
+fn owner_note(project: &Project) -> Option<String> {
+    let why = match project.owner.login() {
+        None => "no owner is set".to_owned(),
+        Some(login) if owner_approval::owner_login(project).is_empty() => {
+            format!("the owner \"{login}\" is not one GitHub account")
+        }
+        Some(_) => return None,
+    };
+    Some(format!(
+        "warning: {why}, so `/approve` will refuse you. Set [owner] login in \
+         {PROJECT_FILE} to the owner's GitHub login, then run `harness sync`"
+    ))
 }
 
 /// The suffix of a generated copy written next to the project's own file.
@@ -211,19 +357,35 @@ pub fn render_with(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     Ok(out)
 }
 
-/// The paths among `outputs` whose file differs from the rendered text, or is missing.
+/// The paths among `outputs` whose file differs from the rendered text, is missing, or is a
+/// hook that cannot run, which git skips without a word.
 #[must_use]
 pub fn drift(root: &Path, outputs: &[Output]) -> Vec<String> {
     outputs
         .iter()
         .filter(|output| {
-            std::fs::read_to_string(root.join(&output.path))
-                .ok()
-                .as_deref()
-                != Some(output.text.as_str())
+            let path = root.join(&output.path);
+            !has_text(&path, output) || (output.executable && !owner_can_run(&path))
         })
         .map(|output| output.path.clone())
         .collect()
+}
+
+/// True when the file at `path` holds the text of `output`.
+fn has_text(path: &Path, output: &Output) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| text == output.text)
+}
+
+/// True when the owner's execute bit of `path` is set. The other bits follow the umask.
+#[cfg(unix)]
+fn owner_can_run(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o100 != 0)
+}
+
+#[cfg(not(unix))]
+fn owner_can_run(_path: &Path) -> bool {
+    true
 }
 
 /// Writes each output that differs, and sets the executable bit where one is needed.
@@ -236,8 +398,8 @@ pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessErro
 }
 
 /// Writes each output that differs, as [`write()`], except where the file is the project's own:
-/// a link at the output path, or an existing whole-file output (see [`Output::whole`]) that
-/// `prior` does not let sync overwrite. Such a file stays, and the rendered text goes next to
+/// a link at the output path, a file that is no UTF-8 text, or an existing whole-file output
+/// (see [`Output::whole`]) that `prior` does not let sync overwrite. Such a file stays, and the rendered text goes next to
 /// it as `<path>.harness-new` (ruling R-10). A managed-block output keeps the project's text
 /// outside its block, so it is always written.
 ///
@@ -253,23 +415,25 @@ pub fn write_guarded(
     let mut done = Written::default();
     for output in outputs {
         let path = root.join(&output.path);
-        if !changed.contains(&output.path) {
-            if output.executable {
-                make_executable(&path)?;
+        if !has_text(&path, output) {
+            if is_projects_own(&path, output, prior) {
+                let copy = root.join(format!("{}{NEW_SUFFIX}", output.path));
+                replace_file(&copy, &output.text)?;
+                // So the copy still runs once it is moved into place.
+                if output.executable {
+                    make_executable(&copy)?;
+                }
+                done.kept.push(output.path.clone());
+                continue;
             }
-            continue;
+            write_file(&path, &output.text)?;
         }
-        if is_projects_own(&path, output, prior) {
-            let copy = root.join(format!("{}{NEW_SUFFIX}", output.path));
-            replace_file(&copy, &output.text)?;
-            done.kept.push(output.path.clone());
-            continue;
-        }
-        write_file(&path, &output.text)?;
         if output.executable {
             make_executable(&path)?;
         }
-        done.written.push(output.path.clone());
+        if changed.contains(&output.path) {
+            done.written.push(output.path.clone());
+        }
     }
     Ok(done)
 }
@@ -282,16 +446,16 @@ pub fn write_guarded(
 ///
 /// Returns the error of the lock or of a write.
 pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, HarnessError> {
-    use crate::scaffold::lock::{Class, Lock};
-    let Some(mut lock) = Lock::load(root)? else {
+    let Some(mut lock) = crate::scaffold::lock::Lock::load(root)? else {
+        // With no lock every file is replaced, the project's own among them.
+        if crate::scaffold::unfinished::found(root) {
+            return Err(HarnessError::Usage(
+                "`harness init` did not finish here; run `harness init` again".to_owned(),
+            ));
+        }
         return write_guarded(root, outputs, Prior::Overwrite);
     };
-    let digests: std::collections::BTreeMap<String, String> = lock
-        .files
-        .iter()
-        .filter(|entry| entry.class == Class::Generated)
-        .map(|entry| (entry.path.clone(), entry.sha256.clone()))
-        .collect();
+    let digests = recorded(&lock);
     let done = write_guarded(root, outputs, Prior::Recorded(&digests))?;
     let before = lock.clone();
     for output in outputs
@@ -310,8 +474,8 @@ pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, Harnes
 }
 
 /// True when the existing file at `path` is the project's own, so sync keeps it: a link (sync
-/// never writes through one), or a whole-file output that `prior` does not let sync replace.
-/// A file that cannot be read counts as the project's.
+/// never writes through one), a file that cannot be read as text, or a whole-file output that
+/// `prior` does not let sync replace.
 fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return false;
@@ -320,7 +484,8 @@ fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
         return true;
     }
     if !output.whole {
-        return false;
+        // Rendered as if it were missing, so the text outside the block would be lost.
+        return std::fs::read_to_string(path).is_err();
     }
     match prior {
         Prior::Overwrite => false,

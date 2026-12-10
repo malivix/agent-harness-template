@@ -9,7 +9,7 @@ use crate::exit::HarnessError;
 fn environment(what: String) -> HarnessError {
     HarnessError::Environment {
         what,
-        install: "run xtask inside a git checkout with git on PATH".to_owned(),
+        install: "run harness inside a git checkout with git on PATH".to_owned(),
     }
 }
 

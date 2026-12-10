@@ -9,14 +9,15 @@
 //! Event text reaches the script only through `env`, never inside a `run` line.
 
 use super::{Inputs, Output};
+use crate::config::project::Project;
 
 /// The workflow path.
 pub const PATH: &str = ".github/workflows/owner-approval.yml";
 
 /// `[owner] login` when it is a GitHub login (letters, digits and inner hyphens, at most 39
 /// characters), else empty, so the workflow approves nothing.
-fn owner_login<'a>(inputs: &Inputs<'a>) -> &'a str {
-    let login = inputs.project.owner.login.trim();
+pub(super) fn owner_login(project: &Project) -> &str {
+    let login = project.owner.login().unwrap_or_default();
     let valid = !login.is_empty()
         && login.len() <= 39
         && !login.starts_with('-')
@@ -98,7 +99,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         super::ci::runs_on(inputs),
         super::ci::GH,
         inputs.project.ci.gh_version,
-        owner_login(inputs),
+        owner_login(inputs.project),
     );
     Output {
         path: PATH.to_owned(),
@@ -111,7 +112,6 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::project::Project;
 
     /// The workflow for `login`, rendered in the fixture folder of `test`.
     fn rendered(test: &str, login: &str) -> String {

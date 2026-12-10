@@ -2,7 +2,7 @@
 //! xtask never had: `[owner]`, `[forge]`, `[ci]`, `[quality]`, `[hooks]` and `[[test_list]]`.
 //! Their defaults are the template's values, since nexo has no such keys to round-trip.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// `[owner]`: the person who decides, and the account agents push as.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -11,18 +11,45 @@ pub struct Owner {
     /// The owner's name, as the docs say it.
     pub name: String,
     /// The forge login; CODEOWNERS names it for each protected path.
+    #[serde(deserialize_with = "login")]
     pub login: String,
     /// How to report a vulnerability (SEC-13).
     pub contact: String,
     /// The machine user agents push as; empty means the owner's account (GIT-15).
+    #[serde(deserialize_with = "login")]
     pub bot_login: String,
+}
+
+impl Owner {
+    /// The login of a project file that names no owner yet.
+    pub const PLACEHOLDER: &'static str = "owner-login";
+
+    /// The owner's login; `None` while it is empty or [`Self::PLACEHOLDER`].
+    #[must_use]
+    pub fn login(&self) -> Option<&str> {
+        let login = self.login.as_str();
+        let unset = login.is_empty() || login.eq_ignore_ascii_case(Self::PLACEHOLDER);
+        (!unset).then_some(login)
+    }
+
+    /// `login` as the forge spells it: `@me` and `me` both give `me`.
+    #[must_use]
+    pub fn bare_login(login: &str) -> &str {
+        login.trim().trim_start_matches('@')
+    }
+}
+
+/// Reads a login in either form ([`Owner::bare_login`]).
+fn login<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    let text = String::deserialize(from)?;
+    Ok(Owner::bare_login(&text).to_owned())
 }
 
 impl Default for Owner {
     fn default() -> Self {
         Self {
             name: "the owner".to_owned(),
-            login: "owner-login".to_owned(),
+            login: Self::PLACEHOLDER.to_owned(),
             contact: "private vulnerability reporting on the forge".to_owned(),
             bot_login: String::new(),
         }

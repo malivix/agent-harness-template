@@ -251,8 +251,8 @@ fn order_findings(sections: &[(u32, String, usize)], config: &Agents) -> Vec<Fin
             None => findings.push(say(
                 path,
                 Some(*number),
-                format!("`## {title}` is not a section of harness.md section 3.1"),
-                ORDER_FIX,
+                format!("`## {title}` is not in `[agents] sections` of harness/project.toml"),
+                "list the section there with required = false, or rename or remove it",
             )),
             Some(position) if position < last => {
                 if !reported {
@@ -275,7 +275,7 @@ fn order_findings(sections: &[(u32, String, usize)], config: &Agents) -> Vec<Fin
                 path,
                 None,
                 format!("no `## {name}` section"),
-                &format!("add the ## {name} section"),
+                &format!("add the ## {name} section, as in harness/templates/AGENTS.md.in"),
             ));
         }
     }

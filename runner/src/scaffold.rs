@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::exit::HarnessError;
 
+pub mod adopt;
 pub mod detect;
 pub mod files;
 pub mod fragments;
@@ -16,6 +17,7 @@ pub mod migrations;
 pub mod project_file;
 pub mod source;
 pub mod toml_text;
+pub mod unfinished;
 pub mod upgrade;
 
 /// A config error about `path`.

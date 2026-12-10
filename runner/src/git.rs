@@ -48,7 +48,7 @@ pub enum Changes {
 fn environment(what: String) -> HarnessError {
     HarnessError::Environment {
         what,
-        install: "install git and run xtask inside a git checkout".to_owned(),
+        install: "install git and run harness inside a git checkout".to_owned(),
     }
 }
 
@@ -775,6 +775,59 @@ pub fn worktree_remove(root: &Path, path: &Path) -> Result<(), HarnessError> {
         run_ok(root, &["worktree", "remove", "--force", text])?;
     }
     worktree_prune(root)
+}
+
+/// True when `root` is in a git repository.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn is_checkout(root: &Path) -> Result<bool, HarnessError> {
+    Ok(run(root, &["rev-parse", "--git-dir"])?.status.success())
+}
+
+/// Where git runs the repository's own hooks from today, when that is not `wanted`: the
+/// repository's `core.hooksPath`, else its hooks folder with the names of the hooks in it that
+/// can run. `None` when it has no hooks.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn hooks_elsewhere(root: &Path, wanted: &str) -> Result<Option<String>, HarnessError> {
+    let output = run(root, &["config", "--local", "--get", "core.hooksPath"])?;
+    let set = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if !set.is_empty() {
+        return Ok((set.trim_end_matches('/') != wanted).then_some(set));
+    }
+    let folder = run_ok(root, &["rev-parse", "--git-common-dir"])?;
+    let folder = Path::new(folder.trim()).join("hooks");
+    let Ok(entries) = std::fs::read_dir(root.join(&folder)) else {
+        return Ok(None);
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| can_run(&entry.path()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with(".sample"))
+        .collect();
+    names.sort();
+    Ok((!names.is_empty()).then(|| format!("{} ({})", folder.display(), names.join(", "))))
+}
+
+/// True for a file that git would run as a hook.
+fn can_run(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        meta.is_file()
+    }
 }
 
 /// Sets `core.hooksPath` of the repository at `root` to `path`.

@@ -3,6 +3,7 @@
 //! Some keys decide what CI installs and runs, who owns a protected path and what the git hooks
 //! call: `[ci]`, `[harness]`, `[forge]`, `[project] runner` and `runner_version`, `[git]
 //! hooks_path` and `hooks`, `[owner] login` and `bot_login`, and `[workspace] default_branch`.
+//! `[agents] own_deny` is one too: its rules at the merge base stay, and a branch may add some.
 //! An agent can edit the project file, so `harness sync`, `sync --check`, `generated-drift` and
 //! the CI runner pin read those keys from the trusted copy: the project file at the merge base
 //! with the default branch ([`rev`]). Every other key comes from the head copy. A change to a
@@ -48,8 +49,9 @@ pub struct Trusted {
 }
 
 /// `head` with each key of [`TRUST_KEYS`] set to its value in `trusted`, or removed where
-/// `trusted` lacks it, except the keys of `keep`, which stay as `head` has them. Also returns
-/// each such key whose value differs, in [`TRUST_KEYS`] order.
+/// `trusted` lacks it, except the keys of `keep`, which stay as `head` has them. `[agents]
+/// own_deny` holds the rules of both, so it can only grow. Also returns each such key whose
+/// trusted value took the place of another, in [`TRUST_KEYS`] order.
 #[must_use]
 pub fn overlay(
     head: &toml::Table,
@@ -112,6 +114,26 @@ pub fn overlay(
             Some(value) => slot.insert((*key).to_owned(), value.clone()),
             None => slot.remove(*key),
         };
+    }
+    let rules = |from: &toml::Table| -> Vec<toml::Value> {
+        let list = from.get("agents").and_then(|agents| agents.get("own_deny"));
+        list.and_then(toml::Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (ours, mut all) = (rules(head), rules(trusted));
+    if all.iter().any(|rule| !ours.contains(rule)) {
+        held.push("agents.own_deny".to_owned());
+        all.extend(
+            ours.into_iter()
+                .filter(|rule| !rules(trusted).contains(rule)),
+        );
+        let agents = merged
+            .entry("agents")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        if let Some(agents) = agents.as_table_mut() {
+            agents.insert("own_deny".to_owned(), toml::Value::Array(all));
+        }
     }
     (merged, held)
 }
@@ -241,6 +263,32 @@ mod tests {
                 "owner.login"
             ]
         );
+    }
+
+    /// A branch can add a deny rule of the project's, never drop one.
+    #[test]
+    fn the_trusted_deny_rules_stay() {
+        let head = table("[agents]\nown_deny = [\"new\", \"b\"]\n");
+        let trusted = table("[agents]\nown_deny = [\"a\", \"b\"]\n");
+        let none = toml::Table::new();
+        let table_of = |from: &toml::Table, base: &toml::Table| -> (Vec<String>, Vec<String>) {
+            let (merged, held) = overlay(from, base, &[]);
+            let rules = merged["agents"]["own_deny"].as_array().unwrap().iter();
+            let rules = rules.map(|rule| rule.as_str().unwrap().to_owned());
+            (rules.collect(), held)
+        };
+        let words =
+            |list: &[&str]| -> Vec<String> { list.iter().map(|word| (*word).to_owned()).collect() };
+        let held = words(&["agents.own_deny"]);
+        assert_eq!(
+            table_of(&head, &trusted),
+            (words(&["a", "b", "new"]), held.clone())
+        );
+        assert_eq!(table_of(&none, &trusted), (words(&["a", "b"]), held));
+        for base in [&head, &none] {
+            assert_eq!(table_of(&head, base), (words(&["new", "b"]), Vec::new()));
+        }
+        assert!(overlay(&none, &none, &[]).0.get("agents").is_none());
     }
 
     #[test]

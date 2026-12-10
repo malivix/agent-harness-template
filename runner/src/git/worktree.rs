@@ -128,6 +128,6 @@ pub fn unheld_commits(dir: &Path, default_branch: &str) -> Result<u64, HarnessEr
         .parse()
         .map_err(|error| HarnessError::Environment {
             what: format!("git rev-list gave `{}`: {error}", text.trim()),
-            install: "install git and run xtask inside a git checkout".to_owned(),
+            install: "install git and run harness inside a git checkout".to_owned(),
         })
 }

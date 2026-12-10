@@ -28,8 +28,8 @@ Use it when a project adopts the harness for the first time. To move an installe
 Each step ends with its proof.
 
 1. Read the project's CI, build files and any existing agent files (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`). Proof: a list of the commands that pass today, with the file each came from.
-2. Run `harness init --layout <layout> --packs core,<language>` at the project root. `init` never overwrites an existing file: it writes a `.harness-new` copy next to it. Proof: `git status` lists only new files and `.harness-new` files.
-3. Merge each `.harness-new` file into its existing file, then delete the copy. Proof: `git status --short | grep harness-new` prints nothing.
+2. Run `harness init --layout <layout> --packs core,<language>` at the project root. `init` adds to a file it can extend, such as `AGENTS.md` or `CLAUDE.md`; next to any other existing file it writes a `.harness-new` copy. It prints each change and each step left. Proof: the report, and `git diff` removes no line of the project's except the permission rules the report names and renamed headings.
+3. Settle each `.harness-new` file as the report says, then delete the copy. Proof: `git status --short | grep harness-new` prints nothing.
 4. Fill `harness/project.toml` with the project's facts: name, description, owner, default branch, units. Fill the project sections of `AGENTS.md`, `ARCHITECTURE.md` and `harness/architecture.toml`. Proof: `harness check-harness` prints `harness: ok`.
 5. Run `harness sync`. It writes the generated files: the managed section of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, the `.codex/` files, `CODEOWNERS`, the CI workflow and the git hooks. Proof: a second `harness sync` changes no file.
 6. (owner) Run `harness tools install`. Proof: `harness doctor` reports no missing tool.

@@ -112,7 +112,7 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 | --- | --- |
 | `harness check-harness`, `harness check <id>` | `check-harness` runs the harness checks (`agents-md`, `links`); `check <id>` runs any one in-process check of section 7.2. Each problem prints `path:line: check-id: what is wrong; how to fix it`. |
 | `harness pinned` | Prints the `## Safety` section of `AGENTS.md`. Exit 3 when it is missing. |
-| `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. |
+| `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. `--skip-scheduled` leaves out a tool that only scheduled steps name; the pull request jobs pass it. |
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
 | `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-a-test-or-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |

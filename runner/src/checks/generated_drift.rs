@@ -84,8 +84,8 @@ mod tests {
         let ci = std::fs::read_to_string(fixture.root().join(".github/workflows/ci.yml"))
             .unwrap()
             .replace(
-                "      - run: harness tools install\n",
-                "      - run: echo branch\n      - run: harness tools install\n",
+                "      - run: harness tools install",
+                "      - run: echo branch\n      - run: harness tools install",
             );
         fixture.write(".github/workflows/ci.yml", &ci);
         fixture.commit("edit the CI setup on the branch");

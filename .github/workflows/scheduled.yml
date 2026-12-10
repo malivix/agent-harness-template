@@ -34,7 +34,7 @@ jobs:
           version: "2.105.0"
           github-token: ${{ github.token }}
       - run: cargo install --locked --path runner
-      - run: harness tools install
+      - run: harness tools install --skip-scheduled
       - run: harness improve
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

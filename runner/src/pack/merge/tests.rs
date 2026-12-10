@@ -90,7 +90,8 @@ fn rust_and_core_reproduce_the_nexo_gates() {
         ("full", &nexo.full, &merged.full),
         ("scheduled", &nexo.scheduled, &merged.scheduled),
     ] {
-        for step in theirs {
+        // Ruling R-93 retired `fails-first` with the hook that fed it.
+        for step in theirs.iter().filter(|step| step.id != "fails-first") {
             let found = ours.iter().find(|candidate| candidate.id == step.id);
             assert_eq!(found, Some(step), "{tier} step {}", step.id);
         }
@@ -136,7 +137,10 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
         row.step == "protected-diff"
             && ["QM-108.unapproved", "QM-108.core", "QM-108.core-local"].contains(&row.qm.as_str())
     };
-    for row in nexo_rows.iter().filter(|row| !differs(row)) {
+    for row in nexo_rows
+        .iter()
+        .filter(|row| !differs(row) && row.step != "fails-first")
+    {
         assert!(merged.rows.contains(row), "{row:?}");
     }
     for qm in ["QM-108.unapproved", "QM-108.core"] {

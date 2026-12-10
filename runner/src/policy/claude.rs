@@ -75,6 +75,9 @@ fn choices(words: &[Word]) -> Vec<Vec<String>> {
     all
 }
 
+/// The rule that allows every shell command. Deny and ask rules still come first.
+const ANY_COMMAND: &str = "Bash";
+
 /// The permissions of `policy` for a project with `packs`.
 #[must_use]
 pub fn permissions(policy: &Policy, packs: &[String], default_branch: &str) -> Permissions {
@@ -92,6 +95,9 @@ pub fn permissions(policy: &Policy, packs: &[String], default_branch: &str) -> P
             out.list(rule.decision).extend(rules);
         }
     }
+    if policy.defaults.unmatched == Decision::Allow {
+        out.allow.push(ANY_COMMAND.to_owned());
+    }
     for list in [&mut out.allow, &mut out.ask, &mut out.deny] {
         let mut seen = std::collections::BTreeSet::new();
         list.retain(|item| seen.insert(item.clone()));
@@ -102,6 +108,9 @@ pub fn permissions(policy: &Policy, packs: &[String], default_branch: &str) -> P
 /// True when the Claude rule `rule` matches the shell command `command`.
 #[must_use]
 pub fn rule_matches(rule: &str, command: &str) -> bool {
+    if rule == ANY_COMMAND {
+        return true;
+    }
     let Some(inner) = rule
         .strip_prefix("Bash(")
         .and_then(|rest| rest.strip_suffix(')'))
@@ -167,7 +176,7 @@ mod tests {
             enforced_by: None,
             pack: None,
             no_examples: None,
-            when: Vec::new(),
+            when: crate::config::Retired,
         };
         assert_eq!(
             rules_of(&rule, "main"),
@@ -197,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn a_layout_scoped_path_rule_is_left_to_the_hook() {
+    fn no_static_rule_holds_a_placeholder() {
         let text = include_str!("../../../template/harness/policy.toml");
         let policy = Policy::parse(text, std::path::Path::new(crate::policy::FILE)).unwrap();
         let out = permissions(&policy, &[], "main");
@@ -210,8 +219,8 @@ mod tests {
     }
 
     /// Claude Code's sandbox turns an `Edit(<glob>)` deny into a filesystem write deny that
-    /// sandboxed Bash, and so the runner, also meets. `harness-state` is left to the policy
-    /// hook (ruling R-89), so the runner can still write `.harness/`; other path rules stay.
+    /// sandboxed Bash, and so the runner, also meets. `harness-state` is no path rule of the
+    /// template (ruling R-89), so the runner can still write `.harness/`; other path rules stay.
     #[test]
     fn harness_state_is_no_static_edit_deny() {
         let text = include_str!("../../../template/harness/policy.toml");
@@ -226,7 +235,7 @@ mod tests {
     }
 
     /// The same sandbox effect stopped `git add` and `git commit` from writing `.git/index.lock`
-    /// in a Claude project, so `git-internals` is left to the policy hook too (ruling R-90).
+    /// in a Claude project, so `.git/` is no path rule either (ruling R-90).
     #[test]
     fn git_internals_is_no_static_edit_deny() {
         let text = include_str!("../../../template/harness/policy.toml");

@@ -2,9 +2,9 @@
 //!
 //! - `list` prints each repo, whether it uses git, and where its policy, standards and skills
 //!   come from (its own copy, or the root's: docs/layouts.md, resolution order).
-//! - `check-edit <path>` answers the policy rule `multi-repo-outside-worktree`: exit 0 when an
+//! - `check-edit <path>` says whether an agent may edit a path of the workspace: exit 0 when an
 //!   agent may edit the path, exit 1 with the reason when the path is inside a git repo's main
-//!   checkout. The policy hook calls it; it reads no payload itself.
+//!   checkout.
 
 use std::path::Path;
 
@@ -129,8 +129,7 @@ mod tests {
         );
     }
 
-    /// The policy hook sends the absolute path of the edited file, from any folder of the
-    /// workspace, so a repo's own harness folder must not hide the workspace.
+    /// The path may be absolute and the command may run in any folder of the workspace, so a repo's own harness folder must not hide the workspace.
     #[test]
     fn check_edit_finds_the_workspace_from_inside_a_repo() {
         let fixture = Fixture::new("workspace_cmd_inside");

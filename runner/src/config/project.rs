@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::exit::HarnessError;
 
 mod extra;
-pub use extra::{Ci, FileRule, Forge, Hooks, Owner, Quality, TestList};
+pub use extra::{Ci, Forge, Owner, Quality, TestList};
 
 pub mod trusted;
 
@@ -78,8 +78,8 @@ pub struct Project {
     pub ci: Ci,
     /// `[quality]`.
     pub quality: Quality,
-    /// `[hooks]`.
-    pub hooks: Hooks,
+    /// `[hooks]`: limits of the agent hooks that ruling R-93 deleted; kept so an older file loads.
+    pub hooks: super::Retired,
     /// `[[test_list]]`: the test list commands of the `test-lists` check.
     pub test_list: Vec<TestList>,
 }
@@ -805,6 +805,18 @@ mod tests {
         assert_eq!(project.commits.max_header, 72);
         assert_eq!(project.agents.max_lines, 100);
         assert_eq!(project.scope.harness_packages, ["xtask"]);
+    }
+
+    /// A project keeps its own `project.toml`, so the `[hooks]` table of an older one loads.
+    #[test]
+    fn a_hooks_table_of_an_older_file_loads() {
+        let fixture = Fixture::new("project_old_hooks");
+        fixture.write(
+            FILE,
+            "[hooks]\nlint_limit_s = 60\ntest_commands = [\"cargo test\"]\n\
+             [[hooks.format]]\nglob = \"**/*.rs\"\nprogram = \"rustfmt\"\n",
+        );
+        assert_eq!(Project::load(fixture.root()).unwrap(), Project::default());
     }
 
     #[test]

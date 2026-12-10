@@ -22,19 +22,6 @@ ci_setup = ["npm ci --prefix {{unit}}", "echo \"$GITHUB_WORKSPACE/{{unit}}/node_
 [test_list]
 argv = ["vitest", "list"]
 
-[hooks]
-test_commands = ["vitest", "npx vitest", "npm test", "jest", "npx jest"]
-
-[[hooks.format]]
-glob = "**/*.{ts,tsx,js,mjs,json}"
-program = "prettier"
-args = ["--write"]
-
-[[hooks.lint]]
-glob = "**/*.{ts,tsx}"
-program = "eslint"
-args = ["--max-warnings", "0"]
-
 [standards]
 dir = "standards"
 

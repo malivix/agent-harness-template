@@ -1,16 +1,10 @@
 //! Reads `harness/policy.toml`, the autonomy policy (design D-6), and expands its command
 //! patterns. `sync` compiles the result into Claude Code permissions ([`claude`]) and Codex
-//! prefix rules ([`codex`]); `hook policy` applies the rules a prefix cannot express
-//! ([`hook_rules`]); [`parity`] checks that the agents agree on every example.
+//! prefix rules ([`codex`]); [`parity`] checks that the agents agree on every example.
 //!
 //! Pattern grammar: words split on spaces. A word `a|b` is either word. A word that ends in `*`
 //! matches any word with that prefix and must be last. `{default_branch}` expands to
 //! `[workspace] default_branch`.
-//!
-//! A rule may also carry `when` entries ([`When`]), which only the policy hook reads (review
-//! finding 4): a program and subcommand words matched after the options between them, then
-//! flags matched anywhere after them (short flags glued together included) and plain
-//! arguments matched by glob. Prefix `patterns` stay for the agents' own matchers.
 
 use std::path::{Path, PathBuf};
 
@@ -21,7 +15,6 @@ use crate::exit::HarnessError;
 pub mod argv;
 pub mod claude;
 pub mod codex;
-pub mod hook_rules;
 pub mod parity;
 
 /// The path of the file under the root.
@@ -69,7 +62,8 @@ pub struct CommandRule {
     /// What an agent cannot express; the parity check reports it instead of failing.
     #[serde(default)]
     pub gap: Option<String>,
-    /// `hook:policy` when the policy hook enforces the rule too; `review` when nothing can.
+    /// What enforces the rule besides its patterns, such as `review`. `hook:policy` names the
+    /// policy hook that ruling R-93 deleted.
     #[serde(default)]
     pub enforced_by: Option<String>,
     /// The language pack the rule belongs to; compiled only when the project lists it.
@@ -78,31 +72,9 @@ pub struct CommandRule {
     /// Why the rule has no `match` example; the parity check fails a rule with neither.
     #[serde(default)]
     pub no_examples: Option<String>,
-    /// Argument-aware matches the policy hook applies besides `patterns`; any one denies.
+    /// Read by the deleted policy hook (ruling R-93); kept so an older policy file loads.
     #[serde(default)]
-    pub when: Vec<When>,
-}
-
-/// One `when` entry of a command rule: what the policy hook matches anywhere in a command.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct When {
-    /// The program and subcommand words in the pattern grammar; options between them are
-    /// skipped (`gh -R o/r release create`, `cargo +stable publish`).
-    pub head: String,
-    /// Flags of which one must appear after the head, anywhere; a short flag also matches inside
-    /// a cluster such as `-fd`.
-    #[serde(default)]
-    pub flags_any: Vec<String>,
-    /// Flags of which none may appear.
-    #[serde(default)]
-    pub flags_none: Vec<String>,
-    /// Globs (`*` is any text) of which one must match a plain argument after the head.
-    #[serde(default)]
-    pub args_any: Vec<String>,
-    /// Short options that take a value, so the rest of a cluster or the next word is no flag.
-    #[serde(default)]
-    pub value_flags: Vec<String>,
+    pub when: crate::config::Retired,
 }
 
 /// One `[[path_rule]]`: edit-tool path globs.
@@ -127,75 +99,33 @@ pub struct PathRule {
     pub gap: Option<String>,
     /// The `[workspace] layout` the rule applies to; `None` means every layout. A
     /// layout-scoped rule depends on the checkout (a repo's git state, its worktrees), so the
-    /// static permission compilers skip it and the policy hook enforces it.
+    /// static permission compilers skip it.
     #[serde(default)]
     pub layout: Option<String>,
-    /// `hook:policy` when the policy hook enforces the rule.
+    /// `hook:edit-tools` ([`EDIT_TOOLS_HOOK`]) when no static permission may carry the rule.
     #[serde(default)]
     pub enforced_by: Option<String>,
 }
 
 impl PathRule {
     /// True when the static compilers emit the rule for `agent`: it names the agent (or no
-    /// agent), is not layout-scoped and is not left to the hook's edit-tool check
-    /// ([`EDIT_TOOLS_HOOK`]).
+    /// agent), is not layout-scoped and is not marked [`EDIT_TOOLS_HOOK`].
     #[must_use]
     pub fn compiled_for(&self, agent: &str) -> bool {
         self.layout.is_none()
             && self.enforced_by.as_deref() != Some(EDIT_TOOLS_HOOK)
             && (self.agents.is_empty() || self.agents.iter().any(|name| name == agent))
     }
-
-    /// True when the policy hook enforces the rule on edits, for both agents: a `deny` rule
-    /// with `enforced_by = "hook:policy"`. A rule with no `layout` is also compiled into the
-    /// static permissions ([`Self::compiled_for`]).
-    #[must_use]
-    pub fn hooked(&self) -> bool {
-        self.decision == Decision::Deny && self.enforced_by.as_deref() == Some("hook:policy")
-    }
-
-    /// True when the policy hook denies an edit-tool call the rule matches: a hooked rule
-    /// ([`Self::hooked`]) or a `deny` rule with `enforced_by = "hook:edit-tools"`
-    /// ([`EDIT_TOOLS_HOOK`]).
-    #[must_use]
-    pub fn edit_tools_hooked(&self) -> bool {
-        self.decision == Decision::Deny && self.enforced_by.as_deref() == Some(EDIT_TOOLS_HOOK)
-    }
 }
 
-/// The `enforced_by` value of a path rule that only the policy hook enforces, and only on
-/// edit-tool calls (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, Codex `apply_patch`): no
-/// static compiler emits it and shell writes pass. Claude Code's sandbox turns an `Edit(<glob>)`
-/// deny into a filesystem write deny that sandboxed Bash meets too, so a folder the runner
-/// writes as a Bash child (`.harness/`) cannot be a static deny (ruling R-89).
+/// The `enforced_by` value of a path rule that no static compiler emits: the policy hook that
+/// ruling R-93 deleted enforced it. Claude Code's sandbox turns an `Edit(<glob>)` deny into a
+/// write deny that sandboxed Bash meets too, so a folder the runner writes (`.harness/`) cannot
+/// be a static deny (ruling R-89). An older policy file may still hold such a rule.
 pub const EDIT_TOOLS_HOOK: &str = "hook:edit-tools";
-
-/// The files that judge agents, which the policy hook denies agents to edit in every project
-/// and workspace root whatever the policy says (finding S6): the floor of the `harness-judges`
-/// path rule. A leading `/` anchors a glob at the root of the project or workspace.
-pub const PROTECTED_EDITS: &[&str] = &[
-    "/harness/policy.toml",
-    "/harness/gates.toml",
-    "/harness/quality.toml",
-    "/harness/tools.toml",
-    "/CODEOWNERS",
-    "/.github/CODEOWNERS",
-    "/docs/CODEOWNERS",
-    "/.github/workflows/**",
-    "/.githooks/**",
-    "/.claude/settings.json",
-    "/.codex/hooks.json",
-    "/.codex/config.toml",
-    "/.codex/rules/**",
-    "/harness/harness.lock",
-    "/harness/workspace.toml",
-];
 
 /// The layouts a `[[path_rule]] layout` may name.
 const LAYOUTS: &[&str] = &["folder", "repo", "monorepo", "multi-repo"];
-
-/// The placeholder of a workspace repo folder in a `[[path_rule]]` glob.
-pub const REPO_PLACEHOLDER: &str = "{repo}";
 
 /// One `[[protected]]` group.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -321,13 +251,6 @@ impl Policy {
                 })?;
             }
         }
-        for rule in &policy.commands {
-            check_when(rule).map_err(|message| HarnessError::Config {
-                path: PathBuf::from(path),
-                line: None,
-                message: format!("command rule `{}`: {message}", rule.id),
-            })?;
-        }
         for rule in &policy.path_rules {
             check_path_rule(rule).map_err(|message| HarnessError::Config {
                 path: PathBuf::from(path),
@@ -356,62 +279,22 @@ impl CommandRule {
     }
 }
 
-/// The fault of a path rule: an unknown layout, or a `{repo}` glob that is not scoped to the
-/// multi-repo layout and enforced by the policy hook (no compiler may emit `{repo}` as is).
+/// The fault of a path rule: an unknown layout, or a `{repo}` glob with no layout, which a
+/// compiler would emit as it stands.
 fn check_path_rule(rule: &PathRule) -> Result<(), String> {
-    if let Some(layout) = &rule.layout
-        && !LAYOUTS.contains(&layout.as_str())
-    {
-        return Err(format!(
-            "unknown layout `{layout}`; use one of {}",
-            LAYOUTS.join(", ")
-        ));
-    }
-    if rule.enforced_by.as_deref() == Some(EDIT_TOOLS_HOOK) && rule.decision != Decision::Deny {
-        return Err(format!(
-            "`enforced_by = \"{EDIT_TOOLS_HOOK}\"` needs `decision = \"deny\"`"
-        ));
-    }
-    let placeholder = rule
-        .globs
-        .iter()
-        .any(|glob| glob.contains(REPO_PLACEHOLDER));
-    let hooked = rule.enforced_by.as_deref() == Some("hook:policy");
-    if placeholder && (rule.layout.as_deref() != Some("multi-repo") || !hooked) {
-        return Err(format!(
-            "a `{REPO_PLACEHOLDER}` glob needs `layout = \"multi-repo\"` and \
-             `enforced_by = \"hook:policy\"`"
-        ));
-    }
-    Ok(())
-}
-
-/// The fault of a rule's `when` entries: a head that does not parse, a flag that is no option,
-/// or a rule that does not say the hook enforces it and what the agents miss.
-fn check_when(rule: &CommandRule) -> Result<(), String> {
-    if rule.when.is_empty() {
+    let Some(layout) = &rule.layout else {
+        return match rule.globs.iter().find(|glob| glob.contains("{repo}")) {
+            Some(glob) => Err(format!("the glob `{glob}` needs `layout = \"multi-repo\"`")),
+            None => Ok(()),
+        };
+    };
+    if LAYOUTS.contains(&layout.as_str()) {
         return Ok(());
     }
-    if rule.enforced_by.as_deref() != Some("hook:policy") || rule.gap.is_none() {
-        return Err(
-            "a rule with `when` needs `enforced_by = \"hook:policy\"` and a `gap`".to_owned(),
-        );
-    }
-    for entry in &rule.when {
-        parse_pattern(&entry.head, "main")?;
-        let flags = entry
-            .flags_any
-            .iter()
-            .chain(&entry.flags_none)
-            .chain(&entry.value_flags);
-        if let Some(flag) = flags
-            .into_iter()
-            .find(|flag| !flag.starts_with('-') || flag.len() < 2)
-        {
-            return Err(format!("`when` flag `{flag}` is not an option"));
-        }
-    }
-    Ok(())
+    Err(format!(
+        "unknown layout `{layout}`; use one of {}",
+        LAYOUTS.join(", ")
+    ))
 }
 
 /// `text` with `{default_branch}` expanded.
@@ -471,16 +354,9 @@ mod tests {
     fn template_policy_parses() {
         let policy = Policy::parse(TEMPLATE, Path::new(FILE)).unwrap();
         assert!(policy.commands.iter().any(|rule| rule.id == "gh-api-write"));
-        assert_eq!(policy.defaults.unmatched, Decision::Ask);
+        assert_eq!(policy.defaults.unmatched, Decision::Allow);
         let none: Vec<String> = Vec::new();
         assert!(policy.rules_for(&none).all(|rule| rule.pack.is_none()));
-        let multi = policy
-            .path_rules
-            .iter()
-            .find(|rule| rule.id == "multi-repo-outside-worktree")
-            .unwrap();
-        assert_eq!(multi.layout.as_deref(), Some("multi-repo"));
-        assert!(!multi.compiled_for("claude") && !multi.compiled_for("codex"));
     }
 
     /// The template's `adr-accept` rule reaches an ADR in a subfolder of `docs/decisions`, as
@@ -510,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repo_placeholder_needs_the_multi_repo_layout_and_the_hook() {
+    fn a_repo_placeholder_needs_the_multi_repo_layout() {
         let rule = |extra: &str| {
             format!(
                 "version = 1\n[tiers]\n[defaults]\nunmatched = \"ask\"\n[headless]\n\
@@ -522,37 +398,31 @@ mod tests {
         };
         let error = Policy::parse(&rule(""), Path::new(FILE)).unwrap_err();
         assert!(error.to_string().contains("{repo}"), "{error}");
-        Policy::parse(&rule("layout = \"multi-repo\"\n"), Path::new(FILE)).unwrap_err();
-        Policy::parse(
-            &rule("layout = \"multi\"\nenforced_by = \"hook:policy\"\n"),
-            Path::new(FILE),
-        )
-        .unwrap_err();
-        Policy::parse(
-            &rule("layout = \"multi-repo\"\nenforced_by = \"hook:policy\"\n"),
-            Path::new(FILE),
-        )
-        .unwrap();
+        Policy::parse(&rule("layout = \"multi\"\n"), Path::new(FILE)).unwrap_err();
+        Policy::parse(&rule("layout = \"multi-repo\"\n"), Path::new(FILE)).unwrap();
     }
 
-    /// A rule the hook enforces on edit tools only is a deny that no static compiler emits.
+    /// A project keeps its own policy file, so one written for the deleted hook still loads,
+    /// and its hook-only path rules still reach no static permission.
     #[test]
-    fn an_edit_tools_rule_is_a_hook_only_deny() {
-        let rule = |decision: &str| {
-            format!(
-                "version = 1\n[tiers]\n[defaults]\nunmatched = \"ask\"\n[headless]\n\
-                 [sandbox]\ndefault = true\nmode = \"m\"\nnetwork = false\n\
-                 codex_approval_policy = \"p\"\ncodex_approvals_reviewer = \"r\"\n\
-                 [[path_rule]]\nid = \"x\"\ntier = \"T1\"\ndecision = \"{decision}\"\n\
-                 globs = [\"/.x/**\"]\nreason = \"r\"\nenforced_by = \"hook:edit-tools\"\n"
-            )
-        };
-        let error = Policy::parse(&rule("ask"), Path::new(FILE)).unwrap_err();
-        assert!(error.to_string().contains("hook:edit-tools"), "{error}");
-        let policy = Policy::parse(&rule("deny"), Path::new(FILE)).unwrap();
-        let only = &policy.path_rules[0];
-        assert!(only.edit_tools_hooked() && !only.hooked());
-        assert!(!only.compiled_for("claude") && !only.compiled_for("codex"));
+    fn a_policy_written_for_the_hook_still_loads() {
+        let text = "version = 1\n[tiers]\n[defaults]\nunmatched = \"ask\"\n[headless]\n\
+                    [sandbox]\ndefault = true\nmode = \"m\"\nnetwork = false\n\
+                    codex_approval_policy = \"p\"\ncodex_approvals_reviewer = \"r\"\n\
+                    [[command]]\nid = \"c\"\ntier = \"T1\"\ndecision = \"deny\"\n\
+                    patterns = [\"git clean -f\"]\nreason = \"r\"\n\
+                    when = [{ head = \"git clean\", flags_any = [\"-f\"] }]\n\
+                    enforced_by = \"hook:policy\"\ngap = \"g\"\n\
+                    [[path_rule]]\nid = \"x\"\ntier = \"T1\"\ndecision = \"deny\"\n\
+                    globs = [\"/.x/**\"]\nreason = \"r\"\nenforced_by = \"hook:edit-tools\"\n\
+                    [[path_rule]]\nid = \"y\"\ntier = \"T1\"\ndecision = \"deny\"\n\
+                    globs = [\"{repo}/**\"]\nreason = \"r\"\nlayout = \"multi-repo\"\n\
+                    enforced_by = \"hook:policy\"\n";
+        let policy = Policy::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(policy.path_rules.len(), 2);
+        for rule in &policy.path_rules {
+            assert!(!rule.compiled_for("claude") && !rule.compiled_for("codex"));
+        }
     }
 
     #[test]

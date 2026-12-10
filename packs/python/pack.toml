@@ -25,19 +25,6 @@ ci_setup = ["python3 -m pip install ruff mypy pytest pip-audit"]
 argv = ["pytest", "--collect-only", "-q"]
 pattern = '^(?P<name>\S+::\S+)$'
 
-[hooks]
-test_commands = ["pytest", "python -m pytest", "python3 -m pytest"]
-
-[[hooks.format]]
-glob = "**/*.py"
-program = "ruff"
-args = ["format"]
-
-[[hooks.lint]]
-glob = "**/*.py"
-program = "ruff"
-args = ["check", "--output-format", "concise"]
-
 [standards]
 dir = "standards"
 

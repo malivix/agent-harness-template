@@ -21,19 +21,6 @@ ci_setup = ["go install gotest.tools/gotestsum@v1.12.3", "go install golang.org/
 argv = ["go", "test", "-list", ".", "./..."]
 pattern = '^(?P<name>(?:Test|Example|Fuzz|Benchmark)\w*)$'
 
-[hooks]
-test_commands = ["go test", "gotestsum"]
-
-[[hooks.format]]
-glob = "**/*.go"
-program = "gofmt"
-args = ["-w"]
-
-[[hooks.lint]]
-glob = "**/*.go"
-program = "go"
-args = ["vet"]
-
 [standards]
 dir = "standards"
 

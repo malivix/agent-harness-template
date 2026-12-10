@@ -23,7 +23,8 @@ An agent acts alone on reversible work and batches the rest for the owner. `harn
 - A diff is T2 unless it touches a T3 path in `harness/policy.toml`. The built-in critical list (the policy file, the gate files, the runner pin, CI, `CODEOWNERS`, the git hooks) is never below T3, and no config lowers it.
 - A T3 item goes into one entry of the owner queue, [`docs/owner-queue.md`](../owner-queue.md), with the agent's pick marked **Proposed**. The agent then works on other tasks. It asks the owner **one** consolidated question, naming every open queue entry, only when the queue blocks all remaining work.
 - An approved plan or an accepted ADR covers every step inside it. The agent does not ask again for those steps.
-- In a headless run, "ask" means deny. The agent records each such deny with `harness blocked "<reason>"` and goes on with other work.
+- With `unmatched = "allow"` in `harness/policy.toml`, the agent runs a command that no rule names without asking.
+- In a headless run, an "ask" rule means deny. The agent records each such deny with `harness blocked "<reason>"` and goes on with other work.
 - The agent runs sandboxed where its tool supports it.
 
 ## Rules

@@ -116,10 +116,17 @@ The policy decides what an agent may do alone:
 | T3 | thresholds, protected paths, a new dependency, accepting an ADR | owner, batched |
 | T4 | publish, release, forge settings, secrets | owner only |
 
-The harness adds no agent hook (ruling R-92): nothing it installs runs before or after an
+The harness adds no agent hook (rulings R-92 and R-93): nothing it installs runs before or after an
 agent's tool call. `harness sync` still compiles the rules of `harness/policy.toml` into each
-agent's own permission settings. Those match a command's first words only, so a flag placed later
-(`git reset HEAD~1 --hard`) passes.
+agent's own permission settings. The template's rules deny common commands that are hard to
+undo, and Claude Code runs any other command without asking (`unmatched = "allow"`; set `"ask"`
+to be asked). The rules match a command's first words only, so a flag placed later
+(`git reset HEAD~1 --hard`) passes. Nothing the harness writes turns on Claude Code's own sandbox.
+
+A project that upgrades keeps its own `harness/policy.toml`, with the asking. To stop the asking,
+first copy the rules `git-clean`, `git-discard-tree`, `rm-recursive-home-or-root` and
+`publish-package` from the template's file, since the older ones refuse fewer forms. Then set
+`unmatched = "allow"` and run `harness sync`.
 
 **Where the security boundary is.** The permission rules, the local git hooks and the ledger are
 guard rails against accidents and casual edits. They run on the agent's machine, so they do not
@@ -147,7 +154,7 @@ edits them gets a `held:` line from sync and no change to CI, CODEOWNERS or the 
 An agent never asks the owner step by step. It writes T3 items with
 `harness owner-queue add`, and keeps working on other tasks. It asks one consolidated question
 (`harness owner-queue ask`) only when the queue blocks all remaining work. An approved plan or
-ADR covers every step inside it. In a headless run "ask" means deny, and the agent records the
+ADR covers every step inside it. In a headless run an "ask" rule means deny, and the agent records the
 stop with `harness blocked "<reason>"`.
 
 ## 5. The owner's job
@@ -302,4 +309,3 @@ For a project that already has a harness, nexo for example:
 | `harness stats` | autonomy and failure measures |
 | `harness blocked "<reason>"` | stop and record why |
 | `harness trust` | a person pins the no-VCS policy by digest |
-| `harness hook <name>` | runs one hook by hand; `sync` installs none |

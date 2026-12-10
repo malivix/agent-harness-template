@@ -117,9 +117,3 @@ test_prefix = "accept_"
 
 [quality]
 id_prefix = "QM-"
-
-[hooks]
-lint_limit_s = 60
-lint_max_chars = 4000
-test_record_max_bytes = 1048576
-test_report_max_age_s = 600

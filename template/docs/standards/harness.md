@@ -30,7 +30,7 @@ Each `.claude/rules/<area>.md` opens with a `paths:` glob list, so Claude Code l
 
 ### 1.1 Runner layout
 
-The runner has one module per command, check and step output parser; the `hook` module serves section 4. Each check has planted-fault tests ([HAR-12](#har-12-each-check-proves-it-can-fail)). The per-unit flags (layer, `core`, `io`) are in `harness/architecture.toml`.
+The runner has one module per command, check and step output parser. Each check has planted-fault tests ([HAR-12](#har-12-each-check-proves-it-can-fail)). The per-unit flags (layer, `core`, `io`) are in `harness/architecture.toml`.
 
 ## 2. AGENTS.md and CLAUDE.md
 
@@ -111,7 +111,6 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 | Command | Does |
 | --- | --- |
 | `harness check-harness`, `harness check <id>` | `check-harness` runs the harness checks (`agents-md`, `links`); `check <id>` runs any one in-process check of section 7.2. Each problem prints `path:line: check-id: what is wrong; how to fix it`. |
-| `harness hook <name>` | Runs one hook by hand on the JSON payload on stdin. `harness sync` installs none. |
 | `harness pinned` | Prints the `## Safety` section of `AGENTS.md`. Exit 3 when it is missing. |
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. |
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
@@ -158,11 +157,11 @@ Each step writes `<scratch>/quality/<step>.json`: step ID, `examined`, a state a
 
 ## 6. Command rules and protected paths: harness/policy.toml
 
-`harness/policy.toml` holds the autonomy tiers, the command rules, the path rules, the protected paths and the critical list. `harness sync` compiles it into `permissions` in `.claude/settings.json` and `prefix_rule` entries in `.codex/rules/project.rules`, so the two agents match; a test checks each `match` and `not_match` example against both. A rewritten command can pass; the default-branch ruleset, CI and review are the stop.
+`harness/policy.toml` holds the autonomy tiers, the command rules, the path rules, the protected paths and the critical list. `harness sync` compiles it into `permissions` in `.claude/settings.json` and `prefix_rule` entries in `.codex/rules/project.rules`, so the two agents match; a test checks each `match` and `not_match` example against both. A rewritten command can pass; the default-branch ruleset, CI and review stop a bad push or merge, and nothing here undoes a local delete or a publish.
 
-The rules refuse: commands that discard work (`git reset --hard`, `git clean -f`, `git checkout .`, `git restore .`); force, mirror, prune and delete pushes, and pushes to the default branch; `rm -r` on `/`, `~` or `$HOME`; `--no-verify`, `git commit -n` and changes to `core.hooksPath`; `gh pr review --approve` and `gh pr merge --admin`; publishing, `git tag`, tag pushes and `gh release` writes; forge settings. The path rules deny edits to `.harness/**`, `.git/**`, `.env*`, `*.pem`, `*.key` and SSH keys. The `.harness/**` and `.git/**` rules (`enforced_by = "hook:edit-tools"`) are no `Edit(...)` denies in `.claude/settings.json`: Claude Code's sandbox would turn them into write denies for sandboxed Bash too, so the runner could not write its state and `git add` or `git commit` could not write `.git/index.lock`. So no static rule covers them and no hook enforces them: they state the intent.
+The rules refuse the usual forms of: commands that discard work (`git reset --hard`, `git clean -f`, `git checkout .`, `git restore .`); force, mirror, prune and delete pushes, and pushes to the default branch; `rm -r` on `/`, `~` or `$HOME`; `--no-verify`, `git commit -n` and changes to `core.hooksPath`; `gh pr review --approve` and `gh pr merge --admin`; package publishing (`cargo`, `npm`, `twine` and the like), `git tag`, tag pushes and `gh release` writes; forge settings. The path rules deny edits to the files that judge agents, `.env*`, `*.pem`, `*.key` and SSH keys. No rule covers `.harness/**` or `.git/**`: Claude Code's sandbox would stop the runner and git from writing them too.
 
-Pushing the agent's own branch, `--force-with-lease`, `gh pr merge` and `git branch -D` stay allowed. A command no rule matches is "ask"; in a headless run "ask" means deny, recorded with `harness blocked`.
+Pushing the agent's own branch, `--force-with-lease`, `gh pr merge` and `git branch -D` stay allowed. With `unmatched = "allow"` under `[defaults]`, the agent runs a command no rule matches without asking; with `"ask"`, Claude Code asks first. In a headless run an "ask" rule means deny, recorded with `harness blocked`.
 
 The `[[protected]]` groups list the paths of section 8, each with a tier. The runner reads `policy.toml` from the merge base, so a branch cannot narrow the list it is checked against. The `[critical]` list (this file, `gates.toml`, `quality.toml`, the runner pin, CI workflows, `CODEOWNERS`, the git hooks) is never below T3; the runner compiles in a floor that no config lowers.
 
@@ -185,7 +184,7 @@ The `[[protected]]` groups list the paths of section 8, each with a tier. The ru
 
 ### 7.2 Harness checks
 
-The in-process checks are `agents-md` (section 2), `links` (relative links, anchors, backticked paths, path case), `commits` ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)), `fails-first` ([CODE-28](code.md#code-28-a-new-test-fails-first)), `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) and `protected-diff` (section 12.2). Packs add checks, such as the rust pack's `unsafe-scope`. Each module's doc comment says what it fails on. The planted-fault tests of the runner run in the runner's own CI.
+The in-process checks are `agents-md` (section 2), `links` (relative links, anchors, backticked paths, path case), `commits` ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)), `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) and `protected-diff` (section 12.2). Packs add checks, such as the rust pack's `unsafe-scope`. Each module's doc comment says what it fails on. The planted-fault tests of the runner run in the runner's own CI.
 
 ## 8. Protected files
 

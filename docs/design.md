@@ -161,7 +161,8 @@ Rules:
   consolidated question when the queue blocks all remaining work, and works on other tasks
   meanwhile.
 - An approved plan or ADR covers every step inside it; the agent does not ask again.
-- In headless runs "ask" means deny, and the agent records it with `harness blocked`.
+- An agent runs a command no rule names without asking (R-93). In headless runs an "ask" rule
+  means deny, and the agent records it with `harness blocked`.
 - Sandboxing is the default where the agent supports it.
 
 The tiers are enforced in two places of different strength. The security boundary is CI on the

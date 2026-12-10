@@ -57,19 +57,6 @@ ci_setup = ["pip install ruff"]  # [ci] setup: CI lines before `harness tools in
 argv = ["pytest", "--collect-only", "-q"]
 pattern = '^(?P<name>\S+::\S+)$' # optional; the group `name` is the test name
 
-[hooks]                          # what `harness hook` runs; `sync` installs none (R-92)
-test_commands = ["pytest"]       # command prefixes the test-runs hook records
-
-[[hooks.format]]                 # run on each edited file that matches `glob`
-glob = "**/*.py"
-program = "ruff"
-args = ["format"]
-
-[[hooks.lint]]                   # its output goes back to the agent as context
-glob = "**/*.py"
-program = "ruff"
-args = ["check"]
-
 [files]                          # pack path = install path
 "files/ruff.toml" = "ruff.toml"
 "AGENTS.md" = { to = "crates/AGENTS.md", when_dir = "crates" }   # only when the folder exists

@@ -2322,9 +2322,9 @@ reason = "engine extracted; policy constants to project.toml"
 
 [[file]]
 path = "xtask/src/checks/fails_first.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/checks/links.rs"
@@ -2838,69 +2838,69 @@ reason = "engine extracted; policy constants to project.toml"
 
 [[file]]
 path = "xtask/src/hook.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/child.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/clippy.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/format.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/patch.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/payload.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/reply.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/reporting.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/safety.rs"
 action = "generalize"
-target = "runner/src/"
+target = "runner/src/safety.rs"
 reason = "engine extracted; policy constants to project.toml"
 
 [[file]]
 path = "xtask/src/hook/state.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/hook/test_runs.rs"
-action = "generalize"
-target = "runner/src/"
-reason = "engine extracted; policy constants to project.toml"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[file]]
 path = "xtask/src/lib.rs"
@@ -6825,9 +6825,9 @@ reason = "collection/hasher/serde_json/type-size checks"
 
 [[measure]]
 id = "QM-213"
-action = "keep"
-target = "template/docs/standards/quality-measures.md"
-reason = ""
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[measure]]
 id = "QM-101"
@@ -7048,9 +7048,9 @@ reason = "test runner from the pack, not nextest only"
 [[item]]
 kind = "command"
 id = "hook"
-action = "generalize"
-target = "harness hook <name>"
-reason = "format and lint hooks driven by pack rules"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "command"
@@ -7083,9 +7083,9 @@ reason = "QM-91; types, trailers, code globs from project.toml"
 [[item]]
 kind = "check"
 id = "fails-first"
-action = "generalize"
-target = "core + per-pack test-run matcher"
-reason = "QM-213; Rust version in packs/rust"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "check"
@@ -7167,37 +7167,37 @@ reason = "generic lcov parser for other packs"
 [[item]]
 kind = "hook"
 id = "format"
-action = "generalize"
-target = "harness hook format"
-reason = "per-glob rules from packs; edition read from manifest"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "hook"
 id = "clippy"
-action = "generalize"
-target = "harness hook lint"
-reason = "per-glob rules from packs"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "hook"
 id = "test-runs"
-action = "generalize"
-target = "harness hook test-runs"
-reason = "added to Codex too (agents report)"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "hook"
 id = "pinned (PostCompact)"
-action = "generalize"
-target = "harness hook pinned"
-reason = "added to Claude too"
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "hook"
 id = "doctor (SessionStart)"
-action = "keep"
-target = "harness hook doctor"
-reason = ""
+action = "retired"
+target = ""
+reason = "agent hooks retired (R-92, R-93)"
 
 [[item]]
 kind = "skill"

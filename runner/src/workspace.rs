@@ -168,7 +168,7 @@ pub fn root_of(start: &Path) -> Option<PathBuf> {
 }
 
 /// The nearest folder at or above `start` that holds [`FILE`], even when a repo's own harness
-/// folder is nearer. The policy hook uses it: an edit inside a repo still belongs to the
+/// folder is nearer. `harness workspace check-edit` uses it: an edit inside a repo still belongs to the
 /// workspace around it.
 #[must_use]
 pub fn outer_root(start: &Path) -> Option<PathBuf> {

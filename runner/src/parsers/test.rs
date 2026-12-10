@@ -132,19 +132,6 @@ pub(crate) fn test_cases(rest: &str) -> Option<Vec<(&str, Option<&str>)>> {
     Some(cases)
 }
 
-/// The names of the test cases with a failed attempt in a whole report stamped no earlier
-/// than `started`, as nextest names them (`hook::tests::a`). `None` for a cut, foreign or old
-/// report.
-pub(crate) fn failed_tests(text: &str, started: SystemTime) -> Option<Vec<String>> {
-    let (_, rest) = report_root(text, started)?;
-    let names = test_cases(rest)?
-        .into_iter()
-        .filter(|(_, body)| body.is_some())
-        .filter_map(|(case_tag, _)| attribute(case_tag, "name"))
-        .collect();
-    Some(names)
-}
-
 /// The count and findings of a whole report, or `None` for a cut, foreign or old one.
 fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let (tag, rest) = report_root(text, context.started)?;

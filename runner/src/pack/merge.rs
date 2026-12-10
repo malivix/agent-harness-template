@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use super::Pack;
 use super::render::{self, ROW_KEYS, STEP_KEYS, Unit};
-use crate::config::project::{FileRule, TestList};
+use crate::config::project::TestList;
 use crate::exit::HarnessError;
 
 /// One pack on one unit.
@@ -42,12 +42,6 @@ pub struct Seeds {
     pub ci_components: Vec<String>,
     /// `[ci] setup`.
     pub ci_setup: Vec<String>,
-    /// `[[hooks.format]]`.
-    pub format: Vec<FileRule>,
-    /// `[[hooks.lint]]`.
-    pub lint: Vec<FileRule>,
-    /// `[hooks] test_commands`.
-    pub test_commands: Vec<String>,
     /// `[[test_list]]`.
     pub test_lists: Vec<TestList>,
 }
@@ -381,15 +375,6 @@ pub fn seeds(applications: &[Application<'_>]) -> Seeds {
         }
         for line in &keys.ci_setup {
             push_unique(&mut seeds.ci_setup, unit.fill(line));
-        }
-        for rule in &app.pack.hooks.format {
-            push_unique(&mut seeds.format, rule.clone());
-        }
-        for rule in &app.pack.hooks.lint {
-            push_unique(&mut seeds.lint, rule.clone());
-        }
-        for command in &app.pack.hooks.test_commands {
-            push_unique(&mut seeds.test_commands, command.clone());
         }
         if let Some(list) = &app.pack.test_list {
             seeds.test_lists.push(TestList {

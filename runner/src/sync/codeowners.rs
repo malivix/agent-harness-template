@@ -15,7 +15,12 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         .first()
         .cloned()
         .unwrap_or_else(|| ".github/CODEOWNERS".to_owned());
-    let owner = format!("@{}", inputs.project.owner.login);
+    // A line with no owner leaves its path unowned.
+    let owner = inputs
+        .project
+        .owner
+        .login()
+        .map_or_else(String::new, |login| format!(" @{login}"));
     let packs = inputs.packs();
     let mut lines = vec![
         HASH_START.to_owned(),
@@ -34,7 +39,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         for glob in &group.paths {
             let pattern = anchor(glob);
             if seen.insert(pattern.clone()) {
-                lines.push(format!("{pattern} {owner}"));
+                lines.push(format!("{pattern}{owner}"));
             }
         }
     }
@@ -44,7 +49,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
         for glob in critical {
             let pattern = anchor(&glob);
             if seen.insert(pattern.clone()) {
-                lines.push(format!("{pattern} {owner}"));
+                lines.push(format!("{pattern}{owner}"));
             }
         }
     }
@@ -119,7 +124,8 @@ mod tests {
     /// table, so `protected-diff` always has someone who can approve a critical change.
     #[test]
     fn the_critical_floor_has_an_owner_without_a_critical_table() {
-        let project = crate::config::project::Project::default();
+        let mut project = crate::config::project::Project::default();
+        project.owner.login = "me".to_owned();
         let raw = toml::Table::new();
         let mut table: toml::Table = include_str!("../../../template/harness/policy.toml")
             .parse()
@@ -158,6 +164,7 @@ mod tests {
     #[test]
     fn core_paths_of_the_policy_and_the_crate_have_an_owner() {
         let mut project = crate::config::project::Project::default();
+        project.owner.login = "me".to_owned();
         project.harness.crate_dir = "runner".to_owned();
         let raw = toml::Table::new();
         let text = format!(

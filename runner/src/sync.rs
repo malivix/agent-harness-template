@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config::project::{FILE as PROJECT_FILE, Owner, Project, trusted};
+use crate::config::project::{FILE as PROJECT_FILE, Project, trusted};
 use crate::exit::HarnessError;
 use crate::policy::Policy;
 
@@ -172,13 +172,12 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
 
 /// The warning of a project whose owner cannot approve a change with `/approve`.
 fn owner_note(project: &Project) -> Option<String> {
-    let login = project.owner.login.as_str();
-    let why = if login.is_empty() || login == Owner::PLACEHOLDER {
-        "no owner is set".to_owned()
-    } else if owner_approval::owner_login(project).is_empty() {
-        format!("the owner \"{login}\" is not one GitHub account")
-    } else {
-        return None;
+    let why = match project.owner.login() {
+        None => "no owner is set".to_owned(),
+        Some(login) if owner_approval::owner_login(project).is_empty() => {
+            format!("the owner \"{login}\" is not one GitHub account")
+        }
+        Some(_) => return None,
     };
     Some(format!(
         "warning: {why}, so `/approve` will refuse you. Set [owner] login in \

@@ -103,6 +103,22 @@ fn init_without_an_owner_warns() {
     assert!(text.contains("[owner] login"), "{text}");
     let sync = sync_in(fixture.root(), Mode::Write).unwrap().lines;
     assert!(sync.join("\n").contains("sync: warning: no owner is set"));
+    // The template's placeholder owner counts as unset, however it is spelled.
+    for login in ["owner-login", "@Owner-Login", ""] {
+        let file = read(&fixture, "harness/project.toml");
+        let line = file.lines().find(|line| line.starts_with("login = "));
+        let line = line.unwrap();
+        fixture.write(
+            "harness/project.toml",
+            &file.replace(line, &format!("login = \"{login}\"")),
+        );
+        sync_in(fixture.root(), Mode::Write).unwrap();
+        let owners = read(&fixture, ".github/CODEOWNERS");
+        assert!(owners.contains("\n/AGENTS.md\n"), "{owners}");
+        assert!(!owners.contains('@'), "{owners}");
+        let workflow = read(&fixture, ".github/workflows/owner-approval.yml");
+        assert!(workflow.contains("OWNER: \"\""), "{workflow}");
+    }
 }
 
 /// A project's own map passes `agents-md` after `init`, with all of its text.

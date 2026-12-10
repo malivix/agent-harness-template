@@ -24,6 +24,14 @@ impl Owner {
     /// The login of a project file that names no owner yet.
     pub const PLACEHOLDER: &'static str = "owner-login";
 
+    /// The owner's login; `None` while it is empty or [`Self::PLACEHOLDER`].
+    #[must_use]
+    pub fn login(&self) -> Option<&str> {
+        let login = self.login.as_str();
+        let unset = login.is_empty() || login.eq_ignore_ascii_case(Self::PLACEHOLDER);
+        (!unset).then_some(login)
+    }
+
     /// `login` as the forge spells it: `@me` and `me` both give `me`.
     #[must_use]
     pub fn bare_login(login: &str) -> &str {

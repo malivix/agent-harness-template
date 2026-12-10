@@ -17,7 +17,7 @@ pub const PATH: &str = ".github/workflows/owner-approval.yml";
 /// `[owner] login` when it is a GitHub login (letters, digits and inner hyphens, at most 39
 /// characters), else empty, so the workflow approves nothing.
 pub(super) fn owner_login(project: &Project) -> &str {
-    let login = project.owner.login.as_str();
+    let login = project.owner.login().unwrap_or_default();
     let valid = !login.is_empty()
         && login.len() <= 39
         && !login.starts_with('-')

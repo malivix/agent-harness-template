@@ -44,6 +44,10 @@ Run this at the project root. It detects the language packs from the files it fi
 harness init --from ~/src/agent-harness-template --name my-project --owner @my-github-login
 ```
 
+Give your own GitHub login, with or without the `@`: only that account can `/approve`. Your own
+files stay, and `init` prints each thing it changes or leaves for you to settle
+([guide](docs/guide/README.md#31-a-project-with-its-own-files)).
+
 Other layouts:
 
 | Your project | Command |

@@ -19,13 +19,7 @@ pub const PATH: &str = ".claude/settings.json";
 ///
 /// Returns [`HarnessError::Config`] when the current file is not a JSON object.
 pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
-    let mut root = match inputs.current(PATH) {
-        Some(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(map)) => map,
-            Ok(_) | Err(_) => return Err(not_json()),
-        },
-        None => Map::new(),
-    };
+    let mut root = object(PATH, inputs.current(PATH).as_deref().unwrap_or_default())?;
     let mut permissions =
         claude::permissions(inputs.policy, &inputs.packs(), inputs.default_branch());
     for rule in &inputs.project.agents.own_deny {
@@ -66,8 +60,8 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
 /// The `permissions.<key>` rules of the settings file `text`.
 #[must_use]
 pub fn rules(text: &str, key: &str) -> Vec<String> {
-    let parsed: Value = serde_json::from_str(text).unwrap_or_default();
-    let list = parsed.pointer(&format!("/permissions/{key}"));
+    let parsed = object(PATH, text).unwrap_or_default();
+    let list = parsed.get("permissions").and_then(|block| block.get(key));
     let list = list.and_then(Value::as_array).into_iter().flatten();
     list.filter_map(Value::as_str).map(str::to_owned).collect()
 }
@@ -132,10 +126,20 @@ pub fn pretty(value: &Value) -> String {
     text
 }
 
-fn not_json() -> HarnessError {
-    HarnessError::Config {
-        path: PATH.into(),
-        line: None,
-        message: "not a JSON object; fix or remove it, then run sync again".to_owned(),
+/// The JSON object `text` of the file `path`. A byte order mark is skipped, and a blank file
+/// is an empty object.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] when `text` is not a JSON object.
+pub fn object(path: &str, text: &str) -> Result<Map<String, Value>, HarnessError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if text.trim().is_empty() {
+        return Ok(Map::new());
     }
+    serde_json::from_str(text).map_err(|error| HarnessError::Config {
+        path: path.into(),
+        line: u32::try_from(error.line()).ok(),
+        message: "not a JSON object, which holds no comments; fix or remove it".to_owned(),
+    })
 }

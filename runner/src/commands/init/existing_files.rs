@@ -188,6 +188,20 @@ fn a_map_and_a_claude_file_that_are_one_file_are_parted() {
     }
 }
 
+/// A project without Claude Code keeps a Claude file that imports the map.
+#[cfg(unix)]
+#[test]
+fn a_linked_claude_file_imports_the_map_for_codex_only() {
+    let fixture = Fixture::new("existing_one_file_codex_only");
+    let project = format!("{PROJECT}[agents]\ntools = [\"codex\"]\n");
+    fixture.write("harness/project.toml", &project);
+    fixture.write("AGENTS.md", "# Demo\n\nOurs.\n");
+    std::os::unix::fs::symlink("AGENTS.md", fixture.root().join("CLAUDE.md")).unwrap();
+    init(&fixture);
+    assert_eq!(read(&fixture, "CLAUDE.md"), "@AGENTS.md\n");
+    assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new());
+}
+
 /// A Codex table of the project's that holds the policy's value needs no note.
 #[test]
 fn a_codex_table_with_the_policys_value_needs_no_note() {
@@ -214,6 +228,7 @@ fn a_kept_hook_and_workflow_say_how_to_settle() {
     for wanted in [
         "mv .githooks/pre-commit.harness-new .githooks/pre-commit",
         "[git] hooks",
+        "two pull requests",
         "move .github/workflows/ci.yml to another name",
     ] {
         assert!(text.contains(wanted), "{wanted} in {text}");
@@ -290,6 +305,8 @@ fn a_codex_config_stays_valid_toml() {
             "{text}"
         );
         assert_settled(&fixture);
+        let check = sync_in(fixture.root(), Mode::Check).unwrap().lines;
+        assert!(check.join("\n").contains("note: .codex/config.toml: kept"));
     }
 }
 

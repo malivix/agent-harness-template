@@ -23,6 +23,7 @@ use crate::scaffold::install::install_all;
 use crate::scaffold::lock::{Class, Entry, Lock};
 use crate::scaffold::project_file::{self, Settings};
 use crate::scaffold::source::{self, Source};
+use crate::scaffold::unfinished;
 
 const USAGE: &str = "usage: harness init [--packs <a,b>] [--layout folder|repo|monorepo|multi-repo] \
                      [--vcs git|none] [--name <name>] [--owner <login>] [--from <dir>] [--yes]";
@@ -140,6 +141,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
                 .to_owned(),
         ));
     }
+    crate::sync::check_existing(root).map_err(before_writing)?;
     let source = source::resolve(options.from.as_deref())?;
     let settings_base = answers(root, options)?;
     let all: Vec<Pack> = pack::names(&source.packs())
@@ -183,6 +185,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
     } else {
         ProjectFile::New
     };
+    let project_file = unfinished::begin(root, project_file)?;
     let mut lines = write_project(root, &source, &settings, &merged)?;
     let map = crate::config::read(&source.template().join("AGENTS.md"))?;
     lines.extend(adopt::agents_file(root, &map, project_file)?);
@@ -193,6 +196,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         lines.push(write_workspace(root, &all)?);
     }
     lines.extend(sync_and_lock(root, &mut lock)?);
+    unfinished::end(root)?;
     lines.push(hooks_line(root, &settings.vcs, who)?);
     lines.extend(budget_line(&merged)?);
     lines.push(format!(
@@ -208,6 +212,24 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         lines,
         code: ExitCode::Success,
     })
+}
+
+/// `error` of a file of the project's, with the step that follows its fix.
+fn before_writing(error: HarnessError) -> HarnessError {
+    match error {
+        HarnessError::Config {
+            path,
+            line,
+            message,
+        } => HarnessError::Config {
+            path,
+            line,
+            message: format!(
+                "{message}. init wrote nothing; once the file is right, run `harness init` again"
+            ),
+        },
+        other @ (HarnessError::Usage(_) | HarnessError::Environment { .. }) => other,
+    }
 }
 
 /// The warning of a merged fast tier whose `timeout_s` values sum past the deadline (ruling
@@ -547,6 +569,12 @@ fn hooks_line(root: &Path, vcs: &str, who: Who) -> Result<String, HarnessError> 
     if vcs != "git" {
         return Ok("init: no git, so no git hooks".to_owned());
     }
+    if !crate::git::is_checkout(root)? {
+        return Ok(format!(
+            "init: no git repository yet; after `git init`, the owner runs: git config \
+             core.hooksPath {hooks}"
+        ));
+    }
     if let Some(now) = crate::git::hooks_elsewhere(root, &hooks)? {
         return Ok(format!(
             "init: left git's hooks in {now}; git runs one hooks folder only. To run the \
@@ -568,5 +596,7 @@ fn hooks_line(root: &Path, vcs: &str, who: Who) -> Result<String, HarnessError> 
 
 #[cfg(test)]
 mod existing_files;
+#[cfg(test)]
+mod rerun;
 #[cfg(test)]
 mod tests;

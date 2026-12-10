@@ -81,14 +81,17 @@ budget on its first line.
 
 | The project has | What `init` does | What is left for you |
 | --- | --- | --- |
-| `CLAUDE.md` | adds the line `@AGENTS.md` on top | nothing |
-| `AGENTS.md` | adds the managed block and the required sections it lacks, renames a second section of the same name, and lists your sections in `[agents] sections` | cut it if it is over `[agents] max_lines` |
+| `CLAUDE.md` | adds the line `@AGENTS.md` on top | remove each line that `AGENTS.md` has too, and cut it if it is over `[agents] max_lines` |
+| `AGENTS.md` | adds the managed block and the required sections it lacks, renames a second section of the same name, and lists your sections in `[agents] sections` | cut it if it is over `[agents] max_lines`; remove a line that appears twice |
 | one file under both names, one a link | keeps the text in `AGENTS.md`; `CLAUDE.md` imports it | nothing |
-| `.codex/config.toml` | adds the policy's keys; a key you set yourself keeps your value | nothing |
+| `.codex/config.toml` | adds the policy's keys; a key you set yourself keeps your value, and the checks note where it differs | nothing |
 | `.claude/settings.json` | keeps your deny rules, listed in `[agents] own_deny` of `harness/project.toml`; replaces the rest with the rules of `harness/policy.toml`, which let agents run commands and edit files without asking; prints the rules it added and removed | put a removed rule you need in `.claude/settings.local.json` |
 | a CI workflow of the same name | keeps it, writes a `.harness-new` copy | move yours to another name, run `harness sync`, delete the copy |
-| `pre-commit` or `commit-msg` in `.githooks/` | keeps it, writes a `.harness-new` copy | move the copy over yours; or take the name out of `[git] hooks` and delete the copy |
+| `pre-commit` or `commit-msg` in `.githooks/` | keeps it, writes a `.harness-new` copy | move the copy over yours; or, before the harness is on the default branch, take the name out of `[git] hooks` and delete the copy |
 | hooks in `.git/hooks` or another `core.hooksPath` | leaves git's setting alone | call the harness from your hooks, or switch `core.hooksPath` |
+
+A file that `init` must read and cannot, such as settings with a comment in them, stops it before
+it writes. An `init` that failed later can run again; until then `harness sync` refuses to run.
 
 Until a workflow or hook is settled, `generated-drift` fails and prints the same steps.
 
@@ -165,7 +168,8 @@ Both depend on the owner's forge settings in section 5. Without them the hooks a
 `harness sync` follows the same line. The keys of `harness/project.toml` that decide what CI
 installs and runs, who owns a path and what the git hooks call (`[ci]`, `[harness]`, `[forge]`,
 `[project] runner` and `runner_version`, `[git] hooks_path` and `hooks`, `[owner] login` and
-`bot_login`, `[workspace] default_branch`) render from the merge base's copy. A branch that
+`bot_login`, `[workspace] default_branch`) render from the merge base's copy; so do the rules of `[agents]
+own_deny`, to which a branch can add. A branch that
 edits them gets a `held:` line from sync and no change to CI, CODEOWNERS or the hooks
 (ruling R-80).
 

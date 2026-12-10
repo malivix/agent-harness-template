@@ -133,7 +133,7 @@ fn toml_string(text: String) -> String {
 }
 
 /// Parts a map and a Claude file that are one file, one of the two a link to the other: the
-/// map keeps the text, and sync then writes a Claude file that imports it.
+/// map keeps the text, and the Claude file imports it.
 fn part_files(
     config: &Agents,
     map: &Path,
@@ -156,6 +156,7 @@ fn part_files(
         std::fs::remove_file(claude_file)
     };
     parted.map_err(|error| super::io_error(claude_file, &error))?;
+    crate::sync::write_file(claude_file, &format!("{}\n", config.claude_import))?;
     Ok(vec![format!(
         "init: {map} and {claude} were one file: {map} keeps the text, and {claude} imports it",
         map = config.root_map,

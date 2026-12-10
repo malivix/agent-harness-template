@@ -108,7 +108,9 @@ fn settle(root: &Path, path: &str) -> String {
         Some((_, name @ ("pre-commit" | "commit-msg"))) => format!(
             "To take the generated hook: mv {copy} {path}. To keep yours: take \"{name}\" out of \
              [git] hooks in harness/project.toml and delete {copy}; to run the checks from it \
-             too, add the last line of the copy"
+             too, add the last line of the copy. Once the harness is on the default branch, \
+             keeping yours takes two pull requests: the first takes the generated hook and \
+             changes [git] hooks, the next puts yours back"
         ),
         _ => format!("Merge the two by hand into {path}, then delete {copy}"),
     }
@@ -159,7 +161,7 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
             codex::CONFIG => out.extend(codex::notes(
                 current.as_deref().unwrap_or_default(),
                 &Policy::load(root)?,
-            )),
+            )?),
             owner_approval::PATH => out.extend(owner_note(&Project::load(root)?)),
             _ => {}
         }
@@ -168,6 +170,52 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
         .into_iter()
         .map(|note| format!("{command}: {note}"))
         .collect())
+}
+
+/// One line per Codex key the project sets to another value than the policy's: no fault, so
+/// `sync --check` and a `verify` run with `generated-drift` only name it.
+///
+/// # Errors
+///
+/// Returns the config error of a bad project or policy file, or of the Codex config.
+pub fn key_notes(root: &Path) -> Result<Vec<String>, HarnessError> {
+    let Ok(current) = std::fs::read_to_string(root.join(codex::CONFIG)) else {
+        return Ok(Vec::new());
+    };
+    let tools = Project::load(root)?.agents.tools;
+    if !tools.iter().any(|name| name == "codex") || !root.join(crate::policy::FILE).is_file() {
+        return Ok(Vec::new());
+    }
+    let notes = codex::notes(&current, &Policy::load(root)?)?;
+    Ok(notes.iter().map(|note| format!("note: {note}")).collect())
+}
+
+/// Parses each file that `init` renders into from its own text, so that one it cannot read
+/// stops `init` before it writes.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a file that does not parse.
+pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
+    let path = root.join(PROJECT_FILE);
+    let project = if path.is_file() {
+        Project::parse(&crate::config::read(&path)?, &path)?
+    } else {
+        Project::default()
+    };
+    if root.join(crate::policy::FILE).is_file() {
+        Policy::load(root)?;
+    }
+    let text = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let has = |agent: &str| project.agents.tools.iter().any(|name| name == agent);
+    if has("claude") {
+        settings::object(settings::PATH, &text(settings::PATH))?;
+    }
+    if has("codex") {
+        settings::object(codex::HOOKS, &text(codex::HOOKS))?;
+        codex::own_keys(&text(codex::CONFIG))?;
+    }
+    Ok(())
 }
 
 /// The warning of a project whose owner cannot approve a change with `/approve`.
@@ -399,6 +447,12 @@ pub fn write_guarded(
 /// Returns the error of the lock or of a write.
 pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, HarnessError> {
     let Some(mut lock) = crate::scaffold::lock::Lock::load(root)? else {
+        // With no lock every file is replaced, the project's own among them.
+        if crate::scaffold::unfinished::found(root) {
+            return Err(HarnessError::Usage(
+                "`harness init` did not finish here; run `harness init` again".to_owned(),
+            ));
+        }
         return write_guarded(root, outputs, Prior::Overwrite);
     };
     let digests = recorded(&lock);

@@ -553,6 +553,21 @@ fn run_in(
     Ok(notes(report, inputs.first_run.as_deref(), over))
 }
 
+/// `report` with the Codex keys the project sets itself first, when the run compared the
+/// generated files. They change no verdict.
+fn with_key_notes(root: &Path, mut report: Report, planned: &[PlannedStep]) -> Report {
+    let compared = planned.iter().any(|entry| {
+        let drift = matches!(&entry.step.action, Action::Check(id) if id == "generated-drift");
+        drift && entry.verdict == Verdict::Run
+    });
+    if compared {
+        let mut lines = crate::sync::key_notes(root).unwrap_or_default();
+        lines.append(&mut report.lines);
+        report.lines = lines;
+    }
+    report
+}
+
 /// `report` with the first-run note on its verdict line and the budget note first.
 fn notes(report: Report, first_run: Option<&str>, over_budget: Option<u32>) -> Report {
     let report = first_run_note(report, first_run);
@@ -613,7 +628,7 @@ fn end_gate_run(
     let (rows, theirs) = theirs::attribute(root, rows, options, vars);
     ledger_rows::record_run(root, options.tier, (planned, vars), &rows);
     finish_run((root, options), run_dir, &rows, taken, (head, clean))
-        .map(|report| theirs::note(report, theirs))
+        .map(|report| with_key_notes(root, theirs::note(report, theirs), planned))
 }
 
 /// The version control of the run, and the checkout whose `.harness/tools` holds the pinned

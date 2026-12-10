@@ -62,6 +62,7 @@ pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
                 format!("{path}: differs from `harness sync` output; fix: {fix}")
             })
             .chain(held)
+            .chain(crate::sync::key_notes(root)?)
             .collect();
         let code = if drift.is_empty() {
             lines.push(format!(

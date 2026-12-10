@@ -777,6 +777,15 @@ pub fn worktree_remove(root: &Path, path: &Path) -> Result<(), HarnessError> {
     worktree_prune(root)
 }
 
+/// True when `root` is in a git repository.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn is_checkout(root: &Path) -> Result<bool, HarnessError> {
+    Ok(run(root, &["rev-parse", "--git-dir"])?.status.success())
+}
+
 /// Where git runs the repository's own hooks from today, when that is not `wanted`: the
 /// repository's `core.hooksPath`, else its hooks folder with the names of the hooks in it that
 /// can run. `None` when it has no hooks.

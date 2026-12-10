@@ -5,6 +5,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -46,7 +48,7 @@ tool = "harness"
     }
 
     fn git(root: &Path, args: &[&str]) {
-        let status = Command::new("git")
+        let status = own_repo(&mut Command::new("git"))
             .args(args)
             .current_dir(root)
             .env("GIT_AUTHOR_NAME", "t")
@@ -92,7 +94,7 @@ tool = "harness"
 
     /// The exit code, the printed text, and the `in-flight` line of `gate.json`.
     fn verify(root: &Path) -> (Option<i32>, String, String) {
-        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .args(["verify", "fast", "--step", "in-flight"])
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")

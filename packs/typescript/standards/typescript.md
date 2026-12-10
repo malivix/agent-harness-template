@@ -15,12 +15,15 @@ Each step runs what the project set up, and is a SKIP row in a project that does
 | `ts-test` | `npm test` | a `test` script in `package.json` | QM-38 | gate |
 | `ts-lint` | `npm run lint` | a `lint` script | QM-05 | gate |
 | `ts-eslint` | `eslint --max-warnings 0` | an eslint config and no `lint` script | QM-05 | gate |
-| `ts-types` | `tsc --noEmit` | `tsconfig.json` | QM-05 (type part, **Proposed**) | gate |
-| `ts-format` | `prettier --check` | a prettier config or devDependency | QM-01 | gate |
+| `ts-types` | `tsc --noEmit` | `tsconfig.json` with no `references` | QM-05 (type part, **Proposed**) | gate |
+| `ts-types-build` | `tsc --build --noEmit` (TypeScript 5.6 or later) | `tsconfig.json` with `references` | QM-05 (type part, **Proposed**) | gate |
+| `ts-format` | `prettier --check` | a prettier config, or a script that calls prettier | QM-01 | gate |
 | `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
 | `test-lists` | `vitest list` | vitest | QM-40 | report |
 
-The fast-tier timeouts of the steps that can run together sum to 90 seconds. A project whose own scripts are slower raises `timeout_s` in `harness/gates.toml`.
+The fast-tier timeouts of the steps that can run together sum to 180 seconds. A project whose own scripts are slower raises `timeout_s` in `harness/gates.toml`.
+
+`ts-test` is UNKNOWN when `node --test`, vitest, jest or mocha says that no test ran. With another runner, the run prints a note that only the exit code was checked.
 
 ## 2. Rule mappings
 

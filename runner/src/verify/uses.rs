@@ -3,7 +3,8 @@
 //!
 //! An entry is a file glob in the step's folder (`eslint.config.*`), or `<file>#<key>`: a
 //! dotted key that a JSON or TOML file sets (`package.json#scripts.lint`,
-//! `pyproject.toml#tool.mypy`). The step runs when one plain entry holds. An entry that starts
+//! `pyproject.toml#tool.mypy`). With `=<text>` the key must hold that text, and a last part `*`
+//! is any key there (`package.json#scripts.*=prettier`). The step runs when one plain entry holds. An entry that starts
 //! with `!` names what another step of the pack covers: when it holds, this step is not planned.
 
 use std::path::Path;
@@ -106,20 +107,77 @@ fn is_named(entry: &str, name: &str) -> bool {
     crate::walk::glob_matches(entry, name)
 }
 
-/// True when the JSON or TOML `text` of `file` sets the dotted `key`, and not to a script that
-/// does nothing.
+/// True when the JSON or TOML `text` of `file` sets the dotted `key`, and not to an empty list
+/// or a script that does nothing. JSON may hold comments, as `tsconfig.json` does.
 fn has_key(file: &str, text: &str, key: &str) -> bool {
     let json: Option<serde_json::Value> = if Path::new(file)
         .extension()
         .is_some_and(|extension| extension == "json")
     {
-        serde_json::from_str(text).ok()
+        serde_json::from_str(text)
+            .or_else(|_| serde_json::from_str(&plain_json(text)))
+            .ok()
     } else {
         toml::from_str(text).ok()
     };
-    json.as_ref()
-        .and_then(|value| value.pointer(&format!("/{}", key.replace('.', "/"))))
-        .is_some_and(|value| !value.as_str().is_some_and(is_no_op))
+    let (path, holds) = key
+        .split_once('=')
+        .map_or((key, None), |(before, after)| (before, Some(after)));
+    let is_set = |value: &serde_json::Value| {
+        !value.as_array().is_some_and(Vec::is_empty)
+            && !value.as_str().is_some_and(is_no_op)
+            && holds.is_none_or(|holds| value.as_str().is_some_and(|found| found.contains(holds)))
+    };
+    let at = |dotted: &str| {
+        json.as_ref()
+            .and_then(|value| value.pointer(&format!("/{}", dotted.replace('.', "/"))))
+    };
+    match path.strip_suffix(".*") {
+        Some(parent) => at(parent)
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|table| table.values().any(is_set)),
+        None => at(path).is_some_and(is_set),
+    }
+}
+
+/// The JSON `text` with no comment and no comma before a closing bracket.
+fn plain_json(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(next) = rest.chars().next() {
+        let length = if next == '"' {
+            string_length(rest)
+        } else if rest.starts_with("//") {
+            rest = rest.find('\n').map_or("", |end| rest.split_at(end).1);
+            continue;
+        } else if rest.starts_with("/*") {
+            rest = rest.split_once("*/").map_or("", |(_, after)| after);
+            continue;
+        } else {
+            next.len_utf8()
+        };
+        if matches!(next, '}' | ']') {
+            let kept = out.trim_end();
+            out.truncate(kept.strip_suffix(',').unwrap_or(kept).len());
+        }
+        let (taken, after) = rest.split_at(length);
+        out.push_str(taken);
+        rest = after;
+    }
+    out
+}
+
+/// The bytes of the JSON string that `text` starts with, its quotes included.
+fn string_length(text: &str) -> usize {
+    let mut escaped = false;
+    for (at, found) in text.char_indices().skip(1) {
+        match found {
+            '"' if !escaped => return at.saturating_add(1),
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    text.len()
 }
 
 /// True for a script that plainly checks nothing: an empty one, npm's `test` placeholder, a
@@ -186,6 +244,26 @@ mod tests {
             ),
             Uses::Covered
         );
+    }
+
+    /// `tsconfig.json` may hold comments and commas that JSON does not.
+    #[test]
+    fn a_key_of_a_commented_file_holds() {
+        let text = "{\n  // a \"note\" /*\n  \"files\": [], /* x */ \"a\": \"// \\\" ,]\",\n  \
+                    \"references\": [{ \"path\": \"./app\" },],\n}\n";
+        assert!(has_key("tsconfig.json", text, "references"));
+        assert!(has_key("tsconfig.json", text, "a=// \" ,]"));
+        assert!(!has_key("tsconfig.json", text, "files"));
+        assert!(!has_key("tsconfig.json", "{ /* ", "files"));
+    }
+
+    #[test]
+    fn a_key_may_have_to_hold_a_text() {
+        let text = r#"{"scripts":{"fix":"prettier --write .","lint":"eslint ."}}"#;
+        assert!(has_key("package.json", text, "scripts.*=prettier"));
+        assert!(has_key("package.json", text, "scripts.lint=eslint"));
+        assert!(!has_key("package.json", text, "scripts.*=biome"));
+        assert!(!has_key("package.json", text, "scripts.lint=prettier"));
     }
 
     /// A broken file and npm's own `exit 1` placeholder set nothing.

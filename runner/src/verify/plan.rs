@@ -377,7 +377,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
     if step.defer_to_ci && input.place == Place::Local {
         return Verdict::Defer;
     }
-    if step.packages == PackageFilter::Lib && input.lib_packages.is_empty() {
+    if step.packages == PackageFilter::Lib && !has_library(input, step) {
         return Verdict::Skip("no changed crate has a library target".to_owned());
     }
     if input.history == History::Snapshot {
@@ -402,6 +402,17 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run
+}
+
+/// True when a library target is there to test: in the cargo workspace of the step's `dir`, else
+/// among the changed crates. A workspace that cargo cannot read counts, so the step shows why.
+fn has_library(input: &PlanInput<'_>, step: &Step) -> bool {
+    let folder = step.dir.as_ref().map(|dir| input.root.join(dir));
+    match folder.filter(|folder| folder.join("Cargo.toml").is_file()) {
+        Some(folder) => crate::verify::crates::workspace_crates(&folder)
+            .map_or(true, |crates| crates.iter().any(|krate| krate.has_lib)),
+        None => !input.lib_packages.is_empty(),
+    }
 }
 
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {

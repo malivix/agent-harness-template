@@ -305,6 +305,30 @@ fn a_rust_and_python_monorepo_warns_about_the_fast_budget() {
     assert!(gates.fast_budget() > crate::config::gates::FAST_DEADLINE_S);
 }
 
+/// A crate below the root is the project's own: init writes no cargo file beside or above it.
+#[test]
+fn a_crate_in_a_subfolder_is_left_alone() {
+    let fixture = Fixture::new("init_sub_crate");
+    let manifest = "[package]\nname = \"api\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+    fixture.write("backend/Cargo.toml", manifest);
+    fixture.write("backend/src/lib.rs", "//! Docs.\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    for path in [
+        "Cargo.toml",
+        "clippy.toml",
+        "rustfmt.toml",
+        "rust-toolchain.toml",
+        ".cargo/config.toml",
+    ] {
+        assert!(!fixture.root().join(path).exists(), "{path}");
+    }
+    assert_eq!(read(&fixture, "backend/Cargo.toml"), manifest);
+    assert!(read(&fixture, "harness/gates.toml").contains("dir = \"backend\""));
+    let text = report.lines.join("\n");
+    assert!(text.contains("strict files of the rust pack"), "{text}");
+}
+
 /// A real `.claude/skills` folder, where the template wants a link, is the project's own: init
 /// keeps every file in it, says so with the next step, and installs everything else.
 #[test]

@@ -1162,10 +1162,14 @@ fn step_env(input: &RunInput<'_>, step: &Step) -> Result<run_step::Env, HarnessE
         &step.env,
         &input.context.project.repo.env_passthrough,
     )?;
+    let Action::Program { program, .. } = &step.action else {
+        return Ok(env);
+    };
+    let env = run_step::with_program_settings(env, program);
     if step.tool.is_some() {
         return Ok(env);
     }
-    run_step::with_project_bins(env, input.root, &step_folder(input, step))
+    run_step::with_project_bins(env, (input.root, &step_folder(input, step)), program)
 }
 
 /// A step that ended after the deadline becomes `FAIL timeout`, whatever it found. An
@@ -1220,7 +1224,7 @@ fn run_program_step(
     let spec = ProgramSpec {
         program: run_step::resolve_program(program, &env),
         args: locked(
-            input.root,
+            (input.root, step.dir.as_deref()),
             input.context.merge_base,
             program,
             expand(args, &step_expansion(input.expansion, step.packages)),
@@ -1245,18 +1249,22 @@ fn run_program_step(
     ))
 }
 
-/// `args` without `--locked` for a cargo program in a project with no `Cargo.lock`: there is no
+/// `args` without `--locked` for a cargo program in a folder with no `Cargo.lock`: there is no
 /// lock to hold it to, and a library may leave it out of git. The run writes one. With a lock
 /// at the merge base, `--locked` stays, so a change that deletes the lock fails.
 fn locked(
-    root: &Path,
+    (root, dir): (&Path, Option<&str>),
     merge_base: Option<&str>,
     program: &str,
     mut args: Vec<String>,
 ) -> Result<Vec<String>, HarnessError> {
+    let lock = match dir.map(|dir| dir.trim_matches('/')) {
+        None | Some("" | ".") => "Cargo.lock".to_owned(),
+        Some(dir) => format!("{dir}/Cargo.lock"),
+    };
     if program.starts_with("cargo")
-        && !root.join("Cargo.lock").is_file()
-        && !merge_base.map_or(Ok(false), |base| git::has_path(root, base, "Cargo.lock"))?
+        && !root.join(&lock).is_file()
+        && !merge_base.map_or(Ok(false), |base| git::has_path(root, base, &lock))?
     {
         args.retain(|arg| arg != "--locked");
     }

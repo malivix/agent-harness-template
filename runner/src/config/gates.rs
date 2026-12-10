@@ -292,7 +292,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
         ));
     }
     match (&parse.pattern, name) {
-        (Some(pattern), "lines" | "exit-code") => {
+        (Some(pattern), "lines" | "exit-code" | "test-output") => {
             let regex = regex::Regex::new(pattern)
                 .map_err(|error| format!("step `{id}`: `pattern` does not compile: {error}"))?;
             if !regex.capture_names().flatten().any(|group| group == "msg") {
@@ -305,18 +305,23 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
         }
         (None, "lines") => Err(format!("step `{id}`: parser `lines` needs `pattern`")),
         (Some(_), _) => Err(format!(
-            "step `{id}`: `pattern` goes with the `lines` and `exit-code` parsers only"
+            "step `{id}`: `pattern` goes with the `lines`, `exit-code` and `test-output` parsers only"
         )),
         (None, _) => Ok(()),
     }
 }
 
 /// Refuses `packages = "lib"` outside `scope = "changed-crates"`, the only scope whose
-/// `{packages}` the filter narrows.
-fn check_packages(id: &str, packages: PackageFilter, scope: Scope) -> Result<(), String> {
-    if packages == PackageFilter::Lib && scope != Scope::ChangedCrates {
+/// `{packages}` the filter narrows, and outside a `dir`, whose own workspace it asks about.
+fn check_packages(
+    id: &str,
+    packages: PackageFilter,
+    scope: Scope,
+    dir: Option<&str>,
+) -> Result<(), String> {
+    if packages == PackageFilter::Lib && scope != Scope::ChangedCrates && dir.is_none() {
         return Err(format!(
-            "step `{id}`: `packages = \"lib\"` needs `scope = \"changed-crates\"`"
+            "step `{id}`: `packages = \"lib\"` needs `scope = \"changed-crates\"` or `dir`"
         ));
     }
     Ok(())
@@ -342,7 +347,7 @@ fn check_step(
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
     check_timeout(&id, raw.timeout_s, &action)
         .and_then(|()| check_dir(&id, raw.dir.as_deref(), &action))
-        .and_then(|()| check_packages(&id, raw.packages, raw.scope))
+        .and_then(|()| check_packages(&id, raw.packages, raw.scope, raw.dir.as_deref()))
         .and_then(|()| check_env(&id, raw.env.as_ref()))
         .and_then(|()| check_globs(&id, &raw.when_changed))
         .map_err(|message| (line, message))?;

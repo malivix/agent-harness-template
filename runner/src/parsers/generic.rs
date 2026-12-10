@@ -17,6 +17,7 @@
 //!   placed by its named groups `path` and `line`, with the text of `msg`. The run is the one
 //!   item when the program exited; a non-zero exit with no match is one finding, as
 //!   `exit-code` gives it.
+//! - `test-output`: `exit-code` that also reads how many tests ran ([`super::test_output`]).
 
 use std::path::{Path, PathBuf};
 
@@ -123,6 +124,7 @@ pub fn exit_code(
         examined: u64::from(output.status.is_some()),
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
+        note: None,
     })
 }
 
@@ -148,6 +150,7 @@ pub fn junit(
             examined: 0,
             findings: exit_line_finding(output, &qm).into_iter().collect(),
             skipped: None,
+            note: None,
         });
     };
     if parsed.findings.is_empty()
@@ -192,6 +195,7 @@ fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -214,6 +218,7 @@ pub fn sarif(
         examined: 0,
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
+        note: None,
     }))
 }
 
@@ -239,6 +244,7 @@ fn read_sarif(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -310,6 +316,7 @@ pub fn lines(
         examined: u64::from(output.status.is_some()),
         findings,
         skipped: None,
+        note: None,
     })
 }
 

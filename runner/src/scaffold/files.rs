@@ -72,7 +72,7 @@ pub fn desired(root: &Path, source: &Source, names: &[String]) -> Result<Vec<Ite
     for pack in refs {
         // A file the lock holds is this install's own: an upgrade keeps it.
         let held = |to: &str| lock.as_ref().is_some_and(|lock| lock.entry(to).is_some());
-        let new = !crate::pack::detected(pack, root);
+        let new = !super::detect::detected_under(pack, root);
         items.extend(
             pack_items(&[pack], root, &raw, &project.project.runner)?
                 .into_iter()

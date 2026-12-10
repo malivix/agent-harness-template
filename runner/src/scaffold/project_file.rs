@@ -96,7 +96,7 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
         .map(|probe| strings(probe))
         .collect();
     set("doctor", "probes", format!("[{}]", probes.join(", ")));
-    if settings.packs.iter().any(|pack| pack == "rust") {
+    if !seeds.ci_components.is_empty() {
         set(
             "ci",
             "rust_toolchain",

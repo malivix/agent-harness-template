@@ -1,7 +1,6 @@
 //! Merges the chosen packs into the seed files of a project.
 //!
-//! An application is one pack on one unit. A pack with `per_unit = false` applies once, at the
-//! root. A pack applied to a unit outside the root gets, on each step: the id suffix
+//! An application is one pack on one unit. A pack applied to a unit outside the root gets, on each step: the id suffix
 //! `-<unit name>`, `dir = "<unit path>"`, and `when_changed` globs under the unit folder
 //! (`<unit path>/**` when the step had none). Its quality rows follow the renamed steps.
 //!
@@ -207,6 +206,9 @@ fn applied_step(
         return Ok(None);
     };
     if !app.unit.is_root() {
+        if !cargo_in_unit(&app.unit, &mut step) {
+            return Ok(None);
+        }
         let id = step
             .get("id")
             .and_then(toml::Value::as_str)
@@ -228,6 +230,64 @@ fn applied_step(
         step.insert("when_changed".to_owned(), toml::Value::Array(globs));
     }
     Ok(Some((step, note)))
+}
+
+/// The check that reads the root cargo workspace at both ends of a change, so it has nothing to
+/// compare for a crate in a unit.
+const ROOT_CARGO_CHECK: &str = "test-integrity";
+
+/// Rewrites a step written for the cargo workspace of the root to run on the workspace in
+/// `unit`: `{packages}` becomes the whole of it, since the root knows none of its crates, and
+/// the step keeps the parser its ID named. False when the step has no meaning there.
+fn cargo_in_unit(unit: &Unit, step: &mut toml::Table) -> bool {
+    let text = |table: &toml::Table, key: &str| {
+        table
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    if text(step, "check") == ROOT_CARGO_CHECK {
+        return false;
+    }
+    if text(step, "program").is_empty() {
+        return true;
+    }
+    let nextest = text(step, "tool") == "cargo-nextest";
+    if !step.contains_key("parser") {
+        let (id, set) = (text(step, "id"), |value: &str| {
+            toml::Value::String(value.to_owned())
+        });
+        if nextest {
+            // nextest writes the report under the unit, and reads the config of the unit; the
+            // harness config that asks for the report is at the root.
+            step.insert("parser".to_owned(), set("junit"));
+            step.insert("measure".to_owned(), set("QM-38"));
+            let report = format!("{}/{}", unit.path, crate::parsers::test::REPORT);
+            step.insert("report".to_owned(), set(&report));
+        } else {
+            step.insert("parser".to_owned(), set(&id));
+        }
+    }
+    if step.get("scope").and_then(toml::Value::as_str) == Some("changed-crates") {
+        step.remove("scope");
+    }
+    let up = "../".repeat(unit.path.split('/').count());
+    if let Some(toml::Value::Array(args)) = step.get_mut("args") {
+        for arg in args.iter_mut() {
+            if arg.as_str() == Some("{packages}") {
+                *arg = toml::Value::String("--workspace".to_owned());
+            }
+        }
+        if nextest && let Some(at) = args.iter().position(|arg| arg.as_str() == Some("run")) {
+            let config = [
+                "--config-file".to_owned(),
+                format!("{up}.config/nextest.toml"),
+            ];
+            args.splice(at + 1..=at, config.map(toml::Value::String));
+        }
+    }
+    true
 }
 
 /// Settles the [`NEW`] entries of the step's `uses` key; false when the step is left out.

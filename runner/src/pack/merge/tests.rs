@@ -427,3 +427,57 @@ fn every_language_step_tool_is_pinned() {
         }
     }
 }
+
+/// The rust pack on a crate below the root runs there, on that crate's whole workspace.
+#[test]
+fn a_crate_in_a_subfolder_runs_its_own_cargo() {
+    let (rust, core) = (pack("rust"), pack("core"));
+    let unit = Unit {
+        name: "api".to_owned(),
+        path: "services/api".to_owned(),
+    };
+    let apps = [
+        Application {
+            pack: &rust,
+            unit,
+            new: false,
+        },
+        Application {
+            pack: &core,
+            unit: root(),
+            new: false,
+        },
+    ];
+    let merged = merge(&apps, "main").unwrap();
+    let gates = GatesFile::from_toml(&merged.gates).unwrap();
+    let step = |id: &str| {
+        gates
+            .fast
+            .iter()
+            .chain(&gates.full)
+            .find(|step| step.id == id)
+    };
+    let program = |id: &str| {
+        let found = step(id).unwrap();
+        assert_eq!(found.dir.as_deref(), Some("services/api"), "{id}");
+        let crate::config::gates::Action::Program { args, .. } = &found.action else {
+            panic!("{id} is a program step");
+        };
+        (args.join(" "), found.parse.clone())
+    };
+    let (clippy, clippy_parse) = program("clippy-api");
+    assert!(clippy.contains("--workspace"), "{clippy}");
+    assert_eq!(clippy_parse.parser_of("clippy-api"), "clippy");
+    let (test, parse) = program("test-api");
+    assert!(
+        test.starts_with("nextest run --config-file ../../.config/nextest.toml"),
+        "{test}"
+    );
+    assert_eq!(
+        parse.report.as_deref(),
+        Some("services/api/target/nextest/default/junit.xml")
+    );
+    assert!(step("doctest-api").is_some() && step("unsafe-scope-api").is_some());
+    assert!(step("test").is_none() && step("test-integrity-api").is_none());
+    assert!(merged.quality.contains("step = \"test-api\""));
+}

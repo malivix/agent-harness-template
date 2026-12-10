@@ -472,7 +472,7 @@ fn install_files(
     let mut lines = Vec::new();
     for name in &lock.packs {
         let pack = pack::load(&source.packs(), name)?;
-        if !pack.meta.new_only.is_empty() && pack::detected(&pack, root) {
+        if !pack.meta.new_only.is_empty() && detect::detected_under(&pack, root) {
             lines.push(format!(
                 "init: the project has {name} code, so these strict files of the {name} pack \
                  were not installed: {}; copy what you want from packs/{name}/files/",

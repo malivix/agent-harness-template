@@ -223,7 +223,8 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
     }
     let mut summary = format!("{} examined in {}", output.examined, seconds(end.wall));
     if output.findings.is_empty() {
-        return (RowKind::Pass, vec![summary]);
+        let note = output.note.iter().map(|note| format!("note: {note}"));
+        return (RowKind::Pass, [summary].into_iter().chain(note).collect());
     }
     summary = format!(
         "{summary}, {} findings on rows that do not gate",

@@ -144,6 +144,7 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 

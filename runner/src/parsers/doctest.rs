@@ -75,6 +75,7 @@ pub fn parse(
         examined,
         findings,
         skipped: none_ran.then(|| "the library has no doc example to run".to_owned()),
+        note: None,
     })
 }
 
@@ -94,6 +95,7 @@ fn taken_out(path: PathBuf) -> CheckOutput {
                 .to_owned(),
         }],
         skipped: None,
+        note: None,
     }
 }
 

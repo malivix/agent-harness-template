@@ -29,10 +29,13 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. ts-lint and ts-eslint never both run, so the fast-tier timeouts of a run sum
-# to 90 s, beside the rust pack's 390 s in the 480 s fast tier.
+# ---- Gate steps. ts-lint and ts-eslint never both run, and neither do ts-types and
+# ts-types-build, so the fast-tier timeouts of a run sum to 180 s of the 480 s fast tier
+# (Proposed, ruling R-97). Beside the rust pack's 390 s a run that plans every step says that it
+# may pass the deadline.
 
 # QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
+# A project uses prettier when it has settings for it or a script that calls it.
 # Only the code files: `--check .` would also judge the markdown and JSON that the harness
 # installs, which are not prettier's style. Prettier expands the globs and skips node_modules.
 [[gates.fast]]
@@ -42,7 +45,7 @@ args = ["--check", "--no-error-on-unmatched-pattern", "**/*.ts", "**/*.tsx", "**
 parser = "lines"
 pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
 measure = "QM-01"
-uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#devDependencies.prettier"]
+uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#scripts.*=prettier"]
 timeout_s = 15
 
 # QM-05: the project's `lint` script, whatever linter it runs. A line that names a problem in
@@ -63,14 +66,15 @@ timeout_s = 20
 [[gates.fast]]
 id = "ts-eslint"
 program = "eslint"
-args = ["--max-warnings", "0", "."]
+args = ["--max-warnings", "0", "--ignore-pattern", ".harness/**", "."]
 parser = "lines"
 pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["eslint.config.*", "!package.json#scripts.lint"]
 timeout_s = 20
 
-# QM-05 (type part, Proposed as in the python pack): tsc errors.
+# QM-05 (type part, Proposed as in the python pack): tsc errors. A tsconfig.json with
+# `references` checks its own files only, often none, so there ts-types-build runs.
 [[gates.fast]]
 id = "ts-types"
 program = "tsc"
@@ -79,21 +83,35 @@ parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
-uses = ["tsconfig.json"]
+uses = ["tsconfig.json", "!tsconfig.json#references"]
+timeout_s = 25
+
+# QM-05: the same for every project that tsconfig.json references. `--build --noEmit` needs
+# TypeScript 5.6; an older one fails with TS5094.
+[[gates.fast]]
+id = "ts-types-build"
+program = "tsc"
+args = ["--build", "--noEmit", "--pretty", "false"]
+parser = "lines"
+pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+uses = ["tsconfig.json#references"]
 timeout_s = 25
 
 # QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
-# vitest, jest and TAP print for a failed test are findings; else the failed run is one.
+# vitest, jest and TAP print for a failed test are findings; else the failed run is one. A run
+# in which those runners or mocha count no test is UNKNOWN.
 [[gates.fast]]
 id = "ts-test"
 program = "npm"
 args = ["test"]
 env = { CI = "true", NO_COLOR = "1" }
-parser = "exit-code"
+parser = "test-output"
 pattern = '^\s*(?:✖|✕|×|●|FAIL|not ok \d+ -)\s+(?P<msg>\S.*[^:\s])\s*$'
 measure = "QM-38"
 uses = ["package.json#scripts.test"]
-timeout_s = 30
+timeout_s = 120
 
 # QM-64: advisories; needs the network, so CI only, report.
 [[gates.full]]
@@ -141,6 +159,16 @@ tool = "eslint"
 [[quality]]
 qm = "QM-05"
 step = "ts-types"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "tsc"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-types-build"
 tier = "fast"
 mode = "gate"
 stage = "gate"

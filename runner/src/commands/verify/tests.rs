@@ -1298,8 +1298,15 @@ fn a_deleted_cargo_lock_keeps_locked() {
     let with = fixture.commit("feat: lock");
     std::fs::remove_file(fixture.root().join("Cargo.lock")).unwrap();
     let args = || vec!["test".to_owned(), "--locked".to_owned()];
-    let run = |base: Option<&str>| locked(fixture.root(), base, "cargo", args()).unwrap();
+    let run = |base: Option<&str>| locked((fixture.root(), None), base, "cargo", args()).unwrap();
     assert_eq!(run(Some(&with)), ["test", "--locked"]);
     assert_eq!(run(Some(&without)), ["test"]);
     assert_eq!(run(None), ["test"]);
+    // A step of a folder reads the lock of that folder.
+    fixture.write("backend/Cargo.lock", "version = 4\n");
+    let place = (fixture.root(), Some("backend"));
+    assert_eq!(
+        locked(place, None, "cargo", args()).unwrap(),
+        ["test", "--locked"]
+    );
 }

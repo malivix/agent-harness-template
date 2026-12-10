@@ -72,6 +72,9 @@ pub(super) fn row(
             "fix: run {runner} upgrade --packs {pack}, or add a step that runs the project's \
              own checks to harness/gates.toml"
         ),
+        None if packs.is_empty() => "fix: no pack checks this language; add a step that runs the \
+                                     project's own checks to harness/gates.toml"
+            .to_owned(),
         None => "fix: set up a check the installed pack runs, such as a `test` script in \
                  package.json, or add a step that runs the project's own checks to \
                  harness/gates.toml"
@@ -146,6 +149,16 @@ mod tests {
         let text = lines(&fixture, CORE).unwrap();
         assert!(text.contains("app/main.py"), "{text}");
         assert!(text.contains("upgrade --packs python"), "{text}");
+    }
+
+    #[test]
+    fn code_that_no_pack_covers_names_no_pack_file() {
+        let fixture = Fixture::new("unchecked_no_pack");
+        fixture.write("src/App.java", "class App {}\n");
+        let text = lines(&fixture, CORE).unwrap();
+        assert!(text.contains("no pack checks this language"), "{text}");
+        assert!(text.contains("harness/gates.toml"), "{text}");
+        assert!(!text.contains("package.json"), "{text}");
     }
 
     /// A pack step that the project has not set up checks nothing.

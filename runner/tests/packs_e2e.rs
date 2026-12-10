@@ -9,6 +9,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
 
@@ -22,6 +24,7 @@ mod tests {
         fn drop(&mut self) {
             if !std::thread::panicking() {
                 let _gone = std::fs::remove_dir_all(&self.root);
+                let _bin = std::fs::remove_dir_all(self.other_bin());
             }
         }
     }
@@ -68,12 +71,35 @@ mod tests {
             for name in ["CI", "GITHUB_ACTIONS", "CARGO_TARGET_DIR", "VIRTUAL_ENV"] {
                 command.env_remove(name);
             }
-            command
+            // Other copies of the project's tools: a step that runs one of them fails.
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let path = std::iter::once(self.other_bin()).chain(std::env::split_paths(&path));
+            command.env("PATH", std::env::join_paths(path).unwrap());
+            own_repo(&mut command)
                 .args(args)
                 .current_dir(&self.root)
                 .stdin(Stdio::null())
                 .output()
                 .unwrap()
+        }
+
+        /// The folder that comes first on the `PATH` of every command.
+        fn other_bin(&self) -> PathBuf {
+            self.root.with_extension("bin")
+        }
+
+        /// Puts a program on the `PATH` that always fails, as a copy of another project would.
+        #[cfg(unix)]
+        fn plant_other(&self, program: &str) {
+            use std::os::unix::fs::PermissionsExt;
+            let path = self.other_bin().join(program);
+            std::fs::create_dir_all(self.other_bin()).unwrap();
+            std::fs::write(
+                &path,
+                "#!/bin/sh\necho \"error: not the project's copy\"\nexit 1\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
         fn ok(&self, program: &str, args: &[&str]) {
@@ -205,6 +231,65 @@ mod tests {
         // license policy is the owner's.
     }
 
+    /// A crate in a folder beside a JavaScript app: its own commands work as before, and the
+    /// checks run in its folder. The crate has no library.
+    #[test]
+    #[ignore = "packs-e2e: installs the pinned cargo tools; run with --ignored"]
+    fn rust_in_a_subfolder() {
+        let main = "fn main() {\n    println!(\"{}\", add(1, 2));\n}\n\n\
+                    fn add(left: u8, right: u8) -> u8 {\n    left + right\n}\n\n\
+                    #[cfg(test)]\nmod tests {\n    use super::add;\n\n    #[test]\n    \
+                    fn it_adds() {\n        assert_eq!(add(2, 2), 4);\n    }\n}\n";
+        let demo = Demo::new("rust-sub", &[("README.md", "# Demo\n")]);
+        std::fs::create_dir_all(demo.path("backend")).unwrap();
+        demo.ok(
+            "cargo",
+            &[
+                "init", "--quiet", "--vcs", "none", "--name", "api", "backend",
+            ],
+        );
+        demo.write(".gitignore", "target\n");
+        demo.write("backend/src/main.rs", main);
+        let in_backend = || {
+            let mut command = Command::new("cargo");
+            command.env_remove("CARGO_TARGET_DIR");
+            own_repo(&mut command)
+                .args(["test", "--quiet"])
+                .current_dir(demo.path("backend"))
+                .output()
+                .unwrap()
+        };
+        assert!(in_backend().status.success());
+        demo.set_up();
+        let output = in_backend();
+        assert!(output.status.success(), "{}", text(&output));
+        assert!(!demo.path("Cargo.toml").exists());
+        demo.green();
+        demo.red(
+            "backend/src/main.rs",
+            &main.replace("left + right", "left * 3 + right"),
+            &["FAIL      test-backend", "it_adds"],
+        );
+        demo.red(
+            "backend/src/main.rs",
+            &format!("{main}\nfn unused() {{}}\n"),
+            &["FAIL      clippy-backend", "unused"],
+        );
+        demo.red(
+            "backend/src/main.rs",
+            &main.replace("    left", "  left"),
+            &["FAIL      fmt-backend"],
+        );
+        demo.commit("build: add the harness");
+        demo.ok("git", &["switch", "--quiet", "--create", "feat/x"]);
+        demo.write(
+            "backend/src/main.rs",
+            &main.replace("add(1, 2)", "add(1, 3)"),
+        );
+        demo.commit("feat: change the sum");
+        demo.green();
+    }
+
     /// A small JavaScript app with no dependency, no linter and no build.
     #[test]
     #[ignore = "packs-e2e: needs node and npm; run with --ignored"]
@@ -230,6 +315,14 @@ mod tests {
             "export const add = (a, b) => a - b;\n",
             &["FAIL      ts-test", "adds two numbers"],
         );
+        // A run of no test is not green.
+        for none in [
+            test.replace("test('adds", "test.skip('adds"),
+            "import './add.mjs';\n".to_owned(),
+        ] {
+            let says = ["UNKNOWN   ts-test", "ran no test"];
+            demo.red("src/add.test.mjs", &none, &says);
+        }
         demo.full_is_green_on_a_branch();
         // On the branch, taking the script out is not a way to pass.
         for now in ["{}", "{\"scripts\":{\"test\":\"exit 0\"}}"] {
@@ -286,11 +379,20 @@ mod tests {
             &["install", "--ignore-scripts", "--no-audit", "--no-fund"],
         );
         demo.set_up();
+        // The checks run the project's own copies.
+        for program in ["tsc", "vitest", "eslint"] {
+            demo.plant_other(program);
+        }
         demo.green();
         demo.red(
             "test/cart.test.ts",
             &test.replace("toBe(6)", "toBe(7)"),
             &["FAIL      ts-test", "totals a cart"],
+        );
+        demo.red(
+            "test/cart.test.ts",
+            &test.replace("test('", "test.skip('"),
+            &["UNKNOWN   ts-test", "ran no test"],
         );
         demo.red(
             "src/cart.ts",
@@ -303,6 +405,22 @@ mod tests {
             &["FAIL      ts-lint", "Unexpected any"],
         );
         demo.full_is_green_on_a_branch();
+
+        // The layout that Vite makes: the root file only names the real ones.
+        let settings = demo.read("tsconfig.json");
+        demo.write("tsconfig.app.json", &settings);
+        demo.write(
+            "tsconfig.json",
+            "{\n  // The projects.\n  \"files\": [],\n  \
+             \"references\": [{ \"path\": \"./tsconfig.app.json\" }]\n}\n",
+        );
+        demo.green();
+        demo.red(
+            "src/cart.ts",
+            &format!("{cart}\nexport const bad: number = 'a';\n"),
+            &["FAIL      ts-types-build", "src/cart.ts:10", "TS2322"],
+        );
+
         std::fs::remove_file(demo.path("tsconfig.json")).unwrap();
         let output = text(&demo.harness(&["verify", "fast"]));
         assert!(output.contains("UNKNOWN   ts-types"), "{output}");

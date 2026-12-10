@@ -295,7 +295,7 @@ files, and merge on green CI. CI reports when a project falls behind the templat
 
 | Need | Do this |
 | --- | --- |
-| A new gate step | Add a `[[fast]]` or `[[full]]` row to `harness/gates.toml` with a `parser` (`exit-code`, `junit`, `sarif`, `lines`) and a `measure`, plus a row in `quality.toml`. |
+| A new gate step | Add a `[[fast]]` or `[[full]]` row to `harness/gates.toml` with a `parser` (`exit-code`, `junit`, `sarif`, `lines`, `test-output`) and a `measure`, plus a row in `quality.toml`. |
 | A pack after `init` | `harness upgrade --from <template> --packs python` ([packs.md](../packs.md#add-a-pack-later)) |
 | A new language | Write `packs/<name>/pack.toml` ([packs.md](../packs.md)) and send it upstream. |
 | A new rule | Add it to the right `docs/standards/` file with the next free ID and a `Checked by` line. |

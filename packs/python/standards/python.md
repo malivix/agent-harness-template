@@ -11,7 +11,8 @@ The python pack's tools, steps and rule mappings. It adds to the template's stan
 | Step | Tool | Row | Stage |
 | --- | --- | --- | --- |
 | `py-format` | `ruff format --check`; in code older than the harness, once `[tool.ruff.format]` is set | QM-01 | gate |
-| `py-lint`, `py-lint-default` | `ruff check`, with and without ruff settings of the project | QM-05 | gate |
+| `py-lint` | `ruff check`; in code older than the harness, once the project has ruff settings | QM-05 | gate |
+| `py-lint-default` | `ruff check` for syntax errors, undefined names and comparisons that never hold, until then | QM-05 | gate |
 | `py-types` | `mypy`; in code older than the harness, once `[tool.mypy]` or `mypy.ini` is there | QM-05 (type part, **Proposed**) | gate |
 | `py-test` | `pytest` with a JUnit report | QM-38 | gate |
 | `py-audit` | `pip-audit` | QM-64 | report, CI only |

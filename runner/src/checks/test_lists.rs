@@ -67,6 +67,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         return Ok(CheckOutput {
             examined: 0,
             skipped: findings.is_empty().then(|| skips.join("; ")),
+            note: None,
             findings,
         });
     }
@@ -82,6 +83,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     Ok(CheckOutput {
         examined: head.iter().map(|(_, set)| set.len() as u64).sum(),
         skipped: (findings.is_empty() && !skips.is_empty()).then(|| skips.join("; ")),
+        note: None,
         findings,
     })
 }
@@ -135,6 +137,7 @@ fn skipped(reason: &str) -> CheckOutput {
         examined: 0,
         findings: Vec::new(),
         skipped: Some(reason.to_owned()),
+        note: None,
     }
 }
 
@@ -211,7 +214,7 @@ fn names(root: &Path, list: &TestList, folder: &Path) -> Result<Listed, HarnessE
             message: format!("[[test_list]] `{}` has an empty `argv`", list.unit),
         });
     };
-    let path = search_path(root, list)?;
+    let path = search_path(root, list, program)?;
     let output = Command::new(run_step::resolve_program(program, &path))
         .args(args)
         .envs(&path)
@@ -249,12 +252,12 @@ fn names(root: &Path, list: &TestList, folder: &Path) -> Result<Listed, HarnessE
 }
 
 /// The `PATH` of a step in the unit's folder, as `verify` gives it.
-fn search_path(root: &Path, list: &TestList) -> Result<run_step::Env, HarnessError> {
+fn search_path(root: &Path, list: &TestList, program: &str) -> Result<run_step::Env, HarnessError> {
     let tail = std::env::var_os("PATH").unwrap_or_default();
     let tools_root = git::main_checkout_of(root)?;
     let path = crate::config::tools::pinned_path(&tools_root, &tail)?;
     let env = run_step::Env::from([("PATH".into(), path)]);
-    run_step::with_project_bins(env, root, &root.join(&list.path))
+    run_step::with_project_bins(env, (root, &root.join(&list.path)), program)
 }
 
 #[cfg(test)]
@@ -349,11 +352,13 @@ mod tests {
             check(&fixture, &project, Some(&base)).skipped.as_deref(),
             Some("fake-lister is not installed")
         );
-        for (folder, names) in [
-            (".harness/tools/bin", "test a"),
-            (".venv/bin", "test a\ntest b"),
+        for (folder, lister, names) in [
+            (".harness/tools/bin", "fake-lister", "test a"),
+            (".harness/tools/bin", "pytest", "test a"),
+            (".venv/bin", "pytest", "test a\ntest b"),
         ] {
-            let path = format!("{folder}/fake-lister");
+            project.test_list[0].argv = vec![lister.to_owned()];
+            let path = format!("{folder}/{lister}");
             fixture.write(&path, &format!("#!/bin/sh\nprintf '{names}\\n'\n"));
             let full = fixture.root().join(&path);
             std::fs::set_permissions(full, std::fs::Permissions::from_mode(0o755)).unwrap();

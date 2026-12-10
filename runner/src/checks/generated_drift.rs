@@ -23,6 +23,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             examined: 0,
             findings: Vec::new(),
             skipped: Some("no harness/policy.toml, so harness sync is not set up".to_owned()),
+            note: None,
         });
     }
     // The trust-bearing keys render from the run's merge base (ruling R-80), so a branch that
@@ -48,6 +49,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         examined: outputs.len() as u64,
         findings,
         skipped: None,
+        note: None,
     })
 }
 

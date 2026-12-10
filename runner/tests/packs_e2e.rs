@@ -338,6 +338,52 @@ mod tests {
         }
     }
 
+    /// A `tsconfig.json` that only references other projects.
+    fn typescript_references(demo: &Demo, cart: &str) {
+        // The layout that Vite makes: the root file only names the real ones.
+        let settings = demo.read("tsconfig.json");
+        demo.write("tsconfig.app.json", &settings);
+        demo.write(
+            "tsconfig.json",
+            "{\n  // The projects.\n  \"files\": [],\n  \
+             \"references\": [{ \"path\": \"./tsconfig.app.json\" }]\n}\n",
+        );
+        demo.green();
+        demo.red(
+            "src/cart.ts",
+            &format!("{cart}\nexport const bad: number = 'a';\n"),
+            &["FAIL      ts-types-build", "src/cart.ts:10", "TS2322"],
+        );
+
+        // Projects that reference each other, from a clean checkout.
+        let project = |name: &str, references: &str| {
+            format!(
+                "{{\n  \"compilerOptions\": {{ \"composite\": true, \"strict\": true, \
+                 \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \
+                 \"rootDir\": \".\", \"outDir\": \"../node_modules/.built/{name}\" }},\n  \
+                 \"references\": [{references}]\n}}\n"
+            )
+        };
+        demo.write("lib/tsconfig.json", &project("lib", ""));
+        demo.write("lib/one.ts", "export const one: number = 1;\n");
+        demo.write(
+            "app/tsconfig.json",
+            &project("app", "{ \"path\": \"../lib\" }"),
+        );
+        let two = "import { one } from \"../lib/one\";\n\nexport const two: number = one + 1;\n";
+        demo.write("app/two.ts", two);
+        demo.write(
+            "tsconfig.json",
+            "{\n  \"files\": [],\n  \"references\": [{ \"path\": \"./app\" }]\n}\n",
+        );
+        demo.green();
+        demo.red(
+            "app/two.ts",
+            &two.replace("number", "string"),
+            &["FAIL      ts-types-build", "app/two.ts", "TS2322"],
+        );
+    }
+
     /// TypeScript with its own vitest, eslint and tsc, written with single quotes and no
     /// prettier.
     #[test]
@@ -406,20 +452,7 @@ mod tests {
         );
         demo.full_is_green_on_a_branch();
 
-        // The layout that Vite makes: the root file only names the real ones.
-        let settings = demo.read("tsconfig.json");
-        demo.write("tsconfig.app.json", &settings);
-        demo.write(
-            "tsconfig.json",
-            "{\n  // The projects.\n  \"files\": [],\n  \
-             \"references\": [{ \"path\": \"./tsconfig.app.json\" }]\n}\n",
-        );
-        demo.green();
-        demo.red(
-            "src/cart.ts",
-            &format!("{cart}\nexport const bad: number = 'a';\n"),
-            &["FAIL      ts-types-build", "src/cart.ts:10", "TS2322"],
-        );
+        typescript_references(&demo, cart);
 
         std::fs::remove_file(demo.path("tsconfig.json")).unwrap();
         let output = text(&demo.harness(&["verify", "fast"]));

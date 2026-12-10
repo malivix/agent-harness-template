@@ -86,12 +86,12 @@ when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
 uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
 
-# QM-05: the same for every project that tsconfig.json references. `--build --noEmit` needs
-# TypeScript 5.6; an older one fails with TS5094.
+# QM-05: the same for every project that tsconfig.json references, by the command that builds
+# them. It writes what their settings say: `--noEmit` fails projects that reference each other.
 [[gates.fast]]
 id = "ts-types-build"
 program = "tsc"
-args = ["--build", "--noEmit", "--pretty", "false"]
+args = ["--build", "--pretty", "false"]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"

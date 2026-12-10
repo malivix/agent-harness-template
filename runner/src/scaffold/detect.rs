@@ -42,7 +42,7 @@ pub(crate) fn candidates(root: &Path) -> Vec<PathBuf> {
                 |entries| entries.flatten().map(|entry| entry.path()).collect(),
             )
             .into_iter()
-            .filter(|path| path.is_dir() && !skipped(path))
+            .filter(|path| path.is_dir() && !skipped(path) && !copied(path))
             .collect();
         found.sort();
         found
@@ -53,6 +53,16 @@ pub(crate) fn candidates(root: &Path) -> Vec<PathBuf> {
         out.extend(children(&child));
     }
     out
+}
+
+/// True for a folder of other people's code, which is no unit of the project.
+fn copied(path: &Path) -> bool {
+    path.file_name().is_some_and(copied_name)
+}
+
+/// True for the name of a folder of other people's code.
+pub(crate) fn copied_name(name: &std::ffi::OsStr) -> bool {
+    name == "vendor" || name == "third_party"
 }
 
 /// True for a hidden, build or vendored folder that detection never reads.
@@ -187,6 +197,7 @@ mod tests {
         fixture.write("backend/Cargo.toml", "[workspace]\n");
         fixture.write("backend/api/Cargo.toml", "[package]\n");
         fixture.write("frontend/package.json", "{}\n");
+        fixture.write("vendor/dep/Cargo.toml", "[package]\n");
         let all = packs();
         let refs: Vec<&Pack> = all.iter().collect();
         let choice = choose(fixture.root(), &refs, Asked::Detect);

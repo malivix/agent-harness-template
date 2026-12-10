@@ -117,8 +117,7 @@ fn code_files(root: &Path) -> Result<Vec<CodeFile>, HarnessError> {
 /// True for a file that supports the project and is not its code: under `docs/`, `harness/` or
 /// a hidden folder, or a copy of someone else's code.
 fn is_support(path: &Path) -> bool {
-    let copied = |part: &std::ffi::OsStr| part == "vendor" || part == "third_party";
-    if path.iter().any(copied) {
+    if path.iter().any(crate::scaffold::detect::copied_name) {
         return true;
     }
     let top = path.iter().next().map(|part| part.to_string_lossy());

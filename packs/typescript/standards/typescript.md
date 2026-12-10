@@ -16,7 +16,7 @@ Each step runs what the project set up, and is a SKIP row in a project that does
 | `ts-lint` | `npm run lint` | a `lint` script | QM-05 | gate |
 | `ts-eslint` | `eslint --max-warnings 0` | an eslint config and no `lint` script | QM-05 | gate |
 | `ts-types` | `tsc --noEmit` | `tsconfig.json` with no `references` | QM-05 (type part, **Proposed**) | gate |
-| `ts-types-build` | `tsc --build --noEmit` (TypeScript 5.6 or later) | `tsconfig.json` with `references` | QM-05 (type part, **Proposed**) | gate |
+| `ts-types-build` | `tsc --build`, which writes what the project builds | `tsconfig.json` with `references` | QM-05 (type part, **Proposed**) | gate |
 | `ts-format` | `prettier --check` | a prettier config, or a script that calls prettier | QM-01 | gate |
 | `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
 | `test-lists` | `vitest list` | vitest | QM-40 | report |

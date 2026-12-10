@@ -277,3 +277,49 @@ fn an_unreadable_policy_never_stops_the_upgrade() {
     let lock = Lock::load(&root).unwrap().unwrap();
     assert_eq!(lock.template_version, "0.2.0");
 }
+
+/// An upgrade names the commit CI must install, once, and only for the project's own template.
+#[test]
+fn upgrade_names_the_runner_pin_ci_needs() {
+    let fixture = Fixture::new("upgrade_runner_pin");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .current_dir(&v2.dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+    };
+    let url = "https://example.test/org/template";
+    git(&["init", "--quiet"]);
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "v2"]);
+    git(&["remote", "add", "origin", url]);
+    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let commit = v2.published_commit().unwrap();
+    assert_eq!(super::pin_notice(&root, &v2), None, "another template repo");
+
+    let set = |key: &str, value: &str| {
+        let path = "harness/project.toml";
+        let text = read(&fixture, path);
+        let edited = crate::scaffold::toml_text::set_key(
+            &text,
+            "harness",
+            key,
+            &crate::pack::render::string(value),
+        );
+        fixture.write(&format!("app/{path}"), &edited);
+    };
+    set("template_repo", url);
+    let report = run_in(&root, &v2, Mode::Check).unwrap();
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains(&format!("runner_rev = \"{commit}\"")),
+        "{text}"
+    );
+    set("runner_rev", &commit);
+    assert_eq!(super::pin_notice(&root, &v2), None);
+}

@@ -37,9 +37,6 @@ pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
     out
 }
 
-/// The package that holds the `harness` binary in the template repo.
-const RUNNER_PACKAGE: &str = "harness-runner";
-
 /// `[project] runner_version` without a leading `v`, or empty.
 fn pinned_version(project: &Project) -> &str {
     project
@@ -82,16 +79,29 @@ pub fn install_line(project: &Project) -> String {
         Some(Err(_)) => "echo \"harness: [harness] runner_rev in harness/project.toml must be \
                          a full commit ID of 40 or 64 hex digits\" >&2 && exit 1"
             .to_owned(),
-        Some(Ok(rev)) if !repo.is_empty() => {
-            format!("cargo install --locked --git {repo} --rev {rev} {RUNNER_PACKAGE}")
-        }
+        Some(Ok(rev)) if !repo.is_empty() => install_from(&format!(
+            "git clone --quiet {repo} {RUNNER_DIR} && \
+                 git -C {RUNNER_DIR} checkout --quiet --detach {rev}"
+        )),
         _ if repo.is_empty() || version.is_empty() => {
             "echo \"harness: set [harness] template_repo and [project] runner_version in \
              harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
                 .to_owned()
         }
-        _ => format!("cargo install --locked --git {repo} --tag v{version} {RUNNER_PACKAGE}"),
+        _ => install_from(&format!(
+            "git clone --quiet --depth 1 --branch v{version} {repo} {RUNNER_DIR}"
+        )),
     }
+}
+
+/// The folder of the clone that [`install_line`] builds the runner from.
+const RUNNER_DIR: &str = "\"$RUNNER_TEMP/harness-runner\"";
+
+/// `clone`, then the install from its folder. Cargo's own `--git` cannot read a repo with
+/// SHA-256 object IDs, which the template repo has. The build runs inside the clone, so the
+/// toolchain file and cargo settings of the project do not apply to it.
+fn install_from(clone: &str) -> String {
+    format!("{clone} && (cd {RUNNER_DIR}/runner && cargo install --locked --path .)")
 }
 
 /// The lines that put the pinned template in `$RUNNER_TEMP/harness-template`: a clone of the
@@ -266,9 +276,78 @@ mod tests {
         );
         assert_eq!(
             install_line(&project),
-            "cargo install --locked --git https://example.test/org/agent-harness-template \
-             --tag v0.3.1 harness-runner"
+            "git clone --quiet --depth 1 --branch v0.3.1 \
+             https://example.test/org/agent-harness-template \"$RUNNER_TEMP/harness-runner\" && \
+             (cd \"$RUNNER_TEMP/harness-runner\"/runner && cargo install --locked --path .)"
         );
+    }
+
+    /// The install line runs against a template repo with SHA-256 object IDs, at the pinned
+    /// commit and not the branch head.
+    #[test]
+    fn the_install_line_installs_from_a_sha256_repo() {
+        let fixture = crate::fixture::Fixture::new("ci_install_line_runs");
+        let template = fixture.root().join("template-repo");
+        let write = |path: &str, text: &str| {
+            fixture.write(&format!("template-repo/{path}"), text);
+        };
+        write(
+            "runner/Cargo.toml",
+            "[package]\nname = \"demo-runner\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+        );
+        write(
+            "runner/Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"demo-runner\"\nversion = \"0.1.0\"\n",
+        );
+        write(
+            "runner/src/main.rs",
+            "fn main() { println!(\"pinned\"); }\n",
+        );
+        let run = |program: &str, args: &[&str]| {
+            let output = std::process::Command::new(program)
+                .args(args)
+                .current_dir(&template)
+                .env("RUNNER_TEMP", fixture.root().join("tmp"))
+                .env("CARGO_INSTALL_ROOT", fixture.root().join("installed"))
+                .env("CARGO_TARGET_DIR", fixture.root().join("build"))
+                .env("CARGO_NET_OFFLINE", "true")
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{program} {args:?}: {stderr}");
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+        let commit = || {
+            run("git", &["add", "-A"]);
+            run(
+                "git",
+                &[
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.test",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "--quiet",
+                    "-m",
+                    "c",
+                ],
+            );
+            run("git", &["rev-parse", "HEAD"])
+        };
+        run("git", &["init", "--quiet", "--object-format=sha256"]);
+        let rev = commit();
+        assert_eq!(rev.len(), 64, "{rev}");
+        write("runner/src/main.rs", "fn main() { println!(\"head\"); }\n");
+        commit();
+        std::fs::create_dir_all(fixture.root().join("tmp")).unwrap();
+
+        let mut project = pinned(template.to_str().unwrap(), Some("0.1.0"));
+        project.harness.runner_rev = rev;
+        run("sh", &["-ec", &install_line(&project)]);
+        let binary = fixture.root().join("installed/bin/demo-runner");
+        assert_eq!(run(binary.to_str().unwrap(), &[]), "pinned");
     }
 
     /// S13: a tag can move, a commit cannot. `[harness] runner_rev` (SHA-1 or SHA-256 hex)
@@ -283,8 +362,10 @@ mod tests {
             assert_eq!(
                 install_line(&project),
                 format!(
-                    "cargo install --locked --git https://example.test/t --rev {rev} \
-                     harness-runner"
+                    "git clone --quiet https://example.test/t \"$RUNNER_TEMP/harness-runner\" && \
+                     git -C \"$RUNNER_TEMP/harness-runner\" checkout --quiet --detach {rev} && \
+                     (cd \"$RUNNER_TEMP/harness-runner\"/runner && \
+                     cargo install --locked --path .)"
                 )
             );
         }

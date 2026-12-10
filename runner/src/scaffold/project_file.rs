@@ -27,6 +27,8 @@ pub struct Settings {
     pub runner_version: String,
     /// `[harness] template_repo`: the template source's `origin` remote, or empty.
     pub template_repo: String,
+    /// `[harness] runner_rev`: the template commit CI installs, or empty.
+    pub runner_rev: String,
 }
 
 fn strings(items: &[String]) -> String {
@@ -87,6 +89,7 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
     set("harness", "crate", "\"\"".to_owned());
     set("harness", "crate_dir", "\"\"".to_owned());
     set("harness", "template_repo", string(&settings.template_repo));
+    set("harness", "runner_rev", string(&settings.runner_rev));
     let probes: Vec<String> = seeds
         .doctor_probes
         .iter()
@@ -160,6 +163,7 @@ mod tests {
             }],
             runner_version: "0.1.0".to_owned(),
             template_repo: "https://example.test/t".to_owned(),
+            runner_rev: "a".repeat(40),
         };
         let seeds = Seeds {
             code_globs: vec!["src/**".to_owned()],
@@ -176,6 +180,7 @@ mod tests {
         let project = Project::parse(&text, std::path::Path::new("harness/project.toml")).unwrap();
         assert_eq!(project.project.name, "demo");
         assert_eq!(project.harness.template_repo, "https://example.test/t");
+        assert_eq!(project.harness.runner_rev, "a".repeat(40));
         assert_eq!(project.workspace.default_branch.as_deref(), Some("trunk"));
         assert_eq!(
             project.units.first().map(|unit| unit.path.as_str()),

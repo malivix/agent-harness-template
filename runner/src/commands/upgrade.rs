@@ -90,7 +90,8 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
     lines.extend(plan_lines(&plan));
     let due =
         plan.iter().any(|step| step.action.is_drift()) || source.version != lock.template_version;
-    let notice = policy_notice::lines(root, source);
+    let mut notice = policy_notice::lines(root, source);
+    notice.extend(pin_notice(root, source));
     if mode == Mode::Check {
         lines.extend(notice);
         lines.push(if due {
@@ -135,6 +136,23 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
         lines,
         code: ExitCode::Success,
     })
+}
+
+/// What to do when CI installs the runner from another commit than the template's: that runner
+/// would judge the files this upgrade writes. `sync` reads the pin from the merge base (ruling
+/// R-80), so the pin lands first, in its own pull request.
+fn pin_notice(root: &Path, source: &Source) -> Option<String> {
+    let project = crate::config::project::Project::load(root).ok()?;
+    let repo = project.harness.template_repo.trim();
+    let commit = source.published_commit()?;
+    if repo != source.origin_url() || project.harness.runner_rev.trim() == commit {
+        return None;
+    }
+    Some(format!(
+        "upgrade: CI installs another runner than this template's; first merge a pull request \
+         that sets runner_rev = \"{commit}\" under [harness] in harness/project.toml, then run \
+         harness sync and commit this upgrade"
+    ))
 }
 
 /// One line per file whose action is not `keep` or `skip-local`, then the count per action.

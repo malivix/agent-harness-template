@@ -155,6 +155,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
     let mut settings = settings_base;
     settings.runner_version.clone_from(&source.version);
     settings.template_repo = source.origin_url();
+    settings.runner_rev = source.published_commit().unwrap_or_default();
     settings.packs = choice
         .root
         .iter()
@@ -191,6 +192,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         settings.layout,
         settings.vcs
     ));
+    lines.extend(ci_runner_line(&settings));
     lines.extend(tools_line(root, &settings.vcs)?);
     Ok(Report {
         lines,
@@ -211,6 +213,19 @@ fn budget_line(merged: &crate::pack::merge::Merged) -> Result<Option<String>, Ha
              with timeouts. Lower timeout_s in harness/gates.toml, or move steps to the full tier"
         )
     }))
+}
+
+/// The warning of a git project whose CI has no template commit to install the runner from.
+fn ci_runner_line(settings: &Settings) -> Option<String> {
+    if settings.vcs != "git" || !settings.runner_rev.is_empty() {
+        return None;
+    }
+    Some(
+        "init: warning: CI cannot install the runner yet, since the template folder is not a \
+         clone of an https:// repo at a pushed commit. Set template_repo and runner_rev (the \
+         full commit ID) under [harness] in harness/project.toml, then run harness sync"
+            .to_owned(),
+    )
 }
 
 /// The last line of `init` when a pinned tool is not installed yet (ruling R-16): the command

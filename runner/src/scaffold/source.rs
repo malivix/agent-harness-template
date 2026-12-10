@@ -25,25 +25,57 @@ impl Source {
     /// since the value is committed into `harness/project.toml` and the CI workflow.
     #[must_use]
     pub fn origin_url(&self) -> String {
-        let git = |args: &[&str]| {
-            std::process::Command::new("git")
-                .current_dir(&self.dir)
-                .env("GIT_NO_REPLACE_OBJECTS", "1")
-                .args(args)
-                .output()
-                .ok()
-                .filter(|output| output.status.success())
-                .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        };
-        let own_top = git(&["rev-parse", "--show-toplevel"]).is_some_and(|top| {
-            crate::real_path::canonical(Path::new(&top)) == crate::real_path::canonical(&self.dir)
-        });
+        let own_top = self
+            .git(&["rev-parse", "--show-toplevel"])
+            .is_some_and(|top| {
+                crate::real_path::canonical(Path::new(&top))
+                    == crate::real_path::canonical(&self.dir)
+            });
         if !own_top {
             return String::new();
         }
-        git(&["remote", "get-url", "origin"])
+        self.git(&["remote", "get-url", "origin"])
             .and_then(|url| public_url(&url))
             .unwrap_or_default()
+    }
+
+    /// The checked-out commit, the one CI installs the runner from (`[harness] runner_rev`).
+    /// `None` when [`Self::origin_url`] is empty or no branch of `origin` holds the commit, as
+    /// CI could not fetch it.
+    #[must_use]
+    pub fn published_commit(&self) -> Option<String> {
+        if self.origin_url().is_empty() {
+            return None;
+        }
+        // The default branch when the clone names it: CI loses a commit of a branch that is
+        // squashed and deleted.
+        let default = "refs/remotes/origin/HEAD";
+        let refs = match self.git(&["rev-parse", "--verify", "--quiet", default]) {
+            Some(_) => default,
+            None => "refs/remotes/origin/",
+        };
+        let branches = self.git(&[
+            "for-each-ref",
+            "--contains=HEAD",
+            "--format=%(refname)",
+            refs,
+        ])?;
+        if branches.is_empty() {
+            return None;
+        }
+        self.git(&["rev-parse", "HEAD"])
+    }
+
+    /// The output of `git args` in the source folder, or `None` when it fails.
+    fn git(&self, args: &[&str]) -> Option<String> {
+        own_repo(&mut std::process::Command::new("git"))
+            .current_dir(&self.dir)
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     /// `template/` under the source.
@@ -59,6 +91,23 @@ impl Source {
     }
 }
 
+/// Drops the variables a git hook or `git rebase --exec` sets, which would point a git command
+/// in another folder at the hook's repo.
+pub(crate) fn own_repo(command: &mut std::process::Command) -> &mut std::process::Command {
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_NAMESPACE",
+        "GIT_PREFIX",
+    ] {
+        command.env_remove(name);
+    }
+    command
+}
+
 /// The folder the runner was built from: the parent of the crate folder.
 #[must_use]
 pub fn built_in() -> PathBuf {
@@ -68,7 +117,7 @@ pub fn built_in() -> PathBuf {
 }
 
 /// `url` when it is a plain `https://` URL with a host and no user info, else `None`: an SSH
-/// or local remote does not work with `cargo install --git` on a CI runner, and a URL with
+/// or local remote cannot be cloned on a CI runner, and a URL with
 /// a token must never be committed.
 #[must_use]
 pub fn public_url(url: &str) -> Option<String> {
@@ -177,5 +226,33 @@ mod tests {
             version: "0.1.0".to_owned(),
         };
         assert_eq!(sub.origin_url(), "");
+    }
+
+    /// CI can install only a commit that `origin` holds.
+    #[test]
+    fn only_a_commit_on_origin_is_published() {
+        let fixture = crate::fixture::Fixture::new("source_published_commit");
+        fixture.write("VERSION", "0.1.0\n");
+        fixture.git_init();
+        fixture.commit("base");
+        let url = "https://example.test/org/agent-harness-template";
+        fixture.git(&["remote", "add", "origin", url]);
+        let source = Source {
+            dir: fixture.root().to_path_buf(),
+            version: "0.1.0".to_owned(),
+        };
+        assert_eq!(source.published_commit(), None, "not pushed");
+        fixture.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        let head = source.git(&["rev-parse", "HEAD"]);
+        assert!(head.is_some());
+        assert_eq!(source.published_commit(), head);
+        fixture.write("VERSION", "0.2.0\n");
+        fixture.commit("local only");
+        assert_eq!(source.published_commit(), None, "ahead of origin");
+        fixture.git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+        assert!(source.published_commit().is_some(), "no origin/HEAD");
+        let main = "refs/remotes/origin/main";
+        fixture.git(&["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+        assert_eq!(source.published_commit(), None, "not on the default branch");
     }
 }

@@ -40,8 +40,8 @@ must not edit the engine that judges them (D-7). So that ease is a risk, not a b
 
 Install in v1: `cargo install --path runner` from a local clone. Prebuilt releases come after
 the owner publishes the repo. `harness/project.toml` pins `runner_version`, and `doctor`
-reports a mismatch. The generated CI installs `[harness] template_repo` at the tag
-`v<runner_version>`, and `verify --ci` refuses another runner version (ruling R-30).
+reports a mismatch. The generated CI installs `[harness] template_repo` at the commit
+`[harness] runner_rev`, and `verify --ci` refuses another runner version (rulings R-30 and R-94).
 
 ### D-2 Policy is data; template files are the same in every project
 

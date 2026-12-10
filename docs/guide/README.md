@@ -36,10 +36,11 @@ harness doctor
 The runner is one binary, and the target project needs no Rust. Prebuilt releases come once the
 owner publishes this repo. `harness/project.toml` pins `[project] runner_version`, and `harness
 doctor` reports a mismatch. The generated CI installs the runner from `[harness] template_repo`
-at the tag `v<runner_version>` (`init` fills the repo from the template clone's `origin`); with
-either key empty the install step fails with the fix. A tag can be moved, so set `[harness]
-runner_rev` to the full commit ID (40 or 64 hex digits) of that tag: CI then installs with
-`--rev` and the upgrade check clones that commit. `verify --ci` refuses a runner whose version
+at the commit `[harness] runner_rev`. `init` fills both from the template clone, so no release is
+needed, and warns when the clone's commit is not pushed. With `runner_rev` empty, CI uses the tag
+`v<runner_version>`, which can be moved; with nothing to install, the step fails with the fix.
+When an upgrade needs a newer runner in CI, `harness upgrade` names the commit to pin first.
+`verify --ci` refuses a runner whose version
 is not the pin, and reads the pin from the merge base's project file, so a branch cannot drop it
 (ruling R-81).
 

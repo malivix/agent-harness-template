@@ -110,6 +110,7 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
     lines.extend(seed_changes(root, source, &mut lock)?);
     lock.template_version.clone_from(&source.version);
     let outputs = crate::sync::render(root)?;
+    let notes = crate::sync::notes(root, &outputs, "upgrade")?;
     // A CI workflow or git hook that no longer holds what sync last wrote is the project's:
     // it stays, and the generated copy goes next to it (finding 10).
     let digests: std::collections::BTreeMap<String, String> = lock
@@ -119,7 +120,7 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
         .map(|entry| (entry.path.clone(), entry.sha256.clone()))
         .collect();
     let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::Recorded(&digests))?;
-    lines.extend(done.kept_lines("upgrade"));
+    lines.extend(done.kept_lines(root, "upgrade"));
     for output in outputs
         .iter()
         .filter(|output| !done.kept.contains(&output.path))
@@ -127,6 +128,7 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
         lock.set(upgrade::generated(&output.path, &output.text));
     }
     lock.write(root)?;
+    lines.extend(notes);
     lines.extend(notice);
     lines.push(format!(
         "upgrade: done; lock at template {}",

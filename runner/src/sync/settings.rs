@@ -56,6 +56,63 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
     })
 }
 
+/// What `rendered` changes in the permissions of `current`, the file on disk: the tools agents
+/// may now use without asking, the count of added rules and each removed one.
+#[must_use]
+pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
+    let rules = |text: &str, key: &str| -> Vec<String> {
+        let parsed: Value = serde_json::from_str(text).unwrap_or_default();
+        let list = parsed.pointer(&format!("/permissions/{key}"));
+        let list = list.and_then(Value::as_array).into_iter().flatten();
+        list.filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    let mut out = Vec::new();
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    for key in ["allow", "ask", "deny"] {
+        let before = rules(current.unwrap_or_default(), key);
+        let after = rules(rendered, key);
+        let new: Vec<&str> = after
+            .iter()
+            .filter(|rule| !before.contains(rule))
+            .map(String::as_str)
+            .collect();
+        let tools: Vec<&str> = new
+            .iter()
+            .copied()
+            .filter(|rule| key == "allow" && !rule.contains('('))
+            .collect();
+        if !tools.is_empty() {
+            out.push(format!(
+                "{PATH}: agents may now use {} without asking, except what the deny rules name",
+                tools.join(", ")
+            ));
+        }
+        if !new.is_empty() {
+            added.push(format!("{} {key}", new.len()));
+        }
+        let gone: Vec<&str> = before
+            .iter()
+            .filter(|rule| !after.contains(rule))
+            .map(String::as_str)
+            .collect();
+        if !gone.is_empty() {
+            removed.push(format!("{key} {}", gone.join(", ")));
+        }
+    }
+    if !added.is_empty() {
+        out.push(format!("{PATH}: added rules: {}", added.join(", ")));
+    }
+    if !removed.is_empty() {
+        out.push(format!(
+            "{PATH}: removed rules that harness/policy.toml does not give: {}. Put the ones to \
+             keep in .claude/settings.local.json",
+            removed.join("; ")
+        ));
+    }
+    out
+}
+
 /// `value` as two-space JSON with a final line break.
 #[must_use]
 pub fn pretty(value: &Value) -> String {

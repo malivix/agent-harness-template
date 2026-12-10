@@ -28,6 +28,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     // The trust-bearing keys render from the run's merge base (ruling R-80), so a branch that
     // edits them and regenerates CI, CODEOWNERS or the git hooks from its own copy drifts.
     let outputs = crate::sync::render_held(ctx.root, ctx.merge_base)?.outputs;
+    let mut unsettled = crate::sync::unsettled(ctx.root, &outputs)?;
     let findings = crate::sync::drift(ctx.root, &outputs)
         .into_iter()
         .map(|path| Finding {
@@ -37,7 +38,10 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             value: None,
             limit: None,
             message: format!("{path} differs from what `harness sync` writes"),
-            fix: "run harness sync, then commit the result".to_owned(),
+            // Sync never writes a file it keeps as the project's own.
+            fix: unsettled
+                .remove(&path)
+                .unwrap_or_else(|| "run harness sync, then commit the result".to_owned()),
         })
         .collect();
     Ok(CheckOutput {

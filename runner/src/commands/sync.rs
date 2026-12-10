@@ -54,9 +54,13 @@ pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
     let held = held_lines(&rendered.held);
     if mode == Mode::Check {
         let drift = crate::sync::drift(root, &outputs);
+        let unsettled = crate::sync::unsettled(root, &outputs)?;
         let mut lines: Vec<String> = drift
             .iter()
-            .map(|path| format!("{path}: differs from `harness sync` output; fix: harness sync"))
+            .map(|path| {
+                let fix = unsettled.get(path).map_or("harness sync", String::as_str);
+                format!("{path}: differs from `harness sync` output; fix: {fix}")
+            })
             .chain(held)
             .collect();
         let code = if drift.is_empty() {
@@ -75,10 +79,12 @@ pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
         };
         return Ok(Report { lines, code });
     }
+    let notes = crate::sync::notes(root, &outputs, "sync")?;
     let done = crate::sync::write_recorded(root, &outputs)?;
     let written = &done.written;
     let mut lines: Vec<String> = written.iter().map(|path| format!("wrote {path}")).collect();
-    lines.extend(done.kept_lines("sync"));
+    lines.extend(done.kept_lines(root, "sync"));
+    lines.extend(notes);
     lines.extend(held);
     lines.push(format!(
         "sync: {} of {} generated files written",

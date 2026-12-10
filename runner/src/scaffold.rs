@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::exit::HarnessError;
 
+pub mod adopt;
 pub mod detect;
 pub mod files;
 pub mod fragments;

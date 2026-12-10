@@ -10,9 +10,9 @@ The python pack's tools, steps and rule mappings. It adds to the template's stan
 
 | Step | Tool | Row | Stage |
 | --- | --- | --- | --- |
-| `py-format` | `ruff format --check` | QM-01 | gate |
-| `py-lint` | `ruff check` | QM-05 | gate |
-| `py-types` | `mypy` | QM-05 (type part, **Proposed**) | gate |
+| `py-format` | `ruff format --check`; in code older than the harness, once `[tool.ruff.format]` is set | QM-01 | gate |
+| `py-lint`, `py-lint-default` | `ruff check`, with and without ruff settings of the project | QM-05 | gate |
+| `py-types` | `mypy`; in code older than the harness, once `[tool.mypy]` or `mypy.ini` is there | QM-05 (type part, **Proposed**) | gate |
 | `py-test` | `pytest` with a JUnit report | QM-38 | gate |
 | `py-audit` | `pip-audit` | QM-64 | report, CI only |
 | `test-lists` | `pytest --collect-only -q` | QM-40 | report |
@@ -29,4 +29,4 @@ The catalogue has no type-check row. Type errors are build diagnostics, as they 
 
 ## 3. Tools
 
-The pack runs the tools found on `PATH`. The runner has no pinned install kind for Python tools yet, so `harness/tools.toml` lists none; pin them in the lock file.
+pytest and mypy import the project's packages, so they run from the project's own environment: `.venv` or `venv` in the unit's folder or a parent up to the repository root, else an active one on `PATH` when the pinned copy is absent. Make it with `uv sync`, or `python3 -m venv .venv` and `pip install`, with pytest (and mypy) in it. The generated CI workflow does the same. A project with no environment gets the pinned copies that `harness tools install` puts in `.harness/tools/bin`. They see the standard library and the project's own code only, and a failing row says so. ruff and pip-audit are always the pinned copies.

@@ -89,6 +89,8 @@ struct RawStep {
     report: Option<String>,
     pattern: Option<String>,
     dir: Option<String>,
+    #[serde(default)]
+    uses: Vec<String>,
 }
 
 /// A fault and the line it sits on.
@@ -243,8 +245,8 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
 }
 
 /// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
-/// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, whose regex compiles and
-/// names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
+/// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
+/// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
 fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
     let any = parse.parser.is_some()
         || parse.measure.is_some()
@@ -290,7 +292,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
         ));
     }
     match (&parse.pattern, name) {
-        (Some(pattern), "lines") => {
+        (Some(pattern), "lines" | "exit-code") => {
             let regex = regex::Regex::new(pattern)
                 .map_err(|error| format!("step `{id}`: `pattern` does not compile: {error}"))?;
             if !regex.capture_names().flatten().any(|group| group == "msg") {
@@ -303,7 +305,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
         }
         (None, "lines") => Err(format!("step `{id}`: parser `lines` needs `pattern`")),
         (Some(_), _) => Err(format!(
-            "step `{id}`: `pattern` goes with the `lines` parser only"
+            "step `{id}`: `pattern` goes with the `lines` and `exit-code` parsers only"
         )),
         (None, _) => Ok(()),
     }
@@ -357,6 +359,7 @@ fn check_step(
         report_only: raw.report_only,
         parse,
         dir: raw.dir,
+        uses: raw.uses,
     })
 }
 

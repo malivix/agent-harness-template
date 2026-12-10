@@ -203,6 +203,37 @@ pub fn resolve_program(name: &str, env: &Env) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// The folders that hold the programs of a project's own environment.
+const PROJECT_BINS: &[&str] = &[
+    ".venv/bin",
+    ".venv/Scripts",
+    "venv/bin",
+    "node_modules/.bin",
+];
+
+/// `env` with the project's own program folders first on its `PATH`: those of `folder`, then
+/// of each folder above it up to `root`. A step that names no pinned `tool` runs there, so it
+/// finds the copy that sees the project's dependencies.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when a `PATH` entry cannot join a path list.
+pub fn with_project_bins(mut env: Env, root: &Path, folder: &Path) -> Result<Env, HarnessError> {
+    let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
+    let entries = folder
+        .ancestors()
+        .take_while(|above| above.starts_with(root))
+        .flat_map(|above| PROJECT_BINS.iter().map(|bin| above.join(bin)))
+        .filter(|bin| bin.is_dir())
+        .chain(std::env::split_paths(&tail));
+    let path = std::env::join_paths(entries).map_err(|error| HarnessError::Environment {
+        what: format!("cannot build the project PATH: {error}"),
+        install: "remove the path separator from the project folder's name".to_owned(),
+    })?;
+    env.insert(OsString::from("PATH"), path);
+    Ok(env)
+}
+
 /// Runs the program of `spec` and waits for it, or kills it at the timeout.
 ///
 /// The log holds stdout, then stderr, then the runner's note on a kill. The two streams also
@@ -394,6 +425,32 @@ mod tests {
         assert_eq!(
             passes_on(OsStr::new("ProgramW6432"), Place::Local, System::Windows),
             None
+        );
+    }
+
+    /// The project's own copy wins over the pinned one, the nearest folder first.
+    #[test]
+    fn project_programs_go_first() {
+        let fixture = crate::fixture::Fixture::new("run_step_project_bins");
+        let root = fixture.root();
+        fixture.write(".harness/tools/bin/pytest", "");
+        fixture.write(".venv/bin/pytest", "");
+        fixture.write("app/node_modules/.bin/eslint", "");
+        let pinned = tools::pinned_path(root, OsStr::new("/usr/bin")).unwrap();
+        let env = Env::from([(OsString::from("PATH"), pinned)]);
+        let run = |dir: &str, name: &str| {
+            let env = with_project_bins(env.clone(), root, &root.join(dir)).unwrap();
+            resolve_program(name, &env)
+        };
+        assert_eq!(
+            run("app", "eslint"),
+            root.join("app/node_modules/.bin/eslint")
+        );
+        assert_eq!(run("app", "pytest"), root.join(".venv/bin/pytest"));
+        assert_eq!(run("", "eslint"), PathBuf::from("eslint"));
+        assert_eq!(
+            resolve_program("pytest", &env),
+            root.join(".harness/tools/bin/pytest")
         );
     }
 

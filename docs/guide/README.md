@@ -296,6 +296,7 @@ files, and merge on green CI. CI reports when a project falls behind the templat
 | Need | Do this |
 | --- | --- |
 | A new gate step | Add a `[[fast]]` or `[[full]]` row to `harness/gates.toml` with a `parser` (`exit-code`, `junit`, `sarif`, `lines`) and a `measure`, plus a row in `quality.toml`. |
+| A pack after `init` | `harness upgrade --from <template> --packs python` ([packs.md](../packs.md#add-a-pack-later)) |
 | A new language | Write `packs/<name>/pack.toml` ([packs.md](../packs.md)) and send it upstream. |
 | A new rule | Add it to the right `docs/standards/` file with the next free ID and a `Checked by` line. |
 | A stricter or looser number | Change the row in `quality.toml`; it is a T3 change. |
@@ -317,7 +318,7 @@ For a project that already has a harness, nexo for example:
 | --- | --- |
 | `harness init` | install the template and packs |
 | `harness sync [--check]` | write or check the generated files |
-| `harness upgrade [--check]` | take a new template version; CI runs `--check` as a report |
+| `harness upgrade [--check \| --packs <a,b>]` | take a new template version, and add language packs; CI runs `--check` as a report |
 | `harness verify fast\|full [--ci]` | run the gate steps |
 | `harness check <id>` | run one in-process check |
 | `harness doctor` | check the setup: hooks, tools, runner pin, drift |

@@ -1,0 +1,496 @@
+//! Each language pack on a healthy project that knows nothing of the harness: `harness init`,
+//! `harness tools install` and `harness verify fast` give green with no hand edit, and a
+//! planted fault then gives red and names itself.
+//!
+//! A fixture is what a person would have; it is never adjusted until it passes. The tests that
+//! download tools or need a language's toolchain are `#[ignore]`d, so a plain `cargo test`
+//! lists them as ignored, never as passed. Run them with
+//! `cargo test --locked --test packs_e2e -- --ignored`.
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+
+    /// A project folder outside every checkout, so no manifest or config above it counts.
+    #[derive(Debug)]
+    struct Demo {
+        root: PathBuf,
+    }
+
+    impl Drop for Demo {
+        fn drop(&mut self) {
+            if !std::thread::panicking() {
+                let _gone = std::fs::remove_dir_all(&self.root);
+            }
+        }
+    }
+
+    fn text(output: &Output) -> String {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    }
+
+    impl Demo {
+        fn new(name: &str, files: &[(&str, &str)]) -> Self {
+            let root = std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
+                .join(format!("harness-packs-{name}-{}", std::process::id()));
+            let _old = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let demo = Self { root };
+            for (path, body) in files {
+                demo.write(path, body);
+            }
+            demo
+        }
+
+        fn path(&self, path: &str) -> PathBuf {
+            self.root.join(path)
+        }
+
+        fn read(&self, path: &str) -> String {
+            std::fs::read_to_string(self.path(path)).unwrap()
+        }
+
+        fn write(&self, path: &str, body: &str) {
+            let full = self.path(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, body).unwrap();
+        }
+
+        fn run(&self, program: impl AsRef<Path>, args: &[&str]) -> Output {
+            let mut command = Command::new(program.as_ref());
+            for name in ["CI", "GITHUB_ACTIONS", "CARGO_TARGET_DIR", "VIRTUAL_ENV"] {
+                command.env_remove(name);
+            }
+            command
+                .args(args)
+                .current_dir(&self.root)
+                .stdin(Stdio::null())
+                .output()
+                .unwrap()
+        }
+
+        fn ok(&self, program: &str, args: &[&str]) {
+            let output = self.run(program, args);
+            assert!(
+                output.status.success(),
+                "{program} {args:?}: {}",
+                text(&output)
+            );
+        }
+
+        fn commit(&self, message: &str) {
+            self.ok("git", &["add", "--all"]);
+            self.ok(
+                "git",
+                &[
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.test",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "commit",
+                    "--quiet",
+                    "--message",
+                    message,
+                ],
+            );
+        }
+
+        fn harness(&self, args: &[&str]) -> Output {
+            self.run(env!("CARGO_BIN_EXE_harness"), args)
+        }
+
+        /// The project's first commit, then `harness init`.
+        fn init(&self) {
+            self.ok("git", &["init", "--quiet", "--initial-branch", "main"]);
+            self.commit("feat: start the project");
+            let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+            let from = source.to_string_lossy();
+            let init = self.harness(&["init", "--from", &from, "--owner", "someone"]);
+            assert!(init.status.success(), "{}", text(&init));
+        }
+
+        /// [`Self::init`] and the pinned tools.
+        fn set_up(&self) {
+            self.init();
+            let tools = self.harness(&["tools", "install", "--skip-scheduled"]);
+            assert!(tools.status.success(), "{}", text(&tools));
+        }
+
+        fn green(&self) {
+            let output = self.harness(&["verify", "fast"]);
+            assert!(output.status.success(), "{}", text(&output));
+        }
+
+        /// `verify full` on a branch with a commit, where `test-lists` compares the tests.
+        fn full_is_green_on_a_branch(&self) {
+            self.commit("build: add the harness");
+            self.ok("git", &["switch", "--quiet", "--create", "feat/x"]);
+            self.write("NOTES.md", "# Notes\n");
+            self.commit("docs: add notes");
+            let output = self.harness(&["verify", "full"]);
+            assert!(output.status.success(), "{}", text(&output));
+        }
+
+        /// With `body` planted at `path`, `verify fast` fails and its text holds each of
+        /// `says`. The file is then put back.
+        fn red(&self, path: &str, body: &str, says: &[&str]) {
+            let before = std::fs::read_to_string(self.path(path)).ok();
+            self.write(path, body);
+            let output = self.harness(&["verify", "fast"]);
+            let printed = text(&output);
+            assert_eq!(output.status.code(), Some(1), "{path}: {printed}");
+            for want in says {
+                assert!(printed.contains(want), "`{want}` in {printed}");
+            }
+            match before {
+                Some(before) => self.write(path, &before),
+                None => std::fs::remove_file(self.path(path)).unwrap(),
+            }
+        }
+    }
+
+    /// `cargo init --lib`: no `Cargo.lock`, no doc example.
+    #[test]
+    #[ignore = "packs-e2e: installs the pinned cargo tools; run with --ignored"]
+    fn rust() {
+        let demo = Demo::new("rust", &[]);
+        demo.ok(
+            "cargo",
+            &[
+                "init", "--quiet", "--lib", "--vcs", "none", "--name", "demo", ".",
+            ],
+        );
+        demo.write(".gitignore", "/target\nCargo.lock\n");
+        let manifest = demo.read("Cargo.toml");
+        demo.set_up();
+        assert_eq!(demo.read("Cargo.toml"), manifest);
+        demo.green();
+        // The person's own command does what it did, also with a warning in the code.
+        let lib = demo.read("src/lib.rs");
+        demo.write("src/lib.rs", &format!("{lib}\nfn unused() {{}}\n"));
+        demo.ok("cargo", &["test", "--quiet"]);
+        demo.write("src/lib.rs", &lib);
+        demo.red(
+            "src/lib.rs",
+            &lib.replace("(result, 4)", "(result, 5)"),
+            &["FAIL      test", "it_works"],
+        );
+        demo.red(
+            "src/lib.rs",
+            &format!("{lib}\nfn unused() {{}}\n"),
+            &["FAIL      clippy", "unused"],
+        );
+        demo.red(
+            "src/lib.rs",
+            &format!("{lib}\n/// One.\npub fn one() -> u8 {{\n    \"a\"\n}}\n"),
+            &["mismatched types"],
+        );
+        demo.red(
+            "src/lib.rs",
+            &format!("/// ```\n/// assert_eq!(demo::add(1, 1), 3);\n/// ```\n{lib}"),
+            &["FAIL      doctest"],
+        );
+        // `verify full` is not asserted: cargo-deny refuses a crate with no license, and the
+        // license policy is the owner's.
+    }
+
+    /// A small JavaScript app with no dependency, no linter and no build.
+    #[test]
+    #[ignore = "packs-e2e: needs node and npm; run with --ignored"]
+    fn javascript() {
+        let test = "import test from 'node:test';\nimport assert from 'node:assert';\n\
+                    import { add } from './add.mjs';\n\n\
+                    test('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n";
+        let demo = Demo::new(
+            "javascript",
+            &[
+                (
+                    "package.json",
+                    "{\"name\":\"demo\",\"version\":\"1.0.0\",\"scripts\":{\"test\":\"node --test\"}}\n",
+                ),
+                ("src/add.mjs", "export const add = (a, b) => a + b;\n"),
+                ("src/add.test.mjs", test),
+            ],
+        );
+        demo.set_up();
+        demo.green();
+        demo.red(
+            "src/add.mjs",
+            "export const add = (a, b) => a - b;\n",
+            &["FAIL      ts-test", "adds two numbers"],
+        );
+        demo.full_is_green_on_a_branch();
+        // On the branch, taking the script out is not a way to pass.
+        for now in ["{}", "{\"scripts\":{\"test\":\"exit 0\"}}"] {
+            demo.red(
+                "package.json",
+                now,
+                &[
+                    "UNKNOWN   ts-test",
+                    "package.json#scripts.test",
+                    "harness/gates.toml",
+                ],
+            );
+        }
+    }
+
+    /// TypeScript with its own vitest, eslint and tsc, written with single quotes and no
+    /// prettier.
+    #[test]
+    #[ignore = "packs-e2e: installs npm packages; run with --ignored"]
+    fn typescript() {
+        let cart = "export interface Item {\n  price: number;\n  qty: number;\n}\n\n\
+                    export function total(items: Item[]): number {\n  \
+                    return items.reduce((sum, item) => sum + item.price * item.qty, 0);\n}\n";
+        let test = "import { expect, test } from 'vitest';\nimport { total } from '../src/cart.js';\n\n\
+                    test('totals a cart', () => {\n  \
+                    expect(total([{ price: 2, qty: 3 }])).toBe(6);\n});\n";
+        let demo = Demo::new(
+            "typescript",
+            &[
+                (
+                    "package.json",
+                    "{\n  \"name\": \"demo\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \
+                     \"type\": \"module\",\n  \"scripts\": { \"test\": \"vitest run\", \"lint\": \"eslint .\" },\n  \
+                     \"devDependencies\": { \"typescript\": \"^5.6.0\", \"vitest\": \"^2.1.0\", \
+                     \"eslint\": \"^9.0.0\", \"typescript-eslint\": \"^8.0.0\" }\n}\n",
+                ),
+                (
+                    "eslint.config.js",
+                    "import tseslint from 'typescript-eslint';\n\
+                     export default tseslint.config(...tseslint.configs.recommended);\n",
+                ),
+                (
+                    "tsconfig.json",
+                    "{ \"compilerOptions\": { \"target\": \"ES2022\", \"module\": \"NodeNext\", \
+                     \"strict\": true, \"skipLibCheck\": true }, \"include\": [\"src\", \"test\"] }\n",
+                ),
+                (".gitignore", "node_modules\n"),
+                ("src/cart.ts", cart),
+                ("test/cart.test.ts", test),
+            ],
+        );
+        demo.ok(
+            "npm",
+            &["install", "--ignore-scripts", "--no-audit", "--no-fund"],
+        );
+        demo.set_up();
+        demo.green();
+        demo.red(
+            "test/cart.test.ts",
+            &test.replace("toBe(6)", "toBe(7)"),
+            &["FAIL      ts-test", "totals a cart"],
+        );
+        demo.red(
+            "src/cart.ts",
+            &format!("{cart}\nexport const bad: number = 'a';\n"),
+            &["FAIL      ts-types", "src/cart.ts:10", "TS2322"],
+        );
+        demo.red(
+            "src/cart.ts",
+            &format!("{cart}\nexport function any(x: any) {{\n  return x;\n}}\n"),
+            &["FAIL      ts-lint", "Unexpected any"],
+        );
+        demo.full_is_green_on_a_branch();
+        std::fs::remove_file(demo.path("tsconfig.json")).unwrap();
+        let output = text(&demo.harness(&["verify", "fast"]));
+        assert!(output.contains("UNKNOWN   ts-types"), "{output}");
+    }
+
+    const PY_SOURCE: &str = "import click\n\n\ndef ok() -> bool:\n    return bool(click.Command)\n";
+    const PY_TEST: &str = "from demo import ok\n\n\ndef test_ok() -> None:\n    assert ok()\n";
+
+    fn python_project(settings: &str) -> String {
+        format!(
+            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n\
+             dependencies = [\"click\"]\n\n[build-system]\nrequires = [\"hatchling\"]\n\
+             build-backend = \"hatchling.build\"\n\n[dependency-groups]\n\
+             dev = [\"pytest\", \"mypy\"]\n{settings}"
+        )
+    }
+
+    /// A `src` layout with a dependency, in an environment that uv made.
+    #[test]
+    #[ignore = "packs-e2e: needs uv and installs Python packages; run with --ignored"]
+    fn python_with_dependencies() {
+        let demo = Demo::new(
+            "python",
+            &[
+                (
+                    "pyproject.toml",
+                    &python_project("\n[tool.mypy]\nstrict = true\n"),
+                ),
+                (".gitignore", ".venv\n__pycache__\n"),
+                ("src/demo/__init__.py", PY_SOURCE),
+                ("src/demo/py.typed", ""),
+                ("tests/test_ok.py", PY_TEST),
+            ],
+        );
+        demo.ok("uv", &["sync", "--quiet"]);
+        demo.set_up();
+        demo.green();
+        demo.red(
+            "src/demo/__init__.py",
+            &PY_SOURCE.replace("bool(click.Command)", "not click.Command"),
+            &["FAIL      py-test", "test_ok"],
+        );
+        demo.red(
+            "src/demo/__init__.py",
+            &format!("{PY_SOURCE}\n\nbad = nope\n"),
+            &["FAIL      py-lint", "nope"],
+        );
+        demo.red(
+            "src/demo/__init__.py",
+            &format!("{PY_SOURCE}\n\nbad: int = \"a\"\n"),
+            &["FAIL      py-types", "src/demo/__init__.py:8"],
+        );
+        demo.full_is_green_on_a_branch();
+        demo.red(
+            "pyproject.toml",
+            &python_project(""),
+            &["UNKNOWN   py-types", "pyproject.toml#tool.mypy"],
+        );
+
+        // With no environment, the failing row says what ran instead and what to do.
+        std::fs::remove_dir_all(demo.path(".venv")).unwrap();
+        let output = demo.harness(&["verify", "fast", "--step", "py-test"]);
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(1), "{printed}");
+        assert!(printed.contains("uv sync"), "{printed}");
+    }
+
+    /// One module and its test: no environment, no dependency, unformatted, no types.
+    #[test]
+    #[ignore = "packs-e2e: installs the pinned Python tools; run with --ignored"]
+    fn python_with_nothing_set_up() {
+        let module = "cache = {}\ndef greet( name ): return 'hello ' + name\n";
+        let demo = Demo::new(
+            "python-plain",
+            &[
+                ("requirements.txt", ""),
+                ("pkg/__init__.py", "from .core import one\n"),
+                ("pkg/core.py", "one = 1\n"),
+                ("greet.py", module),
+                (
+                    "test_greet.py",
+                    "from greet import greet\n\n\ndef test_greet():\n    assert greet('a') == 'hello a'\n",
+                ),
+            ],
+        );
+        demo.set_up();
+        demo.green();
+        demo.red(
+            "greet.py",
+            &module.replace("hello", "bye"),
+            &["FAIL      py-test", "test_greet"],
+        );
+        demo.red(
+            "greet.py",
+            &format!("{module}nope(1)\n"),
+            &["FAIL      py-lint", "nope"],
+        );
+    }
+
+    #[test]
+    #[ignore = "packs-e2e: needs go and installs the pinned Go tools; run with --ignored"]
+    fn go() {
+        let calc = "package calc\n\nimport \"errors\"\n\n// ErrDiv is returned on division by zero.\n\
+                    var ErrDiv = errors.New(\"division by zero\")\n\n// Div divides a by b.\n\
+                    func Div(a, b int) (int, error) {\n\tif b == 0 {\n\t\treturn 0, ErrDiv\n\t}\n\
+                    \treturn a / b, nil\n}\n";
+        let test = "package calc\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestDiv(t *testing.T) {\n\
+                    \tfile, err := os.Open(\"calc.go\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\
+                    \tdefer file.Close()\n\tif got, _ := Div(6, 3); got != 2 {\n\
+                    \t\tt.Fatalf(\"got %d\", got)\n\t}\n}\n";
+        let demo = Demo::new(
+            "go",
+            &[
+                ("go.mod", "module example.com/calc\n\ngo 1.22\n"),
+                ("calc.go", calc),
+                ("calc_test.go", test),
+            ],
+        );
+        demo.set_up();
+        demo.green();
+        demo.red(
+            "calc.go",
+            &calc.replace("a / b", "a * b"),
+            &["FAIL      go-test", "TestDiv"],
+        );
+        demo.red(
+            "calc_test.go",
+            &test.replace("got %d", "got %s"),
+            &["FAIL      go-vet", "calc_test.go:15"],
+        );
+        demo.red(
+            "calc.go",
+            &calc.replace("a / b, nil", "\"a\", nil"),
+            &["FAIL      go-vet", "calc.go:13"],
+        );
+        demo.full_is_green_on_a_branch();
+    }
+
+    /// A project that starts empty is green. Once it holds code that no step checks, it is
+    /// not, and the row names the command that adds the steps.
+    #[test]
+    fn a_pack_is_added_after_init() {
+        let demo = Demo::new("later", &[("README.md", "# Later\n")]);
+        demo.init();
+        demo.green();
+        demo.write("docs/conf.py", "project = 'x'\n");
+        demo.green();
+        demo.write("app/main.py", "print('hi')\n");
+        let output = demo.harness(&["verify", "fast"]);
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(1), "{printed}");
+        assert!(
+            printed.contains("UNKNOWN   code: no step checks the code"),
+            "{printed}"
+        );
+        assert!(
+            printed.contains("harness upgrade --packs python"),
+            "{printed}"
+        );
+
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let from = source.to_string_lossy();
+        let added = demo.harness(&["upgrade", "--from", &from, "--packs", "python"]);
+        assert!(added.status.success(), "{}", text(&added));
+        assert!(text(&added).contains("py-test"), "{}", text(&added));
+        for (path, want) in [
+            ("harness/gates.toml", "id = \"py-test\""),
+            ("harness/gates.toml", "id = \"test-lists\""),
+            ("harness/quality.toml", "step = \"py-test\""),
+            ("harness/tools.toml", "[tool.ruff]"),
+            ("harness/project.toml", "packs = [\"python\", \"core\"]"),
+            ("harness/project.toml", "[[test_list]]"),
+            ("harness/harness.lock", "python"),
+            ("docs/standards/python/python.md", "py-test"),
+        ] {
+            assert!(demo.read(path).contains(want), "{want} in {path}");
+        }
+        // The new steps are planned: the run now wants their pinned tools.
+        let planned = text(&demo.harness(&["verify", "fast"]));
+        assert!(planned.contains("needs ruff"), "{planned}");
+
+        // A second run adds nothing, and there is nothing left to settle.
+        let gates = demo.read("harness/gates.toml");
+        let again = demo.harness(&["upgrade", "--from", &from, "--packs", "python"]);
+        assert!(text(&again).contains("new steps: none"), "{}", text(&again));
+        assert_eq!(demo.read("harness/gates.toml"), gates);
+        assert!(!demo.path("harness/gates.toml.harness-new").exists());
+        let check = demo.harness(&["upgrade", "--from", &from, "--check"]);
+        assert!(check.status.success(), "{}", text(&check));
+    }
+}

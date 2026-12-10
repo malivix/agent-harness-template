@@ -25,6 +25,7 @@ fn step(id: &str) -> Step {
         report_only: false,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
+        uses: Vec::new(),
     }
 }
 

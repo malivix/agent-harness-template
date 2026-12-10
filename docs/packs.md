@@ -25,6 +25,26 @@ ID in one tier must define the same step; a difference is a config error. The fa
 `timeout_s` values must sum to at most 480 s, so not every pack combination fits; such a
 project lowers one pack's budgets by hand in `harness/gates.toml`.
 
+## Add a pack later
+
+```bash
+harness upgrade --from ~/src/agent-harness-template --packs python
+```
+
+This adds the pack to `harness/project.toml` where `init` would put it, and its steps, quality
+rows and tool pins to the seed files; what is there stays as it is. A pack that a person adds
+to `packs` in `harness/project.toml` is added by the next `harness upgrade`. Until a project
+that holds code has a step that checks it, `harness verify` prints an UNKNOWN row `code`, which
+fails the run and names this command. A project with no code gets no such row.
+
+## Code that was there before the harness
+
+A pack's strict defaults are for new code. Where its `detect` file was there before `init`, or
+the pack comes later, the project's own commands and settings lead:
+
+- `[pack] new_only` files are not installed. `init` names them.
+- A step with a `uses` entry `"new"` waits until the project uses its tool.
+
 ## Placeholders
 
 | Placeholder | Where | Value |
@@ -44,6 +64,7 @@ version = "0.1.0"
 description = "One sentence."
 detect = ["pyproject.toml"]      # files that mark the pack
 per_unit = true                  # see "Where a pack applies"
+# new_only = ["ruff.toml"]        # install paths left out where the project had code before init
 build_inputs = ["pyproject.toml"]  # added to [scope] build_inputs, under the unit folder
 
 [project]                        # keys merged into harness/project.toml
@@ -79,6 +100,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"
 timeout_s = 75
+# uses = ["pytest.ini", "pyproject.toml#tool.pytest", "new"]   # see "Steps a project may not use"
 note = "Written as a comment above the step."
 # requires = "test_list"         # kept only when some unit has a [[test_list]]
 
@@ -115,12 +137,32 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `pypi` | `uv tool install`, else `pipx install`, with the program linked into `bin/` | a PyPI project URL equals `source` |
 | `go` | `go install <package>@v<version>` with `GOBIN` at `bin/` | the Go checksum database |
 
-A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
+A step with no `tool` runs the project's own copy of its program, if there is one: `.venv/bin`,
+`venv/bin` and `node_modules/.bin` in the step's folder and each parent up to the root come
+first, then the pinned copies, then `PATH`. A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
 lets a local run use the copy on the `PATH` and marks its row `UNPINNED`. Programs of a
 language toolchain (`go`, `gofmt`, `npm`) are not pinned here; the project pins the toolchain.
 
 `[gates.full]` and `[gates.scheduled]` take steps as `[gates.fast]` does. Every step needs at
 least one quality row (HAR-10); a generic parser step needs `measure`.
+
+## Steps a project may not use
+
+`uses` lists what the step needs; the step runs when one entry holds, and is a SKIP row with
+the reason when none does.
+
+A change cannot turn a step off this way. When an entry held at the merge base and none holds
+now, the row is UNKNOWN, which fails the run, and names what is gone; a script that does
+nothing (empty, `true`, `exit 0`, `echo ...`, `... || true`) does not hold. To replace a tool or
+drop a check, change the step in `harness/gates.toml`, which the owner approves. With no merge
+base the step is skipped.
+
+| Entry | Holds when |
+| --- | --- |
+| `eslint.config.*` | the step's folder has a file of that name |
+| `package.json#scripts.lint` | that JSON or TOML file sets the key |
+| `!<entry>` | never runs the step: when `<entry>` holds, another step covers it, and there is no row |
+| `new`, `!new` | in a pack only, settled at `init`: the unit had no code of the language |
 
 ## A step on a unit outside the root
 

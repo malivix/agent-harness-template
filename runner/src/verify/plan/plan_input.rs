@@ -2,13 +2,19 @@
 
 use crate::checks::CheckEntry;
 use crate::config::gates::GatesFile;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{Baseline, CrateScope, History, Place, Tier};
 
 /// Everything the planner reads. No field comes from the process environment.
 #[derive(Clone, Copy, Debug)]
 pub struct PlanInput<'a> {
+    /// The checkout, for the `uses` key of a step.
+    pub root: &'a Path,
+    /// The merge-base commit, where a step that the change left with nothing to run must not
+    /// have had something. `None` in a merge-base run: the branch pass asks, since only the
+    /// branch's `harness/gates.toml` says that a step was meant to change.
+    pub uses_base: Option<&'a str>,
     /// The tier to plan.
     pub tier: Tier,
     /// The branch's `harness/gates.toml`.

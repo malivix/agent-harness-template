@@ -6,7 +6,13 @@
 //! The check runs each command in its unit folder at the head, and in a scratch worktree at
 //! the merge base. A name the merge base lists and the head does not is a finding. A unit
 //! folder the merge base does not have is new and is skipped. `examined` is the count of names
-//! at the head. With no `[[test_list]]` or no merge base the step is skipped.
+//! at the head. With no `[[test_list]]` or no merge base the step is skipped. So is a lister
+//! that is not installed (but not one the change took out of `package.json`), or that cannot list the merge base, such as one whose code needs a
+//! dependency the head dropped; the run then goes on, and the row says what was not compared.
+//! A lister that fails at the head is a finding, and the row is UNKNOWN.
+//!
+//! A lister runs the copy a step runs: the project's own in `.venv` or `node_modules`, else
+//! the pinned one, else the one on `PATH`. At the merge base it is the head's copy too.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -19,6 +25,7 @@ use crate::config::project::TestList;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::record::Finding;
+use crate::verify::{run_step, uses};
 
 /// The measure of a finding.
 pub const QM: &str = "QM-40";
@@ -40,23 +47,87 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         return Ok(skipped("no merge base to compare with"));
     };
     let mut head = Vec::new();
+    let mut skips = Vec::new();
+    let mut findings = Vec::new();
     for list in lists {
-        head.push(names(list, &ctx.root.join(&list.path))?);
+        match names(ctx.root, list, &ctx.root.join(&list.path))? {
+            Listed::Names(names) => head.push((list, names)),
+            Listed::Missing => match taken_out(ctx.root, base, list)? {
+                Some(gone) => findings.push(not_listed(
+                    list,
+                    format!("this change takes out {gone}, which lists the tests"),
+                )),
+                None => skips.push(format!("{} is not installed", program(list))),
+            },
+            Listed::Failed(text) => findings.push(not_listed(list, text)),
+        }
+    }
+    if head.is_empty() || !findings.is_empty() {
+        // A lister that fails at the head leaves the row UNKNOWN: nothing was compared.
+        return Ok(CheckOutput {
+            examined: 0,
+            skipped: findings.is_empty().then(|| skips.join("; ")),
+            findings,
+        });
     }
     let dir = crate::config::project::scratch_of(ctx.root)
         .join("harness-test-lists")
         .join(base);
     clear(ctx.root, &dir)?;
     git::worktree_add_hookless(ctx.root, &dir, base)?;
-    let gone = gone_names(lists, &head, &dir);
+    let gone = gone_names(ctx.root, &head, &dir, &mut skips);
     let removed = git::worktree_remove(ctx.root, &dir);
-    let findings = gone?;
+    findings.extend(gone?);
     removed?;
     Ok(CheckOutput {
-        examined: head.iter().map(|set| set.len() as u64).sum(),
+        examined: head.iter().map(|(_, set)| set.len() as u64).sum(),
+        skipped: (findings.is_empty() && !skips.is_empty()).then(|| skips.join("; ")),
         findings,
-        skipped: None,
     })
+}
+
+/// The finding of a list that the head does not give.
+fn not_listed(list: &TestList, message: String) -> Finding {
+    Finding {
+        qm: QM.to_owned(),
+        path: Some(PathBuf::from(&list.path)),
+        line: None,
+        value: None,
+        limit: None,
+        message,
+        fix: "fix the test collection, or change the [[test_list]] in harness/project.toml, \
+              which the owner approves"
+            .to_owned(),
+    }
+}
+
+/// The entries of `package.json` that held the lister at `base` and hold it no more.
+fn taken_out(root: &Path, base: &str, list: &TestList) -> Result<Option<String>, HarnessError> {
+    let entries: Vec<String> = ["devDependencies", "dependencies"]
+        .iter()
+        .map(|table| format!("package.json#{table}.{}", program(list)))
+        .collect();
+    let now = std::fs::read_to_string(root.join(&list.path).join("package.json"));
+    if now.is_ok_and(|text| text.contains(&format!("\"{}\"", program(list)))) {
+        return Ok(None);
+    }
+    uses::lost(root, base, Some(&list.path), &entries)
+}
+
+/// The first word of the lister's `argv`.
+fn program(list: &TestList) -> &str {
+    list.argv.first().map_or("", String::as_str)
+}
+
+/// What a lister gave.
+#[derive(Debug)]
+enum Listed {
+    /// The test names.
+    Names(BTreeSet<String>),
+    /// The program is not installed.
+    Missing,
+    /// It ran and failed; the text says how.
+    Failed(String),
 }
 
 fn skipped(reason: &str) -> CheckOutput {
@@ -83,17 +154,28 @@ fn clear(root: &Path, dir: &Path) -> Result<(), HarnessError> {
 
 /// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not.
 fn gone_names(
-    lists: &[TestList],
-    head: &[BTreeSet<String>],
+    root: &Path,
+    head: &[(&TestList, BTreeSet<String>)],
     base_dir: &Path,
+    skips: &mut Vec<String>,
 ) -> Result<Vec<Finding>, HarnessError> {
     let mut findings = Vec::new();
-    for (list, now) in lists.iter().zip(head) {
+    for (list, now) in head {
         let folder = base_dir.join(&list.path);
         if !folder.is_dir() {
             continue;
         }
-        for name in names(list, &folder)?.difference(now) {
+        let before = match names(root, list, &folder)? {
+            Listed::Names(before) => before,
+            Listed::Missing => continue,
+            Listed::Failed(text) => {
+                skips.push(format!(
+                    "not compared, the merge base does not list: {text}"
+                ));
+                continue;
+            }
+        };
+        for name in before.difference(now) {
             findings.push(Finding {
                 qm: QM.to_owned(),
                 path: Some(PathBuf::from(&list.path)),
@@ -112,8 +194,8 @@ fn gone_names(
     Ok(findings)
 }
 
-/// The test names `list` prints in `folder`.
-fn names(list: &TestList, folder: &Path) -> Result<BTreeSet<String>, HarnessError> {
+/// The test names `list` prints in `folder`, with the programs of the checkout at `root`.
+fn names(root: &Path, list: &TestList, folder: &Path) -> Result<Listed, HarnessError> {
     let pattern = match &list.pattern {
         Some(text) => Some(Regex::new(text).map_err(|error| HarnessError::Config {
             path: PathBuf::from("harness/project.toml"),
@@ -129,29 +211,31 @@ fn names(list: &TestList, folder: &Path) -> Result<BTreeSet<String>, HarnessErro
             message: format!("[[test_list]] `{}` has an empty `argv`", list.unit),
         });
     };
-    let output = Command::new(program)
+    let path = search_path(root, list)?;
+    let output = Command::new(run_step::resolve_program(program, &path))
         .args(args)
+        .envs(&path)
         .current_dir(folder)
-        .output()
-        .map_err(|error| HarnessError::Environment {
-            what: format!("{program} did not run in {}: {error}", folder.display()),
-            install: format!("install {program}, or run harness doctor"),
-        })?;
-    if !output.status.success() {
-        return Err(HarnessError::Environment {
-            what: format!(
-                "`{}` failed in {}: {}",
-                list.argv.join(" "),
-                folder.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
-            install:
-                "fix the test collection at that commit, or run the command there to see the fault"
-                    .to_owned(),
-        });
-    }
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Listed::Missing),
+        Err(error) => return Ok(Listed::Failed(format!("{program} did not run: {error}"))),
+    };
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(text
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        let last = [&error, &text].into_iter().find_map(|stream| {
+            let mut lines = stream.lines().map(str::trim);
+            lines.rfind(|line| !line.is_empty()).map(str::to_owned)
+        });
+        return Ok(Listed::Failed(format!(
+            "`{}` failed: {}",
+            list.argv.join(" "),
+            last.unwrap_or_default()
+        )));
+    }
+    let found = text
         .lines()
         .filter_map(|line| match &pattern {
             Some(regex) => regex
@@ -160,7 +244,17 @@ fn names(list: &TestList, folder: &Path) -> Result<BTreeSet<String>, HarnessErro
                 .map(|name| name.as_str().to_owned()),
             None => Some(line.trim().to_owned()).filter(|name| !name.is_empty()),
         })
-        .collect())
+        .collect();
+    Ok(Listed::Names(found))
+}
+
+/// The `PATH` of a step in the unit's folder, as `verify` gives it.
+fn search_path(root: &Path, list: &TestList) -> Result<run_step::Env, HarnessError> {
+    let tail = std::env::var_os("PATH").unwrap_or_default();
+    let tools_root = git::main_checkout_of(root)?;
+    let path = crate::config::tools::pinned_path(&tools_root, &tail)?;
+    let env = run_step::Env::from([("PATH".into(), path)]);
+    run_step::with_project_bins(env, root, &root.join(&list.path))
 }
 
 #[cfg(test)]
@@ -238,6 +332,69 @@ mod tests {
         let output = run(&context).unwrap();
         assert!(output.skipped.is_none(), "{:?}", output.skipped);
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+    }
+
+    /// `test-lists` runs the pinned copy, not only one on `PATH`, and the project's own first.
+    #[cfg(unix)]
+    #[test]
+    fn a_lister_is_found_where_a_step_finds_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = Fixture::new("test_lists_pinned");
+        fixture.git_init();
+        fixture.write("a.txt", "x\n");
+        let base = fixture.commit("test: add a");
+        let mut project = project();
+        project.test_list[0].argv = vec!["fake-lister".to_owned()];
+        assert_eq!(
+            check(&fixture, &project, Some(&base)).skipped.as_deref(),
+            Some("fake-lister is not installed")
+        );
+        for (folder, names) in [
+            (".harness/tools/bin", "test a"),
+            (".venv/bin", "test a\ntest b"),
+        ] {
+            let path = format!("{folder}/fake-lister");
+            fixture.write(&path, &format!("#!/bin/sh\nprintf '{names}\\n'\n"));
+            let full = fixture.root().join(&path);
+            std::fs::set_permissions(full, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let output = check(&fixture, &project, Some(&base));
+            assert_eq!(output.examined, names.lines().count() as u64);
+            assert_eq!((output.findings, output.skipped), (Vec::new(), None));
+        }
+    }
+
+    /// A change that takes the lister out of `package.json` is not a skip.
+    #[test]
+    fn a_lister_the_change_took_out_is_a_finding() {
+        let fixture = Fixture::new("test_lists_taken_out");
+        fixture.git_init();
+        fixture.write("package.json", r#"{"devDependencies":{"fake-lister":"1"}}"#);
+        let base = fixture.commit("feat: start");
+        let mut project = project();
+        project.test_list[0].argv = vec!["fake-lister".to_owned()];
+        let before = check(&fixture, &project, Some(&base));
+        assert!(before.skipped.is_some());
+        fixture.write("package.json", "{}");
+        let after = check(&fixture, &project, Some(&base));
+        assert_eq!((after.examined, after.skipped), (0, None));
+        assert!(after.findings[0].message.contains("package.json"));
+    }
+
+    /// A lister that fails does not stop the run: at the head it is a finding, and at the merge
+    /// base the row is skipped with the reason.
+    #[test]
+    fn a_lister_that_fails_is_reported_and_not_an_abort() {
+        let fixture = Fixture::new("test_lists_fails");
+        fixture.git_init();
+        fixture.write("a.txt", "x\n");
+        let base = fixture.commit("test: add a");
+        fixture.write("tests.txt", "test a\n");
+        let reason = check(&fixture, &project(), Some(&base)).skipped.unwrap();
+        assert!(reason.contains("merge base does not list"), "{reason}");
+        std::fs::remove_file(fixture.root().join("tests.txt")).unwrap();
+        let output = check(&fixture, &project(), Some(&base));
+        assert_eq!((output.findings.len(), output.skipped), (1, None));
+        assert_eq!(output.examined, 0, "nothing was compared");
     }
 
     #[test]

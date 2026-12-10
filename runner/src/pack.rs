@@ -35,6 +35,10 @@ pub struct Meta {
     /// Paths that mark every unit as changed.
     #[serde(default)]
     pub build_inputs: Vec<String>,
+    /// Install paths of `[files]` and `[merge]` that only a new project gets: they change what
+    /// the project's own commands do. A folder that holds a `detect` file already is not new.
+    #[serde(default)]
+    pub new_only: Vec<String>,
 }
 
 /// `[project]`: keys the pack adds to `harness/project.toml`.

@@ -25,6 +25,22 @@ pub struct Application<'a> {
     pub pack: &'a Pack,
     /// The unit.
     pub unit: Unit,
+    /// True when the unit holds no code of the pack's language yet, so it starts with every
+    /// strict step ([`is_new`]).
+    pub new: bool,
+}
+
+/// True when `folder` holds no file of the pack's `path_extensions`: a new unit.
+#[must_use]
+pub fn is_new(pack: &Pack, folder: &std::path::Path) -> bool {
+    let globs: Vec<String> = pack
+        .project
+        .path_extensions
+        .iter()
+        .map(|extension| format!("**/*{extension}"))
+        .collect();
+    let globs: Vec<&str> = globs.iter().map(String::as_str).collect();
+    crate::walk::files(folder, &globs).is_ok_and(|found| found.is_empty())
 }
 
 /// The keys the packs set in `harness/project.toml`.
@@ -53,6 +69,10 @@ struct Placed {
     step: toml::Table,
     note: Option<String>,
 }
+
+/// The `uses` entry of a pack step that says what a unit with no code of the pack's language
+/// gets: a step with it loses its `uses` key there, and a step with `!new` is left out.
+pub const NEW: &str = "new";
 
 /// A step with its note, from [`applied_step`].
 type Noted = (toml::Table, Option<String>);
@@ -180,6 +200,9 @@ fn applied_step(
             _ => return Err(config(format!("unknown `requires` value {requires}"))),
         }
     }
+    if !fill_uses(app, &mut step) {
+        return Ok(None);
+    }
     let toml::Value::Table(mut step) = app.unit.fill_value(&toml::Value::Table(step)) else {
         return Ok(None);
     };
@@ -205,6 +228,25 @@ fn applied_step(
         step.insert("when_changed".to_owned(), toml::Value::Array(globs));
     }
     Ok(Some((step, note)))
+}
+
+/// Settles the [`NEW`] entries of the step's `uses` key; false when the step is left out.
+fn fill_uses(app: &Application<'_>, step: &mut toml::Table) -> bool {
+    let Some(toml::Value::Array(entries)) = step.get_mut("uses") else {
+        return true;
+    };
+    let has =
+        |list: &[toml::Value], text: &str| list.iter().any(|entry| entry.as_str() == Some(text));
+    let not_new = format!("!{NEW}");
+    if app.new && has(entries, &not_new) {
+        return false;
+    }
+    let always = app.new && has(entries, NEW);
+    entries.retain(|entry| entry.as_str() != Some(NEW) && entry.as_str() != Some(&not_new));
+    if always {
+        step.remove("uses");
+    }
+    true
 }
 
 /// `step` with `{{crate_dir}}/` and `{{crate_dir}}` filled in its `when_changed` globs.

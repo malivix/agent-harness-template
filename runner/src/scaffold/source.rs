@@ -47,11 +47,18 @@ impl Source {
         if self.origin_url().is_empty() {
             return None;
         }
+        // The default branch when the clone names it: CI loses a commit of a branch that is
+        // squashed and deleted.
+        let default = "refs/remotes/origin/HEAD";
+        let refs = match self.git(&["rev-parse", "--verify", "--quiet", default]) {
+            Some(_) => default,
+            None => "refs/remotes/origin/",
+        };
         let branches = self.git(&[
             "for-each-ref",
             "--contains=HEAD",
             "--format=%(refname)",
-            "refs/remotes/origin/",
+            refs,
         ])?;
         if branches.is_empty() {
             return None;
@@ -61,7 +68,7 @@ impl Source {
 
     /// The output of `git args` in the source folder, or `None` when it fails.
     fn git(&self, args: &[&str]) -> Option<String> {
-        std::process::Command::new("git")
+        own_repo(&mut std::process::Command::new("git"))
             .current_dir(&self.dir)
             .env("GIT_NO_REPLACE_OBJECTS", "1")
             .args(args)
@@ -82,6 +89,23 @@ impl Source {
     pub fn packs(&self) -> PathBuf {
         self.dir.join("packs")
     }
+}
+
+/// Drops the variables a git hook or `git rebase --exec` sets, which would point a git command
+/// in another folder at the hook's repo.
+pub(crate) fn own_repo(command: &mut std::process::Command) -> &mut std::process::Command {
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_NAMESPACE",
+        "GIT_PREFIX",
+    ] {
+        command.env_remove(name);
+    }
+    command
 }
 
 /// The folder the runner was built from: the parent of the crate folder.
@@ -225,5 +249,10 @@ mod tests {
         fixture.write("VERSION", "0.2.0\n");
         fixture.commit("local only");
         assert_eq!(source.published_commit(), None, "ahead of origin");
+        fixture.git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+        assert!(source.published_commit().is_some(), "no origin/HEAD");
+        let main = "refs/remotes/origin/main";
+        fixture.git(&["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+        assert_eq!(source.published_commit(), None, "not on the default branch");
     }
 }

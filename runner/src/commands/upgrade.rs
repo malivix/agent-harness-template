@@ -145,13 +145,25 @@ fn pin_notice(root: &Path, source: &Source) -> Option<String> {
     let project = crate::config::project::Project::load(root).ok()?;
     let repo = project.harness.template_repo.trim();
     let commit = source.published_commit()?;
-    if repo != source.origin_url() || project.harness.runner_rev.trim() == commit {
+    let pinned = project.harness.runner_rev.trim() == commit;
+    let own_install = !project.ci.install_harness.trim().is_empty();
+    if repo != source.origin_url() || pinned || own_install {
         return None;
     }
+    // CI refuses a runner of another version than the merge base's `runner_version`.
+    let version = match project.project.runner_version.as_deref() {
+        Some(version) if version.trim().trim_start_matches('v') != source.version => {
+            format!(
+                " and runner_version = \"{}\" under [project]",
+                source.version
+            )
+        }
+        _ => String::new(),
+    };
     Some(format!(
         "upgrade: CI installs another runner than this template's; first merge a pull request \
-         that sets runner_rev = \"{commit}\" under [harness] in harness/project.toml, then run \
-         harness sync and commit this upgrade"
+         that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml. \
+         Then update this branch from the default branch, run harness sync and commit the upgrade"
     ))
 }
 

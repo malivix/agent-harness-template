@@ -283,9 +283,10 @@ fn an_unreadable_policy_never_stops_the_upgrade() {
 fn upgrade_names_the_runner_pin_ci_needs() {
     let fixture = Fixture::new("upgrade_runner_pin");
     let (root, v2) = v1_project_and_v2(&fixture);
-    let git = |args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .current_dir(&v2.dir)
+    let git_in = |dir: &std::path::Path, args: &[&str]| {
+        let mut command = std::process::Command::new("git");
+        let output = crate::scaffold::source::own_repo(&mut command)
+            .current_dir(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
             .args(["-c", "commit.gpgsign=false"])
             .args(args)
@@ -293,6 +294,7 @@ fn upgrade_names_the_runner_pin_ci_needs() {
             .unwrap();
         assert!(output.status.success(), "{args:?}");
     };
+    let git = |args: &[&str]| git_in(&v2.dir, args);
     let url = "https://example.test/org/template";
     git(&["init", "--quiet"]);
     git(&["add", "-A"]);
@@ -320,6 +322,29 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         text.contains(&format!("runner_rev = \"{commit}\"")),
         "{text}"
     );
+    assert!(text.contains("runner_version = \"0.2.0\""), "{text}");
     set("runner_rev", &commit);
     assert_eq!(super::pin_notice(&root, &v2), None);
+
+    // `init` pins the commit, and warns when the template folder has none to pin.
+    let warning = "CI cannot install this template's runner";
+    for (from, rev, warns) in [
+        (&v2.dir, commit.as_str(), false),
+        (&fixture.root().join("v1"), "", true),
+    ] {
+        let app = fixture.root().join(if warns { "warned" } else { "pinned" });
+        std::fs::create_dir_all(&app).unwrap();
+        git_in(&app, &["init", "--quiet", "-b", "main"]);
+        let options = Options {
+            from: Some(from.clone()),
+            packs: Some(Vec::new()),
+            yes: true,
+            ..Options::default()
+        };
+        let installed = init::run_in(&app, &options, Who::Agent).unwrap();
+        let project = crate::config::project::Project::load(&app).unwrap();
+        assert_eq!(project.harness.runner_rev, rev);
+        let said = installed.lines.join("\n");
+        assert_eq!(said.contains(warning), warns, "{said}");
+    }
 }

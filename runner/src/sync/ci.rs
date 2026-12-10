@@ -76,7 +76,7 @@ pub fn install_line(project: &Project) -> String {
     let repo = project.harness.template_repo.trim();
     let version = pinned_version(project);
     match runner_rev(project) {
-        Some(Err(_)) => "echo \"harness: [harness] runner_rev in harness/project.toml must be \
+        Some(Err(_)) => "echo \"[harness] runner_rev in harness/project.toml must be \
                          a full commit ID of 40 or 64 hex digits\" >&2 && exit 1"
             .to_owned(),
         Some(Ok(rev)) if !repo.is_empty() => install_from(&format!(
@@ -84,7 +84,7 @@ pub fn install_line(project: &Project) -> String {
                  git -C {RUNNER_DIR} checkout --quiet --detach {rev}"
         )),
         _ if repo.is_empty() || version.is_empty() => {
-            "echo \"harness: set [harness] template_repo and [project] runner_version in \
+            "echo \"set [harness] template_repo and [project] runner_version in \
              harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
                 .to_owned()
         }
@@ -304,15 +304,16 @@ mod tests {
             "fn main() { println!(\"pinned\"); }\n",
         );
         let run = |program: &str, args: &[&str]| {
-            let output = std::process::Command::new(program)
-                .args(args)
-                .current_dir(&template)
-                .env("RUNNER_TEMP", fixture.root().join("tmp"))
-                .env("CARGO_INSTALL_ROOT", fixture.root().join("installed"))
-                .env("CARGO_TARGET_DIR", fixture.root().join("build"))
-                .env("CARGO_NET_OFFLINE", "true")
-                .output()
-                .unwrap();
+            let output =
+                crate::scaffold::source::own_repo(&mut std::process::Command::new(program))
+                    .args(args)
+                    .current_dir(&template)
+                    .env("RUNNER_TEMP", fixture.root().join("tmp"))
+                    .env("CARGO_INSTALL_ROOT", fixture.root().join("installed"))
+                    .env("CARGO_TARGET_DIR", fixture.root().join("build"))
+                    .env("CARGO_NET_OFFLINE", "true")
+                    .output()
+                    .unwrap();
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(output.status.success(), "{program} {args:?}: {stderr}");
             String::from_utf8_lossy(&output.stdout).trim().to_owned()
@@ -381,6 +382,10 @@ mod tests {
             let line = install_line(&project);
             assert!(line.ends_with("exit 1"), "{bad}: {line}");
             assert!(line.contains("runner_rev"), "{bad}: {line}");
+            assert!(
+                !line.contains(": "),
+                "invalid in a plain YAML value: {line}"
+            );
             assert!(!line.contains("cargo install"), "{bad}: {line}");
         }
     }
@@ -414,6 +419,10 @@ mod tests {
             let line = install_line(&project);
             assert!(line.ends_with("exit 1"), "{line}");
             assert!(line.contains("template_repo"), "{line}");
+            assert!(
+                !line.contains(": "),
+                "invalid in a plain YAML value: {line}"
+            );
             assert!(!line.contains("cargo install"), "{line}");
         }
     }

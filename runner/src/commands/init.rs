@@ -221,7 +221,7 @@ fn ci_runner_line(settings: &Settings) -> Option<String> {
         return None;
     }
     Some(
-        "init: warning: CI cannot install the runner yet, since the template folder is not a \
+        "init: warning: CI cannot install this template's runner yet, since the template folder is not a \
          clone of an https:// repo at a pushed commit. Set template_repo and runner_rev (the \
          full commit ID) under [harness] in harness/project.toml, then run harness sync"
             .to_owned(),

@@ -1,4 +1,4 @@
-# Plan for a good first version (2026-12-10, Proposed)
+# Plan for a good first version (2026-12-10)
 
 This plan puts a working install, a smaller template and one real project ahead of new features.
 It goes ahead of the experiments in [2026-12-09-next-steps-plan.md](2026-12-09-next-steps-plan.md)
@@ -9,7 +9,7 @@ projects, a scope audit of the code, web research, and a re-read of the study's 
 
 ## 1. What a good version is
 
-All six hold. The numbers are Proposed.
+All six hold. The owner agreed to them on 2026-12-10.
 
 | # | Goal | Test |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ or `packs/**`. A fault's failing test lands with its fix.
 | 1. CI installs | `init` records the template commit in `runner_rev`; CI clones, checks it out and runs `cargo install --path`. No release is needed. | The generated line runs for real |
 | 2. `init` loses nothing | `CLAUDE.md`, `AGENTS.md`, hooks, Codex config and `--owner @login`; `init` says what it changes | Existing files survive, and the README commands run as written |
 | 3. Packs fit real projects | Rust single crate, Python dependencies, plain JavaScript, adding a pack later, and no green when no code was checked | Goal 1 |
-| 4. Cut | Background research, planned rules, unused commands and config keys, contradictions; narrower approvals if the owner agrees | Goal 6, size |
+| 4. Cut | Background research, planned rules, unused commands and config keys, contradictions; approvals kept only for CI, check settings, policy and new dependencies (the owner agreed on 2026-12-10) | Goal 6, size |
 | 5. Use it | One real project, 10 pull requests | Goals 2 to 4 |
 | 6. Test the reviewer | 16 known bugs and 8 clean diffs, Codex, 48 reviews | Goal 5 |
 | 7. Full against short | 5 tasks, 3 arms, 2 trials: 30 Codex runs | Goal 6, worth |

@@ -224,6 +224,18 @@ pub fn quiet(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
     (vec![line], code)
 }
 
+/// The report of a folder with no project, such as right after the runner is installed.
+fn no_project(folder: &Path) -> Vec<String> {
+    let git = first_line("git", &["--version"], folder);
+    vec![
+        format!("runner: {}", env!("CARGO_PKG_VERSION")),
+        git.unwrap_or_else(|| "git: not found; a project with no VCS needs none".to_owned()),
+        "doctor: ok; no harness project here. Next: run `harness init` in a project folder, \
+         then `harness doctor` again"
+            .to_owned(),
+    ]
+}
+
 /// Runs the command for the main checkout. `--quiet` prints the [`quiet`] report.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let quiet_run = match args {
@@ -235,6 +247,18 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             ));
         }
     };
+    let here = std::env::current_dir().unwrap_or_default();
+    if repo::harness_root(&here).is_none() {
+        let lines = if quiet_run {
+            Vec::new()
+        } else {
+            no_project(&here)
+        };
+        return Ok(Report {
+            lines,
+            code: ExitCode::Success,
+        });
+    }
     let root = repo::main_checkout()?;
     let facts = collect(&root)?;
     let (lines, code) = if quiet_run {

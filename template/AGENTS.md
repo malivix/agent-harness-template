@@ -47,4 +47,4 @@
 
 ## Done means
 
-Before you hand over, run `harness verify fast` and quote its summary line; it shows no FAIL row. Where the project has a remote, CI `required` is also green and the review found no blocker. Report the verify summary, the CI result, the commits, and each check that did not run, with its reason.
+Before you hand over, run `{{runner}} verify fast` and quote its summary line; it shows no FAIL row. Where the project has a remote, CI `required` is also green and the review found no blocker. Report the verify summary, the CI result, the commits, and each check that did not run, with its reason.

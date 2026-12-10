@@ -689,6 +689,12 @@ impl Project {
         packs
     }
 
+    /// `[workspace] default_branch`, else `main`.
+    #[must_use]
+    pub fn default_branch(&self) -> &str {
+        self.workspace.default_branch.as_deref().unwrap_or("main")
+    }
+
     /// Reads `harness/project.toml` under `root`. A missing file gives the defaults.
     ///
     /// # Errors

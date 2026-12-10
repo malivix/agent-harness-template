@@ -25,6 +25,7 @@ fn step(id: &str) -> Step {
         report_only: false,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
+        uses: Vec::new(),
     }
 }
 
@@ -67,6 +68,7 @@ fn checked(examined: u64, findings: Vec<Finding>) -> Ending {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -433,6 +435,7 @@ fn exited(status: Option<i32>, examined: u64, findings: Vec<Finding>) -> Ending 
             examined,
             findings,
             skipped: None,
+            note: None,
         }),
     }
 }
@@ -515,6 +518,7 @@ fn skipped_output_with_a_gate_finding_still_fails() {
         examined: 1,
         findings: vec![finding("QM-50")],
         skipped: Some("not a pull request event: push".to_owned()),
+        note: None,
     });
     let made = row_for(&step("demo"), &ending, &quality("gate"), &[]);
     assert_eq!(made.kind, RowKind::Fail);
@@ -528,6 +532,7 @@ fn skipped_output_with_a_nonzero_exit_still_fails() {
             examined: 1,
             findings: Vec::new(),
             skipped: Some("nothing to do".to_owned()),
+            note: None,
         }),
     };
     let made = row_for(&step("demo"), &ending, &quality("gate"), &[]);

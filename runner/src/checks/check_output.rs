@@ -12,4 +12,6 @@ pub struct CheckOutput {
     /// The reason the check had nothing to look at on this run, such as an event it does not
     /// cover. The runner renders it as `SKIP`. A check that always looks leaves it `None`.
     pub skipped: Option<String>,
+    /// What the run could not tell, such as a test count. A passing row prints it.
+    pub note: Option<String>,
 }

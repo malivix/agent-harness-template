@@ -16,8 +16,9 @@ build_inputs = ["pyproject.toml", "uv.lock", "requirements*.txt", "setup.cfg", "
 [project]
 code_globs = ["src/**", "**/*.py"]
 path_extensions = [".py"]
-doctor_probes = [["python3", "--version"], ["ruff", "--version"], ["pytest", "--version"]]
-ci_setup = ["python3 -m pip install ruff mypy pytest pip-audit"]
+doctor_probes = [["python3", "--version"]]
+# CI makes the project's own environment, where pytest and mypy run.
+ci_setup = ["cd {{unit}} && if test -f uv.lock; then pipx install uv && uv sync --locked; else python3 -m venv .venv && .venv/bin/pip install pytest mypy && if test -f requirements.txt; then .venv/bin/pip install -r requirements.txt; fi && if test -f requirements-dev.txt; then .venv/bin/pip install -r requirements-dev.txt; fi && if test -f setup.py || grep -qs build-system pyproject.toml; then .venv/bin/pip install -e .; elif test -f pyproject.toml; then .venv/bin/python -c 'import tomllib; print(*tomllib.load(open(\"pyproject.toml\", \"rb\")).get(\"project\", {}).get(\"dependencies\", []), sep=chr(10))' > .venv/dependencies.txt && .venv/bin/pip install -r .venv/dependencies.txt; fi; fi"]
 
 # The language-neutral test-integrity: `test-lists` compares these names at the head and at the
 # merge base (core pack, QM-40).
@@ -37,6 +38,8 @@ dir = "rules"
 
 # QM-01: files ruff would reformat. The harness folders are excluded by name: ruff reads
 # .gitignore only inside a git repository, and .harness/tools holds the pinned tools' venvs.
+# Code that was there before the harness may never have been formatted, so there the step waits
+# for the project's own ruff format settings; a new project starts with it.
 [[gates.fast]]
 id = "py-format"
 program = "ruff"
@@ -46,9 +49,10 @@ parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>unformatted: .+)$'
 measure = "QM-01"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+uses = ["new", "pyproject.toml#tool.ruff.format", "ruff.toml#format", ".ruff.toml#format"]
 timeout_s = 15
 
-# QM-05: ruff lint findings, one line each.
+# QM-05: ruff lint findings, one line each. The project's ruff settings decide the rules.
 [[gates.fast]]
 id = "py-lint"
 program = "ruff"
@@ -58,26 +62,44 @@ parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+uses = ["new", "pyproject.toml#tool.ruff", "ruff.toml", ".ruff.toml"]
+timeout_s = 30
+
+# QM-05: in code that was there before the harness and has no ruff settings, only what is
+# broken: syntax errors, undefined names and comparisons that never hold. ruff's default style
+# rules wait for the project's own settings, as py-format does.
+[[gates.fast]]
+id = "py-lint-default"
+program = "ruff"
+tool = "ruff"
+args = ["check", "--output-format", "concise", "--no-cache", "--extend-exclude", ".harness", "--extend-exclude", ".artifacts", "--select", "E9,F63,F7,F82", "."]
+parser = "lines"
+pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+uses = ["!new", "!pyproject.toml#tool.ruff", "!ruff.toml", "!.ruff.toml"]
 timeout_s = 30
 
 # QM-05 (type part): mypy errors. Proposed: the catalogue has no type-check row; type errors are
-# build diagnostics, as they are inside the rust pack's clippy row.
+# build diagnostics, as they are inside the rust pack's clippy row. Code that was there before
+# the harness gets the step once the project has mypy settings. No `tool`: see py-test.
 [[gates.fast]]
 id = "py-types"
 program = "mypy"
-tool = "mypy"
 args = ["--no-error-summary", "--hide-error-context", "--no-color-output", "--exclude", '(^|/)\.(harness|artifacts)/', "."]
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+): error: (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "mypy.ini"]
+uses = ["new", "pyproject.toml#tool.mypy", "mypy.ini", ".mypy.ini"]
 timeout_s = 60
 
-# QM-38: failed tests, from the JUnit report pytest writes.
+# QM-38: failed tests, from the JUnit report pytest writes. No `tool`, so the project's own
+# copy in .venv runs, which sees its packages. With none there, the pinned copy below runs,
+# which sees only the standard library; a failing row then says so.
 [[gates.fast]]
 id = "py-test"
 program = "pytest"
-tool = "pytest"
 args = ["-q", "-p", "no:cacheprovider", "--junitxml=.harness/out/pytest.xml"]
 parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
@@ -120,6 +142,16 @@ tool = "ruff check"
 
 [[quality]]
 qm = "QM-05"
+step = "py-lint-default"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "ruff check"
+
+[[quality]]
+qm = "QM-05"
 step = "py-types"
 tier = "fast"
 mode = "gate"
@@ -150,9 +182,8 @@ tool = "pip-audit"
 
 # ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`, the
 # program name). Ruling R-15. `install = "pypi"`: `harness tools install` puts each in
-# its own environment under .harness/tools/ with uv, else pipx. Each runs isolated from the
-# project environment; a project whose tests or types need its own packages drops the `tool`
-# key of that step and runs its own copy.
+# its own environment under .harness/tools/ with uv, else pipx, so each runs isolated from the
+# project environment. pytest and mypy are the fallback of a project with no copy of its own.
 
 [[tools]]
 name = "ruff"

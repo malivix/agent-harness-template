@@ -62,6 +62,7 @@ mod tests {
             report_only: false,
             parse: harness_runner::config::gates::ParseSpec::NONE,
             dir: None,
+            uses: Vec::new(),
         }
     }
 

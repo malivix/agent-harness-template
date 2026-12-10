@@ -93,7 +93,7 @@ impl Source {
 
 /// Drops the variables a git hook or `git rebase --exec` sets, which would point a git command
 /// in another folder at the hook's repo.
-pub(crate) fn own_repo(command: &mut std::process::Command) -> &mut std::process::Command {
+pub fn own_repo(command: &mut std::process::Command) -> &mut std::process::Command {
     for name in [
         "GIT_DIR",
         "GIT_WORK_TREE",

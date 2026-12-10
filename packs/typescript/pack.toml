@@ -1,14 +1,14 @@
-# The typescript pack (design D-5): baseline steps with the generic parsers. Schema:
-# docs/packs.md. The steps' tools are pinned in [[tools]] below and installed with npm by
-# `harness tools install` (ruling R-15). The CI setup line still installs the unit's own
-# dependencies, which eslint configs and tests import.
+# The typescript pack (design D-5), for TypeScript and plain JavaScript. Schema: docs/packs.md.
+# Every step runs what the project itself set up: its npm scripts, or its own copy of a tool in
+# node_modules/.bin. So the pack pins no tool, and a step whose tool the project does not use
+# is a SKIP row (`uses`).
 
 version = 1
 
 [pack]
 name = "typescript"
 version = "0.1.0"
-description = "TypeScript: prettier, eslint, tsc, vitest with JUnit, npm audit."
+description = "TypeScript and JavaScript: the project's own test and lint scripts, prettier, eslint, tsc, npm audit."
 detect = ["tsconfig.json", "package.json"]
 per_unit = true
 build_inputs = ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig*.json", "eslint.config.*", ".prettierrc*", "vitest.config.*"]
@@ -16,9 +16,10 @@ build_inputs = ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig
 [project]
 code_globs = ["src/**", "**/*.ts", "**/*.tsx"]
 path_extensions = [".ts", ".tsx", ".js", ".mjs"]
-doctor_probes = [["node", "--version"], ["tsc", "--version"]]
-ci_setup = ["npm ci --prefix {{unit}}", "echo \"$GITHUB_WORKSPACE/{{unit}}/node_modules/.bin\" >> \"$GITHUB_PATH\""]
+doctor_probes = [["node", "--version"], ["npm", "--version"]]
+ci_setup = ["cd {{unit}} && if test -f pnpm-lock.yaml; then corepack enable && pnpm install --frozen-lockfile; elif test -f yarn.lock; then corepack enable && yarn install --immutable; elif test -f package-lock.json; then npm ci; else npm install; fi"]
 
+# Only a project that has vitest lists its tests; `test-lists` is skipped in any other.
 [test_list]
 argv = ["vitest", "list"]
 
@@ -28,59 +29,89 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. The fast-tier timeouts sum to 90 s, so the pack fits beside the rust pack's
-# 390 s in the 480 s fast tier.
+# ---- Gate steps. ts-lint and ts-eslint never both run, and neither do ts-types and
+# ts-types-build, so the fast-tier timeouts of a run sum to 180 s of the 480 s fast tier
+# (Proposed, ruling R-97). Beside the rust pack's 390 s a run that plans every step says that it
+# may pass the deadline.
 
 # QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
+# A project uses prettier when it has settings for it or a script that calls it.
 # Only the code files: `--check .` would also judge the markdown and JSON that the harness
 # installs, which are not prettier's style. Prettier expands the globs and skips node_modules.
 [[gates.fast]]
 id = "ts-format"
 program = "prettier"
-tool = "prettier"
 args = ["--check", "--no-error-on-unmatched-pattern", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs"]
 parser = "lines"
 pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
 measure = "QM-01"
+uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#scripts.*=prettier"]
 timeout_s = 15
 
-# QM-05: eslint problems; the stylish form puts the path on its own line, so findings carry the
-# line and message only.
+# QM-05: the project's `lint` script, whatever linter it runs. A line that names a problem in
+# the eslint stylish form, or one like it, is a finding; else the failed run is one.
 [[gates.fast]]
 id = "ts-lint"
+program = "npm"
+args = ["run", "lint"]
+env = { CI = "true", NO_COLOR = "1" }
+parser = "exit-code"
+pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
+measure = "QM-05"
+uses = ["package.json#scripts.lint"]
+timeout_s = 20
+
+# QM-05: eslint, in a project that has its config and no `lint` script. The stylish form puts
+# the path on its own line, so findings carry the line and message only.
+[[gates.fast]]
+id = "ts-eslint"
 program = "eslint"
-tool = "eslint"
-args = ["--max-warnings", "0", "."]
+args = ["--max-warnings", "0", "--ignore-pattern", ".harness/**", "."]
 parser = "lines"
 pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "eslint.config.*", "package.json"]
+uses = ["eslint.config.*", "!package.json#scripts.lint"]
 timeout_s = 20
 
-# QM-05 (type part, Proposed as in the python pack): tsc errors.
+# QM-05 (type part, Proposed as in the python pack): tsc errors. A tsconfig.json with
+# `references` checks its own files only, often none, so there ts-types-build runs.
 [[gates.fast]]
 id = "ts-types"
 program = "tsc"
-tool = "tsc"
 args = ["--noEmit", "--pretty", "false", "-p", "."]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
 
-# QM-38: failed tests from vitest's JUnit report; the report path is relative to the unit folder.
-# Checked with vitest 5.1.2 in the template acceptance run: a failing test is a
-# finding, not an UNKNOWN row.
+# QM-05: the same for every project that tsconfig.json references, by the command that builds
+# them. It writes what their settings say: `--noEmit` fails projects that reference each other.
+[[gates.fast]]
+id = "ts-types-build"
+program = "tsc"
+args = ["--build", "--pretty", "false"]
+parser = "lines"
+pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
+measure = "QM-05"
+when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+uses = ["tsconfig.json#references"]
+timeout_s = 25
+
+# QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
+# vitest, jest and TAP print for a failed test are findings; else the failed run is one. A run
+# in which those runners or mocha count no test is UNKNOWN.
 [[gates.fast]]
 id = "ts-test"
-program = "vitest"
-tool = "vitest"
-args = ["run", "--reporter=junit", "--outputFile=.harness/out/vitest.xml"]
-parser = "junit"
-report = "{{unit}}/.harness/out/vitest.xml"
+program = "npm"
+args = ["test"]
+env = { CI = "true", NO_COLOR = "1" }
+parser = "test-output"
+pattern = '^\s*(?:✖|✕|×|●|FAIL|not ok \d+ -)\s+(?P<msg>\S.*[^:\s])\s*$'
 measure = "QM-38"
-timeout_s = 30
+uses = ["package.json#scripts.test"]
+timeout_s = 120
 
 # QM-64: advisories; needs the network, so CI only, report.
 [[gates.full]]
@@ -113,11 +144,31 @@ mode = "gate"
 stage = "gate"
 threshold = "0"
 direction = "down"
+tool = "npm run lint"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-eslint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
 tool = "eslint"
 
 [[quality]]
 qm = "QM-05"
 step = "ts-types"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "tsc"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-types-build"
 tier = "fast"
 mode = "gate"
 stage = "gate"
@@ -133,7 +184,7 @@ mode = "gate"
 stage = "gate"
 threshold = "0"
 direction = "down"
-tool = "vitest"
+tool = "npm test"
 
 [[quality]]
 qm = "QM-64"
@@ -144,33 +195,3 @@ stage = "report"
 threshold = "0 known advisories"
 direction = "down"
 tool = "npm audit"
-
-# ---- Tool pins (harness/tools.toml [tool.<name>] schema, with the key as `name`, the
-# program name). Ruling R-15. `install = "npm"`: `harness tools install` puts each in
-# its own prefix under .harness/tools/npm/, with install scripts off. `npm audit` is part of
-# the Node.js toolchain, which the project pins itself (`engines`, `.nvmrc`).
-
-[[tools]]
-name = "prettier"
-version = "3.10.1"
-source = "https://github.com/prettier/prettier"
-install = "npm"
-
-[[tools]]
-name = "eslint"
-version = "10.16.0"
-source = "https://github.com/eslint/eslint"
-install = "npm"
-
-[[tools]]
-name = "tsc"
-version = "7.0.2"
-source = "https://github.com/microsoft/TypeScript"
-install = "npm"
-package = "typescript"
-
-[[tools]]
-name = "vitest"
-version = "5.1.2"
-source = "https://github.com/vitest-dev/vitest"
-install = "npm"

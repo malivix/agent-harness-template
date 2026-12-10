@@ -12,11 +12,12 @@ setup, compared step by step with nexo by a runner test), `python`, `typescript`
 ## Where a pack applies
 
 - A pack applies at the root when one of its `detect` files is at the root.
-- Else a pack with `per_unit = true` applies to each folder one or two levels down that holds a
+- Else it applies to each folder one or two levels down that holds a
   `detect` file; each such folder becomes a `[[unit]]` of `harness/project.toml`. Hidden
   folders, `target`, `node_modules`, `.venv` and `__pycache__` are skipped.
-- A pack with `per_unit = false` applies once at the root when any folder holds a `detect`
-  file. The rust pack works this way: one cargo workspace covers every crate.
+- At the root, the rust pack (`per_unit = false`) covers every member of the root cargo
+  workspace. With no `Cargo.toml` at the root, each outermost folder that has one is a unit: its
+  steps run there on that whole workspace, and `test-integrity`, which reports only, is left out.
 - `harness init --packs a,b` names the packs. A named pack that nothing detects applies at the
   root.
 
@@ -24,6 +25,26 @@ Merge order: the root packs, then the unit packs, then `core`. Two packs that de
 ID in one tier must define the same step; a difference is a config error. The fast tier's
 `timeout_s` values must sum to at most 480 s, so not every pack combination fits; such a
 project lowers one pack's budgets by hand in `harness/gates.toml`.
+
+## Add a pack later
+
+```bash
+harness upgrade --from ~/src/agent-harness-template --packs python
+```
+
+This adds the pack to `harness/project.toml` where `init` would put it, and its steps, quality
+rows and tool pins to the seed files; what is there stays as it is. A pack that a person adds
+to `packs` in `harness/project.toml` is added by the next `harness upgrade`. Until a project
+that holds code has a step that checks it, `harness verify` prints an UNKNOWN row `code`, which
+fails the run and names this command. A project with no code gets no such row.
+
+## Code that was there before the harness
+
+A pack's strict defaults are for new code. Where its `detect` file was there before `init`, or
+the pack comes later, the project's own commands and settings lead:
+
+- `[pack] new_only` files are not installed. `init` names them.
+- A step with a `uses` entry `"new"` waits until the project uses its tool.
 
 ## Placeholders
 
@@ -44,6 +65,7 @@ version = "0.1.0"
 description = "One sentence."
 detect = ["pyproject.toml"]      # files that mark the pack
 per_unit = true                  # see "Where a pack applies"
+# new_only = ["ruff.toml"]        # install paths left out where the project had code before init
 build_inputs = ["pyproject.toml"]  # added to [scope] build_inputs, under the unit folder
 
 [project]                        # keys merged into harness/project.toml
@@ -79,6 +101,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"
 timeout_s = 75
+# uses = ["pytest.ini", "pyproject.toml#tool.pytest", "new"]   # see "Steps a project may not use"
 note = "Written as a comment above the step."
 # requires = "test_list"         # kept only when some unit has a [[test_list]]
 
@@ -115,12 +138,39 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `pypi` | `uv tool install`, else `pipx install`, with the program linked into `bin/` | a PyPI project URL equals `source` |
 | `go` | `go install <package>@v<version>` with `GOBIN` at `bin/` | the Go checksum database |
 
-A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
+A step with no `tool` runs the project's own copy of pytest and mypy (from `.venv` or `venv`) and
+of prettier, eslint, tsc and vitest (from `node_modules`), installed in the step's folder or a
+parent up to the root; git must not track that folder. Any other program, or one the project has
+not installed, is the pinned copy, then the one on `PATH`. A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
 lets a local run use the copy on the `PATH` and marks its row `UNPINNED`. Programs of a
 language toolchain (`go`, `gofmt`, `npm`) are not pinned here; the project pins the toolchain.
 
+A step that runs a test command whose runner the pack does not know uses `parser =
+"test-output"`: `exit-code` that also reads the test count of `node --test`, vitest, jest and
+mocha. A count of 0 is UNKNOWN. Output with no count it knows passes on the exit code alone, and
+the run prints a note that says so.
+
 `[gates.full]` and `[gates.scheduled]` take steps as `[gates.fast]` does. Every step needs at
 least one quality row (HAR-10); a generic parser step needs `measure`.
+
+## Steps a project may not use
+
+`uses` lists what the step needs; the step runs when one entry holds, and is a SKIP row with
+the reason when none does.
+
+A change cannot turn a step off this way. When an entry held at the merge base and none holds
+now, the row is UNKNOWN, which fails the run, and names what is gone; a script that does
+nothing (empty, `true`, `exit 0`, `echo ...`, `... || true`) does not hold. To replace a tool or
+drop a check, change the step in `harness/gates.toml`, which the owner approves. With no merge
+base the step is skipped.
+
+| Entry | Holds when |
+| --- | --- |
+| `eslint.config.*` | the step's folder has a file of that name |
+| `package.json#scripts.lint` | that JSON or TOML file sets the key, and not to an empty list |
+| `package.json#scripts.*=prettier` | a key there holds that text (`*` as the last part is any key) |
+| `!<entry>` | never runs the step: when `<entry>` holds, another step covers it, and there is no row |
+| `new`, `!new` | in a pack only, settled at `init`: the unit had no code of the language |
 
 ## A step on a unit outside the root
 

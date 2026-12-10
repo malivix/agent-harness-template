@@ -2,8 +2,10 @@
 //! (design D-5). Each finding carries the step's `measure`, so every finding still needs a
 //! quality row (HAR-10), and a step that examined nothing is still `UNKNOWN` (HAR-09).
 //!
-//! - `exit-code`: the run is the one item. A non-zero exit is one finding: the first line that
-//!   starts with `error`, else the last non-empty line of stderr, then stdout.
+//! - `exit-code`: the run is the one item. A zero exit has no finding. A non-zero exit has one
+//!   for each line that the optional `pattern` matches, as `lines` reads it; with none, it is
+//!   one finding: the first line that starts with `error`, else the last non-empty line of
+//!   stderr, then stdout.
 //! - `junit`: the `JUnit` XML file at `report`, when it is no older than the step's start. The
 //!   count of `testcase` elements that ran is `examined`; each case with a `failure` or
 //!   `error` child is a finding. A missing, old or cut report examined nothing.
@@ -15,6 +17,7 @@
 //!   placed by its named groups `path` and `line`, with the text of `msg`. The run is the one
 //!   item when the program exited; a non-zero exit with no match is one finding, as
 //!   `exit-code` gives it.
+//! - `test-output`: `exit-code` that also reads how many tests ran ([`super::test_output`]).
 
 use std::path::{Path, PathBuf};
 
@@ -104,11 +107,24 @@ pub fn exit_code(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
+    if context.spec.pattern.is_some() && output.status != Some(0) {
+        let mut parsed = lines(output, context)?;
+        // A test runner may name a failed test twice: as it runs, and in its summary.
+        let mut once = Vec::new();
+        for found in parsed.findings {
+            if !once.contains(&found) {
+                once.push(found);
+            }
+        }
+        parsed.findings = once;
+        return Ok(parsed);
+    }
     let qm = measure(context)?;
     Ok(CheckOutput {
         examined: u64::from(output.status.is_some()),
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
+        note: None,
     })
 }
 
@@ -134,6 +150,7 @@ pub fn junit(
             examined: 0,
             findings: exit_line_finding(output, &qm).into_iter().collect(),
             skipped: None,
+            note: None,
         });
     };
     if parsed.findings.is_empty()
@@ -178,6 +195,7 @@ fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -200,6 +218,7 @@ pub fn sarif(
         examined: 0,
         findings: exit_line_finding(output, &qm).into_iter().collect(),
         skipped: None,
+        note: None,
     }))
 }
 
@@ -225,6 +244,7 @@ fn read_sarif(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -296,6 +316,7 @@ pub fn lines(
         examined: u64::from(output.status.is_some()),
         findings,
         skipped: None,
+        note: None,
     })
 }
 
@@ -320,6 +341,26 @@ mod tests {
             spec,
             ..sample::context(root)
         }
+    }
+
+    /// The `pattern` of an `exit-code` step names the failures of a run that failed. In one
+    /// that passed, a line that looks like a failure is only output.
+    #[test]
+    fn exit_code_reads_its_pattern_on_failure_only() {
+        let spec = spec("exit-code", None, Some(r"^\s*(?:✖|FAIL)\s+(?P<msg>.+)$"));
+        let ctx = context(Path::new("/r"), &spec);
+        let out = "✖ add\n  ✖ add\nnpm error\n".as_bytes();
+        let failed = exit_code(&sample::output(1, out, b""), &ctx).unwrap();
+        let messages: Vec<&str> = failed
+            .findings
+            .iter()
+            .map(|finding| finding.message.as_str())
+            .collect();
+        assert_eq!(messages, ["add"]);
+        let passed = exit_code(&sample::output(0, out, b""), &ctx).unwrap();
+        assert_eq!((passed.examined, passed.findings.len()), (1, 0));
+        let other = exit_code(&sample::output(2, b"boom\n", b""), &ctx).unwrap();
+        assert_eq!(other.findings.len(), 1);
     }
 
     #[test]

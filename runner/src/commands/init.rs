@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use super::Report;
 use crate::config::project::Owner;
 use crate::exit::{ExitCode, HarnessError};
-use crate::pack::merge::{Application, Merged, merge_for};
+use crate::pack::merge::{Application, Merged, is_new, merge_for};
 use crate::pack::render::Unit;
 use crate::pack::{self, Pack};
 use crate::scaffold::adopt::{self, ProjectFile};
@@ -170,7 +170,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         settings.layout = default_layout(&settings.vcs, &choice);
     }
     settings.units.clone_from(&choice.units);
-    let apps = applications(&all, &choice, &settings.name)?;
+    let apps = applications(root, &all, &choice, &settings.name)?;
     // init writes `[harness] crate_dir = ""`: the project installs the runner, so it has no
     // harness crate (ruling R-18).
     let merged = merge_for(&apps, &settings.default_branch, "")?;
@@ -273,9 +273,13 @@ fn tools_line(root: &Path, vcs: &str) -> Result<Option<String>, HarnessError> {
     } else {
         root.to_path_buf()
     };
+    let gates = crate::config::gates::GatesFile::load(root).ok();
     let mut missing = Vec::new();
     for tool in file.tools() {
-        if !super::tools_install::trusted_install(&tools_root, tool)? {
+        let later = gates
+            .as_ref()
+            .is_some_and(|gates| super::tools_install::only_scheduled(gates, &tool.key));
+        if !later && !super::tools_install::trusted_install(&tools_root, tool)? {
             missing.push(format!("{} {}", tool.key, tool.version));
         }
     }
@@ -378,6 +382,7 @@ fn default_layout(vcs: &str, choice: &Choice) -> String {
 
 /// The applications: root packs, then unit packs, then `core` at the root.
 fn applications<'a>(
+    folder: &Path,
     all: &'a [Pack],
     choice: &Choice,
     project: &str,
@@ -393,15 +398,19 @@ fn applications<'a>(
     };
     let mut apps = Vec::new();
     for name in &choice.root {
+        let pack = find(name)?;
         apps.push(Application {
-            pack: find(name)?,
+            pack,
             unit: root.clone(),
+            new: is_new(pack, folder),
         });
     }
     for unit in &choice.units {
         for name in &unit.packs {
+            let pack = find(name)?;
             apps.push(Application {
-                pack: find(name)?,
+                pack,
+                new: is_new(pack, &folder.join(&unit.path)),
                 unit: Unit {
                     name: unit.name.clone(),
                     path: unit.path.clone(),
@@ -412,6 +421,7 @@ fn applications<'a>(
     apps.push(Application {
         pack: find("core")?,
         unit: root,
+        new: false,
     });
     Ok(apps)
 }
@@ -459,8 +469,20 @@ fn install_files(
     source: &Source,
     lock: &mut Lock,
 ) -> Result<Vec<String>, HarnessError> {
+    let mut lines = Vec::new();
+    for name in &lock.packs {
+        let pack = pack::load(&source.packs(), name)?;
+        if !pack.meta.new_only.is_empty() && detect::detected_under(&pack, root) {
+            lines.push(format!(
+                "init: the project has {name} code, so these strict files of the {name} pack \
+                 were not installed: {}; copy what you want from packs/{name}/files/",
+                pack.meta.new_only.join(", ")
+            ));
+        }
+    }
     let items = files::desired(root, source, &lock.packs)?;
-    install_all(root, &items, &[PROJECT], lock)
+    lines.extend(install_all(root, &items, &[PROJECT], lock)?);
+    Ok(lines)
 }
 
 /// Writes `gates.toml`, `quality.toml` and `tools.toml` unless the project has them.

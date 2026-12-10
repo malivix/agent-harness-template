@@ -9,7 +9,7 @@ disable-model-invocation: true
 1. `harness workon chore/upgrade-harness`. Work only in the worktree it prints.
 2. Run `harness upgrade --check <template-dir|git-ref>` and read the plan: `add`, `update`, `keep`, `skip-edited`, `skip-local`, `remove`, `leave-edited`.
 3. Run `harness upgrade <template-dir|git-ref>`. It updates `harness/harness.lock` and writes a `.harness-new` copy next to each file you edited locally.
-4. Settle each `.harness-new` file: merge the template change into the local file, keep the local intent, then delete the `.harness-new` file. Never leave one behind.
+4. Settle each `.harness-new` file: merge the template change into the local file, keep the local intent, then delete the `.harness-new` file. Never leave one behind. When a line says `harness/policy.toml` refuses less than the template's, copy the rules it names: the upgrade never changes that file.
 5. Run `harness sync`, then `harness verify fast`. Fix every FAIL row; never weaken a check to pass (HAR-03).
 6. Commit with a body that names the old and new template versions and each settled file.
 7. Ship with the `ship-a-change` skill. The upgrade touches critical files such as `harness/policy.toml` and the runner pin, so it is T3 when those change: add it to `docs/owner-queue.md` and wait. An upgrade that changes no T3 path merges as T2.

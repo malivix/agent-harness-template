@@ -4,8 +4,11 @@
 //! It runs the migrations above the lock's version, plans each file (add, update, keep,
 //! skip-edited, skip-local, remove, leave-edited), carries the plan out, writes a
 //! `.harness-new` copy next to each edited file, warns when the packs now give different seed
-//! files (written as `.harness-new` too), runs `harness sync`, and updates the lock. With
+//! files (written as `.harness-new` too), names the refusals of the template that the
+//! project's own `harness/policy.toml` lacks, runs `harness sync`, and updates the lock. With
 //! `--check` it changes nothing, prints the plan, and exits 1 when an upgrade is due.
+
+mod policy_notice;
 
 use std::path::{Path, PathBuf};
 
@@ -87,7 +90,9 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
     lines.extend(plan_lines(&plan));
     let due =
         plan.iter().any(|step| step.action.is_drift()) || source.version != lock.template_version;
+    let notice = policy_notice::lines(root, source, &lock.packs)?;
     if mode == Mode::Check {
+        lines.extend(notice);
         lines.push(if due {
             "upgrade: an upgrade is due; run harness upgrade".to_owned()
         } else {
@@ -121,6 +126,7 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
         lock.set(upgrade::generated(&output.path, &output.text));
     }
     lock.write(root)?;
+    lines.extend(notice);
     lines.push(format!(
         "upgrade: done; lock at template {}",
         source.version

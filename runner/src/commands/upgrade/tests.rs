@@ -210,3 +210,27 @@ fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
     assert!(text.contains(".claude/skills is a real folder"), "{text}");
     assert!(!root.join(".claude/skills.harness-new").exists());
 }
+
+/// The project's policy file is its own: an upgrade leaves it, and says in both modes which of
+/// the template's refusals it lacks. The notice alone makes no upgrade due.
+#[test]
+fn upgrade_names_the_refusals_the_policy_lacks() {
+    let fixture = Fixture::new("upgrade_policy_notice");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    run_in(&root, &v2, Mode::Apply).unwrap();
+    let path = "harness/policy.toml";
+    let ours = read(&fixture, path).replace("-fd|-df|", "");
+    fixture.write(&format!("app/{path}"), &ours);
+    let check = run_in(&root, &v2, Mode::Check).unwrap();
+    let applied = run_in(&root, &v2, Mode::Apply).unwrap();
+    for report in [&check, &applied] {
+        let notes: Vec<_> = report
+            .lines
+            .iter()
+            .filter(|line| line.contains("rules to copy: git-clean;"))
+            .collect();
+        assert_eq!(notes.len(), 1, "{:?}", report.lines);
+    }
+    assert_eq!(check.code, applied.code, "{:?}", check.lines);
+    assert_eq!(read(&fixture, path), ours);
+}

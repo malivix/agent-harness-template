@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::Report;
+use crate::config::gates::{GatesFile, Step};
 use crate::config::tools::{
     Install, Installed, Tool, ToolsFile, bin_folder, binary_path, probe_installed,
 };
@@ -12,7 +13,9 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::hash::sha256_file;
 use crate::repo;
 
-const USAGE: &str = "usage: cargo xtask tools install";
+const USAGE: &str = "usage: cargo xtask tools install [--skip-scheduled]";
+/// Leaves out the tools that only the scheduled tier's steps name.
+const SKIP_SCHEDULED: &str = "--skip-scheduled";
 /// A generic client name for outside requests.
 const USER_AGENT: &str = "rust-version-check/1.0";
 
@@ -588,16 +591,40 @@ fn remove_untrusted(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
     Ok(())
 }
 
+/// True when steps of the scheduled tier name the tool `key` and no other step does. A tool no
+/// step names is not such a tool: a check may call it.
+fn only_scheduled(gates: &GatesFile, key: &str) -> bool {
+    let names = |steps: &[Step]| steps.iter().any(|step| step.tool.as_deref() == Some(key));
+    names(&gates.scheduled) && !names(&gates.fast) && !names(&gates.full)
+}
+
 /// Runs the command for the main checkout. It downloads; an agent may run it, under the
 /// owner's decision of 2026-11-29.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    if args != ["install"] {
-        return Err(HarnessError::Usage(USAGE.to_owned()));
-    }
+    let skip_scheduled = match args {
+        [install] if install == "install" => false,
+        [install, flag] if install == "install" && flag == SKIP_SCHEDULED => true,
+        _ => return Err(HarnessError::Usage(USAGE.to_owned())),
+    };
     let root = repo::main_checkout()?;
     let file = ToolsFile::load(&root)?;
+    let gates = if skip_scheduled {
+        Some(GatesFile::load(&root)?)
+    } else {
+        None
+    };
     let mut lines = Vec::new();
     for tool in file.tools() {
+        if gates
+            .as_ref()
+            .is_some_and(|gates| only_scheduled(gates, &tool.key))
+        {
+            lines.push(format!(
+                "{} {}: skipped, only the scheduled tier uses it",
+                tool.key, tool.version
+            ));
+            continue;
+        }
         if trusted_install(&root, tool)? {
             lines.push(format!("{} {}: already installed", tool.key, tool.version));
             continue;
@@ -617,6 +644,41 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pull request's CI leaves out only a tool that no step of its tiers could need.
+    #[test]
+    fn only_a_tool_of_scheduled_steps_alone_is_scheduled() {
+        let step = |tier: &str, id: &str, tool: &str| {
+            format!(
+                "[[{tier}]]\nid = \"{id}\"\nprogram = \"cargo\"\ntool = \"{tool}\"\n\
+                 timeout_s = 9\n"
+            )
+        };
+        let text = [
+            "version = 1\n[repo]\ndefault_branch = \"main\"\n".to_owned(),
+            step("fast", "a", "quick"),
+            step("full", "b", "slow"),
+            step("scheduled", "c", "weekly"),
+            step("scheduled", "d", "slow"),
+        ]
+        .concat();
+        let gates = GatesFile::from_toml(&text).unwrap();
+        assert!(only_scheduled(&gates, "weekly"));
+        for key in ["quick", "slow", "named-by-no-step"] {
+            assert!(!only_scheduled(&gates, key), "{key}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_argument_is_a_usage_error() {
+        for args in [&["install", "--fast"][..], &["--skip-scheduled"], &[]] {
+            let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+            assert!(
+                matches!(run(&args), Err(HarnessError::Usage(_))),
+                "{args:?}"
+            );
+        }
+    }
 
     fn tool() -> Tool {
         Tool {

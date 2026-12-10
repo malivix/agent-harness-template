@@ -299,7 +299,7 @@ For a project that already has a harness, nexo for example:
 | `harness verify fast\|full [--ci]` | run the gate steps |
 | `harness check <id>` | run one in-process check |
 | `harness doctor` | check the setup: hooks, tools, runner pin, drift |
-| `harness tools install` | install the pinned tools (cargo, binary, npm, pypi, go) |
+| `harness tools install [--skip-scheduled]` | install the pinned tools (cargo, binary, npm, pypi, go); the flag leaves out those only the scheduled tier uses |
 | `harness workon [<repo>] <type>/<name>` | start a worktree |
 | `harness lease take\|release\|list` | claim paths for one session |
 | `harness ledger verify\|list` | read the failure ledger |

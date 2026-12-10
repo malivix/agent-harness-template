@@ -113,8 +113,15 @@ pub(super) fn runs_on(inputs: &Inputs<'_>) -> String {
     format!("[{}]", inputs.project.forge.ci_runner.join(", "))
 }
 
-/// The setup steps every job shares, up to and including `tools install`.
-fn setup(inputs: &Inputs<'_>, token: &str) -> String {
+/// The install command of the job that runs the scheduled tier.
+const INSTALL_TOOLS: &str = "tools install";
+
+/// The install command of every other job: a cargo tool takes minutes to build, so a pull
+/// request does not wait for one that only the scheduled tier uses.
+const INSTALL_PR_TOOLS: &str = "tools install --skip-scheduled";
+
+/// The setup steps every job shares, up to and including the tool install command `install`.
+fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
     let ci = &inputs.project.ci;
     let runner = &inputs.project.project.runner;
     let mut text = format!(
@@ -131,7 +138,7 @@ fn setup(inputs: &Inputs<'_>, token: &str) -> String {
         .setup
         .iter()
         .cloned()
-        .chain([format!("{runner} tools install")])
+        .chain([format!("{runner} {install}")])
     {
         text += "      - run: ";
         text += &line;
@@ -147,7 +154,7 @@ fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
          \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}"),
+        setup(inputs, "${{ github.token }}", INSTALL_PR_TOOLS),
     )
 }
 
@@ -217,7 +224,7 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
          \x20     - if: failure()\n        run: gh issue create --title \"scheduled verify failed\" --body \"$RUN_URL\"\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n          RUN_URL: ${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}\n",
         improve_job(inputs),
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}"),
+        setup(inputs, "${{ github.token }}", INSTALL_TOOLS),
     )
 }
 
@@ -232,7 +239,7 @@ fn improve_job(inputs: &Inputs<'_>) -> String {
          \x20     - run: {runner} improve\n\
          \x20     - uses: {UPLOAD}\n        with:\n          name: improve-proposals\n          path: docs/harness/proposals/\n          if-no-files-found: ignore\n          retention-days: 30\n\n",
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}"),
+        setup(inputs, "${{ github.token }}", INSTALL_PR_TOOLS),
     )
 }
 
@@ -382,6 +389,27 @@ mod tests {
         );
         assert!(ci.contains("harness upgrade --check --from"), "{ci}");
         assert!(ci.contains("needs: [fast, full]"), "{ci}");
+    }
+
+    /// A pull request does not wait for a tool that only the scheduled tier runs.
+    #[test]
+    fn only_the_scheduled_tier_installs_its_own_tools() {
+        let fixture = crate::fixture::Fixture::new("ci_skip_scheduled_tools");
+        let outputs = workflows(
+            fixture.root(),
+            &pinned("https://example.test/t", Some("0.3.1")),
+        );
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(
+            ci.matches("harness tools install --skip-scheduled\n")
+                .count(),
+            2,
+            "{ci}"
+        );
+        assert_eq!(ci.matches("harness tools install").count(), 2, "{ci}");
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let (_, tier) = scheduled.split_once("  scheduled:\n    runs-on").unwrap();
+        assert!(tier.contains("harness tools install\n"), "{scheduled}");
     }
 
     /// S14: the scheduled workflow runs `harness improve` and keeps its proposals as an

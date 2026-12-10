@@ -75,6 +75,8 @@ max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
 max_rules_lines = 40                 # a .claude/rules file (harness.md section 3)
 max_how_to_work_steps = 7
+# The project's own deny rules for Claude Code; `harness sync` adds them to the policy's.
+own_deny = []
 sections = [
   { name = "Safety", required = true },
   { name = "Commands", required = true },

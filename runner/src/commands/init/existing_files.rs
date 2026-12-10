@@ -6,6 +6,10 @@ use crate::checks::{CheckOutput, test_support};
 use crate::commands::sync::{Mode, run_in as sync_in};
 use crate::fixture::Fixture;
 
+/// A project file from before `init`.
+const PROJECT: &str = "version = 1\n[project]\nname = \"demo\"\ndescription = \"d\"\n\
+                   [workspace]\nvcs = \"none\"\ndefault_branch = \"main\"\n";
+
 fn options(owner: Option<&str>) -> Options {
     Options {
         from: Some(source::built_in()),
@@ -157,12 +161,10 @@ fn an_agents_file_passes_agents_md() {
 #[test]
 fn an_agents_file_with_a_kept_project_file_names_the_next_step() {
     let fixture = Fixture::new("existing_agents_kept_project");
-    let project = "version = 1\n[project]\nname = \"demo\"\ndescription = \"d\"\n\
-                   [workspace]\nvcs = \"none\"\ndefault_branch = \"main\"\n";
-    fixture.write("harness/project.toml", project);
+    fixture.write("harness/project.toml", PROJECT);
     fixture.write("AGENTS.md", "# Demo\n\n## Testing\n\nTest it.\n");
     let text = init(&fixture);
-    assert_eq!(read(&fixture, "harness/project.toml"), project);
+    assert_eq!(read(&fixture, "harness/project.toml"), PROJECT);
     assert!(
         text.contains("{ name = \"Testing\", required = false }"),
         "{text}"
@@ -303,12 +305,82 @@ fn init_says_what_it_changed_in_the_claude_settings() {
     for wanted in [
         "init: .claude/settings.json: agents may now use WebSearch, WebFetch, Write, Bash without",
         "added rules: 33 allow, ",
-        "allow Bash(make:*); ask WebFetch; deny Read(./prod/**). ",
+        "allow Bash(make:*); ask WebFetch. ",
         ".claude/settings.local.json",
     ] {
         assert!(text.contains(wanted), "{wanted} in {text}");
     }
+    assert!(!text.contains("deny Read("), "{text}");
     assert!(read(&fixture, ".claude/settings.json").contains("\"A\": \"1\""));
+}
+
+/// The deny rules of the Claude settings.
+fn denied(fixture: &Fixture) -> Vec<String> {
+    let text = read(fixture, ".claude/settings.json");
+    let settings: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let rules = settings["permissions"]["deny"].as_array().unwrap().iter();
+    rules
+        .map(|rule| rule.as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The project's own deny rules outlive init, sync and upgrade, once each; a deny rule that
+/// only the policy gave goes with the policy's rule.
+#[test]
+fn the_projects_deny_rules_stay() {
+    let own = [
+        "Read(./prod/**)",
+        "Bash(say \"a\\b\")",
+        "Bash(git push --force)",
+    ];
+    for project_file in [None, Some(PROJECT)] {
+        let fixture = Fixture::new(&format!("existing_deny_{}", project_file.is_some()));
+        let settings = serde_json::json!({"permissions": {"deny": own}});
+        fixture.write(".claude/settings.json", &settings.to_string());
+        if let Some(text) = project_file {
+            fixture.write("harness/project.toml", text);
+        }
+        let assert_kept = || {
+            let rules = denied(&fixture);
+            for rule in own {
+                let count = rules.iter().filter(|one| *one == rule).count();
+                assert_eq!(count, 1, "{rule} in {rules:?}");
+            }
+        };
+        let text = init(&fixture);
+        assert!(text.contains("[agents] own_deny"), "{text}");
+        assert!(!text.contains("removed rules"), "{text}");
+        assert_kept();
+        assert_settled(&fixture);
+        let source = source::resolve(Some(&source::built_in())).unwrap();
+        let mode = crate::commands::upgrade::Mode::Apply;
+        crate::commands::upgrade::run_in(fixture.root(), &source, mode).unwrap();
+        assert_kept();
+        assert_settled(&fixture);
+        // The policy loses a rule; the generated copy of it goes, the project's stay.
+        assert!(denied(&fixture).contains(&"Bash(twine upload)".to_owned()));
+        let policy = read(&fixture, "harness/policy.toml");
+        let policy = policy.replace("twine upload", "twine unload");
+        fixture.write("harness/policy.toml", &policy);
+        sync_in(fixture.root(), Mode::Write).unwrap();
+        assert!(!denied(&fixture).contains(&"Bash(twine upload)".to_owned()));
+        assert_kept();
+    }
+}
+
+/// A project file with no `own_deny` still loads, and a second init takes no generated rule
+/// for the project's own.
+#[test]
+fn a_second_init_takes_no_generated_deny_rule() {
+    let fixture = Fixture::new("existing_deny_second_init");
+    init(&fixture);
+    let file = read(&fixture, "harness/project.toml").replace("own_deny = []\n", "");
+    assert!(!file.contains("own_deny ="), "{file}");
+    fixture.write("harness/project.toml", &file);
+    sync_in(fixture.root(), Mode::Write).unwrap();
+    std::fs::remove_file(fixture.root().join(crate::scaffold::lock::FILE)).unwrap();
+    init(&fixture);
+    assert_eq!(read(&fixture, "harness/project.toml"), file);
 }
 
 /// Pointing git at `.githooks` would switch off the hooks the project runs today.

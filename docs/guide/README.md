@@ -77,7 +77,7 @@ budget on its first line.
 
 ### 3.1 A project with its own files
 
-`init` keeps the text of every file the project has, except the permission rules named below:
+`init` keeps the text of every file the project has, except the allow and ask rules named below:
 
 | The project has | What `init` does | What is left for you |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ budget on its first line.
 | `AGENTS.md` | adds the managed block and the required sections it lacks, renames a second section of the same name, and lists your sections in `[agents] sections` | cut it if it is over `[agents] max_lines` |
 | one file under both names, one a link | keeps the text in `AGENTS.md`; `CLAUDE.md` imports it | nothing |
 | `.codex/config.toml` | adds the policy's keys; a key you set yourself keeps your value | nothing |
-| `.claude/settings.json` | replaces the permission lists with those of `harness/policy.toml`, which let agents run commands and edit files without asking; prints the rules it added and removed | put a removed rule you need in `.claude/settings.local.json` |
+| `.claude/settings.json` | keeps your deny rules, listed in `[agents] own_deny` of `harness/project.toml`; replaces the rest with the rules of `harness/policy.toml`, which let agents run commands and edit files without asking; prints the rules it added and removed | put a removed rule you need in `.claude/settings.local.json` |
 | a CI workflow of the same name | keeps it, writes a `.harness-new` copy | move yours to another name, run `harness sync`, delete the copy |
 | `pre-commit` or `commit-msg` in `.githooks/` | keeps it, writes a `.harness-new` copy | move the copy over yours; or take the name out of `[git] hooks` and delete the copy |
 | hooks in `.git/hooks` or another `core.hooksPath` | leaves git's setting alone | call the harness from your hooks, or switch `core.hooksPath` |

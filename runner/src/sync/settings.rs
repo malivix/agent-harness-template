@@ -1,6 +1,7 @@
 //! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask`,
 //! `permissions.deny` and takes out the hook groups that run a harness hook; every other key
-//! and hook group stays as the project wrote it. A project's own permission rules go in
+//! and hook group stays as the project wrote it. A project's own deny rules go in `[agents]
+//! own_deny` of `harness/project.toml`, where `init` puts those it finds; its other rules go in
 //! `.claude/settings.local.json`, which Claude Code merges.
 
 use serde_json::{Map, Value};
@@ -25,7 +26,13 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
         },
         None => Map::new(),
     };
-    let permissions = claude::permissions(inputs.policy, &inputs.packs(), inputs.default_branch());
+    let mut permissions =
+        claude::permissions(inputs.policy, &inputs.packs(), inputs.default_branch());
+    for rule in &inputs.project.agents.own_deny {
+        if !permissions.deny.contains(rule) {
+            permissions.deny.push(rule.clone());
+        }
+    }
     let mut block = match root.remove("permissions") {
         Some(Value::Object(map)) => map,
         Some(_) | None => Map::new(),
@@ -56,16 +63,19 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
     })
 }
 
+/// The `permissions.<key>` rules of the settings file `text`.
+#[must_use]
+pub fn rules(text: &str, key: &str) -> Vec<String> {
+    let parsed: Value = serde_json::from_str(text).unwrap_or_default();
+    let list = parsed.pointer(&format!("/permissions/{key}"));
+    let list = list.and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
 /// What `rendered` changes in the permissions of `current`, the file on disk: the tools agents
 /// may now use without asking, the count of added rules and each removed one.
 #[must_use]
 pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
-    let rules = |text: &str, key: &str| -> Vec<String> {
-        let parsed: Value = serde_json::from_str(text).unwrap_or_default();
-        let list = parsed.pointer(&format!("/permissions/{key}"));
-        let list = list.and_then(Value::as_array).into_iter().flatten();
-        list.filter_map(Value::as_str).map(str::to_owned).collect()
-    };
     let mut out = Vec::new();
     let mut added = Vec::new();
     let mut removed = Vec::new();
@@ -105,8 +115,9 @@ pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
     }
     if !removed.is_empty() {
         out.push(format!(
-            "{PATH}: removed rules that harness/policy.toml does not give: {}. Put the ones to \
-             keep in .claude/settings.local.json",
+            "{PATH}: removed rules that harness/policy.toml does not give: {}. Put a deny rule to \
+             keep in [agents] own_deny of harness/project.toml, any other in \
+             .claude/settings.local.json",
             removed.join("; ")
         ));
     }

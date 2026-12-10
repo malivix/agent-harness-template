@@ -319,6 +319,9 @@ pub struct Agents {
     pub max_rules_lines: usize,
     /// The most steps of `## How to work`.
     pub max_how_to_work_steps: usize,
+    /// The project's own deny rules, which `sync` adds to those of the policy in
+    /// `.claude/settings.json`.
+    pub own_deny: Vec<String>,
 }
 
 impl Default for Agents {
@@ -346,6 +349,7 @@ impl Default for Agents {
             agent_files: None,
             max_rules_lines: 40,
             max_how_to_work_steps: 7,
+            own_deny: Vec::new(),
         }
     }
 }

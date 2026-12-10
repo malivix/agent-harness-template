@@ -12,7 +12,9 @@ use crate::config::project::{Agents, FILE, Project};
 use crate::exit::HarnessError;
 use crate::markdown::{self, MdKind};
 use crate::pack::render::string;
+use crate::policy::{Policy, claude};
 use crate::sync::agents_md::{END, START};
+use crate::sync::settings;
 
 /// Whose project file it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +85,51 @@ pub fn agents_file(
         }
     }
     Ok(lines)
+}
+
+/// Lists the project's own deny rules of `.claude/settings.json` in `[agents] own_deny` of the
+/// project file, so `sync` keeps them. Where `harness/policy.toml` is there already, a rule it
+/// gives is no rule of the project's: an earlier `init` wrote it.
+///
+/// # Errors
+///
+/// Returns the error of the project file, the policy or a write.
+pub fn deny_rules(root: &Path) -> Result<Option<String>, HarnessError> {
+    let settings = std::fs::read_to_string(root.join(settings::PATH)).unwrap_or_default();
+    let path = root.join(FILE);
+    let file = crate::config::read(&path)?;
+    let project = Project::parse(&file, &path)?;
+    let mut own = project.agents.own_deny.clone();
+    let listed = own.len();
+    let given = if root.join(crate::policy::FILE).is_file() {
+        let branch = project.workspace.default_branch.as_deref();
+        let policy = Policy::load(root)?;
+        claude::permissions(&policy, &project.all_packs(), branch.unwrap_or("main")).deny
+    } else {
+        Vec::new()
+    };
+    for rule in settings::rules(&settings, "deny") {
+        if !own.contains(&rule) && !given.contains(&rule) {
+            own.push(rule);
+        }
+    }
+    let Some(new) = own.get(listed..).filter(|new| !new.is_empty()) else {
+        return Ok(None);
+    };
+    let line = format!(
+        "init: {}: kept the project's deny rules, now in [agents] own_deny of {FILE}: {}",
+        settings::PATH,
+        new.join(", ")
+    );
+    let rows: Vec<String> = own.into_iter().map(toml_string).collect();
+    let list = format!("[\n  {},\n]", rows.join(",\n  "));
+    crate::sync::write_file(&path, &set_key(&file, "agents", "own_deny", &list))?;
+    Ok(Some(line))
+}
+
+/// `text` as a TOML string on one line, any control character escaped.
+fn toml_string(text: String) -> String {
+    toml::Value::String(text).to_string()
 }
 
 /// Parts a map and a Claude file that are one file, one of the two a link to the other: the

@@ -186,6 +186,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
     let mut lines = write_project(root, &source, &settings, &merged)?;
     let map = crate::config::read(&source.template().join("AGENTS.md"))?;
     lines.extend(adopt::agents_file(root, &map, project_file)?);
+    lines.extend(adopt::deny_rules(root)?);
     lines.extend(install_files(root, &source, &mut lock)?);
     lines.extend(write_seeds(root, &merged, &mut lock)?);
     if settings.layout == "multi-repo" {

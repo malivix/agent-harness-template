@@ -153,6 +153,34 @@ fn an_agents_file_with_a_kept_project_file_names_the_next_step() {
     );
 }
 
+/// One text under both names stays whole, and each agent still reads it.
+#[cfg(unix)]
+#[test]
+fn a_map_and_a_claude_file_that_are_one_file_are_parted() {
+    for (real, link) in [("AGENTS.md", "CLAUDE.md"), ("CLAUDE.md", "AGENTS.md")] {
+        let fixture = Fixture::new(&format!("existing_one_file_{real}"));
+        fixture.write(real, "# Demo\n\nOurs.\n");
+        std::os::unix::fs::symlink(real, fixture.root().join(link)).unwrap();
+        let text = init(&fixture);
+        assert!(text.contains("were one file"), "{text}");
+        assert!(read(&fixture, "AGENTS.md").contains("\nOurs.\n"));
+        assert_eq!(read(&fixture, "CLAUDE.md"), "@AGENTS.md\n");
+        assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new());
+        assert_settled(&fixture);
+    }
+}
+
+/// A Codex table of the project's that holds the policy's value needs no note.
+#[test]
+fn a_codex_table_with_the_policys_value_needs_no_note() {
+    let fixture = Fixture::new("existing_codex_table_agrees");
+    let ours = "[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = [\"/x\"]\n";
+    fixture.write(".codex/config.toml", ours);
+    let text = init(&fixture);
+    assert!(!text.contains("config.toml: kept"), "{text}");
+    assert!(read(&fixture, ".codex/config.toml").ends_with(ours));
+}
+
 /// The gate names a step that works for a file sync keeps, never `harness sync` alone.
 #[cfg(unix)]
 #[test]

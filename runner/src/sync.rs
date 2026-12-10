@@ -181,7 +181,7 @@ fn owner_note(project: &Project) -> Option<String> {
         return None;
     };
     Some(format!(
-        "warning: {why}, so nobody can `/approve` a protected change. Set [owner] login in \
+        "warning: {why}, so `/approve` will refuse you. Set [owner] login in \
          {PROJECT_FILE} to the owner's GitHub login, then run `harness sync`"
     ))
 }

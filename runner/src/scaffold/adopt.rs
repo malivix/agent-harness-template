@@ -49,10 +49,15 @@ pub fn agents_file(
     let file = crate::config::read(&path)?;
     let project = Project::parse(&file, &path)?;
     let map = root.join(&project.agents.root_map);
+    let mut lines = part_files(
+        &project.agents,
+        &map,
+        &root.join(&project.agents.claude_file),
+    )?;
     let is_file = std::fs::symlink_metadata(&map).is_ok_and(|meta| meta.is_file());
     let current = std::fs::read_to_string(&map).unwrap_or_default();
     if !is_file || current.trim().is_empty() || current.contains(START) {
-        return Ok(Vec::new());
+        return Ok(lines);
     }
     let raw: toml::Table = crate::config::parse_toml(&file, &path)?;
     let filled = crate::sync::fill(template, &raw, &project.project.runner)?;
@@ -61,11 +66,8 @@ pub fn agents_file(
         crate::sync::write_file(&map, &adopted.text)?;
     }
     let name = &project.agents.root_map;
-    let mut lines: Vec<String> = adopted
-        .notes
-        .iter()
-        .map(|note| format!("init: {name}: {note}"))
-        .collect();
+    let notes = adopted.notes.iter();
+    lines.extend(notes.map(|note| format!("init: {name}: {note}")));
     if let Some(sections) = adopted.sections {
         if project_file == ProjectFile::New {
             let list = format!("[\n  {},\n]", sections.join(",\n  "));
@@ -81,6 +83,37 @@ pub fn agents_file(
         }
     }
     Ok(lines)
+}
+
+/// Parts a map and a Claude file that are one file, one of the two a link to the other: the
+/// map keeps the text, and sync then writes a Claude file that imports it.
+fn part_files(
+    config: &Agents,
+    map: &Path,
+    claude_file: &Path,
+) -> Result<Vec<String>, HarnessError> {
+    let is_link = |path: &Path| {
+        std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+    };
+    let one = match (map.canonicalize(), claude_file.canonicalize()) {
+        (Ok(ours), Ok(theirs)) => ours == theirs,
+        _ => false,
+    };
+    if !one || is_link(map) == is_link(claude_file) {
+        return Ok(Vec::new());
+    }
+    // A rename replaces the link at `map`, never the file it names.
+    let parted = if is_link(map) {
+        std::fs::rename(claude_file, map)
+    } else {
+        std::fs::remove_file(claude_file)
+    };
+    parted.map_err(|error| super::io_error(claude_file, &error))?;
+    Ok(vec![format!(
+        "init: {map} and {claude} were one file: {map} keeps the text, and {claude} imports it",
+        map = config.root_map,
+        claude = config.claude_file
+    )])
 }
 
 /// The text of each `##` heading line, `None` for every other line.

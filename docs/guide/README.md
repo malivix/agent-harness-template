@@ -83,6 +83,7 @@ budget on its first line.
 | --- | --- | --- |
 | `CLAUDE.md` | adds the line `@AGENTS.md` on top | nothing |
 | `AGENTS.md` | adds the managed block and the required sections it lacks, renames a second section of the same name, and lists your sections in `[agents] sections` | cut it if it is over `[agents] max_lines` |
+| one file under both names, one a link | keeps the text in `AGENTS.md`; `CLAUDE.md` imports it | nothing |
 | `.codex/config.toml` | adds the policy's keys; a key you set yourself keeps your value | nothing |
 | `.claude/settings.json` | replaces the permission lists with those of `harness/policy.toml`, which let agents run commands and edit files without asking; prints the rules it added and removed | put a removed rule you need in `.claude/settings.local.json` |
 | a CI workflow of the same name | keeps it, writes a `.harness-new` copy | move yours to another name, run `harness sync`, delete the copy |

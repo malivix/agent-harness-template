@@ -102,6 +102,16 @@ fn own_keys(current: &str) -> toml::Table {
         .unwrap_or_default()
 }
 
+/// True when `ours` gives what the policy's `given` does; a table may hold more.
+fn agrees(ours: &toml::Value, given: &toml::Value) -> bool {
+    match (ours, given) {
+        (toml::Value::Table(ours), toml::Value::Table(given)) => given
+            .iter()
+            .all(|(key, value)| ours.get(key) == Some(value)),
+        _ => ours == given,
+    }
+}
+
 /// One note per key of [`CONFIG`] where the project's own value is not the policy's.
 #[must_use]
 pub fn notes(current: &str, policy: &Policy) -> Vec<String> {
@@ -111,14 +121,10 @@ pub fn notes(current: &str, policy: &Policy) -> Vec<String> {
         .filter(|(key, value)| {
             let given: Option<toml::Table> = format!("{key} = {value}").parse().ok();
             let given = given.as_ref().and_then(|table| table.get(*key));
-            own.get(*key).is_some_and(|ours| Some(ours) != given)
+            own.get(*key)
+                .is_some_and(|ours| !given.is_some_and(|given| agrees(ours, given)))
         })
-        .map(|(key, value)| {
-            format!(
-                "{CONFIG}: kept the project's `{key}`; the policy has {value}. Delete the \
-                 project's to take the policy's"
-            )
-        })
+        .map(|(key, value)| format!("{CONFIG}: kept the project's `{key}`; the policy has {value}"))
         .collect()
 }
 

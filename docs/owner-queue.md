@@ -6,7 +6,7 @@ Every item that waits for the owner (design D-6). Agents add T3 items with `harn
 
 | ID | Date | Item | Tier | Why | Proposed answer | Blocks |
 | --- | --- | --- | --- | --- | --- | --- |
-| OQ-001 | 2026-12-12 | Review the protected changes on codex/pack-integration | T3 | The branch combines PR 32, feedback fixes, tool and pack selection, link retention and test reports. | **Proposed.** Review the final commit after local checks. Keep the current thresholds and permissions. | Merge only |
+| OQ-001 | 2026-12-12 | Review the protected changes on codex/pack-integration | T3 | The branch combines PR 32, feedback fixes, tool and pack selection, link retention, test reports and unit retries. | **Proposed.** Review the final commit after local checks. Keep the current thresholds and permissions. | Merge only |
 
 ## Answered
 

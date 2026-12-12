@@ -222,6 +222,34 @@ fn passing_run_prints_only_the_summary_line() {
 }
 
 #[test]
+fn selected_reasons_leave_room_for_findings_and_the_summary() {
+    let mut rows: Vec<_> = (0..40).map(|_| row(RowKind::Skip)).collect();
+    let mut detail = row(RowKind::Defer);
+    detail.lines.push("detail".to_owned());
+    rows.push(detail);
+    rows.push(row_for(
+        &step("demo"),
+        &checked(2, vec![finding("QM-50")]),
+        &quality("report"),
+        &[],
+    ));
+    let (mut printed, _) = render(&rows, Path::new(LOGS));
+    let original = printed.clone();
+    show_selected_reasons(&mut printed, &rows);
+    assert_eq!(printed.len(), PASS_MAX);
+    assert!(printed.starts_with(&original[..4]));
+    assert_eq!(printed.last(), original.last());
+    assert_eq!(
+        printed
+            .iter()
+            .filter(|line| line.starts_with("DEFER"))
+            .count(),
+        1
+    );
+    assert_eq!(printed[4], "SKIP      demo: summary");
+}
+
+#[test]
 fn report_pass_prints_at_most_30_lines() {
     let rows: Vec<Row> = (0..40).map(|_| row(RowKind::Report)).collect();
     let (printed, code) = render_report(&rows, Path::new(LOGS));

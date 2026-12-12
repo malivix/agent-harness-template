@@ -6,8 +6,9 @@
 //! failure names its unit. The quality rows of `<step>` judge every `<step>@<unit>` row. Any
 //! other layout keeps one run with every changed unit in `{packages}`.
 
-use crate::config::gates::{Action, Scope};
+use crate::config::gates::Action;
 use crate::config::project::Layout;
+use crate::verify::packages::expands_units;
 use crate::verify::plan::{PlannedStep, Verdict};
 
 use super::{Expansion, RunInput, expand, step_expansion};
@@ -23,10 +24,7 @@ pub(super) fn split(input: &RunInput<'_>) -> Vec<PlannedStep> {
     let mut out = Vec::new();
     for planned in input.planned {
         let units = step_expansion(input.expansion, planned.step.packages).packages;
-        let per_unit = planned.verdict == Verdict::Run
-            && planned.step.scope == Scope::ChangedCrates
-            && matches!(&planned.step.action, Action::Program { args, .. }
-                if args.iter().any(|arg| arg == "{packages}"));
+        let per_unit = planned.verdict == Verdict::Run && expands_units(&planned.step);
         if !per_unit || units.is_empty() {
             out.push(planned.clone());
             continue;

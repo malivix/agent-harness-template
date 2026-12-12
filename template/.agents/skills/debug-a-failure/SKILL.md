@@ -8,7 +8,9 @@ description: Find the cause of a failed test, a FAIL or UNKNOWN row, or a check 
 1. Read the row in `.artifacts/verify/<time>/gate.json` and the step log. Find the first unexpected result.
 2. Select the failed tier and the step ID from `harness/gates.toml`. For `lint@api`, use `lint`.
 3. Run `harness verify <tier> --step <id>`. For one failed test, use the package's test command.
-4. Check that the step examined the intended input. SKIP and DEFER give no result for that step.
+4. Check the input and result. SKIP and DEFER give no result for that step.
+   If no unit changed, add `--all-units` to repeat the selected program in all applicable units.
+   For DEFER, identify the necessary CI check.
 5. Predict the effect of one change. Make the change and repeat the check. Undo the change if it did not help.
 6. Fix the cause. Never weaken a test. If the test or specification looks wrong, run `harness blocked "<reason>"` and stop.
 

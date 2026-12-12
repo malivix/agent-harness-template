@@ -94,6 +94,8 @@ verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass w
 - `[repo] package_arg`, default `["-p", "{name}"]` for cargo, `["{path}"]` otherwise;
   `{name}` and `{path}` expand per package (`expansion::package_words`).
 - Scope alias: `scope = "changed-units"` = `changed-crates`.
+- Both `--all-crates` and `--all-units` select all packages. Only `--all-units` also selects unit programs despite local path filters.
+  Keep the full package list for the code check. The change set can select no packages in a valid project.
 - `[repo] env_passthrough`: extra step variables, trailing `*` allowed.
 
 ## Step 5: no-VCS mode (D-4)

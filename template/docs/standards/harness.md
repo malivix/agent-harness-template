@@ -105,8 +105,12 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 
 - `--staged` treats staged files as changed (pre-commit).
 - `--ci` runs `defer_to_ci` steps. See section 12.1 for pull requests.
-- `--step` runs only the named steps.
-- `--all-units` treats every unit as changed.
+- `--step` selects the named steps. For `lint@api`, use `--step lint`.
+  A successful retry can include SKIP or DEFER. Read the reasons and check the result for each intended unit.
+- `--all-units` selects all packages and includes programs in unit folders even when no unit changed.
+  The step selection still applies. For example, `--step test-api` does not select `test-web`.
+  Workspace path filters, tool requirements and CI restrictions still apply.
+- The older `--all-crates` selects all packages. It keeps the path filters for programs in unit folders.
 
 The runner passes arguments directly. npm can run scripts through a shell.
 The runner clears the environment, then adds allowed variables and the step's `env`.

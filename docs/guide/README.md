@@ -158,6 +158,7 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
 3. Use the `write-test` skill. See the new test fail for the expected reason.
 4. Change one item. Repeat the test and check a similar valid case.
 5. For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
+   If the retry skips because no unit changed, add `--all-units`. Check the result for the affected unit.
    The installed pre-commit hook runs `harness verify fast --staged`.
 6. In Git, use a Conventional Commits header. Include a `Harness-change:` trailer for a harness change.
 7. Push your branch and open a pull request. Get an independent review with the `review-change` skill.
@@ -398,6 +399,7 @@ For a project with an existing harness, such as nexo, compare both versions befo
 | `harness upgrade [--check \| --packs <a,b>]` | Inspect an upgrade, apply it or add packs. |
 | `harness verify fast\|full [--ci]` | Run one tier. |
 | `harness verify fast --step <id>` | Repeat one fast step. |
+| `harness verify full --step lint --all-units` | Repeat a full `lint` step for all applicable units. Use the ID from the gates file. |
 | `harness check <id>` | Run one built-in check. |
 | `harness doctor` | Inspect tools and Git hooks in a project. |
 | `harness tools install` | Install pinned tools. For a first check, add `--tier fast`. See [tool selection](../packs.md#tool-selection) for other options. |

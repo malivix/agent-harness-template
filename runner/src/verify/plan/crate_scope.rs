@@ -7,4 +7,6 @@ pub enum CrateScope {
     Changed,
     /// Every crate, from `--all-crates`.
     All,
+    /// All packages and unit programs, from `--all-units`.
+    AllUnits,
 }

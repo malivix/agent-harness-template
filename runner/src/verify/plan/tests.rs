@@ -211,6 +211,27 @@ fn all_crates_flag_overrides_skip() {
 }
 
 #[test]
+fn all_units_does_not_override_workspace_paths_or_deferred_checks() {
+    let mut case = Case::new(&[DOCS, MUTANTS, DIFF, DOCTEST]);
+    case.crates = CrateScope::AllUnits;
+    case.packages = vec!["service".to_owned()];
+    assert_eq!(
+        case.verdict("docs"),
+        Verdict::Skip("no changed path matches".to_owned())
+    );
+    assert_eq!(case.verdict("mutants"), Verdict::Defer);
+    assert_eq!(
+        case.verdict("doctest"),
+        Verdict::Skip("no changed crate has a library target".to_owned())
+    );
+    case.merge_base = None;
+    assert_eq!(
+        case.verdict("diff-check"),
+        Verdict::Skip("no merge base".to_owned())
+    );
+}
+
+#[test]
 fn defer_to_ci_defers_without_ci_flag() {
     let case = Case::new(&[MUTANTS]);
     assert_eq!(case.verdict("mutants"), Verdict::Defer);

@@ -5,10 +5,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::config::gates::{Action, GatesFile};
+use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
 use crate::config::project::Project;
 use crate::exit::HarnessError;
-use crate::verify::packages::{step_dir, unit_folders};
+use crate::verify::crates::Crate;
+use crate::verify::packages::{has_library, step_dir, unit_folders};
 use crate::verify::render::{Row, RowKind};
 use crate::verify::uses::{Uses, uses};
 use crate::walk;
@@ -50,6 +51,8 @@ pub(super) fn row(
     root: &Path,
     project: &Project,
     gates: &GatesFile,
+    workspace: &[Crate],
+    rows: &[Row],
 ) -> Result<Option<Row>, HarnessError> {
     let programs = gates
         .fast
@@ -63,7 +66,7 @@ pub(super) fn row(
         if let Some(dir) = dir {
             local.insert(dir);
         }
-        if uses(root, step) == Uses::Yes {
+        if uses(root, step) == Uses::Yes && has_input(root, step, workspace, rows) {
             configured.insert(dir);
         }
     }
@@ -122,6 +125,21 @@ pub(super) fn row(
     }))
 }
 
+/// A quiet change may select no input. Check what the whole workspace can supply.
+/// A legacy command without package arguments can also run once on its own.
+fn has_input(root: &Path, step: &Step, workspace: &[Crate], rows: &[Row]) -> bool {
+    if step.scope != Scope::ChangedCrates
+        || rows
+            .iter()
+            .any(|row| row.id == step.id && matches!(row.kind, RowKind::Pass | RowKind::Fail))
+    {
+        return true;
+    }
+    !workspace.is_empty()
+        && (step.packages != PackageFilter::Lib
+            || has_library(root, step, || workspace.iter().any(|krate| krate.has_lib)))
+}
+
 /// A code file, with the pack that checks it.
 type CodeFile = (PathBuf, Option<&'static str>);
 
@@ -163,10 +181,12 @@ mod tests {
 
     fn lines(fixture: &Fixture, gates: &str) -> Option<String> {
         let gates = GatesFile::from_toml(gates).unwrap();
-        row(fixture.root(), &DEFAULTS, &gates).unwrap().map(|row| {
-            assert!(row.kind.fails());
-            row.lines.join("\n")
-        })
+        row(fixture.root(), &DEFAULTS, &gates, &[], &[])
+            .unwrap()
+            .map(|row| {
+                assert!(row.kind.fails());
+                row.lines.join("\n")
+            })
     }
 
     #[test]
@@ -192,7 +212,9 @@ mod tests {
         for dir in ["", "dir = \".\"\n"] {
             let gates = GatesFile::from_toml(&format!("{CORE}{TEST}{dir}")).unwrap();
             assert!(
-                row(fixture.root(), &project, &gates).unwrap().is_none(),
+                row(fixture.root(), &project, &gates, &[], &[])
+                    .unwrap()
+                    .is_none(),
                 "{dir}"
             );
         }

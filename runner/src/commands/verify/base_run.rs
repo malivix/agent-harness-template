@@ -317,7 +317,8 @@ fn base_args(options: &Options) -> Vec<String> {
         args.push("--step".to_owned());
         args.push(id.clone());
     }
-    if options.crates == CrateScope::All {
+    // The merge-base binary can predate --all-units. Its core checks need the package list.
+    if options.crates != CrateScope::Changed {
         args.push("--all-crates".to_owned());
     }
     args
@@ -385,6 +386,14 @@ mod tests {
                 "test-all",
                 "--all-crates"
             ]
+        );
+        let expected = base_args(&options);
+        assert_eq!(
+            base_args(&Options {
+                crates: CrateScope::AllUnits,
+                ..options
+            }),
+            expected
         );
     }
 

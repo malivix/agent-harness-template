@@ -80,7 +80,7 @@ mod workspace;
 
 /// The usage line of `verify`.
 const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
-                     [--all-crates] [--report-only] [--from-base]";
+                     [--all-units | --all-crates] [--report-only] [--from-base]";
 
 /// How many log lines a failure with no parsed diagnostic prints.
 const TAIL_LINES: usize = 20;
@@ -147,7 +147,12 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         match arg.as_str() {
             "--staged" => options.staged = true,
             "--ci" => options.ci = true,
-            "--all-crates" => options.crates = CrateScope::All,
+            "--all-units" => options.crates = CrateScope::AllUnits,
+            "--all-crates" => {
+                if options.crates == CrateScope::Changed {
+                    options.crates = CrateScope::All;
+                }
+            }
             "--report-only" => options.rows = Rows::ReportOnly,
             "--from-base" => options.level = Level::FromBase,
             "--step" => match rest.next() {
@@ -198,8 +203,8 @@ struct Inputs {
     /// The no-VCS snapshot taken at the start of the run, or `None` in a git checkout. A
     /// green run writes it, so the next run's change set starts there.
     snapshot: Option<snapshot::Snapshot>,
-    /// The folder of each package, for `{path}` in `[repo] package_arg`.
-    package_dirs: Vec<(String, String)>,
+    /// All available packages, including the ones this change did not select.
+    workspace: Vec<crates::Crate>,
     project: Project,
     branch: GatesFile,
     quality: QualityFile,
@@ -302,7 +307,6 @@ fn read_inputs(
         &changed,
         &project,
     );
-    let package_dirs = packages::package_dirs(&workspace);
     let lib_packages = workspace
         .iter()
         .filter(|krate| krate.has_lib && packages.contains(&krate.name))
@@ -310,7 +314,7 @@ fn read_inputs(
         .collect();
     Ok(Inputs {
         snapshot: None,
-        package_dirs,
+        workspace,
         project,
         branch,
         quality,
@@ -409,7 +413,9 @@ fn read_inputs_no_vcs(
     let (changed, taken) = snapshot::change_set_for(root, options.tier)?;
     let workspace = packages::workspace_packages(root, &project)?;
     let packages = match options.crates {
-        CrateScope::All => workspace.iter().map(|krate| krate.name.clone()).collect(),
+        CrateScope::All | CrateScope::AllUnits => {
+            workspace.iter().map(|krate| krate.name.clone()).collect()
+        }
         CrateScope::Changed => packages::changed_packages(root, &project, &workspace, &changed),
     };
     let lib_packages = workspace
@@ -419,7 +425,7 @@ fn read_inputs_no_vcs(
         .collect();
     Ok(Inputs {
         snapshot: Some(taken),
-        package_dirs: packages::package_dirs(&workspace),
+        workspace,
         project,
         name: branch.default_branch.clone(),
         copy: DefaultCopy::Found(branch.clone()),
@@ -552,7 +558,7 @@ fn run_in(
         return Ok(Report { lines, code });
     }
     let mut rows = result.rows;
-    rows.extend(unchecked_row(root, options, &inputs)?);
+    rows.extend(unchecked_row(root, options, &inputs, &rows)?);
     let report = end_gate_run(
         (root, options, vars),
         &planned,
@@ -585,9 +591,16 @@ fn unchecked_row(
     root: &Path,
     options: &Options,
     inputs: &Inputs,
+    rows: &[Row],
 ) -> Result<Option<Row>, HarnessError> {
     if options.filter.is_empty() && options.tier != Tier::Scheduled && !inputs.from_base {
-        unchecked::row(root, &inputs.project, &inputs.branch)
+        unchecked::row(
+            root,
+            &inputs.project,
+            &inputs.branch,
+            &inputs.workspace,
+            rows,
+        )
     } else {
         Ok(None)
     }
@@ -652,8 +665,13 @@ fn end_gate_run(
     let rows = core_as_reports(rows, &options.core_reports);
     let (rows, theirs) = theirs::attribute(root, rows, options, vars);
     ledger_rows::record_run(root, options.tier, (planned, vars), &rows);
-    finish_run((root, options), run_dir, &rows, taken, (head, clean))
-        .map(|report| with_key_notes(root, theirs::note(report, theirs), planned))
+    let report = finish_run((root, options), run_dir, &rows, taken, (head, clean))?;
+    let mut report = with_key_notes(root, theirs::note(report, theirs), planned);
+    if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
+    {
+        render::show_selected_reasons(&mut report.lines, &rows);
+    }
+    Ok(report)
 }
 
 /// The version control of the run, and the checkout whose `.harness/tools` holds the pinned
@@ -679,7 +697,7 @@ fn package_inputs(root: &Path, inputs: &Inputs) -> PackageInputs {
         packages: inputs.packages.clone(),
         lib_packages: inputs.lib_packages.clone(),
         package_arg: package_arg(root, &inputs.project),
-        package_dirs: inputs.package_dirs.clone(),
+        package_dirs: packages::package_dirs(&inputs.workspace),
     }
 }
 
@@ -915,8 +933,7 @@ fn approval_of(
     }
 }
 
-/// The packages the run covers: every crate with `--all-crates` or with no merge base, which
-/// fails closed, else the crates the change touches.
+/// Select all packages on request or without a merge base. Otherwise use the change set.
 fn select_packages(
     (root, workspace): (&Path, &[crates::Crate]),
     scope: CrateScope,
@@ -925,7 +942,7 @@ fn select_packages(
     project: &Project,
 ) -> Vec<String> {
     match (scope, merge_base) {
-        (CrateScope::All, _) | (CrateScope::Changed, None) => {
+        (CrateScope::All | CrateScope::AllUnits, _) | (CrateScope::Changed, None) => {
             workspace.iter().map(|krate| krate.name.clone()).collect()
         }
         (CrateScope::Changed, Some(_)) => {

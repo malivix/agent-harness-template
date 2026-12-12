@@ -147,6 +147,9 @@ An untiered `harness check` reads the fast snapshot. It leaves the snapshot unch
 A changed file selects the units that contain it. A shared build input outside the units selects all units.
 A shared change also selects unit programs with local `when_changed` patterns. A folder glob such as `apps/*` expands to the actual folders.
 A program step with `scope = "changed-units"` and `{packages}` in its arguments runs once per selected unit.
+The `--all-units` option selects every package and includes the programs in each unit folder (R-115).
+It keeps the actual change set for workspace checks. It does not select additional repositories or step IDs.
+An empty package list cannot supply an argument. If no configured program can check the code, a whole tier reports UNKNOWN.
 
 **Multi-repo workspace.** Git is optional at the root.
 Each `[[repo]]` entry in `harness/workspace.toml` gives a `path`.

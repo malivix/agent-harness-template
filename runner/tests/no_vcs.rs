@@ -139,6 +139,44 @@ tool = "sh"
         (output, lines, advisory)
     }
 
+    #[test]
+    fn requested_skip_and_defer_reasons_print_before_the_summary() {
+        let root = folder("selected_reasons");
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!(
+                "{GATES}\n[[fast]]\nid = \"release\"\ncheck = \"links\"\ndefer_to_ci = true\n"
+            ),
+        );
+        let (first, _) = verify(&root);
+        assert!(first.status.success(), "{first:?}");
+        let snapshot = root.join(".harness/state/snapshot.json");
+        let before = std::fs::read(&snapshot).unwrap();
+        let (normal, _) = verify(&root);
+        assert!(normal.status.success(), "{normal:?}");
+        let ordinary = String::from_utf8_lossy(&normal.stdout);
+        assert!(
+            !ordinary.contains("SKIP ") && !ordinary.contains("DEFER "),
+            "{ordinary}"
+        );
+
+        let (out, saved, note) = verify_tier(
+            &root,
+            &[
+                "fast", "--step", "build", "--step", "commits", "--step", "release",
+            ],
+        );
+        assert!(out.status.success(), "{out:?}");
+        let printed = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(saved[0], "SKIP      build: no changed path matches");
+        assert_eq!(saved[1], "SKIP      commits: no VCS");
+        assert_eq!(saved[2], "DEFER     release: runs with --ci");
+        assert!(saved.last().unwrap().ends_with(&note));
+        assert_eq!(printed.lines().collect::<Vec<_>>(), saved, "{printed}");
+        assert_eq!(std::fs::read(snapshot).unwrap(), before);
+    }
+
     /// N15: a person's pin of the policy, gates and quality files turns the verdict into
     /// "no VCS, policy pinned"; a later edit of a pinned file makes it advisory again.
     #[test]
@@ -487,5 +525,40 @@ when_changed = ["apps/{unit}/**"]"#
         let (_, lost) = verify(&root);
         assert!(row(&lost, "code").starts_with("UNKNOWN"), "{lost:?}");
         assert!(lost.join(" ").contains("apps/b/app.js"), "{lost:?}");
+    }
+
+    #[test]
+    fn all_units_repeats_a_pack_program_without_changing_other_filters() {
+        let root = units("repeat_pack");
+        let filtered = ["fast", "--step", "test-b"];
+        let forced = ["fast", "--step", "test-b", "--all-units"];
+        let (_, quiet, _) = verify_tier(&root, &filtered);
+        assert!(row(&quiet, "test-b").starts_with("SKIP"), "{quiet:?}");
+        let (_, legacy, _) = verify_tier(&root, &["fast", "--step", "test-b", "--all-crates"]);
+        assert!(row(&legacy, "test-b").starts_with("SKIP"), "{legacy:?}");
+        let (out, repeated, _) = verify_tier(&root, &forced);
+        assert!(out.status.success(), "{out:?}");
+        assert!(row(&repeated, "test-b").starts_with("PASS"), "{repeated:?}");
+        assert!(!repeated.join(" ").contains("test-a"), "{repeated:?}");
+        // This input is read by the test. The snapshot deliberately ignores it.
+        write(&root, ".artifacts/broken", "x\n");
+        let file = root.join("harness/gates.toml");
+        let before = std::fs::read_to_string(&file).unwrap();
+        write(
+            &root,
+            "harness/gates.toml",
+            &before.replace("../../shared/broken", "../../.artifacts/broken"),
+        );
+        let (_, quiet_again, _) = verify_tier(&root, &filtered);
+        assert!(
+            row(&quiet_again, "test-b").starts_with("SKIP"),
+            "{quiet_again:?}"
+        );
+        let (red, failed, _) = verify_tier(&root, &forced);
+        assert_eq!(red.status.code(), Some(1), "{failed:?}");
+        assert!(row(&failed, "test-b").starts_with("FAIL"), "{failed:?}");
+        write(&root, "apps/b/package.json", "{}\n");
+        let (_, unused, _) = verify_tier(&root, &forced);
+        assert!(row(&unused, "test-b").starts_with("SKIP"), "{unused:?}");
     }
 }

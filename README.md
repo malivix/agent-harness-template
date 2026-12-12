@@ -101,6 +101,7 @@ Check the queue on the relevant branch. A different checkout can show a differen
 - [Design](docs/design.md) and [proposed rulings](docs/rulings.md)
 - [Earlier acceptance results](docs/guide/acceptance.md)
 - [Setup times, upgrade checks and next experiments](docs/plans/done/2026-12-12-short-setup.md)
+- [Reference size and the optional standards comparison](docs/plans/done/2026-12-12-reference-scope.md)
 - [Short experiments](docs/research/measurement/2026-12-12-learning-loops.md)
 - [Writing guide](template/docs/standards/writing.md) for instructions, reports and documentation
 

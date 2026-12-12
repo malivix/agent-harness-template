@@ -117,6 +117,8 @@ Run the required verification tiers before delivery.
 
 ## Next experiments
 
+The [reference study](2026-12-12-reference-scope.md) reports the first comparison and its limits.
+
 1. Measure the smallest set of reference sections for installation, a failed test and an upgrade.
    In a disposable copy, move only material the tasks do not need. Compare each rule ID, link, decision and missing instruction.
    Keep the full source available. Reject a smaller version if it loses a required check or changes authority.

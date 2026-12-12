@@ -93,7 +93,7 @@ fn exit_line_finding(output: &ProgramOutput, qm: &str) -> Option<Finding> {
     if text.is_empty() {
         let message = format!("the program exited with {code} and printed nothing");
         let mut silent = finding(qm, None, None, message);
-        "Check the command and its inputs. For a gate run, cite gate.json."
+        "Review the command and its inputs. For a gate run, cite gate.json."
             .clone_into(&mut silent.fix);
         return Some(silent);
     }

@@ -409,12 +409,15 @@ fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
         writeln!(log, "--- stderr ---")?;
         log.write_all(&run.output.stderr)?;
     }
+    // Match the parser's Unicode whitespace rule. Invalid UTF-8 produces a
+    // replacement character in the parser, so it counts as output here.
+    let blank = |bytes: &[u8]| std::str::from_utf8(bytes).is_ok_and(|text| text.trim().is_empty());
     if let Some(code) = run.output.status
         && code != 0
         && run.fault.is_none()
         && !run.timed_out
-        && run.output.stdout.trim_ascii().is_empty()
-        && run.output.stderr.trim_ascii().is_empty()
+        && blank(&run.output.stdout)
+        && blank(&run.output.stderr)
     {
         writeln!(
             log,
@@ -438,6 +441,31 @@ fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_blank_streams_get_a_silent_exit_note() {
+        let fixture = crate::fixture::Fixture::new("silent_unicode");
+        let spec = ProgramSpec {
+            program: PathBuf::from("sample"),
+            args: Vec::new(),
+            env: Env::new(),
+            cwd: fixture.root().to_path_buf(),
+            timeout: Duration::from_secs(5),
+            log: fixture.root().join("sample.log"),
+        };
+        let mut run = ProgramRun::default();
+        run.output.status = Some(7);
+        run.output.stderr = "\u{a0}\u{2003}".as_bytes().to_vec();
+        write_log(&spec, &run).unwrap();
+        let log = std::fs::read_to_string(&spec.log).unwrap();
+        assert!(log.contains("exit code 7"), "{log:?}");
+        run.output.stderr.clear();
+        for bytes in ["界".as_bytes(), &[0xff]] {
+            run.output.stdout = bytes.to_vec();
+            write_log(&spec, &run).unwrap();
+            assert_eq!(std::fs::read(&spec.log).unwrap(), bytes);
+        }
+    }
 
     #[test]
     fn passthrough_keeps_named_and_prefixed_variables() {

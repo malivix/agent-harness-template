@@ -2,10 +2,10 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-This folder holds numbered procedures that a person or an agent follows to operate the project or its repository. Each runbook follows [DOC-06](../standards/docs.md#doc-06-runbooks-are-numbered-procedures). This index links every file in the folder.
+Use these procedures to operate the project. Each step includes a check. See [DOC-06](../standards/docs.md#doc-06-runbooks-are-numbered-procedures).
 
-| Runbook | Use it when |
+| Runbook | When to use it |
 | --- | --- |
-| [install-harness.md](install-harness.md) | a project adopts the harness for the first time |
+| [Install the harness](install-harness.md) | The project has no harness. |

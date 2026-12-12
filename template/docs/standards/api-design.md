@@ -4,39 +4,47 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-How public items are named, typed and grown. Only the owner changes a rule. The language's own API guidelines come from the pack supplement (the Rust API Guidelines in the rust pack). Breaking changes: [compatibility.md](compatibility.md).
+These rules cover public names, types and changes. Only the owner changes a rule. Each pack supplement gives the API guidelines for its language, such as the Rust API Guidelines. See [compatibility.md](compatibility.md) for breaking changes.
 
 ## 1. Scope: project units and published packages
 
-A public item is one that another unit can name. A published package has `published = true` in `harness/architecture.toml`. Rules about published packages cover those only; the rest cover all public items in the project.
+A public item is an item that another unit can name. A published package has `published = true` in `harness/architecture.toml`. Rules for published packages apply only to those packages. All other rules apply to all public items.
 
 ## 2. Types
 
 ### API-07 Newtypes hide their inner value
 
-- Rule: An ID, unit or checked value is a newtype with a private field (C-NEWTYPE-HIDE), built by a checked constructor or a fallible conversion. No implicit conversion to the inner type (C-DEREF). In languages without newtypes, use the nearest form, such as a branded type.
+- Rule: Use a newtype with a private field for an ID, unit or checked value (C-NEWTYPE-HIDE). Use a checked constructor or a fallible conversion. Never allow implicit conversion to the inner type (C-DEREF).
 - Checked by: `review`.
+
+In languages without newtypes, use the closest equivalent, such as a branded type.
 
 ### API-08 Builders take required values up front
 
-- Rule: Over three optional settings means a builder. Required values go in its constructor, not setters. Setters take the builder by value and return it. `build` returns a complete type, as a result type when it validates.
+- Rule: Use a builder for more than three optional settings. Pass required values only to the constructor. Setters take the builder by value and return it.
 - Checked by: `review`.
+
+The `build` method returns a complete type. If it validates the input, use a result type.
 
 ## 3. Errors
 
 ### API-10 One registry holds every error code, and a code is never reused
 
-- Rule: Each error code is one `contracts/error-codes.toml` row (`code`, `kind`, `status`, `since`). Errors use only the constants the pack's code generator writes from it. A code taken out of use becomes `retired` and keeps its row; it never returns with a new meaning.
+- Rule: Give each error code one row in `contracts/error-codes.toml` with `code`, `kind`, `status` and `since`. Use only the constants that the code generator in the pack creates from these rows.
 - Checked by: `review`.
 
-Form: `<area>.<snake_case_cause>`, as `auth.login_required`. `status` is `active`, `deprecated` or `retired`. `kind` is one of the project's error kinds, which fixes the exit code in the `exit-codes` surface ([COMPAT-01](compatibility.md#compat-01-each-public-contract-is-listed-with-its-snapshot)). Deprecation follows [COMPAT-03](compatibility.md#compat-03-deprecate-before-you-remove).
+When you take a code out of use, mark it `retired` and keep its row. Never reuse the code with a new meaning.
+
+Use the form `<area>.<snake_case_cause>`, as in `auth.login_required`. Set `status` to `active`, `deprecated` or `retired`. Set `kind` to a project error kind. The kind determines the exit code in the `exit-codes` surface ([COMPAT-01](compatibility.md#compat-01-each-public-contract-is-listed-with-its-snapshot)). Follow [COMPAT-03](compatibility.md#compat-03-deprecate-before-you-remove) for deprecation.
 
 ## 4. Surface
 
 ### API-11 The public surface is small and every change shows
 
-- Rule: Each public surface is as small as callers need. In a published package, the committed public API list (the pack's API listing tool, such as `cargo public-api` or api-extractor) changes in the code's pull request. Another unit's public type in a signature needs that unit in `public_deps`.
+- Rule: Keep each public surface as small as callers need. If a signature uses a public type from another unit, list that unit in `public_deps`.
 - Checked by: `review`.
+
+For a published package, update the committed public API list in the same pull request as the code. Use the listing tool from the pack, such as `cargo public-api` or api-extractor.
 
 ## Rules in language packs
 

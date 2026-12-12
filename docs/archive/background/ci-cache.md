@@ -10,7 +10,7 @@ Status: research note, **Proposed**. The design below is the author's choice. Th
 1. Question: which caches and build settings cut the wall time of nexo CI without a weaker check or a stale result?
 2. Class: Small choice. Three sources at least, with a search log.
 3. Criteria: (a) every gate step still runs on the code under test; (b) no pull request can write a cache that main or another pull request restores; (c) a cached file never makes cargo skip a changed workspace crate; (d) the per-job wall time drops.
-4. Decision: the cache steps of `.github/workflows/ci.yml` and `scheduled.yml`, and [harness.md section 15.3](../../standards/harness.md#153-ci-caches).
+4. Decision: the cache steps of `.github/workflows/ci.yml` and `scheduled.yml`, and [harness.md section 15.3](../../../template/docs/standards/harness.md#123-ci-caches).
 5. Out of scope: splitting or reordering gate steps, a remote sccache store, and ephemeral runners.
 
 ## How to read this
@@ -125,7 +125,7 @@ Inference: a nextest archive would need a build job that `fast` and `full` wait 
 
 Inference: `fast` and `full` should stay two parallel jobs on two runners. One shared build would run them in series and raise the wall time.
 
-Inference: caching the dependencies of the merge-base build would save about a third of its 33 s, from the laptop ratio. It needs an xtask change, because the worktree and its target are removed first. Caching the gate binary by merge-base SHA would skip the build. But then the gate is a file from a cache, which changes the trust statement of [harness.md section 15.1](../../standards/harness.md#151-merge-base-checks). Deferred.
+Inference: caching the dependencies of the merge-base build would save about a third of its 33 s, from the laptop ratio. It needs an xtask change, because the worktree and its target are removed first. Caching the gate binary by merge-base SHA would skip the build. But then the gate is a file from a cache, which changes the trust statement of [harness.md section 15.1](../../../template/docs/standards/harness.md#121-merge-base-checks). Deferred.
 
 Inference: a pull request run reads main's caches only. Until main has run once with this design, a pull request run is cold for both caches.
 

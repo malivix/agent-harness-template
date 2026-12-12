@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: the form of a reviewer agent's findings and the author's replies, and the parts a script can check through git and the GitHub API. It feeds [git-review.md](../../standards/git-review.md).
+Scope: the form of a reviewer agent's findings and the author's replies, and the parts a script can check through git and the GitHub API. It feeds [git-review.md](../../../template/docs/standards/git-review.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which fixed form for review findings and replies can a deterministic script check?

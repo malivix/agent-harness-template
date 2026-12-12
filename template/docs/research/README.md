@@ -2,23 +2,27 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-This folder holds research notes, tool notes, spike notes and background research. The method is in [research.md](../standards/research.md): state the question first (RES-01), fetch each source you cite (RES-03) and keep findings apart from inference (RES-04).
+This folder contains project research. The [research standard](../standards/research.md) gives the method for each type of question.
 
 ## Folders
 
-| Path | Holds | File name |
+| Path | Content | File name |
 | --- | --- | --- |
-| `topics/` | One note per topic that feeds a standard, an ADR or a QM row | `short-topic.md` |
-| `tools/` | One note per outside tool: version, release date, read date, activity, cooldown (RES-06) | `tool-name.md` |
-| `spikes/` | One dated note per spike; the spike code never merges (RES-11) | `YYYY-MM-DD-sq-NN-short-name.md` |
-| [background/](background/quality-agent-harness.md) | Research this template was built on; read-only, kept unchanged | as copied |
-| [open-spikes.md](open-spikes.md) | The index of open spikes and questions with no spike ID yet | |
+| `topics/` | One topic for a standard, a decision record or a quality measure | `short-topic.md` |
+| `tools/` | One tool with its version, release date, read date, activity and cooldown (RES-06) | `tool-name.md` |
+| `spikes/` | One dated note per experiment (RES-11) | `YYYY-MM-DD-sq-NN-short-name.md` |
+| [open-spikes.md](open-spikes.md) | Open experiments and questions without an ID | |
+
+## Source notes
+
+The template repository keeps the original studies in docs/archive/background.
+Use the template revision for your project.
 
 ## Note header
 
-A research note opens with the common header lines of [DOC-02](../standards/docs.md#doc-02-each-doc-opens-with-status-and-date-and-each-folder-readme-links-every-file), then two more lines (RES-02):
+Use the [DOC-02 header](../standards/docs.md#doc-02-each-doc-opens-with-status-and-date-and-each-folder-readme-links-every-file) with the two extra lines from RES-02.
 
 ```text
 # Title
@@ -30,8 +34,28 @@ Recheck: YYYY-MM-DD
 Scope: <the question, the size class and what is out of scope>
 ```
 
-The recheck date is at most the number of months that `harness/project.toml` sets in `[docs] research_recheck_months` after the date. The note gives the answer first and ends with `## Sources`, one link and read date per source.
+1. Before the search, state the question, criteria, size class, decision and exclusions (RES-01).
+2. Set the recheck date within the interval in `harness/project.toml` under `[docs] research_recheck_months`.
+3. Open each source you cite in this session (RES-03). Give the answer first. Separate observations from inferences (RES-04).
+4. End with `## Sources`. Give the link and read date for each source.
 
 ## Spikes
 
-A spike answers one question that blocks a rule or a QM row. It runs on a `chore/sq-NN-<name>` branch that never merges. Only its dated note under `spikes/` merges, with these sections: Question, Setup, Method, Results, Inference, Answer, Unblocks, Still unverified, Proposed changes, Sources. The spike ID comes from [open-spikes.md](open-spikes.md). A spike proposes a rule change; it never makes one.
+A spike is a short experiment. It answers one question that blocks a rule or a quality measure.
+
+1. Get the ID from [open-spikes.md](open-spikes.md). Use a `chore/sq-NN-<name>` branch.
+2. Run the smallest experiment that can answer the question. For a comparison, use the same cases for both versions.
+3. Merge only the dated note in `spikes/`. Never merge the branch or its code. A spike can propose a rule change only.
+
+| Section | Include |
+| --- | --- |
+| Question | What result would change the decision? |
+| Setup | Inputs and versions |
+| Method | Exact commands |
+| Results | Observed values and units for each case |
+| Inference | What the observations suggest |
+| Answer | The shortest supported answer |
+| Unblocks | The rule or measure that needs the answer |
+| Still unverified | Missing cases or checks and the reasons |
+| Proposed changes | What to keep, change or reject |
+| Sources | Links and read dates |

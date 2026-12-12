@@ -1,11 +1,11 @@
 # Architecture map
 
-This file lists the parts of the project by layer. `harness/architecture.toml` is the source, and the layer checks of the language packs hold each part to it. The [architecture](docs/architecture/architecture.md) gives the jobs of each part.
+List the layers in the order in `harness/architecture.toml`. Start with the lowest layer.
+Describe each part in the [architecture document](docs/architecture/architecture.md).
 
-The layers, from the lowest:
-
-| Layer | Holds | Parts |
+| Layer | Purpose | Parts |
 | --- | --- | --- |
 | <layer> | <what this layer holds> | <parts in it> |
 
-Dependencies point down the layers ([CODE-12](docs/standards/code.md#code-12-dependencies-point-down)).
+A part can depend on parts in its own layer or a lower layer.
+Keep dependencies free of cycles. See [CODE-12](docs/standards/code.md#code-12-dependencies-point-down).

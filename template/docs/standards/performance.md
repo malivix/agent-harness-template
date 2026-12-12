@@ -4,9 +4,9 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-How the project measures speed, memory, size and startup. Only the owner changes a rule. A rule marked **Proposed** is not in force. Thresholds: [quality-measures.md section 3.8](quality-measures.md#38-performance-and-size), QM-73 to QM-79. Benchmark list: the benchmarks section of [architecture.md](../architecture/architecture.md). Background research: [quality-performance.md](../research/background/quality-performance.md).
+This standard covers speed, memory, size and startup. Only the owner changes a rule. A rule marked **Proposed** is not in force. See QM-73 to QM-79 in [quality-measures.md section 3.8](quality-measures.md#38-performance-and-size) for thresholds. The benchmarks section of [architecture.md](../architecture/architecture.md) lists the benchmarks. See the [research index](../research/README.md) for the source notes.
 
-Terms: **Ir** is instructions executed, counted by an instruction-counting harness (Gungraun under Valgrind in the rust pack). A **hot path** runs on every request or call and is listed in `harness/perf.toml`. Until the first benchmark exists, no perf step runs and every rule here is review.
+**Ir** is the number of instructions that the program executes. An instruction-counting harness measures Ir (Gungraun under Valgrind in the Rust pack). A **hot path** runs on every request or call. `harness/perf.toml` lists these paths. Until the first benchmark exists, no performance step runs. Reviewers check every rule here during that period.
 
 ## 1. Counts gate, wall time reports
 
@@ -17,54 +17,58 @@ Terms: **Ir** is instructions executed, counted by an instruction-counting harne
 
 ### PERF-02 Compare on the same runner in the same job
 
-- Rule: A relative gate builds the pull request and the default branch on one runner image in one CI job, never against a number stored from another machine.
+- Rule: A relative gate builds the pull request and the default branch on one runner image in one CI job. Never compare the result with a value from another machine.
 - Checked by: `review`.
 
 ### PERF-03 A threshold sits above measured noise
 
-- Rule: Before a relative threshold gates, run the suite twice on an unchanged commit; the threshold is at least three times the largest change seen.
+- Rule: Before you use a relative threshold as a gate, run the suite twice on the same unchanged commit. Set the threshold to at least three times the largest change you measure.
 - Checked by: `review`.
 
 ## 2. The budget file `harness/perf.toml`
 
-`harness/perf.toml` holds the required benchmark IDs, the hot-path list and the heap bounds per scenario. It is a [protected file](harness.md#8-protected-files), and a raised bound needs an owner-accepted ADR (HAR-03). Thresholds stay in quality-measures.md.
+`harness/perf.toml` lists the required benchmark IDs, hot paths and heap bounds for each scenario. This is a [protected file](harness.md#8-protected-files). To raise a bound, you need an ADR that the owner accepts (HAR-03). Thresholds stay in quality-measures.md.
 
 ## 3. Benchmark design
 
-The count harness runs on Linux CI only. The timing harness runs in the scheduled tier only. The gate reads the count harness's JSON summary, never text.
+The count harness runs on Linux CI only. The timing harness runs in the scheduled tier only. The gate reads only the JSON summary from the count harness. It never reads text output.
 
 ### PERF-04 Each hot path has a benchmark that keeps its work
 
-- Rule: Each hot path has a benchmark with its ID in `harness/perf.toml`, inputs fixed in the benchmark file and kept from the optimizer (such as `black_box`) with the outputs. Its setup does none of the path's work.
+- Rule: Give each hot path a benchmark. List its ID in `harness/perf.toml`.
 - Checked by: `review`.
+
+Fix the inputs in the benchmark file. Keep the inputs and outputs from the optimizer (for example, with `black_box`). The setup must do none of the work of the hot path.
 
 ### PERF-05 A drop over the flag limit gets a second look
 
-- Rule: When a benchmark gets cheaper by more than the QM-74 flag limit, the report flags it and review confirms the work still runs; the flag never gates.
+- Rule: If the cost of a benchmark falls by more than the QM-74 flag limit, the report flags the result. Reviewers check that the benchmark still does the work. The flag never blocks a change.
 - Checked by: `review`.
 
 ## 4. Memory
 
-Heap tests use a test-support counting allocator. A hot path has a zero-allocation test: snapshot, run, assert no new blocks. [QM-75](quality-measures.md#38-performance-and-size) owns the bounds; bounds only fall.
+Heap tests use a test-support counting allocator. Each hot path has a zero-allocation test. The test takes a snapshot, runs the path and asserts that there are no new blocks. [QM-75](quality-measures.md#38-performance-and-size) sets the bounds. Bounds can only decrease.
 
 ### PERF-06 Heap tests read their bounds from the budget file
 
-- Rule: A heap test reads its bound from `harness/perf.toml` by scenario ID, never from a literal in test code.
+- Rule: A heap test reads its bound from `harness/perf.toml` by scenario ID. Never use a literal bound in the test code.
 - Checked by: `review`.
 
 ## 5. Size and startup
 
 ### PERF-07 Size and startup have budgets
 
-- Rule: The size budget covers every shipped binary or bundle in default and full feature builds ([QM-76](quality-measures.md#38-performance-and-size)). The startup budget covers the project's `--version` call and one real end-to-end request, in a QM row the project adds to [section 3.8](quality-measures.md#38-performance-and-size).
+- Rule: The size budget covers every shipped binary or bundle in default and full feature builds ([QM-76](quality-measures.md#38-performance-and-size)). Add a QM row for the startup budget in [section 3.8](quality-measures.md#38-performance-and-size). It covers the project's `--version` call and one real end-to-end request.
 - Checked by: `review`.
 
 ## 6. Tools and data
 
 ### PERF-10 One harness per kind, and results stay with us
 
-- Rule: One count harness and one timing harness, both named by the pack (Gungraun and Criterion in the rust pack); no other benchmark harness enters the project, and no result goes to a hosted service.
+- Rule: Use only one count harness and one timing harness. The pack names both. Never send results to a hosted service.
 - Checked by: `review`.
+
+The Rust pack uses Gungraun and Criterion.
 
 ## Rules in language packs
 

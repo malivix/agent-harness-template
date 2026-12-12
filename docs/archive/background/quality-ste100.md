@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: what the ASD-STE100 specification is, its licence, how its writing rules map onto the WR rules, and which of them an own prose check can count. It feeds [writing.md](../../standards/writing.md).
+Scope: what the ASD-STE100 specification is, its licence, how its writing rules map onto the WR rules, and which of them an own prose check can count. It feeds [writing.md](../../../template/docs/standards/writing.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which controlled English writing rules can nexo adopt and check by machine, and may it use the STE dictionary or name?

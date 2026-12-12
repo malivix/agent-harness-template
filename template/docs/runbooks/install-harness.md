@@ -2,57 +2,103 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-This runbook installs the harness into a project with `harness init`. It follows [DOC-06](../standards/docs.md#doc-06-runbooks-are-numbered-procedures). The `harness` commands come from the runner (stage S3 of the template); the flags below are **unverified** until that stage ships.
+Install the runner, preserve project files and test the installation.
 
 ## When to use
 
-Use it when a project adopts the harness for the first time. To move an installed project to a newer template, run `harness upgrade` instead (the `upgrade-harness` skill).
+Use this procedure once per project. If `harness/harness.lock` exists, use the `upgrade-harness` skill.
 
 ## Before you start
 
-- The owner of the project is present. Steps marked (owner) install tools, change git config or change forge settings, so the owner runs them. They are tier T4 acts ([agent-conduct.md](../standards/agent-conduct.md#autonomy-tiers)).
-- The `harness` binary is installed and its version matches `runner_version` in the template's `harness/project.toml`. In v1 the owner installs it from a local clone of the template with `cargo install --path runner`.
-- You know the layout of the project:
+The examples use a template clone at `~/src/agent-harness-template`.
+Replace `my-login` with the GitHub login of the owner. Without GitHub, omit `--owner my-login`.
 
-| Layout | What it is | What `init` does |
-| --- | --- | --- |
-| `folder` | One folder with no version control | Writes the files; checks that need history report SKIP with the reason "no VCS". Changed files come from a snapshot taken at the last green verify. |
-| `repo` | One git repository | Writes the files at the repository root. |
-| `monorepo` | One repository with several units | Writes one `[[unit]]` table per unit, each with its packs. Steps with `scope = "changed-units"` run per unit. |
-| `multi-repo` | A folder that holds several repositories | Writes `harness/workspace.toml` at the root with one `[[repo]]` per repository. Each repository gets its own `harness/project.toml` and gates, and inherits the root standards, skills and policy. |
+Follow the [autonomy tiers](../standards/agent-conduct.md#autonomy-tiers).
+The owner controls protected files, Git hook settings and forge settings.
+Continue independent work while you wait for a decision.
+
+| Project | Options for `harness init` |
+| --- | --- |
+| Folder without Git | `--layout folder --vcs none` |
+| One Git repository | `--layout repo` |
+| One repository with several units | `--layout monorepo` |
+| Folder with several repositories | `--layout multi-repo` |
 
 ## Steps
 
-Each step ends with its proof.
+1. Record the current checks, build commands and agent instructions. Identify each source.
+2. Install the runner with `cargo install --locked --path ~/src/agent-harness-template/runner`. Outside a project, `harness doctor` shows the runner version.
+3. At the project root, run the command below with the applicable layout options. Check the reported layout and packs.
 
-1. Read the project's CI, build files and any existing agent files (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`). Proof: a list of the commands that pass today, with the file each came from.
-2. Run `harness init --layout <layout> --packs core,<language>` at the project root. `init` adds to a file it can extend, such as `AGENTS.md` or `CLAUDE.md`; next to any other existing file it writes a `.harness-new` copy. It prints each change and each step left. Proof: the report, and `git diff` removes no line of the project's except the permission rules the report names and renamed headings.
-3. Settle each `.harness-new` file as the report says, then delete the copy. Proof: `git status --short | grep harness-new` prints nothing.
-4. Fill `harness/project.toml` with the project's facts: name, description, owner, default branch, units. Fill the project sections of `AGENTS.md`, `ARCHITECTURE.md` and `harness/architecture.toml`. Proof: `harness check-harness` prints `harness: ok`.
-5. Run `harness sync`. It writes the generated files: the managed section of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, the `.codex/` files, `CODEOWNERS`, the CI workflow and the git hooks. Proof: a second `harness sync` changes no file.
-6. (owner) Run `harness tools install`. Proof: `harness doctor` reports no missing tool.
-7. Record old violations. Run `harness verify full`, then `harness ratchet update`, which writes each old finding of a ratchet measure into its ratchet file, so a project with debt can pass. The owner reviews these first entries in the install pull request. Proof: `harness verify full` exits 0 with no `UNKNOWN` row.
-8. (owner) Run the `git config core.hooksPath` command that `harness init` printed. Agents are denied this command. Proof: `harness doctor` reports the hooks as on.
-9. Test a worktree. Run `harness workon chore/harness-smoke`, then `harness verify fast` in it. Proof: the last line has `0 failed, 0 unknown`. Then remove the worktree with `harness workon --remove chore/harness-smoke`.
-10. (owner) In the forge settings, set the rulesets that `harness/project.toml` names in `[forge] rulesets` on the default branch, require the `required` job, and turn on code owner review for `CODEOWNERS`. Proof: the ruleset page lists the `required` check.
+   ```sh
+   harness init --from ~/src/agent-harness-template --owner my-login
+   ```
+
+   The runner detects language packs. To select packs, add an option such as `--packs rust,typescript`.
+   For a workspace, check `harness workspace list`. Repeat the procedure in each repository without a harness.
+   See [Layouts](../layouts.md) for the root checks.
+
+4. Compare the changes with your record. Check headings and agent permissions.
+5. Follow the report for each `.harness-new` copy. Preserve the project changes before you remove the copy.
+6. Compare the name, description, owner and units in `harness/project.toml` with the project files.
+7. For Git, check `default_branch` in `harness/project.toml` and `harness/gates.toml`. Both values must name the actual default branch.
+
+   The runner uses the current branch name. After installation on a work branch, the owner can correct both files before the first merge.
+
+8. Complete `AGENTS.md` and `ARCHITECTURE.md`. Check the layers against `harness/architecture.toml` if it exists.
+9. Run `harness sync`. Check that `harness sync --check` reports `generated files up to date`.
+10. Run `harness tools install`. Check that `harness doctor` ends with `doctor: ok`.
+
+    For a quick trial, `harness tools install --skip-scheduled` omits tools that only scheduled checks use.
+    The doctor command can still report those tools as missing. Install all pins to complete setup.
+
+11. Run `harness check-harness`. Look for `harness: ok`.
+12. Run `harness verify fast`. Look for `0 failed, 0 unknown` in the project summary.
+13. Run `harness verify full` for the installation. Apply the same summary check. Record failures and deferred checks.
+
+### Folder without Git
+
+Edit in place. History checks can show `SKIP` with `no VCS`.
+The owner can review the policy, gates and quality settings and run `harness trust` at a terminal.
+If the settings still match, `harness verify fast` reports `policy pinned`. Without the pin, the result is advisory.
+
+### Git repository
+
+1. Check the hook report from `init`. If it names existing hooks, keep them and follow the integration instructions.
+2. If necessary, the owner runs the printed `git config core.hooksPath` command. Check for `git hooks: on` with `harness doctor`.
+
+   Git uses one hook folder. If another folder calls the harness, check those calls directly.
+   The runner can report `git hooks: off` in this case.
+
+3. After the default branch contains the installation, run `harness workon chore/harness-smoke`. Check the printed branch and worktree path.
+4. In the new worktree, run `harness verify fast`. Check for `0 failed, 0 unknown`.
+5. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
+
+For GitHub, the owner applies the rulesets in `harness/project.toml` to the default branch.
+Require the `required` check and code owner review.
+Check that the default branch has `CODEOWNERS`.
+An owner comment with `/approve` can satisfy the runner. A separate review requirement on the forge still applies.
 
 ## Check
 
-Run `harness doctor` and `harness verify fast`. Expect no missing tool, the hooks as on, no drift from `harness upgrade --check`, and a last line with `0 failed, 0 unknown`.
+Run `harness upgrade --check --from ~/src/agent-harness-template` against the same template.
+Expect `upgrade: up to date` in each repository.
+At a workspace root, run `harness verify fast --all-repos`.
+Compare the count after `workspace: PASS` with the expected checkouts.
 
 ## If a step fails
 
-| Step | What to do |
+| Result | Action |
 | --- | --- |
-| 2 | Read the error. A wrong layout or pack name is a usage error (exit 2); fix the flag and rerun. |
-| 4 | Fix the reported entry, then run the check again. |
-| 5 | A file `sync` cannot write is a config error (exit 3). Fix `harness/project.toml` or `harness/policy.toml`. |
-| 6 | Ask the owner. A failed install is an environment problem, never a reason to skip a tool. |
-| 7 | A finding that is not old debt is a defect. Fix it or open an issue; never add it to a ratchet. |
-| Any other | Stop and run `harness blocked "<reason>"`. |
+| Unknown layout or pack | Correct the option and repeat the command. |
+| Generated files differ | Follow the reported fix. Correct the source settings and repeat `harness sync`. |
+| Tool installation fails | Record the error with `harness blocked "<reason>"`. Keep the tool requirement. |
+| A check fails | Use `debug-a-failure`. Record the step and log path. Fix the cause. |
+| Existing debt | Report findings for owner review. `harness ratchet update` can tighten existing entries only. |
+| Other unresolved failure | Run `harness blocked "<reason>"`. Include the command and its result. |
 
 ## Last run
 
-None yet.
+No complete installation recorded for this project.

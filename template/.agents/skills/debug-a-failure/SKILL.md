@@ -1,19 +1,28 @@
 ---
 name: debug-a-failure
-description: Find the cause of a failing verify step or test. Use when a verify row shows FAIL or a test fails for an unclear reason.
+description: Find the cause of a failed test, a FAIL or UNKNOWN row, or a check that did not run.
 ---
 
 # Debug a failure
 
-1. Read the FAIL row: parsed diagnostics, a fix line, then a log path under `.artifacts/verify/<time>/`. Read the whole log.
-2. Rerun only that step: `harness verify fast --step <id>`, or one test with the pack's one-test command (the rust pack: `cargo nextest run --locked -p <package> <test-name>`).
-3. Form one hypothesis, change one thing, rerun. Undo a change that did not help.
-4. Fix the cause, not the check.
-5. When the step still fails, name the case:
-   - **A sandbox or OS denial.** The log shows the denial itself: `Operation not permitted`, `EPERM` or a sandbox message. If your diff does not add the denied action, confirm the same denial on the merge base (`harness check <id>` in a clean merge-base worktree). Do not ask and do not block. Report the step as not run, denied by the sandbox, with the quoted denial and the log path (DONE-03 in `docs/standards/done.md`), and continue. If your diff adds the denied action, say so: only CI can show that the step passes. A command the policy denies is not this case: follow `docs/standards/agent-conduct.md`.
-   - **A check your diff did not cause:** follow AGT-06 in `docs/standards/agent-conduct.md`.
-   - **A failure in your own change:** after two failed attempts on the same step, run `harness blocked "<reason>"` and report.
+1. Read the row in `.artifacts/verify/<time>/gate.json` and the step log. Find the first unexpected result.
+2. Use the tier that failed. For a row such as `lint@api`, use the step ID `lint` from `harness/gates.toml`.
+3. Run `harness verify <tier> --step <id>`. For one failed test, use the test command for that package.
+4. Confirm that the intended step ran on the intended input. SKIP and DEFER give no result for that step.
+5. Predict what one change will do. Make that change. Repeat the same check. Remove your change if it made no improvement.
+6. Fix the cause. Never weaken a test. If the test or specification looks wrong, run `harness blocked "<reason>"` and stop.
+
+## If the failure continues
+
+- If the system denies access, check whether your change added the action. Report the exact denial without private data.
+- For an earlier defect, compare the same input in a clean worktree at the merge base (AGT-06).
+  Use `harness check <id>` only for a built-in check. For a program, use the same command and environment.
+  If you cannot repeat the check, report the cause as unknown.
+- For an unchanged sandbox denial at the base, report the denied step as `not run`. Continue other work (DONE-03).
+- If your change needs the denied action, state that CI must check it. For a policy denial, follow AGT-07.
+- After two failed attempts on your own defect, run `harness blocked "<reason>"`. Report both attempts.
 
 ## Reporting
 
-The step, the log path, the cause, the fix and the passing rerun, or why you stopped. For a denied step: the step, "not run", the quoted denial and the log path.
+Name the step, cause, log path and fix. Quote the result of the repeat check.
+For a check that did not run, give the reason and the evidence.

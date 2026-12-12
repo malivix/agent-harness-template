@@ -1891,7 +1891,7 @@ reason = "harness research, template repo docs"
 [[file]]
 path = "docs/research/topics/ci-cache.md"
 action = "keep"
-target = "template/docs/research/background/ci-cache.md"
+target = "docs/archive/background/ci-cache.md"
 reason = "generic CI research"
 
 [[file]]
@@ -1921,109 +1921,109 @@ reason = "nexo product research"
 [[file]]
 path = "docs/research/topics/quality-agent-harness.md"
 action = "keep"
-target = "template/docs/research/background/quality-agent-harness.md"
+target = "docs/archive/background/quality-agent-harness.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-algorithms.md"
 action = "keep"
-target = "template/docs/research/background/quality-algorithms.md"
+target = "docs/archive/background/quality-algorithms.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-architecture.md"
 action = "keep"
-target = "template/docs/research/background/quality-architecture.md"
+target = "docs/archive/background/quality-architecture.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-clarity.md"
 action = "keep"
-target = "template/docs/research/background/quality-clarity.md"
+target = "docs/archive/background/quality-clarity.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-comments.md"
 action = "keep"
-target = "template/docs/research/background/quality-comments.md"
+target = "docs/archive/background/quality-comments.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-complexity.md"
 action = "keep"
-target = "template/docs/research/background/quality-complexity.md"
+target = "docs/archive/background/quality-complexity.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-data-structures.md"
 action = "keep"
-target = "template/docs/research/background/quality-data-structures.md"
+target = "docs/archive/background/quality-data-structures.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-design-process.md"
 action = "keep"
-target = "template/docs/research/background/quality-design-process.md"
+target = "docs/archive/background/quality-design-process.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-duplication-dead-code.md"
 action = "keep"
-target = "template/docs/research/background/quality-duplication-dead-code.md"
+target = "docs/archive/background/quality-duplication-dead-code.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-patterns.md"
 action = "keep"
-target = "template/docs/research/background/quality-patterns.md"
+target = "docs/archive/background/quality-patterns.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-performance.md"
 action = "keep"
-target = "template/docs/research/background/quality-performance.md"
+target = "docs/archive/background/quality-performance.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-process-docs.md"
 action = "keep"
-target = "template/docs/research/background/quality-process-docs.md"
+target = "docs/archive/background/quality-process-docs.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-review-comments.md"
 action = "keep"
-target = "template/docs/research/background/quality-review-comments.md"
+target = "docs/archive/background/quality-review-comments.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-rust-practice.md"
 action = "keep"
-target = "template/docs/research/background/quality-rust-practice.md"
+target = "docs/archive/background/quality-rust-practice.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-security.md"
 action = "keep"
-target = "template/docs/research/background/quality-security.md"
+target = "docs/archive/background/quality-security.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-ste100.md"
 action = "keep"
-target = "template/docs/research/background/quality-ste100.md"
+target = "docs/archive/background/quality-ste100.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-testing.md"
 action = "keep"
-target = "template/docs/research/background/quality-testing.md"
+target = "docs/archive/background/quality-testing.md"
 reason = "generic research behind the standards"
 
 [[file]]
 path = "docs/research/topics/quality-useful-tests.md"
 action = "keep"
-target = "template/docs/research/background/quality-useful-tests.md"
+target = "docs/archive/background/quality-useful-tests.md"
 reason = "generic research behind the standards"
 
 [[file]]

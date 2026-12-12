@@ -1,16 +1,39 @@
 ---
 name: review-change
-description: Get an independent review of a diff from the reviewer agent in a fresh context. Use before merging any pull request.
+description: Get one independent review of the current commit before a merge. Repeat the review after a fix.
 ---
 
 # Review a change
 
-1. Read the default branch from `harness/project.toml` (`[workspace] default_branch`). Confirm the diff: `git diff origin/<default-branch>...HEAD`.
-2. Save the diff to a scratch file (`git diff origin/<default-branch>...HEAD > .harness/out/pr.diff`). Claude Code: start the `reviewer` agent with that path, the worktree path and the issue or plan text, and no summary of your own, so its context stays fresh.
-   Codex: `git diff origin/<default-branch>...HEAD | codex exec --sandbox read-only --ephemeral "$(cat .agents/agents/reviewer.md) Plan: <issue or plan>"`.
-3. Fix each blocker and major finding, or answer it with evidence. Rerun `harness verify fast`.
-4. Use one reviewer per round. After fixes, a new round reviews the new head. Do not start parallel or extra reviewer agents.
+1. Read the default branch in `harness/project.toml`. Check the base and head commits against the pull request.
+2. Create a private scratch folder. Save the diff there. Check for private data and missing files.
+3. Put the task and specification in a separate file. Omit your conclusions and chat history.
+4. Start one reviewer in a fresh context. Give the reviewer the worktree path, diff, task and specification.
+
+For Claude Code, use the `reviewer` agent. For Codex, run these commands from the worktree.
+Use the actual base reference and file names in place of the examples.
+
+```sh
+mkdir -p .harness/out
+git diff origin/main...HEAD > .harness/out/pr.diff
+```
+
+Use an existing private scratch folder for the redirection. Save the task and specification in task.md there.
+Check the files before this step. If an input is missing or empty, stop the review.
+
+```sh
+cat .agents/agents/reviewer.md .harness/out/task.md .harness/out/pr.diff > .harness/out/review.txt &&
+  codex exec --sandbox read-only --ephemeral - < .harness/out/review.txt
+```
+
+## Act on the review
+
+1. Check each finding against the source. Apply GIT-10. Give evidence for any disagreement.
+2. Resolve each blocker before merge. The owner resolves a dispute about a blocker.
+3. Fix a major finding or link its issue. If the code changes, run `harness verify fast` again.
+4. For a new head commit, start a new round. Use one reviewer per round.
 
 ## Reporting
 
-Findings per severity and what you did about each blocker and major one.
+Give the head commit and count by severity. State the action for each blocker and major finding.
+Report missing input or an incomplete review.

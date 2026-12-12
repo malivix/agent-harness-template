@@ -4,7 +4,41 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Only the owner changes a rule. These rules cover Markdown, skills, agent prompts, commit bodies and CLI messages. Review checks them; no step does.
+Only the owner changes a rule. These rules cover Markdown, skills, agent prompts, commit bodies and CLI messages. Reviewers check the text. No automatic check can verify the meaning.
+
+## How to apply Simplified Technical English
+
+**Proposed** editorial guidance for all project text, including prompts, help, comments, check results and reports.
+Use [ASD-STE100, Issue 9](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) for the full rules and dictionary.
+Keep commands, file names, rule IDs, quoted results and source titles exact. Explain them in the text around them.
+This guidance adds no hook or permission request. It does not change the status of a WR rule.
+
+| Section | Check during review |
+| --- | --- |
+| 1. Words | Check the part of speech, form and meaning in the dictionary. Use American spelling. Keep one name for each technical concept. |
+| 2. Nouns | Split groups of more than three nouns. Retain the full official name if a shorter form changes the meaning. |
+| 3. Verbs | Name the actor. Use a simple verb form. Give the action as a verb. Check participles and technical verbs in context. |
+| 4. Sentences | Give one idea at a time. Keep necessary articles and connecting words. Use a list for alternatives. Write words in full. |
+| 5. Procedures | Give the condition first. Then give one command per sentence. Use at most 20 words. Put information only in notes. |
+| 6. Descriptions | Introduce the subject first. Keep each paragraph to one topic and at most six sentences. Use at most 25 words per sentence. |
+| 7. Safety | Identify the risk level. Put the required action before the hazard. State the consequence. |
+| 8. Punctuation | Check the word count with the rules for names, values, units, quotes, parentheses and lists. Avoid semicolons in prose. |
+| 9. Practice | Read the whole instruction again. If a replacement changes the meaning, write a new sentence. Check for phrasal verbs and inconsistent terms. |
+
+Use the glossary to select technical terms. A project term still needs a valid technical use.
+For example, write “Run the test” to describe an action. Use “test” as the name of the check.
+If a term has two meanings, name the specific object. For example, use “approval of the plan” or “approval of the head commit.”
+
+**Example report**
+
+> The fix preserved the local file. The focused test passed. CI has no result for this commit.
+> I will check the new commit. No owner decision is necessary.
+
+**Example question**
+
+> Can we add the parser dependency? I recommend the existing parser. It reads both sample files and avoids a new dependency.
+
+## Rules
 
 ### WR-01 One idea per sentence
 
@@ -40,7 +74,7 @@ Only the owner changes a rule. These rules cover Markdown, skills, agent prompts
 
 ### WR-09 Every claim has a source or a label
 
-- Rule: A claim about another tool or a spec links its research note; mark any other claim **unverified** or **Decided**.
+- Rule: A claim about another tool or a spec links its research note. Mark any other claim **unverified** or **Decided**.
 
 ### WR-10 Decide and state
 
@@ -60,7 +94,7 @@ Only the owner changes a rule. These rules cover Markdown, skills, agent prompts
 
 ### WR-14 Read it fresh before you finish
 
-- Rule: Before you finish a durable document, cut chatbot phrases and inflated claims. For `AGENTS.md` and agent prompts, then give it to the `fresh-reader` agent with one question; for other documents the fresh read is optional.
+- Rule: Before you finish a durable document, cut chatbot phrases and inflated claims. For `AGENTS.md` and agent prompts, then give it to the `fresh-reader` agent with one question. For other documents the fresh read is optional.
 
 ### WR-15 A claim about privacy or security states its limit
 
@@ -77,7 +111,8 @@ Only the owner changes a rule. These rules cover Markdown, skills, agent prompts
 | accept | The owner sets a rule, an ADR or a milestone to accepted. Only the owner accepts. |
 | agent | An AI coding tool, such as Claude Code or Codex, or a subagent it starts. |
 | default branch | The branch pull requests merge into (`harness/project.toml` `[workspace] default_branch`, `main` by default). |
-| examined count | The number of items a step looked at; zero proves nothing and fails. |
+| examined count | The number of items a step looked at. Zero proves nothing and fails. |
+| head commit | The latest commit on the branch under review. |
 | gate | The steps of one tier that a change must pass, run by `harness verify <tier>`. Also the last stage word. |
 | hook | A command the agent tool or git runs around an action. |
 | measure | One QM row: what is counted, by which tool, in which tier. |
@@ -87,7 +122,7 @@ Only the owner changes a rule. These rules cover Markdown, skills, agent prompts
 | planted fault | A known bad input in a check's own tests that proves the check catches it. |
 | reviewer agent | An agent in a fresh context that reviews a diff. |
 | reward hacking | Making a check pass without doing the task, such as by editing the test. |
-| spike | A short experiment that answers one question; only its dated note merges. |
+| spike | A short experiment that answers one question. Only its dated note merges. |
 | step | One entry in `harness/gates.toml`, with an ID. |
 | stage words | `planned`, `report`, `baseline`, `ratchet`, `gate` ([quality-measures.md section 1.2](quality-measures.md#12-stages)). |
 | status words | **Decided**, **Proposed**, **unverified**, **Retired** ([README.md](README.md#status-words-and-evidence-labels)). |
@@ -97,7 +132,7 @@ Only the owner changes a rule. These rules cover Markdown, skills, agent prompts
 | worktree | A second checkout of the repository in its own folder, on its own branch. |
 | harness | The gate runner binary and its files, run as `harness <command>`. |
 
-The project adds its own terms to this table.
+Add project terms to this table. Identify the part of speech and the intended use.
 
 ## Retired IDs
 
@@ -105,5 +140,5 @@ IDs are never reused ([STD-01](README.md#std-01-one-prefix-per-file-ids-never-re
 
 | ID | Title | Why |
 | --- | --- | --- |
-| WR-17 | No contractions or Latin abbreviations | Retired with the `prose` check: style, not a defect. |
-| WR-18 | No listed phrasal verbs | Retired with the `prose` check: style, not a defect. |
+| WR-17 | No contractions or Latin abbreviations | The project retired the automatic style check. |
+| WR-18 | No listed phrasal verbs | The project retired the automatic style check. |

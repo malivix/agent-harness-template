@@ -8,7 +8,7 @@ This file says how to report a vulnerability in the project (SEC-13). The rules 
 
 ## Scope
 
-<In scope: the project's released binaries, packages and release files. Out of scope: outside services and dependencies; report those flaws to their own maintainers.>
+<In scope: the project's released binaries, packages and release files. Out of scope: outside services and dependencies. Report those flaws to their own maintainers.>
 
 ## How to report
 
@@ -17,7 +17,7 @@ Use the contact that `harness/project.toml` names in `[owner] contact`. By defau
 ## What happens next
 
 1. The maintainers acknowledge the report.
-2. A fix is prepared on a private branch.
+2. The maintainers prepare a fix on a private branch.
 3. A release ships the fix.
 4. A public advisory follows and credits the reporter.
 

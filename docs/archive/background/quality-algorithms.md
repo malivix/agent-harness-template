@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: stated cost, scaling tests, accidental quadratic idioms, calls per item to a slow port, hand-rolled algorithms, boundaries and overflow, worst-case outside input and fuzz limits. It feeds the Algorithms section of [design.md](../../standards/design.md) and [performance.md](../../standards/performance.md).
+Scope: stated cost, scaling tests, accidental quadratic idioms, calls per item to a slow port, hand-rolled algorithms, boundaries and overflow, worst-case outside input and fuzz limits. It feeds the Algorithms section of [design.md](../../../template/docs/standards/design.md) and [performance.md](../../../template/docs/standards/performance.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which algorithm rules can a lint, an own syn check or a two-size count test enforce in a Rust workspace?

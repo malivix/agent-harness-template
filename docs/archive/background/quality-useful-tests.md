@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: which machine checks tell a test that guards behavior from a slop test, with cargo-mutants, nextest, clippy and own syn checks. It feeds [testing.md](../../standards/testing.md) and its QM rows.
+Scope: which machine checks tell a test that guards behavior from a slop test, with cargo-mutants, nextest, clippy and own syn checks. It feeds [testing.md](../../../template/docs/standards/testing.md) and its QM rows.
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which measures show that a test can fail for a production reason, and which of them can gate?

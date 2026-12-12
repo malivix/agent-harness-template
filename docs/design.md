@@ -113,8 +113,10 @@ layout = "repo"     # "folder" | "repo" | "monorepo" | "multi-repo"
 vcs = "git"         # "git" | "none"
 ```
 
-**Folder without Git.** The runner compares files with the path and digest pairs in `.harness/state/snapshot.json`.
-It takes the snapshot at the start of verification. It saves the snapshot after a successful run of a complete tier.
+**Folder without Git.** Each tier has its own file under `.harness/state/`.
+Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
+The runner records file paths and digests at the start of verification.
+It saves them only after a successful run of the complete tier.
 A single step with `--step` does not update the snapshot. Checks that need history report `SKIP` with the reason "no VCS".
 
 A person runs `harness trust` at a terminal to record digests of `policy.toml`, `gates.toml` and `quality.toml`.
@@ -125,8 +127,9 @@ A missing record or a mismatch gives `advisory: no VCS, policy not pinned` (R-31
 Inside a Git checkout, the runner rejects a nested root without Git except in two cases (R-32).
 The checkout ignores the folder or a workspace lists it as a repository.
 
-**Snapshot limit.** All tiers share one snapshot. A successful `fast` run can record changes before a `full` run sees them.
-A `when_changed` step that runs only in `full` can then skip those files.
+The workspace and the child use the same tier for selection.
+Version 1 held a shared result. The first run with version 2 treats all current files as changed.
+An untiered `harness check` reads the fast snapshot. It leaves the snapshot unchanged.
 
 **Single repository.** Use the Git worktree as in nexo.
 
@@ -264,15 +267,17 @@ Each new item starts as a report in CI or a scheduled job.
 
 - Git ignores the local ledger. A fresh scheduled job does not restore history from earlier jobs.
   In a linked worktree, proposal files can go to the main checkout.
-- The runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
-  Two attempts at one failure can count as a repeated cause.
-- The ledger omits `REPORT` rows. A step with report findings can count as a pass.
-- After ten or more passes and no other recorded outcome, `improve` can propose a planted test.
-  The proposal file alone can trigger a retirement proposal on the same evidence, even if nobody ran the test.
+- Within each repository, the runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
+  It counts a clean commit once. Without one, it counts a named session once. Unidentified attempts cannot establish recurrence.
+  A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.
+- The ledger distinguishes clean passes from warnings, reports and missing evidence.
+  A full command with `--report-only` leaves no gate record or run history.
+- After ten or more clean executions and no other recorded outcome in the period, `improve` can propose a planted test.
+  The runner has no verified source for a missed planted fault. It leaves retirement pending.
 - `improve` writes proposals. It cannot adopt a change. The `in-flight` check reports overlapping work.
 - `harness stats` counts owner items and `blocked` records as interventions.
-  Its merge count uses first-parent commit subjects that end in `(#N)`.
-  Agent notes can increase the question count. Only named sessions contribute to the session count.
+  It counts distinct PR numbers per repository in first-parent squash and merge subjects.
+  It excludes agent notes. Only events with a named session contribute to session rates.
   The command withholds rates when the denominator is below ten. It cannot measure the defect catch rate.
 
 The original design drew on the abstract of Harness² (Xu et al., arXiv:2610.14224, submitted 2026-10-09)

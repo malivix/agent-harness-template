@@ -33,7 +33,7 @@ Use `harness improve --max 0` for inspection without new proposals.
 | `blocked` | `harness blocked` |
 | `hook` | No new records. An older version wrote one record per command its policy hook denied |
 | `owner` | `harness owner-queue add` and `ask` |
-| `note` | `harness ledger add`: an agent's own note. `improve` does not count notes as evidence |
+| `note` | `harness ledger add`: an agent's own note. Both `improve` and `stats` exclude these notes. |
 
 The command `harness ledger add` accepts notes only.
 Each record has these fields.
@@ -73,32 +73,37 @@ Non-failure records use `run`, `owner-item` and `question`.
 
 ## Promotion ladder
 
-`harness improve` reads the ledger and applies the ladder. A cause is a class plus a rule ID (the step ID when no rule is named).
+`harness improve` groups failures by repository, class and rule ID. Without a rule ID, it uses the step ID.
+It counts each clean commit once per group. If there is no clean commit, it counts each named session once.
+It reports attempts with no identity and excludes them from the decision.
 
 | Seen | Candidate | Tier |
 | --- | --- | --- |
 | once | fix it (printed, no proposal) | - |
+| repeated attempts on one clean commit | reproduce the failure | T2 |
 | twice, mechanical class | gate | T3 |
 | twice, a finding with a value and a limit | ratchet | T3 |
 | twice, `flaky` | fix the flaky step | T2 |
 | twice, any other class | rule or report-stage check | T2 |
-| a step ran 10 or more times and never failed | planted test | T2 |
-| the same, and a planted-test proposal exists | retirement | T3 |
+| 10 or more clean executions and no other recorded outcome in the period | planted test | T2 |
+| independent evidence of a missed planted fault | review for retirement, pending manual evidence | T3 |
 
 A change to a core or protected path is T3.
 
 **Caution.** Check the original results before you act on a proposal.
 
-- Retries of one failure can meet the count for a repeated failure. Count independent incidents separately.
-- A step can pass with findings. Inspect its result file before you call the step inactive.
-- A proposal for a planted test can cause a retirement proposal on the same records.
-  Check the actual test result before you consider retirement.
+- A session can contain several tasks. Two commits can concern one incident. Confirm the cause in the original logs.
+- A `clean` result requires examined input and no findings. A pass with warnings records `findings`.
+  A report row records `report`. The earlier `pass` outcome cannot prove a clean result.
+  Use a complete period after the upgrade with `--since YYYY-MM-DD` for new evidence.
+- The runner has no verified record for a missed planted fault. It keeps the proposal pending.
+  Repeat the command with the same records. The proposal alone cannot cause a retirement recommendation.
 
 ## Proposal form
 
 Run `harness improve [--max N] [--since YYYY-MM-DD]` where you intend to write proposals.
 The command writes at most N files in `docs/harness/proposals/`. The default is three.
-It skips a slug that already has a proposal.
+It skips a file name that already has a proposal. In a workspace, the name includes a digest of the repository name.
 
 | Part | Content |
 | --- | --- |
@@ -143,5 +148,6 @@ The `ask` command formats a question from those items. It does not collect every
 Run `harness stats [--since YYYY-MM-DD]` for event counts and rates.
 With fewer than ten observations, the rate shows `not enough data`.
 Compare the records with actual pull requests and questions.
-Notes can affect the count. Some merge formats do not contribute to the denominator.
+Use `harness ledger verify` first. Notes do not contribute. Only named sessions contribute to session rates.
+Git history supplies distinct PR numbers per repository from squash subjects and two-parent merge subjects.
 The report cannot establish how often a person had to intervene.

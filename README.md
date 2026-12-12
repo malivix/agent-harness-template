@@ -5,9 +5,9 @@ The Rust runner installs project instructions, checks, Git hooks and workflows f
 Claude Code and Codex share the instructions. Their permission systems differ.
 
 **Status** · Version 0.1.0. Use a disposable project for an initial trial.
-In folders without Git, a successful fast run can hide changes from a full check.
-A proposal can also count retries as separate incidents.
-See the [project review and experiments](docs/research/measurement/2026-12-12-project-review.md) for evidence and limits.
+The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
+To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
+The probe uses temporary projects. It needs no network, agent hook or owner reply.
 
 ## Quick start
 

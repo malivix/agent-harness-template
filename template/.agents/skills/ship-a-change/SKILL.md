@@ -13,7 +13,7 @@ Read `[workspace]` and `[forge]` in `harness/project.toml`. Find the tier in `ha
 2. For a Git project, use `harness workon <type>/<name>`. At a workspace root, add the repository name before the branch.
 3. Use the worktree that the command prints. If you already have that worktree, continue there.
 
-Without Git, fast and full share a snapshot. A fast run can cause a full check to skip a changed file.
+Without Git, each tier has its own snapshot. A successful fast check gives no result for a full check.
 Examine the rows for both tiers. If a necessary check did not run, run it directly and report the gap.
 
 ## Check and deliver

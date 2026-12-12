@@ -131,9 +131,9 @@ A missing merge base can also cause a local first run.
 The runner compares with an empty tree and uses the branch steps.
 Checks that need history show `SKIP` with a reason.
 
-**Without Git**, edit in place. The runner uses one snapshot for the tiers.
-A successful run of a whole tier updates it. A failed run or a run with `--step` leaves it in place.
-A fast run can therefore leave no changed files for a later full step that checks changes only.
+**Without Git**, edit in place. Each tier compares files with its own last successful complete run.
+Failure or a run with `--step` leaves that snapshot in place. The workspace uses the same history for each child.
+The first run of each tier after the change from shared history sees all current files.
 In a core project, the fast tier skips `commits` and `in-flight` with `no VCS`.
 The local full tier defers `protected-diff` to CI. Neither result proves that the check passed.
 See [layouts.md](../../template/docs/layouts.md) for workspace checks.
@@ -288,9 +288,15 @@ Each proposal covers one change. It gives evidence, a prediction and a check dat
 | Observation | Possible action |
 | --- | --- |
 | One failure | Fix the cause. The runner prints it without a proposal. |
-| Two failures with the same class and rule or step ID | Consider a rule, check, gate, ratchet or fix for a flaky step. Verify that these are separate incidents. |
-| At least ten runs of a step without failure | Propose a test with a planted fault. |
-| Same record with an existing proposal for that test | Consider retirement only after you check the actual test and any findings. |
+| Same failure on one clean commit | Reproduce it in a clean checkout. |
+| Two separate observations for one repository, class and rule or step ID | Confirm independent incidents before proposing a rule, gate, ratchet or fix. |
+| At least ten clean executions and no other recorded outcome in the period | Propose a test with a planted fault. |
+| An existing proposal for that test | Keep the test pending. A proposal gives no evidence that the check missed the fault. |
+
+For a given cause, the runner counts each clean commit once. Without a clean commit, it counts each named session once.
+It excludes attempts with neither identity. Compare the original logs to distinguish tasks within a session.
+Legacy passes can include warnings. Use `--since YYYY-MM-DD` for a period with complete evidence after the upgrade.
+Record the period before the comparison. Include every warning and failure in that period.
 
 A proposal does not change policy. Include a planted violation and the closest valid input with each new check.
 Start the check as a report. Use the normal review and approval process.
@@ -307,10 +313,11 @@ It writes to `docs/harness/upstream/` there and never pushes.
 **Read rates with care.** The command `harness stats` counts failures by class.
 It reports questions and policy denials per session.
 It estimates interventions per merged pull request from queue items and blocked records.
-It counts merged pull requests from first-parent commit titles that end in `(#N)`, where N is a number.
-This can miss other merge formats.
+It counts each PR number once per repository in first-parent history.
+It recognizes a final `(#N)` or a two-parent merge with the prefix `Merge pull request #N`.
+Other formats can be absent. A local subject cannot establish the forge result.
 
-Notes can affect counts.
+Run `harness ledger verify` first. The statistics exclude notes. Events without a session contribute only to totals.
 With a denominator below ten, a rate shows `not enough data`.
 Compare the records with actual questions and pull requests before you draw conclusions.
 

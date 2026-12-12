@@ -9,7 +9,7 @@ Use the [installation procedure](runbooks/install-harness.md) to select one.
 
 | Layout | Where to run `harness verify fast` |
 | --- | --- |
-| `folder` | In the folder. The runner compares files with the last successful snapshot. |
+| `folder` | In the folder. Each tier uses its own last successful snapshot. |
 | `repo` | In the Git worktree. |
 | `monorepo` | In the worktree. Check the rows for the affected units. |
 | `multi-repo` | At the workspace root. Check which repositories ran. |
@@ -127,7 +127,9 @@ Check the run count and the list of failures. A pass with zero runs gives no tes
 
 A Git checkout with local edits counts as changed.
 With a merge base, a commit that differs from the default branch tip also counts as a change.
-For a folder without Git, the runner uses changes since the snapshot.
+For a folder without Git, the workspace and the child use the snapshot of the requested tier.
+The first run of each tier after an upgrade from shared history sees all current files.
+Only a successful complete run updates that tier. A failed run or a run with `--step` leaves its history unchanged.
 Use `--ci` only inside a repository.
 
 ### Worktrees

@@ -1,30 +1,27 @@
 # Language packs
 
-A pack is the language half of the harness (design D-5). It lives in `packs/<name>/` beside a
-`pack.toml`. `harness init` merges the chosen packs into the project's seed files and installs
-the pack's files; `harness upgrade` keeps them current. The runner reads the manifest through
-`runner/src/pack.rs` and merges it through `runner/src/pack/merge.rs`. Status: **Proposed**
-schema, version 1.
+Status: **Proposed** schema, version 1.
 
-The shipped packs: `core` (the language-neutral steps, always applied, last), `rust` (nexo's
-setup, compared step by step with nexo by a runner test), `python`, `typescript` and `go`.
+A pack adds the checks, files and tool settings for a language (design D-5).
+Each pack has a manifest at `packs/<name>/pack.toml`.
+The [reader](../runner/src/pack.rs) loads the manifest. The [merge code](../runner/src/pack/merge.rs) combines the selected packs.
+The runner supports Rust, Python, TypeScript and Go. Every installation includes the core pack.
 
 ## Where a pack applies
 
-- A pack applies at the root when one of its `detect` files is at the root.
-- Else it applies to each folder one or two levels down that holds a
-  `detect` file; each such folder becomes a `[[unit]]` of `harness/project.toml`. Hidden
-  folders, `target`, `node_modules`, `.venv` and `__pycache__` are skipped.
-- At the root, the rust pack (`per_unit = false`) covers every member of the root cargo
-  workspace. With no `Cargo.toml` at the root, each outermost folder that has one is a unit: its
-  steps run there on that whole workspace, and `test-integrity`, which reports only, is left out.
-- `harness init --packs a,b` names the packs. A named pack that nothing detects applies at the
-  root.
+1. If a detection file exists at the root, the pack applies there.
+2. Otherwise, a pack with `per_unit = true` checks folders one or two levels below the root.
+   Each match becomes a unit in `harness/project.toml`.
+   The search skips hidden folders, `target`, `node_modules`, `.venv` and `__pycache__`.
+3. For Rust, a root Cargo workspace covers its members.
+   Without a root `Cargo.toml`, each outermost folder with a manifest becomes a unit.
+   Its steps cover that workspace. These units omit the report-only `test-integrity` check.
+4. To select packs directly, use `harness init --packs a,b`. A named pack without a match applies at the root.
 
-Merge order: the root packs, then the unit packs, then `core`. Two packs that define one step
-ID in one tier must define the same step; a difference is a config error. The fast tier's
-`timeout_s` values must sum to at most 480 s, so not every pack combination fits; such a
-project lowers one pack's budgets by hand in `harness/gates.toml`.
+The runner merges root packs first, then unit packs, then core.
+If two packs define the same step ID in one tier, their definitions must agree.
+The fast tier has a 480 s deadline. Installation warns if the sum of step limits exceeds that time.
+Check the steps that the runner selects for a change. Only the owner can change a time limit.
 
 ## Add a pack later
 
@@ -50,8 +47,8 @@ the pack comes later, the project's own commands and settings lead:
 
 | Placeholder | Where | Value |
 | --- | --- | --- |
-| `{{unit}}` | steps, quality rows, `ci_setup` | the unit folder; `{{unit}}/` is empty at the root |
-| `{{unit_name}}` | the same | the unit name; the project name at the root |
+| `{{unit}}` | steps, quality rows, `ci_setup` | the unit folder. At the root, `{{unit}}/` is empty |
+| `{{unit_name}}` | the same | the unit name, or the project name at the root |
 | `{{<table>.<key>}}` | files under `files/` | the string, number or bool at that key of `harness/project.toml` |
 
 ## `pack.toml`
@@ -138,12 +135,14 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `pypi` | `uv tool install`, else `pipx install`, with the program linked into `bin/` | a PyPI project URL equals `source` |
 | `go` | `go install <package>@v<version>` with `GOBIN` at `bin/` | the Go checksum database |
 
-A step with no `tool` runs the project's own copy of pytest and mypy (from `.venv` or `venv`) and
-of prettier, eslint, tsc and vitest (from `node_modules`), installed in the step's folder or a
-parent up to the root; git must not track that folder. Any other program, or one the project has
-not installed, is the pinned copy, then the one on `PATH`. A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
-lets a local run use the copy on the `PATH` and marks its row `UNPINNED`. Programs of a
-language toolchain (`go`, `gofmt`, `npm`) are not pinned here; the project pins the toolchain.
+Without a `tool` field, the runner looks for pytest and mypy in `.venv` or `venv`.
+It looks for Prettier, ESLint, tsc and Vitest in `node_modules`.
+The search starts in the step folder and stops at the project root.
+Git must not track the tool folder. Otherwise the runner uses a pinned copy or a program on `PATH`.
+
+A step with a `tool` field requires the pinned copy.
+A local override with `HARNESS_ALLOW_UNPINNED_TOOLS=1` uses the copy on `PATH`.
+The row shows `UNPINNED`. Programs of a language toolchain (`go`, `gofmt`, `npm`) are not pinned here. The project pins the toolchain.
 
 A step that runs a test command whose runner the pack does not know uses `parser =
 "test-output"`: `exit-code` that also reads the test count of `node --test`, vitest, jest and
@@ -151,7 +150,7 @@ mocha. A count of 0 is UNKNOWN. Output with no count it knows passes on the exit
 the run prints a note that says so.
 
 `[gates.full]` and `[gates.scheduled]` take steps as `[gates.fast]` does. Every step needs at
-least one quality row (HAR-10); a generic parser step needs `measure`.
+least one quality row (HAR-10). A generic parser step needs `measure`.
 
 ## Steps a project may not use
 
@@ -182,9 +181,9 @@ had none). Its quality rows follow the new ID.
 
 | What | Class | Upgrade |
 | --- | --- | --- |
-| `[files]`, standards, rules | pack | replaced while unedited; else a `.harness-new` copy |
+| `[files]`, standards, rules | pack | Replace unchanged files. Supply a `.harness-new` copy for a local edit. |
 | `[merge]` targets | merged | missing lines or tables added |
-| `gates.toml`, `quality.toml`, `tools.toml` | local (seeded) | never overwritten; a changed merge is written as `.harness-new` |
+| `gates.toml`, `quality.toml`, `tools.toml` | local (seeded) | Keep local files. Write changes to a `.harness-new` copy. |
 
 ## Pack quality IDs
 

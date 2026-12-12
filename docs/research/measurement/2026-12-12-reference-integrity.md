@@ -41,9 +41,9 @@ Each trial used an offline copy of the complete template.
 
 | Variant | Installed words | Observation |
 | --- | ---: | --- |
-| Control at `b13d491` | 38,744 | The harness guide had 4,699 words. |
+| Control at `e114a13` | 38,744 | The harness guide had 4,699 words. |
 | Automatic cut | 35,063 | The old checks and the comparison without inline code passed. The new comparison reported 194 missing literals. |
-| Edited guide at `5d15ba2` | 38,384 | The guide has 4,339 words. The new comparison reported no differences. |
+| Edited guide in this change | 38,384 | The guide has 4,339 words. The new comparison reported no differences. |
 
 The cut retained headings, dates, table lines, fenced examples, lines with links, rule sections and decision records.
 It removed other prose in the standards. A first attempt also removed the fences. That changed the context of 34 rows.
@@ -81,8 +81,10 @@ A reader could still infer the command from other sections. This trial tests one
 
    ```sh
    (cd runner && cargo build --locked --offline --bin harness)
+   checkout=$PWD
+   runner="$checkout/runner/target/debug/harness"
    base=$(mktemp -d)
-   git archive b13d491 template packs migrations harness-template.toml VERSION | tar -xf - -C "$base"
+   git archive e114a13 template packs migrations harness-template.toml VERSION | tar -xf - -C "$base"
    ```
 
 2. Run the tests and compare both sets of standards.
@@ -103,11 +105,89 @@ A reader could still infer the command from other sections. This trial tests one
 
    Expect the word counts for the control and the edit in the table above.
 
-4. In an empty folder, run `harness init --from "$base" --packs core --layout folder --vcs none --name sample --owner example`.
-   Append a note to `docs/standards/harness.md`.
-5. Run `harness upgrade --from <folder> --check` with the absolute path of this checkout.
+4. From the repository root, repeat the lookup with a fresh fixture for each guide.
+   Use the original with its retry line removed as a negative control.
+
+   ```sh
+   python3 -B - "$base" "$runner" <<'PY'
+   import json, subprocess, sys, tempfile
+   from pathlib import Path
+   from tools.probe_units import setup
+
+   def retry(text):
+       with tempfile.TemporaryDirectory() as work:
+           root = Path(work) / "sample"
+           setup(root, ["api", "web"], 1)
+           for name in ("gates", "quality"):
+               path = root / f"harness/{name}.toml"
+               path.write_text(path.read_text().replace("quick", "lint"))
+
+           def check(code, units, *args):
+               directory = root / ".artifacts/verify"
+               before = set(directory.glob("*/gate.json"))
+               result = subprocess.run([sys.argv[2], "verify", "fast", *args],
+                                       cwd=root, capture_output=True, timeout=10)
+               gate, = set(directory.glob("*/gate.json")) - before
+               data = json.loads(gate.read_text())
+               assert result.returncode == data["code"] == code
+               ran = {p.stem: p.read_text().strip() for p in gate.parent.glob("*.stdout")}
+               assert ran == {f"lint@{u}": f"apps/{u}" for u in units}
+               if code:
+                   assert any(row.startswith("FAIL      lint@api:") for row in data["lines"])
+
+           check(0, ["api", "web"])
+           (root / "apps/api/broken").touch()
+           check(1, ["api"])
+           section = text.split("### 3.3 verify fast and verify full")[1].split("### 3.4")[0]
+           if not any("`lint@api`" in s and "`--step lint`" in s for s in section.splitlines()):
+               return "no example"
+           check(1, ["api"], "--step", "lint")
+           return "API failure"
+
+   guide = Path("template/docs/standards/harness.md")
+   original = (Path(sys.argv[1]) / guide).read_text()
+   missing = "\n".join(s for s in original.splitlines() if "--step lint" not in s)
+   print(retry(original), retry(guide.read_text()), retry(missing))
+   PY
+   ```
+
+   Expect `API failure API failure no example`. The last case isolates the missing line from the larger cut.
+
+5. Install the original template in a temporary project. Add a note to the guide.
+
+   ```sh
+   project=$(mktemp -d)
+   cd "$project"
+   "$runner" init --from "$base" --packs core --layout folder --vcs none --name sample --owner example
+   guide=docs/standards/harness.md
+   printf '\nLocal note.\n' >> "$guide"
+   cp "$guide" "$project/original.txt"
+   "$runner" upgrade --from "$checkout" --check
+   ```
+
    Expect exit 1 with an upgrade notice and a `skip-edited` row for the guide.
-6. Repeat the command twice without `--check`. Compare both files after each run as described above.
+   Verify that the preview left the local file intact.
+
+6. Apply the upgrade twice. Compare both copies after each application.
+
+   ```sh
+   (
+     set -e
+     cmp "$guide" original.txt
+     test ! -e "$guide.harness-new"
+     for run in 1 2
+     do
+       "$runner" upgrade --from "$checkout"
+       cmp "$guide" original.txt
+       cmp "$guide.harness-new" "$checkout/template/$guide"
+       "$runner" sync --check
+       "$runner" verify fast
+     done
+   )
+   cd "$checkout"
+   ```
+
+   Expect no output from `cmp` and `0 failed, 0 unknown` from each verification.
    See the [upgrade procedure](../../../template/.agents/skills/upgrade-harness/SKILL.md) before you resolve copies.
 
 ## Decision

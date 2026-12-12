@@ -23,13 +23,24 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
 3. For Git, stage only the intended paths. Use a Conventional Commits header within the project limit. Explain why in the body.
 4. Add the trailers in GIT-02. Include `Test-change:` for removed tests, changed assertions or skips. Include `Harness-change:` for harness paths.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
-6. Use `review-change`. Resolve each blocker. Make sure that CI `required` passed on the same head commit.
+6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
-8. For T2, merge after review and CI pass. For a protected change, also wait for owner approval of the head commit.
-   Complete the merge when all required decisions and checks permit it.
-   Use `gh pr merge --squash --match-head-commit <reviewed-sha>`. For a required merge queue, do not use `--squash`.
-   If the head changes, repeat the review and checks on the new commit.
-9. After the merge, remove only your clean worktree. Use `harness workon --remove <type>/<name>` from the original checkout.
+
+## Merge on GitHub
+
+For T2, complete the merge when the review and checks permit it.
+
+1. Compare the current base and head with the review. If the base changed, examine the new diff and integration result.
+   If the head or diff changed, repeat the review and checks.
+2. Wait for the latest pull request CI attempt on this head. Make sure that `required` finished with success.
+   For a protected change, also confirm owner approval of this head. Never use an override.
+3. If the project requires a merge queue, use `gh pr merge <number> --match-head-commit <reviewed-sha>`. Wait for the merge.
+4. Without a queue, save the pull request title in the shell variable `title`. Use the title as the squash header.
+   Write the reason and final trailers in a body file.
+   Combine the header, a blank line and the body in a separate file.
+   Run `harness commit-msg <file>` on the complete message. Resolve warnings.
+   Use `gh pr merge <number> --squash --match-head-commit <reviewed-sha> --subject "$title" --body-file <body-file>`.
+5. Confirm the merge commit. Remove only your clean worktree. Use `harness workon --remove <type>/<name>` from the original checkout.
    At a workspace root, use `harness workon --remove <repo> <type>/<name>`.
 
 An approved plan or accepted ADR covers the decision. It does not supply approval of the head commit.
@@ -39,3 +50,4 @@ A push changes the head. Finish the fixes before the owner reviews it.
 
 Give the result, branch, commits, pull request, tier and queue ID if applicable.
 Quote the check summary. List failures and checks that did not run. Give each reason.
+If a check finished after the merge, give its result and completion time. Report default branch CI separately.

@@ -15,18 +15,24 @@ This guidance adds no hook or permission request. It does not change the status 
 
 | Section | Check during review |
 | --- | --- |
-| 1. Words | Check the part of speech, form and meaning in the dictionary. Use American spelling. Keep one name for each technical concept. |
+| 1. Words | Examine the part of speech, form and meaning in the dictionary. Use American spelling. Keep one name for each technical concept. |
 | 2. Nouns | Split groups of more than three nouns. Retain the full official name if a shorter form changes the meaning. |
-| 3. Verbs | Name the actor. Use a simple verb form. Give the action as a verb. Check participles and technical verbs in context. |
+| 3. Verbs | Name the actor. Use a simple verb form. Give the action as a verb. Examine participles and technical verbs in context. |
 | 4. Sentences | Give one idea at a time. Keep necessary articles and connecting words. Use a list for alternatives. Write words in full. |
 | 5. Procedures | Give the condition first. Then give one command per sentence. Use at most 20 words. Use notes for information only. Put instructions in steps. |
 | 6. Descriptions | Introduce the subject first. Keep each paragraph to one topic and at most six sentences. Use at most 25 words per sentence. |
 | 7. Safety | Identify the risk level. Put the required action before the hazard. State the consequence. |
-| 8. Punctuation | Check the word count with the rules for names, values, units, quotes, parentheses and lists. Avoid semicolons in prose. |
-| 9. Practice | Read the whole instruction again. If a replacement changes the meaning, write a new sentence. Check for phrasal verbs and inconsistent terms. |
+| 8. Punctuation | Calculate the word count with the rules for names, values, units, quotes, parentheses and lists. Avoid semicolons in prose. |
+| 9. Practice | Read the whole instruction again. If a replacement changes the meaning, write a new sentence. Identify phrasal verbs and inconsistent terms. |
 
 Use the glossary to select technical terms. A project term still needs a valid technical use.
-For example, write “Run the test” to describe an action. Use “test” as the name of the check.
+For example, write “Do the test.” Use “test” and “check” as nouns.
+Use “Compare the result with the expected value” when the reader must compare two values.
+Use “Make sure that the file exists” when the reader must confirm a condition.
+
+Use “Give approval” for a decision. For an approved change, name the person who gave approval.
+For a technical verb, identify the operation. For example, “commit the file” is a Git operation.
+Keep the exact command in code. The word in a command can have a different function in a sentence.
 If a term has two meanings, name the specific object. For example, use “approval of the plan” or “approval of the head commit.”
 
 **Example report**

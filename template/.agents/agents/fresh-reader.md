@@ -1,6 +1,6 @@
 ---
 name: fresh-reader
-description: Check a document or prompt for ambiguity. Answer one question from the files alone.
+description: Examine a document or prompt for ambiguity. Answer one question from the files alone.
 tools: Read, Grep, Glob
 ---
 

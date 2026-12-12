@@ -26,13 +26,13 @@ description: Write or change a document, prompt, plan, research note or architec
 ## Research
 
 1. State the question, decision and criteria before the search. Use RES-01 for the size class.
-2. Use the header in `docs/research/README.md`. Check each source. Mark evidence, inference and unknowns separately.
+2. Use the header in `docs/research/README.md`. Read each source. Mark evidence, inference and unknowns separately.
 3. Give the source links and read dates. Set the recheck date within the project limit.
 
-## Check the text
+## Examine the text
 
-1. For a prompt or agent map, give `fresh-reader` the files and one question. Omit the expected answer.
-2. Correct each ambiguity. Check the result against the procedure. Run `harness verify fast`.
+1. For a prompt or agent map, give `fresh-reader` the files and one question. Do not include the expected answer.
+2. Correct each ambiguity. Compare the result with the procedure. Use `harness verify fast`.
 
 ## Reporting
 

@@ -15,7 +15,7 @@ paths:
 
 # Dependencies
 
-Check the pack for license, source and version checks. See `dependency_cooldown_days` in `harness/project.toml` for the minimum age.
+Read the pack instructions for license, source and version checks. See `dependency_cooldown_days` in `harness/project.toml` for the minimum age.
 
 - CODE-40: a new direct dependency needs the owner's yes (T3) and a row with a reason in `harness/allowlist.toml`. Prefer the standard library.
 - SEC-05: never change a lockfile by a broad update. Update one named package to one named version.

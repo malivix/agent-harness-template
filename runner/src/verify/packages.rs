@@ -190,6 +190,25 @@ pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
     found
 }
 
+/// The step folder relative to the project. Both an omitted directory and `.` mean the root.
+pub(crate) fn step_dir(step: &crate::config::gates::Step) -> Option<&Path> {
+    let dir = Path::new(step.dir.as_deref()?);
+    let relative = dir.strip_prefix(".").unwrap_or(dir);
+    (!relative.as_os_str().is_empty()).then_some(relative)
+}
+
+/// Expand folder globs even when Cargo supplies the package names for the root.
+pub(crate) fn unit_folders<'a>(
+    root: &'a Path,
+    project: &'a Project,
+) -> impl Iterator<Item = (&'a Unit, PathBuf)> {
+    project.units.iter().flat_map(move |unit| {
+        unit_packages(root, unit)
+            .into_iter()
+            .map(move |pkg| (unit, pkg.dir))
+    })
+}
+
 /// The name and folder of each package, for `{path}` in `[repo] package_arg`.
 #[must_use]
 pub fn package_dirs(packages: &[Crate]) -> Vec<(String, String)> {

@@ -451,22 +451,25 @@ fn plan_run(
     inputs: &Inputs,
     options: &Options,
 ) -> Result<Vec<PlannedStep>, HarnessError> {
-    plan::plan(&PlanInput {
-        root,
-        uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
-        tier: options.tier,
-        branch: &inputs.branch,
-        baseline: inputs.copy.baseline(),
-        registry: CHECKS,
-        filter: &options.filter,
-        changed_files: &inputs.changed,
-        packages: &inputs.packages,
-        lib_packages: &inputs.lib_packages,
-        merge_base: inputs.merge_base.as_deref(),
-        history: inputs.history,
-        crates: options.crates,
-        place: inputs.place,
-    })
+    plan::plan_for_project(
+        &PlanInput {
+            root,
+            uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
+            tier: options.tier,
+            branch: &inputs.branch,
+            baseline: inputs.copy.baseline(),
+            registry: CHECKS,
+            filter: &options.filter,
+            changed_files: &inputs.changed,
+            packages: &inputs.packages,
+            lib_packages: &inputs.lib_packages,
+            merge_base: inputs.merge_base.as_deref(),
+            history: inputs.history,
+            crates: options.crates,
+            place: inputs.place,
+        },
+        &inputs.project,
+    )
 }
 
 /// Runs `verify` on the checkout at `root`, with `vars` as the process environment and the

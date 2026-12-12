@@ -372,4 +372,120 @@ when_changed = ["src/**"]
             }
         }
     }
+
+    /// Two independent units. Both programs read a shared input outside their own folder.
+    fn units(name: &str) -> PathBuf {
+        let root = folder(name);
+        let mut project = String::from(
+            "[workspace]\nlayout = \"monorepo\"\nvcs = \"none\"\n[scope]\nbuild_inputs = [\"shared/**\"]\n",
+        );
+        let mut gates = String::from("version = 1\n[repo]\ndefault_branch = \"main\"\n");
+        let mut quality = String::from("version = 1\n");
+        for unit in ["a", "b"] {
+            writeln!(
+                project,
+                "[[unit]]\nname = \"{unit}\"\npath = \"apps/{unit}\"\npacks = [\"typescript\"]"
+            )
+            .unwrap();
+            writeln!(
+                gates,
+                r#"[[fast]]
+id = "test-{unit}"
+dir = "apps/{unit}"
+program = "sh"
+args = ["-c", "test ! -f ../../shared/broken"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 10
+uses = ["package.json#scripts.test"]
+when_changed = ["apps/{unit}/**"]"#
+            )
+            .unwrap();
+            quality.push_str(
+                &QUALITY
+                    .replace("version = 1\n", "")
+                    .replace("\"build\"", &format!("\"test-{unit}\"")),
+            );
+            write(&root, &format!("apps/{unit}/app.js"), "export default 1;\n");
+            write(
+                &root,
+                &format!("apps/{unit}/package.json"),
+                r#"{"scripts":{"test":"node --test"}}"#,
+            );
+        }
+        write(&root, "harness/project.toml", &project);
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        let (output, first) = verify(&root);
+        assert!(output.status.success(), "{first:?}");
+        for id in ["test-a", "test-b"] {
+            assert!(row(&first, id).starts_with("PASS"), "{first:?}");
+        }
+        root
+    }
+
+    #[test]
+    fn unit_steps_recheck_shared_inputs_but_ignore_unrelated_edits() {
+        let root = units("shared");
+        write(&root, "apps/a/app.js", "export default 2;\n");
+        let (_, single) = verify(&root);
+        assert!(row(&single, "test-a").starts_with("PASS"), "{single:?}");
+        assert!(row(&single, "test-b").starts_with("SKIP"), "{single:?}");
+        write(&root, "shared/broken", "x\n");
+        let (output, shared) = verify(&root);
+        for id in ["test-a", "test-b"] {
+            assert!(row(&shared, id).starts_with("FAIL"), "{shared:?}");
+        }
+        assert_eq!(output.status.code(), Some(1));
+    }
+
+    #[test]
+    fn unit_steps_cannot_hide_a_siblings_missing_test_script() {
+        let root = units("lost-script");
+        write(&root, "apps/b/package.json", "{}\n");
+        let (output, lost) = verify(&root);
+        assert!(row(&lost, "code").starts_with("UNKNOWN"), "{lost:?}");
+        assert!(lost.join(" ").contains("apps/b/app.js"), "{lost:?}");
+        assert!(!output.status.success());
+        write(
+            &root,
+            "apps/b/package.json",
+            r#"{"scripts":{"test":"npm run check"}}"#,
+        );
+        let (fixed, after) = verify(&root);
+        assert!(fixed.status.success(), "{after:?}");
+        assert!(row(&after, "test-b").starts_with("PASS"), "{after:?}");
+    }
+
+    #[test]
+    fn unit_steps_expand_folder_globs_and_accept_relative_dirs() {
+        let root = units("folder_glob");
+        let project = std::fs::read_to_string(root.join("harness/project.toml")).unwrap();
+        let head = project.split_once("[[unit]]").unwrap().0;
+        write(
+            &root,
+            "harness/project.toml",
+            &format!(
+                "{head}[[unit]]\nname = \"apps\"\npath = \"apps/*\"\npacks = [\"typescript\"]\n"
+            ),
+        );
+        let gates = std::fs::read_to_string(root.join("harness/gates.toml")).unwrap();
+        write(
+            &root,
+            "harness/gates.toml",
+            &gates.replace("dir = \"apps/a", "dir = \"./apps/a"),
+        );
+        let (output, unchanged) = verify(&root);
+        assert!(output.status.success(), "{unchanged:?}");
+        write(&root, "shared/broken", "x\n");
+        let (_, shared) = verify(&root);
+        for id in ["test-a", "test-b"] {
+            assert!(row(&shared, id).starts_with("FAIL"), "{shared:?}");
+        }
+        std::fs::remove_file(root.join("shared/broken")).unwrap();
+        write(&root, "apps/b/package.json", "{}\n");
+        let (_, lost) = verify(&root);
+        assert!(row(&lost, "code").starts_with("UNKNOWN"), "{lost:?}");
+        assert!(lost.join(" ").contains("apps/b/app.js"), "{lost:?}");
+    }
 }

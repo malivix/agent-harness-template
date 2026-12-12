@@ -25,7 +25,9 @@ use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
 use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
+use crate::config::project::Project;
 use crate::exit::HarnessError;
+use crate::verify::packages::{step_dir, unit_folders};
 use crate::verify::uses::{Uses, lost, uses};
 use crate::walk;
 
@@ -110,9 +112,18 @@ pub const BRANCH_SUFFIX: &str = "-branch";
 /// [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Config`] for a CI run without history, as [`check_history`] says. A run on
 /// the default-branch tip ([`History::DefaultTip`]) has its history, so it is never refused.
 pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
+    plan_for_project(input, &crate::config::project::DEFAULTS)
+}
+
+/// Also apply the project's shared build inputs to steps in its units.
+pub(crate) fn plan_for_project(
+    input: &PlanInput<'_>,
+    project: &Project,
+) -> Result<Vec<PlannedStep>, HarnessError> {
     if input.history == History::AsFound {
         check_history(input.place, input.baseline, input.merge_base)?;
     }
+    let shared = shared_units(input.root, project, input.changed_files);
     let candidates = harness_first(input.registry, merged(input));
     check_filter(input.filter, &candidates)?;
     let mut planned = Vec::new();
@@ -121,7 +132,7 @@ pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
             continue;
         }
         let verdict = match uses(input.root, &step) {
-            Uses::Yes => verdict(input, &step),
+            Uses::Yes => verdict(input, &step, &shared),
             Uses::No(reason) => {
                 let gone = input
                     .uses_base
@@ -373,7 +384,22 @@ fn needs_vcs(step: &Step) -> bool {
     matches!(&step.action, Action::Check(id) if VCS_CHECKS.contains(&id.as_str()))
 }
 
-fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
+/// A build input outside every unit affects each unit, including its pack programs.
+/// Evaluate the change set once. Do not expand a unit's ordinary changes to its siblings.
+fn shared_units(root: &Path, project: &Project, changed: &[PathBuf]) -> Vec<PathBuf> {
+    if !project.units.is_empty()
+        && changed.iter().any(|path| {
+            any_matches(&project.scope.build_inputs, std::slice::from_ref(path))
+                && !project.units.iter().any(|unit| unit.owns(path))
+        })
+    {
+        unit_folders(root, project).map(|(_, dir)| dir).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+fn verdict(input: &PlanInput<'_>, step: &Step, shared: &[PathBuf]) -> Verdict {
     if step.defer_to_ci && input.place == Place::Local {
         return Verdict::Defer;
     }
@@ -398,7 +424,12 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
     {
         return Verdict::Skip("no crate changed".to_owned());
     }
-    if !step.when_changed.is_empty() && !any_matches(&step.when_changed, input.changed_files) {
+    let shared_input = matches!(step.action, Action::Program { .. })
+        && step_dir(step).is_some_and(|dir| shared.iter().any(|unit| unit == dir));
+    if !step.when_changed.is_empty()
+        && !shared_input
+        && !any_matches(&step.when_changed, input.changed_files)
+    {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run

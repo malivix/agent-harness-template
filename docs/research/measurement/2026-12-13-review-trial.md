@@ -46,9 +46,9 @@ This digest permits local comparison. It cannot prove the time of registration.
 [V: run log] All 48 sessions completed once. The log shows 48 distinct thread IDs and no tool calls.
 The two readers agreed on every grade. They found no extra unsupported functional claim.
 The readers also checked the reference cases. They knew the intended labels during grading.
-Response style can suggest which prompt produced a response.
 
-I used the local Codex CLI 0.172.0 with its default model. The JSON records do not identify a model snapshot.
+[V: local version check and run script] I used Codex CLI 0.172.0 with its default model.
+[U: model identity] The JSON records do not identify a model snapshot.
 This is a run record. The experiment adds no CI step or tool requirement.
 
 ```sh
@@ -95,7 +95,8 @@ Publish only totals. Use fresh cases for another trial.
 
 ## A separate check on reports
 
-[V: two readers] One response in each group cited the line before the quoted statement.
+[V: two readers, Low] One response in each group cited the line before the quoted statement.
+The small sample and synthetic changes limit the grade.
 The scoring rule covered behavior only. I kept both grades.
 The [handoff](../../../template/.agents/skills/review-change/SKILL.md) now asks the receiving agent to compare the quote with the reviewed source.
 Use the merge base for deleted text. A doubtful location does not resolve a blocker.
@@ -107,6 +108,7 @@ One synthetic exercise cannot establish an improvement rate.
 
 ## Inference and next trial
 
+Response style can suggest which prompt produced a response.
 The controls address the [earlier pilot](2026-12-12-agent-research.md) problem with disputed examples.
 A full module and a narrow contract make a defect easier to locate than a change across multiple files.
 Use fresh historical fixes with a reproducible failing test. Hide the fix and test result from the reviewer.

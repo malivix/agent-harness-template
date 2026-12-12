@@ -7,8 +7,8 @@ description: Get an independent review before merge. Repeat after a fix.
 
 1. Read the default branch in `harness/project.toml`. Check the base and head against the pull request.
 2. Save the diff in a private folder. Check for missing files and private data.
-3. Save the task and specification separately. Exclude your conclusions and chat history.
-4. Give one fresh reviewer the worktree path, diff, task and specification.
+3. Save the task, plan and specification together. Exclude your reasoning and chat history.
+4. Give one reviewer in a fresh context the worktree path, diff and task file.
 
 In Claude Code, use the `reviewer` agent. In Codex, run these commands from the worktree.
 Substitute the actual base and paths. Use a private output folder.
@@ -18,7 +18,7 @@ mkdir -p .harness/out
 git diff origin/main...HEAD > .harness/out/pr.diff
 ```
 
-Save the task and specification in `.harness/out/task.md`. Examine all inputs. Stop if any input is missing or empty.
+Use `.harness/out/task.md` for the task file. Check all inputs. Stop for missing or empty input.
 
 ```sh
 cat .agents/agents/reviewer.md .harness/out/task.md .harness/out/pr.diff > .harness/out/review.txt &&

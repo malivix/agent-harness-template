@@ -33,6 +33,19 @@ class ScoreTest(unittest.TestCase):
         self.assertIn("hits: both 9, reviewer only 4, comparison only 3, neither 0", result)
         self.assertIn("alarms: both 0, reviewer only 1, comparison only 0, neither 7", result)
 
+    def test_partial_overlap_on_faults_and_controls(self):
+        self.rows[0][3:5] = ["miss", "miss"]
+        for index in (17, 18):
+            self.rows[index][3:5] = ["alarm", "alarm"]
+        for index in (16, 19, 20, 21):
+            self.rows[index][6:8] = ["alarm", "alarm"]
+        self.assertEqual(self.score().splitlines(), [
+            "reviewer: 12/16 hits, 3/8 alarms",
+            "comparison: 12/16 hits, 4/8 alarms",
+            "hits: both 9, reviewer only 3, comparison only 3, neither 1",
+            "alarms: both 1, reviewer only 2, comparison only 3, neither 2",
+        ])
+
     def test_wrong_header_cannot_relabel_grades(self):
         with self.assertRaisesRegex(ValueError, "columns"):
             score_reviews.score(["kind\tcase"])

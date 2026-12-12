@@ -406,7 +406,7 @@ fn read_inputs_no_vcs(
 ) -> Result<Inputs, HarnessError> {
     let branch = GatesFile::load(root)?;
     let quality = QualityFile::load(root)?;
-    let (changed, taken) = snapshot::change_set(root)?;
+    let (changed, taken) = snapshot::change_set_for(root, options.tier)?;
     let workspace = packages::workspace_packages(root, &project)?;
     let packages = match options.crates {
         CrateScope::All => workspace.iter().map(|krate| krate.name.clone()).collect(),
@@ -696,11 +696,11 @@ fn finish_run(
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
     if report.code == ExitCode::Success && options.filter.is_empty() {
-        snapshot::write(root, taken)?;
+        snapshot::write_for(root, options.tier, taken)?;
         report.lines.push(format!(
             "snapshot: {} files in {}",
             taken.files.len(),
-            snapshot::FILE
+            snapshot::file(options.tier)
         ));
     }
     Ok(report)

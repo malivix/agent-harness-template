@@ -108,8 +108,13 @@ tool = "sh"
     }
 
     fn verify_with_note(root: &Path) -> (Output, Vec<String>, String) {
+        verify_tier(root, &["fast"])
+    }
+
+    fn verify_tier(root: &Path, args: &[&str]) -> (Output, Vec<String>, String) {
         let output = as_person()
-            .args(["verify", "fast"])
+            .arg("verify")
+            .args(args)
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")
             .env_remove("CI")
@@ -214,6 +219,115 @@ tool = "sh"
             row(&after, "build"),
             "SKIP      build: no changed path matches"
         );
+    }
+
+    fn tiers(name: &str) -> PathBuf {
+        let root = folder(name);
+        let mut gates = GATES.to_owned();
+        let mut quality = QUALITY.to_owned();
+        for (tier, id) in [("full", "deep"), ("scheduled", "audit")] {
+            gates.push_str(&format!(
+                r#"
+[[{tier}]]
+id = "{id}"
+program = "sh"
+args = ["-c", "test -f src/main.sh"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+when_changed = ["src/**"]
+"#
+            ));
+            quality.push_str(
+                &QUALITY
+                    .replace("version = 1\n", "")
+                    .replace("build", id)
+                    .replace("fast", tier),
+            );
+        }
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        root
+    }
+
+    #[test]
+    fn only_a_complete_success_advances_its_own_tier() {
+        let root = tiers("independent");
+        let expect = |args: &[&str], step: &str, state: &str| {
+            let (out, lines, _) = verify_tier(&root, args);
+            assert_eq!(
+                out.status.code(),
+                Some(i32::from(state == "FAIL")),
+                "{lines:?}"
+            );
+            assert!(row(&lines, step).starts_with(state), "{args:?}: {lines:?}");
+        };
+        expect(&["full"], "deep", "PASS");
+        expect(&["fast"], "build", "PASS");
+        expect(&["scheduled"], "audit", "PASS");
+        expect(&["full"], "deep", "SKIP");
+        write(&root, "src/main.sh", "echo updated\n");
+        expect(&["full", "--step", "deep"], "deep", "PASS");
+        expect(&["scheduled"], "audit", "PASS");
+        expect(&["full"], "deep", "PASS");
+        expect(&["fast"], "build", "PASS");
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        expect(&["fast"], "build", "PASS");
+        expect(&["full"], "deep", "FAIL");
+        expect(&["full"], "deep", "FAIL");
+        expect(&["scheduled"], "audit", "FAIL");
+    }
+
+    #[test]
+    fn a_shared_snapshot_cannot_prove_a_fast_success() {
+        let root = folder("upgrade");
+        write(&root, "broken", "x\n");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        old.version = 1;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        let (out, lines) = verify(&root);
+        assert_eq!(out.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+    }
+
+    #[test]
+    fn workspace_selects_the_child_for_its_first_full_run() {
+        let root = tiers("workspace/child");
+        let workspace = root.parent().unwrap();
+        write(
+            workspace,
+            "harness/workspace.toml",
+            "version = 1\n[[repo]]\npath = \"child\"\n",
+        );
+        let run = |tier: &str| {
+            let out = as_person()
+                .args(["verify", tier])
+                .current_dir(workspace)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env("XDG_CONFIG_HOME", config_home(workspace))
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let fast = run("fast");
+        assert!(fast.contains("workspace: PASS; 1 of 1 repos ran"), "{fast}");
+        let full = run("full");
+        assert!(full.contains("workspace: PASS; 1 of 1 repos ran"), "{full}");
+        let ran = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .any(|entry| {
+                let record =
+                    std::fs::read_to_string(entry.unwrap().path().join("gate.json")).unwrap();
+                record.contains("PASS      deep:")
+            });
+        assert!(ran, "the full check must run inside the child");
+        assert!(run("full").contains("SKIP  child (unchanged)"));
     }
 
     /// The fixture of design section 4, test 2: `fixtures/python-nogit`. It needs `python3`.

@@ -5,6 +5,8 @@
 //! steps, quality rows and tool pins to the seed files. The rest of `upgrade` then installs
 //! the pack's files. Run again, it adds what the project took out, and nothing twice.
 
+mod lists;
+
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -178,10 +180,12 @@ fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessEr
     }
     let choice = detect::choose_with_units(root, &[pack], Asked::Named, &project.units);
     if choice.units.is_empty() {
-        let mut packs = project.project.packs;
-        add_name(&mut packs, name);
-        text = set_key(&text, "project", "packs", &strings(&packs));
-        return Ok(text);
+        return lists::extend(
+            &text,
+            "project",
+            "packs",
+            &[toml::Value::String(name.clone())],
+        );
     }
     let existing: BTreeSet<_> = project
         .units
@@ -203,7 +207,7 @@ fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessEr
         }
     }
     if !targets.is_empty() {
-        text = add_to_units(&text, &targets, name).ok_or_else(|| HarnessError::Config {
+        text = lists::units(&text, &targets, name).ok_or_else(|| HarnessError::Config {
             path: PROJECT.into(),
             line: None,
             message: format!(
@@ -218,65 +222,6 @@ fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessEr
         text = set_key(&text, "workspace", "layout", "\"monorepo\"");
     }
     Ok(text)
-}
-
-/// Copy the project once. Insert a name in each selected array using the
-/// original TOML offsets. Keep quoted keys, comments and other units intact.
-fn add_to_units(text: &str, paths: &BTreeSet<&str>, pack: &str) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Units {
-        unit: Vec<Unit>,
-    }
-    #[derive(serde::Deserialize)]
-    struct Unit {
-        path: String,
-        packs: Option<toml::Spanned<Vec<toml::Spanned<String>>>>,
-    }
-
-    let project: Units = toml::from_str(text).ok()?;
-    let value = string(pack);
-    let mut out = String::with_capacity(text.len());
-    let mut offset = 0;
-    let mut updated = 0;
-    for unit in project.unit {
-        if !paths.contains(unit.path.as_str()) {
-            continue;
-        }
-        let packs = unit.packs?;
-        updated += 1;
-        let Some(last) = packs.get_ref().last() else {
-            let at = packs.span().start + 1;
-            out.push_str(text.get(offset..at)?);
-            out.push_str(&value);
-            offset = at;
-            continue;
-        };
-        let end = last.span().end;
-        let close = packs.span().end.checked_sub(1)?;
-        let suffix = text.get(end..close)?;
-        out.push_str(text.get(offset..end)?);
-        if let Some((_, indent)) = suffix.rsplit_once('\n') {
-            // Keep a trailing comment on the same line as the original entry.
-            if !suffix
-                .lines()
-                .any(|line| line.trim_start().starts_with(','))
-            {
-                out.push(',');
-            }
-            out.push_str(suffix);
-            out.push_str("  ");
-            out.push_str(&value);
-            out.push_str(",\n");
-            out.push_str(indent);
-            offset = close;
-        } else {
-            out.push_str(", ");
-            out.push_str(&value);
-            offset = end;
-        }
-    }
-    out.push_str(text.get(offset..)?);
-    (updated == paths.len()).then_some(out)
 }
 
 fn strings(items: &[String]) -> String {
@@ -323,7 +268,7 @@ fn seed_project(
             }
         }
         if list.len() > before {
-            text = set_key(&text, table, key, &inline(&toml::Value::Array(list)));
+            text = lists::extend(&text, table, key, &list[before..])?;
         }
     }
     if !seeds.ci_components.is_empty()

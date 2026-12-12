@@ -211,3 +211,29 @@ fn an_obsolete_key_can_be_previewed_and_upgraded_with_a_pack() {
     assert_eq!(project.project.packs, ["extra", "core"]);
     assert!(!read(&fixture, path).contains("old_description"));
 }
+
+#[test]
+fn an_upgrade_keeps_comments_in_the_root_and_seed_arrays() {
+    use crate::scaffold::toml_text::set_key;
+    let fixture = Fixture::new("root_array_comments");
+    let source = core_project(&fixture);
+    let root = fixture.root();
+    let path = root.join("harness/project.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let packs = "[\n  'core', # local rationale\n]";
+    let probes = "[\n  ['local', '#'], # first probe\n  ['other'] # other, no comma\n]";
+    let edited = set_key(&original, "project", "packs", packs);
+    let edited = set_key(&edited, "doctor", "probes", probes);
+    std::fs::write(&path, edited).unwrap();
+    let add = || run_with(root, &source, Mode::Apply, &["python".to_owned()]).unwrap();
+    add();
+    let updated = std::fs::read_to_string(&path).unwrap();
+    assert!(updated.contains("'core', # local rationale"));
+    assert!(updated.contains("['local', '#'], # first probe"));
+    assert!(updated.contains("# other, no comma"));
+    let project = Project::load(root).unwrap();
+    assert_eq!(project.project.packs, ["python", "core"]);
+    assert_eq!(project.doctor.probes.len(), 3);
+    add();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), updated);
+}

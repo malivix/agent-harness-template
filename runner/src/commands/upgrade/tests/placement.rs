@@ -106,3 +106,21 @@ fn adding_a_pack_preserves_unit_comments_and_other_units() {
         assert_eq!(project.units[1].packs, expected);
     }
 }
+
+#[test]
+fn a_unit_can_receive_its_first_pack_without_a_packs_key() {
+    let fixture = Fixture::new("omitted_pack_key");
+    let source = core_project(&fixture);
+    let root = fixture.root();
+    let path = root.join("harness/project.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let row = "[[unit]]\npath = 'apps/api' # local name\nname = 'api'\n";
+    std::fs::write(&path, format!("{original}\n{row}")).unwrap();
+    fixture.write("apps/api/pyproject.toml", "[project]\nname = 'api'\n");
+    run_with(root, &source, Mode::Apply, &["python".to_owned()]).unwrap();
+    let updated = std::fs::read_to_string(&path).unwrap();
+    assert!(updated.contains("path = 'apps/api' # local name"));
+    let project = Project::load(root).unwrap();
+    assert_eq!(project.units[0].packs, ["python"]);
+    assert_eq!(project.units[0].name, "api");
+}

@@ -1,8 +1,10 @@
 """Measure a core install and check a change in a temporary project. No network."""
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -29,6 +31,45 @@ def check_branch(root, binary, source):
                             capture_output=True, timeout=30)
     require(result.returncode == 0, result.stdout + result.stderr)
     print("The branch name with a slash passed the links check.")
+
+
+def section_sizes(text):
+    """Split at level 2 headings. Count examples and subheadings in their section."""
+    start, words = 1, 0
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
+                fence = None
+        elif marker:
+            fence = marker[1]
+        elif re.match(r"^ {0,3}##(?:\s|$)", line):
+            if words:
+                yield start, words
+            start, words = number, 0
+        words += len(line.split())
+    if words:
+        yield start, words
+
+
+def print_sizes(root):
+    """Rank direct folder totals and individual sections by word count, then path."""
+    folders = Counter()
+    sections = []
+    files = [p for p in root.rglob("*.md") if p.is_file() and not p.is_symlink()]
+    for path in files:
+        name = path.relative_to(root)
+        for line, words in section_sizes(path.read_text()):
+            folders[name.parent] += words
+            sections.append((words, name, line))
+    print(f"Markdown files {len(files)}, words {sum(folders.values())}, "
+          f"AGENTS.md words {len((root / 'AGENTS.md').read_text().split())}")
+    largest = sorted(folders.items(), key=lambda item: (-item[1], item[0]))[:3]
+    print("Largest folders (words)", ", ".join(f"{n} {path}" for path, n in largest))
+    sections.sort(key=lambda item: (-item[0], item[1], item[2]))
+    print("Largest sections (words)", ", ".join(
+        f"{n} {path}:{line}" for n, path, line in sections[:3]))
 
 
 def probe(root, binary, source, previous):
@@ -72,9 +113,7 @@ def probe(root, binary, source, previous):
     else:
         init(source)
 
-    files = [p for p in root.rglob("*.md") if p.is_file() and not p.is_symlink()]
-    print(f"Markdown files {len(files)}, words {sum(len(p.read_text().split()) for p in files)}, "
-          f"AGENTS.md words {len((root / 'AGENTS.md').read_text().split())}")
+    print_sizes(root)
     run("sync", "--check")
     run("verify", "fast")
     docs = root / "docs/runbooks"

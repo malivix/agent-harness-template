@@ -350,11 +350,13 @@ The runner compares project files with the digests in `harness/harness.lock`.
 - It updates unchanged template files. It keeps local files.
 - If you edited a template file, the runner can write a new copy as `<file>.harness-new`.
   Merge the changes. Remove the extra file after you check the result.
-- If the template drops a file, an upgrade removes an unchanged template copy and leaves an edited copy in place.
-  This applies to old notes under `docs/research/background/`.
-  The template repository keeps those studies in `docs/archive/background/`. New installations omit them.
-  Check links in retained notes and project documents. The normal links check excludes research by default.
-  Restore missing companion notes from the previous revision or link to a fixed revision of the archive.
+- If the template drops a file, look for `leave-edited` and `leave-linked` in the preview.
+  The project keeps edited files and the Markdown files that retained documents link to.
+  The runner removes their entries from the lock. It removes unrelated, unchanged copies from disk.
+  The [upgrade design](../design.md#d-3-upgrades-use-a-lock-file-not-copier) gives the scan limits.
+- Check links in local notes. The normal links check can exclude research.
+  For an earlier deletion, recover the missing file from project history.
+  The original studies are in `docs/archive/background/` in the template repository.
 - Migrations in `migrations/<version>.toml` can rename files or move keys.
   The runner rejects absolute paths, `..` components and folder links that leave the project.
 - For a generated CI workflow or Git hook, the runner checks the digest of the last generated copy.

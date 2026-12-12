@@ -479,3 +479,47 @@ fn an_upgrade_keeps_a_strict_project_strict() {
         .unwrap();
     assert!(step.uses.is_empty(), "{:?}", step.uses);
 }
+
+#[test]
+fn preview_reports_a_lock_change_even_when_all_files_stay() {
+    let fixture = Fixture::new("upgrade_preview_retained");
+    let previous = source_at(
+        &fixture,
+        "a",
+        "0.1.0",
+        &[("guide.md", "old\n"), ("details.md", "keep this\n")],
+    );
+    let root = fixture.root().join("app");
+    std::fs::create_dir_all(&root).unwrap();
+    let options = Options {
+        from: Some(previous.dir),
+        packs: Some(Vec::new()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(&root, &options, Who::Agent).unwrap();
+    fixture.write("app/guide.md", "See [details](details.md).\n");
+    let next = source_at(&fixture, "b", "0.1.0", &[("guide.md", "old\n")]);
+    let check = run_in(&root, &next, Mode::Check).unwrap();
+    let text = check.lines.join("\n");
+    assert!(text.contains("leave-linked details.md"), "{text}");
+    assert_eq!(check.code, ExitCode::Failed, "{text}");
+    assert!(
+        Lock::load(&root)
+            .unwrap()
+            .unwrap()
+            .entry("details.md")
+            .is_some()
+    );
+    run_in(&root, &next, Mode::Apply).unwrap();
+    assert_eq!(read(&fixture, "details.md"), "keep this\n");
+    assert!(
+        Lock::load(&root)
+            .unwrap()
+            .unwrap()
+            .entry("details.md")
+            .is_none()
+    );
+    let repeat = run_in(&root, &next, Mode::Check).unwrap();
+    assert_eq!(repeat.code, ExitCode::Success, "{:?}", repeat.lines);
+}

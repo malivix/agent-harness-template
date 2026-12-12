@@ -2,7 +2,7 @@
 //! project to the template at `<dir>` (else the [`source::resolve`] default).
 //!
 //! It runs the migrations above the lock's version, plans each file (add, update, keep,
-//! skip-edited, skip-local, remove, leave-edited), carries the plan out, writes a
+//! skip-edited, skip-local, remove, leave-edited, leave-linked), carries the plan out, writes a
 //! `.harness-new` copy next to each edited file, warns when the packs now give different seed
 //! files (written as `.harness-new` too), names the refusals of the template that the
 //! project's own `harness/policy.toml` lacks, runs `harness sync`, and updates the lock. With
@@ -284,6 +284,7 @@ fn plan_lines(plan: &[Planned]) -> Vec<String> {
         Action::SkipLocal,
         Action::Remove,
         Action::LeaveEdited,
+        Action::LeaveLinked,
     ] {
         let count = plan.iter().filter(|step| step.action == action).count();
         counts.push(format!("{} {count}", action.as_str()));

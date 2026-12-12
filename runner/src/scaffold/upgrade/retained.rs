@@ -1,0 +1,121 @@
+//! Keep dropped Markdown files that other project documents still need.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use super::{Action, Body, Planned};
+use crate::checks::links;
+use crate::exit::HarnessError;
+use crate::markdown::{self, MdKind};
+use crate::scaffold::{config, io_error, lock};
+use crate::walk;
+
+fn document(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+}
+
+/// A redirected folder can point to an unrelated project file even inside the root.
+/// Never read or remove a document through a folder link.
+pub(super) fn checked_path(root: &Path, path: &str) -> Result<PathBuf, HarnessError> {
+    let full = lock::checked_path(root, path)?;
+    if document(path)
+        && let Some(parent) = Path::new(path).parent()
+    {
+        let mut folder = root.to_path_buf();
+        for part in parent.components() {
+            folder.push(part);
+            if folder.is_symlink() {
+                return Err(config(
+                    root.join(lock::FILE),
+                    format!(
+                        "Cannot upgrade {path}. The folder {} is a link.",
+                        folder.display()
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(full)
+}
+
+fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut found = Vec::new();
+    for line in markdown::lines(&text) {
+        if matches!(line.kind, MdKind::Code | MdKind::Blank) {
+            continue;
+        }
+        let mut entries = markdown::link_targets(&line.text);
+        entries.extend(links::reference_target(&line.text));
+        for target in entries {
+            let part = target.split(['#', '?']).next().unwrap_or_default();
+            if !part.starts_with("//")
+                && !part.contains(':')
+                && let Some(local) = links::resolve(path, part)
+            {
+                found.push(local);
+            }
+        }
+    }
+    found
+}
+
+/// Start with the documents that will remain, including those that left the lock in an
+/// earlier upgrade. Only the walker and the plan can supply a file to read.
+pub(super) fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
+    let mut dropped: BTreeSet<PathBuf> = steps
+        .iter()
+        .filter(|step| step.action == Action::Remove && document(&step.path))
+        .map(|step| PathBuf::from(&step.path))
+        .collect();
+    if dropped.is_empty() {
+        return Ok(());
+    }
+
+    let mut pending: BTreeMap<PathBuf, Option<&[u8]>> =
+        walk::files(root, &["**/*.md", "**/*.MD", "**/*.Md", "**/*.mD"])?
+            .into_iter()
+            .map(|path| (path, None))
+            .collect();
+    // Exclude the pending removals from the starting set. Only regular files can survive
+    // through a link. A link cannot bring a symlink or a nested project into the search.
+    dropped.retain(|path| pending.remove(path).is_some());
+    for step in steps
+        .iter()
+        .filter(|step| matches!(step.action, Action::Add | Action::Update) && document(&step.path))
+    {
+        pending.remove(Path::new(&step.path));
+        if let Some(Body::Bytes(bytes)) = step.item.as_ref().map(|item| &item.body) {
+            pending.insert(PathBuf::from(&step.path), Some(bytes));
+        }
+    }
+
+    let mut linked = BTreeSet::new();
+    while !dropped.is_empty()
+        && let Some((path, planned)) = pending.pop_last()
+    {
+        let disk;
+        let bytes = if let Some(bytes) = planned {
+            bytes
+        } else {
+            let full = root.join(&path);
+            disk = std::fs::read(&full).map_err(|error| io_error(&full, &error))?;
+            &disk
+        };
+        for target in targets(&path, bytes) {
+            // Take a file only once, including when a chain of links forms a cycle.
+            if let Some(next) = dropped.take(Path::new(&target)) {
+                linked.insert(next.clone());
+                pending.insert(next, None);
+            }
+        }
+    }
+    for step in steps {
+        if linked.contains(Path::new(&step.path)) {
+            step.action = Action::LeaveLinked;
+        }
+    }
+    Ok(())
+}

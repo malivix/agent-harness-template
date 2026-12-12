@@ -94,21 +94,26 @@ def probe(root, binary, source, previous):
         original = edited.read_bytes() + b"\nLocal note.\n"
         edited.write_bytes(original)
         before = (root / "AGENTS.md").read_text().split("<!-- harness:managed:end -->")[1]
+        companions = ("quality-complexity.md", "quality-performance.md")
+        preview = run("upgrade", "--from", source, "--check", expected=1)
+        rows = [line.split() for line in preview.splitlines()]
+        for name in companions:
+            require(["leave-linked", (ARCHIVE / name).as_posix()] in rows,
+                    f"Preview did not protect {name}")
+        require((edited.parent / "ci-cache.md").is_file(), "Preview removed a document")
+        require(edited.read_bytes() == original, "Preview changed the local note")
         run("upgrade", "--from", source)
         require(edited.read_bytes() == original, "upgrade lost the local note")
         require(not (root / ARCHIVE / "ci-cache.md").exists(), "old template copy remains")
         require((root / "AGENTS.md").read_text().endswith(before), "project text changed")
-        # Exercise the manual repair procedure. Research is outside the normal links check.
-        for name in ("quality-complexity.md", "quality-performance.md"):
+        for name in companions:
             target = edited.parent / name
             require(f"]({name})" in edited.read_text(), "Expected a companion link")
-            if not target.exists():
-                print(f"Upgrade left a missing target. Restoring {name} from the prior version.")
-                target.write_bytes((old / name).read_bytes())
+            require(target.is_file(), f"Upgrade removed {name} despite a local link")
             require(target.read_bytes() == (old / name).read_bytes(), "Wrong companion text")
         run("upgrade", "--from", source)
         require(edited.read_bytes() == original, "Repeat upgrade lost the local note")
-        for name in ("quality-complexity.md", "quality-performance.md"):
+        for name in companions:
             require((edited.parent / name).is_file(), "Repeat upgrade removed a companion")
     else:
         init(source)
@@ -138,7 +143,8 @@ def probe(root, binary, source, previous):
     print("Fast checks passed. The links check accepted the control and found the fault.")
     print(*[row for row in rows if row.startswith(("SKIP", "DEFER", "REPORT"))], sep="\n")
     if previous:
-        print("Upgrade kept the edited note and the project text. It removed the unchanged note.")
+        print("Upgrade kept the local note, both linked documents and the project text.")
+        print("It removed the unrelated document. The repeat upgrade needed no repair.")
 
 
 def main():

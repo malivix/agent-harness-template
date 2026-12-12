@@ -94,8 +94,16 @@ Versioned migrations in `migrations/<version>.toml` handle renames and changes t
 | `keep` | Leave the file unchanged. |
 | `skip-edited` | Keep the local edit. Write the new template file beside it with the suffix `.harness-new`. |
 | `skip-local` | Keep a file that belongs to the project. |
-| `remove` | Delete a file that the template dropped if the local copy has no edits. |
+| `remove` | Delete an unchanged file that the template dropped unless `leave-linked` applies. |
 | `leave-edited` | Keep a file that the template dropped if the local copy has edits. |
+| `leave-linked` | Keep an unchanged Markdown file that another retained document needs. |
+
+Both `leave` actions transfer the file to the project. Removing its lock entry counts as an upgrade.
+If the plan removes a Markdown file, the runner examines regular Markdown files in the project.
+It uses the planned text for additions and replacements. It follows local Markdown links through other dropped documents.
+It reads only files from the plan or the project walker. A link cannot specify a new file to open.
+The walker omits symbolic links, separate harness projects, caches and worktrees.
+The scan cannot predict later edits from `sync`. It does not parse HTML or recover files that are already missing.
 
 `harness upgrade --check` prints the plan without changing files. Exit code 1 means an upgrade is due.
 With a template repository and runner version, `ci.yml` runs `upgrade-check` on a clone of the pinned template.

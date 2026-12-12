@@ -85,7 +85,22 @@ def check_run(args, pr, run):
             "Different run. Select PR CI on this head.")
 
 
-def check_history(read, run):
+def pr_identity(pr):
+    def branch(side):
+        return side["repo"]["id"], side["ref"], side["sha"]
+
+    return pr["number"], branch(pr["base"]), branch(pr["head"])
+
+
+def check_links(run, pr):
+    links = run["pull_requests"]
+    if links == [] and pr["merged_at"] is not None:
+        return
+    require(len(links) == 1 and pr_identity(links[0]) == pr_identity(pr),
+            "Conflicting PR link. Compare both repositories, branches and commits.")
+
+
+def check_history(read, run, pr):
     """Refuse an older success if another PR run or attempt can supersede it."""
     path = f"actions/workflows/ci.yml/runs?head_sha={run['head_sha']}&per_page=100"
     page = read(path)
@@ -96,6 +111,7 @@ def check_history(read, run):
             and all(selected[0][key] == run[key] for key in
                     ("head_sha", "run_attempt", "run_number", "run_started_at", "event")),
             "The selected attempt changed. Read CI again.")
+    check_links(selected[0], pr)
     for row in rows:
         if row["event"] not in PR_EVENTS or row["id"] == run["id"]:
             continue
@@ -138,27 +154,30 @@ def verify_record(path, record):
             "The saved record differs. Compare the PR, job and attempt.")
 
 
-def retain(args, read, pr, run, job, pair):
+def save_or_verify_record(args, read, pr, run, job, pair):
+    check_links(run, pr)
     parents = pair if args.save else pair[:1]
     tree = merge_tree(read, pr["merge_commit_sha"], parents)
-    check_history(read, run)
     require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
     record = {
+        "base_repo_id": pr["base"]["repo"]["id"], "head_repo_id": pr["head"]["repo"]["id"],
         "repo": pr["base"]["repo"]["full_name"], "pr": args.pr, "base": pair[0], "head": pair[1],
         "target": pr["base"]["ref"], "source": pr["head"]["repo"]["full_name"],
         "branch": pr["head"]["ref"], "tree": tree, "event": run["event"], "run": args.run,
         "attempt": run["run_attempt"], "job": job["id"], "completed": job["completed_at"],
     }
+    if args.check:
+        verify_record(args.check, record)
+    check_history(read, run, pr)
     if args.save:
         current = read(f"pulls/{args.pr}")
         check_pr(args, current)
         require(current["merged_at"] is None and current["merge_commit_sha"] == pr["merge_commit_sha"]
-                and current["base"]["ref"] == record["target"] and current["head"]["ref"] == record["branch"],
+                and pr_identity(current) == pr_identity(pr),
                 "PR changed during collection. Repeat the review.")
         save_record(args.save, record)
         print("PR link and preview tree saved.")
     else:
-        verify_record(args.check, record)
         print("Saved PR link matches the job. The squash tree matches the preview.")
 
 
@@ -193,7 +212,7 @@ def compare(args, pr, run, jobs, read):
     if not linked and not (args.check and run["pull_requests"] == []):
         return False
     if args.save or args.check:
-        retain(args, read, pr, run, job, pair)
+        save_or_verify_record(args, read, pr, run, job, pair)
     return True
 
 

@@ -31,7 +31,10 @@ class MergeRecordTest(unittest.TestCase):
         self.file = Path(folder.name) / "link.json"
         self.pr = deepcopy(dict(PR, merge_commit_sha=PREVIEW, body="private detail"))
         self.pr["base"]["ref"] = "main"
-        self.run = deepcopy(dict(RUN, run_number=12, run_started_at="2026-01-01T09:50:00Z"))
+        for side in ("base", "head"):
+            self.pr[side]["repo"]["id"] = 101
+        self.run = deepcopy(dict(RUN, run_number=12, run_started_at="2026-01-01T09:50:00Z",
+                                 pull_requests=[self.pr]))
         self.job = dict(JOB, id=95)
         self.history = {"total_count": 1, "workflow_runs": [deepcopy(self.run)]}
         self.api = {"pulls/7": self.pr, "actions/runs/42": self.run, HISTORY: self.history,
@@ -97,7 +100,7 @@ class MergeRecordTest(unittest.TestCase):
         self.pr["merged_at"] = JOB["completed_at"]
         self.invoke("--check", 1, "same second")
         self.merge()
-        self.run["pull_requests"] = [dict(PR, number=8)]
+        self.run["pull_requests"] = [dict(self.pr, number=8)]
         self.invoke("--check", 1, "link")
 
     def test_changed_job_branch_or_attempt_invalidates_the_record(self):
@@ -130,6 +133,36 @@ class MergeRecordTest(unittest.TestCase):
         self.invoke("--save", 1, "competing")
         other.update(run_started_at="2026-01-01T09:30:00Z")
         self.invoke("--save", 0, "saved")
+
+    def test_same_commit_on_different_branches_or_repositories(self):
+        for side in ("head", "base"):
+            link = self.run["pull_requests"][0][side]
+            with self.subTest(side=side, field="ref"):
+                link["ref"] = "release"
+                self.invoke("--save", 1, "link")
+                link["ref"] = self.pr[side]["ref"]
+            with self.subTest(side=side, field="repo"):
+                link["repo"] = {"id": 102}
+                self.invoke("--save", 1, "link")
+                link["repo"] = self.pr[side]["repo"]
+        self.assertFalse(self.file.exists())
+
+    def test_run_list_must_not_contradict_the_saved_link(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        listed = self.history["workflow_runs"][0]
+        listed["pull_requests"] = [dict(self.pr, number=8)]
+        self.invoke("--check", 1, "link")
+        listed["pull_requests"] = []
+        self.invoke("--check", 0, "tree matches")
+
+    def test_post_merge_check_rejects_a_competing_run_and_partial_history(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        self.history["total_count"] = 2
+        self.invoke("--check", 1, "incomplete")
+        self.history["workflow_runs"].append(dict(self.run, id=43, run_number=13, status="queued"))
+        self.invoke("--check", 1, "newer")
 
     def test_merge_check_honors_explicit_review_ids(self):
         self.invoke("--save", 0, "saved")

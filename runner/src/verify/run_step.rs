@@ -203,6 +203,91 @@ pub fn resolve_program(name: &str, env: &Env) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// An environment folder of a project, the program folders in it, and the pack programs a
+/// project installs there.
+type ProjectBin = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+/// Every [`ProjectBin`].
+const PROJECT_BINS: &[ProjectBin] = &[
+    (".venv", &["bin", "Scripts"], &["pytest", "mypy"]),
+    ("venv", &["bin"], &["pytest", "mypy"]),
+    (
+        "node_modules",
+        &[".bin"],
+        &["prettier", "eslint", "tsc", "vitest"],
+    ),
+];
+
+/// `env` with the folders that hold the project's own copy of `program` first on its `PATH`:
+/// those of `folder`, then of each folder above it up to `root`. A step that names no pinned
+/// `tool` runs there, so it finds the copy that sees the project's dependencies. A folder
+/// that git tracks is not an installed environment and is left out, and so is every folder
+/// for a program the packs do not expect there.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when a `PATH` entry cannot join a path list, or git
+/// cannot run.
+pub fn with_project_bins(
+    mut env: Env,
+    (root, folder): (&Path, &Path),
+    program: &str,
+) -> Result<Env, HarnessError> {
+    let mut found: Vec<(PathBuf, PathBuf)> = folder
+        .ancestors()
+        .take_while(|above| above.starts_with(root))
+        .flat_map(|above| {
+            PROJECT_BINS
+                .iter()
+                .filter(|(_, _, programs)| programs.contains(&program))
+                .flat_map(move |(home, bins, _)| {
+                    bins.iter()
+                        .map(move |bin| (above.join(home), above.join(home).join(bin)))
+                })
+        })
+        .filter(|(_, bin)| bin.is_dir())
+        .collect();
+    if found.is_empty() {
+        return Ok(env);
+    }
+    let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    let tracked: Vec<PathBuf> = crate::git::tracked_files(root)?
+        .iter()
+        .map(|path| lower(path))
+        .collect();
+    found.retain(|(home, _)| {
+        let home = lower(home.strip_prefix(root).unwrap_or(home));
+        !tracked.iter().any(|path| path.starts_with(&home))
+    });
+    let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
+    let entries = found
+        .into_iter()
+        .map(|(_, bin)| bin)
+        .chain(std::env::split_paths(&tail));
+    let path = std::env::join_paths(entries).map_err(|error| HarnessError::Environment {
+        what: format!("cannot build the project PATH: {error}"),
+        install: "remove the path separator from the project folder's name".to_owned(),
+    })?;
+    env.insert(OsString::from("PATH"), path);
+    Ok(env)
+}
+
+/// `env` with the settings of `program` that the harness gives. npm runs its scripts with the
+/// system shell, unless the step's own `env` names another.
+#[must_use]
+pub fn with_program_settings(mut env: Env, program: &str) -> Env {
+    if program == "npm" {
+        let shell = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
+        env.entry(OsString::from("npm_config_script_shell"))
+            .or_insert_with(|| OsString::from(shell));
+    }
+    env
+}
+
 /// Runs the program of `spec` and waits for it, or kills it at the timeout.
 ///
 /// The log holds stdout, then stderr, then the runner's note on a kill. The two streams also
@@ -395,6 +480,69 @@ mod tests {
             passes_on(OsStr::new("ProgramW6432"), Place::Local, System::Windows),
             None
         );
+    }
+
+    /// The project's own copy wins over the pinned one, the nearest folder first.
+    #[test]
+    fn project_programs_go_first() {
+        let fixture = crate::fixture::Fixture::new("run_step_project_bins");
+        let root = fixture.root();
+        fixture.write(".harness/tools/bin/pytest", "");
+        fixture.write(".venv/bin/pytest", "");
+        fixture.write("app/node_modules/.bin/eslint", "");
+        let pinned = tools::pinned_path(root, OsStr::new("/usr/bin")).unwrap();
+        let env = Env::from([(OsString::from("PATH"), pinned)]);
+        let run = |dir: &str, name: &str| {
+            let env = with_project_bins(env.clone(), (root, &root.join(dir)), name).unwrap();
+            resolve_program(name, &env)
+        };
+        assert_eq!(
+            run("app", "eslint"),
+            root.join("app/node_modules/.bin/eslint")
+        );
+        assert_eq!(run("app", "pytest"), root.join(".venv/bin/pytest"));
+        assert_eq!(run("", "eslint"), PathBuf::from("eslint"));
+        assert_eq!(
+            resolve_program("pytest", &env),
+            root.join(".harness/tools/bin/pytest")
+        );
+    }
+
+    /// Only the pack programs a project installs come from its folders, and only from a folder
+    /// that git does not track.
+    #[test]
+    fn a_project_folder_gives_its_own_tools_only() {
+        let fixture = crate::fixture::Fixture::new("run_step_own_tools_only");
+        fixture.git_init();
+        let root = fixture.root();
+        for name in ["node_modules/.bin", ".venv/bin", "app/node_modules/.bin"] {
+            for program in ["cargo", "go", "npm", "git", "eslint", "pytest"] {
+                fixture.write(&format!("{name}/{program}"), "");
+            }
+        }
+        let env = Env::from([(OsString::from("PATH"), OsString::from("/none"))]);
+        let run = |dir: &str, name: &str| {
+            let env = with_project_bins(env.clone(), (root, &root.join(dir)), name).unwrap();
+            resolve_program(name, &env)
+        };
+        for name in ["cargo", "go", "npm", "git"] {
+            assert_eq!(run("app", name), PathBuf::from(name));
+        }
+        assert_eq!(run("", "eslint"), root.join("node_modules/.bin/eslint"));
+        assert_eq!(run("", "pytest"), root.join(".venv/bin/pytest"));
+        fixture.git(&["add", "--force", "app/node_modules", ".venv"]);
+        assert_eq!(run("app", "eslint"), root.join("node_modules/.bin/eslint"));
+        assert_eq!(run("", "pytest"), PathBuf::from("pytest"));
+    }
+
+    #[test]
+    fn npm_scripts_run_with_the_system_shell() {
+        let name = OsString::from("npm_config_script_shell");
+        let set = with_program_settings(Env::new(), "npm");
+        assert!(set.contains_key(&name));
+        assert_eq!(with_program_settings(Env::new(), "cargo"), Env::new());
+        let own = Env::from([(name, OsString::from("/bin/bash"))]);
+        assert_eq!(with_program_settings(own.clone(), "npm"), own);
     }
 
     #[test]

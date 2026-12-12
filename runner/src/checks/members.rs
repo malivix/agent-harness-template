@@ -17,16 +17,41 @@ fn metadata_error(what: String) -> HarnessError {
     }
 }
 
-/// The workspace members under `root`, sorted by name.
+/// The workspace members under `root`, sorted by name. A root with no `Cargo.toml` has the
+/// members of each outermost workspace one or two folders down.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when `cargo metadata` fails or a member sits outside
 /// the root.
 pub fn members(root: &Path) -> Result<Vec<Member>, HarnessError> {
+    let is_cargo = |folder: &Path| folder.join("Cargo.toml").is_file();
+    if is_cargo(root) {
+        return members_at(root, root);
+    }
+    let mut folders = crate::scaffold::detect::candidates(root);
+    folders.retain(|folder| is_cargo(folder));
+    if folders.is_empty() {
+        return members_at(root, root);
+    }
+    let mut found = Vec::new();
+    let mut outer: Option<&PathBuf> = None;
+    for folder in &folders {
+        if outer.is_some_and(|outer| folder.starts_with(outer)) {
+            continue;
+        }
+        outer = Some(folder);
+        found.extend(members_at(root, folder)?);
+    }
+    found.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(found)
+}
+
+/// The members of the workspace at `folder`, with paths relative to `root`.
+fn members_at(root: &Path, folder: &Path) -> Result<Vec<Member>, HarnessError> {
     let metadata = MetadataCommand::new()
-        .manifest_path(root.join("Cargo.toml"))
-        .current_dir(root)
+        .manifest_path(folder.join("Cargo.toml"))
+        .current_dir(folder)
         .no_deps()
         .other_options(vec!["--locked".to_owned()])
         .exec()

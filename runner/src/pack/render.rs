@@ -11,6 +11,7 @@ pub const STEP_KEYS: &[&str] = &[
     "scope",
     "packages",
     "when_changed",
+    "uses",
     "dir",
     "timeout_s",
     "defer_to_ci",

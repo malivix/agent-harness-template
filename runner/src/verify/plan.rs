@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use crate::checks::{self, CheckEntry};
 use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
 use crate::exit::HarnessError;
+use crate::verify::uses::{Uses, lost, uses};
 use crate::walk;
 
 mod crate_scope;
@@ -105,8 +106,8 @@ pub const BRANCH_SUFFIX: &str = "-branch";
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Usage`] for a `--step` ID that names no step, and
-/// [`HarnessError::Config`] for a CI run without history, as [`check_history`] says. A run on
+/// Returns [`HarnessError::Usage`] for a `--step` ID that names no step,
+/// [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Config`] for a CI run without history, as [`check_history`] says. A run on
 /// the default-branch tip ([`History::DefaultTip`]) has its history, so it is never refused.
 pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
     if input.history == History::AsFound {
@@ -119,7 +120,20 @@ pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
         if !input.filter.is_empty() && !input.filter.contains(&step.id) {
             continue;
         }
-        let verdict = verdict(input, &step);
+        let verdict = match uses(input.root, &step) {
+            Uses::Yes => verdict(input, &step),
+            Uses::No(reason) => {
+                let gone = input
+                    .uses_base
+                    .map(|base| lost(input.root, base, step.dir.as_deref(), &step.uses));
+                match gone.transpose()?.flatten() {
+                    Some(gone) => Verdict::Lost(lost_text(&step.id, &gone)),
+                    None => Verdict::Skip(reason),
+                }
+            }
+            Uses::Covered if input.filter.is_empty() => continue,
+            Uses::Covered => Verdict::Skip("another step covers it".to_owned()),
+        };
         planned.push(PlannedStep {
             step,
             verdict,
@@ -134,6 +148,15 @@ pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
         }));
     }
     Ok(planned)
+}
+
+/// What the row of the step `id` says when the change took away `gone`, which it needs.
+fn lost_text(id: &str, gone: &str) -> String {
+    format!(
+        "not checked: this change takes away {gone}, which the step needs and the merge base \
+         has; put it back. To drop or replace the check on purpose, change the step `{id}` in \
+         harness/gates.toml, which the owner approves"
+    )
 }
 
 /// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow
@@ -303,6 +326,7 @@ fn harness_step(id: &str) -> Step {
         report_only: false,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
+        uses: Vec::new(),
     }
 }
 
@@ -353,7 +377,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
     if step.defer_to_ci && input.place == Place::Local {
         return Verdict::Defer;
     }
-    if step.packages == PackageFilter::Lib && input.lib_packages.is_empty() {
+    if step.packages == PackageFilter::Lib && !has_library(input, step) {
         return Verdict::Skip("no changed crate has a library target".to_owned());
     }
     if input.history == History::Snapshot {
@@ -378,6 +402,17 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run
+}
+
+/// True when a library target is there to test: in the cargo workspace of the step's `dir`, else
+/// among the changed crates. A workspace that cargo cannot read counts, so the step shows why.
+fn has_library(input: &PlanInput<'_>, step: &Step) -> bool {
+    let folder = step.dir.as_ref().map(|dir| input.root.join(dir));
+    match folder.filter(|folder| folder.join("Cargo.toml").is_file()) {
+        Some(folder) => crate::verify::crates::workspace_crates(&folder)
+            .map_or(true, |crates| crates.iter().any(|krate| krate.has_lib)),
+        None => !input.lib_packages.is_empty(),
+    }
 }
 
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {

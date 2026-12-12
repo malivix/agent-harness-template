@@ -1,20 +1,24 @@
-//! `harness upgrade [--from <dir> | <dir>] [--check]` (design D-3): moves the project to the
-//! template at `<dir>` (else the [`source::resolve`] default).
+//! `harness upgrade [--from <dir> | <dir>] [--packs <a,b> | --check]` (design D-3): moves the
+//! project to the template at `<dir>` (else the [`source::resolve`] default).
 //!
 //! It runs the migrations above the lock's version, plans each file (add, update, keep,
 //! skip-edited, skip-local, remove, leave-edited), carries the plan out, writes a
 //! `.harness-new` copy next to each edited file, warns when the packs now give different seed
 //! files (written as `.harness-new` too), names the refusals of the template that the
 //! project's own `harness/policy.toml` lacks, runs `harness sync`, and updates the lock. With
-//! `--check` it changes nothing, prints the plan, and exits 1 when an upgrade is due.
+//! `--packs` it first adds those language packs (`add_packs`); a pack that a person added to
+//! `packs` in `harness/project.toml` is added the same way. With `--check` it changes nothing,
+//! prints the plan, and exits 1 when an upgrade is due.
 
+mod add_packs;
 mod policy_notice;
 
 use std::path::{Path, PathBuf};
 
 use super::Report;
+use crate::config::gates::GatesFile;
 use crate::exit::{ExitCode, HarnessError};
-use crate::pack::merge::{Application, merge_for};
+use crate::pack::merge::{Application, Merged, NEW, is_new, merge_for};
 use crate::pack::render::Unit;
 use crate::pack::{self, Pack};
 use crate::scaffold::install::NEW_SUFFIX;
@@ -23,7 +27,7 @@ use crate::scaffold::source::{self, Source};
 use crate::scaffold::upgrade::{self, Action, Planned};
 use crate::scaffold::{files, migrations};
 
-const USAGE: &str = "usage: harness upgrade [--from <dir> | <dir>] [--check]";
+const USAGE: &str = "usage: harness upgrade [--from <dir> | <dir>] [--packs <a,b> | --check]";
 
 /// Whether the upgrade writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +36,27 @@ pub enum Mode {
     Apply,
     /// Print the plan only.
     Check,
+}
+
+/// The packs of a command line, beside the source and the mode [`parse`] gives.
+fn parse_packs(args: &[String]) -> Result<(Vec<String>, Vec<String>), HarnessError> {
+    let mut rest = args.to_vec();
+    let Some(at) = rest.iter().position(|arg| arg == "--packs") else {
+        return Ok((rest, Vec::new()));
+    };
+    let names: Vec<String> = rest
+        .get(at + 1)
+        .into_iter()
+        .flat_map(|names| names.split(','))
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .collect();
+    let bad = names.iter().any(|name| name.starts_with('-'));
+    if names.is_empty() || bad || rest.iter().any(|arg| arg == "--check") {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    }
+    rest.drain(at..=at + 1);
+    Ok((rest, names))
 }
 
 fn parse(args: &[String]) -> Result<(Option<PathBuf>, Mode), HarnessError> {
@@ -56,10 +81,11 @@ fn parse(args: &[String]) -> Result<(Option<PathBuf>, Mode), HarnessError> {
 
 /// Runs `upgrade` in the current checkout.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    let (from, mode) = parse(args)?;
+    let (args, packs) = parse_packs(args)?;
+    let (from, mode) = parse(&args)?;
     let root = crate::repo::toplevel()?;
     let source = source::resolve(from.as_deref())?;
-    run_in(&root, &source, mode)
+    run_with(&root, &source, mode, &packs)
 }
 
 /// Upgrades the project at `root` to `source`.
@@ -69,6 +95,16 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 /// Returns [`HarnessError::Usage`] for a project with no lock, and the config and environment
 /// errors of the plan, the migrations and sync.
 pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, HarnessError> {
+    run_with(root, source, mode, &[])
+}
+
+/// [`run_in`] that also adds the language packs `asked`.
+fn run_with(
+    root: &Path,
+    source: &Source,
+    mode: Mode,
+    asked: &[String],
+) -> Result<Report, HarnessError> {
     let mut lock = Lock::load(root)?.ok_or_else(|| {
         HarnessError::Usage("no harness/harness.lock here; run `harness init` first".to_owned())
     })?;
@@ -85,11 +121,18 @@ pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, Harnes
             lines.extend(migrations::apply(root, &mut lock, &migration)?);
         }
     }
+    let packs = add_packs::wanted(root, asked, &lock)?;
+    if mode == Mode::Apply && !packs.is_empty() {
+        lines.extend(add_packs::add(root, source, &packs, &mut lock)?);
+    } else if !packs.is_empty() {
+        lines.push(format!("packs: {} would be added", packs.join(", ")));
+    }
     let items = files::desired(root, source, &lock.packs)?;
     let plan = upgrade::plan(root, &items, &lock)?;
     lines.extend(plan_lines(&plan));
-    let due =
-        plan.iter().any(|step| step.action.is_drift()) || source.version != lock.template_version;
+    let due = plan.iter().any(|step| step.action.is_drift())
+        || source.version != lock.template_version
+        || !packs.is_empty();
     let mut notice = policy_notice::lines(root, source);
     notice.extend(pin_notice(root, source));
     if mode == Mode::Check {
@@ -216,6 +259,103 @@ fn pack_units<'a>(
     out
 }
 
+/// The packs of the lock applied as `harness/project.toml` places them.
+fn applications<'a>(
+    root: &Path,
+    project: &crate::config::project::Project,
+    packs: &'a [Pack],
+) -> Vec<Application<'a>> {
+    let find = |name: &str| packs.iter().find(|pack| pack.meta.name == name);
+    let base = Unit {
+        name: project.project.name.clone(),
+        path: ".".to_owned(),
+    };
+    let mut places: Vec<(&str, Unit)> = project
+        .project
+        .packs
+        .iter()
+        .filter(|name| *name != "core")
+        .map(|name| (name.as_str(), base.clone()))
+        .collect();
+    for (unit, names) in pack_units(root, project) {
+        places.extend(names.iter().map(|name| (name.as_str(), unit.clone())));
+    }
+    places.push(("core", base));
+    let gates = GatesFile::load(root).ok();
+    places
+        .into_iter()
+        .filter_map(|(name, unit)| {
+            find(name).map(|pack| Application {
+                pack,
+                new: is_strict(root, gates.as_ref(), pack, &unit),
+                unit,
+            })
+        })
+        .collect()
+}
+
+/// Whether `pack` gives `unit` its strict steps. A unit that has the pack keeps what it has,
+/// so an upgrade never offers a project the relaxed steps of older code. Another gets the
+/// strict ones when it holds no code of the language yet.
+fn is_strict(root: &Path, gates: Option<&GatesFile>, pack: &Pack, unit: &Unit) -> bool {
+    let text = |value: &toml::Value| value.as_str().map(str::to_owned);
+    let waits: Vec<String> = [&pack.gates.fast, &pack.gates.full]
+        .into_iter()
+        .flatten()
+        .filter(|step| {
+            let uses = step.get("uses").and_then(toml::Value::as_array);
+            uses.is_some_and(|uses| uses.iter().any(|entry| entry.as_str() == Some(NEW)))
+        })
+        .filter_map(|step| step.get("id").and_then(text))
+        .map(|id| {
+            if unit.is_root() {
+                id
+            } else {
+                format!("{id}-{}", unit.name)
+            }
+        })
+        .collect();
+    let held = gates
+        .into_iter()
+        .flat_map(|gates| gates.fast.iter().chain(&gates.full))
+        .find(|step| waits.contains(&step.id));
+    held.map_or_else(
+        || is_new(pack, &root.join(&unit.path)),
+        |step| step.uses.is_empty(),
+    )
+}
+
+/// The seed files the packs of the lock give.
+fn seeds(root: &Path, source: &Source, lock: &Lock) -> Result<Merged, HarnessError> {
+    let project = crate::config::project::Project::load(root)?;
+    let packs: Vec<Pack> = lock
+        .packs
+        .iter()
+        .map(|name| pack::load(&source.packs(), name))
+        .collect::<Result<_, _>>()?;
+    let apps = applications(root, &project, &packs);
+    merge_for(&apps, project.default_branch(), &project.harness.crate_dir)
+}
+
+/// Each seed file of `merged` with its text.
+fn seed_files(merged: &Merged) -> [(&'static str, &str); 3] {
+    [
+        ("harness/gates.toml", &merged.gates),
+        ("harness/quality.toml", &merged.quality),
+        ("harness/tools.toml", &merged.tools),
+    ]
+}
+
+/// The lock entry of the seed file at `path` that the packs give with the digest `sha256`.
+fn seed_entry(path: &str, sha256: String) -> Entry {
+    Entry {
+        path: path.to_owned(),
+        class: Class::Local,
+        sha256,
+        source: "packs".to_owned(),
+    }
+}
+
 /// Writes a `.harness-new` copy of each seed file the packs now give differently from the
 /// text the lock recorded, and records the new text's digest.
 fn seed_changes(
@@ -223,68 +363,22 @@ fn seed_changes(
     source: &Source,
     lock: &mut Lock,
 ) -> Result<Vec<String>, HarnessError> {
-    let project = crate::config::project::Project::load(root)?;
-    let packs: Vec<Pack> = lock
-        .packs
-        .iter()
-        .map(|name| pack::load(&source.packs(), name))
-        .collect::<Result<_, _>>()?;
-    let find = |name: &str| packs.iter().find(|pack| pack.meta.name == name);
-    let base = Unit {
-        name: project.project.name.clone(),
-        path: ".".to_owned(),
-    };
-    let mut apps: Vec<Application<'_>> = Vec::new();
-    for name in project.project.packs.iter().filter(|name| *name != "core") {
-        if let Some(pack) = find(name) {
-            apps.push(Application {
-                pack,
-                unit: base.clone(),
-            });
-        }
-    }
-    for (unit, unit_packs) in pack_units(root, &project) {
-        for name in unit_packs {
-            if let Some(pack) = find(name) {
-                apps.push(Application {
-                    pack,
-                    unit: unit.clone(),
-                });
-            }
-        }
-    }
-    if let Some(pack) = find("core") {
-        apps.push(Application { pack, unit: base });
-    }
-    let branch = project
-        .workspace
-        .default_branch
-        .as_deref()
-        .unwrap_or("main");
-    let merged = merge_for(&apps, branch, &project.harness.crate_dir)?;
+    let merged = seeds(root, source, lock)?;
     let mut lines = Vec::new();
-    for (path, text) in [
-        ("harness/gates.toml", &merged.gates),
-        ("harness/quality.toml", &merged.quality),
-        ("harness/tools.toml", &merged.tools),
-    ] {
+    for (path, text) in seed_files(&merged) {
         let sha256 = digest(text.as_bytes());
         if lock.entry(path).is_some_and(|entry| entry.sha256 == sha256) {
             continue;
         }
-        if disk_digest(root, path).as_deref() != Some(sha256.as_str()) {
+        let held = disk_digest(root, path);
+        if held.as_deref() != Some(sha256.as_str()) {
             let copy = format!("{path}{NEW_SUFFIX}");
             crate::sync::write_file(&root.join(&copy), text)?;
             lines.push(format!(
                 "upgrade: the packs now give {copy}; merge what you want into {path}"
             ));
         }
-        lock.set(Entry {
-            path: path.to_owned(),
-            class: Class::Local,
-            sha256,
-            source: "packs".to_owned(),
-        });
+        lock.set(seed_entry(path, sha256));
     }
     Ok(lines)
 }

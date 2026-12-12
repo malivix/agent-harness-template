@@ -141,7 +141,7 @@ The harness adds no agent hook, so none of its hooks blocks, slows or reports on
 | `program` | string | A bare program name, resolved on `.harness/tools/bin` first. |
 | `args` | list of strings | Passed as is. No globbing or variable expansion. |
 | `check` | string | An in-process runner check instead of `program`. One of the two is required. |
-| `parser` | string | How the runner reads the output: a pack parser, `exit-code`, `junit`, `sarif` or `lines`. |
+| `parser` | string | How the runner reads the output: a pack parser, `exit-code`, `junit`, `sarif`, `lines` or `test-output`. |
 | `tool` | string | A key in `harness/tools.toml`. A missing or wrong version exits 4. |
 | `env` | table of strings | Fixed values added to the cleared environment. |
 | `scope` | `"workspace"` or `"changed-units"` | Default `"workspace"`. |

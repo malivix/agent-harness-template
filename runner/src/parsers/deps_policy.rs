@@ -84,6 +84,7 @@ pub fn parse(
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 

@@ -1,6 +1,6 @@
 //! The tests of the `plan` module, in their own file.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::checks::{CheckContext, CheckEntry, CheckOutput};
@@ -110,6 +110,8 @@ impl Case {
 
     fn plan(&self) -> Result<Vec<PlannedStep>, HarnessError> {
         plan(&PlanInput {
+            root: Path::new("."),
+            uses_base: None,
             tier: self.tier,
             branch: &self.branch,
             baseline: match &self.base {

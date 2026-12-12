@@ -14,6 +14,7 @@ pub mod doctest;
 pub mod fmt;
 pub mod generic;
 pub mod test;
+pub mod test_output;
 
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ use crate::record::Finding;
 
 /// The language-neutral parsers a step names with `parser = "..."` (design D-5). Each needs
 /// the step's `measure`.
-pub const GENERIC: &[&str] = &["exit-code", "junit", "sarif", "lines"];
+pub const GENERIC: &[&str] = &["exit-code", "junit", "sarif", "lines", "test-output"];
 
 /// Every program-step parser, keyed by parser name: the step's `parser`, else its step ID. A
 /// program step with no row here is a config error.
@@ -31,6 +32,7 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
     ("junit", generic::junit),
     ("sarif", generic::sarif),
     ("lines", generic::lines),
+    ("test-output", test_output::parse),
     ("fmt", fmt::parse),
     ("clippy", clippy::parse),
     ("test", test::parse),
@@ -43,11 +45,17 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
 
 /// The fix line of the `UNKNOWN` row of a step whose parser examined nothing, for the steps
 /// whose usual cause is known.
-pub const EMPTY_FIXES: &[(&str, &str)] = &[(
-    "doctest",
-    "add a doc example to a public item of the changed crate; if it has one, the output was \
-     cut, so read the log",
-)];
+pub const EMPTY_FIXES: &[(&str, &str)] = &[
+    (
+        "doctest",
+        "add a doc example to a public item of the changed crate; if it has one, the output was \
+         cut, so read the log",
+    ),
+    (
+        "test-output",
+        "the test command ran no test: add one, or turn on the skipped ones",
+    ),
+];
 
 /// The program steps whose parser reads the merge base itself, such as `diff-coverage`, which
 /// reads `git diff <merge-base>`. With no merge base the planner skips them.

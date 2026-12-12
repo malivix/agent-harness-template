@@ -34,10 +34,12 @@ fn rust_core() -> Merged {
         Application {
             pack: &rust,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     merge_for(&apps, "main", &nexo_crate_dir()).unwrap()
@@ -60,10 +62,12 @@ fn diff_coverage_follows_the_crate_dir() {
         Application {
             pack: &rust,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     let globs = |crate_dir: &str| {
@@ -177,10 +181,12 @@ fn a_test_list_keeps_the_test_lists_step() {
         Application {
             pack: &python,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     let merged = merge(&apps, "main").unwrap();
@@ -197,14 +203,17 @@ fn a_unit_pack_moves_its_steps_under_the_unit() {
         Application {
             pack: &rust,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &typescript,
             unit: unit("web", "apps/web"),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     let merged = merge(&apps, "main").unwrap();
@@ -246,10 +255,12 @@ fn the_typescript_format_step_checks_code_files_only() {
         Application {
             pack: &typescript,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     let merged = merge(&apps, "main").unwrap();
@@ -298,14 +309,17 @@ fn go_and_python_units_merge_with_core() {
         Application {
             pack: &go,
             unit: unit("api", "services/api"),
+            new: true,
         },
         Application {
             pack: &python,
             unit: unit("ml", "services/ml"),
+            new: true,
         },
         Application {
             pack: &core,
             unit: root(),
+            new: true,
         },
     ];
     let merged = merge(&apps, "trunk").unwrap();
@@ -330,32 +344,60 @@ fn two_different_steps_with_one_id_are_a_config_error() {
         Application {
             pack: &first,
             unit: root(),
+            new: true,
         },
         Application {
             pack: &second,
             unit: root(),
+            new: true,
         },
     ];
     let error = merge(&apps, "main").unwrap_err();
     assert!(error.to_string().contains("different"), "{error}");
 }
 
+/// Code that was there before the harness keeps a step conditional on the project's own
+/// settings; a new unit starts with every strict step.
+#[test]
+fn a_new_unit_gets_the_strict_steps_at_once() {
+    let python = pack("python");
+    let uses = |new: bool| {
+        let apps = [Application {
+            pack: &python,
+            unit: root(),
+            new,
+        }];
+        let gates = GatesFile::from_toml(&merge(&apps, "main").unwrap().gates).unwrap();
+        let step = gates.fast.into_iter().find(|step| step.id == "py-types");
+        step.unwrap().uses
+    };
+    assert_eq!(uses(true), Vec::<String>::new());
+    let existing = uses(false);
+    assert!(existing.contains(&"pyproject.toml#tool.mypy".to_owned()));
+    assert!(!existing.contains(&"new".to_owned()), "{existing:?}");
+}
+
 /// Ruling R-15: each program a python, typescript or go step calls has a pin in the merged
-/// `tools.toml`, with an install kind, unless it is part of the language toolchain, which the
-/// project pins itself (`go.mod`, `engines`).
+/// `tools.toml`, with an install kind, unless the project pins it itself: a part of the
+/// language toolchain (`go.mod`, `engines`), or a tool that must see the project's own
+/// dependencies, which its lockfile pins (ruling R-97).
 #[test]
 fn every_language_step_tool_is_pinned() {
-    const TOOLCHAIN: &[&str] = &["go", "gofmt", "npm"];
+    const PROJECT_OWN: &[&str] = &[
+        "go", "gofmt", "npm", "prettier", "eslint", "tsc", "pytest", "mypy",
+    ];
     for name in ["python", "typescript", "go"] {
         let (language, core) = (pack(name), pack("core"));
         let apps = [
             Application {
                 pack: &language,
                 unit: root(),
+                new: true,
             },
             Application {
                 pack: &core,
                 unit: root(),
+                new: true,
             },
         ];
         let merged = merge(&apps, "main").unwrap();
@@ -368,7 +410,7 @@ fn every_language_step_tool_is_pinned() {
             let crate::config::gates::Action::Program { program, .. } = &step.action else {
                 continue;
             };
-            if TOOLCHAIN.contains(&program.as_str()) {
+            if PROJECT_OWN.contains(&program.as_str()) {
                 assert_eq!(step.tool, None, "{name}: {}", step.id);
                 continue;
             }
@@ -384,4 +426,58 @@ fn every_language_step_tool_is_pinned() {
             );
         }
     }
+}
+
+/// The rust pack on a crate below the root runs there, on that crate's whole workspace.
+#[test]
+fn a_crate_in_a_subfolder_runs_its_own_cargo() {
+    let (rust, core) = (pack("rust"), pack("core"));
+    let unit = Unit {
+        name: "api".to_owned(),
+        path: "services/api".to_owned(),
+    };
+    let apps = [
+        Application {
+            pack: &rust,
+            unit,
+            new: false,
+        },
+        Application {
+            pack: &core,
+            unit: root(),
+            new: false,
+        },
+    ];
+    let merged = merge(&apps, "main").unwrap();
+    let gates = GatesFile::from_toml(&merged.gates).unwrap();
+    let step = |id: &str| {
+        gates
+            .fast
+            .iter()
+            .chain(&gates.full)
+            .find(|step| step.id == id)
+    };
+    let program = |id: &str| {
+        let found = step(id).unwrap();
+        assert_eq!(found.dir.as_deref(), Some("services/api"), "{id}");
+        let crate::config::gates::Action::Program { args, .. } = &found.action else {
+            panic!("{id} is a program step");
+        };
+        (args.join(" "), found.parse.clone())
+    };
+    let (clippy, clippy_parse) = program("clippy-api");
+    assert!(clippy.contains("--workspace"), "{clippy}");
+    assert_eq!(clippy_parse.parser_of("clippy-api"), "clippy");
+    let (test, parse) = program("test-api");
+    assert!(
+        test.starts_with("nextest run --config-file ../../.config/nextest.toml"),
+        "{test}"
+    );
+    assert_eq!(
+        parse.report.as_deref(),
+        Some("services/api/target/nextest/default/junit.xml")
+    );
+    assert!(step("doctest-api").is_some() && step("unsafe-scope-api").is_some());
+    assert!(step("test").is_none() && step("test-integrity-api").is_none());
+    assert!(merged.quality.contains("step = \"test-api\""));
 }

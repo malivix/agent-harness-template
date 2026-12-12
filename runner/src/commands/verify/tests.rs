@@ -117,6 +117,7 @@ fn program_step_without_parser_is_config() {
         report_only: false,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
+        uses: Vec::new(),
     };
     let removed = [PlannedStep {
         step: step.clone(),
@@ -278,6 +279,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
             report_only: false,
             parse: crate::config::gates::ParseSpec::NONE,
             dir: None,
+            uses: Vec::new(),
         },
         verdict,
         gate_diff: false,
@@ -801,6 +803,8 @@ fn run_on_the_default_branch_checks_every_crate() {
     )
     .unwrap();
     let planned = plan::plan(&PlanInput {
+        root: Path::new("."),
+        uses_base: None,
         tier: Tier::Fast,
         branch: &gates,
         baseline: Baseline::Default(&gates),
@@ -956,7 +960,7 @@ fn ci_run_on_the_default_branch_tip_plans_every_crate() {
         assert_eq!(inputs.place, Place::Ci);
         assert_eq!(inputs.merge_base, None);
         assert_eq!(inputs.packages, ["a"]);
-        plan_run(&inputs, &options).unwrap();
+        plan_run(Path::new("."), &inputs, &options).unwrap();
     }
 }
 
@@ -1191,4 +1195,118 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     )
     .unwrap();
     assert!(!base_record.exists());
+}
+
+/// A git project on a branch, whose `main` holds `files` and the fast `step`.
+fn branch_project(name: &str, step: &str, files: &[(&str, &str)]) -> Fixture {
+    let fixture = Fixture::new(name);
+    fixture.git_init();
+    fixture.write(
+        "harness/gates.toml",
+        &format!("version = 1\n[repo]\ndefault_branch = \"main\"\n{step}"),
+    );
+    fixture.write(
+        "harness/quality.toml",
+        "version = 1\n[[row]]\nqm = \"QM-38\"\nstep = \"t\"\ntier = \"fast\"\n\
+         mode = \"gate\"\nstage = \"gate\"\nthreshold = \"0\"\ndirection = \"down\"\n\
+         tool = \"t\"\n",
+    );
+    fixture.write(
+        "harness/project.toml",
+        "version = 1\n[project]\nname = \"x\"\n",
+    );
+    fixture.write(".gitignore", ".artifacts/\ntarget/\n");
+    for (path, text) in files {
+        fixture.write(path, text);
+    }
+    fixture.commit("feat: start");
+    fixture.git(&["checkout", "-q", "-b", "feat/x"]);
+    fixture.write("notes.txt", "x\n");
+    fixture.commit("docs: add notes");
+    fixture
+}
+
+fn fast(fixture: &Fixture) -> Report {
+    let options = parse_options(&args(&["fast", "--step", "t"])).unwrap();
+    let vars: Vec<(OsString, OsString)> = std::env::vars_os()
+        .filter(|(name, _)| !name.to_string_lossy().starts_with("GITHUB_") && name != "CI")
+        .collect();
+    run_in(fixture.root(), &options, &vars, Instant::now()).unwrap()
+}
+
+/// A change cannot turn a step off by deleting the file or script it needs, or by making the
+/// script do nothing. Editing the step itself can, and that file is protected.
+#[test]
+fn a_change_cannot_drop_what_a_step_needs() {
+    let step = "[[fast]]\nid = \"t\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                measure = \"QM-38\"\nuses = [\"package.json#scripts.test\"]\ntimeout_s = 9\n";
+    let held = r#"{"scripts":{"test":"node --test"}}"#;
+    let fixture = branch_project("verify_lost_step", step, &[("package.json", held)]);
+    assert_eq!(fast(&fixture).code, ExitCode::Success);
+    for now in [
+        r#"{"scripts":{}}"#,
+        r#"{"scripts":{"test":""}}"#,
+        r#"{"scripts":{"test":"true"}}"#,
+        r#"{"scripts":{"test":"exit 0"}}"#,
+        r#"{"scripts":{"test":"echo ok"}}"#,
+        r#"{"scripts":{"test":"node --test || true"}}"#,
+        "{",
+    ] {
+        fixture.write("package.json", now);
+        let report = fast(&fixture);
+        let text = report.lines.join("\n");
+        assert_eq!(report.code, ExitCode::Failed, "{now}: {text}");
+        assert!(text.contains("UNKNOWN   t: "), "{now}: {text}");
+        assert!(text.contains("package.json#scripts.test"), "{now}: {text}");
+        assert!(text.contains("harness/gates.toml"), "{now}: {text}");
+    }
+    std::fs::remove_file(fixture.root().join("package.json")).unwrap();
+    assert_eq!(fast(&fixture).code, ExitCode::Failed);
+    // The way to drop the check: the step goes, in a file that the owner approves.
+    fixture.write(
+        "harness/gates.toml",
+        "version = 1\n[repo]\ndefault_branch = \"main\"\n",
+    );
+    let options = parse_options(&args(&["fast"])).unwrap();
+    let inputs = read_inputs(fixture.root(), &options, &[]).unwrap();
+    let planned = plan_run(fixture.root(), &inputs, &options).unwrap();
+    let gone = planned
+        .iter()
+        .find(|planned| planned.step.id == "t")
+        .unwrap();
+    assert_eq!((&gone.verdict, gone.gate_diff), (&Verdict::Removed, true));
+}
+
+/// A project that never set the step up skips it, also on a branch.
+#[test]
+fn a_step_never_set_up_is_skipped_on_a_branch() {
+    let step = "[[fast]]\nid = \"t\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                measure = \"QM-38\"\nuses = [\"package.json#scripts.test\"]\ntimeout_s = 9\n";
+    let fixture = branch_project("verify_never_set_up", step, &[]);
+    let report = fast(&fixture);
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+}
+
+/// `--locked` goes only where the project never had a `Cargo.lock`.
+#[test]
+fn a_deleted_cargo_lock_keeps_locked() {
+    let fixture = Fixture::new("verify_deleted_lock");
+    fixture.git_init();
+    fixture.write("a.txt", "x\n");
+    let without = fixture.commit("feat: start");
+    fixture.write("Cargo.lock", "version = 4\n");
+    let with = fixture.commit("feat: lock");
+    std::fs::remove_file(fixture.root().join("Cargo.lock")).unwrap();
+    let args = || vec!["test".to_owned(), "--locked".to_owned()];
+    let run = |base: Option<&str>| locked((fixture.root(), None), base, "cargo", args()).unwrap();
+    assert_eq!(run(Some(&with)), ["test", "--locked"]);
+    assert_eq!(run(Some(&without)), ["test"]);
+    assert_eq!(run(None), ["test"]);
+    // A step of a folder reads the lock of that folder.
+    fixture.write("backend/Cargo.lock", "version = 4\n");
+    let place = (fixture.root(), Some("backend"));
+    assert_eq!(
+        locked(place, None, "cargo", args()).unwrap(),
+        ["test", "--locked"]
+    );
 }

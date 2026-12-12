@@ -5,7 +5,7 @@ paths:
 
 # Crates
 
-Layers and crate flags live in `harness/architecture.toml`; `deny.toml` and per-crate `clippy.toml` enforce the layer and I/O bans.
+Layers and crate flags live in `harness/architecture.toml`; `deny.toml` and each pure crate's clippy configuration enforce the layer and I/O bans.
 
 - CODE-12: use the layers in `harness/architecture.toml`, lowest first (for example: types, core, ports, adapters, faces, bin). Depend only on your own layer or lower; no cycles.
 - CODE-03, CODE-21: decide in core code with no I/O; filesystem, network, process, env and clock calls only in adapter, face and bin crates.

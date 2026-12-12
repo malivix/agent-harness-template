@@ -160,6 +160,7 @@ mod tests {
                 report_only: false,
                 parse: crate::config::gates::ParseSpec::NONE,
                 dir: None,
+                uses: Vec::new(),
             },
             verdict,
             gate_diff: false,

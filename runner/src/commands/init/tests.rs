@@ -105,10 +105,20 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     assert!(
         ignore.starts_with("/dist\n") && ignore.contains("target/") && ignore.contains(".harness/")
     );
-    let cargo: toml::Table = toml::from_str(&read(&fixture, "Cargo.toml")).unwrap();
-    assert_eq!(cargo["workspace"]["members"][0].as_str(), Some("crates/*"));
-    assert!(cargo["workspace"].get("package").is_some(), "{cargo:?}");
-    assert!(read(&fixture, "rust-toolchain.toml").contains("channel = \"1.100.0\""));
+    // The project's own cargo commands must do what they did, so its files stay as they are.
+    assert_eq!(
+        read(&fixture, "Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\n"
+    );
+    for path in [
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
+        "rustfmt.toml",
+        "clippy.toml",
+    ] {
+        assert!(!fixture.root().join(path).exists(), "{path}");
+        assert!(text.contains(path), "{path} in {text}");
+    }
     assert!(fixture.root().join("crates/AGENTS.md").is_file());
     assert!(fixture.root().join(".github/workflows/ci.yml").is_file());
     assert!(
@@ -123,6 +133,40 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
         crate::sync::drift(fixture.root(), &outputs),
         Vec::<String>::new()
     );
+}
+
+/// A new Rust project starts with the strict files, and an upgrade keeps them.
+#[test]
+fn a_new_rust_project_gets_the_strict_cargo_files() {
+    let fixture = Fixture::new("init_new_rust");
+    let rust = Options {
+        packs: Some(vec!["rust".to_owned(), "python".to_owned()]),
+        ..options()
+    };
+    run_in(fixture.root(), &rust, Who::Agent).unwrap();
+    let cargo: toml::Table = toml::from_str(&read(&fixture, "Cargo.toml")).unwrap();
+    assert!(cargo["workspace"].get("package").is_some(), "{cargo:?}");
+    assert!(read(&fixture, "rust-toolchain.toml").contains("channel = \"1.100.0\""));
+    assert!(read(&fixture, ".cargo/config.toml").contains("warnings = \"deny\""));
+    let source = source::open(&source::built_in()).unwrap();
+    let upgrade = crate::commands::upgrade::run_in;
+    upgrade(
+        fixture.root(),
+        &source,
+        crate::commands::upgrade::Mode::Apply,
+    )
+    .unwrap();
+    for path in [
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
+        "rustfmt.toml",
+        "clippy.toml",
+    ] {
+        assert!(fixture.root().join(path).is_file(), "{path}");
+    }
+    // One template gives nothing to merge, with the strict steps of a new project too.
+    let copy = fixture.root().join("harness/gates.toml.harness-new");
+    assert!(!copy.exists());
 }
 
 /// A multi-repo root lists its repos in `harness/workspace.toml`, keeps the repos' packs out of
@@ -259,6 +303,30 @@ fn a_rust_and_python_monorepo_warns_about_the_fast_budget() {
     assert!(text.contains("over the 480 s deadline"), "{text}");
     let gates = GatesFile::load(fixture.root()).unwrap();
     assert!(gates.fast_budget() > crate::config::gates::FAST_DEADLINE_S);
+}
+
+/// A crate below the root is the project's own: init writes no cargo file beside or above it.
+#[test]
+fn a_crate_in_a_subfolder_is_left_alone() {
+    let fixture = Fixture::new("init_sub_crate");
+    let manifest = "[package]\nname = \"api\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+    fixture.write("backend/Cargo.toml", manifest);
+    fixture.write("backend/src/lib.rs", "//! Docs.\n");
+    let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    for path in [
+        "Cargo.toml",
+        "clippy.toml",
+        "rustfmt.toml",
+        "rust-toolchain.toml",
+        ".cargo/config.toml",
+    ] {
+        assert!(!fixture.root().join(path).exists(), "{path}");
+    }
+    assert_eq!(read(&fixture, "backend/Cargo.toml"), manifest);
+    assert!(read(&fixture, "harness/gates.toml").contains("dir = \"backend\""));
+    let text = report.lines.join("\n");
+    assert!(text.contains("strict files of the rust pack"), "{text}");
 }
 
 /// A real `.claude/skills` folder, where the template wants a link, is the project's own: init

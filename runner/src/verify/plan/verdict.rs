@@ -7,6 +7,9 @@ pub enum Verdict {
     Run,
     /// A skip rule decided that the step has no inputs. The text is the reason.
     Skip(String),
+    /// The change took away what the step needs, so it cannot run. The text says what is gone
+    /// and how to settle it.
+    Lost(String),
     /// The step has `defer_to_ci = true` and the run is local.
     Defer,
     /// The branch removed this default-branch step. It does not run; the run prints only its

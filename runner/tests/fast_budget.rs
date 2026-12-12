@@ -3,6 +3,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -99,7 +101,7 @@ tool = "harness"
     #[test]
     fn an_over_budget_fast_tier_runs_and_says_so() {
         let root = folder();
-        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .args(["verify", "fast"])
             .current_dir(&root)
             .env_remove("GITHUB_ACTIONS")

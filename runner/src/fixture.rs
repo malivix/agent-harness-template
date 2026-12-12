@@ -168,7 +168,7 @@ mod tests {
         let (hooks, marker) = plant_hook(&fixture);
         fixture.write("a.md", "a\n");
         fixture.git(&["add", "-A"]);
-        let status = planted(&hooks)
+        let status = crate::scaffold::source::own_repo(&mut planted(&hooks))
             .current_dir(fixture.root())
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")

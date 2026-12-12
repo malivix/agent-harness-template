@@ -8,16 +8,22 @@ The typescript pack's tools, steps and rule mappings. It adds to the template's 
 
 ## 1. Steps
 
-| Step | Tool | Row | Stage |
-| --- | --- | --- | --- |
-| `ts-format` | `prettier --check` | QM-01 | gate |
-| `ts-lint` | `eslint --max-warnings 0` | QM-05 | gate |
-| `ts-types` | `tsc --noEmit` | QM-05 (type part, **Proposed**) | gate |
-| `ts-test` | `vitest run` with a JUnit report | QM-38 | gate |
-| `ts-audit` | `npm audit` | QM-64 | report, CI only |
-| `test-lists` | `vitest list` | QM-40 | report |
+Each step runs what the project set up, and is a SKIP row in a project that does not use it (the `uses` key of the step).
 
-The fast-tier timeouts sum to 90 seconds, so the pack fits beside the rust pack in the 480-second fast tier.
+| Step | Runs | When the project has | Row | Stage |
+| --- | --- | --- | --- | --- |
+| `ts-test` | `npm test` | a `test` script in `package.json` | QM-38 | gate |
+| `ts-lint` | `npm run lint` | a `lint` script | QM-05 | gate |
+| `ts-eslint` | `eslint --max-warnings 0` | an eslint config and no `lint` script | QM-05 | gate |
+| `ts-types` | `tsc --noEmit` | `tsconfig.json` with no `references` | QM-05 (type part, **Proposed**) | gate |
+| `ts-types-build` | `tsc --build`, which writes what the project builds | `tsconfig.json` with `references` | QM-05 (type part, **Proposed**) | gate |
+| `ts-format` | `prettier --check` | a prettier config, or a script that calls prettier | QM-01 | gate |
+| `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
+| `test-lists` | `vitest list` | vitest | QM-40 | report |
+
+The fast-tier timeouts of the steps that can run together sum to 180 seconds. A project whose own scripts are slower raises `timeout_s` in `harness/gates.toml`.
+
+`ts-test` is UNKNOWN when `node --test`, vitest, jest or mocha says that no test ran. With another runner, the run prints a note that only the exit code was checked.
 
 ## 2. Rule mappings
 
@@ -29,4 +35,4 @@ The fast-tier timeouts sum to 90 seconds, so the pack fits beside the rust pack 
 
 ## 3. Tools
 
-The tools are the unit's devDependencies. A step finds them on `PATH`, so put `<unit>/node_modules/.bin` on `PATH`; the generated CI workflow does.
+The tools are the unit's devDependencies, pinned by its lock file; the pack pins none. A step runs the copy in `<unit>/node_modules/.bin`, or in that folder of a parent up to the repository root. The generated CI workflow installs the dependencies first.

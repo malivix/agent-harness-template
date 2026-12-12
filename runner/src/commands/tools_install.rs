@@ -593,7 +593,7 @@ fn remove_untrusted(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
 
 /// True when steps of the scheduled tier name the tool `key` and no other step does. A tool no
 /// step names is not such a tool: a check may call it.
-fn only_scheduled(gates: &GatesFile, key: &str) -> bool {
+pub(super) fn only_scheduled(gates: &GatesFile, key: &str) -> bool {
     let names = |steps: &[Step]| steps.iter().any(|step| step.tool.as_deref() == Some(key));
     names(&gates.scheduled) && !names(&gates.fast) && !names(&gates.full)
 }

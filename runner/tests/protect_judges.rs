@@ -6,6 +6,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -91,7 +93,7 @@ tool = "harness"
     }
 
     fn git(root: &Path, args: &[&str]) {
-        let status = Command::new("git")
+        let status = own_repo(&mut Command::new("git"))
             .args(args)
             .current_dir(root)
             .env("GIT_AUTHOR_NAME", "t")
@@ -140,7 +142,7 @@ tool = "harness"
     /// The run of `args` with the variables `vars`, outside any CI by default.
     fn verify_with(root: &Path, args: &[&str], vars: &[(&str, &str)]) -> (Option<i32>, String) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
-        command
+        own_repo(&mut command)
             .args(args)
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")

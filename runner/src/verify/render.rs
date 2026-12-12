@@ -215,18 +215,16 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
         return exit_failure(end, status);
     }
     if output.examined == 0 {
-        return (
-            RowKind::Unknown,
-            fail_lines(
-                "examined nothing",
-                &unknown_fix(end.step.parse.parser_of(&end.step.id)),
-                end,
-            ),
-        );
+        let fix = unknown_fix(end.step.parse.parser_of(&end.step.id));
+        let mut lines = fail_lines("examined nothing", &fix, end);
+        let why = output.findings.iter().take(REPORT_SHOWN);
+        lines.splice(1..1, why.map(|finding| problem_line(id, finding)));
+        return (RowKind::Unknown, lines);
     }
     let mut summary = format!("{} examined in {}", output.examined, seconds(end.wall));
     if output.findings.is_empty() {
-        return (RowKind::Pass, vec![summary]);
+        let note = output.note.iter().map(|note| format!("note: {note}"));
+        return (RowKind::Pass, [summary].into_iter().chain(note).collect());
     }
     summary = format!(
         "{summary}, {} findings on rows that do not gate",
@@ -354,6 +352,7 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
     let (kind, summary) = match &planned.verdict {
         Verdict::Run | Verdict::Removed => return None,
         Verdict::Skip(reason) => (RowKind::Skip, reason.clone()),
+        Verdict::Lost(reason) => (RowKind::Unknown, reason.clone()),
         Verdict::Defer => (RowKind::Defer, "runs with --ci".to_owned()),
     };
     Some(Row {

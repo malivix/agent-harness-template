@@ -5,6 +5,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -101,7 +103,7 @@ tool = "harness"
 
     /// The rows of one `verify fast --step check` run: `(label, id)` pairs, from `gate.json`.
     fn rows(root: &Path) -> (Option<i32>, Vec<(String, String)>) {
-        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .args(["verify", "fast"])
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")

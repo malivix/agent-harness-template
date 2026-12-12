@@ -5,6 +5,8 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::scaffold::source::own_repo;
+
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -91,6 +93,7 @@ tool = "sh"
     /// an agent session ignores `XDG_CONFIG_HOME` for the pin (review finding 11).
     fn as_person() -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+        own_repo(&mut command);
         for (key, _) in std::env::vars_os() {
             let name = key.to_string_lossy();
             if name == "CLAUDECODE"
@@ -154,7 +157,7 @@ tool = "sh"
     #[test]
     fn trust_refuses_an_agent_run() {
         let root = folder("trust-agent");
-        let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .arg("trust")
             .current_dir(&root)
             .env("XDG_CONFIG_HOME", config_home(&root))

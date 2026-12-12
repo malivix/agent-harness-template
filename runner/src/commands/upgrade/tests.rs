@@ -348,3 +348,131 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         assert_eq!(said.contains(warning), warns, "{said}");
     }
 }
+
+/// A project installed from the shipped template with no language pack.
+fn core_project(fixture: &Fixture) -> Source {
+    let options = Options {
+        packs: Some(Vec::new()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(fixture.root(), &options, Who::Agent).unwrap();
+    source::open(&source::built_in()).unwrap()
+}
+
+/// A pack whose files are in folders goes on those folders, as `init` would put it: on a new
+/// unit, and on one the project already names.
+#[test]
+fn a_pack_is_added_to_the_units_that_hold_its_files() {
+    let fixture = Fixture::new("upgrade_packs_units");
+    let source = core_project(&fixture);
+    let path = fixture.root().join("harness/project.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let row = "[[unit]]\nname = \"api\"\npath = \"apps/api\"\npacks = [\"go\"]\n";
+    std::fs::write(&path, crate::scaffold::toml_text::append(&text, row)).unwrap();
+    fixture.write("apps/api/go.mod", "module x\n");
+    fixture.write("apps/api/pyproject.toml", "[project]\nname = \"api\"\n");
+    fixture.write("apps/job/pyproject.toml", "[project]\nname = \"job\"\n");
+    run_with(fixture.root(), &source, Mode::Apply, &["python".to_owned()]).unwrap();
+    let project = crate::config::project::Project::load(fixture.root()).unwrap();
+    let units: Vec<(&str, Vec<&str>)> = project
+        .units
+        .iter()
+        .map(|unit| {
+            let packs = unit.packs.iter().map(String::as_str).collect();
+            (unit.path.as_str(), packs)
+        })
+        .collect();
+    assert_eq!(
+        units,
+        [
+            ("apps/api", vec!["go", "python"]),
+            ("apps/job", vec!["python"])
+        ]
+    );
+    assert_eq!(project.project.packs, ["core"]);
+    let gates = std::fs::read_to_string(fixture.root().join("harness/gates.toml")).unwrap();
+    // The unit's `go` pack was named and not installed, so it is added too.
+    for id in ["py-test-api", "py-test-job", "go-test-api"] {
+        assert!(gates.contains(&format!("id = \"{id}\"")), "{id} in {gates}");
+    }
+    crate::config::gates::GatesFile::load(fixture.root()).unwrap();
+}
+
+/// A pack that a person writes into `packs` is added by a plain upgrade, and `--check` says so
+/// and changes nothing.
+#[test]
+fn a_pack_named_in_the_project_file_is_added() {
+    let fixture = Fixture::new("upgrade_packs_named");
+    let source = core_project(&fixture);
+    let path = fixture.root().join("harness/project.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let packs = "[\"python\", \"core\"]";
+    let edited = crate::scaffold::toml_text::set_key(&text, "project", "packs", packs);
+    std::fs::write(&path, edited).unwrap();
+    let gates = || std::fs::read_to_string(fixture.root().join("harness/gates.toml")).unwrap();
+    let before = gates();
+    let check = run_in(fixture.root(), &source, Mode::Check).unwrap();
+    assert_eq!((check.code, gates()), (ExitCode::Failed, before));
+    let said = check.lines.join("\n");
+    assert!(said.contains("packs: python would be added"), "{said}");
+    run_in(fixture.root(), &source, Mode::Apply).unwrap();
+    assert!(gates().contains("id = \"py-test\""));
+    let again = run_in(fixture.root(), &source, Mode::Check).unwrap();
+    assert_eq!(again.code, ExitCode::Success, "{:?}", again.lines);
+}
+
+#[test]
+fn packs_need_names_and_no_check() {
+    let parse = |line: &str| {
+        let args: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+        parse_packs(&args)
+    };
+    let (rest, packs) = parse("--packs go,python --from x").unwrap();
+    assert_eq!(rest, ["--from", "x"]);
+    assert_eq!(packs, ["go", "python"]);
+    for bad in [
+        "--packs",
+        "--packs --from x",
+        "--packs go --check",
+        "--packs ,",
+    ] {
+        assert!(matches!(parse(bad), Err(HarnessError::Usage(_))), "{bad}");
+    }
+}
+
+/// Only code that was there gets the relaxed steps: not a pack added before any code, not a
+/// new project that an upgrade reaches later, and not an install from before they existed.
+#[test]
+fn an_upgrade_keeps_a_strict_project_strict() {
+    let fixture = Fixture::new("upgrade_strict");
+    let source = core_project(&fixture);
+    let add = |names: &[&str]| {
+        let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        run_with(fixture.root(), &source, Mode::Apply, &names).unwrap()
+    };
+    let uses = |id: &str| {
+        let gates = GatesFile::load(fixture.root()).unwrap();
+        let mut steps = gates.fast.into_iter().chain(gates.full);
+        steps.find(|step| step.id == id).unwrap().uses
+    };
+    add(&["python"]);
+    assert_eq!(uses("py-types"), Vec::<String>::new());
+    // Code comes later: what an upgrade offers to merge is still the strict one.
+    fixture.write("app/main.py", "x = 1\n");
+    fixture.write("calc.go", "package calc\n");
+    add(&["go"]);
+    assert_eq!(uses("go-lint"), [".golangci.*"]);
+    let packed = seeds(
+        fixture.root(),
+        &source,
+        &Lock::load(fixture.root()).unwrap().unwrap(),
+    );
+    let offered = GatesFile::from_toml(&packed.unwrap().gates).unwrap();
+    let step = offered
+        .fast
+        .iter()
+        .find(|step| step.id == "py-types")
+        .unwrap();
+    assert!(step.uses.is_empty(), "{:?}", step.uses);
+}

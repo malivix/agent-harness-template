@@ -135,6 +135,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         examined: u64::try_from(examined).unwrap_or(u64::MAX),
         findings: findings(&at_base, &at_head, &harness_commits, branch.as_deref()),
         skipped,
+        note: None,
     })
 }
 

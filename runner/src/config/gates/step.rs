@@ -31,4 +31,7 @@ pub struct Step {
     pub parse: ParseSpec,
     /// The folder a program step runs in, relative to the root; `None` runs it at the root.
     pub dir: Option<String>,
+    /// What the project must have for the step to run ([`crate::verify::uses`]); empty for
+    /// always.
+    pub uses: Vec<String>,
 }

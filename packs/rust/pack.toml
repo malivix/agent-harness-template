@@ -24,6 +24,16 @@ build_inputs = [
   ".rustfmt.toml",
   ".clippy.toml",
 ]
+# Files that change what a project's own cargo commands do: the toolchain, warnings that fail a
+# build, format style, clippy bans, lint tables and profiles. A crate that is there before the
+# harness keeps its own; it copies what it wants from the template's packs/rust/files/.
+new_only = [
+  ".cargo/config.toml",
+  "Cargo.toml",
+  "clippy.toml",
+  "rust-toolchain.toml",
+  "rustfmt.toml",
+]
 
 # Keys the pack sets in harness/project.toml. `harness init` writes them; a list is merged with
 # the other packs' lists.

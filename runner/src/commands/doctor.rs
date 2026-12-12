@@ -4,6 +4,8 @@ use std::path::Path;
 use std::process::Command;
 
 use super::Report;
+use super::tools_install::only_scheduled;
+use crate::config::gates::GatesFile;
 use crate::config::project::Project;
 use crate::config::tools::{Installed, ToolsFile, probe_installed};
 use crate::exit::{ExitCode, HarnessError};
@@ -32,6 +34,8 @@ pub struct ToolFact {
     pub installed: Installed,
     /// True when the tool runs in CI only, so a missing copy is no blocker.
     pub ci_only: bool,
+    /// True when only the scheduled tier runs the tool, so a missing copy is no blocker.
+    pub scheduled_only: bool,
 }
 
 /// The first line of a program's stdout, when it runs and succeeds.
@@ -62,6 +66,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
     } else {
         None
     };
+    let gates = GatesFile::load(root).ok();
     let mut tools = Vec::new();
     for tool in file.iter().flat_map(ToolsFile::tools) {
         tools.push(ToolFact {
@@ -69,6 +74,9 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
             pinned: tool.version.clone(),
             installed: probe_installed(root, tool)?,
             ci_only: tool.ci_only,
+            scheduled_only: gates
+                .as_ref()
+                .is_some_and(|gates| only_scheduled(gates, &tool.key)),
         });
     }
     let git = &project.git;
@@ -146,6 +154,10 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
         Installed::Absent if fact.ci_only => {
             (format!("tool {}: not installed (ci only)", fact.key), false)
         }
+        Installed::Absent if fact.scheduled_only => (
+            format!("tool {}: not installed (scheduled tier only)", fact.key),
+            false,
+        ),
         Installed::Absent => (
             format!(
                 "BLOCKER tool {} {} is missing; fix: {INSTALL_TOOLS}",
@@ -279,6 +291,7 @@ mod tests {
             pinned: "0.9.152".to_owned(),
             installed: installed.map_or(Installed::Absent, |v| Installed::Version(v.to_owned())),
             ci_only: false,
+            scheduled_only: false,
         }
     }
 
@@ -332,6 +345,20 @@ mod tests {
                 .any(|l| l.contains("cargo xtask tools install"))
         );
         assert_eq!(code, ExitCode::Environment);
+    }
+
+    /// `verify fast` and `full` run without a tool that only the scheduled tier names.
+    #[test]
+    fn a_missing_scheduled_tool_is_not_blocker() {
+        let mut facts = good();
+        facts.tools = vec![ToolFact {
+            scheduled_only: true,
+            ..tool("lychee", None)
+        }];
+        let (lines, code) = report(&facts);
+        assert_eq!(blocker_count(&lines), 0, "{lines:?}");
+        assert_eq!(code, ExitCode::Success);
+        assert!(lines.contains(&"tool lychee: not installed (scheduled tier only)".to_owned()));
     }
 
     #[test]

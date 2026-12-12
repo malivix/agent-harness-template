@@ -245,6 +245,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         examined,
         findings,
         skipped: None,
+        note: None,
     })
 }
 

@@ -57,7 +57,8 @@ Other layouts:
 | a monorepo | `harness init --from … --layout monorepo`, then add `[[unit]]` rows to `harness/project.toml` |
 | a folder of repos | `harness init --from … --layout multi-repo` at the folder, then `harness init --from …` in each repo |
 
-To choose packs yourself, add `--packs rust,typescript`.
+To choose packs yourself, add `--packs rust,typescript`. To add one later, run
+`harness upgrade --from ~/src/agent-harness-template --packs python`.
 
 ### 3. Install the pinned tools and run the checks
 

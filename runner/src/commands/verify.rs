@@ -72,6 +72,8 @@ mod ledger_rows;
 
 mod theirs;
 
+mod unchecked;
+
 mod per_unit;
 
 mod workspace;
@@ -444,8 +446,14 @@ fn at_default_tip(root: &Path, name: &str) -> Result<bool, HarnessError> {
 }
 
 /// Plans the run from what [`read_inputs`] found.
-fn plan_run(inputs: &Inputs, options: &Options) -> Result<Vec<PlannedStep>, HarnessError> {
+fn plan_run(
+    root: &Path,
+    inputs: &Inputs,
+    options: &Options,
+) -> Result<Vec<PlannedStep>, HarnessError> {
     plan::plan(&PlanInput {
+        root,
+        uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
         tier: options.tier,
         branch: &inputs.branch,
         baseline: inputs.copy.baseline(),
@@ -477,13 +485,11 @@ fn run_in(
             code: ExitCode::Success,
         });
     };
-    let planned = plan_run(
-        &inputs,
-        &Options {
-            filter,
-            ..options.clone()
-        },
-    )?;
+    let filtered = Options {
+        filter,
+        ..options.clone()
+    };
+    let planned = plan_run(root, &inputs, &filtered)?;
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(root, &inputs)?;
     let pinning = pin_policy(options, vars);
@@ -542,10 +548,12 @@ fn run_in(
         let (lines, code) = render::render_report(&as_reports(result.rows), &run_dir);
         return Ok(Report { lines, code });
     }
+    let mut rows = result.rows;
+    rows.extend(unchecked_row(root, options, &inputs)?);
     let report = end_gate_run(
         (root, options, vars),
         &planned,
-        result.rows,
+        rows,
         (&run_dir, inputs.snapshot.as_ref()),
         (head, clean),
     )?;
@@ -566,6 +574,20 @@ fn with_key_notes(root: &Path, mut report: Report, planned: &[PlannedStep]) -> R
         report.lines = lines;
     }
     report
+}
+
+/// The `code` row of a whole fast or full run. A merge-base run judges the default branch's
+/// steps and gets none; the branch pass judges the branch's.
+fn unchecked_row(
+    root: &Path,
+    options: &Options,
+    inputs: &Inputs,
+) -> Result<Option<Row>, HarnessError> {
+    if options.filter.is_empty() && options.tier != Tier::Scheduled && !inputs.from_base {
+        unchecked::row(root, &inputs.project, &inputs.branch)
+    } else {
+        Ok(None)
+    }
 }
 
 /// `report` with the first-run note on its verdict line and the budget note first.
@@ -1002,7 +1024,7 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
         } else if let Some(row) = render::verdict_row(planned) {
             logs::write_record_in(
                 &records_folder(input, &planned.step.id),
-                &skipped_record(&planned.step),
+                &skipped_record(planned),
             )?;
             rows.push(row);
         } else {
@@ -1036,11 +1058,15 @@ fn records_folder(input: &RunInput<'_>, id: &str) -> PathBuf {
     }
 }
 
-fn skipped_record(step: &Step) -> StepRecord {
+fn skipped_record(planned: &PlannedStep) -> StepRecord {
     StepRecord {
-        step: step.id.clone(),
+        step: planned.step.id.clone(),
         examined: 0,
-        state: crate::record::StepState::Skipped,
+        state: if matches!(planned.verdict, Verdict::Lost(_)) {
+            crate::record::StepState::Unknown
+        } else {
+            crate::record::StepState::Skipped
+        },
         findings: Vec::new(),
     }
 }
@@ -1085,10 +1111,65 @@ fn run_one(
         tail: &tail,
     });
     logs::write_record_in(&records_folder(input, &step.id), &record)?;
+    if row.kind.fails()
+        && let Some(note) = fallback_note(input, step)?
+    {
+        row.lines.splice(1..1, [note]);
+    }
     if let (Some(note), Some(summary)) = (input.unpinned.get(&step.id), row.lines.first_mut()) {
         *summary = format!("{note}; {summary}");
     }
     Ok((row, wall))
+}
+
+/// The note on a failing step that names no pinned `tool` and ran the copy under
+/// `.harness/tools/bin`, because the project has no copy of its own: that copy sees none of
+/// the project's dependencies, which may be the whole failure.
+fn fallback_note(input: &RunInput<'_>, step: &Step) -> Result<Option<String>, HarnessError> {
+    let Action::Program { program, .. } = &step.action else {
+        return Ok(None);
+    };
+    if step.tool.is_some() {
+        return Ok(None);
+    }
+    let env = step_env(input, step)?;
+    let ran = run_step::resolve_program(program, &env);
+    Ok(ran
+        .starts_with(crate::config::tools::bin_folder(input.tools_root))
+        .then(|| {
+            format!(
+                "note: the project has no {program} of its own in .venv or node_modules, so \
+                     the pinned copy ran; it does not see the project's dependencies. Install \
+                     them with {program} in the project's own environment, such as `uv sync`"
+            )
+        }))
+}
+
+/// The folder `step` runs in.
+fn step_folder(input: &RunInput<'_>, step: &Step) -> PathBuf {
+    step.dir
+        .as_ref()
+        .map_or_else(|| input.root.to_path_buf(), |dir| input.root.join(dir))
+}
+
+/// The environment of `step`. One that names no pinned `tool` runs the project's own programs
+/// first ([`run_step::with_project_bins`]).
+fn step_env(input: &RunInput<'_>, step: &Step) -> Result<run_step::Env, HarnessError> {
+    let env = run_step::step_env_with(
+        input.parent_env,
+        input.tools_root,
+        input.place,
+        &step.env,
+        &input.context.project.repo.env_passthrough,
+    )?;
+    let Action::Program { program, .. } = &step.action else {
+        return Ok(env);
+    };
+    let env = run_step::with_program_settings(env, program);
+    if step.tool.is_some() {
+        return Ok(env);
+    }
+    run_step::with_project_bins(env, (input.root, &step_folder(input, step)), program)
 }
 
 /// A step that ended after the deadline becomes `FAIL timeout`, whatever it found. An
@@ -1136,24 +1217,20 @@ fn run_program_step(
 ) -> Result<Ending, HarnessError> {
     let parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
         .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
-    let env = run_step::step_env_with(
-        input.parent_env,
-        input.tools_root,
-        input.place,
-        &step.env,
-        &input.context.project.repo.env_passthrough,
-    )?;
+    let env = step_env(input, step)?;
     let own = step.timeout_s.map_or(MAX_TIMEOUT, |seconds| {
         Duration::from_secs(u64::from(seconds))
     });
     let spec = ProgramSpec {
         program: run_step::resolve_program(program, &env),
-        args: expand(args, &step_expansion(input.expansion, step.packages)),
+        args: locked(
+            (input.root, step.dir.as_deref()),
+            input.context.merge_base,
+            program,
+            expand(args, &step_expansion(input.expansion, step.packages)),
+        )?,
         env,
-        cwd: step
-            .dir
-            .as_ref()
-            .map_or_else(|| input.root.to_path_buf(), |dir| input.root.join(dir)),
+        cwd: step_folder(input, step),
         timeout: left.map_or(own, |left| own.min(left)),
         log: log.to_path_buf(),
     };
@@ -1170,6 +1247,28 @@ fn run_program_step(
         parser,
         &context,
     ))
+}
+
+/// `args` without `--locked` for a cargo program in a folder with no `Cargo.lock`: there is no
+/// lock to hold it to, and a library may leave it out of git. The run writes one. With a lock
+/// at the merge base, `--locked` stays, so a change that deletes the lock fails.
+fn locked(
+    (root, dir): (&Path, Option<&str>),
+    merge_base: Option<&str>,
+    program: &str,
+    mut args: Vec<String>,
+) -> Result<Vec<String>, HarnessError> {
+    let lock = match dir.map(|dir| dir.trim_matches('/')) {
+        None | Some("" | ".") => "Cargo.lock".to_owned(),
+        Some(dir) => format!("{dir}/Cargo.lock"),
+    };
+    if program.starts_with("cargo")
+        && !root.join(&lock).is_file()
+        && !merge_base.map_or(Ok(false), |base| git::has_path(root, base, &lock))?
+    {
+        args.retain(|arg| arg != "--locked");
+    }
+    Ok(args)
 }
 
 fn write_log(log: &Path, text: &str) -> Result<(), HarnessError> {

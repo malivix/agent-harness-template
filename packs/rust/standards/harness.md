@@ -35,7 +35,7 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 
 ## 3. Version policy
 
-- `rust-toolchain.toml` pins the latest stable release; edition 2024, resolver 3; components `rustfmt`, `clippy`, `llvm-tools`. MSRV equals the pin (COMPAT-07).
+- `rust-toolchain.toml` pins the latest stable release; edition 2024, resolver 3; components `rustfmt`, `clippy`, `llvm-tools`. MSRV equals the pin (COMPAT-07). A project with Rust code before the harness keeps its own toolchain, `Cargo.toml`, rustfmt, clippy and `.cargo` files: `init` installs none of the pack's.
 - Nightly runs only in the scheduled tier, at a pinned date.
 
 ## 4. HAR-08 lines for this pack

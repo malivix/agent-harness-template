@@ -68,7 +68,17 @@ pub fn desired(root: &Path, source: &Source, names: &[String]) -> Result<Vec<Ite
         .collect::<Result<_, _>>()?;
     let refs: Vec<&Pack> = packs.iter().collect();
     let mut items = template_items(source, &manifest)?;
-    items.extend(pack_items(&refs, root, &raw, &project.project.runner)?);
+    let lock = super::lock::Lock::load(root)?;
+    for pack in refs {
+        // A file the lock holds is this install's own: an upgrade keeps it.
+        let held = |to: &str| lock.as_ref().is_some_and(|lock| lock.entry(to).is_some());
+        let new = !super::detect::detected_under(pack, root);
+        items.extend(
+            pack_items(&[pack], root, &raw, &project.project.runner)?
+                .into_iter()
+                .filter(|item| new || held(&item.path) || !pack.meta.new_only.contains(&item.path)),
+        );
+    }
     Ok(items)
 }
 

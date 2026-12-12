@@ -135,6 +135,7 @@ An untiered `harness check` reads the fast snapshot. It leaves the snapshot unch
 
 **Monorepo.** Each `[[unit]]` entry gives a `name`, `path` and `packs`.
 A changed file selects the units that contain it. A shared build input outside the units selects all units.
+A shared change also selects unit programs with local `when_changed` patterns. A folder glob such as `apps/*` expands to the actual folders.
 A program step with `scope = "changed-units"` and `{packages}` in its arguments runs once per selected unit.
 
 **Multi-repo workspace.** Git is optional at the root.
@@ -163,7 +164,12 @@ A pack can supply gate steps, quality rows, tool pins, additional standards and 
 | `rust` | The nexo Rust setup, including lints, Clippy, cargo-deny, nextest, planted lint cases, `unsafe-scope` and `test-integrity`. |
 | `python`, `typescript`, `go` | Baseline steps with generic parsers. |
 
-Generic `parser` options include `exit-code`, `junit`, `sarif` and `lines` (regular expressions).
+To add a language, use [`harness upgrade --packs`](packs.md#add-a-pack-later).
+Keep existing tool settings. Keep Cargo package selection for a root Rust pack unless the project specifies a provider.
+A unit with its own program steps needs a configured check if the unit contains code.
+
+Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressions) and `test-output`.
+The last parser checks known test summaries. A reported failure takes precedence over a successful command exit.
 A step that should examine inputs but examines none reports `UNKNOWN`.
 The `test-lists` check compares test names at the head and merge base with commands from `[[test_list]]`.
 It reports missing tests. Rust also has a separate `test-integrity` check.

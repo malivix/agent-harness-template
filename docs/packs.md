@@ -29,19 +29,26 @@ Check the steps that the runner selects for a change. Only the owner can change 
 harness upgrade --from ~/src/agent-harness-template --packs python
 ```
 
-This adds the pack to `harness/project.toml` where `init` would put it, and its steps, quality
-rows and tool pins to the seed files; what is there stays as it is. A pack that a person adds
-to `packs` in `harness/project.toml` is added by the next `harness upgrade`. Until a project
-that holds code has a step that checks it, `harness verify` prints an UNKNOWN row `code`, which
-fails the run and names this command. A project with no code gets no such row.
+The command adds the pack to `harness/project.toml` at the location that `init` selects.
+It adds missing steps, quality rows and tool pins. It keeps existing entries.
+You can also add a name to `packs` in the project file. The next upgrade installs that pack.
+
+1. Check the names and folders of new units. A new unit keeps its folder name if that name is available.
+2. Check any `.harness-new` files. An installed pack can change its defaults without a change to the template version.
+3. Run `harness tools install`. Then run `harness verify fast`.
+
+Look for an `UNKNOWN` row with the ID `code`.
+This row identifies code without a configured program check and gives a possible correction.
+A project with only documents needs no program check.
 
 ## Code that was there before the harness
 
-A pack's strict defaults are for new code. Where its `detect` file was there before `init`, or
-the pack comes later, the project's own commands and settings lead:
+For an existing project, the runner uses the project's own tool settings.
 
-- `[pack] new_only` files are not installed. `init` names them.
-- A step with a `uses` entry `"new"` waits until the project uses its tool.
+- The runner omits files that appear in `[pack] new_only`. The installation report identifies them.
+- The entry `"new"` in `uses` applies only to a new unit with no code in that language.
+- If the root uses the Rust pack and other units exist, Cargo supplies the package names.
+  An explicit `[repo] packages` setting takes precedence.
 
 ## Placeholders
 
@@ -144,38 +151,50 @@ A step with a `tool` field requires the pinned copy.
 A local override with `HARNESS_ALLOW_UNPINNED_TOOLS=1` uses the copy on `PATH`.
 The row shows `UNPINNED`. Programs of a language toolchain (`go`, `gofmt`, `npm`) are not pinned here. The project pins the toolchain.
 
-A step that runs a test command whose runner the pack does not know uses `parser =
-"test-output"`: `exit-code` that also reads the test count of `node --test`, vitest, jest and
-mocha. A count of 0 is UNKNOWN. Output with no count it knows passes on the exit code alone, and
-the run prints a note that says so.
+Use `parser = "test-output"` for a test command that can run different test programs.
+The parser reads counts from Node.js, Vitest, Jest and Mocha.
 
-`[gates.full]` and `[gates.scheduled]` take steps as `[gates.fast]` does. Every step needs at
-least one quality row (HAR-10). A generic parser step needs `measure`.
+| Result | Report |
+| --- | --- |
+| The command fails. | The step fails. |
+| A recognized summary includes a failed test, suite or file. | The step fails even if the command returns zero. Check the exit code of each program in a pipeline. |
+| The command succeeds with a known count of zero tests. | The step reports `UNKNOWN`. |
+| The command succeeds and the parser cannot identify a count. | The step uses the exit code. A note explains that the count is unknown. |
+
+Use the same step format for `[[gates.fast]]`, `[[gates.full]]` and `[[gates.scheduled]]`.
+Give each step at least one quality row (HAR-10). Set `measure` for a generic parser.
 
 ## Steps a project may not use
 
-`uses` lists what the step needs; the step runs when one entry holds, and is a SKIP row with
-the reason when none does.
+Use `uses` to specify when a step applies. One positive match is sufficient.
+Without a match, the runner usually reports `SKIP` and gives the reason.
 
-A change cannot turn a step off this way. When an entry held at the merge base and none holds
-now, the row is UNKNOWN, which fails the run, and names what is gone; a script that does
-nothing (empty, `true`, `exit 0`, `echo ...`, `... || true`) does not hold. To replace a tool or
-drop a check, change the step in `harness/gates.toml`, which the owner approves. With no merge
-base the step is skipped.
+If the merge base had a match and the current branch has none, the runner reports `UNKNOWN`.
+The message identifies the missing input. The check rejects an empty script and common commands that do no work.
+Examples include `true`, `exit 0`, `echo ...` and `... || true`.
+
+To replace or remove a check, change the step in `harness/gates.toml`. A protected change needs owner approval.
+Without a merge base, the runner cannot identify a deleted input from history.
+It can still report a unit that has code and has lost its last configured program check.
 
 | Entry | Holds when |
 | --- | --- |
 | `eslint.config.*` | the step's folder has a file of that name |
 | `package.json#scripts.lint` | that JSON or TOML file sets the key, and not to an empty list |
 | `package.json#scripts.*=prettier` | a key there holds that text (`*` as the last part is any key) |
-| `!<entry>` | never runs the step: when `<entry>` holds, another step covers it, and there is no row |
-| `new`, `!new` | in a pack only, settled at `init`: the unit had no code of the language |
+| `!<entry>` | Another step covers a match. The runner omits this row. |
+| `new`, `!new` | Used in a pack. At installation, `new` means the unit has no code in that language. |
 
 ## A step on a unit outside the root
 
-The step ID gets the suffix `-<unit name>`, a program step gets `dir = "<unit path>"` (it runs
-in that folder), and `when_changed` globs move under the folder (`<unit path>/**` when the step
-had none). Its quality rows follow the new ID.
+The runner adds `-<unit name>` to the step ID and updates its quality rows.
+A program runs in `dir = "<unit path>"`. The runner prefixes the `when_changed` patterns with that path.
+For a step without patterns, the runner uses `<unit path>/**`.
+
+If a shared file affects all units, include it in `[scope] build_inputs`.
+For example, add `"shared/**"` to the list for a common library outside the unit folders.
+A change there selects the programs in all unit folders. An edit within one unit still uses its path filters.
+The TypeScript compiler steps include `.mts`, `.cts` and JavaScript inputs for projects that use `checkJs`.
 
 ## Owner classes of what a pack installs
 
@@ -187,6 +206,6 @@ had none). Its quality rows follow the new ID.
 
 ## Pack quality IDs
 
-The packs reuse the generic measure IDs: QM-01 format, QM-05 lint and type errors, QM-38 failed
-tests, QM-40 test integrity, QM-64 advisories. No pack row needed a new ID. The type-check use
-of QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).
+The packs use QM-01 for format and QM-05 for lint and type errors.
+They use QM-38 for failed tests, QM-40 for test integrity and QM-64 for advisories.
+The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).

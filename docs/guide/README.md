@@ -124,6 +124,18 @@ Python tools use `uv` or `pipx`. Toolchain programs such as `go`, `gofmt` and `n
 For a quick trial, use `harness tools install --skip-scheduled`.
 The doctor command can still report missing scheduled tools. See [packs.md](../packs.md).
 
+For Rust, compilation of the pinned tools can take more than five minutes.
+For an isolated trial, you can reduce optimization for the installation command.
+
+```sh
+CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_LTO=false CARGO_BUILD_JOBS=6 \
+  harness tools install --skip-scheduled
+```
+
+These settings apply to this command only. The installed tools can run more slowly.
+See the [local measurements](../plans/done/2026-12-12-pack-integration.md#installation-trials).
+For the next edit, repeat only the affected step first. Run the complete fast tier before handover.
+
 **With Git**, local verification uses `origin/HEAD` when available.
 Otherwise it uses the default branch in the project file or the gates file.
 If that fallback points to the current branch, the runner treats this as a first run.

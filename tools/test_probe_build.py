@@ -72,7 +72,8 @@ class CompilerTrialTest(unittest.TestCase):
         library = "Running `/bin/rustc --crate-name harness_runner -C opt-level=1`"
         binary = "Running `/bin/rustc --crate-name harness -C opt-level=1`"
         probe_build.check_level(library + "\n" + binary, 1)
-        for extra in (" -Copt-level=3", " --codegen opt-level=3", " -O"):
+        for extra in (" -Copt-level=3", " --codegen opt-level=3", " -O",
+                      " -Copt_level=0", " --codegen opt_level=0", " --codegen=opt_level=0"):
             for name in ("harness", "harness_runner"):
                 with self.subTest(extra=extra, name=name), self.assertRaises(ValueError):
                     text = library + "\n" + binary

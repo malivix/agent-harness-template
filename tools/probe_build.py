@@ -89,7 +89,8 @@ def check_level(log, level):
         if name not in expected:
             continue
         seen.add(name)
-        flags = [arg for arg in args if "opt-level=" in arg]
+        # rustc accepts underscores and hyphens in code generation option names.
+        flags = [arg for arg in args if "opt-level=" in arg.replace("_", "-")]
         require(not any(arg == "-O" or arg.startswith("@") for arg in args)
                 and (flags == [f"opt-level={level}"] or (not flags and level == 0)),
                 "Cannot confirm the compiler level. Inspect the Cargo settings and Rust flags.")
@@ -107,7 +108,10 @@ def trial(level):
         build = subprocess.run(command, cwd=ROOT / "runner", timeout=180, text=True,
                                env=dict(os.environ, CARGO_PROFILE_RELEASE_OPT_LEVEL=str(level)),
                                stderr=subprocess.PIPE)
-        require(build.returncode == 0, "Cargo failed. Check the toolchain and offline dependencies.")
+        require(build.returncode == 0,
+                f"Cargo returned {build.returncode}. In runner, repeat with an empty target directory. "
+                f"CARGO_PROFILE_RELEASE_OPT_LEVEL={level} cargo build --release --locked --offline "
+                "--jobs 5 --target-dir <empty-dir> -p harness-runner")
         check_level(build.stderr, level)
         built = monotonic()
         binary = target / "release/harness"

@@ -248,5 +248,64 @@ timeout_s = 5
         std::fs::write(tree.join("harness/tools.toml"), "").unwrap();
         install(&tree, &["--tier", "fast"], &["ruff"]);
         install(&main, &["--tier", "fast"], &[]);
+        check_worktree_versions(&main, &tree);
+    }
+
+    fn check_worktree_versions(main: &Path, tree: &Path) {
+        let path = tree.join("harness/gates.toml");
+        let gates = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(
+            path,
+            format!("{gates}parser = \"exit-code\"\nmeasure = \"QM-05\"\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            tree.join("harness/quality.toml"),
+            r#"version = 1
+[[row]]
+qm = "QM-05"
+step = "lint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "ruff"
+"#,
+        )
+        .unwrap();
+        let verify = || {
+            own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(tree)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env_remove("HARNESS_ALLOW_UNPINNED_TOOLS")
+                .env_remove("NEXO_ALLOW_UNPINNED_TOOLS")
+                .args(["verify", "fast", "--step", "lint"])
+                .output()
+                .unwrap()
+        };
+        let pins = std::fs::read_to_string(main.join("harness/tools.toml")).unwrap();
+        let local = tree.join("harness/tools.toml");
+        std::fs::write(&local, &pins).unwrap();
+        install(tree, &["--tier", "fast"], &["ruff"]);
+        let success = verify();
+        assert!(success.status.success(), "{success:?}");
+        assert!(
+            String::from_utf8_lossy(&success.stdout).contains("1 passed"),
+            "{success:?}"
+        );
+
+        std::fs::write(local, pins.replace("1.2.3", "1.2.4")).unwrap();
+        let failure = verify();
+        assert_eq!(failure.status.code(), Some(4), "{failure:?}");
+        let report = String::from_utf8_lossy(&failure.stderr);
+        assert!(report.contains("ruff 1.2.4"), "{failure:?}");
+        assert!(report.contains("main checkout pins ruff 1.2.3"), "{report}");
+        assert!(!report.contains("tools install"), "{report}");
+        assert_eq!(
+            std::fs::read_to_string(main.join("harness/tools.toml")).unwrap(),
+            pins
+        );
     }
 }

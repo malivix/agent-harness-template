@@ -150,7 +150,10 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `harness tools install --skip-scheduled` | Omit pins that only scheduled steps name. Pull request jobs use this option. |
 | `harness tools install --tier fast` | Defer pins assigned to other tiers when the fast steps have no known use for them. You can also select `full` or `scheduled`. |
 
-For `--tier`, the current checkout supplies the steps. The main checkout supplies the pins and installed programs.
+For `--tier`, the current checkout supplies the steps. The main checkout supplies the installer settings and installed programs.
+Verification checks these programs against the versions in the current checkout's `harness/tools.toml`.
+If the worktree requires a new tool or a different version, use a separate clone with those settings.
+Install the tools in that clone and repeat the check. The original checkout keeps its tools.
 The installer checks all steps in the selected tier, even if a file filter could skip one.
 It keeps unassigned pins. It also checks program names, arguments, Cargo subcommands and the test inventory.
 For test lists and common shells, it keeps all pins.

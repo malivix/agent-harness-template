@@ -400,7 +400,7 @@ For a project with an existing harness, such as nexo, compare both versions befo
 | `harness verify fast --step <id>` | Repeat one fast step. |
 | `harness check <id>` | Run one built-in check. |
 | `harness doctor` | Inspect tools and Git hooks in a project. |
-| `harness tools install [--skip-scheduled]` | Install pinned tools. The option omits tools that only scheduled checks use. |
+| `harness tools install` | Install pinned tools. For a first check, add `--tier fast`. See [tool selection](../packs.md#tool-selection) for other options. |
 | `harness workon [<repo>] <type>/<name>` | Start a worktree. |
 | `harness lease take\|release\|list` | Reserve paths for a session. |
 | `harness ledger verify\|list` | Check or read the local ledger. |

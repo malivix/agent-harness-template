@@ -143,7 +143,8 @@ Even removing all other documents would miss the target. A change to what a proj
   The folder had no Git history. The runner skipped `commits` and `in-flight` for that reason.
 - An upgrade kept a local note and the project text outside the managed section. It removed unchanged studies.
   Two links in the retained note lost their targets. The normal [link scope](../../../template/harness/project.toml#L62) excludes research.
-  The probe explicitly restored the two files from the earlier revision. A second upgrade kept both. This repair remains manual.
+  The probe explicitly restored the two files from the earlier revision. A second upgrade kept both.
+  The [later trial](../../plans/done/2026-12-12-short-setup.md#upgrades-and-text) kept both targets without repair.
 - The earlier Codex example put a prompt that starts with `---` in an option position.
   A local argument check rejected it. The revised example uses standard input. The parser accepted the command with `--help`.
   That check did not start a live review.

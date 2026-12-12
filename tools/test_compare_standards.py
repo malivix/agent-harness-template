@@ -72,6 +72,24 @@ class StandardsTest(unittest.TestCase):
         row = "| QM-10.extra | Two | tool | test | never |\n"
         self.assertIn("added QM-10.extra", self.compare(TEXT + row, 1))
 
+    def test_status_belongs_to_its_section_and_examples_do_not_count(self):
+        declaration = "Status: **Proposed**. The owner decides.\n"
+        intro = "# Conduct\nStatus: **Decided**\n\n## Autonomy tiers\n"
+        next_section = "\n## Questions\n"
+        original = intro + declaration + next_section
+        path = "agent-conduct.md"
+        (self.old / path).write_text(original)
+        for edit, action in [
+                (intro + next_section + "```md\n" + declaration + "```\n", "removed"),
+                (original.replace("Proposed", "Decided"), "changed"),
+                (intro + next_section + declaration, "changed"),
+                (original + declaration, "added")]:
+            with self.subTest(edit=edit):
+                (self.new / path).write_text(edit)
+                self.assertIn(f"{action} status  {path}:", self.compare(TEXT, 1))
+        (self.new / path).write_text("\n" + original + "~~~\nStatus: Proposed\n~~~\n")
+        self.assertIn("2 status declarations", self.compare(TEXT, 0))
+
     def test_moving_a_row_to_another_section_needs_review(self):
         row = "| QM-10.extra | Two | tool | test | never |\n"
         report = self.compare(TEXT.replace(row, "") + row, 1)

@@ -1,4 +1,4 @@
-"""Compare rule sections and measure rows in two docs/standards folders.
+"""Compare rules, measure rows and status declarations in two docs/standards folders.
 
 Use this optional check during a rewrite. A difference needs review.
 The tool recognizes the template's Markdown format. Review the meaning separately.
@@ -18,6 +18,7 @@ def entries(text):
     """Keep the text of each occurrence. One ID can have several rows."""
     rule = fence = None
     section = ""
+    headings = {}
     lines = text.splitlines()
     for i, line in enumerate(lines):
         if fence:
@@ -28,13 +29,20 @@ def entries(text):
         if opening:
             fence = opening[1]
             continue
-        if re.match(r"^#{1,3}\s", line):
-            if rule:
-                key, start = rule
-                yield key, start + 1, section, "\n".join(lines[start:i]).rstrip()
-            section = line.rstrip()
-            heading = RULE.match(line)
-            rule = (heading[1], i) if heading else None
+        heading = re.match(r"^(#{1,6})\s", line)
+        if heading:
+            depth = len(heading[1])
+            headings = {n: title for n, title in headings.items() if n < depth}
+            headings[depth] = line.rstrip()
+            if depth <= 3:
+                if rule:
+                    key, start = rule
+                    yield key, start + 1, section, "\n".join(lines[start:i]).rstrip()
+                section = line.rstrip()
+                match = RULE.match(line)
+                rule = (match[1], i) if match else None
+        if line.startswith("Status:"):
+            yield "status", i + 1, tuple(headings.values()), line.rstrip()
         row = ROW.match(line)
         if row:
             yield row[1], i + 1, section, line.rstrip()
@@ -48,7 +56,7 @@ def read(root, *, baseline=False):
     if not root.is_dir():
         raise ValueError(f"Cannot find the standards folder {root}.")
     records = defaultdict(list)
-    words = rules = rows = 0
+    words = rules = rows = statuses = 0
     for path in sorted(root.rglob("*.md")):
         if path.is_symlink() or not path.is_file():
             continue
@@ -56,7 +64,9 @@ def read(root, *, baseline=False):
         words += len(text.split())
         for key, line, section, body in entries(text):
             records[path.relative_to(root), key].append((line, (section, body)))
-            if body.startswith("|"):
+            if key == "status":
+                statuses += 1
+            elif body.startswith("|"):
                 rows += 1
             else:
                 rules += 1
@@ -66,7 +76,8 @@ def read(root, *, baseline=False):
     def count(n, label):
         return f"{n} {label}" if n == 1 else f"{n} {label}s"
 
-    print(f"{root}  {count(words, 'word')}, {count(rules, 'rule')}, {count(rows, 'measure row')}")
+    print(f"{root}  {count(words, 'word')}, {count(rules, 'rule')}, "
+          f"{count(rows, 'measure row')}, {count(statuses, 'status declaration')}")
     return records
 
 

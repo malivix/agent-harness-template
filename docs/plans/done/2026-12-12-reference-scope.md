@@ -59,7 +59,9 @@ For a removal, the line number refers to the first folder. For a change or addit
 Use `--all` for all differences. Exit 0 means no difference in these records. Exit 1 means review the differences.
 Exit 2 means the input is invalid. No hook or CI job calls the comparison.
 
-Review other prose, links, authority and status separately. The comparison cannot verify meaning or certify simplified English.
+The comparison now includes each `Status:` line that starts in column one, with its parent headings.
+Review other prose, links, owner names and inline status labels separately.
+The comparison cannot verify meaning or certify simplified English.
 
 ## Apply one change
 

@@ -53,17 +53,52 @@ That result cannot establish approval of the pull request.
 
 A rerun can change the attempt and result.
 
-The [probe](../../../tools/probe_merge.py) reads one run, its jobs and the pull request.
+By default, the [probe](../../../tools/probe_merge.py) reads one run, its jobs and the pull request.
 It compares the repository, branch, head, workflow, event and attempt. It compares the job completion time with the merge time.
 All three runs matched the head and branch. All three returned an empty `pull_requests` list.
 The probe reports the time difference but returns 1 for an absent link, late result, uncertain order or unsuccessful result.
 For an open PR, supply `--reviewed BASE HEAD` with both full IDs from the independent review.
 
-Exit code 0 covers only the selected evidence. The probe cannot verify the review, owner approval or which run is current.
+In this mode, exit code 0 covers only the selected evidence. The probe cannot verify the review, owner approval or which run is current.
 It cannot identify how a merge occurred. The three reads can span a change.
 Use the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) for a merge.
 Test enforcement separately on an authorized project. On 2026-12-12, the [branch protection record](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) had `enforce_admins.enabled = false`.
 That observation covers this rule only. The live record can change and can require additional access.
+
+### Can an agent compare the merged files with the preview?
+
+The [required job for PR 36](https://github.com/malivix/agent-harness-template/actions/runs/49033941241/job/150825137191) passed 66 seconds before merge.
+The run had an empty list of PRs after the merge.
+**Unverified.** The earlier observation showed the PR in the list. We did not retain the original response.
+The PR still showed the job URL. The [squash commit](https://github.com/malivix/agent-harness-template/commit/87e10094a37add2fac854e660f3b43cd6c5ee623cbe09b8f424a991a523877cb) had the reviewed tree.
+
+Use this optional trial for a direct squash. Use an existing local directory that supports hard links.
+Replace `PR` and `RUN` with the numbers from GitHub. Replace `BASE` and `HEAD` with the full commit IDs from the independent review.
+Use a new file for each observation.
+
+1. Run `python3 -B -m unittest tools.test_merge_record`. Expect `OK`.
+2. After CI passes on the open PR, run the first command below.
+   Expect exit code 0 and `PR link and preview tree saved.`
+3. Follow the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) through confirmation of the squash. Keep the worktree.
+4. Before worktree removal, run the second command.
+   Expect exit code 0 and `Saved PR link matches the job. The squash tree matches the preview.`
+5. Keep the record outside the worktree if you need it later. Then complete the delivery procedure.
+
+```sh
+python3 -B tools/probe_merge.py PR RUN --reviewed BASE HEAD --save .artifacts/pr.json
+python3 -B tools/probe_merge.py PR RUN --check .artifacts/pr.json
+```
+
+The preview must have the reviewed base and head as parents. The squash must have only the reviewed base as its parent.
+The probe compares tree IDs, repositories, branches, commits, PR, event, run, attempt, job and completion time.
+Each run response must list exactly this PR with the same branches, repositories and commits.
+After merge, either response can have an empty list. The probe then uses the saved link for that response.
+Both commands reject an incomplete list of jobs or runs, a newer PR run or a competing attempt on the same head.
+A simulated push during the first trial left a stale record. The probe now reads the PR again before it saves the file.
+
+The local record contains branch and repository names. Keep it private.
+Anyone with write access can replace it. The reads cannot prevent another change after collection.
+A match gives no authority to merge. The probe cannot verify an independent review, owner approval or merge queue results.
 
 ### Concurrent verification and recovery
 

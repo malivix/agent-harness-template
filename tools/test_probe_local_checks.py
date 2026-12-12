@@ -2,16 +2,11 @@
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
-
-if __package__:
-    from . import probe_local_checks
-else:
-    import probe_local_checks
 
 
 class LocalChecksTest(unittest.TestCase):
@@ -31,16 +26,21 @@ class LocalChecksTest(unittest.TestCase):
                 other,
             )
             root = Path(test).resolve()
-            with patch.dict(os.environ, overrides):
-                output = probe_local_checks.run(
-                    root,
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    "import json,os; print(json.dumps({k:v for k,v in os.environ.items() "
-                    "if k.startswith(('UV_', 'MAKE','PYTHON','VIRTUAL_'))}))",
-                )
-            env = json.loads(output)
+            driver = (
+                "import sys; from pathlib import Path; from probe_local_checks import run; "
+                "print(run(Path(sys.argv[1]), sys.executable, '-I', '-c', sys.argv[2]))"
+            )
+            report = "import json, os; print(json.dumps(dict(os.environ)))"
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", driver, str(root), report],
+                cwd=Path(__file__).resolve().parent,
+                env={"PATH": os.environ["PATH"], **overrides},
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            env = json.loads(result.stdout)
             self.assertEqual(env["UV_PROJECT_ENVIRONMENT"], str(root / ".venv"))
             self.assertFalse(
                 set(overrides).intersection(env) - {"UV_PROJECT_ENVIRONMENT"}

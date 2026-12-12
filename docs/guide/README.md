@@ -1,10 +1,36 @@
 # Adoption guide
 
+Status: Proposed
+Owner: agent
+Date: 2026-12-13
+
 Use this guide to install the harness and give an agent its first task.
 The harness supplies rules with IDs, checks, quality measures and continuous integration (CI).
 It also supplies instructions for Claude Code and Codex.
 For the reasons behind these choices, read [design.md](../design.md) and [rulings.md](../rulings.md).
 The [quick start](../../README.md#quick-start) gives the shortest installation procedure.
+
+## Local work with existing checks
+
+For a local folder without Git, first try the project command alone.
+In a [small Python comparison](../research/measurement/results/2026-12-13-short-map.md), this approach used the fewest tokens.
+The tasks already specified a regression test and required the project checks.
+
+If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a disposable copy.
+
+1. Identify the command that checks the project. The example uses `make check`.
+2. Run the command on a healthy copy. Confirm that the expected tests ran.
+3. Change one expected test value. Repeat the command. Require a nonzero exit and the name of the failed test.
+4. Restore the original value. Confirm that the same tests pass.
+5. If the folder has no agent instructions, copy the example to `AGENTS.md`.
+   Use the command from step 1. Preserve existing project rules and approvals.
+
+If `make check` reports that `check` is up to date, a file with that name can prevent the tests from running.
+For a command target in GNU Make, use [`.PHONY: check`](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html).
+Repeat the test with the incorrect value.
+
+The example installs no checks, permissions or merge controls. It gives no authority to publish or merge.
+Keep the full controls in a managed project. Use the procedure below for team adoption.
 
 ## 1. What you get
 
@@ -136,6 +162,19 @@ For the next edit, repeat only the affected step first. Run the complete fast ti
 Run `harness tools install` before you use `harness doctor` or run all tiers.
 Otherwise, the doctor command can report missing tools.
 See [tool selection](../packs.md#tool-selection) for custom steps and linked worktrees.
+
+### 3.2 Python tools
+
+**If `py-test` passes but `py-types` cannot import `pytest`**, examine the Python environments.
+The fallback tools have separate environments. The test runner can find a module that the type checker cannot find.
+
+1. Check the [tool selection rules](../packs.md#tool-selection) for the affected unit.
+2. Use the project setup command to install its approved test and type tools together in the project environment.
+   For a project with an existing `uv.lock` that includes both tools in its default groups, use `uv sync --locked`.
+3. Confirm that `.venv` contains both mypy and pytest. Keep the environment out of Git.
+4. Run `harness verify fast`. Confirm that both steps ran and passed. Investigate any skipped step.
+
+### 3.3 Verification history
 
 **With Git**, local verification uses `origin/HEAD` when available.
 Otherwise it uses the default branch in the project file or the gates file.

@@ -27,7 +27,7 @@ pub mod classify;
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;
-use std::io::Write as _;
+use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -208,15 +208,41 @@ pub struct Anchor {
     pub kinds: std::collections::BTreeMap<String, Tail>,
 }
 
-/// The tail of the kind file text `text`.
-fn tail_of(text: &str) -> Tail {
-    Tail {
-        count: text.lines().count(),
-        last: text.lines().last().map_or_else(
-            || GENESIS.to_owned(),
-            |line| crate::sha256::hex(line.as_bytes()),
-        ),
+/// State at the end of one file. A torn line still participates in the chain.
+struct Scan {
+    tail: Tail,
+    torn: bool,
+}
+
+/// Visit raw lines so a cut inside a UTF-8 character affects only that record.
+/// Keep the final line for its digest. Appends need no other line in memory.
+fn scan(path: &Path, mut visit: impl FnMut(usize, &[u8])) -> io::Result<Scan> {
+    let mut reader = BufReader::new(std::fs::File::open(path)?);
+    let mut bytes = Vec::new();
+    let mut count = 0;
+    let mut torn = false;
+    while !reader.fill_buf()?.is_empty() {
+        bytes.clear();
+        reader.read_until(b'\n', &mut bytes)?;
+        torn = !bytes.ends_with(b"\n");
+        if !torn {
+            bytes.pop();
+            if bytes.ends_with(b"\r") {
+                bytes.pop();
+            }
+        }
+        count += 1;
+        visit(count, &bytes);
     }
+    let last = if count == 0 {
+        GENESIS.to_owned()
+    } else {
+        crate::sha256::hex(&bytes)
+    };
+    Ok(Scan {
+        tail: Tail { count, last },
+        torn,
+    })
 }
 
 /// The anchor under the ledger root `root`, `None` when there is none, or the reason it does
@@ -227,8 +253,10 @@ fn tail_of(text: &str) -> Tail {
 /// Returns the reason, on one line, for an anchor file that is not an anchor.
 pub fn anchor(root: &Path) -> Result<Option<Anchor>, String> {
     let path = root.join(ANCHOR);
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(None);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{ANCHOR}: cannot read the ledger anchor: {error}")),
     };
     serde_json::from_str(&text)
         .map(Some)
@@ -284,15 +312,42 @@ pub fn append(root: &Path, entry: &Entry) -> Result<(), HarnessError> {
         .map_err(|error| environment(format!("cannot open {}: {error}", lock_path.display())))?;
     lock.lock()
         .map_err(|error| environment(format!("cannot lock {}: {error}", lock_path.display())))?;
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let prior = anchor(root);
+    let want = prior
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .and_then(|found| found.kinds.get(&entry.kind));
+    let mut holds = want.is_none_or(|tail| tail.count == 0);
+    let state = match scan(&path, |number, bytes| {
+        if let Some(tail) = want
+            && number == tail.count
+        {
+            holds = crate::sha256::hex(bytes) == tail.last;
+        }
+    }) {
+        Ok(state) => state,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Scan {
+            tail: Tail {
+                count: 0,
+                last: GENESIS.to_owned(),
+            },
+            torn: false,
+        },
+        Err(error) => {
+            return Err(environment(format!(
+                "cannot read {}: {error}",
+                path.display()
+            )));
+        }
+    };
     let mut chained = entry.clone();
-    chained.prev = tail_of(&text).last;
+    chained.prev = state.tail.last;
     // Hints in a summary name the project's runner, as the printed output does.
     chained.summary = crate::runner_name::rename(&chained.summary).into_owned();
     let line = serde_json::to_string(&chained)
         .map_err(|error| environment(format!("cannot encode a ledger record: {error}")))?;
-    let torn = !text.is_empty() && !text.ends_with('\n');
-    let written = format!("{}{line}\n", if torn { "\n" } else { "" });
+    let written = format!("{}{line}\n", if state.torn { "\n" } else { "" });
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -300,49 +355,57 @@ pub fn append(root: &Path, entry: &Entry) -> Result<(), HarnessError> {
         .map_err(|error| environment(format!("cannot open {}: {error}", path.display())))?;
     file.write_all(written.as_bytes())
         .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))?;
-    let (mut anchored, seeded) = match anchor(root) {
-        Ok(Some(found)) => (found, false),
-        // A new ledger, or one from before the anchor: anchor every kind as it stands.
-        Ok(None) => (seed(root), true),
-        // A broken anchor stays as it is, for `ledger verify` to report.
+    let mut anchored = match prior {
+        Ok(Some(found)) => found,
+        // A new ledger, or one from before the anchor. Include every existing kind.
+        Ok(None) => seed(root)?,
+        // Keep a broken anchor for the next verification.
         Err(_) => return Ok(()),
     };
-    // A kind file that no longer holds its anchored line was cut or rewritten: the anchor
-    // keeps the old tail, so the next append does not hide the change.
-    if seeded
-        || anchored
-            .kinds
-            .get(&entry.kind)
-            .is_none_or(|want| holds(&text, want))
-    {
-        anchored
-            .kinds
-            .insert(entry.kind.clone(), tail_of(&format!("{text}{written}")));
+    // Preserve the evidence if the file no longer contains its anchored line.
+    if holds {
+        anchored.kinds.insert(
+            entry.kind.clone(),
+            Tail {
+                count: state.tail.count + 1,
+                last: crate::sha256::hex(line.as_bytes()),
+            },
+        );
         write_anchor(root, &anchored)?;
     }
     Ok(())
 }
 
 /// The anchor of every kind file under `root` as it stands.
-fn seed(root: &Path) -> Anchor {
+fn seed(root: &Path) -> Result<Anchor, HarnessError> {
     let mut anchored = Anchor::default();
     for kind in KINDS {
-        if let Ok(path) = kind_path(root, kind)
-            && let Ok(text) = std::fs::read_to_string(path)
-        {
-            anchored.kinds.insert((*kind).to_owned(), tail_of(&text));
+        let path = kind_path(root, kind)?;
+        match scan(&path, |_, _| {}) {
+            Ok(state) => {
+                anchored.kinds.insert((*kind).to_owned(), state.tail);
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(environment(format!(
+                    "cannot read {}: {error}",
+                    path.display()
+                )));
+            }
         }
     }
-    anchored
+    Ok(anchored)
 }
 
-/// True when `text` still holds the anchored line of `want` at its count.
-fn holds(text: &str, want: &Tail) -> bool {
-    want.count == 0
-        || text
-            .lines()
-            .nth(want.count - 1)
-            .is_some_and(|line| crate::sha256::hex(line.as_bytes()) == want.last)
+/// Visit the records that parse. Only the chain check reports damage.
+pub(crate) fn visit_kind(root: &Path, kind: &str, mut visit: impl FnMut(usize, Entry)) {
+    if let Ok(path) = kind_path(root, kind) {
+        let _read = scan(&path, |number, bytes| {
+            if let Ok(entry) = serde_json::from_slice(bytes) {
+                visit(number, entry);
+            }
+        });
+    }
 }
 
 /// Every record of every kind under `root`, in kind order then file order. A line that does not
@@ -351,19 +414,13 @@ fn holds(text: &str, want: &Tail) -> bool {
 pub fn read_all(root: &Path) -> Vec<Line> {
     let mut found = Vec::new();
     for kind in KINDS {
-        let Ok(path) = kind_path(root, kind) else {
-            continue;
-        };
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        for (index, line) in text.lines().enumerate() {
-            if let Ok(entry) = serde_json::from_str::<Entry>(line) {
-                found.push(Line {
-                    kind: (*kind).to_owned(),
-                    number: index + 1,
-                    entry,
-                });
-            }
-        }
+        visit_kind(root, kind, |number, entry| {
+            found.push(Line {
+                kind: (*kind).to_owned(),
+                number,
+                entry,
+            });
+        });
     }
     found
 }
@@ -387,18 +444,37 @@ pub fn verify_chain(root: &Path) -> (Vec<String>, usize) {
             continue;
         };
         let want = anchored.as_ref().and_then(|found| found.kinds.get(*kind));
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            if let Some(want) = want {
-                faults.push(format!(
-                    "{kind}.jsonl: missing, but the anchor records {} lines",
-                    want.count
-                ));
+        let mut expected = GENESIS.to_owned();
+        let have = match scan(&path, |number, bytes| {
+            checked += 1;
+            let at = format!("{kind}.jsonl:{number}");
+            match serde_json::from_slice::<Entry>(bytes) {
+                Ok(entry) if entry.prev == expected => {}
+                Ok(entry) => faults.push(format!(
+                    "{at}: prev {} does not match the line before ({})",
+                    short(&entry.prev),
+                    short(&expected)
+                )),
+                Err(error) => faults.push(format!("{at}: not a ledger record: {error}")),
             }
-            continue;
+            expected = crate::sha256::hex(bytes);
+        }) {
+            Ok(state) => state.tail,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if let Some(want) = want {
+                    faults.push(format!(
+                        "{kind}.jsonl: missing, but the anchor records {} lines",
+                        want.count
+                    ));
+                }
+                continue;
+            }
+            Err(error) => {
+                faults.push(format!("{kind}.jsonl: cannot read the ledger: {error}"));
+                continue;
+            }
         };
         any = true;
-        checked += chain_faults(kind, &text, &mut faults);
-        let have = tail_of(&text);
         match want {
             Some(want) if want == &have => {}
             Some(want) if have.count < want.count => faults.push(format!(
@@ -426,27 +502,6 @@ pub fn verify_chain(root: &Path) -> (Vec<String>, usize) {
         ));
     }
     (faults, checked)
-}
-
-/// Adds the chain faults of the kind file `text` to `faults`; returns the lines checked.
-fn chain_faults(kind: &str, text: &str, faults: &mut Vec<String>) -> usize {
-    let mut expected = GENESIS.to_owned();
-    let mut checked = 0;
-    for (index, line) in text.lines().enumerate() {
-        let at = format!("{kind}.jsonl:{}", index + 1);
-        checked += 1;
-        match serde_json::from_str::<Entry>(line) {
-            Ok(entry) if entry.prev == expected => {}
-            Ok(entry) => faults.push(format!(
-                "{at}: prev {} does not match the line before ({})",
-                short(&entry.prev),
-                short(&expected)
-            )),
-            Err(error) => faults.push(format!("{at}: not a ledger record: {error}")),
-        }
-        expected = crate::sha256::hex(line.as_bytes());
-    }
-    checked
 }
 
 fn short(hash: &str) -> &str {
@@ -619,6 +674,42 @@ mod tests {
             faults[0].starts_with("verify.jsonl:2: not a ledger record"),
             "{faults:?}"
         );
+    }
+
+    #[test]
+    fn a_torn_utf8_character_cannot_hide_a_file_or_later_records() {
+        let fixture = Fixture::new("ledger_utf8");
+        let root = fixture.root();
+        append(root, &entry("a", Class::Lint)).unwrap();
+        let path = root.join(".harness/ledger/note.jsonl");
+        let torn = b"{\"summary\":\"\xe2\x82";
+        std::fs::write(&path, torn).unwrap();
+        let (before, count) = verify_chain(root);
+        assert_eq!(count, 2, "{before:?}");
+        assert!(before[0].starts_with("note.jsonl:1: not a ledger record"));
+
+        append(root, &Entry::new(NOTE, "after", Class::Run, 2)).unwrap();
+        let (faults, checked) = verify_chain(root);
+        assert_eq!((checked, faults.len()), (3, 1), "{faults:?}");
+        assert!(faults[0].starts_with("note.jsonl:1: not a ledger record"));
+        let lines = read_all(root);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1].number, 2);
+        assert_eq!(lines[1].entry.prev, crate::sha256::hex(torn));
+    }
+
+    #[test]
+    fn an_unreadable_anchor_cannot_be_replaced_by_an_append() {
+        let fixture = Fixture::new("ledger_bad_anchor");
+        let root = fixture.root();
+        append(root, &entry("a", Class::Lint)).unwrap();
+        let anchor_path = root.join(ANCHOR);
+        std::fs::write(&anchor_path, [0xff]).unwrap();
+        append(root, &entry("b", Class::Lint)).unwrap();
+        assert_eq!(std::fs::read(anchor_path).unwrap(), [0xff]);
+        let (faults, checked) = verify_chain(root);
+        assert_eq!(checked, 2);
+        assert!(faults[0].starts_with(ANCHOR), "{faults:?}");
     }
 
     /// Findings S9 and R-45: an append after a truncation does not move the anchor past it,

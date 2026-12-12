@@ -8,7 +8,7 @@
 //!
 //! A ledger fault is ignored: the ledger never changes the run's outcome (report-first).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -84,7 +84,21 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
     let repo = ledger::repo_name(facts.paths.root);
     let session = ledger::session_of(facts.vars);
     let head = clean_head(facts.paths.root);
-    let earlier = ledger::read_all(&ledger_root);
+    let mut earlier = BTreeMap::new();
+    if head.is_some() {
+        let candidates: BTreeSet<_> = rows
+            .iter()
+            .filter(|row| row.kind == RowKind::Pass)
+            .map(|row| row.id.as_str())
+            .collect();
+        if !candidates.is_empty() {
+            ledger::visit_kind(&ledger_root, "verify", |_, entry| {
+                if entry.repo == repo && candidates.contains(entry.check.as_str()) {
+                    earlier.insert(entry.check.clone(), entry);
+                }
+            });
+        }
+    }
     let stamp = |mut entry: Entry| {
         entry.repo.clone_from(&repo);
         entry.session.clone_from(&session);
@@ -104,7 +118,7 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
         let entry = if row.kind.fails() {
             Some(failure(facts, row))
         } else if end == "clean" {
-            flaky(&earlier, &repo, head.as_deref(), row, facts.now)
+            flaky(earlier.get(&row.id), head.as_deref(), row, facts.now)
         } else {
             None
         };
@@ -186,25 +200,17 @@ fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
     entry
 }
 
-/// A `flaky` record when the step's last record in `earlier` failed on the same clean commit.
-fn flaky(
-    earlier: &[ledger::Line],
-    repo: &str,
-    head: Option<&str>,
-    row: &Row,
-    now: u64,
-) -> Option<Entry> {
+/// A `flaky` record when the step's last record failed on the same clean commit.
+fn flaky(earlier: Option<&Entry>, head: Option<&str>, row: &Row, now: u64) -> Option<Entry> {
     let head = head?;
-    let last = earlier.iter().rev().find(|line| {
-        line.kind == "verify" && line.entry.repo == repo && line.entry.check == row.id
-    })?;
-    let failed_here = last.entry.head.as_deref() == Some(head) && last.entry.class != Class::Flaky;
+    let last = earlier?;
+    let failed_here = last.head.as_deref() == Some(head) && last.class != Class::Flaky;
     failed_here.then(|| {
         let mut entry = Entry::new("verify", &row.id, Class::Flaky, now);
-        entry.rules.clone_from(&last.entry.rules);
+        entry.rules.clone_from(&last.rules);
         entry.summary = format!(
             "failed ({}) then passed on the same commit",
-            last.entry.class.name()
+            last.class.name()
         );
         entry
     })

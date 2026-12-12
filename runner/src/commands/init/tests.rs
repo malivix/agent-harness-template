@@ -429,10 +429,24 @@ fn init_offers_a_short_setup_only_when_it_saves_installations() {
         assert!(text.contains("harness tools install --tier fast"), "{text}");
         assert!(text.ends_with("next: harness tools install"), "{text}");
 
-        // If the project moves every full check to fast, both choices cost the same.
+        // Move every full check to fast. Rust can still defer lychee. The Python
+        // test list runs project commands, so it must retain every pin.
         let gates = read(&fixture, "harness/gates.toml").replace("[[full]]", "[[fast]]");
         fixture.write("harness/gates.toml", &gates);
         assert_eq!(GatesFile::load(fixture.root()).unwrap().full, Vec::new());
+        let first = tools_lines(fixture.root(), "none").unwrap().join("\n");
+        assert_eq!(
+            first.contains("--tier fast"),
+            name == "setup_crate",
+            "{first}"
+        );
+        assert!(!first.contains("lychee"), "{first}");
+
+        // With all checks in fast, neither project can defer a pin.
+        fixture.write(
+            "harness/gates.toml",
+            &gates.replace("[[scheduled]]", "[[fast]]"),
+        );
         let complete = tools_lines(fixture.root(), "none").unwrap().join("\n");
         assert!(!complete.contains("--tier fast"), "{complete}");
         assert!(

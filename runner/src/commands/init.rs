@@ -279,7 +279,13 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
         let later = gates
             .as_ref()
             .is_some_and(|gates| super::tools_install::only_scheduled(gates, &tool.key));
-        if !later && !super::tools_install::trusted_install(&tools_root, tool)? {
+        // An absent scheduled program can be costly. Do not execute it during init.
+        let absent = if later {
+            !crate::config::tools::binary_path(&tools_root, &tool.key).is_file()
+        } else {
+            !super::tools_install::trusted_install(&tools_root, tool)?
+        };
+        if absent {
             quick |= gates.as_ref().is_some_and(|gates| {
                 super::tools_install::outside_tier(
                     gates,
@@ -287,7 +293,9 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
                     &tool.key,
                 )
             });
-            missing.push(format!("{} {}", tool.key, tool.version));
+            if !later {
+                missing.push(format!("{} {}", tool.key, tool.version));
+            }
         }
     }
     if missing.is_empty() {

@@ -121,20 +121,21 @@ An unresolved workflow or hook conflict fails `generated-drift`.
 The command `harness tools install` installs pinned tools in `.harness/tools/bin/`.
 The `install` field in `harness/tools.toml` selects `cargo`, `npm`, `pypi`, `go` or a binary download with a SHA-256 check.
 Python tools use `uv` or `pipx`. Toolchain programs such as `go`, `gofmt` and `npm` have no separate pin.
-For a quick trial, use `harness tools install --skip-scheduled`.
-The doctor command can still report missing scheduled tools. See [packs.md](../packs.md).
-
-For Rust, compilation of the pinned tools can take more than five minutes.
-For an isolated trial, you can reduce optimization for the installation command.
+For an early result, install the tools for the fast tier.
 
 ```sh
-CARGO_PROFILE_RELEASE_OPT_LEVEL=0 CARGO_PROFILE_RELEASE_LTO=false CARGO_BUILD_JOBS=6 \
-  harness tools install --skip-scheduled
+harness tools install --tier fast
+harness verify fast
 ```
 
-These settings apply to this command only. The installed tools can run more slowly.
-See the [local measurements](../plans/done/2026-12-12-pack-integration.md#installation-trials).
+For example, the Rust pack needs `cargo-nextest` for the fast tier.
+The installer can defer `cargo-deny`, `cargo-llvm-cov` and `lychee`.
+Keep the default Cargo settings. The first build can take several minutes.
 For the next edit, repeat only the affected step first. Run the complete fast tier before handover.
+
+Run `harness tools install` before you use `harness doctor` or run all tiers.
+Otherwise, the doctor command can report missing tools.
+See [tool selection](../packs.md#tool-selection) for custom steps and linked worktrees.
 
 **With Git**, local verification uses `origin/HEAD` when available.
 Otherwise it uses the default branch in the project file or the gates file.

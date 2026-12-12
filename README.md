@@ -48,6 +48,9 @@ To choose packs yourself, add `--packs rust,typescript`. To add one later, run
 
 ### 3. Install the pinned tools and run the checks
 
+For an early result, run `harness tools install --tier fast` and then `harness verify fast`.
+The installer lists the tools it defers. To complete setup, run the following commands.
+
 ```sh
 harness tools install
 harness doctor

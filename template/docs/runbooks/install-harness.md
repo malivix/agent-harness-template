@@ -51,8 +51,8 @@ Continue independent work while you wait for a decision.
 9. Run `harness sync`. Check that `harness sync --check` reports `generated files up to date`.
 10. Run `harness tools install`. Check that `harness doctor` ends with `doctor: ok`.
 
-    For a quick trial, `harness tools install --skip-scheduled` omits tools that only scheduled checks use.
-    The doctor command can still report those tools as missing. Install all pins to complete setup.
+    For an early result, run `harness tools install --tier fast`. Then run `harness verify fast`.
+    Complete step 10 before you run the other tiers. The doctor command can report missing tools until then.
 
 11. Run `harness check-harness`. Look for `harness: ok`.
 12. Run `harness verify fast`. Look for `0 failed, 0 unknown` in the project summary.

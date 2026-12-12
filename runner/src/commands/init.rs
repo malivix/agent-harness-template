@@ -207,7 +207,7 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         settings.vcs
     ));
     lines.extend(ci_runner_line(&settings));
-    lines.extend(tools_line(root, &settings.vcs)?);
+    lines.extend(tools_lines(root, &settings.vcs)?);
     Ok(Report {
         lines,
         code: ExitCode::Success,
@@ -260,12 +260,11 @@ fn ci_runner_line(settings: &Settings) -> Option<String> {
     )
 }
 
-/// The last line of `init` when a pinned tool is not installed yet (ruling R-16): the command
-/// that installs them, so the first `verify fast` reaches rows.
-fn tools_line(root: &Path, vcs: &str) -> Result<Option<String>, HarnessError> {
+/// Offer the shorter setup if it saves work. Keep the complete command last (R-16).
+fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
     use crate::config::tools::ToolsFile;
     if !root.join("harness").join("tools.toml").is_file() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let file = ToolsFile::load(root)?;
     let tools_root = if vcs == "git" {
@@ -274,25 +273,40 @@ fn tools_line(root: &Path, vcs: &str) -> Result<Option<String>, HarnessError> {
         root.to_path_buf()
     };
     let gates = crate::config::gates::GatesFile::load(root).ok();
+    let mut quick = false;
     let mut missing = Vec::new();
     for tool in file.tools() {
         let later = gates
             .as_ref()
             .is_some_and(|gates| super::tools_install::only_scheduled(gates, &tool.key));
         if !later && !super::tools_install::trusted_install(&tools_root, tool)? {
+            quick |= gates.as_ref().is_some_and(|gates| {
+                super::tools_install::outside_tier(
+                    gates,
+                    crate::verify::plan::Tier::Fast,
+                    &tool.key,
+                )
+            });
             missing.push(format!("{} {}", tool.key, tool.version));
         }
     }
     if missing.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let runner = crate::config::project::Project::load(root)
         .map_or_else(|_| "harness".to_owned(), |project| project.project.runner);
-    Ok(Some(format!(
+    let mut lines = Vec::new();
+    if quick {
+        lines.push(format!(
+            "init: For the first fast check, run {runner} tools install --tier fast."
+        ));
+    }
+    lines.push(format!(
         "init: {} pinned tools are not installed ({}); next: {runner} tools install",
         missing.len(),
         missing.join(", ")
-    )))
+    ));
+    Ok(lines)
 }
 
 /// The answers that do not depend on the packs.

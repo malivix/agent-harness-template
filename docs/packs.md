@@ -142,6 +142,24 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `pypi` | `uv tool install`, else `pipx install`, with the program linked into `bin/` | a PyPI project URL equals `source` |
 | `go` | `go install <package>@v<version>` with `GOBIN` at `bin/` | the Go checksum database |
 
+### Tool selection
+
+| Command | Selection |
+| --- | --- |
+| `harness tools install` | Install all pins. Use this command for a complete installation. |
+| `harness tools install --skip-scheduled` | Omit pins that only scheduled steps name. Pull request jobs use this option. |
+| `harness tools install --tier fast` | Defer pins assigned to other tiers when the fast steps have no known use for them. You can also select `full` or `scheduled`. |
+
+For `--tier`, the current checkout supplies the steps. The main checkout supplies the pins and installed programs.
+The installer checks all steps in the selected tier, even if a file filter could skip one.
+It keeps unassigned pins. It also checks program names, arguments, Cargo subcommands and the test inventory.
+For test lists, common shells and npm test or run scripts, it keeps all pins.
+
+For a custom script, set `tool` on each step that needs a pin.
+If the script needs several pins, use the complete installation.
+The installer cannot identify every program that a script calls.
+The option changes only installation. Verification and version checks stay in effect.
+
 Without a `tool` field, the runner looks for pytest and mypy in `.venv` or `venv`.
 It looks for Prettier, ESLint, tsc and Vitest in `node_modules`.
 The search starts in the step folder and stops at the project root.

@@ -411,3 +411,33 @@ fn init_keeps_a_link_at_a_seed_file() {
         "{text}"
     );
 }
+
+#[test]
+fn init_offers_a_short_setup_only_when_it_saves_installations() {
+    for (name, path, body) in [
+        ("setup_crate", "Cargo.toml", "[workspace]\nmembers = []\n"),
+        (
+            "setup_python",
+            "pyproject.toml",
+            "[project]\nname = \"demo\"\n",
+        ),
+    ] {
+        let fixture = Fixture::new(name);
+        fixture.write(path, body);
+        let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
+        let text = report.lines.join("\n");
+        assert!(text.contains("harness tools install --tier fast"), "{text}");
+        assert!(text.ends_with("next: harness tools install"), "{text}");
+
+        // If the project moves every full check to fast, both choices cost the same.
+        let gates = read(&fixture, "harness/gates.toml").replace("[[full]]", "[[fast]]");
+        fixture.write("harness/gates.toml", &gates);
+        assert_eq!(GatesFile::load(fixture.root()).unwrap().full, Vec::new());
+        let complete = tools_lines(fixture.root(), "none").unwrap().join("\n");
+        assert!(!complete.contains("--tier fast"), "{complete}");
+        assert!(
+            complete.ends_with("next: harness tools install"),
+            "{complete}"
+        );
+    }
+}

@@ -7,8 +7,8 @@
 //! | a cause twice, a finding with a value and a limit | ratchet | T3 |
 //! | a cause twice, `flaky` | fix the flaky step | T2 |
 //! | a cause twice, any other class | rule or report-stage check | T2 |
-//! | a step ran 10+ times and never failed | planted test | T2 |
-//! | the same, and a planted-test proposal exists | retirement | T3 |
+//! | a step had 10+ clean results only | planted test | T2 |
+//! | the same, and the step missed a verified planted fault | retirement | T3 |
 //!
 //! A cause is a class and a rule ID (the step ID when the record names no rule). A proposal
 //! whose target matches a core or protected path is T3 whatever its rung ([`path_tier`]).
@@ -33,7 +33,7 @@ pub(super) enum Rung {
     Flaky,
     /// A check never seen failing: plant a violation it must catch.
     Planted,
-    /// A check never seen failing, with a planted-test proposal already made: retire it.
+    /// A verified planted fault escaped detection. Consider retirement.
     Retire,
 }
 
@@ -129,10 +129,9 @@ fn evidence_line(line: &Line) -> String {
     )
 }
 
-/// Applies the ladder to `lines`. `has_planted(step)` says whether a planted-test proposal for
-/// the step exists already.
+/// Apply the ladder. A missed fault needs independent evidence from a planted test.
 #[must_use]
-pub(super) fn climb(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Found {
+pub(super) fn climb(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Found {
     let mut found = Found::default();
     let mut causes: BTreeMap<(Class, String), Vec<&Line>> = BTreeMap::new();
     for line in lines.iter().filter(|line| line.entry.class.is_failure()) {
@@ -172,7 +171,7 @@ pub(super) fn climb(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Found
             count: seen.len(),
         });
     }
-    found.candidates.extend(quiet_steps(lines, has_planted));
+    found.candidates.extend(quiet_steps(lines, missed_fault));
     found
         .candidates
         .sort_by(|a, b| a.rung.cmp(&b.rung).then(b.count.cmp(&a.count)));
@@ -182,9 +181,9 @@ pub(super) fn climb(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Found
 /// Runs, failed runs and the first evidence lines of one step.
 type Tally = (usize, usize, Vec<String>);
 
-/// Steps that ran at least [`MIN_RUNS`] times in `run` records and never ended `fail` or
-/// `unknown`: a planted-test candidate, or a retirement candidate once one was proposed.
-fn quiet_steps(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Vec<Candidate> {
+/// Only verified, clean outcomes qualify. A retirement candidate also needs
+/// evidence that the check missed the planted fault.
+fn quiet_steps(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Vec<Candidate> {
     let mut runs: BTreeMap<(String, String), Tally> = BTreeMap::new();
     for line in lines.iter().filter(|line| line.entry.class == Class::Run) {
         for (step, end) in &line.entry.steps {
@@ -192,7 +191,8 @@ fn quiet_steps(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Vec<Candid
                 .entry((line.entry.repo.clone(), step.clone()))
                 .or_default();
             slot.0 += 1;
-            slot.1 += usize::from(end != "pass");
+            // A legacy "pass" can include findings. Require explicit evidence.
+            slot.1 += usize::from(end != "clean");
             if slot.2.len() < 3 {
                 slot.2.push(evidence_line(line));
             }
@@ -201,7 +201,7 @@ fn quiet_steps(lines: &[Line], has_planted: &dyn Fn(&str) -> bool) -> Vec<Candid
     runs.into_iter()
         .filter(|(_, (ran, failed, _))| *ran >= MIN_RUNS && *failed == 0)
         .map(|((_, step), (ran, _, evidence))| Candidate {
-            rung: if has_planted(&step) {
+            rung: if missed_fault(&step) {
                 Rung::Retire
             } else {
                 Rung::Planted
@@ -323,10 +323,10 @@ mod tests {
 
     #[test]
     fn quiet_steps_need_ten_runs_then_planted_then_retire() {
-        let nine: Vec<Line> = (1..=9).map(|n| run(n, &[("unit", "pass")])).collect();
+        let nine: Vec<Line> = (1..=9).map(|n| run(n, &[("unit", "clean")])).collect();
         assert_eq!(climb(&nine, &|_| false).candidates, Vec::new());
         let mut ten = nine;
-        ten.push(run(10, &[("unit", "pass"), ("lint", "fail")]));
+        ten.push(run(10, &[("unit", "clean"), ("lint", "fail")]));
         let found = climb(&ten, &|_| false);
         assert_eq!(found.candidates.len(), 1);
         assert_eq!(found.candidates[0].rung, Rung::Planted);

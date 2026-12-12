@@ -2,10 +2,9 @@
 //!
 //! - one `verify` record per `FAIL` or `UNKNOWN` row, classed by rule ([`classify`]), with the
 //!   QM IDs of its step record;
-//! - one `verify` record of class `flaky` per `PASS` row whose step's last record failed on the
-//!   same clean commit;
-//! - one `run` record with every step and its end, which `improve` reads to find checks that
-//!   never fail and rules that never fire.
+//! - one `verify` record of class `flaky` per clean pass after failure on the same clean commit;
+//! - one `run` record with step outcomes. A report, finding or missing result cannot
+//!   establish a clean pass.
 //!
 //! A ledger fault is ignored: the ledger never changes the run's outcome (report-first).
 
@@ -17,7 +16,7 @@ use crate::config::gates::Action;
 use crate::exit::HarnessError;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
-use crate::record::StepRecord;
+use crate::record::{StepRecord, StepState};
 use crate::verify::logs;
 use crate::verify::plan::{PlannedStep, Tier};
 use crate::verify::render::{Row, RowKind};
@@ -95,16 +94,19 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
     let mut steps = Vec::new();
     for row in rows {
         let end = match row.kind {
-            RowKind::Pass => "pass",
+            RowKind::Pass => pass_outcome(facts.root, &row.id),
             RowKind::Fail => "fail",
             RowKind::Unknown => "unknown",
-            RowKind::Skip | RowKind::Defer | RowKind::Report | RowKind::GateDiff => continue,
+            RowKind::Report => "report",
+            RowKind::Skip | RowKind::Defer | RowKind::GateDiff => continue,
         };
         steps.push((row.id.clone(), end.to_owned()));
         let entry = if row.kind.fails() {
             Some(failure(facts, row))
-        } else {
+        } else if end == "clean" {
             flaky(&earlier, &repo, head.as_deref(), row, facts.now)
+        } else {
+            None
         };
         if let Some(entry) = entry {
             // The ledger is a report: a write fault never changes the run.
@@ -113,8 +115,23 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
     }
     let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     run.steps = steps;
-    run.summary = format!("{} steps ran", run.steps.len());
+    run.summary = format!("{} step outcomes", run.steps.len());
     let _ignored = ledger::append(&ledger_root, &stamp(run)).is_ok();
+}
+
+/// A successful gate can still report findings. Only a matching result with
+/// examined inputs and no findings establishes a clean execution.
+fn pass_outcome(root: &Path, step: &str) -> &'static str {
+    let Some(record) = read_record(root, step) else {
+        return "unverified";
+    };
+    if record.step != step || record.state != StepState::Ok || record.examined == 0 {
+        "unverified"
+    } else if record.findings.is_empty() {
+        "clean"
+    } else {
+        "findings"
+    }
 }
 
 /// The `HEAD` commit when the tree is clean, else `None`: only a clean commit tells a flaky step

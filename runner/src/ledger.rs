@@ -89,7 +89,8 @@ pub struct Entry {
     /// True when a finding carries a value and a limit: a directional measure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
-    /// For a `run` record: the steps that ran and their end (`pass`, `fail`, `unknown`).
+    /// Step outcomes for a `run` record: `clean`, `findings`, `report`, `unverified`,
+    /// `fail` or `unknown`. Older `pass` records do not distinguish warnings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<(String, String)>,
     /// The SHA-256 of the line before, or [`GENESIS`].

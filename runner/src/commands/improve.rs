@@ -198,8 +198,9 @@ fn run_in(
         })
         .collect();
     let folder = root.join(PROPOSALS);
-    let planted = |step: &str| has_proposal(&folder, &format!("planted-test-run-{step}"));
-    let found = ladder::climb(&lines, &planted);
+    // The runner records no outcome for a planted fault. A proposal only asks
+    // for the test. Keep retirement pending until we can verify its result.
+    let found = ladder::climb(&lines, &|_| false);
     let mut report = found.seen_once.clone();
     let mut written = 0;
     for candidate in &found.candidates {
@@ -216,6 +217,12 @@ fn run_in(
                 "improve: {} has a proposal already",
                 candidate.slug()
             ));
+            if candidate.rung == ladder::Rung::Planted {
+                report.push(format!(
+                    "improve: keep {} pending evidence from the planted test",
+                    candidate.rule
+                ));
+            }
             continue;
         }
         let path = write(&folder, candidate, now)?;

@@ -34,9 +34,8 @@ fn change(candidate: &Candidate) -> String {
             candidate.count
         ),
         Rung::Retire => format!(
-            "Retire step `{rule}`: it ran {} times, never failed, and a planted test was \
-             proposed already.",
-            candidate.count
+            "Review step `{rule}` for retirement. It missed a verified planted fault. \
+             Compare the cost of a repair with the risk of removal."
         ),
     }
 }
@@ -113,7 +112,7 @@ pub(super) fn text(candidate: &Candidate, now: u64) -> String {
          reports.\n\
          - [ ] Nearest valid input: the closest correct input stays silent.\n\
          - [ ] Starts in report stage; a gate only after the prediction held.\n\
-         - [ ] Retirement rule: retire it when it never fires over the next window.\n\
+         - [ ] Retirement rule: require a verified missed fault before considering retirement.\n\
          - [ ] In flight: add this file to docs/harness/in-flight.md as a list item with \
          `Status: open` and `Branch: <your branch>` when its pull request opens, and close it \
          after the check date. The `in-flight` check reads the merge-base copy.\n",

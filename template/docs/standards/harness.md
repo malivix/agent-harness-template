@@ -60,7 +60,7 @@ The first line is `@AGENTS.md`. `harness sync` adds it where it is missing. Clau
 
 ## 3. Harness commands
 
-Read the summary and the rows for the selected tier. A successful command can skip a step.
+Read the selected tier's summary and rows. A successful command can skip steps.
 
 | Moment | Command | Read in the output |
 | --- | --- | --- |
@@ -89,10 +89,13 @@ harness workon --list
 harness workon --remove [<repo>] <type>/<name>
 ```
 
-- Creates a branch in a new worktree. Never commits, pushes, merges or deletes a branch. In a multi-repo workspace, `<repo>` names the repository. Without Git, edit in place. The `verify` command manages snapshots.
-- The branch matches `^(<types>)/[a-z0-9][a-z0-9._-]*$`, where `<types>` are the `harness/project.toml` `[commits] branch_types` (by default `feat|fix|chore|docs|refactor|test|perf|ci|build`).
-- `--from` defaults to `origin/<default_branch>`. It must not start with `-`.
-- `--remove` refuses when the worktree has uncommitted changes or unpushed commits. It keeps the branch.
+- The command creates a branch in a new worktree. It never commits, pushes, merges or deletes a branch.
+- In a multi-repo workspace, `<repo>` selects the repository.
+- Without Git, edit in place. `verify` manages snapshots.
+- Branch names match `^(<types>)/[a-z0-9][a-z0-9._-]*$`. For `<types>`, see `[commits] branch_types` in `harness/project.toml`.
+  The default is `feat|fix|chore|docs|refactor|test|perf|ci|build`.
+- `--from` defaults to `origin/<default_branch>`. The reference must not start with `-`.
+- `--remove` keeps the branch. Uncommitted changes or unpushed commits prevent worktree removal.
 
 ### 3.3 verify fast and verify full
 
@@ -100,13 +103,25 @@ harness workon --remove [<repo>] <type>/<name>
 harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-units]
 ```
 
-- **Flags:** `--staged` takes the staged files as changed (pre-commit). `--ci` runs `defer_to_ci` steps and, on a pull request, the merge-base core checks first (section 12.1). `--step` runs only the named steps. `--all-units` treats every unit as changed.
-- **Run:** each step is a program with arguments, never a shell. The environment is cleared, then refilled from an allowlist and the step's `env`. The main checkout's `.harness/tools/bin` goes first on `PATH`.
-- **Lock:** a local run holds a lock in the scratch folder. A second local run waits. A `--ci` run takes no lock.
-- **Time:** a step past its `timeout_s` fails with `timeout`. `verify fast` has a deadline for the whole tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
-- **Records:** each step writes `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)). Logs go to `.artifacts/verify/<time>/`. The last `[paths] keep_runs` run folders stay.
-- **Output:** a clean run prints only the last line. A failing run prints its FAIL and UNKNOWN rows with fix lines and log path, at most 40 lines in all ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
-- **Last line:** `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`.
+- `--staged` treats staged files as changed (pre-commit).
+- `--ci` runs `defer_to_ci` steps. See section 12.1 for pull requests.
+- `--step` runs only the named steps.
+- `--all-units` treats every unit as changed.
+
+The runner passes arguments directly. npm can run scripts through a shell.
+The runner clears the environment, then adds allowed variables and the step's `env`.
+For pinned steps, the main checkout's `.harness/tools/bin` comes first on `PATH`.
+Other steps can use project tools first.
+
+- A local run holds a lock in the scratch folder. Other local runs wait. `--ci` takes no lock.
+- A step that exceeds `timeout_s` fails with `timeout`. The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
+- Each step writes `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
+  The runner saves logs in `.artifacts/verify/<time>/`. It keeps the last `[paths] keep_runs` folders.
+- Read the summary and any notes. On failure, the runner prints FAIL and UNKNOWN rows, fixes and the log path in at most 40 lines ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
+
+**Summary**
+
+`N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`
 
 | Row | When | Fails the run |
 | --- | --- | --- |
@@ -150,7 +165,7 @@ The harness adds no agent hook, so none of its hooks blocks, slows or reports on
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | string | Unique in its tier, kebab case. A QM row names it ([HAR-10](#har-10-every-step-has-one-qm-row)). |
-| `program` | string | A bare program name, resolved on `.harness/tools/bin` first. |
+| `program` | string | A bare program name. Pinned steps search `.harness/tools/bin` first. |
 | `args` | list of strings | Passed as is. No globbing or variable expansion. |
 | `check` | string | An in-process runner check instead of `program`. One of the two is required. |
 | `parser` | string | How the runner reads the output: a pack parser, `exit-code`, `junit`, `sarif`, `lines` or `test-output`. |
@@ -351,43 +366,46 @@ Under Codex, start a separate read-only run with the same prompt file.
 | `required` | `if: always()`. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
 | scheduled | `harness verify scheduled --ci` nightly and weekly. Opens an issue on failure |
 
-- The YAML installs the pinned toolchain, the runner and the tools, restores caches and calls `harness`. It holds no gate logic.
-- Jobs run on the labels in `harness/project.toml` `[forge] ci_runner`.
-- Actions are pinned by commit SHA. Checkout uses full history, so the merge base is present.
-- The default-branch ruleset requires the `required` job, linear history (`ruleset:linear-history`) and, once the owner turns it on, signed commits. Only the owner changes it.
+- The workflow installs the pinned toolchain, runner and tools. It restores caches and calls `harness`. The YAML contains no gate logic.
+- Jobs use the `[forge] ci_runner` labels in `harness/project.toml`.
+- The workflow pins each action by commit SHA. Checkout uses full history to include the merge base.
+- Only the owner changes the default branch ruleset. It requires the `required` job, linear history (`ruleset:linear-history`) and, when the owner enables them, signed commits.
 
 ### 12.1 Merge-base checks
 
-On a pull request, CI also runs the default branch forms of the core checks.
-These checks are `commits`, `test-integrity`, `test-lists` and `protected-diff`.
+For pull requests, CI runs the default branch versions of `commits`, `test-integrity`, `test-lists` and `protected-diff`.
 
-- With an installed runner, CI uses the pinned binary. Each configured core step keeps the form at the default branch tip.
-  This applies even if the change removes, renames or weakens that step (R-28, **Proposed**).
-- With a local runner crate, CI builds the runner at the merge base. That build runs the configured `commits`, `test-integrity` and `protected-diff` steps first.
-  The branch reports those steps and runs the other checks. These include `test-lists` with the default branch settings.
+- For an **installed runner**, the pinned binary uses each configured core step from the default branch tip.
+  This includes steps the branch removes, renames or weakens (R-28, **Proposed**).
+- With a **local runner crate**, CI builds the runner at the merge base.
+  That build runs the configured `commits`, `test-integrity` and `protected-diff` steps first.
+  The branch reports those steps and runs the rest, including `test-lists` with default branch settings.
 
-A failure in either run stops the check. The stricter quality stage applies.
+A failure in either run fails CI. The stricter quality stage applies.
 The protected path check uses the policy at the merge base.
 
-Core paths, a change to which `protected-diff` lists as `QM-108.core`: the `[critical]` list of `harness/policy.toml` and the pack's build inputs (such as the lockfile and build config). The runner compiles in a floor for this list: the policy, gate, quality, tool and project files, CI workflows, CODEOWNERS and the git hooks.
+`protected-diff` lists core changes as `QM-108.core`.
+Core paths include the `[critical]` list in `harness/policy.toml` and pack build inputs such as lockfiles and build settings.
+The runner's compiled minimum includes the policy, gate, quality, tool and project files, CI workflows, CODEOWNERS and Git hooks.
 
-Not stopped by this model: an ordinary check, tool configs, and a branch that skips the core run. The independent agent review before each merge is the stop for these.
+This protection excludes ordinary checks, tool settings and branches that omit the core run.
+Independent agent review covers these cases before each merge.
 
 ### 12.2 Owner approval at the head commit
 
-Under design D-6, the [AGT-07 owner decisions](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides) include protected and core paths.
+The owner decides on protected and core paths (D-6, [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides)).
 The owner can review the head commit on the forge.
 On GitHub, the owner can also put `/approve` on the first line of a pull request comment.
-An optional commit prefix must match at least seven hexadecimal digits of the head.
+An optional prefix must match at least seven hexadecimal digits of the head commit ID.
 
-The default branch workflow sets the `harness/owner-approval` status and repeats failed CI jobs for that head.
-It waits for an active run to finish.
+The default branch workflow sets `harness/owner-approval` for that head.
+After active runs finish, it repeats failed CI jobs.
 The checks require the latest applicable bot status from the repository's `owner-approval` workflow on `issue_comment`.
 They verify the workflow run and require a code owner for the path.
-A personal token status cannot supply that evidence (R-87, **Proposed**).
+A personal token status cannot supply this evidence (R-87, **Proposed**).
 An owner request for changes cancels both routes.
 
-A new push requires new approval. Any separate forge review requirement still applies.
+Each push needs new approval. Separate forge review requirements still apply.
 
 | Finding | Result |
 | --- | --- |
@@ -398,16 +416,16 @@ A new push requires new approval. Any separate forge review requirement still ap
 | An ADR moved to Accepted ([HAR-05](#har-05-only-the-owner-accepts)) | Fails unless a code owner approved the head commit. |
 | A malformed commit header ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)), a merge commit, or a `docs` or `chore` commit that touches `[commits] code_globs` ([GIT-04](git-review.md#git-04-one-logical-change-per-commit-and-the-type-matches-the-diff)) | Fails (`QM-91`). |
 
-The owner can select the `report` stage for `QM-108.unapproved` and `QM-108.core` in `harness/quality.toml`.
+The owner can set `QM-108.unapproved` and `QM-108.core` to `report` in `harness/quality.toml`.
 This T3 change leaves those findings to the independent reviewer. A report alone cannot stop a policy change.
-The agent still needs a successful `required` result to merge.
+To merge, the agent still needs a successful `required` result.
 
 ### 12.3 CI caches
 
-A cache can reduce build time. It must never omit a check.
-Only a push to the default branch saves a cache. Project units and the merge-base build stay outside the cache.
-The installer checks restored binary digests. See the workflow header for the settings.
-A persistent host can retain toolchain or runner changes from earlier jobs.
+Caches can reduce build time. They must never omit checks.
+Only default branch pushes save caches. Caches exclude project units and the merge-base build.
+The installer verifies restored binary digests. The workflow header lists the settings.
+Persistent hosts can retain toolchain or runner changes from earlier jobs.
 
 ## Rules in language packs
 

@@ -4,11 +4,14 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This file owns every number that a machine check enforces ([STD-04](README.md#std-04-a-checked-number-lives-in-quality-measuresmd)). Only the owner changes a row. `harness/quality.toml` is the machine copy of the rows whose step runs, and review keeps the two equal ([HAR-10](harness.md#har-10-every-step-has-one-qm-row)). Harness mechanics live in [harness.md](harness.md). Open spikes (`SQ-NN`) live in [open-spikes.md](../research/open-spikes.md). Each language pack adds rows in its supplement. A row keeps its ID wherever it lives.
+Only the owner changes a row. This file defines every number a check enforces ([STD-04](README.md#std-04-a-checked-number-lives-in-quality-measuresmd)).
+For steps that run, reviewers make sure that the rows agree with `harness/quality.toml` ([HAR-10](harness.md#har-10-every-step-has-one-qm-row)).
+See [harness.md](harness.md) for operation and [open-spikes.md](../research/open-spikes.md) for open spikes (`SQ-NN`).
+Pack supplements add rows. IDs never change.
 
 ## 1. How to read a row
 
-Each QM row counts as a rule for review. Its Step column plays the part of `Checked by` ([STD-02](README.md#std-02-checked-by-is-true-at-the-stage-its-row-names)).
+Review each QM row as a rule. The Step column gives the `Checked by` value ([STD-02](README.md#std-02-checked-by-is-true-at-the-stage-its-row-names)).
 
 ### 1.1 Columns
 
@@ -24,7 +27,7 @@ Each QM row counts as a rule for review. Its Step column plays the part of `Chec
 | Gate trigger | What moves a planned row to `gate`: a milestone, an event such as the first release, a spike `SQ-NN`, `ADR`, or `never`. `M1` means the project's first product milestone, `M2` and `M3` the next ones ([roadmap](../product/roadmap.md)). An `SQ-NN` names a spike of the background research. The project runs it again or replaces it before the row gates. |
 | Counter | How an agent could fake a good number, and what stops it. Rows with a running step only. |
 
-Planned rows, whose step does not exist yet, show only ID, Measure, Tool, Step and Gate trigger. A planned row marked **Proposed** joins on the owner's yes.
+Planned rows show only ID, Measure, Tool, Step and Gate trigger. A **Proposed** planned row needs owner approval.
 
 ### 1.2 Stages
 
@@ -36,7 +39,7 @@ Planned rows, whose step does not exist yet, show only ID, Measure, Tool, Step a
 | `ratchet` | The number may not get worse than its stored value. |
 | `gate` | A breach fails the tier. |
 
-A report number never feeds the agent's success signal.
+Report values never affect the agent's success signal.
 
 ### 1.3 Abbreviations
 
@@ -47,19 +50,21 @@ A report number never feeds the agent's success signal.
 | CRAP | complexity squared times missing coverage cubed, plus complexity |
 | Ir | instructions executed, counted by the pack's count harness |
 
-A mutant is a small change the tool makes to the code. A test that fails on it "catches" it. A clone is a run of code that appears twice.
+A mutant is a small code change a tool makes. A test detects the mutant if the change causes failure.
+A clone is duplicate code.
 
 ### 1.4 Source names
 
-The template repository has the original research in its archive. See the [research index](../research/README.md).
+The template repository archives the original research. See the [research index](../research/README.md).
 
 ### 1.5 How other files link a row
 
-Link a row through its group anchor and name the ID in the link text, as in `[QM-10](quality-measures.md#32-size-and-complexity)`. The group headings of section 3 never change. A pack supplement uses the same group names.
+Link the row ID to its group heading, as in `[QM-10](quality-measures.md#32-size-and-complexity)`.
+Section 3 headings are permanent. Packs use the same names.
 
 ### 1.6 Proposed row changes
 
-These changes are **Proposed** and wait for the owner. The row text stays in force until then.
+These **Proposed** changes need owner approval. Current rows still apply.
 
 | Row | Proposed change |
 | --- | --- |
@@ -72,17 +77,18 @@ These changes are **Proposed** and wait for the owner. The row text stays in for
 
 ### 1.7 Changing a row
 
-A threshold, stage or tool change is a protected edit, at tier T3 ([autonomy tiers](agent-conduct.md#autonomy-tiers)):
+Changes to thresholds, stages or tools are protected at [tier T3](agent-conduct.md#autonomy-tiers).
 
-1. Open an issue that names the row, the old value and the new value.
-2. Edit the row here, its key in `harness/quality.toml` and the tool config it names (such as the pack's lint or deny config) in one commit.
-3. For a promotion to `gate`, write the ADR that [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) asks for. Only the owner accepts it.
+1. Open an issue with the row, old value and new value.
+2. In one commit, update the row, its `harness/quality.toml` key and the tool settings.
+3. For promotion to `gate`, write the [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) ADR. Only the owner accepts it.
 
-A lower ratchet number is no row change. `harness ratchet update` writes it in the same commit as the fix.
+For a lower ratchet value, use `harness ratchet update` in the fix commit. The row stays unchanged.
 
 ### 1.8 Approved gates
 
-The owner approved these rows as gates ([HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate), item E3). Each one still gates only from its Gate trigger. Pack rows on this list are in the pack supplement.
+The owner approved these gates ([HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate), E3). Each gate requires its trigger.
+See pack supplements for pack rows.
 
 | Group | Approved gates |
 | --- | --- |
@@ -94,11 +100,13 @@ The owner approved these rows as gates ([HAR-08](harness.md#har-08-only-a-verifi
 
 ### 1.9 Allow list schema
 
-**Proposed**. A new allow list key in a harness file uses entries with `path` or `name` (never both), `part` (the part letter or lint skipped), `reason` and `owner`. Existing allow lists keep their form.
+**Proposed**. Each entry under a new harness allow list key requires `path` or `name` (never both), `part`, `reason` and `owner`.
+The part identifies the exempt part letter or lint. Existing lists keep their format.
 
 ### 1.10 Reason grammar for disallowed lint expects
 
-**Proposed**. The `reason` of a suppression of the pack's disallowed-method or disallowed-type lint is a prefix, a colon and a reason. Until the owner approves it, the pack's suppression rule (HAR-04 in the rust pack) governs every reason.
+**Proposed**. For disallowed-method or disallowed-type suppressions, use the prefix, colon and reason in `reason`.
+Until owner approval, the pack rule applies (Rust HAR-04).
 
 | Prefix | Meaning | Owner |
 | --- | --- | --- |
@@ -109,14 +117,16 @@ The owner approved these rows as gates ([HAR-08](harness.md#har-08-only-a-verifi
 
 ## 2. Lifecycle and eligibility
 
-- [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) sets the path: `planned`, `report`, `baseline`, `ratchet`, then `gate` through an ADR the owner accepts. A rule by definition can skip to `gate`.
-- [HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate) sets who may gate: a third-party tool the research verified, or an own harness check with passing planted-fault tests ([HAR-12](harness.md#har-12-each-check-proves-it-can-fail)).
-- A Gate trigger of `never` means the row stays at report for good.
-- A tool outside the pack's own ecosystem runs only as a pinned CI-only step.
+- [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) specifies `planned`, `report`, `baseline`, `ratchet`, then `gate` with an ADR the owner accepts. A rule by definition can start at `gate` when eligible.
+- [HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate) permits only two types of gates. Research must verify a third-party tool. A harness check must pass planted-fault tests ([HAR-12](harness.md#har-12-each-check-proves-it-can-fail)).
+- A row with trigger `never` stays at the report stage.
+- Pin tools outside the pack ecosystem. Run them only in CI.
 
 ### 2.1 The starting gate set
 
-These steps run from `harness init` on. Every other row is `planned` and names its Gate trigger. The core steps come from the template. The pack steps come from each language pack (the rust pack's are named here).
+These steps run from `harness init` onward. The template supplies core steps.
+Language packs supply the other steps. The table uses Rust as an example.
+Other rows remain `planned` with a gate trigger.
 
 | Step | Rows | What fails at the start |
 | --- | --- | --- |
@@ -132,17 +142,20 @@ These steps run from `harness init` on. Every other row is `planned` and names i
 | pack: `deps-policy` | QM-61 | licences, bans and sources under the deny policy, which also bans upward layer edges |
 | pack: `diff-coverage` | QM-52 | nothing. Report only |
 
-For a pull request, `verify --ci` uses the default branch forms of the core checks.
+For pull requests, `verify --ci` uses core checks from the default branch.
 See [section 12.1](harness.md#121-merge-base-checks) for `commits`, `test-integrity`, `test-lists` and `protected-diff`.
-QM-91 findings, local state paths and acceptance of an ADR without approval fail the check.
-A protected or core path change needs owner approval for the head commit (`QM-108.unapproved`, `QM-108.core`).
+QM-91 findings, local state paths and unauthorized ADR acceptance fail the check.
+Changes to protected or core paths need owner approval of the head commit (`QM-108.unapproved`, `QM-108.core`).
 The runner reports `QM-40.*` findings.
 
-The fast-tier program steps have `timeout_s` values that sum to at most 480 seconds.
+If fast `timeout_s` values total more than 480 seconds, `init` gives a warning.
+The runner enforces the 480-second deadline on the planned fast steps.
 
 ## 3. Catalogue
 
-Retired IDs, never reused. The source project's git history holds their text. The numbers 115 to 129 and 187 were never used and stay unused. Rows that a language pack owns keep their IDs in the pack supplement (section 7). Rows dropped as product rules are listed in section 8.
+Never reuse retired IDs. The source project's Git history contains their text.
+IDs 115 to 129 and 187 remain unused. Sections 7 and 8 list pack rows and excluded product rules.
+Tables with a Gate trigger column list planned rows.
 
 | IDs | Reason |
 | --- | --- |
@@ -158,12 +171,9 @@ Retired IDs, never reused. The source project's git history holds their text. Th
 
 ### 3.1 Format, build and lints
 
+Pack supplements specify format, build and lint measures and counters (Rust QM-01 to QM-09, QM-109).
 
-The format, build and lint rows are pack rows (QM-01 to QM-09, QM-109 in the rust pack). Each pack supplement lists its counters.
-
-Rules these rows check: COMPAT-10 (QM-211), CODE-41 (through the pack's lint row).
-
-Planned rows:
+QM-211 covers COMPAT-10. Pack lints cover CODE-41.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -177,11 +187,11 @@ Planned rows:
 | QM-11 | Interface size: arguments per function. Bool parameters per function. Bool fields per struct | pack lint (rust: clippy) | fast | gate | 5, 1, 2 | `clippy` |
 | QM-12 | Block nesting: enclosing blocks plus `impl`, `trait` and inline `mod` items | pack lint (rust: clippy `excessive_nesting`) | fast | gate | 5 (changed from 4) | `clippy` |
 
-The limits are start values with no evidence. SQ-22 may lower QM-10 to 60 and QM-12 to 4 by ADR. Counters: one-caller helpers and context structs that bundle unrelated inputs (QM-10, QM-11), and an alias that hides a type score (QM-13, a pack row), are caught in review.
+The initial limits lack evidence. After SQ-22, an ADR can reduce QM-10 to 60 and QM-12 to 4.
+For QM-10 and QM-11, reviewers look for helpers with one caller and context structs with unrelated inputs.
+For pack row QM-13, reviewers detect aliases that hide type scores.
 
-Rules these rows check: CODE-02, CODE-45, CODE-46.
-
-Planned rows:
+These checks cover CODE-02, CODE-45, CODE-46.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -194,9 +204,7 @@ Planned rows:
 
 ### 3.3 Duplication, dead code and debt
 
-Rules these rows check: CODE-09, CODE-10, HAR-03, [HAR-14](harness.md#har-14-every-escape-hatch-has-a-reason-and-is-counted), DOC-11, SEC-08, AGT-06, TEST-12.
-
-Planned rows:
+These checks cover CODE-09, CODE-10, HAR-03, [HAR-14](harness.md#har-14-every-escape-hatch-has-a-reason-and-is-counted), DOC-11, SEC-08, AGT-06, TEST-12.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -209,12 +217,11 @@ Planned rows:
 
 ### 3.4 Structure and API
 
+The unsafe column in the allow list and QM-67 identify dependencies that contain unsafe code.
+Pack rules in `deps-policy` (QM-61) prohibit layer edges.
 
-Counter: a dependency that does the unsafe work shows in the allowlist's unsafe column and QM-67. Layer edges are banned by the pack's dependency rules in `deps-policy` (QM-61).
-
-Rules these rows check: the layer and unit flags of [code.md](code.md), GIT-12. The unsafe-scope, cycle and public API rows (QM-33, QM-34, QM-36, QM-37) are pack rows.
-
-Planned rows:
+These checks cover [code.md](code.md) layer and unit flags and GIT-12.
+Packs cover unsafe scope, cycles and public APIs (QM-33, QM-34, QM-36, QM-37).
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -232,18 +239,18 @@ Planned rows:
 | QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed in CI | pack parser and project check (rust: syn and git harness) | full (CI) | report | none. Listed for the owner | `test-integrity` |
 | QM-40.unapproved | QM-40 findings that a trailer disclosed in CI with no code owner's approval of the head commit | pack parser and project check (rust: syn and git harness) | full, CI | report | none. Listed for the record | `test-integrity` |
 
-How a weakened test is disclosed (other files link here):
+**Weakened tests**
 
-1. The agent adds a `Test-change: <why>` trailer to the commit. The trailer discloses a weakening and never approves it.
-2. `test-integrity` records each finding as a report row. No QM-40 finding fails a run.
-3. In CI, `test-integrity` runs from the merge-base build ([harness.md section 12.1](harness.md#121-merge-base-checks)).
-4. The independent agent review before each merge is the stop for a weakened test.
+The agent discloses a weakened test in a `Test-change: <why>` commit trailer. The trailer never gives approval.
+With a local runner crate, CI uses the merge-base build for `test-integrity` ([section 12.1](harness.md#121-merge-base-checks)).
+`test-integrity` reports each finding. QM-40 findings never fail the run.
+An independent agent review blocks weakened tests before each merge.
 
-Counters: QM-38, deleting or ignoring a failing test is a QM-40 finding. QM-40, body-hash matching catches a renamed test. Asserting helpers count. The test-list compare catches tests switched off by build config and filters.
+QM-40 reports deletion of a failing test (QM-38) or a change that ignores it.
+QM-40 detects renamed tests by body hash. Helper assertions count.
+Test list comparison detects exclusions by build settings and filters.
 
-Rules these rows check: CODE-28, TEST-02, TEST-03, TEST-04, TEST-05, TEST-08, TEST-10, TEST-11, AGT-04.
-
-Planned rows:
+These checks cover CODE-28, TEST-02, TEST-03, TEST-04, TEST-05, TEST-08, TEST-10, TEST-11, AGT-04.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -268,11 +275,10 @@ Planned rows:
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-52 | Diff coverage: covered executable lines among added or changed lines, divided by executable lines among them. Unmapped lines left out | pack coverage tool. Own check (rust: own harness over llvm-cov JSON) | full (CI) | report | 90 percent | `diff-coverage` |
 
-Core units gate after M1 and SQ-05. Other units never gate. Coverage has no floor. Mutants on changed lines carry the weight. Counter: the exclusion list is protected, and unmapped lines are counted and shown.
+Core units gate after M1 and SQ-05. Other units never gate. Mutants on changed lines have priority.
+Coverage has no minimum. The runner reports unmapped line counts. The exclusion list is protected.
 
-Rules these rows check: TEST-09, TEST-12, TEST-13.
-
-Planned rows:
+These checks cover TEST-09, TEST-12, TEST-13.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -292,11 +298,10 @@ Planned rows:
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-61 | Licence, ban, duplicate, wildcard and source findings under `deny.toml`. Advisories wait for a networked CI run | pack deny-policy tool (rust: cargo-deny, `--offline`) | full | gate | 0. Unmaintained and unsound `all`. Yanked `deny`. Licence confidence 0.93. Database staleness 7 days | `deps-policy` |
 
-The deny policy's licence allow list follows LIC-03. Unpublished project packages are exempt. Counter: an `ignore`, `skip` or `skip-tree` entry, or a lowered level, is a protected edit that review reads.
+The deny policy uses the LIC-03 license allow list except for unpublished project packages.
+Reviewers examine protected edits to `ignore`, `skip`, `skip-tree` and any decrease in level.
 
-Rules these rows check: SEC-01, SEC-03, SEC-05, SEC-06, SEC-07, SEC-09, SEC-11. The pack rows add SEC-12 (QM-68).
-
-Planned rows:
+These checks cover SEC-01, SEC-03, SEC-05, SEC-06, SEC-07, SEC-09, SEC-11. Packs add SEC-12 (QM-68).
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -314,11 +319,9 @@ Planned rows:
 
 ### 3.8 Performance and size
 
-Counts gate and wall time reports, because counts stay stable on shared runners.
+Counts determine the gate result because they remain stable on shared runners. Wall time is report only.
 
-Rules these rows check: PERF-02, PERF-04, PERF-05, PERF-06, PERF-07. The startup budget of PERF-07 is a project row the owner adds.
-
-Planned rows:
+These checks cover PERF-02, PERF-04, PERF-05, PERF-06, PERF-07. The owner adds a project row for the PERF-07 startup budget.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -334,9 +337,7 @@ Planned rows:
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, opens an issue) | gate | 0 | `links` |
 
-Counter: deleting a link instead of fixing it shows in review.
-
-Planned rows:
+Reviewers identify links that authors delete instead of repairing.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -364,11 +365,12 @@ Planned rows:
 | QM-91 | Commit header matches `type(scope)!: summary`. `docs` and `chore` never touch `[commits] code_globs`. No merge commit, from the merge base to the head | git harness | fast | gate | header 72 characters. Trailer at least 8 words, 0 merge commits | `commits` |
 | QM-91.trailers | The [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers) trailer rules of QM-91: each checked trailer value has at least 8 words and is not made of blocklist words. A checked trailer key outside the trailer block is a finding. The `commit-msg` hook prints each finding and still passes | git harness | fast | report | trailer at least 8 words, inside the trailer block | `commits` |
 
-The QM-91 gate row keeps the trailer limit in its threshold, but its trailer findings report under `QM-91.trailers`. `commits` accepts an `Api-change:` value that names a COMPAT-01 surface ID.
+A missing or empty required `Harness-change:` trailer fails QM-91.
+Other trailer findings appear in the `QM-91.trailers` report.
+`commits` accepts a COMPAT-01 surface ID in `Api-change:`.
 
-Counter: a `fix` header for a break is caught by the pack's semver row (QM-37 in the rust pack). Review reads each trailer.
-
-Planned rows:
+Reviewers read each trailer and check `fix` commits for breaking changes.
+The Rust pack plans a semantic version check (QM-37).
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -395,9 +397,8 @@ Planned rows:
 | QM-108.core-local | A protected or core path changed in a run with no approval to read, such as a local run | harness with `gh`, merge-base build | full, CI | report | none. A run with no approval to read lists protected and core changes with the next step | `protected-diff` |
 | QM-108.approved | Protected-diff findings that a code owner's approval of the head commit passed | harness with `gh`, merge-base build | full, CI | report | none. Listed for the owner | `protected-diff` |
 
-Counters: QM-100, narrowing a step's input glob is a protected edit to `harness/gates.toml`. QM-108, the diff reads the tree, not the tool used, and runs from the merge-base build.
-
-Planned rows:
+For QM-100, a narrower input glob requires a protected change to `harness/gates.toml`.
+QM-108 compares Git trees for all edits. Installed projects use the pinned runner.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -408,16 +409,12 @@ Planned rows:
 
 ### 3.12 Single purpose proxies
 
-Planned rows:
-
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
 | QM-113 | Public items per module. Limit start value 20, no evidence | pack parser and project check (rust: syn harness) | `single-purpose` | never. Ratchet after M1 |
 | QM-114 | Fan-out: `use` items per module that name other project modules | pack parser and project check (rust: syn harness) | `single-purpose` | never. Ratchet after M1 |
 
 ### 3.13 Design records
-
-Planned rows:
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -430,10 +427,8 @@ Planned rows:
 
 ### 3.14 Clarity
 
-Parts of the **Proposed** `clarity` rows. Exceptions go in the `clarity_allow` key of `harness/architecture.toml` ([section 1.9](#19-allow-list-schema) schema). QM-169 to QM-173 and their parts are pack rows.
-
-
-Planned rows:
+Packs define **Proposed** `clarity` rows QM-169 to QM-173 and their parts.
+Record exceptions in `harness/architecture.toml` under `clarity_allow` ([section 1.9](#19-allow-list-schema)).
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -441,18 +436,13 @@ Planned rows:
 
 ### 3.15 Design patterns
 
-The **Proposed** `patterns` rows (QM-175 to QM-183) are pack rows.
-
-
+Packs define **Proposed** `patterns` rows QM-175 to QM-183.
 
 ### 3.16 Data structures
 
-The **Proposed** data structure rows (QM-184 to QM-186, QM-212) are pack rows.
-
+Packs define **Proposed** data structure rows QM-184 to QM-186 and QM-212.
 
 ### 3.17 Algorithms
-
-Planned rows:
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -469,7 +459,7 @@ Planned rows:
 
 ### 4.1 Tier budgets (QM-103)
 
-This table is the one place that says where each tier runs.
+Only this table defines where tiers run.
 
 | Tier | Runs | Network | Budget | Report target |
 | --- | --- | --- | --- | --- |
@@ -477,17 +467,20 @@ This table is the one place that says where each tier runs.
 | full | CI on each pull request, required to merge. A local run is optional | registry, plus pinned CI-only packages for `defer_to_ci` steps | under 15 minutes | none |
 | scheduled | nightly CI, weekly jobs, release tags | yes | none | none |
 
-QM-103 reports wall time per tier and per step against these budgets and never fails on them. A slow tier fails on the harness kill limits of [harness.md section 3.3](harness.md#33-verify-fast-and-verify-full). Counter: tier membership lives in the protected `harness/gates.toml`.
+QM-103 compares elapsed time per tier and step with the budgets. Excess time is report only.
+A [harness timeout](harness.md#33-verify-fast-and-verify-full) fails the run. The protected file `harness/gates.toml` assigns steps to tiers.
 
-A passing `verify` prints its last line only, and a failing run prints at most 40 lines ([harness.md section 3.3](harness.md#33-verify-fast-and-verify-full)).
+On success, `verify` prints a summary. Notes can add lines.
+On failure, it prints at most [40 lines](harness.md#33-verify-fast-and-verify-full).
 
 ### 4.2 Scheduled steps
 
-The core pack ships one scheduled step: `links` with outside link fetching (lychee), so the scheduled half of QM-82 runs from the start. It opens an issue on failure and never blocks a pull request.
+At installation, the core pack supplies one scheduled step. For QM-82, the `links-online` step uses lychee to check external links.
+Failures open issues and never block pull requests.
 
 ## 5. Ratchet files
 
-[harness.md section 10.1](harness.md#101-how-the-ratchet-works) defines how a ratchet works. Each ratchet file arrives with its step.
+Each [ratchet file](harness.md#101-how-the-ratchet-works) comes with its step.
 
 | File | Holds | Rows |
 | --- | --- | --- |
@@ -499,20 +492,21 @@ The core pack ships one scheduled step: `links` with outside link fetching (lych
 | `harness/ratchets/mutation.toml` | mutation score per unit | QM-50 |
 | `harness/ratchets/arch.toml` | coupling values and SDP violations per unit | QM-35 |
 
-Heap bounds (QM-75) live in `harness/perf.toml`, not a ratchet file.
+Heap bounds (QM-75) use `harness/perf.toml` outside the ratchets.
 
 ## 6. Quality history
 
-`harness ratchet update` appends one JSON line per changed ratchet number to `docs/quality/history.jsonl`, from the first ratchet run on. No scorecard file exists.
+From the first ratchet run, `harness ratchet update` appends one JSON line per changed value to `docs/quality/history.jsonl`.
+There is no scorecard file.
 
 ### 6.1 Rules
 
-1. Report numbers never feed the agent's success signal.
-2. A tool upgrade that changes a number resets that ratchet. The upgrade is a protected edit to `harness/tools.toml`.
+1. Exclude report values from the agent's success signal.
+2. A tool upgrade requires a protected edit to `harness/tools.toml`. The upgrade resets each ratchet whose value changes.
 
 ## 7. Rows in language packs
 
-These IDs live in a pack supplement and are never reused here.
+Pack supplements own these IDs. Never reuse them here.
 
 | IDs | Pack |
 | --- | --- |
@@ -523,7 +517,7 @@ These IDs live in a pack supplement and are never reused here.
 
 ## 8. Not in the template
 
-Rows of the source project's product, dropped. Their IDs stay unused.
+These measures belong to the source product. Keep their IDs unused.
 
 | ID | Why |
 | --- | --- |

@@ -6,6 +6,7 @@
 //! test is gone or skipped, examined nothing. `node --test` reports a file that holds no test
 //! as one passed test with the name of the file, which does not count. When no summary is
 //! known, the run is the one item, and the row says that the count is unknown.
+//! A failed test in a known summary is a finding even if the command exits with zero.
 
 use std::sync::LazyLock;
 
@@ -14,6 +15,7 @@ use regex::Regex;
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
 use crate::parsers::generic;
+use crate::record::Finding;
 
 /// The note of a run with no summary the parser knows.
 const UNCOUNTED: &str = "the output holds no test count the harness knows (node --test, vitest, \
@@ -43,6 +45,26 @@ static RAN: LazyLock<Regex> = LazyLock::new(|| pattern(r"(\d+) (?:passed|failed)
 /// A mocha total.
 static MOCHA: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\s+(\d+) (?:passing|failing)\b"));
 
+/// A pipeline can return zero when the test command fails. Require a complete summary.
+/// A test can print an isolated failure line as part of its own output.
+static FAILED_SUMMARY: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(concat!(
+        r"(?mR)^(?:",
+        // Node and TAP put the failure count after the pass count.
+        r"ℹ pass \d+\r?\nℹ fail [1-9]\d*|",
+        r"# pass \d+\r?\n# fail [1-9]\d*|",
+        // Mocha can put a pending count between the two lines.
+        r"[ \t]+\d+ passing(?: \([\d.]+[a-z]+\))?\r?\n",
+        r"(?:[ \t]+\d+ pending\r?\n)?[ \t]+[1-9]\d* failing|",
+        // An import error can fail a file or suite before the runner registers any tests.
+        r"[ \t]*(?:Tests|Test Files)[ \t]+(?:\d+ (?:passed|skipped|todo) \| )*[1-9]\d* failed",
+        r"(?: \| \d+ (?:passed|skipped|todo))* \(\d+\)|",
+        r"[ \t]*(?:Tests|Test Suites):[ \t]+(?:\d+ (?:passed|skipped|todo), )*[1-9]\d* failed",
+        r"(?:, \d+ (?:passed|skipped|todo))*, \d+ total",
+        r")[ \t]*$"
+    ))
+});
+
 /// Reads the output of a test command.
 ///
 /// # Errors
@@ -61,9 +83,29 @@ pub fn parse(
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    match tests_run(&COLOUR.replace_all(&text, "")) {
+    let text = COLOUR.replace_all(&text, "");
+    match tests_run(&text) {
         Some(count) => parsed.examined = count,
         None => parsed.note = Some(UNCOUNTED.to_owned()),
+    }
+    if let Some(qm) = &context.spec.measure
+        && let Some(line) = FAILED_SUMMARY
+            .find(&text)
+            .and_then(|hit| hit.as_str().lines().last())
+    {
+        parsed.findings.push(Finding {
+            qm: qm.clone(),
+            path: None,
+            line: None,
+            value: None,
+            limit: None,
+            message: format!(
+                "The command exited with zero. The test summary reports {}",
+                line.trim()
+            ),
+            fix: "Fix the failed tests. Make the script return the test command's exit code."
+                .to_owned(),
+        });
     }
     Ok(parsed)
 }
@@ -124,6 +166,78 @@ mod tests {
     use crate::config::gates::ParseSpec;
     use crate::fixture::Fixture;
     use crate::parsers::sample;
+
+    #[test]
+    fn a_zero_exit_cannot_hide_a_suite_that_failed_before_test_registration() {
+        let fixture = Fixture::new("test_output_import");
+        let spec = ParseSpec {
+            parser: Some("test-output".to_owned()),
+            measure: Some("QM-38".to_owned()),
+            ..ParseSpec::default()
+        };
+        let context = ParseContext {
+            spec: &spec,
+            ..sample::context(fixture.root())
+        };
+        let results = [
+            "Test Suites: 1 failed, 1 passed, 2 total\nTests: 1 passed, 1 total\n",
+            " Test Files  1 failed | 1 passed (2)\n Tests  1 passed (1)\n",
+            "Test Suites: 1 passed, 1 total\nTests: 1 passed, 1 total\n",
+            " Test Files  1 passed (1)\n Tests  1 passed (1)\n",
+        ]
+        .map(|text| {
+            let output = sample::output(0, text.as_bytes(), b"");
+            let parsed = parse(&output, &context).unwrap();
+            (parsed.examined, parsed.findings.len())
+        });
+        assert_eq!(results, [(1, 1), (1, 1), (1, 0), (1, 0)]);
+    }
+
+    #[test]
+    fn a_zero_exit_cannot_hide_a_failed_test_summary() {
+        let fixture = Fixture::new("test_output_pipeline");
+        let spec = ParseSpec {
+            parser: Some("test-output".to_owned()),
+            measure: Some("QM-38".to_owned()),
+            pattern: Some(r"^FAIL (?P<msg>.+)$".to_owned()),
+            ..ParseSpec::default()
+        };
+        let context = ParseContext {
+            spec: &spec,
+            ..sample::context(fixture.root())
+        };
+        for (text, count) in [
+            ("ℹ pass 0\nℹ fail 1\n", 1),
+            ("# pass 2\r\n# fail 1\r\n", 3),
+            ("      Tests  1 failed | 2 passed (3)\n", 3),
+            ("Tests:       2 skipped, 1 failed, 3 total\n", 1),
+            ("  0 passing (3ms)\n  1 pending\n  2 failing\n", 2),
+            (
+                "\x1b[31mTests  1 failed (1)\x1b[0m\nTests  1 passed (1)\n",
+                2,
+            ),
+        ] {
+            for (out, err) in [(text, ""), ("", text)] {
+                let output = sample::output(0, out.as_bytes(), err.as_bytes());
+                let parsed = parse(&output, &context).unwrap();
+                assert_eq!(parsed.examined, count, "{text}");
+                assert_eq!(parsed.findings.len(), 1, "{text}");
+                assert_eq!(parsed.findings[0].qm, "QM-38");
+                assert!(parsed.findings[0].message.contains("fail"), "{text}");
+            }
+        }
+        for text in [
+            "FAIL expected error in the example\nℹ pass 1\nℹ fail 0\n",
+            "# fail 1\n# pass 1\n# fail 0\n",
+            "  1 failing service\n  1 passing (2ms)\n",
+            "Tests  1 failed request\nTests  1 passed (1)\n",
+            "Tests:       0 failed, 1 passed, 1 total\n",
+        ] {
+            let output = sample::output(0, text.as_bytes(), b"");
+            let parsed = parse(&output, &context).unwrap();
+            assert!(parsed.findings.is_empty(), "{text}");
+        }
+    }
 
     #[test]
     fn each_known_runner_is_counted() {

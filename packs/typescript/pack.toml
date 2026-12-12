@@ -75,6 +75,7 @@ timeout_s = 20
 
 # QM-05 (type part, Proposed as in the python pack): tsc errors. A tsconfig.json with
 # `references` checks its own files only, often none, so there ts-types-build runs.
+# Both commands can check JavaScript when the project enables checkJs.
 [[gates.fast]]
 id = "ts-types"
 program = "tsc"
@@ -82,7 +83,7 @@ args = ["--noEmit", "--pretty", "false", "-p", "."]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+when_changed = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "tsconfig*.json", "package.json"]
 uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
 
@@ -95,7 +96,7 @@ args = ["--build", "--pretty", "false"]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.ts", "**/*.tsx", "tsconfig*.json", "package.json"]
+when_changed = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "tsconfig*.json", "package.json"]
 uses = ["tsconfig.json#references"]
 timeout_s = 25
 

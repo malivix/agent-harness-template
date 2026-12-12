@@ -246,7 +246,7 @@ impl Unit {
         if self.is_folder_glob() {
             self.folder_of(path).is_some()
         } else if self.is_glob() {
-            let text = path.to_string_lossy().replace('\\', "/");
+            let text = crate::walk::path_text(path);
             crate::walk::glob_matches(&self.path, &text)
         } else {
             path.starts_with(self.path.trim_end_matches('/'))
@@ -261,7 +261,7 @@ impl Unit {
             return None;
         }
         let glob = self.path.trim_end_matches('/');
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         let parts: Vec<&str> = text.split('/').collect();
         let mut prefix = String::new();
         // Only a strict prefix is a folder; the file itself is never a package.

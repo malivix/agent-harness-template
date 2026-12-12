@@ -82,7 +82,7 @@ pub fn lost(
         let name = entry.trim_start_matches('!');
         let holds = match name.split_once('#') {
             Some((file, key)) => {
-                let path = folder.join(file).to_string_lossy().replace('\\', "/");
+                let path = crate::walk::path_text(&folder.join(file));
                 git::show(root, base, &path)?.is_some_and(|text| has_key(file, &text, key))
             }
             None => files.iter().any(|path| {
@@ -96,7 +96,7 @@ pub fn lost(
             return Ok(None);
         }
         if holds {
-            held.push(folder.join(name).to_string_lossy().replace('\\', "/"));
+            held.push(crate::walk::path_text(&folder.join(name)));
         }
     }
     Ok((!held.is_empty()).then(|| held.join(" and ")))

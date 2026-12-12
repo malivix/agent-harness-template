@@ -450,7 +450,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
 
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {
     changed.iter().any(|path| {
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         globs.iter().any(|glob| walk::glob_matches(glob, &text))
     })
 }

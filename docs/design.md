@@ -145,7 +145,10 @@ Inside a Git checkout, the runner rejects a nested root without Git except in tw
 The checkout ignores the folder or a workspace lists it as a repository.
 
 The workspace and the child use the same tier for selection.
-Version 1 held a shared result. The first run with version 2 treats all current files as changed.
+Version 1 held a shared result. Version 2 separated tiers but could combine distinct paths.
+Version 3 preserves literal backslashes on Unix and requires UTF-8 file names (R-123).
+After an upgrade, each tier treats every current file as changed.
+It also uses the names in its version 2 snapshot to select checks for removed files.
 An untiered `harness check` reads the fast snapshot. It leaves the snapshot unchanged.
 
 **Single repository.** Use the Git worktree as in nexo.

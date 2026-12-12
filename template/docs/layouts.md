@@ -91,7 +91,9 @@ path = "services/repo-b"
 
 Run `harness init` in each repository without a harness.
 Each repository needs its own project settings, gates and quality rows.
-A folder without a `.git` entry uses snapshots.
+A folder without a `.git` entry uses snapshots. Use UTF-8 file names in this folder.
+After the upgrade to snapshot version 3, each tier checks all current paths again.
+Version 2 paths still select checks for removed files. A successful complete run saves the new snapshot.
 
 ### Inheritance
 

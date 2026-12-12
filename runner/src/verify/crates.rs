@@ -185,7 +185,7 @@ pub fn changed_crates_with(
 
 /// True when `path`, relative to the root, matches one of `globs`.
 fn matches_any<S: AsRef<str>>(globs: &[S], path: &Path) -> bool {
-    let text = path.to_string_lossy().replace('\\', "/");
+    let text = crate::walk::path_text(path);
     globs
         .iter()
         .any(|glob| walk::glob_matches(glob.as_ref(), &text))

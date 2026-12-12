@@ -19,8 +19,8 @@ use crate::walk;
 /// The fast snapshot. Untiered checks read this file without advancing it.
 pub const FILE: &str = ".harness/state/snapshot.json";
 
-// Version 1 was shared. It cannot prove which tier saw the files.
-const VERSION: u32 = 2;
+// Version 1 was shared. Version 2 could merge distinct paths into one key.
+const VERSION: u32 = 3;
 
 pub(crate) fn file(tier: Tier) -> &'static str {
     match tier {
@@ -44,7 +44,7 @@ pub const CACHE_FOLDERS: &[&str] = &[
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {
-    /// Version 2 has a separate file for each tier.
+    /// Version 3 keeps distinct UTF-8 paths in each tier.
     pub version: u32,
     /// The lowercase hex SHA-256 of each file, by its path relative to the root with `/`.
     pub files: BTreeMap<String, String>,
@@ -71,9 +71,16 @@ pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
         if cached {
             continue;
         }
+        // A replacement character could merge two different file names.
+        if path.to_str().is_none() {
+            return Err(HarnessError::Environment {
+                what: format!("cannot record a path outside UTF-8: {}", path.display()),
+                install: "use a UTF-8 file name and repeat verification".to_owned(),
+            });
+        }
         let bytes = std::fs::read(root.join(&path))
             .map_err(|error| environment(format!("cannot read {}: {error}", path.display())))?;
-        let key = path.to_string_lossy().replace('\\', "/");
+        let key = walk::path_text(&path);
         files.insert(key, crate::sha256::hex(&bytes));
     }
     Ok(Snapshot {
@@ -85,13 +92,12 @@ pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
 /// The last successful fast snapshot, if the format is current.
 #[must_use]
 pub fn read(root: &Path) -> Option<Snapshot> {
-    read_for(root, Tier::Fast)
+    read_for(root, Tier::Fast).filter(|old| old.version == VERSION)
 }
 
 fn read_for(root: &Path, tier: Tier) -> Option<Snapshot> {
     let text = std::fs::read_to_string(root.join(file(tier))).ok()?;
-    let old: Snapshot = serde_json::from_str(&text).ok()?;
-    (old.version == VERSION).then_some(old)
+    serde_json::from_str(&text).ok()
 }
 
 /// Writes `snapshot` to [`FILE`] under `root`.
@@ -150,8 +156,21 @@ pub(crate) fn change_set_for(
 ) -> Result<(Vec<PathBuf>, Snapshot), HarnessError> {
     let now = take(root)?;
     let changed = match read_for(root, tier) {
-        Some(old) => changed(&old, &now),
-        None => now.files.keys().map(PathBuf::from).collect(),
+        Some(old) if old.version == VERSION => changed(&old, &now),
+        Some(old) if old.version == 2 => {
+            // The old names can select checks for removed files. An old digest
+            // cannot prove that the file at a matching path is unchanged.
+            let mut paths: Vec<_> = old
+                .files
+                .keys()
+                .chain(now.files.keys())
+                .map(PathBuf::from)
+                .collect();
+            paths.sort();
+            paths.dedup();
+            paths
+        }
+        Some(_) | None => now.files.keys().map(PathBuf::from).collect(),
     };
     Ok((changed, now))
 }

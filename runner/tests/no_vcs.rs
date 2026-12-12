@@ -525,6 +525,88 @@ when_changed = ["src/**"]
         expect(&["scheduled"], "audit", "FAIL");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_literal_backslash_cannot_hide_a_new_file_under_src() {
+        let root = folder("slash_twin");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "test ! -f src/bad"),
+        );
+        write(&root, r"src\bad", "same bytes");
+        let (first, lines) = verify(&root);
+        assert!(first.status.success() && row(&lines, "build").starts_with("PASS"));
+        let saved = std::fs::read(root.join(".harness/state/snapshot.json")).unwrap();
+        write(&root, "src/bad", "same bytes");
+        let (second, changed) = verify(&root);
+        assert_eq!(second.status.code(), Some(1), "{changed:?}");
+        assert!(row(&changed, "build").starts_with("FAIL"));
+        assert_eq!(
+            std::fs::read(root.join(".harness/state/snapshot.json")).unwrap(),
+            saved
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_single_file_glob_sees_a_literal_backslash() {
+        let root = folder("literal_name");
+        let gates = GATES
+            .replace("test ! -f broken", "test ! -f bad?item")
+            .replace("\"broken\"", "\"bad?item\"");
+        write(&root, "harness/gates.toml", &gates);
+        let (first, lines) = verify(&root);
+        assert!(first.status.success() && row(&lines, "build").starts_with("PASS"));
+        write(&root, r"bad\item", "new");
+        let (second, changed) = verify(&root);
+        assert_eq!(second.status.code(), Some(1), "{changed:?}");
+        assert!(row(&changed, "build").starts_with("FAIL"));
+    }
+
+    #[test]
+    fn a_version_two_snapshot_cannot_prove_which_file_was_checked() {
+        let root = folder("ambiguous_upgrade");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "test ! -f src/bad"),
+        );
+        write(&root, "src/bad", "same bytes");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        // Version 2 also stored a Unix file named `src\bad` under the key `src/bad`.
+        old.version = 2;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+    }
+
+    #[test]
+    fn version_two_removals_still_select_checks_during_upgrade() {
+        let root = folder("upgrade_removal");
+        let gates = GATES
+            .replace("test ! -f broken", "test -f required")
+            .replace("[\"src/**\", \"broken\"]", "[\"required\"]");
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "required", "input");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        old.version = 2;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        std::fs::remove_file(root.join("required")).unwrap();
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+    }
+
     #[test]
     fn a_shared_snapshot_cannot_prove_a_fast_success() {
         let root = folder("upgrade");

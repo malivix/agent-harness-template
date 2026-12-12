@@ -84,7 +84,7 @@ pub fn changed_packages(
     let mut touched = BTreeSet::new();
     for path in changed {
         let owners = owners(project, workspace, path);
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         let matches = |globs: &[String]| {
             globs
                 .iter()
@@ -178,7 +178,7 @@ pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
                 continue;
             }
             let child = dir.join(&file_name);
-            let child_text = child.to_string_lossy().replace('\\', "/");
+            let child_text = crate::walk::path_text(&child);
             if crate::walk::glob_matches(glob, &child_text) {
                 found.push(package(&text, child.clone()));
             }
@@ -241,7 +241,7 @@ pub fn package_dirs(packages: &[Crate]) -> Vec<(String, String)> {
     packages
         .iter()
         .map(|krate| {
-            let dir = krate.dir.to_string_lossy().replace('\\', "/");
+            let dir = crate::walk::path_text(&krate.dir);
             let dir = if dir.is_empty() { ".".to_owned() } else { dir };
             (krate.name.clone(), dir)
         })

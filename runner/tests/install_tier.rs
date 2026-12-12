@@ -178,9 +178,15 @@ id = "licenses"
 program = "cargo"
 tool = "cargo-deny"
 timeout_s = 5
+
+[[scheduled]]
+id = "external-links"
+program = "lychee"
+tool = "lychee"
+timeout_s = 5
 "#
             );
-            let root = project(command, &gates, &["cargo-deny"]);
+            let root = project(command, &gates, &["cargo-deny", "lychee"]);
             install(&root, &["--tier", "fast"], &["cargo-deny"]);
         }
     }

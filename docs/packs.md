@@ -153,7 +153,9 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 For `--tier`, the current checkout supplies the steps. The main checkout supplies the pins and installed programs.
 The installer checks all steps in the selected tier, even if a file filter could skip one.
 It keeps unassigned pins. It also checks program names, arguments, Cargo subcommands and the test inventory.
-For test lists, common shells and npm test or run scripts, it keeps all pins.
+For test lists and common shells, it keeps all pins.
+For `npm test` and `npm run`, it keeps the tools that pull request jobs install.
+If a script needs a scheduled tool, declare it in the step's `tool` field.
 
 For a custom script, set `tool` on each step that needs a pin.
 If the script needs several pins, use the complete installation.

@@ -606,7 +606,7 @@ pub(super) fn outside_tier(gates: &GatesFile, tier: Tier, key: &str) -> bool {
     !tier
         .steps(gates)
         .iter()
-        .any(|step| names(step) || calls(step, key))
+        .any(|step| names(step) || calls(gates, step, key))
         && gates
             .fast
             .iter()
@@ -615,9 +615,9 @@ pub(super) fn outside_tier(gates: &GatesFile, tier: Tier, key: &str) -> bool {
             .any(names)
 }
 
-/// A step can use a pinned program without naming it in `tool`. A test list or
-/// a script can run arbitrary tools, so keep all pins for those steps.
-fn calls(step: &Step, key: &str) -> bool {
+/// Keep possible indirect calls. The npm scripts in the TypeScript pack run
+/// with the same set of tools as a pull request, which excludes scheduled-only pins.
+fn calls(gates: &GatesFile, step: &Step, key: &str) -> bool {
     match &step.action {
         Action::Check(check) => {
             check == "test-lists" || (check == "test-integrity" && key == "cargo-nextest")
@@ -631,6 +631,7 @@ fn calls(step: &Step, key: &str) -> bool {
                     "sh" | "bash" | "zsh" | "cmd" | "pwsh" | "powershell" | "env"
                 )
                 || (name == "npm"
+                    && !only_scheduled(gates, key)
                     && args
                         .iter()
                         .any(|arg| matches!(arg.as_str(), "run" | "run-script" | "test" | "t")))

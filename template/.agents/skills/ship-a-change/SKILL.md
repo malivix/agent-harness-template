@@ -38,7 +38,7 @@ For T2, complete the merge when the review and checks permit it.
 4. Without a queue, save the pull request title in the shell variable `title`. Use the title as the squash header.
    Write the reason and final trailers in a body file.
    Combine the header, a blank line and the body in a separate file.
-   Run `harness commit-msg <file>` on the complete message. Resolve warnings.
+   Run `harness commit-msg <file>` on the complete message. Require exit code 0 and `commit-msg: ok`. Resolve all warnings.
    Use `gh pr merge <number> --squash --match-head-commit <reviewed-sha> --subject "$title" --body-file <body-file>`.
 5. Confirm the merge commit. Remove only your clean worktree. Use `harness workon --remove <type>/<name>` from the original checkout.
    At a workspace root, use `harness workon --remove <repo> <type>/<name>`.

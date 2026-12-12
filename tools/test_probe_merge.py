@@ -89,6 +89,13 @@ class MergeProbeTest(unittest.TestCase):
         self.replay(1, "time", pr=dict(pr, merged_at="invalid"))
         self.replay(1, "closed", pr=dict(pr, merged_at=None))
 
+    def test_linked_success_one_second_late_is_too_late(self):
+        pr = {"state": "closed", "merged_at": "2026-01-01T09:59:59Z"}
+        self.replay(1, "1 s after merge", pr=pr, reviewed=False)
+
+    def test_report_the_reason_for_a_timeout(self):
+        self.replay(1, "required timed_out", job={"conclusion": "timed_out"})
+
     def test_missing_link_does_not_confirm_a_historical_pass(self):
         pr = {"state": "closed", "merged_at": "2026-01-01T10:01:00Z"}
         report = self.replay(1, "link", pr=pr, run={"pull_requests": []})

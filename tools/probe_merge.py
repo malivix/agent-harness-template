@@ -44,7 +44,9 @@ def outcome(record):
     if record["status"] != "completed":
         return "unfinished"
     result = record["conclusion"]
-    return result if result in ("success", "failure", "cancelled", "skipped") else "unknown"
+    known = ("action_required", "cancelled", "failure", "neutral",
+             "skipped", "stale", "success", "timed_out")
+    return result if result in known else "unknown"
 
 
 def check_pr(args, pr):

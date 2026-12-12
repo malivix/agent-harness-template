@@ -16,7 +16,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | The agreed test needs 16 known defects and eight clean changes. | Run the independent comparison. Require at least 13 detections and at most one false alarm. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The new delivery instructions bring it to 38,508 in 54 files. | Reach 15,000 words and run the agreed comparison with a ten-line agent map. Keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The new delivery instructions bring it to 38,516 in 54 files. | Reach 15,000 words and run the agreed comparison with a ten-line agent map. Keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -41,20 +41,29 @@ That result cannot establish approval of the pull request.
 | 34 | `acad092` | [49032600969](https://github.com/malivix/agent-harness-template/actions/runs/49032600969) · 1 | Failure | 71 s after |
 | 35 | `0d48003` | [49032618850](https://github.com/malivix/agent-harness-template/actions/runs/49032618850) · 1 | Success | 104 s after |
 
-Run `python3 -B -m unittest tools.test_probe_merge` for the offline cases.
-From this checkout, use `python3 -B tools/probe_merge.py 34 49032600969` to repeat the second observation with GitHub CLI.
-Use the PR and run numbers from each row. A rerun can change the attempt and result.
+1. Run `python3 -B -m unittest tools.test_probe_merge` for the offline cases. Expect `OK`.
+2. Run `python3 -B tools/probe_merge.py 34 49032600969` from this checkout with GitHub CLI.
+   Expect exit code 1 and this line for the recorded attempt.
+
+   ```text
+   PR 34, run 49032600969 attempt 1 failure, required failure, no matching PR link in the run, 71 s after merge
+   ```
+
+3. Use the other PR and run numbers to repeat the remaining observations. Compare the output with the table.
+
+A rerun can change the attempt and result.
 
 The [probe](../../../tools/probe_merge.py) reads one run, its jobs and the pull request.
 It compares the repository, branch, head, workflow, event and attempt. It compares the job completion time with the merge time.
 All three runs matched the head and branch. All three returned an empty `pull_requests` list.
-The probe reports the time difference but returns 1 for an absent link, uncertain order or unsuccessful result.
+The probe reports the time difference but returns 1 for an absent link, late result, uncertain order or unsuccessful result.
 For an open PR, supply `--reviewed BASE HEAD` with both full IDs from the independent review.
 
 Exit code 0 covers only the selected evidence. The probe cannot verify the review, owner approval or which run is current.
 It cannot identify how a merge occurred. The three reads can span a change.
 Use the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) for a merge.
-Test enforcement separately on an authorized project. The branch settings here exempt administrators.
+Test enforcement separately on an authorized project. On 2026-12-12, the [branch protection record](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) had `enforce_admins.enabled = false`.
+That observation covers this rule only. The live record can change and can require additional access.
 
 ### Concurrent verification and recovery
 

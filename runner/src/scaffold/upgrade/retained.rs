@@ -43,9 +43,21 @@ pub(super) fn checked_path(root: &Path, path: &str) -> Result<PathBuf, HarnessEr
 fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(bytes);
     let mut found = Vec::new();
-    for line in markdown::lines(&text) {
+    let mut lines = markdown::lines(&text).into_iter().peekable();
+    while let Some(mut line) = lines.next() {
         if matches!(line.kind, MdKind::Code | MdKind::Blank) {
             continue;
+        }
+        // A link or reference can put its destination on the next line. That line
+        // can start another link, so keep it for the next pass.
+        let end = line.text.trim_end();
+        if line.kind == MdKind::Prose
+            && (end.ends_with("](") || end.ends_with("]:"))
+            && let Some(next) = lines.peek()
+            && next.kind == MdKind::Prose
+        {
+            line.text.push('\n');
+            line.text.push_str(&next.text);
         }
         let mut entries = markdown::link_targets(&line.text);
         entries.extend(links::reference_target(&line.text));

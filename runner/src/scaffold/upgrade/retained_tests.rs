@@ -187,6 +187,34 @@ fn only_links_in_the_project_after_the_upgrade_keep_dropped_documents() {
 }
 
 #[test]
+fn a_target_can_start_on_the_next_line_of_prose() {
+    let fixture = Fixture::new("upgrade_continued_links");
+    let root = fixture.root();
+    let lock = install(
+        root,
+        &[
+            doc("details.md", "details\n"),
+            doc("reference.md", "reference\n"),
+            doc("unused.md", "unused\n"),
+        ],
+    );
+    fixture.write(
+        "guide.md",
+        concat!(
+            "See [details](\ndetails.md) and [item].\n\n",
+            "[item]:\n  reference.md\n\n",
+            "[blank](\n\nunused.md)\n\n",
+            "[code]:\n```\nunused.md\n```\nunused.md\n",
+            "`[span](\nunused.md)`\n",
+        ),
+    );
+    let steps = plan(root, &[], &lock).unwrap();
+    assert_eq!(action(&steps, "details.md"), "leave-linked");
+    assert_eq!(action(&steps, "reference.md"), "leave-linked");
+    assert_eq!(action(&steps, "unused.md"), "remove");
+}
+
+#[test]
 fn an_encoding_error_does_not_hide_a_link() {
     let fixture = Fixture::new("upgrade_non_utf8");
     let root = fixture.root();

@@ -104,6 +104,8 @@ It uses the planned text for additions and replacements. It follows local Markdo
 It reads only files from the plan or the project walker. A link cannot specify a new file to open.
 The walker omits symbolic links, separate harness projects, caches and worktrees.
 The scan cannot predict later edits from `sync`. It does not parse HTML or recover files that are already missing.
+The preview lists possible file moves separately. Its file rows use paths before those moves.
+A migration can rename a file before the runner applies the plan. Check links to the old path after each move.
 
 `harness upgrade --check` prints the plan without changing files. Exit code 1 means an upgrade is due.
 With a template repository and runner version, `ci.yml` runs `upgrade-check` on a clone of the pinned template.

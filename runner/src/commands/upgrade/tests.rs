@@ -523,3 +523,18 @@ fn preview_reports_a_lock_change_even_when_all_files_stay() {
     let repeat = run_in(&root, &next, Mode::Check).unwrap();
     assert_eq!(repeat.code, ExitCode::Success, "{:?}", repeat.lines);
 }
+
+#[test]
+fn preview_names_file_moves_before_the_link_plan() {
+    let fixture = Fixture::new("upgrade_preview_rename");
+    let (root, source) = v1_project_and_v2(&fixture);
+    fixture.write("app/local.md", "[A](docs/a.md)\n");
+    let report = run_in(&root, &source, Mode::Check).unwrap();
+    let text = report.lines.join("\n");
+    let (before, _) = text.split_once("leave-linked docs/a.md").unwrap();
+    assert!(before.contains("docs/a.md to docs/a2.md"), "{text}");
+    assert!(before.contains("before file moves"), "{text}");
+    assert!(before.contains("Check links"), "{text}");
+    assert_eq!(read(&fixture, "docs/a.md"), "a1\n");
+    assert!(!root.join("docs/a2.md").exists());
+}

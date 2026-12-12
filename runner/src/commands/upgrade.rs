@@ -214,9 +214,21 @@ fn migrate_and_add(
     for (version, migration) in &pending {
         if mode == Mode::Check {
             lines.push(format!("migrate: {version} would run"));
+            for rename in &migration.rename {
+                lines.push(format!(
+                    "migrate: may rename {} to {}",
+                    rename.from, rename.to
+                ));
+            }
         } else {
             lines.extend(migrations::apply(root, lock, migration)?);
         }
+    }
+    if mode == Mode::Check && pending.iter().any(|(_, step)| !step.rename.is_empty()) {
+        lines.push(
+            "migrate: The plan shows paths before file moves. Check links after each move."
+                .to_owned(),
+        );
     }
     if mode == Mode::Apply && !pending.is_empty() {
         packs = add_packs::wanted(root, asked, lock, None)?;

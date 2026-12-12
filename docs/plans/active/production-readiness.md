@@ -222,6 +222,9 @@ python3 -B tools/probe_template.py
 
 ## Next experiments
 
-1. Test an offline reference set on installation and upgrade. Compare IDs, decisions, links, edited files and task outcomes.
+1. Repeat the [build comparison](../../research/measurement/2026-12-12-build-cost.md) on a hosted Linux runner.
+   Measure both builds, the checks and the complete job. Keep the current settings until a separate decision.
 2. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.
+3. Compare the [shorter reference](../../research/measurement/2026-12-12-reference-integrity.md) with a ten-line map and bare instructions on the same tasks.
+   Check the output independently. Count failures, retries, cost and needless questions.

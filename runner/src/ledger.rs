@@ -227,9 +227,10 @@ fn scan(path: &Path, mut visit: impl FnMut(usize, &[u8])) -> io::Result<Scan> {
         torn = !bytes.ends_with(b"\n");
         if !torn {
             bytes.pop();
-            if bytes.ends_with(b"\r") {
-                bytes.pop();
-            }
+        }
+        // A cut between CR and LF must give the same digest after repair.
+        if bytes.ends_with(b"\r") {
+            bytes.pop();
         }
         count += 1;
         visit(count, &bytes);
@@ -710,6 +711,20 @@ mod tests {
         let (faults, checked) = verify_chain(root);
         assert_eq!(checked, 2);
         assert!(faults[0].starts_with(ANCHOR), "{faults:?}");
+    }
+
+    #[test]
+    fn a_cut_between_cr_and_lf_keeps_the_same_digest() {
+        let fixture = Fixture::new("ledger_cut_crlf");
+        let root = fixture.root();
+        append(root, &entry("a", Class::Lint)).unwrap();
+        let path = root.join(".harness/ledger/verify.jsonl");
+        let mut line = std::fs::read(&path).unwrap();
+        assert_eq!(line.pop(), Some(b'\n'));
+        line.push(b'\r');
+        std::fs::write(&path, line).unwrap();
+        append(root, &entry("b", Class::Lint)).unwrap();
+        assert_eq!(verify_chain(root), (Vec::new(), 2));
     }
 
     /// Findings S9 and R-45: an append after a truncation does not move the anchor past it,

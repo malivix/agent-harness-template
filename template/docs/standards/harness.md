@@ -4,12 +4,9 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-The harness guides agents in this repository. Only the owner changes a rule.
-Claude Code and Codex use the same project instructions in `AGENTS.md`.
-The project sets the runner version in `harness/project.toml` under `[project] runner_version`.
-See each pack supplement for its checks and rules.
-
-This file describes commands, hooks, gate settings, policy, protected files, ratchets and continuous integration (CI).
+Claude Code and Codex share `AGENTS.md`. Only the owner changes a rule.
+See `[project] runner_version` in `harness/project.toml` and each pack's supplement.
+This guide covers local work and continuous integration (CI).
 See [quality measures](quality-measures.md) for limits, [standards](README.md) for rule format and [agent conduct](agent-conduct.md#autonomy-tiers) for authority.
 
 ## 1. File tree
@@ -24,39 +21,52 @@ See [quality measures](quality-measures.md) for limits, [standards](README.md) f
 | Agent files | `.agents/skills/<name>/SKILL.md`, `.agents/agents/{fresh-reader,reviewer}.md`, `.claude/settings.json`, `.claude/rules/*.md`, `.codex/config.toml` and `.codex/rules/project.rules`. The Claude folders for skills and agents link to the shared folders. |
 | Ignored by git | The paths in `harness/project.toml` `[paths]`: `.harness/tools/`, `.harness/state/`, `.harness/ledger/`, the scratch folder with `quality/<step>.json`, `.artifacts/{verify,bench,blocked}/<time>/`, `.worktrees/<branch-slug>/` |
 
-A data file or ratchet that a measure needs (such as `harness/ratchets/*.toml` or `harness/perf.toml`) is added with the step that reads it. `verify` reads each finding's stage from `harness/quality.toml`. Review keeps it, the tool configs and [quality-measures.md](quality-measures.md) equal ([HAR-10](#har-10-every-step-has-one-qm-row)).
+Add `harness/ratchets/*.toml` or `harness/perf.toml` with the step that needs it.
+`verify` reads stages from `harness/quality.toml`.
+Compare the settings with [quality measures](quality-measures.md) and tool settings during review ([HAR-10](#har-10-every-step-has-one-qm-row)).
 
-Run `harness sync` after a change to the source settings. It writes the managed block, agent settings, CODEOWNERS, CI workflows and Git hooks.
-Keep generated files under the control of the generator ([DOC-07](docs.md#doc-07-generated-files-are-never-edited-by-hand)).
-Use `harness sync --check` to find differences.
-The `upgrade-harness` skill describes how to resolve a `.harness-new` copy during an upgrade.
+After a settings change, run `harness sync`.
+It writes the managed block and settings for selected agents.
+Git projects also get configured hooks. GitHub projects with Git get CODEOWNERS and workflows.
+Use `harness sync --check` to detect drift ([DOC-07](docs.md#doc-07-generated-files-are-never-edited-by-hand)).
+For a `.harness-new` copy, follow `upgrade-harness`.
 
-Each Claude checklist in `.claude/rules/<area>.md` starts with a `paths:` list.
-The patterns select the files that need the checklist.
-Give each frequent rule one line. Start with the ID. Omit links. Keep the file within the project limit of 40 lines.
+Start each `.claude/rules/<area>.md` with a `paths:` list of applicable files.
+Give each frequent rule one line, ID first. Omit links. Keep the 40-line limit.
 
-If the project uses `harness/components.toml`, it identifies the failure that each hook, step or skill addresses.
-After a model change, compare one component at a time in a separate experiment.
-Use [HAR-15](#har-15-keep-a-harness-change-only-on-evidence) before you propose removal.
+If present, `harness/components.toml` links each hook, step or skill to a failure.
+After a model change, test one component at a time.
+Apply [HAR-15](#har-15-keep-a-harness-change-only-on-evidence) before you propose removal.
 
 ### 1.1 Runner layout
 
-The runner has one module per command, check and step output parser. Each check has planted-fault tests ([HAR-12](#har-12-each-check-proves-it-can-fail)). The per-unit flags (layer, `core`, `io`) are in `harness/architecture.toml`.
+Each command, check and parser has a module. Test each check with a planted fault ([HAR-12](#har-12-each-check-proves-it-can-fail)).
+See `harness/architecture.toml` for unit flags (layer, `core`, `io`).
 
 ## 2. AGENTS.md and CLAUDE.md
 
 ### 2.1 AGENTS.md
 
-`AGENTS.md` directs the reader to project information. The `agents-md` check verifies section order and [QM-96](quality-measures.md#311-harness-and-agent-process) limits.
-The `links` check examines paths in backticks. See `[agents]` in `harness/project.toml`.
+For `AGENTS.md`, `agents-md` checks section order and [QM-96](quality-measures.md#311-harness-and-agent-process) limits.
+`links` checks paths in backticks. See `[agents]` in `harness/project.toml`.
 
-Its sections, in order: a title and one sentence, `## Safety` (hard rules), `## Commands`, `## Where things live` (no table), `## How to work` (at most 7 steps), an optional `## Rules easy to get wrong here`, and `## Done means`. The part between `<!-- harness:managed:start -->` and `<!-- harness:managed:end -->` is generated. The rest is the project's.
+Start with a title and one sentence. Use this order.
 
-A folder may hold its own `AGENTS.md` when its local rules differ. The nearest file to an edited file wins. Only these files use the name `AGENTS.md`, in upper case. `check:links` fails any other case form.
+1. `## Safety` for mandatory rules
+2. `## Commands`
+3. `## Where things live` without a table
+4. `## How to work` with up to seven steps
+5. `## Rules easy to get wrong here` (optional)
+6. `## Done means`
+
+The project owns text outside `<!-- harness:managed:start -->` and `<!-- harness:managed:end -->`.
+For different local rules, add a nested `AGENTS.md`. The nearest file takes precedence.
+Use uppercase `AGENTS.md` for maps only. `check:links` rejects other case forms.
 
 ### 2.2 CLAUDE.md
 
-The first line is `@AGENTS.md`. `harness sync` adds it where it is missing. Claude-only lines may follow. A line that repeats a line of `AGENTS.md` fails `check:agents-md`.
+`harness sync` puts `@AGENTS.md` first. Add Claude instructions below it.
+`check:agents-md` rejects lines that repeat `AGENTS.md`.
 
 ## 3. Harness commands
 
@@ -89,13 +99,13 @@ harness workon --list
 harness workon --remove [<repo>] <type>/<name>
 ```
 
-- The command creates a branch in a new worktree. It never commits, pushes, merges or deletes a branch.
-- In a multi-repo workspace, `<repo>` selects the repository.
-- Without Git, edit in place. `verify` manages snapshots.
-- Branch names match `^(<types>)/[a-z0-9][a-z0-9._-]*$`. For `<types>`, see `[commits] branch_types` in `harness/project.toml`.
-  The default is `feat|fix|chore|docs|refactor|test|perf|ci|build`.
-- `--from` defaults to `origin/<default_branch>`. The reference must not start with `-`.
-- `--remove` keeps the branch. Uncommitted changes or unpushed commits prevent worktree removal.
+- Create a branch and worktree. The command never commits, pushes, merges or deletes branches.
+- In a workspace, select `<repo>`. Without Git, edit in place. `verify` uses snapshots.
+- Match `^(<types>)/[a-z0-9][a-z0-9._-]*$`. The runner fixes `<types>` at `feat|fix|chore|docs|refactor|test|perf|ci|build`.
+  Changing `[commits] branch_types` in `harness/project.toml` cannot extend this list.
+- Without `--from`, the runner uses `origin/<default_branch>` if available, then the local default branch.
+  Never start the reference with `-`.
+- `--remove` keeps the branch. Local edits or unpushed commits prevent removal.
 
 ### 3.3 verify fast and verify full
 
@@ -104,28 +114,30 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 ```
 
 - `--staged` treats staged files as changed (pre-commit).
-- `--ci` runs `defer_to_ci` steps. See section 12.1 for pull requests.
-- `--step` selects the named steps. For `lint@api`, use `--step lint`.
-  A successful retry can include SKIP or DEFER. Read the reasons and check the result for each intended unit.
-- `--all-units` selects all packages and includes programs in unit folders even when no unit changed.
-  The step selection still applies. For example, `--step test-api` does not select `test-web`.
-  Workspace path filters, tool requirements and CI restrictions still apply.
-- The older `--all-crates` selects all packages. It keeps the path filters for programs in unit folders.
+- `--ci` runs `defer_to_ci` steps (section 12.1).
+- `--step` selects steps by ID. For `lint@api`, use `--step lint`.
+  Examine each unit's result. A successful retry can include SKIP or DEFER.
+- `--all-units` includes all packages and unit programs, even without changes.
+  Step selection, workspace filters, tool requirements and CI restrictions still apply.
+  For example, `--step test-api` excludes `test-web`.
+- `--all-crates` includes all packages but retains unit path filters.
 
-The runner passes arguments directly. npm can run scripts through a shell.
-The runner clears the environment, then adds allowed variables and the step's `env`.
-For pinned steps, the main checkout's `.harness/tools/bin` comes first on `PATH`.
-Other steps can use project tools first.
+The runner passes arguments directly. npm scripts can use a shell.
+The runner clears the environment and adds permitted variables and `env`.
+For pinned steps, `PATH` starts with the main checkout's `.harness/tools/bin`. Other steps can use project tools first.
 
-- Local runs in one checkout use `.artifacts/verify.lock`. A second run waits for the first.
-  Keep the lock file in place during verification. Let earlier versions finish before you replace the runner.
-  Use a separate checkout for each CI job. The `--ci` option takes no lock.
-- A step that exceeds `timeout_s` fails with `timeout`. The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
-- Each step writes `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
-  If a step changes the scratch setting, the next run uses the new folder.
-  The runner saves logs in `.artifacts/verify/<time>/`. It keeps the 10 most recent verification folders.
-  A failed gate also saves its final FAIL and UNKNOWN rows in `failures.json`.
-- Read the summary and any notes. On failure, the runner prints FAIL and UNKNOWN rows, fixes and the log path in at most 40 lines ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
+Local runs in one checkout share `.artifacts/verify.lock`. A second run waits.
+Keep the lock in place. Let earlier versions finish before you replace the runner.
+Use separate checkouts for CI jobs. `--ci` takes no lock.
+
+A step that exceeds `timeout_s` fails with `timeout`.
+The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
+
+Find step results in `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
+A scratch setting change applies on the next run.
+The runner keeps the last ten log folders in `.artifacts/verify/<time>/`.
+A failed gate saves final FAIL and UNKNOWN rows in `failures.json`.
+Read the summary and notes. Failure output includes diagnostics, fixes and log path within 40 lines ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
 
 **Summary**
 
@@ -159,7 +171,9 @@ Other steps can use project tools first.
 
 ## 4. Hooks
 
-The harness adds no agent hook, so none of its hooks blocks, slows or reports on a tool call. `harness sync` takes out the harness hooks an earlier version wrote and keeps the project's own. Pre-commit runs `verify fast --staged`, and the CI `required` job is the gate.
+The harness adds no agent hooks. `harness sync` removes earlier harness hooks and keeps project hooks.
+For Git, follow the installation report. The owner can activate the hooks or connect the checks to existing hooks.
+The installed pre-commit hook runs `verify fast --staged` when active. GitHub CI uses `required`.
 
 | Git hook | Runs | `Checked by` token |
 | --- | --- | --- |
@@ -168,7 +182,8 @@ The harness adds no agent hook, so none of its hooks blocks, slows or reports on
 
 ## 5. harness/gates.toml
 
-`version = 1`, a `[repo]` table, and one `[[fast]]`, `[[full]]` or `[[scheduled]]` table per step. Packs seed the steps. The default branch comes from `harness/project.toml`.
+Use `version = 1`, `[repo]` and one `[[fast]]`, `[[full]]` or `[[scheduled]]` table per step.
+Packs supply steps. `harness/project.toml` names the default branch.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -186,30 +201,34 @@ The harness adds no agent hook, so none of its hooks blocks, slows or reports on
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |
 | `report_only` | bool | True only when none of the step's QM rows has stage `gate`. |
 
-Placeholders are whole arguments: `{packages}` (the changed units in the pack's syntax), `{core_packages}` (units with `core = true`), `{diff_file}` (a file holding `git diff <merge-base>`). Any other `{` text is a config error.
+Use each placeholder as a separate argument.
+`{packages}` selects changed units in pack syntax. `{core_packages}` selects units with `core = true`.
+`{diff_file}` names the file with `git diff <merge-base>`. Other `{` text causes a configuration error.
 
-Each step writes `<scratch>/quality/<step>.json`: step ID, `examined`, a state and one entry per finding (QM ID, path, line, value, limit, fix line). A finding fails the step only when its QM row has stage `gate`.
+`<scratch>/quality/<step>.json` lists the step ID, `examined`, state and findings.
+Each finding gives the QM ID, path, line, value, limit and fix.
+Only findings at the `gate` stage can fail a step. Execution errors can also cause failure.
 
 ## 6. Command rules and protected paths: harness/policy.toml
 
-The policy file defines who can act. It lists commands, file patterns, protected groups and critical paths.
-The runner generates Claude permissions and Codex prefix rules from it.
-The parity test compares examples and records known differences. It cannot prove that the two tools behave identically.
-A local rule cannot undo a deletion or a publication.
+The runner generates Claude permissions and Codex prefix rules from the policy.
+Tests compare examples only. Examine each tool's command prefixes and file patterns.
 
-The rules cover common forms of these actions.
+Rules cover common commands that can discard work, delete home or root folders, or rewrite shared history.
+They also cover remote branch deletion, default branch pushes, hook bypasses, approval, administrator overrides, publication, releases, tags and forge settings.
+Local rules cannot reverse deletion or publication.
 
-- Discard local work or remove the home folder or file system root.
-- Rewrite shared history, remove a remote branch or push to the default branch.
-- Bypass Git hooks, approve a pull request or use an administrator override.
-- Publish a package, change a release or tag, or change forge settings.
+Claude restricts edits to checks and common secret files. Its path rules exclude `.harness/` and `.git/`.
+Agents can push their own branch with `--force-with-lease`.
+The policy permits `gh pr merge` and `git branch -D`. Follow the autonomy tiers before you act.
 
-Claude path rules restrict edits to the checks and common secret files. The rules exclude `.harness/` and `.git/`.
-Check the policy for the exact command prefixes and file patterns. Rules differ by tool.
+Under `[defaults]`, `unmatched = "allow"` permits unmatched commands. With `"ask"`, Claude Code asks first.
+Without a person available, deny the request and record it with `harness blocked`.
 
-Pushing the agent's own branch, `--force-with-lease`, `gh pr merge` and `git branch -D` stay allowed. With `unmatched = "allow"` under `[defaults]`, the agent runs a command no rule matches without asking. With `"ask"`, Claude Code asks first. In a headless run an "ask" rule means deny, recorded with `harness blocked`.
-
-The `[[protected]]` groups list the paths of section 8, each with a tier. The runner reads `policy.toml` from the merge base, so a branch cannot narrow the list it is checked against. The `[critical]` list (this file, `gates.toml`, `quality.toml`, the runner pin, CI workflows, `CODEOWNERS`, the git hooks) is never below T3. The runner compiles in a floor that no config lowers.
+`[[protected]]` groups specify paths and tiers (section 8).
+The runner reads `policy.toml` at the merge base. A branch cannot reduce its own protection.
+The compiled minimum keeps `[critical]` paths at T3.
+These include policy, `gates.toml`, `quality.toml`, the runner pin, CI, `CODEOWNERS` and Git hooks.
 
 | Field | Meaning |
 | --- | --- |
@@ -220,7 +239,8 @@ The `[[protected]]` groups list the paths of section 8, each with a tier. The ru
 
 ## 7. Quality gate
 
-[quality-measures.md](quality-measures.md) owns the step list: each QM row names its step. Tiers, budgets and network access are in [quality-measures.md section 4.1](quality-measures.md#41-tier-budgets-qm-103). The scheduled tier opens an issue on failure and never blocks a pull request.
+See [quality measures](quality-measures.md) for step IDs and [section 4.1](quality-measures.md#41-tier-budgets-qm-103) for tiers, budgets and network access.
+Scheduled failures open issues without blocking a merge.
 
 ### 7.1 Version policy
 
@@ -230,11 +250,16 @@ The `[[protected]]` groups list the paths of section 8, each with a tier. The ru
 
 ### 7.2 Harness checks
 
-The in-process checks are `agents-md` (section 2), `links` (relative links, anchors, backticked paths, path case), `commits` ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)), `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) and `protected-diff` (section 12.2). Packs add checks, such as the rust pack's `unsafe-scope`. Each module's doc comment says what it fails on. The planted-fault tests of the runner run in the runner's own CI.
+Built-in checks include `agents-md`, `links` (paths, case and anchors), `commits` ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)),
+`test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) and `protected-diff` (section 12.2).
+Packs add checks such as Rust `unsafe-scope`. See each module's failure conditions and the runner's CI tests with planted faults.
 
 ## 8. Protected files
 
-`harness/policy.toml` lists these paths and `CODEOWNERS` names the owner for each. `harness sync` writes `CODEOWNERS` from the same list. Agents may edit them. `protected-diff` reports each change, and the independent review checks it. A change to a T3 path waits for the owner ([autonomy tiers](agent-conduct.md#autonomy-tiers)).
+For GitHub repositories, `harness sync` generates `CODEOWNERS` from `harness/policy.toml`.
+Use `CODEOWNERS` to identify the owner of each path.
+Agents can edit protected files. Review each `protected-diff` finding.
+T3 changes need the owner's approval ([autonomy tiers](agent-conduct.md#autonomy-tiers)).
 
 | Paths | Why |
 | --- | --- |
@@ -245,11 +270,17 @@ The in-process checks are `agents-md` (section 2), `links` (relative links, anch
 | `docs/standards/**`, `docs/quality/history.jsonl` | The rules and the quality record |
 | `.gitattributes`, `.worktreeinclude`, `contracts/**`, `REUSE.toml`, `LICENSE*`, `LICENSES/**`, `vendor/**` | Git behavior, contracts, licences, vendored code |
 
-Test paths and `docs/decisions/**` are review-only groups at T2: `test-integrity` covers tests ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)), and `protected-diff` fails an ADR moved to Accepted ([HAR-05](#har-05-only-the-owner-accepts)). Every file that holds an escape hatch from [security.md section 8](security.md#8-escape-hatches-in-supply-chain-config) is on this list. A new hatch file joins it in the same change. The policy lists only files that exist. `harness doctor` reports a named file that is missing.
+Tests and `docs/decisions/**` require T2 review.
+See `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)).
+`protected-diff` rejects unauthorized ADR acceptance ([HAR-05](#har-05-only-the-owner-accepts)).
+
+Protect each [security exception file](security.md#8-escape-hatches-in-supply-chain-config) when you add it.
+Compare the policy with the actual files. `harness doctor` does not verify that each path exists.
 
 ### 8.1 Shell writes
 
-No hook checks an edit or a shell write, such as `sed -i` on a protected file. Sandboxing is on by default where the agent supports it, but it does not cover every write. CI is the stop: the core checks run from the merge base (section 12.1), and a committed `.harness/`, `.worktrees/` or `.artifacts/` path fails.
+No harness hook checks edits or shell writes such as `sed -i`. The default sandbox, where available, has limits.
+CI uses merge-base checks (section 12.1). Never commit `.harness/`, `.worktrees/` or `.artifacts/` paths.
 
 ## 9. Harness rules
 
@@ -374,10 +405,11 @@ Under Codex, start a separate read-only run with the same prompt file.
 | `required` | `if: always()`. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
 | scheduled | `harness verify scheduled --ci` nightly and weekly. Opens an issue on failure |
 
-- The workflow installs the pinned toolchain, runner and tools. It restores caches and calls `harness`. The YAML contains no gate logic.
-- Jobs use the `[forge] ci_runner` labels in `harness/project.toml`.
-- The workflow pins each action by commit SHA. Checkout uses full history to include the merge base.
-- Only the owner changes the default branch ruleset. It requires the `required` job, linear history (`ruleset:linear-history`) and, when the owner enables them, signed commits.
+- The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
+- See `[forge] ci_runner` in `harness/project.toml` for job labels.
+- Actions use commit IDs. Checkout includes full history for the merge base.
+- Only the owner changes default branch rules. Require `required` and linear history (`ruleset:linear-history`).
+  The owner can require signed commits.
 
 ### 12.1 Merge-base checks
 
@@ -430,10 +462,9 @@ To merge, the agent still needs a successful `required` result.
 
 ### 12.3 CI caches
 
-Caches can reduce build time. They must never omit checks.
-Only default branch pushes save caches. Caches exclude project units and the merge-base build.
-The installer verifies restored binary digests. The workflow header lists the settings.
-Persistent hosts can retain toolchain or runner changes from earlier jobs.
+Generated workflows have no cache step. If the project adds caching, retain all checks and verify binary digests.
+Save caches only on default branch pushes. Exclude project units and the merge-base build.
+Persistent hosts can retain toolchain or runner changes.
 
 ## Rules in language packs
 

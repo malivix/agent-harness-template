@@ -10,6 +10,8 @@ use super::io_error;
 use super::lock::{Class, Entry, Lock, digest, disk_digest};
 use crate::exit::HarnessError;
 
+mod retained;
+
 /// What the upgrade does with one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Action {
@@ -27,6 +29,8 @@ pub enum Action {
     Remove,
     /// Dropped from the template but edited locally; it stays.
     LeaveEdited,
+    /// A retained document links to this dropped Markdown file. The project keeps it.
+    LeaveLinked,
 }
 
 impl Action {
@@ -41,15 +45,21 @@ impl Action {
             Self::SkipLocal => "skip-local",
             Self::Remove => "remove",
             Self::LeaveEdited => "leave-edited",
+            Self::LeaveLinked => "leave-linked",
         }
     }
 
-    /// True when the action changes the project: an upgrade is due.
+    /// True when the action changes the project or transfers a file out of the lock.
     #[must_use]
     pub const fn is_drift(self) -> bool {
         matches!(
             self,
-            Self::Add | Self::Update | Self::SkipEdited | Self::Remove
+            Self::Add
+                | Self::Update
+                | Self::SkipEdited
+                | Self::Remove
+                | Self::LeaveEdited
+                | Self::LeaveLinked
         )
     }
 }
@@ -69,7 +79,8 @@ pub struct Planned {
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Config`] when a TOML merge fails.
+/// Returns [`HarnessError::Config`] when a TOML merge fails or a lock path is unsafe.
+/// Returns [`HarnessError::Environment`] when the runner cannot read the project documents.
 pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, HarnessError> {
     let mut out = Vec::new();
     for item in items.iter().filter(|item| item.class != Class::Merged) {
@@ -134,6 +145,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
         if !dropped {
             continue;
         }
+        retained::checked_path(root, &old.path)?;
         let Some(now) = disk_digest(root, &old.path) else {
             continue;
         };
@@ -147,6 +159,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
             item: None,
         });
     }
+    retained::protect(root, &mut out)?;
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
 }
@@ -185,11 +198,13 @@ pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<Strin
             }
             (Action::Remove, _) => {
                 // The path comes from the lock: never delete outside the root.
-                let full = super::lock::checked_path(root, &step.path)?;
+                let full = retained::checked_path(root, &step.path)?;
                 std::fs::remove_file(&full).map_err(|error| io_error(&full, &error))?;
                 lock.files.retain(|entry| entry.path != step.path);
             }
-            (Action::LeaveEdited, _) => lock.files.retain(|entry| entry.path != step.path),
+            (Action::LeaveEdited | Action::LeaveLinked, _) => {
+                lock.files.retain(|entry| entry.path != step.path);
+            }
             (
                 Action::Add
                 | Action::Update
@@ -271,3 +286,6 @@ mod tests {
         assert!(outside.root().join("victim.md").is_file());
     }
 }
+
+#[cfg(test)]
+mod retained_tests;

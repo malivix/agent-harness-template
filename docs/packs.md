@@ -1,30 +1,27 @@
 # Language packs
 
-A pack is the language half of the harness (design D-5). It lives in `packs/<name>/` beside a
-`pack.toml`. `harness init` merges the chosen packs into the project's seed files and installs
-the pack's files; `harness upgrade` keeps them current. The runner reads the manifest through
-`runner/src/pack.rs` and merges it through `runner/src/pack/merge.rs`. Status: **Proposed**
-schema, version 1.
+Status: **Proposed** schema, version 1.
 
-The shipped packs: `core` (the language-neutral steps, always applied, last), `rust` (nexo's
-setup, compared step by step with nexo by a runner test), `python`, `typescript` and `go`.
+A pack adds the checks, files and tool settings for a language (design D-5).
+Each pack has a manifest at `packs/<name>/pack.toml`.
+The [reader](../runner/src/pack.rs) loads the manifest. The [merge code](../runner/src/pack/merge.rs) combines the selected packs.
+The runner supports Rust, Python, TypeScript and Go. Every installation includes the core pack.
 
 ## Where a pack applies
 
-- A pack applies at the root when one of its `detect` files is at the root.
-- Else it applies to each folder one or two levels down that holds a
-  `detect` file; each such folder becomes a `[[unit]]` of `harness/project.toml`. Hidden
-  folders, `target`, `node_modules`, `.venv` and `__pycache__` are skipped.
-- At the root, the rust pack (`per_unit = false`) covers every member of the root cargo
-  workspace. With no `Cargo.toml` at the root, each outermost folder that has one is a unit: its
-  steps run there on that whole workspace, and `test-integrity`, which reports only, is left out.
-- `harness init --packs a,b` names the packs. A named pack that nothing detects applies at the
-  root.
+1. If a detection file exists at the root, the pack applies there.
+2. Otherwise, a pack with `per_unit = true` checks folders one or two levels below the root.
+   Each match becomes a unit in `harness/project.toml`.
+   The search skips hidden folders, `target`, `node_modules`, `.venv` and `__pycache__`.
+3. For Rust, a root Cargo workspace covers its members.
+   Without a root `Cargo.toml`, each outermost folder with a manifest becomes a unit.
+   Its steps cover that workspace. These units omit the report-only `test-integrity` check.
+4. To select packs directly, use `harness init --packs a,b`. A named pack without a match applies at the root.
 
-Merge order: the root packs, then the unit packs, then `core`. Two packs that define one step
-ID in one tier must define the same step; a difference is a config error. The fast tier's
-`timeout_s` values must sum to at most 480 s, so not every pack combination fits; such a
-project lowers one pack's budgets by hand in `harness/gates.toml`.
+The runner merges root packs first, then unit packs, then core.
+If two packs define the same step ID in one tier, their definitions must agree.
+The fast tier has a 480 s deadline. Installation warns if the sum of step limits exceeds that time.
+Check the steps that the runner selects for a change. Only the owner can change a time limit.
 
 ## Add a pack later
 
@@ -32,26 +29,33 @@ project lowers one pack's budgets by hand in `harness/gates.toml`.
 harness upgrade --from ~/src/agent-harness-template --packs python
 ```
 
-This adds the pack to `harness/project.toml` where `init` would put it, and its steps, quality
-rows and tool pins to the seed files; what is there stays as it is. A pack that a person adds
-to `packs` in `harness/project.toml` is added by the next `harness upgrade`. Until a project
-that holds code has a step that checks it, `harness verify` prints an UNKNOWN row `code`, which
-fails the run and names this command. A project with no code gets no such row.
+The command adds the pack to `harness/project.toml` at the location that `init` selects.
+It adds missing steps, quality rows and tool pins. It keeps existing entries.
+You can also add a name to `packs` in the project file. The next upgrade installs that pack.
+
+1. Check the names and folders of new units. A new unit keeps its folder name if that name is available.
+2. Check any `.harness-new` files. An installed pack can change its defaults without a change to the template version.
+3. Run `harness tools install`. Then run `harness verify fast`.
+
+Look for an `UNKNOWN` row with the ID `code`.
+This row identifies code without a configured program check and gives a possible correction.
+A project with only documents needs no program check.
 
 ## Code that was there before the harness
 
-A pack's strict defaults are for new code. Where its `detect` file was there before `init`, or
-the pack comes later, the project's own commands and settings lead:
+For an existing project, the runner uses the project's own tool settings.
 
-- `[pack] new_only` files are not installed. `init` names them.
-- A step with a `uses` entry `"new"` waits until the project uses its tool.
+- The runner omits files that appear in `[pack] new_only`. The installation report identifies them.
+- The entry `"new"` in `uses` applies only to a new unit with no code in that language.
+- If the root uses the Rust pack and other units exist, Cargo supplies the package names.
+  An explicit `[repo] packages` setting takes precedence.
 
 ## Placeholders
 
 | Placeholder | Where | Value |
 | --- | --- | --- |
-| `{{unit}}` | steps, quality rows, `ci_setup` | the unit folder; `{{unit}}/` is empty at the root |
-| `{{unit_name}}` | the same | the unit name; the project name at the root |
+| `{{unit}}` | steps, quality rows, `ci_setup` | the unit folder. At the root, `{{unit}}/` is empty |
+| `{{unit_name}}` | the same | the unit name, or the project name at the root |
 | `{{<table>.<key>}}` | files under `files/` | the string, number or bool at that key of `harness/project.toml` |
 
 ## `pack.toml`
@@ -138,56 +142,93 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | `pypi` | `uv tool install`, else `pipx install`, with the program linked into `bin/` | a PyPI project URL equals `source` |
 | `go` | `go install <package>@v<version>` with `GOBIN` at `bin/` | the Go checksum database |
 
-A step with no `tool` runs the project's own copy of pytest and mypy (from `.venv` or `venv`) and
-of prettier, eslint, tsc and vitest (from `node_modules`), installed in the step's folder or a
-parent up to the root; git must not track that folder. Any other program, or one the project has
-not installed, is the pinned copy, then the one on `PATH`. A step that names `tool` runs only with the pinned copy installed; `HARNESS_ALLOW_UNPINNED_TOOLS=1`
-lets a local run use the copy on the `PATH` and marks its row `UNPINNED`. Programs of a
-language toolchain (`go`, `gofmt`, `npm`) are not pinned here; the project pins the toolchain.
+### Tool selection
 
-A step that runs a test command whose runner the pack does not know uses `parser =
-"test-output"`: `exit-code` that also reads the test count of `node --test`, vitest, jest and
-mocha. A count of 0 is UNKNOWN. Output with no count it knows passes on the exit code alone, and
-the run prints a note that says so.
+| Command | Selection |
+| --- | --- |
+| `harness tools install` | Install all pins. Use this command for a complete installation. |
+| `harness tools install --skip-scheduled` | Omit pins that only scheduled steps name. Pull request jobs use this option. |
+| `harness tools install --tier fast` | Defer pins assigned to other tiers when the fast steps have no known use for them. You can also select `full` or `scheduled`. |
 
-`[gates.full]` and `[gates.scheduled]` take steps as `[gates.fast]` does. Every step needs at
-least one quality row (HAR-10); a generic parser step needs `measure`.
+For `--tier`, the current checkout supplies the steps. The main checkout supplies the installer settings and installed programs.
+Verification checks these programs against the versions in the current checkout's `harness/tools.toml`.
+If the worktree requires a new tool or a different version, use a separate clone with those settings.
+Install the tools in that clone and repeat the check. The original checkout keeps its tools.
+The installer checks all steps in the selected tier, even if a file filter could skip one.
+It keeps unassigned pins. It also checks program names, arguments, Cargo subcommands and the test inventory.
+For test lists and common shells, it keeps all pins.
+For `npm test` and `npm run`, it keeps the tools that pull request jobs install.
+If a script needs a scheduled tool, declare it in the step's `tool` field.
+
+For a custom script, set `tool` on each step that needs a pin.
+If the script needs several pins, use the complete installation.
+The installer cannot identify every program that a script calls.
+The option changes only installation. Verification and version checks stay in effect.
+
+Without a `tool` field, the runner looks for pytest and mypy in `.venv` or `venv`.
+It looks for Prettier, ESLint, tsc and Vitest in `node_modules`.
+The search starts in the step folder and stops at the project root.
+Git must not track the tool folder. Otherwise the runner uses a pinned copy or a program on `PATH`.
+
+A step with a `tool` field requires the pinned copy.
+A local override with `HARNESS_ALLOW_UNPINNED_TOOLS=1` uses the copy on `PATH`.
+The row shows `UNPINNED`. Programs of a language toolchain (`go`, `gofmt`, `npm`) are not pinned here. The project pins the toolchain.
+
+Use `parser = "test-output"` for a test command that can run different test programs.
+The parser reads counts from Node.js, Vitest, Jest and Mocha.
+
+| Result | Report |
+| --- | --- |
+| The command fails. | The step fails. |
+| A recognized summary includes a failed test, suite or file. | The step fails even if the command returns zero. Check the exit code of each program in a pipeline. |
+| The command succeeds with a known count of zero tests. | The step reports `UNKNOWN`. |
+| The command succeeds and the parser cannot identify a count. | The step uses the exit code. A note explains that the count is unknown. |
+
+Use the same step format for `[[gates.fast]]`, `[[gates.full]]` and `[[gates.scheduled]]`.
+Give each step at least one quality row (HAR-10). Set `measure` for a generic parser.
 
 ## Steps a project may not use
 
-`uses` lists what the step needs; the step runs when one entry holds, and is a SKIP row with
-the reason when none does.
+Use `uses` to specify when a step applies. One positive match is sufficient.
+Without a match, the runner usually reports `SKIP` and gives the reason.
 
-A change cannot turn a step off this way. When an entry held at the merge base and none holds
-now, the row is UNKNOWN, which fails the run, and names what is gone; a script that does
-nothing (empty, `true`, `exit 0`, `echo ...`, `... || true`) does not hold. To replace a tool or
-drop a check, change the step in `harness/gates.toml`, which the owner approves. With no merge
-base the step is skipped.
+If the merge base had a match and the current branch has none, the runner reports `UNKNOWN`.
+The message identifies the missing input. The check rejects an empty script and common commands that do no work.
+Examples include `true`, `exit 0`, `echo ...` and `... || true`.
+
+To replace or remove a check, change the step in `harness/gates.toml`. A protected change needs owner approval.
+Without a merge base, the runner cannot identify a deleted input from history.
+It can still report a unit that has code and has lost its last configured program check.
 
 | Entry | Holds when |
 | --- | --- |
 | `eslint.config.*` | the step's folder has a file of that name |
 | `package.json#scripts.lint` | that JSON or TOML file sets the key, and not to an empty list |
 | `package.json#scripts.*=prettier` | a key there holds that text (`*` as the last part is any key) |
-| `!<entry>` | never runs the step: when `<entry>` holds, another step covers it, and there is no row |
-| `new`, `!new` | in a pack only, settled at `init`: the unit had no code of the language |
+| `!<entry>` | Another step covers a match. The runner omits this row. |
+| `new`, `!new` | Used in a pack. At installation, `new` means the unit has no code in that language. |
 
 ## A step on a unit outside the root
 
-The step ID gets the suffix `-<unit name>`, a program step gets `dir = "<unit path>"` (it runs
-in that folder), and `when_changed` globs move under the folder (`<unit path>/**` when the step
-had none). Its quality rows follow the new ID.
+The runner adds `-<unit name>` to the step ID and updates its quality rows.
+A program runs in `dir = "<unit path>"`. The runner prefixes the `when_changed` patterns with that path.
+For a step without patterns, the runner uses `<unit path>/**`.
+
+If a shared file affects all units, include it in `[scope] build_inputs`.
+For example, add `"shared/**"` to the list for a common library outside the unit folders.
+A change there selects the programs in all unit folders. An edit within one unit still uses its path filters.
+The TypeScript compiler steps include `.mts`, `.cts` and JavaScript inputs for projects that use `checkJs`.
 
 ## Owner classes of what a pack installs
 
 | What | Class | Upgrade |
 | --- | --- | --- |
-| `[files]`, standards, rules | pack | replaced while unedited; else a `.harness-new` copy |
+| `[files]`, standards, rules | pack | Replace unchanged files. Supply a `.harness-new` copy for a local edit. |
 | `[merge]` targets | merged | missing lines or tables added |
-| `gates.toml`, `quality.toml`, `tools.toml` | local (seeded) | never overwritten; a changed merge is written as `.harness-new` |
+| `gates.toml`, `quality.toml`, `tools.toml` | local (seeded) | Keep local files. Write changes to a `.harness-new` copy. |
 
 ## Pack quality IDs
 
-The packs reuse the generic measure IDs: QM-01 format, QM-05 lint and type errors, QM-38 failed
-tests, QM-40 test integrity, QM-64 advisories. No pack row needed a new ID. The type-check use
-of QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).
+The packs use QM-01 for format and QM-05 for lint and type errors.
+They use QM-38 for failed tests, QM-40 for test integrity and QM-64 for advisories.
+The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).

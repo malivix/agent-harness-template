@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: which code comments carry information, which are slop, and which parts a comment scanner or a lint can check. It feeds the comment rules of [code.md](../../standards/code.md) and [docs.md](../../standards/docs.md).
+Scope: which code comments carry information, which are slop, and which parts a comment scanner or a lint can check. It feeds the comment rules of [code.md](../../../template/docs/standards/code.md) and [docs.md](../../../template/docs/standards/docs.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which machine checks can tell a useful code comment from slop in agent-written Rust?

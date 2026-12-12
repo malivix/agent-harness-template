@@ -111,8 +111,8 @@ pub fn create_run(root: &Path, time: SystemTime) -> Result<PathBuf, HarnessError
     )))
 }
 
-/// Removes the oldest run folders under `parent` until `keep` stay. Other entries stay.
-fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
+/// Only real run folders, oldest first. Compare suffixes as numbers.
+pub(crate) fn run_folders(parent: &Path) -> Result<Vec<PathBuf>, HarnessError> {
     let unreadable =
         |error: std::io::Error| environment(format!("cannot list {}: {error}", parent.display()));
     let mut runs = Vec::new();
@@ -126,9 +126,17 @@ fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
         }
     }
     runs.sort();
+    Ok(runs
+        .into_iter()
+        .map(|(_, name)| parent.join(name))
+        .collect())
+}
+
+/// Removes the oldest run folders under `parent` until `keep` stay. Other entries stay.
+fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
+    let runs = run_folders(parent)?;
     let extra = runs.len().saturating_sub(keep);
-    for (_, name) in runs.into_iter().take(extra) {
-        let folder = parent.join(name);
+    for folder in runs.into_iter().take(extra) {
         std::fs::remove_dir_all(&folder)
             .map_err(|error| environment(format!("cannot remove {}: {error}", folder.display())))?;
     }
@@ -138,13 +146,13 @@ fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
 /// The folder of the step records of a gate run: `target/quality/` under `root`.
 #[must_use]
 pub fn records_folder(root: &Path) -> PathBuf {
-    scratch_of(root).join("quality")
+    scratch_of(root).join(RECORDS)
 }
 
 /// The folder of the step records of a `--report-only` run: `target/quality-report/`.
 #[must_use]
 pub fn report_records_folder(root: &Path) -> PathBuf {
-    scratch_of(root).join("quality-report")
+    scratch_of(root).join(REPORT_RECORDS)
 }
 
 /// Writes `record` to `target/quality/<step>.json` under `root`.
@@ -178,6 +186,9 @@ pub fn write_record_in(folder: &Path, record: &StepRecord) -> Result<PathBuf, Ha
 /// The folder in a run folder that holds the run's copy of its step records.
 pub const RECORDS: &str = "quality";
 
+/// Report records stay separate from the gate evidence.
+pub(crate) const REPORT_RECORDS: &str = "quality-report";
+
 /// Copies every `*.json` record of `target/quality/` under `root` to the [`RECORDS`] folder of
 /// `run_dir`. A later run clears `target/quality/`, so `evidence` reads the copy of the run it
 /// quotes. A missing folder copies nothing.
@@ -186,11 +197,15 @@ pub const RECORDS: &str = "quality";
 ///
 /// Returns [`HarnessError::Environment`] when a record cannot be listed, read or written.
 pub fn copy_records(root: &Path, run_dir: &Path) -> Result<(), HarnessError> {
-    let folder = records_folder(root);
+    copy_records_from(&records_folder(root), run_dir)
+}
+
+/// Copy from the same folder the run cleared at the start.
+pub(crate) fn copy_records_from(folder: &Path, run_dir: &Path) -> Result<(), HarnessError> {
     let target = run_dir.join(RECORDS);
     std::fs::create_dir_all(&target)
         .map_err(|error| environment(format!("cannot create {}: {error}", target.display())))?;
-    let entries = match std::fs::read_dir(&folder) {
+    let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => {
@@ -295,7 +310,15 @@ pub struct MeasuredHead {
 ///
 /// Returns [`HarnessError::Environment`] when the file cannot be written or removed.
 pub fn write_head(root: &Path, head: Option<&MeasuredHead>) -> Result<(), HarnessError> {
-    let path = head_file(root);
+    write_head_in(&records_folder(root), head)
+}
+
+/// Name the measured commit in this run's gate folder.
+pub(crate) fn write_head_in(
+    folder: &Path,
+    head: Option<&MeasuredHead>,
+) -> Result<(), HarnessError> {
+    let path = folder.join("HEAD");
     let Some(head) = head else {
         return match std::fs::remove_file(&path) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(environment(format!(

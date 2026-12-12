@@ -4,23 +4,23 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This file owns the test rules; [CODE-28](code.md#code-28-a-new-test-fails-first) (a new test fails first) stays in code.md. Only the owner changes a rule. A rule marked **Proposed** is not in force. Numbers: [quality-measures.md](quality-measures.md). Background research: [quality-testing.md](../research/background/quality-testing.md). Each pack supplement names its test tools.
+This file defines the test rules. See [CODE-28](code.md#code-28-a-new-test-fails-first) for the requirement to see a new test fail first. Only the owner changes a rule. A rule marked **Proposed** is not in force. See [quality-measures.md](quality-measures.md) for limits and the [research index](../research/README.md) for sources. Each pack supplement lists its test tools.
 
 ## 1. Scope and words used here
 
 | Word | Meaning here |
 | --- | --- |
-| oracle | The expected value plus the assertion that compares it. |
-| surviving mutant | A small code change, such as a flipped operator, that every test passed. |
-| quarantine | A listed flaky test that runs and reports but blocks no merge until its expiry. |
-| snapshot | Stored expected output: a snapshot file or a CLI case. |
+| oracle | The expected value and the assertion that compares the result with it. |
+| surviving mutant | A small code change, such as a reversed comparison, that no test detects. |
+| quarantine | A listed flaky test still runs and reports its result. It cannot block a merge before the quarantine expires. |
+| snapshot | Expected output in a snapshot file or a CLI case. |
 | listed parser, listed module | An entry under `parsers` or `property_required` in `harness/architecture.toml`. |
 
 ## 2. Layers and kinds
 
-The testing section of [architecture.md](../architecture/architecture.md) owns the layer table. Pick the first row that can show the behavior (TEST-06).
+See the layer table in the testing section of [architecture.md](../architecture/architecture.md). Select the first row that can show the behavior (TEST-06).
 
-| Kind | Use it when | Tool in the rust pack |
+| Kind | Use it when | Tool in the Rust pack |
 | --- | --- | --- |
 | unit test next to the code | pure logic in one module | nextest |
 | property test | large input space: codecs, parsers, builders, name rules | `proptest` |
@@ -37,68 +37,92 @@ The testing section of [architecture.md](../architecture/architecture.md) owns t
 
 ### TEST-01 Expected values come from the spec
 
-- Rule: Write each expected value as a hand-computed literal taken from the spec or the issue. Never compute it by calling the code under test. A value too large to compute by hand goes in a snapshot that a person reads once. Name the spec section in a comment when the literal is not obvious.
+- Rule: Use the specification or issue to calculate each expected value by hand. Write the value as a literal. Never call the code under test to calculate it.
 - Checked by: `review`.
+
+For a value too large to calculate by hand, use a snapshot that a person reads once. If the literal needs an explanation, name the specification section in a comment.
 
 ### TEST-02 Every test asserts a real value
 
-- Rule: Each test asserts a value the code under test produced. No assert-free tests, no bare "is ok" or "is present" checks, no constant or self-equal asserts. An expected-failure test that names the failure, error propagation from the code under test and a same-file asserting helper also count.
+- Rule: Assert a value that the code under test produces. Never omit assertions, compare a value with itself, or use a constant assertion. A check for success or presence alone is insufficient.
 - Checked by: `review`.
+
+A named expected failure, an error propagated from the code under test or a helper with assertions in the same file also qualifies.
 
 ## 3.2 Integrity
 
 ### TEST-03 Never weaken a test to get green
 
-- Rule: A change that shows any [QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene) signal, such as a removed test, a removed or changed assertion, a changed snapshot or a new skip, carries a `Test-change:` trailer that says why and is listed in the pull request's Test weakening section. When a test or the spec looks wrong, stop and run `harness blocked "<reason>"`; never edit the test to pass.
+- Rule: If a change shows any [QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene) signal, explain why in a `Test-change:` trailer. List the change in the Test weakening section of the pull request.
 - Checked by: `check:test-integrity` (report), `check:commits` (report), `review`.
 
-The `test-integrity` check finds a gone test, fewer assertions, a new skip, an early `return` before the first assertion, and a manifest switch that turns tests off. The independent review is the stop.
+Examples include a removed test, a removed or changed assertion, a changed snapshot or a new skip.
+
+If a test or the specification looks wrong, stop and run `harness blocked "<reason>"`. Never edit a test to make it pass.
+
+The `test-integrity` check detects removed tests, fewer assertions, new skips and a `return` before the first assertion. It also detects manifest settings that disable tests. The independent reviewer decides whether to block the change.
 
 ### TEST-04 Production code never knows it is under test
 
-- Rule: Production code never contains the [QM-41](quality-measures.md#35-tests-pass-integrity-and-hygiene) patterns: test-only logic outside test modules, test-name literals, CI variable reads, or an equality that returns a constant. Vary behavior through a port, a clock or a seed.
+- Rule: Keep [QM-41](quality-measures.md#35-tests-pass-integrity-and-hygiene) patterns out of production code. Keep test-only logic in test modules.
 - Checked by: `review`.
+
+In production code, never use test names as literals or read CI variables. Never use an equality check that returns a constant in production code. Vary behavior through a port, a clock or a seed.
 
 ## 3.3 Hygiene
 
 ### TEST-05 Each test owns its data
 
-- Rule: A test writes only under its own temp directory (such as `tempfile` or `assert_fs` in the rust pack), reads fixtures only from its own unit, never writes environment variables, and shares no mutable state with another test.
+- Rule: Write only in the temporary directory of the test. Read fixtures only from the same unit. Never write environment variables or share mutable state between tests.
 - Checked by: `review`.
+
+The Rust pack can use `tempfile` or `assert_fs`.
 
 ### TEST-06 One behavior per test, at the lowest layer that shows it
 
-- Rule: Each test checks one behavior, named for it, as in `rejects_invalid_config`. Test pure logic with unit tests next to the code and a unit's public API with integration tests. A higher layer test of logic a lower layer can show moves down.
+- Rule: Test one behavior. Name the test for that behavior, as in `rejects_invalid_config`.
 - Checked by: `review`.
+
+Test pure logic next to the code with unit tests. Test the public API of a unit with integration tests. Move a test down if a lower layer can show the behavior.
 
 ### TEST-07 A fake passes the real adapter's contract suite
 
-- Rule: Replace a port with a small fake that implements the interface; never mock the project's own code. Each port has one shared contract suite, generic over the interface, that the fake and the real adapter both pass.
+- Rule: Use a small fake that implements the port interface. Never mock project code.
 - Checked by: `review`.
+
+Give each port one contract suite, generic over the interface. The fake and the real adapter must both pass that suite.
 
 ### TEST-08 Snapshots are small, redacted and reviewed
 
-- Rule: A snapshot holds one named output. Redact time, paths and IDs with the snapshot tool's filters, never the field under test. The check clears the snapshot tool's update variables, rejects unreferenced snapshots, and requires `Test-change:` for a changed snapshot; the pull request says why the output changed.
+- Rule: Keep one named output per snapshot. Use the filters of the snapshot tool to redact times, paths and IDs. Never redact the field under test.
 - Checked by: `review`.
+
+The check clears the update variables of the snapshot tool and rejects unreferenced snapshots. It requires `Test-change:` for each changed snapshot. Explain the output change in the pull request.
 
 ## 3.4 Flakiness and time
 
 ### TEST-10 A flaky test is a defect
 
-- Rule: No sleeps, fixed waits, retries or outside network in a test; pass the clock and random seed in. Stress each new and changed test before it merges. A flaky test is fixed, or quarantined with an issue, an owner and an expiry. Pull request tiers use no retries; retries run only in the scheduled `flaky-hunt` profile. A fixed bug or security test is never quarantined.
+- Rule: Never use sleeps, fixed waits, retries or an external network in a test. Supply the clock and random seed as inputs. Stress each new or changed test before merge.
 - Checked by: `pack:test`, `review`.
+
+Fix a flaky test or quarantine it with an issue, an owner and an expiry. Never quarantine a test for a fixed bug or a security test.
+
+Pull request tiers never retry tests. Only the scheduled `flaky-hunt` profile retries them.
 
 ### TEST-11 Tests stay inside their time limits
 
-- Rule: Every test finishes inside the kill limits of [QM-46](quality-measures.md#35-tests-pass-integrity-and-hygiene). A slow test moves to another profile only through a change to the pack's test runner config, a [protected file](harness.md#8-protected-files).
+- Rule: Keep every test within the time limits for termination in [QM-46](quality-measures.md#35-tests-pass-integrity-and-hygiene). To move a slow test to another profile, change the test runner configuration in the pack. This configuration is a [protected file](harness.md#8-protected-files).
 - Checked by: `pack:test`.
 
 ## 3.5 Strength
 
 ### TEST-12 A surviving mutant gets a test or a reasoned skip
 
-- Rule: Changed lines in a unit with `core = true` leave no surviving mutant. Kill each one with a behavior test. If it is equivalent, skip it in the mutation tool's config (`.cargo/mutants.toml` in the rust pack) with a reason that names the exact mutant; an agent never marks a mutant equivalent alone. An unseeded property test kill does not count.
+- Rule: Leave no surviving mutant on changed lines in a unit with `core = true`. Detect each mutant with a behavior test. A detection by a property test without a seed does not count.
 - Checked by: `review`.
+
+For an equivalent mutant, add a skip to the mutation tool configuration (`.cargo/mutants.toml` in the Rust pack). Give a reason that identifies the exact mutant. An agent must never decide equivalence alone.
 
 Gate and score: [QM-49 to QM-51](quality-measures.md#36-test-strength-and-input-space).
 
@@ -111,17 +135,19 @@ Gate and score: [QM-49 to QM-51](quality-measures.md#36-test-strength-and-input-
 
 ### TEST-09 Listed parsers have property and fuzz tests
 
-- Rule: Each listed parser has a fuzz target and a corpus replay test ([QM-56](quality-measures.md#36-test-strength-and-input-space)). Each listed module has a property test ([QM-55](quality-measures.md#36-test-strength-and-input-space)). Add a fuzz target for each parser of outside bytes. Property test regression files and fuzz corpora are append-only.
+- Rule: Give each listed parser a fuzz target and a corpus replay test ([QM-56](quality-measures.md#36-test-strength-and-input-space)). Give each listed module a property test ([QM-55](quality-measures.md#36-test-strength-and-input-space)). Add a fuzz target for each parser of external bytes.
 - Checked by: `review`.
+
+Only append to property test regression files and fuzz corpora.
 
 ### TEST-14 Each subcommand has CLI cases
 
-- Rule: For a project with a command line, each subcommand has CLI cases for help, one error, machine-readable output, `NO_COLOR` and a run with no terminal. Error cases assert the exit code of the `exit-codes` surface ([COMPAT-01](compatibility.md#compat-01-each-public-contract-is-listed-with-its-snapshot)).
+- Rule: For each subcommand of a command-line project, test help, one error, machine-readable output, `NO_COLOR` and a run without a terminal. In error cases, assert the exit code in the `exit-codes` surface ([COMPAT-01](compatibility.md#compat-01-each-public-contract-is-listed-with-its-snapshot)).
 - Checked by: `review`.
 
 ## 4. Keep or delete a test
 
-Never only delete a test of an invariant, a fixed bug, an API contract or a protocol rule: rewrite it until it can fail, and delete the weak one after its replacement merges. Every delete or rewrite is a TEST-03 change.
+Keep tests for invariants, fixed bugs, API contracts and protocol rules until a replacement merges. Write the replacement so it can fail. Then delete the weak test. Apply TEST-03 to each deletion or rewrite.
 
 | Question | If yes |
 | --- | --- |

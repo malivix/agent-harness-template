@@ -2,38 +2,58 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-How the harness learns from its failures without changing itself in the agent's turn (design D-7). Every step is report-first: the runner records and proposes; a person or a reviewed pull request adopts.
+Start with the smallest experiment that can change your decision. A proposal gives a possible cause.
+The runner cannot adopt a proposal. Use the normal review and approval process for each change.
+
+## Short experiment
+
+1. Name one failure and the outcome that the user needs.
+2. Select a failing example and the closest valid example. Record the prediction and the reason to reject the change.
+3. Run both examples on the original version. Identify the exact reason for the failure.
+4. Change one item. Repeat the two checks under the same conditions.
+5. Look for a separate case that could disprove the result. Record the cost of all attempts.
+6. Use [HAR-15](standards/harness.md#har-15-keep-a-harness-change-only-on-evidence) for the verdict. State what you will keep, remove or investigate next.
+
+Use the fastest relevant check during the experiment. Keep the final checks for delivery.
+A short experiment can rule out a bad idea. It cannot prove a general benefit.
 
 ## Ledger
 
-Records live in `.harness/ledger/<kind>.jsonl`, at the workspace root when the checkout is a repo of a workspace, else at the main checkout. The folder holds a `.gitignore` of `*`.
+The runner uses `.harness/ledger/<kind>.jsonl` in the workspace root or main checkout.
+Git ignores this folder. A new CI checkout normally has no local history.
+In a linked worktree, the proposal command can also write to the main checkout.
+Use `harness improve --max 0` for inspection without new proposals.
 
 | Kind | Written by |
 | --- | --- |
 | `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
-| `hook` | nothing now; an older version wrote one record per command its policy hook denied |
+| `hook` | No new records. An older version wrote one record per command its policy hook denied |
 | `owner` | `harness owner-queue add` and `ask` |
-| `note` | `harness ledger add`: an agent's own note; `improve` does not count notes as evidence |
+| `note` | `harness ledger add`: an agent's own note. Both `improve` and `stats` exclude these notes. |
 
-Only the runner writes the first five kinds. `harness ledger add` takes `--kind note` or no kind, and refuses any other, so an agent cannot add evidence for a proposal.
+The command `harness ledger add` accepts notes only.
+Each record has these fields.
 
-Each record is one JSON object: `ts`, `session`, `repo`, `harness_version`, `kind`, `check`, `rules`, `class`, `summary`, `head`, `measured`, `steps`, `prev`.
+```text
+ts session repo harness_version kind check rules class summary head measured steps prev
+```
 
-The chain: `prev` is the lowercase hex SHA-256 of the line before, as written, and 64 zeros for the first line. A changed, removed or reordered line breaks the next `prev`. A last line with no line break (a torn write) is closed before the next record, and `ledger verify` reports it once.
+The `prev` field holds the SHA-256 digest of the previous line in lowercase hexadecimal.
+The first line uses 64 zeros. The runner closes an incomplete last line before the next record.
+Each append updates `.harness/state/ledger-anchor` with the count and last digest for each kind.
 
-The tail anchor: each append also rewrites `.harness/state/ledger-anchor`, which holds the line count and the hash of the last line of each kind. `harness ledger verify` checks every kind's chain and its tail against the anchor, and exits 1 on a break, a truncated file, a removed kind file, lines the anchor does not record, or records with no anchor. `harness improve` runs the same check first and writes no proposal when it fails.
-
-What this protects, honestly: the chain and the anchor have no key, so they show accidents and casual edits (a truncated file, a hand-edited line), not a determined local agent, which can rewrite a file and its anchor together. Nothing stops an agent from writing to `.harness/`. The security boundary is CI and the merge base: the gates that decide a merge run there, from the merge-base copy of the harness.
-
-Writing a record never changes the outcome of the command that writes it.
+Run `harness ledger verify` before analysis. Exit 1 indicates a broken chain, incomplete record or discrepancy with the anchor.
+The proposal command checks the ledger first. It writes no proposals if the check fails.
+The chain can reveal accidental edits. A local writer can replace both records and anchor.
+A failed append does not change the result of the original command. Check for missing records.
 
 ## Failure classes
 
-The list is closed. Rules pick the class in this order, first match wins; a row no rule matches is `unknown`. No model guesses a class. A per-unit row `<step>@<unit>` is classed by `<step>`.
+The list is closed. Rules pick the class in this order, first match wins. A row no rule matches is `unknown`. No model guesses a class. A per-unit row `<step>@<unit>` is classed by `<step>`.
 
 | Class | Rule |
 | --- | --- |
@@ -53,31 +73,47 @@ Non-failure records use `run`, `owner-item` and `question`.
 
 ## Promotion ladder
 
-`harness improve` reads the ledger and applies the ladder. A cause is a class plus a rule ID (the step ID when no rule is named).
+`harness improve` groups failures by repository, class and rule ID. Without a rule ID, it uses the step ID.
+It counts each clean commit once per group. If there is no clean commit, it counts each named session once.
+It reports attempts with no identity and excludes them from the decision.
 
 | Seen | Candidate | Tier |
 | --- | --- | --- |
 | once | fix it (printed, no proposal) | - |
+| repeated attempts on one clean commit | reproduce the failure | T2 |
 | twice, mechanical class | gate | T3 |
 | twice, a finding with a value and a limit | ratchet | T3 |
 | twice, `flaky` | fix the flaky step | T2 |
 | twice, any other class | rule or report-stage check | T2 |
-| a step ran 10 or more times and never failed | planted test | T2 |
-| the same, and a planted-test proposal exists | retirement | T3 |
+| 10 or more clean executions and no other recorded outcome in the period | planted test | T2 |
+| independent evidence of a missed planted fault | review for retirement, pending manual evidence | T3 |
 
-A proposal whose target is a core or protected path is T3 whatever its rung.
+A change to a core or protected path is T3.
+
+**Caution.** Check the original results before you act on a proposal.
+
+- A session can contain several tasks. Two commits can concern one incident. Confirm the cause in the original logs.
+- A `clean` result requires examined input and no findings. A pass with warnings records `findings`.
+  A report row records `report`. The earlier `pass` outcome cannot prove a clean result.
+  Use a complete period after the upgrade with `--since YYYY-MM-DD` for new evidence.
+- The runner has no verified record for a missed planted fault. It keeps the proposal pending.
+  Repeat the command with the same records. The proposal alone cannot cause a retirement recommendation.
 
 ## Proposal form
 
-`harness improve [--max N] [--since YYYY-MM-DD] [--force]` writes at most N (default 3) files `docs/harness/proposals/<date>-<slug>.md`. A slug that already has a file is not written again. Each file has:
+Run `harness improve [--max N] [--since YYYY-MM-DD]` where you intend to write proposals.
+The command writes at most N files in `docs/harness/proposals/`. The default is three.
+It skips a file name that already has a proposal. In a workspace, the name includes a digest of the repository name.
 
-- a header: `Status: **Proposed**`, `Tier`, `Rule`, `Ladder`, `Target`;
-- `## Change`: one item, by rule ID;
-- `## Evidence`: the ledger lines;
-- `## Prediction`: what will change, falsifiable, with a check date 14 days ahead;
-- `## Adoption door`: a planted violation the change must catch, a nearest valid input it must pass, report stage first, a retirement rule, and the in-flight step.
+| Part | Content |
+| --- | --- |
+| Header | Status **Proposed**, tier, rule, ladder and target |
+| Change | One item with its rule ID |
+| Evidence | Ledger lines |
+| Prediction | A result that can prove the proposal wrong. The check date is 14 days after the proposal. |
+| Adoption door | A planted fault, a valid control, the report stage, a retirement rule and the check for other changes |
 
-The command never edits a gate, a rule or a standard.
+Record the actual adoption date separately. If there are too few later cases, say so.
 
 ## One change in flight
 
@@ -89,19 +125,29 @@ The command never edits a gate, a rule or a standard.
   Branch: harness/gate-fmt
 ```
 
-While it names an open entry, `harness improve` writes nothing. `--force` overrides that only for a person: stdin is a terminal and no agent session variable (`CLAUDECODE`, `CLAUDE_CODE_*`, `CODEX_*`) is set; an agent run cannot force it.
+An open entry stops new proposals. Only a person at a terminal outside an agent session can use `--force`.
 
-The `in-flight` check (fast tier, report stage) holds the same limit for every branch against the merge-base copy of the file. It reports a branch that opens more than one entry, and a branch that opens an entry or carries a `Harness-change:` commit while the merge base names an open entry of another branch. An open entry with no `Branch:` line counts as another branch's.
+The fast `in-flight` check reports multiple new entries.
+It also reports a new entry or `Harness-change:` commit if the merge base lists another branch with an open entry.
+A missing branch name counts as another branch. This check reports only.
 
 ## Protect the judges
 
-- Core checks run from the merge-base copy, so a branch cannot change the check that grades it.
-- A commit that changes a harness path (`[commits] harness_change_globs`) carries a `Harness-change: <rule ID or file>` trailer (ruling R-11). The setting is read from the merge-base copy too. Empty globs turn the check off.
+Follow the [core check procedure](standards/harness.md#121-merge-base-checks).
+Use a `Harness-change: <rule ID or file>` trailer for each path group in `[commits] harness_change_globs`.
+The runner reads the setting from the merge base. Empty globs disable the check.
 
 ## Owner queue
 
-`harness owner-queue add --item ... --why ... --proposed ... [--blocks ...]` adds a T3 row to [owner-queue.md](owner-queue.md) with the next `OQ-NNN`. `list` prints the open rows. `ask` prints one question that names every open row. A T4 act is never queued. `harness blocked` in a headless run (no terminal) treats ask as deny and records the report in the ledger.
+Follow the [owner queue procedure](owner-queue.md).
+The `list` command shows the open items on that page.
+The `ask` command formats a question from those items. It does not collect every branch.
 
 ## Measures
 
-`harness stats [--since YYYY-MM-DD]` reports interventions per merged pull request, questions and denials per session, and failures by class. A rate whose denominator is below 10 prints "not enough data" with the count, never a number.
+Run `harness stats [--since YYYY-MM-DD]` for event counts and rates.
+With fewer than ten observations, the rate shows `not enough data`.
+Compare the records with actual pull requests and questions.
+Use `harness ledger verify` first. Notes do not contribute. Only named sessions contribute to session rates.
+Git history supplies distinct PR numbers per repository from squash subjects and two-parent merge subjects.
+The report cannot establish how often a person had to intervene.

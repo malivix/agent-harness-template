@@ -338,7 +338,7 @@ pub const PASS_MAX: usize = 30;
 pub const FAIL_MAX: usize = 200;
 
 /// The most lines a failing run prints, its last line included (QM-102, owner decision
-/// 2026-11-30). A run that holds no failure prints its last line only.
+/// 2026-11-30).
 pub const RUN_MAX: usize = 40;
 
 /// The fewest lines a failing row gets when the run is cut: its header, the cut line, its
@@ -375,7 +375,7 @@ pub fn gate_diff_row(id: &str, reason: &str) -> Row {
 
 /// The lines `verify` prints for `rows`, and the exit code.
 ///
-/// A run that holds no failure prints only its last line. A failing run prints each `FAIL`
+/// A run with no failure prints findings and a summary. A failing run prints each `FAIL`
 /// and `UNKNOWN` row in full, each cut to [`FAIL_MAX`] lines, and no other row. Past
 /// [`RUN_MAX`] lines, `fit` shares the room among the failing rows. The last line counts
 /// the rows and names the log folder. `REPORT` counts as passed, and `GATE-DIFF` is not
@@ -401,6 +401,24 @@ pub fn render(rows: &[Row], logs: &Path) -> (Vec<String>, ExitCode) {
     let mut printed = fit(blocks, RUN_MAX.saturating_sub(1), logs);
     printed.push(last);
     (printed, ExitCode::Failed)
+}
+
+/// A focused retry can succeed without running the requested step. Put the reasons
+/// before its summary. Keep findings first and omit rows that already have details.
+pub(crate) fn show_selected_reasons(lines: &mut Vec<String>, rows: &[Row]) {
+    let room = PASS_MAX.saturating_sub(lines.len());
+    let Some(summary) = lines.pop() else {
+        return;
+    };
+    lines.extend(
+        rows.iter()
+            .filter(|row| {
+                matches!(row.kind, RowKind::Skip | RowKind::Defer) && row.lines.len() <= 1
+            })
+            .take(room)
+            .map(header),
+    );
+    lines.push(summary);
 }
 
 /// The lines a report pass prints for `rows`, all of them `REPORT` rows, and the exit code.

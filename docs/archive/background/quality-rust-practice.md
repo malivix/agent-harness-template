@@ -4,8 +4,8 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: primary-source facts behind five standards: [async.md](../../standards/async.md), [api-design.md](../../standards/api-design.md), [compatibility.md](../../standards/compatibility.md), [observability.md](../../standards/observability.md) and [licensing.md](../../standards/licensing.md).
-Status: research notes, **Proposed**. No claim here was checked by a second checker yet ([RES-08](../../standards/research.md#res-08-a-second-checker-verifies-key-claims)).
+Scope: primary-source facts behind five standards: [async.md](../../../template/docs/standards/async.md), [api-design.md](../../../template/docs/standards/api-design.md), [compatibility.md](../../../template/docs/standards/compatibility.md), [observability.md](../../../template/docs/standards/observability.md) and [licensing.md](../../../template/docs/standards/licensing.md).
+Status: research notes, **Proposed**. No claim here was checked by a second checker yet ([RES-08](../../../template/docs/standards/research.md#res-08-a-second-checker-verifies-key-claims)).
 
 1. Question: which primary-source facts on async cancellation, API shape, SemVer, serde evolution, platform tiers, OpenTelemetry naming and licence tooling can nexo's rules rest on?
 2. Class: New layer. It feeds five standards files. This note lists 34 sources, above the 15 of that class. clig.dev is a community guide, and the rest are primary.
@@ -15,7 +15,7 @@ Status: research notes, **Proposed**. No claim here was checked by a second chec
 
 ## How to read this
 
-- **[V]** means read this session at the primary source named. **[U]** means not confirmed. Labels follow [README.md](../../standards/README.md#status-words-and-evidence-labels).
+- **[V]** means read this session at the primary source named. **[U]** means not confirmed. Labels follow [README.md](../../../template/docs/standards/README.md#status-words-and-evidence-labels).
 - Web pages were read through a fetch tool that summarizes. Short quotes in this note come from those summaries. A figure or name quoted from a summary is **[V]** only where the summary quoted the page.
 - clippy facts come from the local clone of `rust-clippy` at commit `6a58c259` (2026-11-27), the same clone rust-quality.md (rust pack) used. Lint groups on master can differ from the pinned toolchain (SP-14).
 - `cargo-semver-checks` facts marked "source" come from its local clone, read with grep only.
@@ -125,7 +125,7 @@ Status: research notes, **Proposed**. No claim here was checked by a second chec
 
 ## Evidence grades
 
-Grades follow [RES-05](../../standards/research.md#res-05-grade-evidence-for-a-decision), one per answer-first point.
+Grades follow [RES-05](../../../template/docs/standards/research.md#res-05-grade-evidence-for-a-decision), one per answer-first point.
 
 | Point | Grade | Reasons for each step down |
 | --- | --- | --- |

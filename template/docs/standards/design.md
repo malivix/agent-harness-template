@@ -4,11 +4,11 @@ Status: **Proposed**
 Owner: the owner
 Date: 2026-12-05
 
-The owner has not approved this file. Only the owner changes a rule. DES-13, DES-14, DES-17, DES-20 and DES-21 stay Proposed; each states only what the pack's lint checks, and the pack turns those lints on. The pack supplement holds the rest of the Proposed design rules. The tables are guidance.
+The owner has not approved this file. Only the owner changes a rule. DES-13, DES-14, DES-17, DES-20 and DES-21 remain Proposed. They describe only the lint checks that the pack enables. The pack supplement contains the other Proposed design rules. The tables give guidance.
 
 ## 1. Design records
 
-A design record is an ADR in `docs/decisions/` or the Design section of a plan. ADR and plan formats: [docs.md](docs.md).
+A design record is an ADR in `docs/decisions/` or the Design section of a plan. See [docs.md](docs.md) for both formats.
 
 ### 1.1 Design triggers
 
@@ -34,16 +34,16 @@ A design record is an ADR in `docs/decisions/` or the Design section of a plan. 
 
 ## 3. Data structures
 
-Speed: [performance.md](performance.md). Outside input means bytes the project did not make: config, wire messages, upstream replies, names from outside.
+See [performance.md](performance.md) for speed. Outside input means bytes from other sources, including configuration, wire messages, upstream replies and external names.
 
 ### DES-13 Keys from outside input use the std hasher
 
-- Rule: A hash map or set keyed by outside input uses the standard library's default, seeded hasher. A custom hasher holds only keys the project makes itself, with a suppression whose reason starts `internal keys:`.
+- Rule: Use the default seeded hasher of the standard library for a hash map or set with keys from outside input. Use a custom hasher only for keys that the project creates. Include a suppression with a reason that starts with `internal keys:`.
 - Checked by: `pack:lint`, `review`.
 
 ### DES-14 Output never depends on hash order
 
-- Rule: A loop over a hash map or set carries a suppression whose reason starts `order free:`. Data that reaches output or a wire message comes from an ordered map or a sorted list.
+- Rule: Include a suppression for each loop over a hash map or set. Start the reason with `order free:`. Get output data and wire message data from an ordered map or a sorted list.
 - Checked by: `pack:lint`, `review`.
 
 ## 4. Algorithms
@@ -58,17 +58,21 @@ Speed: [performance.md](performance.md). Outside input means bytes the project d
 
 ### DES-17 No linear call per item, unless a named bound allows it
 
-- Rule: Code never makes a linear call once per item of a collection; use a deque, a swap removal, a filter in place, a map or a set. A use inside a loop carries a suppression with a `bound: MAX_X` reason; a single use outside a loop carries a `once:` reason.
+- Rule: Never make a linear call for each item in a collection. Use a deque, a swap removal, an in-place filter, a map or a set.
 - Checked by: `pack:lint`, `review`.
+
+A call in a loop requires a suppression with a `bound: MAX_X` reason. A single call outside a loop requires a `once:` reason.
 
 ### DES-20 Size arithmetic is checked and limits are tested at the edge
 
-- Rule: No lossy cast on sizes, counts and indexes; use a checked conversion or a wider type. Compute a midpoint with the language's overflow-safe midpoint, not `(a + b) / 2`.
+- Rule: Never use a lossy cast for sizes, counts or indexes. Use a checked conversion or a wider type.
 - Checked by: `pack:lint`.
+
+Use the overflow-safe midpoint operation of the language. Never use `(a + b) / 2`.
 
 ### DES-21 Outside input never reaches a worst case without a cap
 
-- Rule: A regex is built once, outside loops.
+- Rule: Build each regular expression once, outside loops.
 - Checked by: `pack:lint`.
 
 ## Rules in language packs
@@ -87,11 +91,11 @@ IDs are never reused ([STD-01](README.md#std-01-one-prefix-per-file-ids-never-re
 | DES-02 | A design section names its options and the measure of each quality goal | Proposed, never approved, and no plan or ADR named it. |
 | DES-03 | A decision that code can break has a fitness check that can fail | Proposed, never approved, and no plan or ADR named it. |
 | DES-04 | Review judges what the checks cannot | Restated the reviewer's job, which the `review-change` skill owns. |
-| DES-05 | Pick the pattern from the catalogue | The pattern table is guidance; the rule added nothing a reviewer could check. |
+| DES-05 | Pick the pattern from the catalogue | The table gives guidance. A reviewer could check nothing more with this rule. |
 | DES-06 | Only smart pointers and guards implement Deref | Proposed, never approved, and no plan or ADR named it. |
 | DES-09 | A trait has two implementors or a listed reason | Proposed, never approved, and no plan or ADR named it. |
 | DES-12 | A collection type outside std has one recorded reason | Proposed, never approved, and no plan or ADR named it. |
-| DES-15 | Keys keep their hash and equality | Default lints already fail these cases; the rule added no check. |
+| DES-15 | Keys keep their hash and equality | Default lints already detect these failures. The rule added no check. |
 | DES-16 | A function in scope states its cost | Proposed, never approved, and no plan or ADR named it. |
 | DES-18 | A collection handler calls a slow port once per batch | Proposed, never approved, and no plan or ADR named it. |
 | DES-19 | A hand-written algorithm is listed and tested against a model | Proposed, never approved, and no plan or ADR named it. |

@@ -1,96 +1,122 @@
 # Agent harness template: design
 
-Status: **Proposed** (agent, 2026-12-05). The owner can overrule any decision; each is marked D-n.
+Status: **Proposed** (agent, 2026-12-05).
+
+The owner can overrule decisions D-1 through D-9.
+See the [rulings](rulings.md) for later decisions and their status.
+The implementation notes describe the runner at commit `47267ed`.
 
 ## 1. Goal
 
-Give any project the harness quality that nexo reached: rules with IDs, checks that enforce
-them, skills, subagents, a gate runner, quality measures and CI.
-The template must:
+Give any project the quality controls that nexo used.
+These include rules with IDs, checks, skills, subagents, a gate runner, quality measures and continuous integration (CI).
 
-1. work in any language;
-2. work in any layout: a folder with no git, one repo, a monorepo, or a folder of repos;
-3. take upgrades without losing local edits;
-4. improve itself inside a workspace, safely;
-5. let agents work alone, with rare and batched human approval;
-6. lose nothing from nexo. Every nexo item maps to a template item or to a stated reason
-   (`provenance.toml`).
+The template has six goals.
 
-Inputs: an inventory of nexo and of earlier local harnesses (kept outside this repository), and
-the public research in [research/extraction/research.md](research/extraction/research.md).
+1. Support all programming languages.
+2. Support a folder without Git, a single repository, a monorepo and a folder of repositories.
+3. Keep local edits during upgrades.
+4. Improve the harness safely inside a workspace.
+5. Let agents work independently. Group the few decisions that need owner approval.
+6. Account for each nexo item. Record its destination or the reason for its removal in `provenance.toml`.
+
+The inventory of nexo and earlier local harnesses stays outside this repository.
+The [research notes](research/extraction/research.md) list the public sources.
 
 ## 2. Decisions
 
 ### D-1 One runner, written in Rust, shipped as one binary
 
-The gate runner is the nexo xtask engine, extracted into the crate `runner/` with the binary
-`harness`. A target project needs the binary, not a Rust toolchain.
+The `runner/` crate contains the gate engine from nexo's `xtask`. It produces one binary, `harness`.
+The binary runs without a Rust toolchain.
 
-Why Rust:
+The design chose Rust for four reasons.
 
-- The xtask engine has about 37,000 lines that are tested: typed steps, merge-base trust,
-  quality rows, run records. A rewrite would lose tested behavior.
-- Hooks run on every tool call. A native binary starts in milliseconds; an interpreter adds
-  50 ms to 150 ms per call.
-- One static binary has no runtime to install in the target project.
-- An earlier local harness product is also Rust, so its lock and plan designs port directly.
+- A rewrite could lose tested behavior in about 37,000 lines of code.
+  Tests cover typed steps, merge-base checks, quality rows and run records.
+- A native binary starts quickly. The original design estimated 50 to 150 ms per interpreter call.
+  The harness has since removed per-call agent hooks (R-92 and R-93).
+- A static binary needs no separate runtime.
+- An earlier local harness also uses Rust. Its lock and upgrade plan designs transfer directly.
 
-Rejected: Python with `uv`. It is easy for agents to edit, but in a workspace the agents
-must not edit the engine that judges them (D-7). So that ease is a risk, not a benefit.
+The design rejected Python with `uv`. Ease of editing conflicts with D-7's controls on changes to the engine.
 
-Install in v1: `cargo install --path runner` from a local clone. Prebuilt releases come after
-the owner publishes the repo. `harness/project.toml` pins `runner_version`, and `doctor`
-reports a mismatch. The generated CI installs `[harness] template_repo` at the commit
-`[harness] runner_rev`, and `verify --ci` refuses another runner version (rulings R-30 and R-94).
+For version 1, run `cargo install --locked --path runner` in a local clone.
+The plan calls for prebuilt binaries after the owner publishes the repository.
+
+**Installation and version checks.** Generated CI uses `[ci] install_harness` if the project sets it.
+Otherwise, CI clones `[harness] template_repo` and installs from the commit in `[harness] runner_rev`.
+An empty commit pin selects the tag `v<runner_version>` (R-30, R-81 and R-94).
+
+`harness doctor` checks the configured toolchain, pinned tools and Git hooks.
+For an installed runner, `verify --ci` checks the package version against `[project] runner_version` if set.
+It reads the trusted copy of `harness/project.toml` (R-80). This version check cannot verify the source commit.
 
 ### D-2 Policy is data; template files are the same in every project
 
-Today xtask compiles nexo policy in as constants (xtask report section 5). The runner reads
-it from these files instead:
+The original `xtask` compiled nexo policy into the engine as constants (xtask report, section 5).
+The runner reads project data from files.
 
-| File | Holds | Owner class |
+| File | Contents | Owner class |
 | --- | --- | --- |
 | `harness/project.toml` | name, owner, layout, units, VCS, forge, scratch paths, agent file limits, commit types and trailers | local |
-| `harness/gates.toml` | steps per tier, with `parser`, `scope` and `measure` | local (seeded from packs) |
-| `harness/quality.toml` | quality rows: measure, stage, threshold, direction | local (seeded) |
-| `harness/policy.toml` | autonomy tiers, command rules, protected and critical paths | local; read from the merge base |
-| `harness/tools.toml` | pinned tools with install kind | local (seeded) |
-| `harness/harness.lock` | template version, digest of each installed file | generated |
+| `harness/gates.toml` | steps per tier with `parser`, `scope` and `measure` | local, initially from packs |
+| `harness/quality.toml` | quality rows with measure, stage, threshold and direction | local, initial values supplied |
+| `harness/policy.toml` | autonomy tiers, command rules, protected and critical paths | local, protected rules from the merge base |
+| `harness/tools.toml` | pinned tools and installation method | local, initial values supplied |
+| `harness/harness.lock` | template version and digest of each installed file | generated |
 
-Template-owned files (standards, skills, agents, runbooks, checklists) carry no placeholders.
-They say "the project" and "the owner", and they point to `project.toml` for values. So most
-files are byte-identical in every project, and an upgrade can compare digests.
+Template standards, skills, agents, runbooks and checklists use no placeholders.
+They refer to "the project" and "the owner" and use `project.toml` for values.
+Most files stay identical across projects. Upgrades compare their digests.
 
-A small set of files is **generated** by `harness sync` from the config: the managed section
-of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, the `.codex/` files, `CODEOWNERS`, the
-CI workflow and the git hooks. `verify` fails when a generated file differs from what `sync`
-would write.
+`harness sync` generates the managed section of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and files under `.codex/`.
+Depending on project settings, it also generates `CODEOWNERS`, CI workflows and Git hooks.
+The `generated-drift` check fails when managed output differs from the expected files.
+
+**Local settings.** A project's own top-level Codex keys take precedence.
+The runner reports differences. It keeps existing Claude deny rules in `[agents] own_deny`.
+Conflicts with project CI workflows and Git hooks can require manual resolution (R-82 and R-95).
 
 ### D-3 Upgrades use a lock file, not Copier
 
-Copier would add a second generator and a Python dependency. Since D-2 leaves almost nothing to
-render, `harness upgrade <template-dir|git-ref>` does the work itself, based on an earlier local harness's
-ADR-0037:
+Copier would add a second generator and a Python dependency. Few files need generation (D-2).
+The runner uses the lock and plan design from an earlier local harness (ADR-0037).
 
-- `harness.lock` records the template version and each file's digest at install time.
-- The upgrade plan sorts every file into one of these actions:
-  - `add`: new in the template.
-  - `update`: the local file still matches its lock digest.
-  - `keep`: no change.
-  - `skip-edited`: the local file was edited; a `.harness-new` copy is written next to it.
-  - `skip-local`: the file is owner class local.
-  - `remove`: dropped from the template and unedited locally.
-  - `leave-edited`: dropped from the template but edited locally, so it stays.
-- Versioned migrations (`migrations/<version>.toml`) handle renames and moved keys.
-- `harness upgrade --check` reports drift. CI runs it and reports: the generated `ci.yml` has an
-  `upgrade-check` job against a clone of the pinned template, outside `required` (ruling R-30).
+`harness upgrade --from <dir>` reads the template from a folder. Support for a Git reference is a later goal (R-14).
+`harness.lock` records the template version and the file digests at installation.
+Versioned migrations in `migrations/<version>.toml` handle renames and changes to key locations before the upgrade plan.
 
-An agent runs the upgrade, settles the `.harness-new` files, and merges on green CI under the
-autonomy policy (D-6).
+| Action | Result |
+| --- | --- |
+| `add` | Install a new template file. |
+| `update` | Update a file that still matches its recorded digest. |
+| `keep` | Leave the file unchanged. |
+| `skip-edited` | Keep the local edit. Write the new template file beside it with the suffix `.harness-new`. |
+| `skip-local` | Keep a file that belongs to the project. |
+| `remove` | Delete an unchanged file that the template dropped unless `leave-linked` applies. |
+| `leave-edited` | Keep a file that the template dropped if the local copy has edits. |
+| `leave-linked` | Keep an unchanged Markdown file that another retained document needs. |
+
+Both `leave` actions transfer the file to the project. Removing its lock entry counts as an upgrade.
+If the plan removes a Markdown file, the runner examines regular Markdown files in the project.
+It uses the planned text for additions and replacements. It follows local Markdown links through other dropped documents.
+It reads only files from the plan or the project walker. A link cannot specify a new file to open.
+The walker omits symbolic links, separate harness projects, caches and worktrees.
+The scan cannot predict later edits from `sync`. It does not parse HTML or recover files that are already missing.
+The preview lists possible file moves separately. Its file rows use paths before those moves.
+A migration can rename a file before the runner applies the plan. Check links to the old path after each move.
+
+`harness upgrade --check` prints the plan without changing files. Exit code 1 means an upgrade is due.
+With a template repository and runner version, `ci.yml` runs `upgrade-check` on a clone of the pinned template.
+This job stays outside `required` (R-30).
+
+The agent runs the upgrade, resolves differences in `.harness-new` files and merges under D-6.
+The preview reports copies beside files in the lock (R-117). The exit code still indicates whether an upgrade is due.
 
 ### D-4 Layout is a setting
 
-`project.toml` holds:
+The `[workspace]` section of `project.toml` selects the layout and version control system (VCS).
 
 ```toml
 [workspace]
@@ -98,160 +124,229 @@ layout = "repo"     # "folder" | "repo" | "monorepo" | "multi-repo"
 vcs = "git"         # "git" | "none"
 ```
 
-- **folder, vcs none**: changed files come from a snapshot (`.harness/state/snapshot.json`, path
-  to digest) taken at the last green verify. Checks that need history report SKIP with the
-  reason "no VCS", never PASS. Protected policy is pinned by digest in the user's config
-  directory, which agents cannot write; without it the policy is marked advisory. `harness
-  trust` (a person at a terminal) writes the pin; `verify` ends `no VCS, policy pinned` or
-  `advisory: no VCS, policy not pinned` (ruling R-31). A harness root below another git
-  checkout's top has no VCS only when that checkout ignores it or a workspace lists it as a
-  repo; otherwise it is refused (ruling R-32).
-- **repo**: as nexo today.
-- **monorepo**: `[[unit]] name, path, packs`. A changed file maps to its unit, and steps with
-  `scope = "changed-units"` run per unit. Build inputs that every unit shares mark all units.
-- **multi-repo**: the root holds `harness/workspace.toml` with `[[repo]] path`. The root may
-  have no git. Each repo has its own `project.toml` and gates. It inherits the root's
-  standards, skills and policy unless it overrides them. `harness verify` at the root runs
-  every changed repo and prints one report with a row per repo. Agents edit repos only through
-  `harness workon <repo> <branch>`, which makes a worktree; a root rule blocks edits to repo
-  paths outside worktrees.
+Local runs use one file lock per checkout at `.artifacts/verify.lock` (R-122).
+A workspace run takes the lock of each selected checkout before it starts the checks.
+The runner selects the scratch folder once per verification run (R-119).
+It keeps gate results in `quality/` and report results in `quality-report/` under that folder.
+If a step changes the setting, the next run uses the new folder.
+
+**Folder without Git.** Each tier has its own file under `.harness/state/`.
+Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
+The runner records file paths and digests at the start of verification.
+It saves them only after a successful run of the complete tier.
+A single step with `--step` does not update the snapshot. Checks that need history report `SKIP` with the reason "no VCS".
+
+A person runs `harness trust` at a terminal to record digests of `policy.toml`, `gates.toml` and `quality.toml`.
+The record stays in the user's configuration directory. Its protection depends on the agent's write access there.
+When the digests match, `verify` reports `no VCS, policy pinned`.
+A missing record or a mismatch gives `advisory: no VCS, policy not pinned` (R-31).
+
+Inside a Git checkout, the runner rejects a nested root without Git except in two cases (R-32).
+The checkout ignores the folder or a workspace lists it as a repository.
+
+The workspace and the child use the same tier for selection.
+Version 1 held a shared result. Version 2 separated tiers but could combine distinct paths.
+Version 3 preserves literal backslashes on Unix and requires UTF-8 file names (R-123).
+After an upgrade, each tier treats every current file as changed.
+It also uses the names in its version 2 snapshot to select checks for removed files.
+An untiered `harness check` reads the fast snapshot. It leaves the snapshot unchanged.
+
+**Single repository.** Use the Git worktree as in nexo.
+
+**Monorepo.** Each `[[unit]]` entry gives a `name`, `path` and `packs`.
+A changed file selects the units that contain it. A shared build input outside the units selects all units.
+A shared change also selects unit programs with local `when_changed` patterns. A folder glob such as `apps/*` expands to the actual folders.
+A program step with `scope = "changed-units"` and `{packages}` in its arguments runs once per selected unit.
+The `--all-units` option selects every package and includes the programs in each unit folder (R-115).
+It keeps the actual change set for workspace checks. It does not select additional repositories or step IDs.
+An empty package list cannot supply an argument. If no configured program can check the code, a whole tier reports UNKNOWN.
+
+**Multi-repo workspace.** Git is optional at the root.
+Each `[[repo]]` entry in `harness/workspace.toml` gives a `path`.
+Each repository has its own `project.toml` and gates.
+At the root, `harness verify fast` checks changed repositories and gives one report with results for each checkout.
+
+`harness workspace list` looks for local standards, skills and policy before it looks at the root.
+This lookup does not copy files. Inside a repository, `sync` reads the local policy.
+Agents use `harness workon <repo> <branch>` to make a worktree for each Git change.
+They edit folders without Git in place.
+
+**Edit check limit.** `harness workspace check-edit <path>` reports whether the location follows the worktree rule.
+There is no automatic hook to block an edit (R-92 and R-93).
 
 ### D-5 Language packs
 
-A pack is a folder `packs/<name>/` with `pack.toml`. It holds:
+Each pack has a `packs/<name>/pack.toml` file.
+A pack can supply gate steps, quality rows, tool pins, additional standards and checklists for specific paths.
+`init` combines the selected packs to create local files.
+`upgrade` keeps local settings. It can write new pack defaults beside the local files with the suffix `.harness-new`.
 
-- gate steps;
-- quality rows;
-- tool pins;
-- format and lint hook rules per glob;
-- a standards supplement;
-- path-scoped checklists.
+| Pack | Scope |
+| --- | --- |
+| `core` | Common checks for all languages. This pack is always active. |
+| `rust` | The nexo Rust setup, including lints, Clippy, cargo-deny, nextest, planted lint cases, `unsafe-scope` and `test-integrity`. |
+| `python`, `typescript`, `go` | Baseline steps with generic parsers. |
 
-`init` and `upgrade` merge the chosen packs into the local files.
+To add a language, use [`harness upgrade --packs`](packs.md#add-a-pack-later).
+Keep existing tool settings. Keep Cargo package selection for a root Rust pack unless the project specifies a provider.
+A unit with its own program steps needs a configured check if the unit contains code.
 
-- `core`: language-neutral, always on.
-- `rust`: the full nexo Rust setup — lints, clippy rules, deny, nextest, planted-lint
-  fixtures, `unsafe-scope`, Rust `test-integrity` and `fails-first`.
-- `python`, `typescript`, `go`: baseline steps with generic parsers.
+Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressions) and `test-output`.
+The last parser checks known test summaries. A reported failure takes precedence over a successful command exit.
+A step that should examine inputs but examines none reports `UNKNOWN`.
+The `test-lists` check compares test names at the head and merge base with commands from `[[test_list]]`.
+It reports missing tests. Rust also has a separate `test-integrity` check.
 
-New runner parsers chosen by `parser =`: `exit-code`, `junit`, `sarif`, `lines` (regex). The
-rule that a step which examined nothing is UNKNOWN stays. A language-neutral `test-integrity`
-compares test lists from a `list_tests` command between the head and the merge base.
+**Retired hooks.** R-92 and R-93 removed agent hooks, pack rules for formatting and linting, and the `fails-first` step (QM-213).
+`harness sync` removes earlier harness agent hooks and keeps project hooks. Git hooks and static permission rules remain.
+For older settings, `harness hook <name>` exits with code 0 and takes no action.
 
 ### D-6 Autonomy by reversibility
 
-`harness/policy.toml` defines tiers. It is compiled into Claude permissions and into
-Codex rules, so the two agents match. A test checks that they match.
+`harness/policy.toml` defines the tiers. The runner generates Claude permissions and Codex rules from the same policy.
+Both agents should give the same decision for each command.
 
-| Tier | Meaning | Who acts |
+| Tier | Scope | Who acts |
 | --- | --- | --- |
-| T0 | read, local scratch | agent |
-| T1 | reversible local edits, branch, commit | agent |
-| T2 | shared and reversible: push own branch, open PR, merge on green CI plus independent review | agent |
-| T3 | hard to reverse or affects others: thresholds, protected paths, new dependency, ADR accept | owner, batched |
-| T4 | irreversible or external: publish, release, settings, secrets, money | owner only |
+| T0 | Read files and use local scratch space. | agent |
+| T1 | Make reversible local edits, create branches and commit. | agent |
+| T2 | Push an agent's own branch and open a pull request. Merge after `required` passes and an independent review finds no blocker. | agent |
+| T3 | Change thresholds or protected paths, add a dependency, accept an ADR or increase an escape-hatch count. | owner, in batches |
+| T4 | Publish, tag, release, change forge settings or handle secrets or money. | owner only |
 
-Rules:
+A diff is T2 unless it changes a T3 path.
+The runner defines a minimum list of critical paths in `CORE_FLOOR`.
+These include policy, project settings, the runner pin, gates, quality rows, tools, CI workflows, `CODEOWNERS` and Git hooks.
+No project setting can lower these paths below T3 (R-29).
 
-- A diff is T2 unless it touches a T3 path. A built-in critical list (the policy file, gate
-  files, the runner pin, CI, CODEOWNERS) is never below T3, and no config can lower it. The
-  runner compiles this list in (`CORE_FLOOR`), and `protected-diff` fails a CI pull request
-  that changes a T3 path without the owner's review of its head commit (ruling R-29).
-- T3 items go into one owner queue (`docs/owner-queue.md`). The agent asks **one**
-  consolidated question when the queue blocks all remaining work, and works on other tasks
-  meanwhile.
-- An approved plan or ADR covers every step inside it; the agent does not ask again.
-- An agent runs a command no rule names without asking (R-93). In headless runs an "ask" rule
-  means deny, and the agent records it with `harness blocked`.
-- Sandboxing is the default where the agent supports it.
+Agents put T3 items in `docs/owner-queue.md` and continue other work.
+When the queue blocks all remaining work, the agent asks **one** question for all open items.
+An approved plan or accepted ADR covers each step in it. Agents do not ask again for that decision.
+The approval check for the head commit still applies.
 
-The tiers are enforced in two places of different strength. The security boundary is CI on the
-pull request, which runs the core checks from the merge-base copy (D-7 item 5), together with
-the forge's required code-owner review of every protected and core path: the branch ruleset
-requires the `required` check and a code owner's review, and `protected-diff` fails an
-unapproved T3 change in CI (the owner approves by a review, or by a `/approve` comment, which the `owner-approval` workflow turns into a commit status; R-87). The agent can reach neither. The permission rules, the local git hooks,
-the ledger and `harness trust` run on the agent's machine; they are guard rails against
-accidents and casual edits, not against a determined local agent. So the owner sets up the
-boundary once per project: land CODEOWNERS on the default branch, protect it with the required
-check and code-owner review (stale approvals dismissed), and set `core.hooksPath`. Without the ruleset the CI rows and CODEOWNERS only report.
+**Local permissions.** A new project uses `unmatched = "allow"` (R-93).
+Claude Code can run a shell command without asking if no deny rule matches.
+MCP tools can still ask. An upgrade keeps the project's setting. This repository uses `unmatched = "ask"`.
+In a headless run, policy treats `ask` as a denial. The agent records it with `harness blocked`.
 
-`harness sync` keeps to the same line: the project-file keys that decide what CI runs, who owns
-a path and what the hooks call render from the merge base's copy, so a branch cannot widen its
-own CI or hooks (ruling R-80).
+The design favors a sandbox where the agent supports one.
+Codex defaults to `workspace-write` with network access, `on-request` approval and `auto_review`.
+Project settings can override these defaults (R-95). The harness does not enable a Claude Code sandbox.
+Local permission rules, Git hooks, the ledger and `harness trust` can prevent or reveal mistakes.
+A local agent with write access can change these controls.
+
+**Parity limit.** The [parity test](../runner/src/policy/parity.rs) checks generated rules for core alone and core with Rust.
+It models deny examples for both agents. It checks other `match` examples only for Claude.
+A `not_match` example tests the patterns of its own rule. The test accepts six known gaps in Codex deny rules.
+The test does not run either agent. Acceptance test 4 remains a goal.
+
+**Merge controls.** In the core pack, `protected-diff` checks protected and core changes. CI fails without owner approval of the head commit.
+The owner can approve by a review or a `/approve` comment.
+The `owner-approval` workflow converts the comment into a commit status (R-87).
+A new head needs new approval. Agents never approve pull requests or write `/approve`.
+
+The design recommends that the owner put `CODEOWNERS` on the default branch and require the `required` check and code-owner review.
+The forge should dismiss stale approvals. A comment cannot replace a review that the forge requires.
+Without branch protection, CI results and `CODEOWNERS` alone cannot prevent a merge.
+The owner also configures `core.hooksPath` or connects the checks to existing Git hooks (R-95).
+
+**Forge limit.** In this repository, the owner chose the `required` check alone (R-88).
+A pull request that changes its CI workflow can then omit `protected-diff` and still pass `required`.
+
+In Git, `harness sync` normally reads trusted project keys from the merge base.
+These keys control CI, ownership and the commands that Git hooks call. R-80 lists the keys and fallback cases.
 
 ### D-7 Self-improvement loop, report-first
 
-nexo built a Stop hook, a scorecard and evidence gates, then removed them because they caused
-friction in the agent's turn (commit bc22ba3). So every new item starts as a report in a
-scheduled or CI job, not a gate in the turn.
+nexo added a Stop hook, a scorecard and evidence gates.
+Commit `bc22ba3` removed them because they interrupted the agent's work.
+Each new item starts as a report in CI or a scheduled job.
 
-1. **Ledger.** The runner appends records to `.harness/ledger/*.jsonl`: verify
-   failures, `blocked` calls and near misses. Each record carries a failure class
-   from a closed list, chosen by rule first. The records are hash-chained.
-2. **Proposals.** `harness improve` (scheduled) reads the ledger and writes at most N
-   proposals. Each proposal changes one item, by rule ID, and states a prediction that can be
-   checked later.
+1. **Ledger.** The runner appends records to `.harness/ledger/*.jsonl`.
+   The design covers verification failures, `blocked` calls and near misses.
+   Rules assign failure classes from a fixed list. Each record links to the previous record of its kind by hash.
+2. **Proposals.** A scheduled `harness improve` reads the ledger and writes at most N proposals.
+   Each proposal names one change by rule ID and predicts a result to check later.
+   The defaults are three proposals and a check date 14 days later (R-20).
 3. **Promotion ladder.**
-   - A cause seen once gets a fix.
-   - Seen twice, it becomes a written rule or a check.
-   - A mechanical rule becomes a gate.
-   - A directional measure becomes a ratchet.
-   - A rule that never fires is proposed for retirement.
-   - A check never seen to fail gets a planted test.
-4. **Adoption door.** A new check ships with a planted violation it must catch and a nearest
-   valid input it must pass. It starts in report stage.
+   - Fix a cause that occurs once.
+   - Write a rule or check for a cause that occurs twice.
+   - Make a mechanical rule a gate.
+   - Use a ratchet for a measure that must move in one direction.
+   - Propose retirement for a rule that never detects a violation.
+   - Plant a violation to test a check that has never failed.
+4. **Adoption door.** A new check must detect a planted violation and pass the closest valid input.
+   The check starts in the report stage.
 5. **Protect the judges.**
-   - Core checks run from the merge-base copy, as nexo does today. A project that installs the
-     runner trusts the pinned binary and runs each core step in its default-branch form, so a
-     branch cannot delete or weaken it (ruling R-28). A project that holds its harness crate,
-     nexo's `xtask` or this repo's `runner/`, builds the merge-base copy of the crate in CI and
-     runs the core checks from that build.
-   - That build is no sandbox: the branch's own binary starts the merge-base run, and branch
-     code builds first. So a change to the engine is a core change (`QM-108.core`, a gate),
-     and the owner's required review on the forge is the stop. Local hooks and the ledger are
-     guard rails, not the boundary (D-6).
-   - A PR may not change the check that grades it.
-   - Only one harness change is in flight at a time.
-6. **Scope.** Inside a workspace, agents improve config, packs, skills, rules and docs. Engine
-   changes go upstream to this template repo (`harness upstream` exports the proposal).
-7. **Measures.** Track interventions per merged PR, questions per session, and the catch rate on
-   a seeded-defect set kept outside agent context. Report with minimum sample sizes.
+   - A project with an installed runner trusts its pinned binary.
+     Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
+   - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
+     Examples include nexo's `xtask` and this repository's `runner/`.
+   - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
+     The `QM-108.core` gate treats engine changes as core changes. D-6 describes owner approval and its limits.
+   - A pull request must not change the check that grades it.
+   - Only one harness change can be in progress at a time.
+6. **Scope.** Agents can improve settings, packs, skills, rules and documentation in the workspace.
+   Engine changes belong in this template repository. `harness upstream` exports a proposal.
+7. **Measures.** Track interventions per merged pull request and questions per session.
+   Measure the fraction of planted defects that checks detect. Keep the defect set outside the agent's context.
+   Apply minimum sample sizes when reporting results.
 
-This loop follows the two levels of Harness² (Xu et al., arXiv:2610.14224, submitted
-2026-10-09; read at the abstract page and the google-research/harness2 README on 2026-12-05):
+**Implementation limits.** The [improvement guide](../template/docs/improve.md) describes the commands and the evidence each records.
 
-- **Task-level recursion** proposes edits, probes them on the same task and composes the result.
-  Here that is one proposal per PR, checked by the gates and the stated prediction.
-- **Harnessing-level recursion** keeps the adopted changes and the lessons that held up. Here that
-  is the ledger, the promotion ladder and the retirement of rules.
+- Git ignores the local ledger. A fresh scheduled job does not restore history from earlier jobs.
+  In a linked worktree, proposal files can go to the main checkout.
+- Within each repository, the runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
+  It counts a clean commit once. Without one, it counts a named session once. Unidentified attempts cannot establish recurrence.
+  A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.
+- The ledger distinguishes clean passes from warnings, reports and missing evidence.
+  A full command with `--report-only` leaves no gate record or run history.
+- After ten or more clean executions and no other recorded outcome in the period, `improve` can propose a planted test.
+  The runner has no verified source for a missed planted fault. It leaves retirement pending.
+- `improve` writes proposals. It cannot adopt a change. The `in-flight` check reports overlapping work.
+- `harness stats` counts owner items and `blocked` records as interventions.
+  It counts distinct PR numbers per repository in first-parent squash and merge subjects.
+  It excludes agent notes. Only events with a named session contribute to session rates.
+  The command withholds rates when the denominator is below ten. It cannot measure the defect catch rate.
 
-The template adds what Harness² lacks: protected judges, a sandbox, and rollback through git.
+The original design drew on the abstract of Harness² (Xu et al., arXiv:2610.14224, submitted 2026-10-09)
+and the `google-research/harness2` README. The design review on 2026-12-05 used two ideas.
+
+- **Task-level recursion** tests proposed edits on the same task and combines the results.
+  Here each pull request has one proposal. The gates and the prediction provide the checks.
+- **Harnessing-level recursion** retains adopted changes and lessons that later evidence supports.
+  Here the ledger, promotion ladder and retirement process serve that purpose.
+
+The template design also calls for protected checks, a sandbox and rollback through Git.
+D-4 and D-6 describe where those controls apply.
 
 ### D-8 Every nexo rule is kept, with a stage per profile
 
-The 223 decided rules and 186 quality rows stay, with the same IDs.
+The original inventory counted 223 decided rules and 186 quality rows.
+The goal is to preserve each ID and account for each item.
 
-- Rust-only rules move to `packs/rust/standards/` and keep their IDs.
-- nexo product rules are dropped, with a reason recorded in `provenance.toml`.
-- Each rule has a stage per profile (`baseline`, `strict`): planned, report or gate.
+- Move Rust-only rules to `packs/rust/standards/` with the same IDs.
+- Omit nexo product rules and record the reason in `provenance.toml`.
+- Give each rule a stage in each profile (`baseline` and `strict`). The stages are planned, report and gate.
 
-This keeps "lose nothing" without bringing back the friction.
+Section 6 of the standards report lists 15 differences between nexo's documentation and repository.
+The resolutions in `provenance.toml` have **Proposed** status.
+The original configuration reports identified four defects to correct.
 
-The 15 cases where nexo's docs and repo disagree (standards report, section 6) are resolved in
-`provenance.toml` as **Proposed**. The defects in the agent-config and config reports are fixed
-in the template, not copied:
+- The Claude and Codex deny lists differed.
+- Only `gates.toml` set `CARGO_BUILD_WARNINGS`.
+- `CODEOWNERS` differed from `protected.toml`.
+- Tests read nexo's real files.
 
-- Claude and Codex deny lists that don't match;
-- `CARGO_BUILD_WARNINGS` set only in `gates.toml`;
-- CODEOWNERS differing from `protected.toml`;
-- tests that read nexo's real files.
+**Implementation limit.** A provenance entry cannot prove that the runner enforces a rule or offers both profiles.
+See D-6 for the remaining permission differences.
 
 ### D-9 Standalone, borrowing from an earlier local harness
 
-This template is file-based and has no daemon. It borrows that earlier harness's designs: lock and plan
-(0037), managed sections (0016), drift check (0024), failure classes (0036), autonomy map
-(0048) and coverage proofs (0050). That product can later consume this template as its file
-layer.
+This template uses files and runs without a daemon.
+An earlier local harness supplied the designs for the lock and plan (0037), managed sections (0016) and drift check (0024).
+It also supplied failure classes (0036), the autonomy map (0048) and coverage proofs (0050).
+That product can later use this template to manage its files.
 
 ## 3. Repo layout
 
@@ -259,41 +354,45 @@ layer.
 runner/                 Rust crate, binary `harness` (extracted xtask)
 template/               files installed into a project (core pack content)
   AGENTS.md             with a managed section
-  docs/standards/       language-neutral standards, rule IDs kept
+  docs/standards/       language-neutral standards with the original rule IDs
   docs/{decisions,plans,research,runbooks}/  skeletons and templates
   .agents/{skills,agents}/
-  harness/              seed config
+  harness/              initial settings
 packs/{core,rust,python,typescript,go}/
 migrations/
 fixtures/               acceptance projects
 docs/                   this design, the guide, research, provenance.toml
+  archive/background/   source material for this repository only
 ```
 
 ## 4. Acceptance tests
 
-1. **Round trip:** the runner on nexo, with a nexo `project.toml`, gives the same `verify fast`
-   verdicts as `cargo xtask verify fast` on the same commit.
-2. **Layouts:** `init` then `verify` pass on these fixtures:
-   - a Python folder with no git;
-   - a Rust and TypeScript monorepo;
-   - a multi-repo folder with one git repo and one folder with no git.
-3. **Upgrade:** install v1, edit a template-owned file, upgrade to v2. The edit survives,
-   `.harness-new` is written, and unedited files update.
-4. **Policy parity:** the generated Claude and Codex rules agree on every example in
-   `policy.toml`.
-5. **Provenance:** every tracked non-product nexo file, rule ID, quality row, step, command,
-   hook, skill and agent appears in `provenance.toml`. A test checks this against `git ls-files`
-   and the ID counts.
+These tests define the goals. The [acceptance results](guide/acceptance.md) identify the earlier builds that ran them.
+
+1. **Round trip.** Run the harness on nexo with a nexo `project.toml`.
+   Compare `harness verify fast` with `cargo xtask verify fast` on the same commit. The verdicts must match.
+2. **Layouts.** Run `init` and then `verify`. Both must pass on each fixture.
+   - A Python folder without Git.
+   - A Rust and TypeScript monorepo.
+   - A multi-repo folder with one Git repository and one folder without Git.
+3. **Upgrade.** Install v1. Edit a file that belongs to the template. Upgrade to v2.
+   The edit must survive. The runner must write `.harness-new` and update unedited files.
+4. **Policy parity.** The generated Claude and Codex rules must agree on every example in `policy.toml`.
+5. **Provenance.** Check `provenance.toml` against `git ls-files` and the ID counts.
+   It must cover every tracked non-product nexo file, rule ID, quality row, step, command, hook, skill and agent.
+
+**Test scope.** The default provenance test checks actions and unresolved rows.
+The comparison with nexo requires a checkout in `NEXO_DIR` and a separate run of the ignored test.
 
 ## 5. Stages
 
 | Stage | Output |
 | --- | --- |
-| S0 | this design, `provenance.toml`, research saved |
-| S1 | template content: standards made neutral, docs skeleton, skills, agents, policy |
-| S2 | runner extracted: `project.toml`, generic parsers, package providers, no-git snapshot |
-| S3 | `init`, `sync`, `upgrade`, lock |
-| S4 | packs: rust in full, then python, typescript and go |
-| S5 | multi-repo layout |
-| S6 | ledger, `improve`, owner queue |
-| S7 | acceptance tests green, guide written |
+| S0 | This design, `provenance.toml` and saved research |
+| S1 | Language-neutral standards, document templates, skills, agents and policy |
+| S2 | Runner extraction, `project.toml`, generic parsers, package providers and snapshots without Git |
+| S3 | `init`, `sync`, `upgrade` and the lock file |
+| S4 | Full Rust pack, then Python, TypeScript and Go packs |
+| S5 | Multi-repo layout |
+| S6 | Ledger, `improve` and the owner queue |
+| S7 | Passing acceptance tests and the written guide |

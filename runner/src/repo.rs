@@ -58,8 +58,10 @@ fn checked_no_vcs_root(start: &Path) -> Result<Option<PathBuf>, HarnessError> {
     let Some(found) = harness_root(start) else {
         return Ok(None);
     };
-    let project = crate::config::project::Project::load(&found)?;
-    let vcs = crate::vcs::check_root(&found, project.workspace.vcs)?;
+    let vcs = match crate::config::project::Project::load_present(&found)? {
+        Some((_, vcs)) => vcs,
+        None => crate::vcs::check_root(&found, None)?,
+    };
     Ok((vcs == crate::config::project::Vcs::None).then_some(found))
 }
 

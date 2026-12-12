@@ -1,130 +1,118 @@
 # agent-harness-template
 
-A ready-made harness for projects where AI coding agents (Claude Code and Codex) do most of the
-work. It gives a project:
+Give a coding agent a task, a way to check the result and clear authority to act.
+The Rust runner installs project instructions, checks, Git hooks and workflows for continuous integration (CI).
+Claude Code and Codex share the instructions. Their permission systems differ.
 
-- **rules with IDs**: standards for code, tests, docs, security and git, each with a named check;
-- **checks that run**: one gate runner, `harness`, run by agents, git hooks and CI;
-- **agent setup**: `AGENTS.md`, skills, subagents and permissions for both agents, generated
-  from one policy file so the two always match;
-- **autonomy**: agents work and merge alone on reversible work, and batch the rest into one owner
-  queue;
-- **self-improvement**: failures are logged, and repeated ones become small, reviewed harness
-  changes;
-- **upgrades**: a project takes new template versions without losing its own edits.
-
-It works in any language (packs: `rust`, `python`, `typescript`, `go`) and any layout: a folder
-with no git, one repo, a monorepo, or a folder of several repos.
+**Status** · Version 0.1.0. Use a disposable project for an initial trial.
+The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
+To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
+The probe uses temporary projects. It needs no network, agent hook or owner reply.
+See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration.md) for setup times and short checks.
 
 ## Quick start
 
 ### 1. Install the runner (once per machine)
 
-You need a Rust toolchain to build it; the projects you use it on do not.
+Use a Rust toolchain for the build. A project that uses the binary can use another language.
 
-```bash
+```sh
 git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template
-```
-
-```bash
 cargo install --locked --path ~/src/agent-harness-template/runner
-```
-
-```bash
 harness doctor
 ```
 
-(`harness doctor` lists any missing setup; run it again inside a project after step 2.)
-
 ### 2. Add the harness to a project
 
-Run this at the project root. It detects the language packs from the files it finds.
+1. Record your existing checks and settings. For Git, identify the actual default branch.
+2. At the project root, run the command below. Replace the sample name and owner login.
 
-```bash
+```sh
 harness init --from ~/src/agent-harness-template --name my-project --owner @my-github-login
 ```
 
-Give your own GitHub login, with or without the `@`: only that account can `/approve`. Your own
-files stay, and `init` prints each thing it changes or leaves for you to settle
-([guide](docs/guide/README.md#31-a-project-with-its-own-files)).
+3. Check the report for files that need attention. Check the owner and both default branch settings.
+   The runner takes the current branch name. A work branch can give the wrong default.
+4. Compare the generated agent permissions with the previous settings.
+   See the [adoption guide](docs/guide/README.md#31-a-project-with-its-own-files) for existing projects.
 
-Other layouts:
-
-| Your project | Command |
+| Layout | Options |
 | --- | --- |
-| a folder with no git | `harness init --from … --layout folder --vcs none` |
-| one git repo | `harness init --from …` |
-| a monorepo | `harness init --from … --layout monorepo`, then add `[[unit]]` rows to `harness/project.toml` |
-| a folder of repos | `harness init --from … --layout multi-repo` at the folder, then `harness init --from …` in each repo |
+| Folder without Git | `--layout folder --vcs none` |
+| One Git repository | No extra option |
+| Monorepo | `--layout monorepo`. Check the units in `harness/project.toml`. |
+| Folder of projects | `--layout multi-repo`. Repeat the installation in each project. |
 
 To choose packs yourself, add `--packs rust,typescript`. To add one later, run
 `harness upgrade --from ~/src/agent-harness-template --packs python`.
 
 ### 3. Install the pinned tools and run the checks
 
-```bash
-harness tools install
-```
+For an early result, run `harness tools install --tier fast` and then `harness verify fast`.
+The installer lists the tools it defers. To complete setup, run the following commands.
 
-```bash
+```sh
+harness tools install
+harness doctor
+harness sync --check
 harness verify fast
 ```
 
-Fix what fails, then commit the result.
+Check for zero failures and unknowns. Read the skipped and deferred rows in the run record.
+A core installation checks harness files. Add the appropriate language pack for code checks.
 
 ### 4. Turn on the owner-only parts
 
-These steps are yours; agents are not allowed to do them.
+For Git, follow the hook instructions from `init`. Preserve existing hooks.
+For GitHub, the owner configures the default branch and code owner reviews.
+See the [owner procedure](docs/guide/README.md#5-the-owners-job).
 
-```bash
-git config core.hooksPath .githooks
-```
-
-- On GitHub, protect the default branch: require the `required` CI check and a code-owner review.
-  This review, with CI running the checks from the default branch, is what stops an agent from
-  weakening the checks. Local hooks only catch mistakes. Without the review, `/approve` still
-  gates protected paths, but a pull request that edits its own CI workflow can make `required`
-  pass (ruling R-88). This repo runs that way.
-- To approve a pull request that changes a protected or core path, comment `/approve` on it;
-  the `owner-approval` workflow marks the head commit approved and reruns the failed CI jobs.
+The template adds no agent hook. Git hooks run at commit time when the project enables them.
+Local rules cannot prevent every mistake. The owner selects the merge requirements on the forge.
+An owner comment with `/approve` can satisfy the runner for the current head.
+A separate GitHub review requirement still applies.
 
 ### 5. Hand work to agents
 
-Start Claude Code or Codex in the project and give it a task. The agent reads `AGENTS.md`, works on
-a branch, runs `harness verify fast`, opens a pull request, gets an independent review and merges
-when CI is green, unless the change needs you. When it needs you, it adds the item to
-`docs/owner-queue.md` and keeps working on other things. Read that file when you have time; it
-holds every open question.
+Describe the outcome and any limits. For example, “Preserve local notes during an upgrade. Show that an unchanged file still updates.”
+
+The agent selects a focused test, makes a reversible change and checks it.
+For a pull request, the agent needs independent review and a successful `required` result for the current commit.
+The agent can merge ordinary changes without a new owner decision.
+
+For an owner decision, the agent records a recommendation and continues independent work.
+Check the queue on the relevant branch. A different checkout can show a different queue.
 
 ## Everyday commands
 
-| Command | Use it to |
+| Task | Command |
 | --- | --- |
-| `harness verify fast` | run the quick checks before a commit |
-| `harness verify full` | run every check, as CI does |
-| `harness doctor` | find setup problems |
-| `harness sync` | regenerate agent config, hooks, CODEOWNERS and CI after you change `harness/` files |
-| `harness upgrade --from ~/src/agent-harness-template` | take a new template version |
-| `harness owner-queue list` | see what agents are waiting on |
-| `harness improve` | turn repeated failures into improvement proposals |
+| Repeat one step | `harness verify <tier> --step <id>` |
+| Check before delivery | `harness verify fast` |
+| Run the separate full tier | `harness verify full` |
+| Compare generated files | `harness sync --check` |
+| Preview an upgrade | `harness upgrade --from ~/src/agent-harness-template --check` |
+| Inspect local requests | `harness owner-queue list` |
+| Inspect local evidence without new proposals | `harness ledger verify`, then `harness improve --max 0` |
 
 ## Learn more
 
-- [Adoption guide](docs/guide/README.md): the full walk-through, the owner's job, upgrades and
-  customization.
-- [Design](docs/design.md): what the template does and why.
-- [Rulings](docs/rulings.md): choices made during the build; any of them can be overruled.
-- [Packs](docs/packs.md): how language support works and how to add a language.
-- [Acceptance results](docs/guide/acceptance.md): what was tested and what was not.
+- [Adoption guide](docs/guide/README.md) and [language packs](docs/packs.md)
+- [Design](docs/design.md) and [proposed rulings](docs/rulings.md)
+- [Earlier acceptance results](docs/guide/acceptance.md)
+- [Setup times, upgrade checks and next experiments](docs/plans/done/2026-12-12-short-setup.md)
+- [Reference size and the optional standards comparison](docs/plans/done/2026-12-12-reference-scope.md)
+- [Unit retries and offline upgrade trials](docs/plans/done/2026-12-12-unit-retries.md)
+- [Verification times and failure reports](docs/plans/done/2026-12-12-fast-cycle.md)
+- [Short experiments](docs/research/measurement/2026-12-12-learning-loops.md)
+- [Writing guide](template/docs/standards/writing.md) for instructions, reports and documentation
 
 ## Status
 
-Version 0.1.0. Built from the harness of the nexo project and tested on a copy of it, on a Python
-folder with no git, a Rust and TypeScript monorepo, and a folder of repos. CI runs the `fast`
-and `full` checks on every pull request and push to `main`, and the scheduled checks daily. The
-fixes from two independent security reviews are merged; the gaps they left open are listed in
-[docs/rulings.md](docs/rulings.md) (R-63, R-68). No project outside this repo uses it yet.
+The [six goals](docs/research/measurement/2026-12-10-good-version-plan.md) define readiness.
+See the [production readiness plan](docs/plans/active/production-readiness.md) for measured results and open risks.
+The tests on small projects do not establish a general gain in productivity.
 
 ## License
 
-No license is chosen yet. Until one is added, all rights are reserved.
+The owner has not selected a license. All rights reserved.

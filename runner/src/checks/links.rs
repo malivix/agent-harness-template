@@ -230,15 +230,7 @@ impl Reader<'_> {
         }
         let (path_part, anchor) = target.split_once('#').unwrap_or((target, ""));
         let path_part = path_part.split('?').next().unwrap_or_default();
-        let resolved = if path_part.is_empty() {
-            Some(slash(self.file))
-        } else {
-            let decoded = percent_decode(path_part);
-            match decoded.strip_prefix('/') {
-                Some(from_root) => normalize(Path::new(from_root)),
-                None => normalize(&self.file.parent().unwrap_or(Path::new("")).join(decoded)),
-            }
-        };
+        let resolved = resolve(self.file, path_part);
         let Some(resolved) = resolved.filter(|path| self.tree.exists(path)) else {
             return Ok(Some(say(
                 self.file,
@@ -299,6 +291,19 @@ fn is_repo_path<S: AsRef<str>>(span: &str, extensions: &[S]) -> bool {
             .any(|skip| span == *skip || span.starts_with(&format!("{skip}/")))
 }
 
+/// Resolve a local Markdown link relative to its file, without query or fragment.
+pub(crate) fn resolve(file: &Path, path_part: &str) -> Option<String> {
+    if path_part.is_empty() {
+        Some(slash(file))
+    } else {
+        let decoded = percent_decode(path_part);
+        match decoded.strip_prefix('/') {
+            Some(from_root) => normalize(Path::new(from_root)),
+            None => normalize(&file.parent().unwrap_or(Path::new("")).join(decoded)),
+        }
+    }
+}
+
 /// `text` with each `%XX` escape decoded. A bad escape stays as written.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -323,7 +328,7 @@ fn percent_decode(text: &str) -> String {
 
 /// The target of a reference definition such as `[name]: path` or `[name]: <path>`. A footnote
 /// definition, `[^name]: text`, has none.
-fn reference_target(text: &str) -> Option<String> {
+pub(crate) fn reference_target(text: &str) -> Option<String> {
     let rest = text.trim_start().strip_prefix('[')?;
     if rest.starts_with('^') {
         return None;

@@ -89,8 +89,19 @@ fn unreadable(path: &Path, error: &std::io::Error) -> HarnessError {
     }
 }
 
+/// Use forward slashes for native separators. On Unix a backslash belongs to
+/// the file name. Keep it inside that component when matching a glob.
+pub(crate) fn path_text(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
+}
+
 fn matches_any(patterns: &[Vec<&str>], path: &Path) -> bool {
-    let text = path.to_string_lossy().replace('\\', "/");
+    let text = path_text(path);
     let parts: Vec<&str> = text.split('/').collect();
     patterns.iter().any(|pattern| match_parts(pattern, &parts))
 }
@@ -156,6 +167,22 @@ fn utf8_width(byte: u8) -> usize {
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_native_separator_starts_a_new_path_component() {
+        let fixture = Fixture::new("literal_unix_backslash");
+        fixture.write(r"one\two", "flat");
+        fixture.write("one/two", "nested");
+        assert_eq!(
+            files(fixture.root(), &["one?two"]).unwrap(),
+            [PathBuf::from(r"one\two")]
+        );
+        assert_eq!(
+            files(fixture.root(), &["one/*"]).unwrap(),
+            [PathBuf::from("one/two")]
+        );
+    }
 
     /// A build folder below the root, tagged as a cache, is not walked.
     #[test]

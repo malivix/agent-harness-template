@@ -84,9 +84,10 @@ tool = "harness"
         std::fs::write(full, text).unwrap();
     }
 
-    fn folder() -> PathBuf {
+    fn folder(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-monorepo-{}", std::process::id()));
+            .join(format!("harness-monorepo-{}", std::process::id()))
+            .join(name);
         if root.exists() {
             std::fs::remove_dir_all(&root).unwrap();
         }
@@ -101,15 +102,21 @@ tool = "harness"
         root
     }
 
-    /// The rows of one `verify fast --step check` run: `(label, id)` pairs, from `gate.json`.
     fn rows(root: &Path) -> (Option<i32>, Vec<(String, String)>) {
+        verify(root, &["fast"])
+    }
+
+    /// Keep a usage error from reusing a previous result.
+    fn verify(root: &Path, args: &[&str]) -> (Option<i32>, Vec<(String, String)>) {
         let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
-            .args(["verify", "fast"])
+            .arg("verify")
+            .args(args)
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")
             .env_remove("CI")
             .output()
             .unwrap();
+        assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
         let run = std::fs::read_dir(root.join(".artifacts/verify"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
@@ -127,7 +134,7 @@ tool = "harness"
                 let id = words.next()?.strip_suffix(':')?.to_owned();
                 Some((label, id))
             })
-            .filter(|(_, id)| id.starts_with("check"))
+            .filter(|(_, id)| id.starts_with("check") || id == "code")
             .collect();
         (output.status.code(), rows)
     }
@@ -138,7 +145,7 @@ tool = "harness"
 
     #[test]
     fn changed_units_run_one_by_one() {
-        let root = folder();
+        let root = folder("changed");
         let (code, first) = rows(&root);
         assert_eq!(code, Some(0), "{first:?}");
         assert_eq!(first, [row("PASS", "check@api"), row("PASS", "check@web")]);
@@ -154,5 +161,119 @@ tool = "harness"
         let (shared_code, shared) = rows(&root);
         assert_eq!(shared_code, Some(1), "{shared:?}");
         assert_eq!(shared, [row("FAIL", "check@api"), row("PASS", "check@web")]);
+    }
+
+    #[test]
+    fn repeat_one_step_for_all_units_after_a_skip() {
+        let root = folder("repeat");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("[[fast]]", "[[full]]"),
+        );
+        write(
+            &root,
+            "harness/quality.toml",
+            &QUALITY.replace("tier = \"fast\"", "tier = \"full\""),
+        );
+        let both = [row("PASS", "check@api"), row("PASS", "check@web")];
+        let (code, first) = verify(&root, &["full"]);
+        assert_eq!(code, Some(0));
+        assert_eq!(first, both);
+        let snapshot = root.join(".harness/state/snapshot-full.json");
+        let (idle, skipped) = verify(&root, &["full"]);
+        assert_eq!(idle, Some(0), "{skipped:?}");
+        assert_eq!(skipped, [row("SKIP", "check")]);
+        let before = std::fs::read(&snapshot).unwrap();
+        let (_, quiet) = verify(&root, &["full", "--step", "check"]);
+        assert_eq!(quiet, [row("SKIP", "check")]);
+        for flag in ["--all-units", "--all-crates"] {
+            let (exit, repeated) = verify(&root, &["full", "--step", "check", flag]);
+            assert_eq!(exit, Some(0));
+            assert_eq!(repeated, both);
+        }
+        write(&root, "services/api/broken", "x\n");
+        let (exit, failed) = verify(&root, &["full", "--step", "check", "--all-units"]);
+        assert_eq!(exit, Some(1));
+        assert_eq!(failed, [row("FAIL", "check@api"), row("PASS", "check@web")]);
+        assert_eq!(std::fs::read(snapshot).unwrap(), before);
+    }
+
+    #[test]
+    fn all_units_never_reports_a_package_test_when_no_unit_exists() {
+        for (name, project) in [
+            (
+                "disabled",
+                format!("{PROJECT}\n[repo]\npackages = \"none\"\n"),
+            ),
+            (
+                "empty",
+                PROJECT
+                    .replace("apps/web/**", "absent/*")
+                    .replace("services/api", "missing/*"),
+            ),
+        ] {
+            let root = folder(name);
+            write(&root, "harness/project.toml", &project);
+            let (exit, result) = verify(&root, &["fast", "--step", "check", "--all-units"]);
+            assert_eq!(exit, Some(0), "{result:?}");
+            assert_eq!(result, [row("SKIP", "check")], "{name}");
+            assert_unchecked(&root);
+        }
+    }
+
+    fn assert_unchecked(root: &Path) {
+        let (exit, whole) = verify(root, &["fast", "--all-units"]);
+        assert_eq!(exit, Some(1), "{whole:?}");
+        assert!(whole.contains(&row("UNKNOWN", "code")), "{whole:?}");
+        assert!(!root.join(".harness/state/snapshot.json").exists());
+    }
+
+    #[test]
+    fn a_scoped_command_without_package_arguments_can_run_once() {
+        let root = folder("plain");
+        let plain = GATES.replace(", \"{packages}\"", "");
+        write(&root, "harness/gates.toml", &plain);
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{PROJECT}\n[repo]\npackages = \"none\"\n"),
+        );
+        assert_unchecked(&root);
+        let (exit, result) = verify(&root, &["fast", "--all-crates"]);
+        assert_eq!(exit, Some(0), "{result:?}");
+        assert_eq!(result, [row("PASS", "check")]);
+    }
+
+    #[test]
+    fn an_unavailable_library_check_cannot_cover_code() {
+        let root = folder("plain_library");
+        let plain = GATES.replace(", \"{packages}\"", "");
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!("{plain}packages = \"lib\"\n"),
+        );
+        assert_unchecked(&root);
+    }
+
+    #[test]
+    fn local_library_cannot_supply_a_missing_package_argument() {
+        let root = folder("library");
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!("{GATES}dir = \"services/api\"\npackages = \"lib\"\n"),
+        );
+        write(
+            &root,
+            "services/api/Cargo.toml",
+            "[package]\nname = \"api\"\nversion = \"0.1.0\"\n[workspace]\n",
+        );
+        write(&root, "services/api/src/lib.rs", "");
+        let (exit, result) = verify(&root, &["fast", "--step", "check", "--all-units"]);
+        assert_eq!(exit, Some(0), "{result:?}");
+        assert_eq!(result, [row("SKIP", "check")]);
+        assert_unchecked(&root);
     }
 }

@@ -2,21 +2,26 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-This page holds every item that waits for the owner. The tiers and the rules come from [agent-conduct.md](standards/agent-conduct.md#autonomy-tiers). Agents act alone at tiers T0 to T2. A tier T3 item, such as a threshold change, a protected path, a new dependency or an ADR to accept, goes here. A tier T4 act, such as a release or a forge setting, is the owner's alone and is never queued for an agent to do.
+Use this page for T3 decisions. For T0 to T2, work independently.
+Only the owner can perform T4 actions. See the [autonomy tiers](standards/agent-conduct.md#autonomy-tiers).
 
 ## How to add an item
 
-1. Add one row to the Open table for each T3 item. The ID is the next free `OQ-NNN`; IDs are never reused.
-2. Give your pick in the Proposed answer column, marked **Proposed**.
-3. Name what the item blocks: a plan step, a pull request or `nothing`.
-4. Keep working on other tasks.
-5. Ask the owner one consolidated question, listing every open row, only when the queue blocks all remaining work. In a headless run, run `harness blocked "<reason>"` instead of asking.
+1. Check the current task, decisions, approved plans and accepted architecture decision records (ADRs).
+2. If a decision already covers the work, use it. A protected change still needs owner approval of its head commit.
+3. For each new T3 decision, use the command below. Give one recommendation, its main cost and the work it blocks.
 
-An approved plan or an accepted ADR covers every step inside it. Do not queue those steps again.
+   ```sh
+   harness owner-queue add --item "<decision>" --why "<effect>" --proposed "<choice and cost>" --blocks "<step or nothing>"
+   ```
 
-When the owner answers, move the row to the Answered table with the date and the owner's words.
+4. Check `harness owner-queue list`. Each item has a new ID and a **Proposed** answer. Never reuse an ID.
+5. Continue independent work. Check other active branches for pending items. Different branches can have the same ID.
+6. Only if the decisions block all remaining work, ask one question for all open items.
+   With no person available, run `harness blocked "<reason>"`.
+7. When the owner replies, move each resolved row to Answered. Record the date and the exact decision.
 
 ## Open
 

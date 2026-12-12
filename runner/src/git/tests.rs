@@ -3,6 +3,11 @@
 use super::*;
 use crate::fixture::Fixture;
 
+thread_local! {
+    // Count only helpers on the calling thread. Other tests create repositories in parallel.
+    pub(super) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[test]
 fn has_path_reads_the_given_commit() {
     let (fixture, base) = on_branch("has_path_reads_the_given_commit");
@@ -279,6 +284,115 @@ fn commits_lists_branch_commits_oldest_first() {
     assert_eq!(found[1].parents, 1);
     assert_eq!(found[1].message.trim(), "add b\n\nWhy: b is needed.");
     assert_eq!(found[1].files, [PathBuf::from("b.rs")]);
+}
+
+#[test]
+fn commit_history_cost_does_not_grow_one_process_per_commit() {
+    let (fixture, base) = on_branch("git_history_cost");
+    let first = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.commit("empty change");
+    fixture.write("b file.rs", "fn b() {}\n");
+    let tip = fixture.commit("add b\n\nWhy: b is needed.");
+    CALLS.set(0);
+    let one = commits_to(fixture.root(), &base, &first).unwrap();
+    let short = CALLS.replace(0);
+    let all = commits_to(fixture.root(), &base, &tip).unwrap();
+    assert_eq!(one, all[..1]);
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[1].files, Vec::<PathBuf>::new());
+    assert_eq!(all[1].message, "empty change\n\n");
+    assert_eq!(all[2].files, [PathBuf::from("b file.rs")]);
+    assert_eq!(all[2].message, "add b\n\nWhy: b is needed.\n\n");
+    assert_eq!(short, 1);
+    assert_eq!(
+        CALLS.get(),
+        short,
+        "Git process count for three commits vs one"
+    );
+}
+
+#[test]
+fn history_uses_utf8_even_when_display_uses_utf16() {
+    let fixture = Fixture::new("git_history_display_encoding");
+    fixture.git_init();
+    let base = fixture.commit("base");
+    fixture.write("app.rs", "fn start() {}\n");
+    let head = fixture.commit("fix: display café");
+    fixture.git(&["config", "i18n.logOutputEncoding", "UTF-16"]);
+    let history = commits(fixture.root(), &base).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].sha, head);
+    assert_eq!(history[0].message, "fix: display café\n\n");
+    assert_eq!(history[0].files, [PathBuf::from("app.rs")]);
+}
+
+#[test]
+fn malformed_history_rejects_the_entire_range() {
+    let id = "a".repeat(64);
+    let good = format!("\0{id}\0\0root\n\0\nfile\0");
+    let parsed = parse_history(&good).unwrap();
+    assert_eq!(parsed[0].sha, id);
+    for bad in [
+        format!("\0{id}\0{}\0message\n\0", "b".repeat(40)),
+        format!("\0{id}\0invalid\0message\n\0"),
+        format!("\0{id}\0{id}\0message\n\0missing separator\0"),
+        format!("\0{id}\0{id}\0message\n\0\npartial"),
+        format!("\0{id}\0{id}\0"),
+        "\0invalid\0\0message\n\0".to_owned(),
+    ] {
+        assert!(parse_history(&format!("{good}{bad}")).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn history_preserves_roots_renames_and_merges() {
+    let fixture = Fixture::new("git_history_boundaries");
+    fixture.git_init();
+    let base = fixture.commit("unrelated");
+    fixture.git(&["switch", "--quiet", "--orphan", "other"]);
+    fixture.write("before", "same contents\n");
+    let root = fixture.commit("new root");
+    fixture.git(&["mv", "before", "after"]);
+    let tip = fixture.commit("rename");
+    fixture.git(&["switch", "--quiet", "-c", "side", &root]);
+    fixture.write("side", "side change\n");
+    fixture.commit("side");
+    fixture.git(&["switch", "--quiet", "other"]);
+    fixture.git(&["merge", "--quiet", "--no-ff", "-m", "merge side", "side"]);
+    let all = commits(fixture.root(), &base).unwrap();
+    assert_eq!(all.len(), 4);
+    assert_eq!(all[0].sha, root);
+    assert_eq!(all[0].parents, 0);
+    assert_eq!(all[0].files, [PathBuf::from("before")]);
+    let rename = all.iter().find(|c| c.sha == tip).unwrap();
+    assert_eq!(
+        rename.files,
+        [PathBuf::from("after"), PathBuf::from("before")]
+    );
+    assert_eq!(all[3].parents, 2);
+    assert_eq!(all[3].files, Vec::<PathBuf>::new());
+    assert_eq!(all[3].message, "merge side\n\n");
+    assert_eq!(
+        commits(fixture.root(), "HEAD").unwrap(),
+        Vec::<Commit>::new()
+    );
+    commits_to(fixture.root(), &base, "missing").unwrap_err();
+}
+
+#[cfg(unix)]
+#[test]
+fn commit_history_keeps_newlines_tabs_and_spaces_in_paths() {
+    let fixture = Fixture::new("git_history_paths");
+    fixture.git_init();
+    let base = fixture.commit("base");
+    let names = ["\nleading", " line\nbreak ", "name\twith tab"];
+    for name in names {
+        fixture.write(name, "new\n");
+    }
+    fixture.commit("a message\n\nAnother line.");
+    let found = commits(fixture.root(), &base).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].files, names.map(PathBuf::from));
 }
 
 #[test]

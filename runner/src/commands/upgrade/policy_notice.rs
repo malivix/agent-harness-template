@@ -15,11 +15,19 @@ use crate::scaffold::source::Source;
 /// file that does not load is said, never an error: a notice must not stop an upgrade half way,
 /// and a newer template's policy may hold keys this runner does not know.
 pub(super) fn lines(root: &Path, source: &Source) -> Vec<String> {
+    with_project(root, source, crate::config::project::Project::load(root))
+}
+
+pub(super) fn with_project(
+    root: &Path,
+    source: &Source,
+    project: Result<crate::config::project::Project, HarnessError>,
+) -> Vec<String> {
     let template_root = source.dir.join("template");
     if !root.join(FILE).is_file() || !template_root.join(FILE).is_file() {
         return Vec::new();
     }
-    load_and_compare(root, &template_root).unwrap_or_else(|error| {
+    project.and_then(|project| load_and_compare(root, &template_root, &project)).unwrap_or_else(|error| {
         vec![format!(
             "upgrade: could not compare {FILE} with the template's, so a missing refusal is not \
              named here: {error}"
@@ -28,8 +36,11 @@ pub(super) fn lines(root: &Path, source: &Source) -> Vec<String> {
 }
 
 /// [`compare`] for the project at `root`, with the packs `harness sync` compiles rules for.
-fn load_and_compare(root: &Path, template_root: &Path) -> Result<Vec<String>, HarnessError> {
-    let project = crate::config::project::Project::load(root)?;
+fn load_and_compare(
+    root: &Path,
+    template_root: &Path,
+    project: &crate::config::project::Project,
+) -> Result<Vec<String>, HarnessError> {
     let branch = project.workspace.default_branch.as_deref();
     Ok(compare(
         &Policy::load(root)?,

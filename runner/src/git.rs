@@ -73,6 +73,7 @@ fn plain_command(root: &Path, index: Index) -> Command {
 fn command(root: &Path, index: Index) -> Command {
     #[cfg(test)]
     let mut command = {
+        tests::CALLS.set(tests::CALLS.get() + 1);
         let mut command = plain_command(root, index);
         crate::fixture::isolate(&mut command, root);
         command
@@ -690,29 +691,70 @@ pub fn commits_to(root: &Path, base: &str, tip: &str) -> Result<Vec<Commit>, Har
     reject_option(base)?;
     reject_option(tip)?;
     let range = format!("{base}..{tip}");
-    let list = run_ok(root, &["rev-list", "--reverse", &range])?;
+    // Read the range in one walk. The final %n preserves the newline that
+    // `git log -1 --format=%B` added after each full message.
+    let text = run_ok(
+        root,
+        &[
+            "log",
+            "--reverse",
+            "--no-show-signature",
+            "--no-notes",
+            "--no-color",
+            "--encoding=UTF-8",
+            "--format=%x00%H%x00%P%x00%B%n",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--no-diff-merges",
+            "--root",
+            &range,
+            "--",
+        ],
+    )?;
+    parse_history(&text)
+}
+
+/// Each NUL-delimited record starts with an empty field, then a commit ID,
+/// parents, message and zero or more paths. Only the first path has a separator
+/// newline. A path itself can start with a newline but can never be empty.
+fn parse_history(text: &str) -> Result<Vec<Commit>, HarnessError> {
+    let malformed = || environment("git log returned an invalid commit record".to_owned());
+    if !text.is_empty() && !text.ends_with('\0') {
+        return Err(malformed());
+    }
+    let mut fields = text.split_terminator('\0').peekable();
     let mut found = Vec::new();
-    for sha in list.split_whitespace() {
-        let parents = parent_count(root, sha)?;
-        let message = run_ok(root, &["log", "-1", "--format=%B", sha])?;
-        let files = run_ok(
-            root,
-            &[
-                "diff-tree",
-                "--no-commit-id",
-                "--name-only",
-                "-r",
-                "-z",
-                "--no-renames",
-                "--root",
-                sha,
-            ],
-        )?;
+    while let Some(marker) = fields.next() {
+        let sha = fields.next().ok_or_else(malformed)?;
+        let parent_ids = fields.next().ok_or_else(malformed)?;
+        let message = fields.next().ok_or_else(malformed)?;
+        if !marker.is_empty() || !is_object_id(sha) || !message.ends_with('\n') {
+            return Err(malformed());
+        }
+        let mut parents = 0_u8;
+        for id in parent_ids.split_whitespace() {
+            if id.len() != sha.len() || !is_object_id(id) {
+                return Err(malformed());
+            }
+            parents = parents.saturating_add(1);
+        }
+        let mut files = Vec::new();
+        while let Some(path) = fields.next_if(|field| !field.is_empty()) {
+            let path = if files.is_empty() {
+                path.strip_prefix('\n')
+                    .filter(|p| !p.is_empty())
+                    .ok_or_else(malformed)?
+            } else {
+                path
+            };
+            files.push(PathBuf::from(path));
+        }
         found.push(Commit {
             sha: sha.to_owned(),
-            parents: u8::try_from(parents).unwrap_or(u8::MAX),
-            message,
-            files: paths(&files).collect(),
+            parents,
+            message: message.to_owned(),
+            files,
         });
     }
     Ok(found)

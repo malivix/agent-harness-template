@@ -25,6 +25,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::config::gates::{Action, Scope, Step};
 use crate::config::project::{Packages, Project, Unit};
 use crate::exit::HarnessError;
 use crate::verify::crates::{self, Crate};
@@ -83,7 +84,7 @@ pub fn changed_packages(
     let mut touched = BTreeSet::new();
     for path in changed {
         let owners = owners(project, workspace, path);
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         let matches = |globs: &[String]| {
             globs
                 .iter()
@@ -177,7 +178,7 @@ pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
                 continue;
             }
             let child = dir.join(&file_name);
-            let child_text = child.to_string_lossy().replace('\\', "/");
+            let child_text = crate::walk::path_text(&child);
             if crate::walk::glob_matches(glob, &child_text) {
                 found.push(package(&text, child.clone()));
             }
@@ -190,13 +191,57 @@ pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
     found
 }
 
+/// A unit program that takes the names or paths of the selected packages.
+pub(crate) fn expands_units(step: &Step) -> bool {
+    step.scope == Scope::ChangedCrates
+        && matches!(&step.action, Action::Program { args, .. }
+            if args.iter().any(|arg| arg == "{packages}"))
+}
+
+/// A nested Cargo workspace can supply a library for a local command. Only the
+/// root provider supplies package arguments. Let Cargo report unreadable manifests.
+pub(crate) fn has_library(
+    root: &Path,
+    step: &Step,
+    provider_has_lib: impl FnOnce() -> bool,
+) -> bool {
+    if expands_units(step) {
+        return provider_has_lib();
+    }
+    let folder = step.dir.as_ref().map(|dir| root.join(dir));
+    match folder.filter(|folder| folder.join("Cargo.toml").is_file()) {
+        Some(folder) => crates::workspace_crates(&folder)
+            .map_or(true, |crates| crates.iter().any(|krate| krate.has_lib)),
+        None => provider_has_lib(),
+    }
+}
+
+/// The step folder relative to the project. Both an omitted directory and `.` mean the root.
+pub(crate) fn step_dir(step: &Step) -> Option<&Path> {
+    let dir = Path::new(step.dir.as_deref()?);
+    let relative = dir.strip_prefix(".").unwrap_or(dir);
+    (!relative.as_os_str().is_empty()).then_some(relative)
+}
+
+/// Expand folder globs even when Cargo supplies the package names for the root.
+pub(crate) fn unit_folders<'a>(
+    root: &'a Path,
+    project: &'a Project,
+) -> impl Iterator<Item = (&'a Unit, PathBuf)> {
+    project.units.iter().flat_map(move |unit| {
+        unit_packages(root, unit)
+            .into_iter()
+            .map(move |pkg| (unit, pkg.dir))
+    })
+}
+
 /// The name and folder of each package, for `{path}` in `[repo] package_arg`.
 #[must_use]
 pub fn package_dirs(packages: &[Crate]) -> Vec<(String, String)> {
     packages
         .iter()
         .map(|krate| {
-            let dir = krate.dir.to_string_lossy().replace('\\', "/");
+            let dir = crate::walk::path_text(&krate.dir);
             let dir = if dir.is_empty() { ".".to_owned() } else { dir };
             (krate.name.clone(), dir)
         })

@@ -58,6 +58,9 @@ use expansion::{PackageInputs, expansion};
 mod pins;
 pub use pins::Unpinned;
 
+mod record_paths;
+use record_paths::RecordPaths;
+
 mod run_input;
 pub use run_input::RunInput;
 
@@ -80,7 +83,7 @@ mod workspace;
 
 /// The usage line of `verify`.
 const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
-                     [--all-crates] [--report-only] [--from-base]";
+                     [--all-units | --all-crates] [--report-only] [--from-base]";
 
 /// How many log lines a failure with no parsed diagnostic prints.
 const TAIL_LINES: usize = 20;
@@ -147,7 +150,12 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         match arg.as_str() {
             "--staged" => options.staged = true,
             "--ci" => options.ci = true,
-            "--all-crates" => options.crates = CrateScope::All,
+            "--all-units" => options.crates = CrateScope::AllUnits,
+            "--all-crates" => {
+                if options.crates == CrateScope::Changed {
+                    options.crates = CrateScope::All;
+                }
+            }
             "--report-only" => options.rows = Rows::ReportOnly,
             "--from-base" => options.level = Level::FromBase,
             "--step" => match rest.next() {
@@ -198,8 +206,8 @@ struct Inputs {
     /// The no-VCS snapshot taken at the start of the run, or `None` in a git checkout. A
     /// green run writes it, so the next run's change set starts there.
     snapshot: Option<snapshot::Snapshot>,
-    /// The folder of each package, for `{path}` in `[repo] package_arg`.
-    package_dirs: Vec<(String, String)>,
+    /// All available packages, including the ones this change did not select.
+    workspace: Vec<crates::Crate>,
     project: Project,
     branch: GatesFile,
     quality: QualityFile,
@@ -302,7 +310,6 @@ fn read_inputs(
         &changed,
         &project,
     );
-    let package_dirs = packages::package_dirs(&workspace);
     let lib_packages = workspace
         .iter()
         .filter(|krate| krate.has_lib && packages.contains(&krate.name))
@@ -310,7 +317,7 @@ fn read_inputs(
         .collect();
     Ok(Inputs {
         snapshot: None,
-        package_dirs,
+        workspace,
         project,
         branch,
         quality,
@@ -406,10 +413,12 @@ fn read_inputs_no_vcs(
 ) -> Result<Inputs, HarnessError> {
     let branch = GatesFile::load(root)?;
     let quality = QualityFile::load(root)?;
-    let (changed, taken) = snapshot::change_set(root)?;
+    let (changed, taken) = snapshot::change_set_for(root, options.tier)?;
     let workspace = packages::workspace_packages(root, &project)?;
     let packages = match options.crates {
-        CrateScope::All => workspace.iter().map(|krate| krate.name.clone()).collect(),
+        CrateScope::All | CrateScope::AllUnits => {
+            workspace.iter().map(|krate| krate.name.clone()).collect()
+        }
         CrateScope::Changed => packages::changed_packages(root, &project, &workspace, &changed),
     };
     let lib_packages = workspace
@@ -419,7 +428,7 @@ fn read_inputs_no_vcs(
         .collect();
     Ok(Inputs {
         snapshot: Some(taken),
-        package_dirs: packages::package_dirs(&workspace),
+        workspace,
         project,
         name: branch.default_branch.clone(),
         copy: DefaultCopy::Found(branch.clone()),
@@ -450,23 +459,27 @@ fn plan_run(
     root: &Path,
     inputs: &Inputs,
     options: &Options,
+    filter: &[String],
 ) -> Result<Vec<PlannedStep>, HarnessError> {
-    plan::plan(&PlanInput {
-        root,
-        uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
-        tier: options.tier,
-        branch: &inputs.branch,
-        baseline: inputs.copy.baseline(),
-        registry: CHECKS,
-        filter: &options.filter,
-        changed_files: &inputs.changed,
-        packages: &inputs.packages,
-        lib_packages: &inputs.lib_packages,
-        merge_base: inputs.merge_base.as_deref(),
-        history: inputs.history,
-        crates: options.crates,
-        place: inputs.place,
-    })
+    plan::plan_for_project(
+        &PlanInput {
+            root,
+            uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
+            tier: options.tier,
+            branch: &inputs.branch,
+            baseline: inputs.copy.baseline(),
+            registry: CHECKS,
+            filter,
+            changed_files: &inputs.changed,
+            packages: &inputs.packages,
+            lib_packages: &inputs.lib_packages,
+            merge_base: inputs.merge_base.as_deref(),
+            history: inputs.history,
+            crates: options.crates,
+            place: inputs.place,
+        },
+        &inputs.project,
+    )
 }
 
 /// Runs `verify` on the checkout at `root`, with `vars` as the process environment and the
@@ -485,16 +498,13 @@ fn run_in(
             code: ExitCode::Success,
         });
     };
-    let filtered = Options {
-        filter,
-        ..options.clone()
-    };
-    let planned = plan_run(root, &inputs, &filtered)?;
+    let planned = plan_run(root, &inputs, options, &filter)?;
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(root, &inputs)?;
     let pinning = pin_policy(options, vars);
     let unpinned = pins::check(root, &tools_root, &planned, pinning, path_var(vars))?;
-    let (head, clean) = start_records(root, options, vcs)?;
+    let records = RecordPaths::new(root, &inputs.project);
+    let measured = start_records(&records, options, vcs)?;
     let run_dir = logs::create_run(root, SystemTime::now())?;
     let expansion = expansion(
         root,
@@ -521,7 +531,7 @@ fn run_in(
         policy: &policy,
     };
     let reason = inputs.gate_diff_reason();
-    let result = run_steps(&RunInput {
+    let run = RunInput {
         root,
         tools_root: &tools_root,
         run_dir: &run_dir,
@@ -540,7 +550,8 @@ fn run_in(
         unpinned: &unpinned,
         report_only: options.rows == Rows::ReportOnly,
         report_steps: &options.core_reports,
-    })?;
+    };
+    let result = run_steps_in(&run, &records)?;
     write_timing(&run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
@@ -549,13 +560,13 @@ fn run_in(
         return Ok(Report { lines, code });
     }
     let mut rows = result.rows;
-    rows.extend(unchecked_row(root, options, &inputs)?);
+    rows.extend(unchecked_row(root, options, &inputs, &rows)?);
     let report = end_gate_run(
-        (root, options, vars),
+        (&records, options, vars),
         &planned,
         rows,
         (&run_dir, inputs.snapshot.as_ref()),
-        (head, clean),
+        measured,
     )?;
     let over = over_budget(options.tier, &planned);
     Ok(notes(report, inputs.first_run.as_deref(), over))
@@ -582,9 +593,16 @@ fn unchecked_row(
     root: &Path,
     options: &Options,
     inputs: &Inputs,
+    rows: &[Row],
 ) -> Result<Option<Row>, HarnessError> {
     if options.filter.is_empty() && options.tier != Tier::Scheduled && !inputs.from_base {
-        unchecked::row(root, &inputs.project, &inputs.branch)
+        unchecked::row(
+            root,
+            &inputs.project,
+            &inputs.branch,
+            &inputs.workspace,
+            rows,
+        )
     } else {
         Ok(None)
     }
@@ -640,17 +658,22 @@ fn first_run_note(mut report: Report, first_run: Option<&str>) -> Report {
 /// Ends a gate run: the core steps of a merge-base run as reports, the `THEIRS` rows
 /// ([`theirs`]), the ledger records ([`ledger_rows`]), then [`finish_run`].
 fn end_gate_run(
-    (root, options, vars): (&Path, &Options, &[(OsString, OsString)]),
+    (records, options, vars): (&RecordPaths<'_>, &Options, &[(OsString, OsString)]),
     planned: &[PlannedStep],
     rows: Vec<Row>,
     (run_dir, taken): (&Path, Option<&snapshot::Snapshot>),
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
     let rows = core_as_reports(rows, &options.core_reports);
-    let (rows, theirs) = theirs::attribute(root, rows, options, vars);
-    ledger_rows::record_run(root, options.tier, (planned, vars), &rows);
-    finish_run((root, options), run_dir, &rows, taken, (head, clean))
-        .map(|report| with_key_notes(root, theirs::note(report, theirs), planned))
+    let (rows, theirs) = theirs::attribute(records, rows, options, vars);
+    ledger_rows::record_run(records, options.tier, (planned, vars), &rows);
+    let report = finish_run((records, options), run_dir, &rows, taken, (head, clean))?;
+    let mut report = with_key_notes(records.root, theirs::note(report, theirs), planned);
+    if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
+    {
+        render::show_selected_reasons(&mut report.lines, &rows);
+    }
+    Ok(report)
 }
 
 /// The version control of the run, and the checkout whose `.harness/tools` holds the pinned
@@ -676,31 +699,34 @@ fn package_inputs(root: &Path, inputs: &Inputs) -> PackageInputs {
         packages: inputs.packages.clone(),
         lib_packages: inputs.lib_packages.clone(),
         package_arg: package_arg(root, &inputs.project),
-        package_dirs: inputs.package_dirs.clone(),
+        package_dirs: packages::package_dirs(&inputs.workspace),
     }
 }
 
 /// Ends a gate run: [`finish_gate_run`] in a git checkout; with no VCS the advisory record,
 /// and the snapshot `taken` at the start written after a green run of the whole tier.
 fn finish_run(
-    (root, options): (&Path, &Options),
+    (records, options): (&RecordPaths<'_>, &Options),
     run_dir: &Path,
     rows: &[Row],
     taken: Option<&snapshot::Snapshot>,
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
+    logs::copy_records_from(&records.gate, run_dir)?;
+    crate::verify::failure::Failure::write_all(run_dir, rows)?;
+    let root = records.root;
     let Some(taken) = taken else {
-        return finish_gate_run(root, options, run_dir, rows, (head, clean));
+        return finish_gate_run(records, options, run_dir, rows, (head, clean));
     };
     let mut report = finish_gate_run_advisory(root, options, run_dir, rows)?;
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
     if report.code == ExitCode::Success && options.filter.is_empty() {
-        snapshot::write(root, taken)?;
+        snapshot::write_for(root, options.tier, taken)?;
         report.lines.push(format!(
             "snapshot: {} files in {}",
             taken.files.len(),
-            snapshot::FILE
+            snapshot::file(options.tier)
         ));
     }
     Ok(report)
@@ -717,7 +743,6 @@ fn finish_gate_run_advisory(
     run_dir: &Path,
     rows: &[Row],
 ) -> Result<Report, HarnessError> {
-    logs::copy_records(root, run_dir)?;
     let home = crate::trust::process_config_home();
     let note = crate::trust::status(home.as_deref(), root).note();
     let (mut lines, code) = render::render(rows, run_dir);
@@ -754,10 +779,11 @@ fn core_as_reports(rows: Vec<Row>, core: &[String]) -> Vec<Row> {
 /// `target/quality/`, and a report pass writes none of them. The branch pass after a
 /// merge-base run keeps `target/quality/`, which holds the merge-base core records.
 fn start_records(
-    root: &Path,
+    records: &RecordPaths<'_>,
     options: &Options,
     vcs: Vcs,
 ) -> Result<(Option<String>, bool), HarnessError> {
+    let root = records.root;
     let (head, clean) = match vcs {
         Vcs::Git => (git::commit_of(root, "HEAD")?, git::is_clean(root)?),
         Vcs::None => (None, false),
@@ -765,36 +791,34 @@ fn start_records(
     match options.rows {
         Rows::Gate => {
             if options.core_reports.is_empty() {
-                logs::clear_records(root)?;
+                logs::clear_records_in(&records.gate)?;
             } else {
-                logs::clear_records_in(&logs::report_records_folder(root))?;
+                logs::clear_records_in(&records.report)?;
             }
             let measured = head
                 .clone()
                 .map(|commit| logs::MeasuredHead { commit, clean });
-            logs::write_head(root, measured.as_ref())?;
+            logs::write_head_in(&records.gate, measured.as_ref())?;
         }
-        Rows::ReportOnly => logs::clear_records_in(&logs::report_records_folder(root))?,
+        Rows::ReportOnly => logs::clear_records_in(&records.report)?,
     }
     Ok((head, clean))
 }
 
-/// Ends a gate run whose steps wrote `rows`: it copies the records into `run_dir`, writes
-/// [`logs::HEAD_FILE`] again with the tree state at the end, and writes `gate.json`.
+/// Write the final tree state to [`logs::HEAD_FILE`] and the result to `gate.json`.
 fn finish_gate_run(
-    root: &Path,
+    records: &RecordPaths<'_>,
     options: &Options,
     run_dir: &Path,
     rows: &[Row],
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
-    logs::copy_records(root, run_dir)?;
     let (lines, code) = render::render(rows, run_dir);
-    let clean = clean_at_end(root, (head.as_deref(), clean))?;
+    let clean = clean_at_end(records.root, (head.as_deref(), clean))?;
     let at_end = head
         .clone()
         .map(|commit| logs::MeasuredHead { commit, clean });
-    logs::write_head(root, at_end.as_ref())?;
+    logs::write_head_in(&records.gate, at_end.as_ref())?;
     let recorded = render::record_lines(rows, run_dir);
     gate_record(options, (head, clean), &recorded, code).write(run_dir)?;
     Ok(Report { lines, code })
@@ -912,8 +936,7 @@ fn approval_of(
     }
 }
 
-/// The packages the run covers: every crate with `--all-crates` or with no merge base, which
-/// fails closed, else the crates the change touches.
+/// Select all packages on request or without a merge base. Otherwise use the change set.
 fn select_packages(
     (root, workspace): (&Path, &[crates::Crate]),
     scope: CrateScope,
@@ -922,7 +945,7 @@ fn select_packages(
     project: &Project,
 ) -> Vec<String> {
     match (scope, merge_base) {
-        (CrateScope::All, _) | (CrateScope::Changed, None) => {
+        (CrateScope::All | CrateScope::AllUnits, _) | (CrateScope::Changed, None) => {
             workspace.iter().map(|krate| krate.name.clone()).collect()
         }
         (CrateScope::Changed, Some(_)) => {
@@ -1015,23 +1038,34 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
 /// Returns the error of an in-process check, and [`HarnessError::Environment`] when a log or
 /// record cannot be written.
 pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
+    let scratch = crate::config::project::scratch_of(input.root);
+    let records = RecordPaths::from_scratch(input.root, &scratch);
+    run_steps_in(input, &records)
+}
+
+fn run_steps_in(
+    input: &RunInput<'_>,
+    records: &RecordPaths<'_>,
+) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
     for planned in &per_unit::split(input) {
+        let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
+            &records.report
+        } else {
+            &records.gate
+        };
         if planned.verdict == Verdict::Removed {
             // The branch removed the step: it does not run and writes no record.
         } else if let Some(row) = render::verdict_row(planned) {
-            logs::write_record_in(
-                &records_folder(input, &planned.step.id),
-                &skipped_record(planned),
-            )?;
+            logs::write_record_in(folder, &skipped_record(planned))?;
             rows.push(row);
         } else {
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let (row, wall) = run_one(input, &planned.step, left)?;
+            let (row, wall) = run_one(input, &planned.step, left, folder)?;
             walls.push((planned.step.id.clone(), wall));
             rows.push(row);
         }
@@ -1047,15 +1081,6 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
         walls,
         wall: started.elapsed(),
     })
-}
-
-/// The folder the run writes the record of the step `id` to.
-fn records_folder(input: &RunInput<'_>, id: &str) -> PathBuf {
-    if input.report_only || input.report_steps.iter().any(|step| step == id) {
-        logs::report_records_folder(input.root)
-    } else {
-        logs::records_folder(input.root)
-    }
 }
 
 fn skipped_record(planned: &PlannedStep) -> StepRecord {
@@ -1076,6 +1101,7 @@ fn run_one(
     input: &RunInput<'_>,
     step: &Step,
     left: Option<Duration>,
+    folder: &Path,
 ) -> Result<(Row, Duration), HarnessError> {
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
@@ -1110,7 +1136,7 @@ fn run_one(
         log: &log,
         tail: &tail,
     });
-    logs::write_record_in(&records_folder(input, &step.id), &record)?;
+    logs::write_record_in(folder, &record)?;
     if row.kind.fails()
         && let Some(note) = fallback_note(input, step)?
     {

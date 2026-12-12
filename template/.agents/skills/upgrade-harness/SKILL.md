@@ -1,19 +1,26 @@
 ---
 name: upgrade-harness
-description: Upgrade the harness files to a newer template version and settle local edits. Use when the owner names a new template version or `harness upgrade --check` reports drift.
+description: Apply a template revision and keep local edits. Use for an upgrade request or a drift report.
 disable-model-invocation: true
 ---
 
 # Upgrade the harness
 
-1. `harness workon chore/upgrade-harness`. Work only in the worktree it prints.
-2. Run `harness upgrade --check <template-dir|git-ref>` and read the plan: `add`, `update`, `keep`, `skip-edited`, `skip-local`, `remove`, `leave-edited`.
-3. Run `harness upgrade <template-dir|git-ref>`. It updates `harness/harness.lock` and writes a `.harness-new` copy next to each file you edited locally.
-4. Settle each `.harness-new` file: merge the template change into the local file, keep the local intent, then delete the `.harness-new` file. Never leave one behind. When a line says `harness/policy.toml` refuses less than the template's, add the rules it names to `docs/owner-queue.md` as **Proposed**: that file is the owner's, and a rule may be missing on purpose.
-5. Run `harness sync`, then `harness verify fast`. Fix every FAIL row; never weaken a check to pass (HAR-03).
-6. Commit with a body that names the old and new template versions and each settled file.
-7. Ship with the `ship-a-change` skill. The upgrade touches critical files such as `harness/policy.toml` and the runner pin, so it is T3 when those change: add it to `docs/owner-queue.md` and wait. An upgrade that changes no T3 path merges as T2.
+1. Use the start procedure in `ship-a-change`. Select the local template folder at the requested revision.
+2. Use `harness upgrade --from <folder> --check`. Read the plan. Exit 1 with an upgrade notice means changes are available.
+3. Read the notices even on exit 0. Before another upgrade, resolve existing `.harness-new` copies as in step 6.
+   If the runner requests a new `runner_rev`, prepare a separate pull request first.
+   Include the indicated `runner_version` change. Get owner approval for the protected change. Follow the delivery procedure for that request.
+   After the merge, update the work branch from the default branch. Repeat the preview.
+4. Record missing deny rules as **Proposed** in the owner queue. Keep local policy until the owner decides.
+5. Examine each `remove` row. Run `harness upgrade --from <folder>`. Check the lock and report.
+   The project keeps `leave-edited` and `leave-linked` files. Their lock entries must be gone.
+6. Compare each `.harness-new` copy with the local file. Keep the local intent. Remove the copy only after you resolve the difference.
+7. Check links after the upgrade, including research that the links check excludes.
+   For an earlier deletion, restore the file or link to a fixed archive revision.
+8. Use `harness sync --check`. If files differ, examine the source settings before you use `harness sync`.
+9. Use the delivery procedure in `ship-a-change`. Include the old and new versions in the commit body.
 
 ## Reporting
 
-The old and new versions, the count per plan action, each settled file and how, the verify result, and the tier.
+Give both versions, action counts, local decisions, remaining differences, tier and check results.

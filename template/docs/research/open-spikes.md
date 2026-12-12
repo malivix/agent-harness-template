@@ -2,11 +2,14 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-05
+Date: 2026-12-12
 
-This file lists the open spikes, each with its question, origin, the rows it unblocks and its milestone, and the questions that have no spike ID yet. [RES-11](../standards/research.md#res-11-spikes-never-merge-code) says how a spike runs and what merges.
+This index lists open experiments and questions without an ID.
+See [RES-11](../standards/research.md#res-11-spikes-never-merge-code) for the procedure.
 
-A new spike takes the next free `SQ-NN` ID. IDs are never reused. A finished spike leaves this table, and its note in `spikes/` keeps the answer.
+1. Give each new spike the next free `SQ-NN` ID. Never reuse an ID.
+2. Add the question, source, affected rows and milestone to the table.
+3. At completion, keep the answer in the dated note under `spikes/`. Remove the row from the table.
 
 ## Spikes
 

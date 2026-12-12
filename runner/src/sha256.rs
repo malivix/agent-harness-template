@@ -85,16 +85,49 @@ const H0: [u32; 8] = [
 #[must_use]
 pub fn hex(data: &[u8]) -> String {
     let mut state = H0;
-    let bit_length = (data.len() as u64).wrapping_mul(8);
-    let mut message = data.to_vec();
-    message.push(0x80);
-    while message.len() % 64 != 56 {
-        message.push(0);
+    let tail = absorb(&mut state, data);
+    finish(state, data.len() as u64, tail)
+}
+
+/// Read whole blocks in bounded groups. Reuse the buffer across snapshot files.
+/// A short read can occur before EOF. Only a completed read to the limit or
+/// the end of the stream gives a chunk to the compressor.
+pub(crate) fn reader_hex(
+    mut reader: impl std::io::Read,
+    buffer: &mut Vec<u8>,
+) -> std::io::Result<String> {
+    use std::io::Read as _;
+    const CHUNK: usize = 1024 * 64;
+    let mut state = H0;
+    let mut length = 0_u64;
+    loop {
+        buffer.clear();
+        let count = reader.by_ref().take(CHUNK as u64).read_to_end(buffer)?;
+        length = length.wrapping_add(count as u64);
+        let tail = absorb(&mut state, buffer);
+        if count < CHUNK {
+            return Ok(finish(state, length, tail));
+        }
     }
-    message.extend_from_slice(&bit_length.to_be_bytes());
-    for block in message.as_chunks::<64>().0 {
-        compress(&mut state, block);
+}
+
+/// Compress complete blocks and return the remaining bytes.
+fn absorb<'a>(state: &mut [u32; 8], data: &'a [u8]) -> &'a [u8] {
+    let (blocks, tail) = data.as_chunks::<64>();
+    for block in blocks {
+        compress(state, block);
     }
+    tail
+}
+
+/// Pad only the final partial block. The length field can require a second block.
+fn finish(mut state: [u32; 8], length: u64, tail: &[u8]) -> String {
+    let mut padded = [0_u8; 128];
+    let end = if tail.len() < 56 { 64 } else { 128 };
+    padded[..tail.len()].copy_from_slice(tail);
+    padded[tail.len()] = 0x80;
+    padded[end - 8..end].copy_from_slice(&length.wrapping_mul(8).to_be_bytes());
+    absorb(&mut state, &padded[..end]);
     let mut text = String::with_capacity(64);
     for word in state {
         for shift in (0..8).rev() {

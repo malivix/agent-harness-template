@@ -9,16 +9,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use super::RecordPaths;
 use crate::commands::Report;
 use crate::lease;
 use crate::record::StepRecord;
-use crate::verify::logs;
 use crate::verify::render::{Row, RowKind};
 
 /// `rows` with each failure on paths other sessions lease turned into a `THEIRS` report row, and
 /// how many rows that turned.
 pub(super) fn attribute(
-    root: &Path,
+    paths: &RecordPaths<'_>,
     rows: Vec<Row>,
     options: &super::Options,
     vars: &[(OsString, OsString)],
@@ -26,7 +26,7 @@ pub(super) fn attribute(
     let Some(session) = crate::ledger::session_of(vars).filter(|_| !options.ci) else {
         return (rows, 0);
     };
-    let (lease_root, prefix) = lease::root_and_prefix(root);
+    let (lease_root, prefix) = lease::root_and_prefix(paths.root);
     let leases = lease::live(&lease_root, crate::clock::now());
     if leases.is_empty() {
         return (rows, 0);
@@ -38,7 +38,7 @@ pub(super) fn attribute(
             if row.kind != RowKind::Fail {
                 return row;
             }
-            match holder_of_all(root, &row.id, &prefix, (&leases, &session)) {
+            match holder_of_all(&paths.gate, &row.id, &prefix, (&leases, &session)) {
                 Some(holder) => {
                     count += 1;
                     let summary = row.lines.first().map_or("", String::as_str);
@@ -57,12 +57,12 @@ pub(super) fn attribute(
 
 /// The other session that leases the path of every finding of the step `step`, when one does.
 fn holder_of_all(
-    root: &Path,
+    folder: &Path,
     step: &str,
     prefix: &str,
     (leases, session): (&[lease::Lease], &str),
 ) -> Option<String> {
-    let file = logs::records_folder(root).join(format!("{step}.json"));
+    let file = folder.join(format!("{step}.json"));
     let record = StepRecord::from_json(&std::fs::read_to_string(file).ok()?).ok()?;
     let mut holders = record.findings.iter().map(|finding| {
         let path = finding.path.as_deref()?;
@@ -91,6 +91,7 @@ mod tests {
     use super::*;
     use crate::fixture::Fixture;
     use crate::record::{Finding, StepState};
+    use crate::verify::logs;
 
     fn finding(path: Option<&str>) -> Finding {
         Finding {
@@ -116,6 +117,7 @@ mod tests {
     fn only_rows_wholly_on_other_sessions_paths_turn() {
         let fixture = Fixture::new("theirs_attribute");
         let root = fixture.root();
+        let paths = RecordPaths::new(root, &crate::config::project::DEFAULTS);
         let write = |step: &str, findings: Vec<Finding>| {
             let record = StepRecord {
                 step: step.to_owned(),
@@ -142,7 +144,7 @@ mod tests {
         let rows = vec![fail_row("lint"), fail_row("mixed"), fail_row("nopath")];
         let local = super::super::parse_options(&["fast".to_owned()]).unwrap();
         let ci = super::super::parse_options(&["fast".to_owned(), "--ci".to_owned()]).unwrap();
-        let (rows, count) = attribute(root, rows, &local, &vars);
+        let (rows, count) = attribute(&paths, rows, &local, &vars);
         assert_eq!(count, 1);
         assert_eq!(rows[0].kind, RowKind::Report);
         assert_eq!(
@@ -151,9 +153,9 @@ mod tests {
         );
         assert_eq!(rows[1].kind, RowKind::Fail);
         assert_eq!(rows[2].kind, RowKind::Fail);
-        let (ci_rows, ci_count) = attribute(root, vec![fail_row("lint")], &ci, &vars);
+        let (ci_rows, ci_count) = attribute(&paths, vec![fail_row("lint")], &ci, &vars);
         assert_eq!((ci_rows[0].kind, ci_count), (RowKind::Fail, 0));
-        let (anon, anon_count) = attribute(root, vec![fail_row("lint")], &local, &[]);
+        let (anon, anon_count) = attribute(&paths, vec![fail_row("lint")], &local, &[]);
         assert_eq!((anon[0].kind, anon_count), (RowKind::Fail, 0));
         let report = note(
             Report {

@@ -16,8 +16,10 @@ pub(super) struct RunLock {
     _file: File,
 }
 
+/// Keep the lock beside the run archive. A step can change the scratch setting
+/// or rebuild the target folder. Neither operation may replace the lock.
 fn lock_path(root: &Path) -> PathBuf {
-    crate::config::project::scratch_of(root).join("verify.lock")
+    root.join(".artifacts").join("verify.lock")
 }
 
 fn open(root: &Path) -> Result<File, HarnessError> {
@@ -37,16 +39,20 @@ fn open(root: &Path) -> Result<File, HarnessError> {
         .map_err(failed)
 }
 
+fn lock_error(root: &Path, error: &std::io::Error) -> HarnessError {
+    HarnessError::Environment {
+        what: format!("cannot lock {}: {error}", lock_path(root).display()),
+        install: "check that the file system supports file locks".to_owned(),
+    }
+}
+
 /// Takes the lock when it is free. `None` means another run holds it.
 fn try_acquire(root: &Path) -> Result<Option<RunLock>, HarnessError> {
     let file = open(root)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(RunLock { _file: file })),
         Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(HarnessError::Environment {
-            what: format!("cannot lock {}: {error}", lock_path(root).display()),
-            install: "check that the file system supports file locks".to_owned(),
-        }),
+        Err(TryLockError::Error(error)) => Err(lock_error(root, &error)),
     }
 }
 
@@ -66,10 +72,7 @@ pub(super) fn acquire(root: &Path) -> Result<RunLock, HarnessError> {
         },
     )?;
     let file = open(root)?;
-    file.lock().map_err(|error| HarnessError::Environment {
-        what: format!("cannot lock {}: {error}", lock_path(root).display()),
-        install: "check that the file system supports file locks".to_owned(),
-    })?;
+    file.lock().map_err(|error| lock_error(root, &error))?;
     Ok(RunLock { _file: file })
 }
 

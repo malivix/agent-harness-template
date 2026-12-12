@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: collection choice, double indirection, type size, hasher choice and HashDoS, hash order in output, key consistency and capacity, with the clippy and cargo-deny checks for each. It feeds the Data structures section of [design.md](../../standards/design.md) and [performance.md](../../standards/performance.md).
+Scope: collection choice, double indirection, type size, hasher choice and HashDoS, hash order in output, key consistency and capacity, with the clippy and cargo-deny checks for each. It feeds the Data structures section of [design.md](../../../template/docs/standards/design.md) and [performance.md](../../../template/docs/standards/performance.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which data structure rules can a lint, a cargo-deny ban or an own check enforce in a Rust workspace that reads outside input?

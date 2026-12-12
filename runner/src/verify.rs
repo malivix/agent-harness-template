@@ -3,6 +3,7 @@
 
 pub mod base;
 pub mod crates;
+pub(crate) mod failure;
 pub mod gate_record;
 pub use gate_record::GateRecord;
 pub mod logs;

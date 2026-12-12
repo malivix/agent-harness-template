@@ -1,19 +1,21 @@
-//! `tools install`: puts every pinned tool into the main checkout's `.harness/tools/`. A
+//! `tools install`: puts the selected pinned tools into the main checkout's `.harness/tools/`. A
 //! linked worktree has no copy of its own, and `verify` there reads the same folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::Report;
-use crate::config::gates::{GatesFile, Step};
+use crate::config::gates::{Action, GatesFile, Step};
 use crate::config::tools::{
     Install, Installed, Tool, ToolsFile, bin_folder, binary_path, probe_installed,
 };
 use crate::exit::{ExitCode, HarnessError};
 use crate::hash::sha256_file;
 use crate::repo;
+use crate::verify::plan::Tier;
 
-const USAGE: &str = "usage: cargo xtask tools install [--skip-scheduled]";
+const USAGE: &str =
+    "usage: cargo xtask tools install [--skip-scheduled | --tier <fast|full|scheduled>]";
 /// Leaves out the tools that only the scheduled tier's steps name.
 const SKIP_SCHEDULED: &str = "--skip-scheduled";
 /// A generic client name for outside requests.
@@ -598,26 +600,85 @@ pub(super) fn only_scheduled(gates: &GatesFile, key: &str) -> bool {
     names(&gates.scheduled) && !names(&gates.fast) && !names(&gates.full)
 }
 
+/// Keep unassigned pins. A program or an in-process check can use them indirectly.
+pub(super) fn outside_tier(gates: &GatesFile, tier: Tier, key: &str) -> bool {
+    let names = |step: &Step| step.tool.as_deref() == Some(key);
+    !tier
+        .steps(gates)
+        .iter()
+        .any(|step| names(step) || calls(gates, step, key))
+        && gates
+            .fast
+            .iter()
+            .chain(&gates.full)
+            .chain(&gates.scheduled)
+            .any(names)
+}
+
+/// Keep possible indirect calls. The npm scripts in the TypeScript pack run
+/// with the same set of tools as a pull request, which excludes scheduled-only pins.
+fn calls(gates: &GatesFile, step: &Step, key: &str) -> bool {
+    match &step.action {
+        Action::Check(check) => {
+            check == "test-lists" || (check == "test-integrity" && key == "cargo-nextest")
+        }
+        Action::Program { program, args } => {
+            let file = program.rsplit(['/', '\\']).next().unwrap_or(program);
+            let name = file.strip_suffix(".exe").unwrap_or(file);
+            name == key
+                || matches!(
+                    name,
+                    "sh" | "bash" | "zsh" | "cmd" | "pwsh" | "powershell" | "env"
+                )
+                || (name == "npm"
+                    && !only_scheduled(gates, key)
+                    && args
+                        .iter()
+                        .any(|arg| matches!(arg.as_str(), "run" | "run-script" | "test" | "t")))
+                || args.iter().any(|arg| arg == key)
+                || (name == "cargo"
+                    && key
+                        .strip_prefix("cargo-")
+                        .is_some_and(|command| args.iter().any(|arg| arg == command)))
+        }
+    }
+}
+
 /// Runs the command for the main checkout. It downloads; an agent may run it, under the
 /// owner's decision of 2026-11-29.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    let skip_scheduled = match args {
-        [install] if install == "install" => false,
-        [install, flag] if install == "install" && flag == SKIP_SCHEDULED => true,
+    let (skip_scheduled, tier) = match args {
+        [install] if install == "install" => (false, None),
+        [install, flag] if install == "install" && flag == SKIP_SCHEDULED => (true, None),
+        [install, flag, name] if install == "install" && flag == "--tier" => {
+            let tier = Tier::parse(name).ok_or_else(|| HarnessError::Usage(USAGE.to_owned()))?;
+            (false, Some(tier))
+        }
         _ => return Err(HarnessError::Usage(USAGE.to_owned())),
     };
     let root = repo::main_checkout()?;
     let file = ToolsFile::load(&root)?;
-    let gates = if skip_scheduled {
+    let gates = if tier.is_some() {
+        // Use the same steps as local verification. Only the main checkout supplies pins.
+        Some(GatesFile::load(&repo::toplevel()?)?)
+    } else if skip_scheduled {
         Some(GatesFile::load(&root)?)
     } else {
         None
     };
     let mut lines = Vec::new();
+    let mut deferred = Vec::new();
     for tool in file.tools() {
-        if gates
-            .as_ref()
-            .is_some_and(|gates| only_scheduled(gates, &tool.key))
+        if let (Some(tier), Some(gates)) = (tier, &gates)
+            && outside_tier(gates, tier, &tool.key)
+        {
+            deferred.push(format!("{} {}: deferred", tool.key, tool.version));
+            continue;
+        }
+        if skip_scheduled
+            && gates
+                .as_ref()
+                .is_some_and(|gates| only_scheduled(gates, &tool.key))
         {
             lines.push(format!(
                 "{} {}: skipped, only the scheduled tier uses it",
@@ -634,6 +695,10 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         verify_installed(tool, &probe_installed(&root, tool)?)?;
         write_record(&root, tool)?;
         lines.push(format!("{} {}: installed", tool.key, tool.version));
+    }
+    if !deferred.is_empty() {
+        lines.extend(deferred);
+        lines.push("For all tiers and doctor, run cargo xtask tools install.".to_owned());
     }
     Ok(Report {
         lines,
@@ -671,7 +736,14 @@ mod tests {
 
     #[test]
     fn an_unknown_argument_is_a_usage_error() {
-        for args in [&["install", "--fast"][..], &["--skip-scheduled"], &[]] {
+        for args in [
+            &["install", "--fast"][..],
+            &["install", "--tier"],
+            &["install", "--tier", "debug"],
+            &["install", "--tier", "fast", "--skip-scheduled"],
+            &["--skip-scheduled"],
+            &[],
+        ] {
             let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
             assert!(
                 matches!(run(&args), Err(HarnessError::Usage(_))),

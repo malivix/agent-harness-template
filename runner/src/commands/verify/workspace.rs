@@ -8,8 +8,7 @@
 //!
 //! - a git repo changed when it has a commit past its merge base with the default branch, or an
 //!   uncommitted or untracked change;
-//! - a repo with no git changed when its snapshot change set is not empty (a repo with no
-//!   snapshot yet counts as changed);
+//! - a repo with no git changed when files differ from the selected tier's snapshot;
 //! - an unchanged main checkout prints one `SKIP` line, an unchanged worktree none;
 //!   `--repo <name>` (repeatable) runs only the named repos and their worktrees, changed or
 //!   not, and `--all-repos` runs every checkout;
@@ -26,8 +25,8 @@ use std::time::Instant;
 use super::{Options, parse_options, run_in, run_lock};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
-use crate::config::project::Project;
 use crate::exit::{ExitCode, HarnessError};
+use crate::verify::plan::Tier;
 use crate::workspace::{RepoAt, Workspace};
 use crate::{git, snapshot};
 
@@ -108,7 +107,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
         }
         for checkout in checkouts(&repo) {
             let main = checkout.dir == repo.dir;
-            let wanted = named || changed(&checkout).unwrap_or(true);
+            let wanted = named || changed(&checkout, options.tier).unwrap_or(true);
             let section = if wanted {
                 run_repo(&checkout, &options, &vars)
             } else if main {
@@ -144,9 +143,9 @@ fn checkouts(repo: &RepoAt) -> Vec<RepoAt> {
 }
 
 /// True when the repo has a change to check.
-fn changed(repo: &RepoAt) -> Result<bool, HarnessError> {
+fn changed(repo: &RepoAt, tier: Tier) -> Result<bool, HarnessError> {
     if !repo.git {
-        return Ok(!snapshot::change_set(&repo.dir)?.0.is_empty());
+        return Ok(!snapshot::change_set_for(&repo.dir, tier)?.0.is_empty());
     }
     let name =
         GatesFile::load(&repo.dir).map_or_else(|_| "main".to_owned(), |file| file.default_branch);
@@ -169,10 +168,9 @@ fn skipped(repo: &RepoAt, why: &str) -> Section {
 
 /// Runs one repo's verify in process; an error becomes that repo's `FAIL` section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
-    let result = run_lock::acquire(&repo.dir).and_then(|_lock| {
-        Project::load(&repo.dir)?;
-        run_in(&repo.dir, options, vars, Instant::now())
-    });
+    // run_in loads and validates the project after the lock is held.
+    let result = run_lock::acquire(&repo.dir)
+        .and_then(|_lock| run_in(&repo.dir, options, vars, Instant::now()));
     match result {
         Ok(report) => Section {
             advisory: report

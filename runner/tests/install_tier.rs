@@ -1,0 +1,311 @@
+//! Exercise the installer without a network or a package manager.
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fmt::Write as _;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use harness_runner::commands::tools_install::record_path;
+    use harness_runner::config::tools::binary_path;
+    use harness_runner::hash::sha256_file;
+    use harness_runner::scaffold::source::own_repo;
+
+    fn project(name: &str, gates: &str, keys: &[&str]) -> PathBuf {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("install-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(root.join("harness")).unwrap();
+        std::fs::create_dir_all(root.join(".harness/tools/bin")).unwrap();
+        std::fs::create_dir_all(root.join(".harness/tools/sha256")).unwrap();
+        std::fs::write(
+            root.join("harness/project.toml"),
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n",
+        )
+        .unwrap();
+        let head = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+        std::fs::write(root.join("harness/gates.toml"), format!("{head}{gates}")).unwrap();
+        let mut tools = String::new();
+        for key in keys {
+            writeln!(
+                tools,
+                "[tool.{key}]\nversion = \"1.2.3\"\nsource = \"https://example.test/{key}\""
+            )
+            .unwrap();
+            let path = binary_path(&root, key);
+            let body = format!("#!/bin/sh\necho {key} >> probes\necho '{key} 1.2.3'\n");
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::write(record_path(&root, key), sha256_file(&path).unwrap()).unwrap();
+        }
+        std::fs::write(root.join("harness/tools.toml"), tools).unwrap();
+        root
+    }
+
+    fn install(root: &Path, args: &[&str], expected: &[&str]) -> String {
+        std::fs::write(root.join("probes"), "").unwrap();
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .current_dir(root)
+            .args(["tools", "install"])
+            .args(args)
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.status.success(), "{text}");
+        let ran = std::fs::read_to_string(root.join("probes")).unwrap();
+        assert_eq!(ran.lines().collect::<Vec<_>>(), expected, "{text}");
+        text
+    }
+
+    #[test]
+    fn one_tier_preserves_shared_and_unassigned_tools() {
+        let gates = r#"
+[[fast]]
+id = "test"
+program = "cargo"
+tool = "cargo-nextest"
+timeout_s = 5
+
+[[full]]
+id = "all"
+program = "cargo"
+tool = "cargo-nextest"
+timeout_s = 5
+
+[[full]]
+id = "licenses"
+program = "cargo"
+tool = "cargo-deny"
+timeout_s = 5
+
+[[scheduled]]
+id = "docs"
+program = "lychee"
+tool = "lychee"
+timeout_s = 5
+"#;
+        let keys = ["cargo-deny", "cargo-nextest", "lychee", "unassigned"];
+        let root = project("tiers", gates, &keys);
+        let fast = install(&root, &["--tier", "fast"], &["cargo-nextest", "unassigned"]);
+        assert!(fast.contains("cargo-deny 1.2.3: deferred"), "{fast}");
+        assert!(fast.contains("lychee 1.2.3: deferred"), "{fast}");
+        assert!(fast.contains("tools install"), "{fast}");
+        install(
+            &root,
+            &["--skip-scheduled"],
+            &["cargo-deny", "cargo-nextest", "unassigned"],
+        );
+        install(&root, &[], &keys);
+    }
+
+    #[test]
+    fn fast_keeps_indirect_calls_and_other_tiers_can_be_selected() {
+        let gates = r#"
+[[fast]]
+id = "lint"
+program = "ruff"
+timeout_s = 5
+
+[[fast]]
+id = "licenses"
+program = "cargo"
+args = ["+stable", "deny", "check"]
+timeout_s = 5
+
+[[fast]]
+id = "inventory"
+check = "test-integrity"
+
+[[full]]
+id = "all"
+program = "cargo"
+tool = "cargo-nextest"
+timeout_s = 5
+
+[[full]]
+id = "all-lints"
+program = "ruff"
+tool = "ruff"
+timeout_s = 5
+
+[[scheduled]]
+id = "advisories"
+program = "cargo"
+tool = "cargo-deny"
+timeout_s = 5
+"#;
+        let keys = ["cargo-deny", "cargo-nextest", "ruff"];
+        let root = project("indirect", gates, &keys);
+        install(&root, &["--tier", "fast"], &keys);
+        install(&root, &["--tier", "full"], &["cargo-nextest", "ruff"]);
+        install(&root, &["--tier", "scheduled"], &["cargo-deny"]);
+    }
+
+    #[test]
+    fn a_test_list_can_run_any_installed_tool() {
+        let gates = r#"
+[[fast]]
+id = "list"
+check = "test-lists"
+
+[[full]]
+id = "test"
+program = "vitest"
+tool = "vitest"
+timeout_s = 5
+"#;
+        let root = project("lister", gates, &["vitest"]);
+        install(&root, &["--tier", "fast"], &["vitest"]);
+    }
+
+    #[test]
+    fn npm_scripts_can_use_tools_from_another_pack() {
+        for (command, args) in [("test", r#"["test"]"#), ("lint", r#"["run", "lint"]"#)] {
+            let gates = format!(
+                r#"
+[[fast]]
+id = "app"
+program = "npm"
+args = {args}
+timeout_s = 5
+
+[[full]]
+id = "licenses"
+program = "cargo"
+tool = "cargo-deny"
+timeout_s = 5
+
+[[scheduled]]
+id = "external-links"
+program = "lychee"
+tool = "lychee"
+timeout_s = 5
+"#
+            );
+            let root = project(command, &gates, &["cargo-deny", "lychee"]);
+            install(&root, &["--tier", "fast"], &["cargo-deny"]);
+        }
+    }
+
+    #[test]
+    fn linked_checkout_selects_steps_locally_and_pins_from_main() {
+        let gates = r#"
+[[full]]
+id = "lint"
+program = "ruff"
+tool = "ruff"
+timeout_s = 5
+"#;
+        let main = project("main", gates, &["ruff"]);
+        let tree = main.with_extension("linked");
+        std::fs::write(
+            main.join("harness/project.toml"),
+            "[workspace]\nlayout = \"repo\"\nvcs = \"git\"\n",
+        )
+        .unwrap();
+        for args in [
+            vec!["init", "-q", "-b", "main"],
+            vec!["add", "harness"],
+            vec![
+                "-c",
+                "user.name=Sample",
+                "-c",
+                "user.email=sample@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "feat: configure lint",
+            ],
+            vec![
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                tree.to_str().unwrap(),
+            ],
+        ] {
+            let result = own_repo(&mut Command::new("git"))
+                .current_dir(&main)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+        let path = tree.join("harness/gates.toml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("[[full]]", "[[fast]]");
+        std::fs::write(path, text).unwrap();
+        std::fs::write(tree.join("harness/tools.toml"), "").unwrap();
+        install(&tree, &["--tier", "fast"], &["ruff"]);
+        install(&main, &["--tier", "fast"], &[]);
+        check_worktree_versions(&main, &tree);
+    }
+
+    fn check_worktree_versions(main: &Path, tree: &Path) {
+        let path = tree.join("harness/gates.toml");
+        let gates = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(
+            path,
+            format!("{gates}parser = \"exit-code\"\nmeasure = \"QM-05\"\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            tree.join("harness/quality.toml"),
+            r#"version = 1
+[[row]]
+qm = "QM-05"
+step = "lint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "ruff"
+"#,
+        )
+        .unwrap();
+        let verify = || {
+            own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(tree)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env_remove("HARNESS_ALLOW_UNPINNED_TOOLS")
+                .env_remove("NEXO_ALLOW_UNPINNED_TOOLS")
+                .args(["verify", "fast", "--step", "lint"])
+                .output()
+                .unwrap()
+        };
+        let pins = std::fs::read_to_string(main.join("harness/tools.toml")).unwrap();
+        let local = tree.join("harness/tools.toml");
+        std::fs::write(&local, &pins).unwrap();
+        install(tree, &["--tier", "fast"], &["ruff"]);
+        let success = verify();
+        assert!(success.status.success(), "{success:?}");
+        assert!(
+            String::from_utf8_lossy(&success.stdout).contains("1 passed"),
+            "{success:?}"
+        );
+
+        std::fs::write(local, pins.replace("1.2.3", "1.2.4")).unwrap();
+        let failure = verify();
+        assert_eq!(failure.status.code(), Some(4), "{failure:?}");
+        let report = String::from_utf8_lossy(&failure.stderr);
+        assert!(report.contains("ruff 1.2.4"), "{failure:?}");
+        assert!(report.contains("main checkout pins ruff 1.2.3"), "{report}");
+        assert!(!report.contains("tools install"), "{report}");
+        assert_eq!(
+            std::fs::read_to_string(main.join("harness/tools.toml")).unwrap(),
+            pins
+        );
+    }
+}

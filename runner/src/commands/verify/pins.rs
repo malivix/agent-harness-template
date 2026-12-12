@@ -3,8 +3,8 @@
 //! A program step whose `tool` is set runs only when `.harness/tools/bin/<tool>` of the main
 //! checkout reports the version that `harness/tools.toml` of the current checkout pins. A
 //! worktree has no tools of its own: `tools install` writes them to the main checkout only. A
-//! missing or other version is exit 4 with the install command. A copy on the global `PATH`
-//! does not count.
+//! missing or other version is exit 4. A worktree with a different pin needs a separate
+//! checkout. A copy on the global `PATH` does not count.
 //!
 //! A local run may set [`ALLOW_UNPINNED`] to `1` while the pins are not installed. Each such
 //! step still runs, and its row says `UNPINNED <tool> <ran> (pin <version>)`, where `<ran>` is
@@ -95,7 +95,7 @@ pub(super) fn check(
                     tool.version,
                     tools::binary_path(tools_root, key).display()
                 ),
-                install: INSTALL.to_owned(),
+                install: recovery(root, tools_root, tool),
             });
         }
         let ran = running_version(tools_root, tool, path)?;
@@ -105,6 +105,27 @@ pub(super) fn check(
         );
     }
     Ok(unpinned)
+}
+
+/// Check the shared recipe only after a pin fails. A reinstall cannot resolve
+/// different versions in the linked worktree and the main checkout.
+fn recovery(root: &Path, tools_root: &Path, tool: &tools::Tool) -> String {
+    if root == tools_root {
+        return INSTALL.to_owned();
+    }
+    let Ok(shared) = ToolsFile::load(tools_root) else {
+        return "Check harness/tools.toml in the main checkout. The runner cannot load it."
+            .to_owned();
+    };
+    let key = &tool.key;
+    let reason = match shared.tool(key) {
+        Some(pin) if pin.version == tool.version => return INSTALL.to_owned(),
+        Some(pin) => format!("The main checkout pins {key} {}.", pin.version),
+        None => format!("The main checkout has no pin for {key}."),
+    };
+    format!(
+        "{reason} Use a separate clone with this worktree's harness/tools.toml. Install the pinned tools there and retry."
+    )
 }
 
 /// The version of the first copy of `tool` on `path` outside `.harness/tools/bin` of
@@ -234,6 +255,35 @@ mod tests {
             .unwrap(),
             Unpinned::new()
         );
+    }
+
+    #[test]
+    fn linked_pin_recovery_depends_on_the_shared_recipe() {
+        let current = fixture("linked_pin_recovery_current");
+        let main = fixture("linked_pin_recovery_main");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let reason = || {
+            let error =
+                check(current.root(), main.root(), &planned, Policy::Pinned, None).unwrap_err();
+            assert_eq!(error.exit_code(), ExitCode::Environment);
+            error.to_string()
+        };
+        assert!(reason().contains(INSTALL));
+        main.write(
+            "harness/tools.toml",
+            &TOOLS.replace("tool.fake", "tool.other"),
+        );
+        let missing = reason();
+        assert!(
+            missing.contains("main checkout has no pin for fake"),
+            "{missing}"
+        );
+        assert!(!missing.contains(INSTALL), "{missing}");
+        assert!(missing.contains("harness/tools.toml"), "{missing}");
+        main.write("harness/tools.toml", "invalid toml");
+        let invalid = reason();
+        assert!(invalid.contains("main checkout"), "{invalid}");
+        assert!(!invalid.contains(INSTALL), "{invalid}");
     }
 
     #[test]

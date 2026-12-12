@@ -4,16 +4,18 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-What the project keeps working across releases. Only the owner changes a rule. A rule marked **Proposed** is not in force. Owned elsewhere: version bumps and `Api-change:` ([GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools)), the changelog ([GIT-13](git-review.md#git-13-the-changelog-is-generated-from-commits)), API shape ([api-design.md](api-design.md)), dependencies ([SEC-05](security.md#sec-05-every-dependency-passes-the-deny-policy)), the toolchain pin ([harness.md section 7.1](harness.md#71-version-policy)).
+These rules define which contracts must continue to work across releases. Only the owner changes a rule. A rule marked **Proposed** is not in force. See [GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools) for versions and `Api-change:` and [GIT-13](git-review.md#git-13-the-changelog-is-generated-from-commits) for the changelog. Related topics include [API design](api-design.md), dependencies under [SEC-05](security.md#sec-05-every-dependency-passes-the-deny-policy) and [toolchain versions](harness.md#71-version-policy).
 
 ## 1. The public contracts
 
 ### COMPAT-01 Each public contract is listed with its snapshot
 
-- Rule: Every public contract has a row below with its surface ID, owner document and snapshot file. A new surface adds a row before it ships. Human terminal output is not a contract; scripts use a machine-readable output mode. The surface IDs are also in `harness/project.toml` `[commits] api_surfaces`, so an `Api-change:` trailer can name them.
+- Rule: Give each public contract a table row with its surface ID, owner document and snapshot file. Add a row for each new surface before release. List the IDs in `harness/project.toml` under `[commits] api_surfaces` so an `Api-change:` trailer can identify a surface.
 - Checked by: `review`.
 
-The project fills this table. The rows below are common surfaces; delete the ones the project lacks.
+Human terminal output is outside the contract. Scripts use a machine-readable output mode.
+
+Complete the table for the project. Remove rows for surfaces that the project does not have.
 
 | Surface ID | Contract | Owner document | Snapshot |
 | --- | --- | --- | --- |
@@ -29,27 +31,29 @@ The project fills this table. The rows below are common surfaces; delete the one
 
 ### COMPAT-02 A break needs a major version, decided per surface
 
-- Rule: A change listed as breaking below follows [GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools) for the bump, the `!` header and the `Api-change:` trailer, which names the surface ID. An added optional item is minor. Raising the minimum supported toolchain is minor.
+- Rule: For each breaking change below, follow [GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools) for the version increase, `!` header and `Api-change:` trailer. Name the surface ID in the trailer. An optional addition or an increase in the minimum supported toolchain version is a minor change.
 - Checked by: `check:commits` (report), `review`.
 
 | Surface ID | Breaking | Not breaking |
 | --- | --- | --- |
-| `cli` | remove or rename a command or flag; change a default; make an optional argument required | add a command, flag or alias |
-| `output` | remove or rename a field; change its type or meaning; drop a record kind | add an optional field |
-| `exit-codes` | change a code's meaning; reuse a code; map a cause to another code | none; a new code needs a new failure mode and a major bump |
-| `error-codes` | change a code's kind or meaning; reuse a retired code | add a code; retire one after deprecation |
-| `config` | remove or rename a key; change its meaning or default; add a required key | add an optional key with a default |
-| `state` | drop a reader for a format version the support window covers | add a format version with a migration |
+| `cli` | remove or rename a command or flag, change a default, or require a previously optional argument | add a command, flag or alias |
+| `output` | remove or rename a field, change its type or meaning, or remove a record kind | add an optional field |
+| `exit-codes` | change the meaning of a code, reuse a code or assign a different code to a cause | None. A new code requires a new failure mode and a major version increase. |
+| `error-codes` | change the kind or meaning of a code, or reuse a retired code | add a code or retire one after deprecation |
+| `config` | remove or rename a key, change its meaning or default, or add a required key | add an optional key with a default |
+| `state` | remove a reader for a format version within the support window | add a format version with a migration |
 | `api` | what the pack's semver reference calls major | what it calls minor |
-| `targets` | lower or drop a target's support tier | raise a support tier; add a target |
+| `targets` | lower or remove a target's support tier | raise a support tier or add a target |
 | `telemetry` | rename or remove a span, attribute or OTel metric | add one |
 
 ## 2. Deprecation
 
 ### COMPAT-03 Deprecate before you remove
 
-- Rule: A breaking removal is marked deprecated in the release that adds its replacement, warns on stderr with the replacement and the removal version on each use, keeps working for at least one minor release (and 90 days after 1.0), and goes only in the release COMPAT-02 requires. Only an owner-approved security fix skips the wait.
+- Rule: If removal breaks a contract, mark the item deprecated in the release that introduces its replacement. On each use, warn on stderr. Name the replacement and the removal version.
 - Checked by: `review`.
+
+Keep the item functional for at least one minor release. After 1.0, also allow at least 90 days. Remove it only in the release that COMPAT-02 requires. Only a security fix with owner approval can bypass the wait.
 
 | Item | How to deprecate |
 | --- | --- |
@@ -59,58 +63,70 @@ The project fills this table. The rows below are common surfaces; delete the one
 
 ## 3. Files on disk
 
-Durable: config files, lockfiles, stores, audit logs, credential files, saved user files. Caches and run files are disposable; an unknown cache version is deleted and rebuilt.
+Durable files include configuration files, lockfiles, stores, audit logs, credential files and saved user files. Caches and run files are disposable. Delete and rebuild a cache with an unknown version.
 
 ### COMPAT-04 Every durable file carries a format version
 
-- Rule: Each durable file the project writes holds an integer format version: a top-level key in TOML and JSON, a field on each JSONL record. `harness/formats.toml` lists every format name and version. A file newer than the build knows is refused with a config error and an upgrade hint, and never rewritten.
+- Rule: Include an integer format version in each durable file that the project writes. Use a top-level key in TOML and JSON and a field in each JSONL record. List each format name and version in `harness/formats.toml`.
 - Checked by: `review`.
+
+Reject a file with a version newer than the build supports. Give a configuration error and an upgrade hint. Never rewrite that file.
 
 ### COMPAT-05 Migrations go forward, write atomically and keep a backup
 
-- Rule: A migration reads version N and returns N plus 1, chained to the current version. A user-layer or state file is copied to `<file>.v<N>.bak`, then migrated and written back atomically (write a temporary file, then rename). A project file is migrated in memory only and rewritten only by a command that writes it. Each old version keeps a fixture and golden output under `tests/fixtures/formats/`.
+- Rule: Migrate from version N to N plus 1. Repeat until you reach the current version. Keep a fixture and golden output for each old version under `tests/fixtures/formats/`.
 - Checked by: `review`.
 
-Support window: every version since 1.0; before 1.0, the previous minor only.
+Before you migrate a user-layer or state file, copy it to `<file>.v<N>.bak`. Write the result atomically with a temporary file and a rename.
+
+Migrate a project file in memory only. Only a command that writes the project file can rewrite it.
+
+Support every version since 1.0. Before 1.0, support only the previous minor version.
 
 ### COMPAT-10 Paths join through Path, and text files use LF
 
-- Rule (**Proposed**): Code joins paths with the language's path type, never by string concatenation. The root `.gitattributes` fixes LF line endings. No two tracked paths differ only by case.
+- Rule (**Proposed**): Join paths only with the path type of the language, never by string concatenation. Set LF line endings in the root `.gitattributes`. Never track two paths that differ only by case.
 - Checked by: `check:links`, `review`.
 
 ## 4. Serialization evolution
 
 ### COMPAT-06 Inputs and outputs evolve by fixed serde rules
 
-- Rule: Each serialized type (serde in the rust pack, a schema library elsewhere) follows the row for its direction. A removed key or field name is never reused with a new meaning.
+- Rule: For each serialized type, follow the row for its direction. Never reuse a removed key or field name with a new meaning.
 - Checked by: `review`.
+
+The Rust pack uses serde. Other packs use a schema library.
 
 | Direction | Unknown field | Missing field | Rename | Unknown enum value |
 | --- | --- | --- | --- | --- |
-| Output: machine output, API results | readers ignore it; the project adds only optional fields | never; present or left out as documented | never | readers accept it as unknown |
+| Machine output and API results | Readers ignore it. The project adds only optional fields. | Fields must occur exactly as documented, including any permitted omissions. | never | readers accept it as unknown |
 | Wire input from servers and clients | ignore it | default or a typed error | not ours to choose | an `Unknown` variant, or a fail-closed path |
 | Config files | warn with the file and key path | default | old name kept as an alias, deprecated under COMPAT-03 | config error |
-| Security policy config | config error; the policy denies every request | default | as config | config error |
-| Durable state of the same version | error: the file is corrupt | error | never inside one version | error |
+| Security policy config | Configuration error. The policy denies every request. | default | as config | config error |
+| Durable state of the same version | error due to a corrupt file | error | never inside one version | error |
 
 ## 5. Updates
 
 ### COMPAT-08 Updates follow a fixed cadence
 
-- Rule: The toolchain moves to a new stable within the lag limit of the pack's toolchain-age row (QM-137 in the rust pack). Dependencies move one package per pull request, in a weekly batch; an advisory fix moves at once under an [SEC-08](security.md#sec-08-every-supply-chain-exception-has-id-reason-owner-and-expiry) exception. Tool pins in `harness/tools.toml` follow the same steps.
+- Rule: Update to a new stable toolchain within the age limit of the pack (QM-137 in the Rust pack). Update dependencies in a weekly batch with one package per pull request. Apply an advisory fix immediately under an [SEC-08](security.md#sec-08-every-supply-chain-exception-has-id-reason-owner-and-expiry) exception.
 - Checked by: `review`.
+
+Follow the same procedure for tool pins in `harness/tools.toml`.
 
 ## 6. Support tiers for target platforms
 
 ### COMPAT-09 Each target's support tier promises only what CI proves
 
-- Rule: `harness/targets.toml` lists each target with its support tier, and each tier names the CI job that proves its promise. A target never claims more than its jobs run. Lowering a target's tier is a breaking change under COMPAT-02.
+- Rule: List each target and its support tier in `harness/targets.toml`. Name the CI job that proves each tier. Claim only the support that those jobs demonstrate.
 - Checked by: `review`.
+
+A lower support tier is a breaking change under COMPAT-02.
 
 | Support tier | Promise | CI proof |
 | --- | --- | --- |
-| 1 | Release artifact. The full tier passes on that platform; a failure blocks the release. | `test-all` on that OS and architecture |
-| 2 | Release artifact. Builds and lints clean. Smoke test: `--version` and one real call. | a lint job for the target plus a smoke job |
+| 1 | Release artifact. The full tier passes on that platform. A failure blocks the release. | `test-all` on that OS and architecture |
+| 2 | Release artifact. The build and lint checks pass. The smoke test runs `--version` and one real call. | a lint job for the target plus a smoke job |
 | 3 | No artifact, no CI, no promise. May build from source. | none |
 
 The project's target assignment lives in `harness/targets.toml`.

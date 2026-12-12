@@ -25,7 +25,9 @@ use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
 use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
+use crate::config::project::Project;
 use crate::exit::HarnessError;
+use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
 use crate::verify::uses::{Uses, lost, uses};
 use crate::walk;
 
@@ -110,9 +112,18 @@ pub const BRANCH_SUFFIX: &str = "-branch";
 /// [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Config`] for a CI run without history, as [`check_history`] says. A run on
 /// the default-branch tip ([`History::DefaultTip`]) has its history, so it is never refused.
 pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
+    plan_for_project(input, &crate::config::project::DEFAULTS)
+}
+
+/// Also apply the project's shared build inputs to steps in its units.
+pub(crate) fn plan_for_project(
+    input: &PlanInput<'_>,
+    project: &Project,
+) -> Result<Vec<PlannedStep>, HarnessError> {
     if input.history == History::AsFound {
         check_history(input.place, input.baseline, input.merge_base)?;
     }
+    let selected_dirs = all_unit_dirs(input, project);
     let candidates = harness_first(input.registry, merged(input));
     check_filter(input.filter, &candidates)?;
     let mut planned = Vec::new();
@@ -121,7 +132,7 @@ pub fn plan(input: &PlanInput<'_>) -> Result<Vec<PlannedStep>, HarnessError> {
             continue;
         }
         let verdict = match uses(input.root, &step) {
-            Uses::Yes => verdict(input, &step),
+            Uses::Yes => verdict(input, &step, &selected_dirs),
             Uses::No(reason) => {
                 let gone = input
                     .uses_base
@@ -373,12 +384,39 @@ fn needs_vcs(step: &Step) -> bool {
     matches!(&step.action, Action::Check(id) if VCS_CHECKS.contains(&id.as_str()))
 }
 
-fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
+/// A shared build input or an explicit request selects the programs of every unit.
+/// Keep the real change set for workspace checks and the next snapshot.
+fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Vec<PathBuf> {
+    let shared = || {
+        input.changed_files.iter().any(|path| {
+            any_matches(&project.scope.build_inputs, std::slice::from_ref(path))
+                && !project.units.iter().any(|unit| unit.owns(path))
+        })
+    };
+    if !project.units.is_empty() && (input.crates == CrateScope::AllUnits || shared()) {
+        unit_folders(input.root, project)
+            .map(|(_, dir)| dir)
+            .collect()
+    } else {
+        Vec::new()
+    }
+}
+
+fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Verdict {
     if step.defer_to_ci && input.place == Place::Local {
         return Verdict::Defer;
     }
-    if step.packages == PackageFilter::Lib && !has_library(input, step) {
+    if step.packages == PackageFilter::Lib
+        && !has_library(input.root, step, || !input.lib_packages.is_empty())
+    {
         return Verdict::Skip("no changed crate has a library target".to_owned());
+    }
+    // An empty expansion would run the program once without a package argument.
+    if input.packages.is_empty()
+        && (expands_units(step)
+            || (input.crates == CrateScope::AllUnits && step.scope == Scope::ChangedCrates))
+    {
+        return Verdict::Skip("no unit selected".to_owned());
     }
     if input.history == History::Snapshot {
         if needs_merge_base(input.registry, step) || needs_vcs(step) {
@@ -398,26 +436,21 @@ fn verdict(input: &PlanInput<'_>, step: &Step) -> Verdict {
     {
         return Verdict::Skip("no crate changed".to_owned());
     }
-    if !step.when_changed.is_empty() && !any_matches(&step.when_changed, input.changed_files) {
+    let selected = matches!(step.action, Action::Program { .. })
+        && ((input.crates == CrateScope::AllUnits && step.scope == Scope::ChangedCrates)
+            || step_dir(step).is_some_and(|dir| selected_dirs.iter().any(|unit| unit == dir)));
+    if !step.when_changed.is_empty()
+        && !selected
+        && !any_matches(&step.when_changed, input.changed_files)
+    {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run
 }
 
-/// True when a library target is there to test: in the cargo workspace of the step's `dir`, else
-/// among the changed crates. A workspace that cargo cannot read counts, so the step shows why.
-fn has_library(input: &PlanInput<'_>, step: &Step) -> bool {
-    let folder = step.dir.as_ref().map(|dir| input.root.join(dir));
-    match folder.filter(|folder| folder.join("Cargo.toml").is_file()) {
-        Some(folder) => crate::verify::crates::workspace_crates(&folder)
-            .map_or(true, |crates| crates.iter().any(|krate| krate.has_lib)),
-        None => !input.lib_packages.is_empty(),
-    }
-}
-
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {
     changed.iter().any(|path| {
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         globs.iter().any(|glob| walk::glob_matches(glob, &text))
     })
 }

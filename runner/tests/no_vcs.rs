@@ -7,6 +7,7 @@
 mod tests {
     use harness_runner::scaffold::source::own_repo;
 
+    use std::fmt::Write as _;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -108,8 +109,13 @@ tool = "sh"
     }
 
     fn verify_with_note(root: &Path) -> (Output, Vec<String>, String) {
+        verify_tier(root, &["fast"])
+    }
+
+    fn verify_tier(root: &Path, args: &[&str]) -> (Output, Vec<String>, String) {
         let output = as_person()
-            .args(["verify", "fast"])
+            .arg("verify")
+            .args(args)
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")
             .env_remove("CI")
@@ -131,6 +137,250 @@ tool = "sh"
             .collect();
         let advisory = record["advisory"].as_str().unwrap().to_owned();
         (output, lines, advisory)
+    }
+
+    #[test]
+    fn a_scratch_edit_takes_effect_on_the_next_run() {
+        let root = folder("scratch_edit");
+        let config = "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\n";
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{config}scratch = \".harness/first\"\n"),
+        );
+        write(
+            &root,
+            "next.toml",
+            &format!("{config}scratch = \".harness/next\"\n"),
+        );
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "cat next.toml > harness/project.toml"),
+        );
+        write(&root, ".harness/next/quality/stale.json", "{}\n");
+        let steps = ["fast", "--step", "build", "--step", "commits"];
+        let (output, lines, _) = verify_tier(&root, &steps);
+        assert!(output.status.success(), "{output:?}");
+        assert!(row(&lines, "build").starts_with("PASS"));
+        assert!(row(&lines, "commits").starts_with("SKIP"));
+        let first = root.join(".harness/first/quality");
+        let next = root.join(".harness/next/quality");
+        let copy = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+            .join("quality");
+        assert!(
+            !copy.join("stale.json").exists(),
+            "copied an earlier result"
+        );
+        for name in ["build.json", "commits.json"] {
+            assert!(!next.join(name).exists(), "wrote {name} outside the run");
+            assert_eq!(
+                std::fs::read(first.join(name)).unwrap(),
+                std::fs::read(copy.join(name)).unwrap()
+            );
+        }
+        let ledger = harness_runner::ledger::read_all(&root);
+        assert!(ledger.iter().any(|line| {
+            line.entry
+                .steps
+                .contains(&("build".to_owned(), "clean".to_owned()))
+        }));
+        write(&root, "src/main.sh", "echo changed\n");
+        let (repeat, _, _) = verify_tier(&root, &steps);
+        assert!(repeat.status.success(), "{repeat:?}");
+        assert!(next.join("build.json").is_file());
+        assert!(!next.join("stale.json").exists());
+    }
+
+    #[test]
+    fn concurrent_local_runs_wait_across_a_scratch_edit() {
+        let root = folder("concurrent_scratch");
+        let body = r"if mkdir .artifacts/first 2>/dev/null; then
+    cp next.toml harness/project.toml || exit 4
+    touch .artifacts/ready
+    while test ! -f .artifacts/release; do sleep 0.02; done
+    echo first
+    exit 7
+fi
+echo second
+test -f .artifacts/release";
+        write(&root, "hold.sh", body);
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "sh hold.sh"),
+        );
+        write(
+            &root,
+            "next.toml",
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\nscratch = \".harness/next\"\n",
+        );
+        let run = |name| {
+            let err = std::fs::File::create(root.join(name)).unwrap();
+            as_person()
+                .args(["verify", "fast", "--step", "build"])
+                .current_dir(&root)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env("XDG_CONFIG_HOME", config_home(&root))
+                .stdout(std::process::Stdio::piped())
+                .stderr(err)
+                .spawn()
+                .unwrap()
+        };
+        let first = run("first.err");
+        let ready = root.join(".artifacts/ready");
+        let start = std::time::Instant::now();
+        let limit = std::time::Duration::from_secs(15);
+        while !ready.exists() && start.elapsed() < limit {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let mut second = run("second.err");
+        while !std::fs::read_to_string(root.join("second.err"))
+            .unwrap()
+            .contains("waiting")
+            && second.try_wait().unwrap().is_none()
+            && start.elapsed() < limit
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        write(&root, ".artifacts/release", "go");
+        let held = first.wait_with_output().unwrap();
+        let waited = second.wait_with_output().unwrap();
+        assert!(ready.is_file(), "{held:?}");
+        assert_eq!(held.status.code(), Some(1), "{held:?}");
+        assert!(
+            String::from_utf8_lossy(&held.stdout).contains("exited with 7: first"),
+            "{held:?}"
+        );
+        assert!(
+            waited.status.success(),
+            "second ran before release: {waited:?}"
+        );
+        assert!(
+            std::fs::read_to_string(root.join("second.err"))
+                .unwrap()
+                .contains("waiting")
+        );
+        let latest = root.join(".harness/next/quality/build.json");
+        let record = std::fs::read_to_string(latest).unwrap();
+        assert!(record.contains("\"ok\""), "{record}");
+    }
+
+    #[test]
+    fn blocked_quotes_the_last_gate_after_a_failed_step_edits_scratch() {
+        let root = folder("blocked_after_move");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace(
+                "test ! -f broken",
+                "cat next.toml > harness/project.toml && exit 1",
+            ),
+        );
+        write(
+            &root,
+            "next.toml",
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\nscratch = \".harness/next\"\n",
+        );
+        write(
+            &root,
+            ".harness/next/quality/stale.json",
+            r#"{"step":"stale","examined":1,"state":"fail","findings":[]}"#,
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+        let report = as_person()
+            .args(["blocked", "synthetic diagnostic"])
+            .current_dir(&root)
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .output()
+            .unwrap();
+        assert!(report.status.success(), "{report:?}");
+        let printed = String::from_utf8(report.stdout).unwrap();
+        let text = std::fs::read_to_string(root.join(printed.lines().last().unwrap())).unwrap();
+        assert!(text.contains("build (fail)"), "{text}");
+        assert!(!text.contains("stale"), "{text}");
+    }
+
+    #[test]
+    fn a_silent_failed_program_leaves_evidence_in_the_log_only() {
+        let root = folder("silent_exit");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "exit 7"),
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+        let log = lines
+            .iter()
+            .find_map(|line| line.strip_prefix("log: "))
+            .unwrap();
+        let log = root.join(log);
+        for stream in ["stdout", "stderr"] {
+            assert_eq!(std::fs::read(log.with_extension(stream)).unwrap().len(), 0);
+        }
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            text.contains("runner") && text.contains("exit code 7"),
+            "{text:?}"
+        );
+        let record =
+            std::fs::read_to_string(log.parent().unwrap().join("quality/build.json")).unwrap();
+        assert!(
+            record.contains("printed nothing") && record.contains("gate.json"),
+            "{record}"
+        );
+        assert!(
+            !record.contains("exit code 7"),
+            "the parser read a runner note"
+        );
+    }
+
+    #[test]
+    fn requested_skip_and_defer_reasons_print_before_the_summary() {
+        let root = folder("selected_reasons");
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!(
+                "{GATES}\n[[fast]]\nid = \"release\"\ncheck = \"links\"\ndefer_to_ci = true\n"
+            ),
+        );
+        let (first, _) = verify(&root);
+        assert!(first.status.success(), "{first:?}");
+        let snapshot = root.join(".harness/state/snapshot.json");
+        let before = std::fs::read(&snapshot).unwrap();
+        let (normal, _) = verify(&root);
+        assert!(normal.status.success(), "{normal:?}");
+        let ordinary = String::from_utf8_lossy(&normal.stdout);
+        assert!(
+            !ordinary.contains("SKIP ") && !ordinary.contains("DEFER "),
+            "{ordinary}"
+        );
+
+        let (out, saved, note) = verify_tier(
+            &root,
+            &[
+                "fast", "--step", "build", "--step", "commits", "--step", "release",
+            ],
+        );
+        assert!(out.status.success(), "{out:?}");
+        let printed = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(saved[0], "SKIP      build: no changed path matches");
+        assert_eq!(saved[1], "SKIP      commits: no VCS");
+        assert_eq!(saved[2], "DEFER     release: runs with --ci");
+        assert!(saved.last().unwrap().ends_with(&note));
+        assert_eq!(printed.lines().collect::<Vec<_>>(), saved, "{printed}");
+        assert_eq!(std::fs::read(snapshot).unwrap(), before);
     }
 
     /// N15: a person's pin of the policy, gates and quality files turns the verdict into
@@ -216,6 +466,199 @@ tool = "sh"
         );
     }
 
+    fn tiers(name: &str) -> PathBuf {
+        let root = folder(name);
+        let mut gates = GATES.to_owned();
+        let mut quality = QUALITY.to_owned();
+        for (tier, id) in [("full", "deep"), ("scheduled", "audit")] {
+            write!(
+                gates,
+                r#"
+[[{tier}]]
+id = "{id}"
+program = "sh"
+args = ["-c", "test -f src/main.sh"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+when_changed = ["src/**"]
+"#
+            )
+            .unwrap();
+            quality.push_str(
+                &QUALITY
+                    .replace("version = 1\n", "")
+                    .replace("build", id)
+                    .replace("fast", tier),
+            );
+        }
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        root
+    }
+
+    #[test]
+    fn only_a_complete_success_advances_its_own_tier() {
+        let root = tiers("independent");
+        let expect = |args: &[&str], step: &str, state: &str| {
+            let (out, lines, _) = verify_tier(&root, args);
+            assert_eq!(
+                out.status.code(),
+                Some(i32::from(state == "FAIL")),
+                "{lines:?}"
+            );
+            assert!(row(&lines, step).starts_with(state), "{args:?}: {lines:?}");
+        };
+        expect(&["full"], "deep", "PASS");
+        expect(&["fast"], "build", "PASS");
+        expect(&["scheduled"], "audit", "PASS");
+        expect(&["full"], "deep", "SKIP");
+        write(&root, "src/main.sh", "echo updated\n");
+        expect(&["full", "--step", "deep"], "deep", "PASS");
+        expect(&["scheduled"], "audit", "PASS");
+        expect(&["full"], "deep", "PASS");
+        expect(&["fast"], "build", "PASS");
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        expect(&["fast"], "build", "PASS");
+        expect(&["full"], "deep", "FAIL");
+        expect(&["full"], "deep", "FAIL");
+        expect(&["scheduled"], "audit", "FAIL");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_literal_backslash_cannot_hide_a_new_file_under_src() {
+        let root = folder("slash_twin");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "test ! -f src/bad"),
+        );
+        write(&root, r"src\bad", "same bytes");
+        let (first, lines) = verify(&root);
+        assert!(first.status.success() && row(&lines, "build").starts_with("PASS"));
+        let saved = std::fs::read(root.join(".harness/state/snapshot.json")).unwrap();
+        write(&root, "src/bad", "same bytes");
+        let (second, changed) = verify(&root);
+        assert_eq!(second.status.code(), Some(1), "{changed:?}");
+        assert!(row(&changed, "build").starts_with("FAIL"));
+        assert_eq!(
+            std::fs::read(root.join(".harness/state/snapshot.json")).unwrap(),
+            saved
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_single_file_glob_sees_a_literal_backslash() {
+        let root = folder("literal_name");
+        let gates = GATES
+            .replace("test ! -f broken", "test ! -f bad?item")
+            .replace("\"broken\"", "\"bad?item\"");
+        write(&root, "harness/gates.toml", &gates);
+        let (first, lines) = verify(&root);
+        assert!(first.status.success() && row(&lines, "build").starts_with("PASS"));
+        write(&root, r"bad\item", "new");
+        let (second, changed) = verify(&root);
+        assert_eq!(second.status.code(), Some(1), "{changed:?}");
+        assert!(row(&changed, "build").starts_with("FAIL"));
+    }
+
+    #[test]
+    fn a_version_two_snapshot_cannot_prove_which_file_was_checked() {
+        let root = folder("ambiguous_upgrade");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "test ! -f src/bad"),
+        );
+        write(&root, "src/bad", "same bytes");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        // Version 2 also stored a Unix file named `src\bad` under the key `src/bad`.
+        old.version = 2;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+    }
+
+    #[test]
+    fn version_two_removals_still_select_checks_during_upgrade() {
+        let root = folder("upgrade_removal");
+        let gates = GATES
+            .replace("test ! -f broken", "test -f required")
+            .replace("[\"src/**\", \"broken\"]", "[\"required\"]");
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "required", "input");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        old.version = 2;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        std::fs::remove_file(root.join("required")).unwrap();
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+    }
+
+    #[test]
+    fn a_shared_snapshot_cannot_prove_a_fast_success() {
+        let root = folder("upgrade");
+        write(&root, "broken", "x\n");
+        let mut old = harness_runner::snapshot::take(&root).unwrap();
+        old.version = 1;
+        write(
+            &root,
+            ".harness/state/snapshot.json",
+            &serde_json::to_string(&old).unwrap(),
+        );
+        let (out, lines) = verify(&root);
+        assert_eq!(out.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+    }
+
+    #[test]
+    fn workspace_selects_the_child_for_its_first_full_run() {
+        let root = tiers("workspace/child");
+        let workspace = root.parent().unwrap();
+        write(
+            workspace,
+            "harness/workspace.toml",
+            "version = 1\n[[repo]]\npath = \"child\"\n",
+        );
+        let run = |tier: &str| {
+            let out = as_person()
+                .args(["verify", tier])
+                .current_dir(workspace)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env("XDG_CONFIG_HOME", config_home(workspace))
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let fast = run("fast");
+        assert!(fast.contains("workspace: PASS; 1 of 1 repos ran"), "{fast}");
+        let full = run("full");
+        assert!(full.contains("workspace: PASS; 1 of 1 repos ran"), "{full}");
+        let ran = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .any(|entry| {
+                let record =
+                    std::fs::read_to_string(entry.unwrap().path().join("gate.json")).unwrap();
+                record.contains("PASS      deep:")
+            });
+        assert!(ran, "the full check must run inside the child");
+        assert!(run("full").contains("SKIP  child (unchanged)"));
+    }
+
     /// The fixture of design section 4, test 2: `fixtures/python-nogit`. It needs `python3`.
     #[test]
     fn python_nogit_fixture_is_green_and_advisory() {
@@ -254,5 +697,156 @@ tool = "sh"
                 std::fs::copy(entry.path(), to.join(&name)).unwrap();
             }
         }
+    }
+
+    /// Two independent units. Both programs read a shared input outside their own folder.
+    fn units(name: &str) -> PathBuf {
+        let root = folder(name);
+        let mut project = String::from(
+            "[workspace]\nlayout = \"monorepo\"\nvcs = \"none\"\n[scope]\nbuild_inputs = [\"shared/**\"]\n",
+        );
+        let mut gates = String::from("version = 1\n[repo]\ndefault_branch = \"main\"\n");
+        let mut quality = String::from("version = 1\n");
+        for unit in ["a", "b"] {
+            writeln!(
+                project,
+                "[[unit]]\nname = \"{unit}\"\npath = \"apps/{unit}\"\npacks = [\"typescript\"]"
+            )
+            .unwrap();
+            writeln!(
+                gates,
+                r#"[[fast]]
+id = "test-{unit}"
+dir = "apps/{unit}"
+program = "sh"
+args = ["-c", "test ! -f ../../shared/broken"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 10
+uses = ["package.json#scripts.test"]
+when_changed = ["apps/{unit}/**"]"#
+            )
+            .unwrap();
+            quality.push_str(
+                &QUALITY
+                    .replace("version = 1\n", "")
+                    .replace("\"build\"", &format!("\"test-{unit}\"")),
+            );
+            write(&root, &format!("apps/{unit}/app.js"), "export default 1;\n");
+            write(
+                &root,
+                &format!("apps/{unit}/package.json"),
+                r#"{"scripts":{"test":"node --test"}}"#,
+            );
+        }
+        write(&root, "harness/project.toml", &project);
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        let (output, first) = verify(&root);
+        assert!(output.status.success(), "{first:?}");
+        for id in ["test-a", "test-b"] {
+            assert!(row(&first, id).starts_with("PASS"), "{first:?}");
+        }
+        root
+    }
+
+    #[test]
+    fn unit_steps_recheck_shared_inputs_but_ignore_unrelated_edits() {
+        let root = units("shared");
+        write(&root, "apps/a/app.js", "export default 2;\n");
+        let (_, single) = verify(&root);
+        assert!(row(&single, "test-a").starts_with("PASS"), "{single:?}");
+        assert!(row(&single, "test-b").starts_with("SKIP"), "{single:?}");
+        write(&root, "shared/broken", "x\n");
+        let (output, shared) = verify(&root);
+        for id in ["test-a", "test-b"] {
+            assert!(row(&shared, id).starts_with("FAIL"), "{shared:?}");
+        }
+        assert_eq!(output.status.code(), Some(1));
+    }
+
+    #[test]
+    fn unit_steps_cannot_hide_a_siblings_missing_test_script() {
+        let root = units("lost-script");
+        write(&root, "apps/b/package.json", "{}\n");
+        let (output, lost) = verify(&root);
+        assert!(row(&lost, "code").starts_with("UNKNOWN"), "{lost:?}");
+        assert!(lost.join(" ").contains("apps/b/app.js"), "{lost:?}");
+        assert!(!output.status.success());
+        write(
+            &root,
+            "apps/b/package.json",
+            r#"{"scripts":{"test":"npm run check"}}"#,
+        );
+        let (fixed, after) = verify(&root);
+        assert!(fixed.status.success(), "{after:?}");
+        assert!(row(&after, "test-b").starts_with("PASS"), "{after:?}");
+    }
+
+    #[test]
+    fn unit_steps_expand_folder_globs_and_accept_relative_dirs() {
+        let root = units("folder_glob");
+        let project = std::fs::read_to_string(root.join("harness/project.toml")).unwrap();
+        let head = project.split_once("[[unit]]").unwrap().0;
+        write(
+            &root,
+            "harness/project.toml",
+            &format!(
+                "{head}[[unit]]\nname = \"apps\"\npath = \"apps/*\"\npacks = [\"typescript\"]\n"
+            ),
+        );
+        let gates = std::fs::read_to_string(root.join("harness/gates.toml")).unwrap();
+        write(
+            &root,
+            "harness/gates.toml",
+            &gates.replace("dir = \"apps/a", "dir = \"./apps/a"),
+        );
+        let (output, unchanged) = verify(&root);
+        assert!(output.status.success(), "{unchanged:?}");
+        write(&root, "shared/broken", "x\n");
+        let (_, shared) = verify(&root);
+        for id in ["test-a", "test-b"] {
+            assert!(row(&shared, id).starts_with("FAIL"), "{shared:?}");
+        }
+        std::fs::remove_file(root.join("shared/broken")).unwrap();
+        write(&root, "apps/b/package.json", "{}\n");
+        let (_, lost) = verify(&root);
+        assert!(row(&lost, "code").starts_with("UNKNOWN"), "{lost:?}");
+        assert!(lost.join(" ").contains("apps/b/app.js"), "{lost:?}");
+    }
+
+    #[test]
+    fn all_units_repeats_a_pack_program_without_changing_other_filters() {
+        let root = units("repeat_pack");
+        let filtered = ["fast", "--step", "test-b"];
+        let forced = ["fast", "--step", "test-b", "--all-units"];
+        let (_, quiet, _) = verify_tier(&root, &filtered);
+        assert!(row(&quiet, "test-b").starts_with("SKIP"), "{quiet:?}");
+        let (_, legacy, _) = verify_tier(&root, &["fast", "--step", "test-b", "--all-crates"]);
+        assert!(row(&legacy, "test-b").starts_with("SKIP"), "{legacy:?}");
+        let (out, repeated, _) = verify_tier(&root, &forced);
+        assert!(out.status.success(), "{out:?}");
+        assert!(row(&repeated, "test-b").starts_with("PASS"), "{repeated:?}");
+        assert!(!repeated.join(" ").contains("test-a"), "{repeated:?}");
+        // This input is read by the test. The snapshot deliberately ignores it.
+        write(&root, ".artifacts/broken", "x\n");
+        let file = root.join("harness/gates.toml");
+        let before = std::fs::read_to_string(&file).unwrap();
+        write(
+            &root,
+            "harness/gates.toml",
+            &before.replace("../../shared/broken", "../../.artifacts/broken"),
+        );
+        let (_, quiet_again, _) = verify_tier(&root, &filtered);
+        assert!(
+            row(&quiet_again, "test-b").starts_with("SKIP"),
+            "{quiet_again:?}"
+        );
+        let (red, failed, _) = verify_tier(&root, &forced);
+        assert_eq!(red.status.code(), Some(1), "{failed:?}");
+        assert!(row(&failed, "test-b").starts_with("FAIL"), "{failed:?}");
+        write(&root, "apps/b/package.json", "{}\n");
+        let (_, unused, _) = verify_tier(&root, &forced);
+        assert!(row(&unused, "test-b").starts_with("SKIP"), "{unused:?}");
     }
 }

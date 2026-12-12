@@ -5,6 +5,9 @@
 //! steps, quality rows and tool pins to the seed files. The rest of `upgrade` then installs
 //! the pack's files. Run again, it adds what the project took out, and nothing twice.
 
+mod lists;
+
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::applications;
@@ -29,9 +32,18 @@ pub(super) fn wanted(
     root: &Path,
     asked: &[String],
     lock: &Lock,
+    preview: Option<&str>,
 ) -> Result<Vec<String>, HarnessError> {
     let mut names: Vec<String> = asked.to_vec();
-    for name in Project::load(root)?.all_packs() {
+    let project = match preview {
+        Some(text) => {
+            let project = Project::parse(text, &root.join(PROJECT))?;
+            crate::vcs::check_root(root, project.workspace.vcs)?;
+            project
+        }
+        None => Project::load(root)?,
+    };
+    for name in project.all_packs() {
         if !lock.packs.contains(&name) && !names.contains(&name) {
             names.push(name);
         }
@@ -40,31 +52,51 @@ pub(super) fn wanted(
     Ok(names)
 }
 
-/// Adds the packs `names` of `source` to the project at `root` and to `lock`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Config`] for an unknown pack or a file that does not parse, and
-/// [`HarnessError::Environment`] when one cannot be written.
-pub(super) fn add(
+/// The local files and lock after a successful pack addition.
+pub(super) struct Addition {
+    files: [(&'static str, String); 4],
+    lock: Lock,
+    line: String,
+}
+
+impl Addition {
+    pub(super) fn apply(self, root: &Path, lock: &mut Lock) -> Result<String, HarnessError> {
+        for (path, text) in self.files {
+            crate::sync::write_file(&root.join(path), &text)?;
+        }
+        *lock = self.lock;
+        Ok(self.line)
+    }
+}
+
+/// Prepare the files in memory. An invalid placement or conflicting definition must leave
+/// the project and any pending migrations unchanged.
+pub(super) fn plan(
     root: &Path,
     source: &Source,
     names: &[String],
-    lock: &mut Lock,
-) -> Result<Vec<String>, HarnessError> {
+    lock: &Lock,
+    preview: Option<String>,
+) -> Result<Addition, HarnessError> {
+    let mut next = lock.clone();
     for name in names {
-        let pack = pack::load(&source.packs(), name)?;
-        place(root, &pack)?;
-        if !lock.packs.contains(name) {
-            add_name(&mut lock.packs, name);
+        if !next.packs.contains(name) {
+            add_name(&mut next.packs, name);
         }
     }
-    let project = Project::load(root)?;
-    let packs: Vec<Pack> = lock
+    let packs: Vec<Pack> = next
         .packs
         .iter()
         .map(|name| pack::load(&source.packs(), name))
         .collect::<Result<_, _>>()?;
+    let mut text = match preview {
+        Some(text) => text,
+        None => crate::config::read(&root.join(PROJECT))?,
+    };
+    for pack in packs.iter().filter(|pack| names.contains(&pack.meta.name)) {
+        text = place(root, pack, text)?;
+    }
+    let project = Project::parse(&text, &root.join(PROJECT))?;
     let apps = applications(root, &project, &packs);
     let merged_of = |keep: &dyn Fn(&str) -> bool| {
         let some: Vec<_> = apps
@@ -74,20 +106,19 @@ pub(super) fn add(
             .collect();
         merge_for(&some, project.default_branch(), &project.harness.crate_dir)
     };
+    // Check the whole combination, including packs installed at an earlier version.
+    let all = merged_of(&|_| true)?;
     let merged = merged_of(&|name| name == "core" || names.iter().any(|added| added == name))?;
     let core = merged_of(&|name| name == "core")?;
-    seed_project(root, &merged)?;
-    let added = add_steps(root, &merged, &core)?;
-    add_rows(root, &merged, &core)?;
-    add_tools(root, &merged, &core)?;
     if lock.template_version == source.version {
-        // The seed files now hold what these packs give, so `upgrade` has nothing to offer.
-        let all = super::seeds(root, source, lock)?;
-        for (path, text) in super::seed_files(&all) {
-            lock.set(super::seed_entry(path, super::digest(text.as_bytes())));
-        }
+        let prior = merged_of(&|name| lock.packs.iter().any(|held| held == name))?;
+        record_additions(&mut next, &prior, &all);
     }
-    Ok(vec![format!(
+    let project = seed_project(root, text, &project, &merged)?;
+    let (gates, added) = add_steps(root, &merged, &core)?;
+    let quality = add_rows(root, &merged, &core)?;
+    let tools = add_tools(root, &merged, &core)?;
+    let line = format!(
         "upgrade: added pack {}; new steps: {}",
         names.join(", "),
         if added.is_empty() {
@@ -95,7 +126,31 @@ pub(super) fn add(
         } else {
             added.join(", ")
         }
-    )])
+    );
+    Ok(Addition {
+        files: [
+            (PROJECT, project),
+            (GATES, gates),
+            (QUALITY, quality),
+            (TOOLS, tools),
+        ],
+        lock: next,
+        line,
+    })
+}
+
+/// Record only the files that changed because of the addition. An installed pack can change
+/// without a version change. Keep its old digest so `seed_changes` offers the new defaults.
+fn record_additions(lock: &mut Lock, prior: &Merged, all: &Merged) {
+    let before = super::seed_files(prior);
+    for ((path, text), (_, old)) in super::seed_files(all).into_iter().zip(before) {
+        if lock
+            .entry(path)
+            .is_some_and(|entry| entry.sha256 == super::digest(old.as_bytes()))
+        {
+            lock.set(super::seed_entry(path, super::digest(text.as_bytes())));
+        }
+    }
 }
 
 /// Adds the pack `name`, with `core` kept last.
@@ -117,74 +172,56 @@ fn read(root: &Path, path: &str) -> Result<(String, toml::Table), HarnessError> 
 
 /// Puts `pack` where `init` would: on the root, or on the units that hold its files. A pack
 /// that the project names already stays where it is.
-fn place(root: &Path, pack: &Pack) -> Result<(), HarnessError> {
+fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessError> {
     let name = &pack.meta.name;
-    let project = Project::load(root)?;
+    let project = Project::parse(&text, &root.join(PROJECT))?;
     if project.all_packs().contains(name) {
-        return Ok(());
+        return Ok(text);
     }
-    let choice = detect::choose(root, &[pack], Asked::Named);
-    let (mut text, _) = read(root, PROJECT)?;
+    let choice = detect::choose_with_units(root, &[pack], Asked::Named, &project.units);
     if choice.units.is_empty() {
-        let mut packs = project.project.packs;
-        add_name(&mut packs, name);
-        text = set_key(&text, "project", "packs", &strings(&packs));
+        return lists::extend(
+            &text,
+            "project",
+            "packs",
+            &[toml::Value::String(name.clone())],
+        );
     }
+    let existing: BTreeSet<_> = project
+        .units
+        .iter()
+        .map(|unit| unit.path.as_str())
+        .collect();
+    let mut targets = BTreeSet::new();
+    let mut extra = Vec::new();
     for unit in &choice.units {
-        text = if project.units.iter().any(|held| held.path == unit.path) {
-            add_to_unit(&text, &unit.path, name).ok_or_else(|| HarnessError::Config {
-                path: PROJECT.into(),
-                line: None,
-                message: format!(
-                    "add `{name}` to `packs` of the [[unit]] at `{}` by hand, then run the \
-                     command again",
-                    unit.path
-                ),
-            })?
+        if existing.contains(unit.path.as_str()) {
+            targets.insert(unit.path.as_str());
         } else {
-            append(
-                &text,
-                &format!(
-                    "[[unit]]\nname = {}\npath = {}\npacks = {}\n",
-                    string(&unit.name),
-                    string(&unit.path),
-                    strings(std::slice::from_ref(name))
-                ),
-            )
-        };
+            extra.push(format!(
+                "[[unit]]\nname = {}\npath = {}\npacks = {}\n",
+                string(&unit.name),
+                string(&unit.path),
+                strings(std::slice::from_ref(name))
+            ));
+        }
     }
-    if !choice.units.is_empty() && project.workspace.layout == crate::config::project::Layout::Repo
-    {
+    if !targets.is_empty() {
+        text = lists::units(&text, &targets, name).ok_or_else(|| HarnessError::Config {
+            path: PROJECT.into(),
+            line: None,
+            message: format!(
+                "check the `packs` lists for {targets:?}. Add `{name}` to each list and try again"
+            ),
+        })?;
+    }
+    if !extra.is_empty() {
+        text = append(&text, &extra.join("\n"));
+    }
+    if project.workspace.layout == crate::config::project::Layout::Repo {
         text = set_key(&text, "workspace", "layout", "\"monorepo\"");
     }
-    crate::sync::write_file(&root.join(PROJECT), &text)
-}
-
-/// `text` with `pack` added to the one-line `packs` of the `[[unit]]` row at `path`; `None`
-/// when the row has none.
-fn add_to_unit(text: &str, path: &str, pack: &str) -> Option<String> {
-    let mut out: Vec<String> = text.lines().map(str::to_owned).collect();
-    let key = |line: &str, key: &str| toml::from_str::<toml::Table>(line).ok()?.remove(key);
-    let starts = |line: &String| line.trim_start().starts_with('[');
-    let wanted = toml::Value::String(path.to_owned());
-    let at = out
-        .iter()
-        .position(|line| !starts(line) && key(line, "path").as_ref() == Some(&wanted))?;
-    let begin = out.get(..at)?.iter().rposition(starts)?;
-    if out.get(begin)?.trim() != "[[unit]]" {
-        return None;
-    }
-    let line = out
-        .iter_mut()
-        .skip(begin + 1)
-        .take_while(|line| !line.trim_start().starts_with('['))
-        .find(|line| key(line, "packs").is_some())?;
-    let toml::Value::Array(mut packs) = key(line, "packs")? else {
-        return None;
-    };
-    packs.push(toml::Value::String(pack.to_owned()));
-    *line = format!("packs = {}", inline(&toml::Value::Array(packs)));
-    Some(format!("{}\n", out.join("\n")))
+    Ok(text)
 }
 
 fn strings(items: &[String]) -> String {
@@ -196,8 +233,13 @@ fn values(items: &[String]) -> toml::Value {
 }
 
 /// Adds the keys the packs set to `harness/project.toml`.
-fn seed_project(root: &Path, merged: &Merged) -> Result<(), HarnessError> {
-    let (mut text, raw) = read(root, PROJECT)?;
+fn seed_project(
+    root: &Path,
+    mut text: String,
+    project: &Project,
+    merged: &Merged,
+) -> Result<String, HarnessError> {
+    let raw: toml::Table = crate::config::parse_toml(&text, &root.join(PROJECT))?;
     let seeds = &merged.seeds;
     let probes = toml::Value::Array(
         seeds
@@ -226,7 +268,7 @@ fn seed_project(root: &Path, merged: &Merged) -> Result<(), HarnessError> {
             }
         }
         if list.len() > before {
-            text = set_key(&text, table, key, &inline(&toml::Value::Array(list)));
+            text = lists::extend(&text, table, key, &list[before..])?;
         }
     }
     if !seeds.ci_components.is_empty()
@@ -238,7 +280,14 @@ fn seed_project(root: &Path, merged: &Merged) -> Result<(), HarnessError> {
         let pin = crate::config::project::Ci::default().rust_toolchain;
         text = set_key(&text, "ci", "rust_toolchain", &string(&pin));
     }
-    let held = Project::load(root)?.test_list;
+    // As in init, the root Rust gates need Cargo package names even with other units.
+    if project.repo.packages.is_none()
+        && !project.units.is_empty()
+        && project.project.packs.iter().any(|name| name == "rust")
+    {
+        text = set_key(&text, "repo", "packages", &string("cargo"));
+    }
+    let held = &project.test_list;
     for list in seeds.test_lists.iter().filter(|list| !held.contains(list)) {
         let mut table = toml::Table::new();
         table.insert("unit".to_owned(), toml::Value::String(list.unit.clone()));
@@ -250,7 +299,8 @@ fn seed_project(root: &Path, merged: &Merged) -> Result<(), HarnessError> {
         let body = lines(&table, &["unit", "path", "argv", "pattern"]).join("\n");
         text = append(&text, &format!("[[test_list]]\n{body}\n"));
     }
-    crate::sync::write_file(&root.join(PROJECT), &text)
+    Project::parse(&text, &root.join(PROJECT))?;
+    Ok(text)
 }
 
 fn parse(text: &str) -> toml::Table {
@@ -259,7 +309,11 @@ fn parse(text: &str) -> toml::Table {
 
 /// Adds the steps of `merged` that the project lacks, and returns their IDs. What `core` alone
 /// gives is left out, here and below: the project has it, or took it out.
-fn add_steps(root: &Path, merged: &Merged, core: &Merged) -> Result<Vec<String>, HarnessError> {
+fn add_steps(
+    root: &Path,
+    merged: &Merged,
+    core: &Merged,
+) -> Result<(String, Vec<String>), HarnessError> {
     let (mut text, project) = read(root, GATES)?;
     let (merged, core) = (parse(&merged.gates), parse(&core.gates));
     let mut added = Vec::new();
@@ -278,12 +332,11 @@ fn add_steps(root: &Path, merged: &Merged, core: &Merged) -> Result<Vec<String>,
             );
         }
     }
-    crate::sync::write_file(&root.join(GATES), &text)?;
-    Ok(added)
+    Ok((text, added))
 }
 
 /// Adds the quality rows of `merged` that the project lacks.
-fn add_rows(root: &Path, merged: &Merged, core: &Merged) -> Result<(), HarnessError> {
+fn add_rows(root: &Path, merged: &Merged, core: &Merged) -> Result<String, HarnessError> {
     let (mut text, project) = read(root, QUALITY)?;
     let held = [rows(&project, "row"), rows(&parse(&core.quality), "row")].concat();
     for row in rows(&parse(&merged.quality), "row") {
@@ -295,11 +348,11 @@ fn add_rows(root: &Path, merged: &Merged, core: &Merged) -> Result<(), HarnessEr
             text = append(&text, &format!("[[row]]\n{body}\n"));
         }
     }
-    crate::sync::write_file(&root.join(QUALITY), &text)
+    Ok(text)
 }
 
 /// Adds the tool pins of `merged` that the project lacks.
-fn add_tools(root: &Path, merged: &Merged, core: &Merged) -> Result<(), HarnessError> {
+fn add_tools(root: &Path, merged: &Merged, core: &Merged) -> Result<String, HarnessError> {
     let (mut text, project) = read(root, TOOLS)?;
     let pins = |table: &toml::Table| table.get("tool").and_then(toml::Value::as_table).cloned();
     let held = pins(&project).unwrap_or_default();
@@ -313,7 +366,7 @@ fn add_tools(root: &Path, merged: &Merged, core: &Merged) -> Result<(), HarnessE
             text = append(&text, &format!("[tool.{name}]\n{body}\n"));
         }
     }
-    crate::sync::write_file(&root.join(TOOLS), &text)
+    Ok(text)
 }
 
 /// The `[[key]]` rows of `table`.

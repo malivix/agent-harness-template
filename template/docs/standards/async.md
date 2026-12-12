@@ -4,30 +4,34 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rules for concurrent and asynchronous code in any language. Only the owner changes a rule. Owned elsewhere: [CODE-08](code.md#code-08-bound-everything) (named limits). The pack supplement owns task holders, cancellation, locks and the runtime rules of its language.
+These rules apply to concurrent and asynchronous code in any language. Only the owner changes a rule. See [CODE-08](code.md#code-08-bound-everything) for named limits. The pack supplement covers task holders, cancellation, locks and the runtime.
 
 | Term | Meaning |
 | --- | --- |
 | task holder | The value that can wait for a task and stop it. |
-| cancel safe | Loses no data if dropped or cancelled early. |
-| outside wait | A wait on network, child process, socket, pipe, file lock or caller answer. |
+| cancel safe | An early drop or cancellation causes no data loss. |
+| outside wait | A wait for a network, child process, socket, pipe, file lock or caller response. |
 
 ## 1. Deadlines and queues
 
 ### ASYNC-05 Every outside wait has a deadline
 
-- Rule: Each outside wait has a deadline, through the language's timeout form or a timer port in pure code. HTTP clients come only from the project's one client builder, with connect and read timeouts. A deadline error names the wait and the limit.
+- Rule: Set a deadline for each outside wait. Use the timeout mechanism of the language or a timer port in pure code. Identify the wait and its limit in each deadline error.
 - Checked by: `pack:test-all`, `review`.
+
+Create HTTP clients only with the single project builder. Set connection and read timeouts.
 
 ### ASYNC-06 Channels are bounded and full means wait or refuse
 
-- Rule: Every channel has a named-constant capacity; never unbounded. On full, the sender waits under its deadline or returns a typed error, never dropping a message without a counted, logged reason.
+- Rule: Set a finite capacity for each channel with a named constant. When the channel is full, wait within the deadline or return a typed error. Never drop a message without counting and logging the reason.
 - Checked by: `review`.
 
 ### ASYNC-11 Retries go through one helper with a budget
 
-- Rule: Retry only through the one retry helper module, only operations marked safe to repeat, with backoff and jitter, a named attempt limit and the caller's deadline. Count and log each retry.
+- Rule: Use one helper module for all retries. Retry only operations marked safe to repeat.
 - Checked by: `review`.
+
+Use backoff and jitter. Respect the named attempt limit and the deadline of the caller. Count and log each retry.
 
 ## Rules in language packs
 

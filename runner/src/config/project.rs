@@ -124,7 +124,7 @@ impl Default for Identity {
 pub struct Paths {
     /// The folder of the harness config files.
     pub harness_dir: String,
-    /// The scratch folder of records, locks and merge-base builds. `None` picks `target` in a
+    /// The scratch folder of records and merge-base builds. `None` picks `target` in a
     /// cargo workspace, else `.harness/out`.
     pub scratch: Option<String>,
     /// The folder of the linked worktrees.
@@ -246,7 +246,7 @@ impl Unit {
         if self.is_folder_glob() {
             self.folder_of(path).is_some()
         } else if self.is_glob() {
-            let text = path.to_string_lossy().replace('\\', "/");
+            let text = crate::walk::path_text(path);
             crate::walk::glob_matches(&self.path, &text)
         } else {
             path.starts_with(self.path.trim_end_matches('/'))
@@ -261,7 +261,7 @@ impl Unit {
             return None;
         }
         let glob = self.path.trim_end_matches('/');
-        let text = path.to_string_lossy().replace('\\', "/");
+        let text = crate::walk::path_text(path);
         let parts: Vec<&str> = text.split('/').collect();
         let mut prefix = String::new();
         // Only a strict prefix is a folder; the file itself is never a package.
@@ -705,13 +705,19 @@ impl Project {
     /// would let a branch turn every history check, `protected-diff` among them, into `SKIP`),
     /// or a root inside another checkout that tracks it (ruling R-32).
     pub fn load(root: &Path) -> Result<Self, HarnessError> {
+        Ok(Self::load_present(root)?.map_or_default(|(project, _)| project))
+    }
+
+    /// Validate a project file and return the VCS that the root check found.
+    /// A caller that also accepts a gates file alone must check that root separately.
+    pub(crate) fn load_present(root: &Path) -> Result<Option<(Self, Vcs)>, HarnessError> {
         let path = root.join(FILE);
         if !path.is_file() {
-            return Ok(Self::default());
+            return Ok(None);
         }
         let project = Self::parse(&crate::config::read(&path)?, &path)?;
-        crate::vcs::check_root(root, project.workspace.vcs)?;
-        Ok(project)
+        let vcs = crate::vcs::check_root(root, project.workspace.vcs)?;
+        Ok(Some((project, vcs)))
     }
 
     /// Parses the text of a project file.

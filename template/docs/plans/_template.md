@@ -4,17 +4,25 @@ Status: active
 Owner: agent
 Date: YYYY-MM-DD
 
-This file is the template for every plan. Copy it to `docs/plans/active/YYYY-MM-DD-short-title.md` and replace each line in angle brackets. A plan is required for work longer than one session, or for a change to a public API, a schema, security code or anything hard to reverse ([DOC-05](../standards/docs.md#doc-05-plans-are-resumable)). The plan moves to `docs/plans/done/` in the commit that sets `Status: done`. A milestone plan moves when the owner accepts the milestone.
+Use this form for work across sessions and changes that are hard to reverse.
+Include changes to public APIs, schemas or security code (DOC-05 in `docs/standards/docs.md`).
 
-The seven sections from Goal to Not in scope are required. The sections after them are optional: keep one only when it changes a decision, and delete the rest. An approved plan covers every step inside it, so the agent does not ask the owner again for those steps.
+1. Copy this file to `docs/plans/active/YYYY-MM-DD-short-title.md`.
+2. Replace the text in angle brackets. Keep the seven sections from Goal to Not in scope.
+3. For harness plans, keep Verdicts and Lessons. Remove optional sections that do not affect a decision.
+4. At completion, set `Status: done`. Move the file to `docs/plans/done/` in the same commit.
+   For a milestone, wait for the owner to accept it first.
+
+Do not ask again about steps in an approved plan.
+Protected changes still need owner approval of the head commit.
 
 ## Goal
 
-<The outcome, and how the owner sees it. A command block that shows the result is best.>
+<What result will the owner see? Show the command if possible.>
 
 ## Paths
 
-<The globs the work may change, in backticks. An agent edits only files these match (AGT-02).>
+<List permitted patterns in backticks. Edit only files that match (AGT-02).>
 
 - `<glob>`
 
@@ -25,17 +33,17 @@ The seven sections from Goal to Not in scope are required. The sections after th
 
 ## Gates
 
-<The `harness verify` tier, and any extra step this plan adds.>
+<Give the `harness verify` tier and any extra steps.>
 
 ## Progress
 
-<One dated entry per session: what changed, the last proof and the next step.>
+<Add one dated entry per session.>
 
 - YYYY-MM-DD: <change>. Proof: `<command>` printed `<line>`. Next: step <N>.
 
 ## Decision log
 
-Agent picks are marked **Proposed**. A row the owner decided starts with "Owner:".
+Mark agent decisions **Proposed**. Start each owner decision with `Owner:`.
 
 | Date | Decision | Why |
 | --- | --- | --- |
@@ -46,11 +54,11 @@ Agent picks are marked **Proposed**. A row the owner decided starts with "Owner:
 
 ## Context
 
-<Optional. Facts a fresh reader needs before the steps make sense. Link, never copy (DOC-03).>
+<Optional. Link to facts that a new reader needs (DOC-03).>
 
 ## Design
 
-<Optional. One table per area. Every row is **Proposed** unless it names the owner.>
+<Optional. Use one table per area. Mark each row **Proposed** unless it names the owner.>
 
 ## Threat model
 
@@ -61,32 +69,37 @@ Agent picks are marked **Proposed**. A row the owner decided starts with "Owner:
 
 ## Options
 
-<Optional. At least two options, each with its cost.>
+<Optional. Give at least two options and the cost of each.>
 
 ## Recommendation
 
-<Optional. The pick and the reason, marked **Proposed**.>
+<Optional. Mark the choice **Proposed**. Give the reason.>
 
 ## Question for the owner
 
-<Optional. One question per decision, with the agent's pick marked **Proposed**. A tier T3 item also goes into the [owner queue](../owner-queue.md).>
+<Optional. Give one question per decision. Mark the recommendation **Proposed**.
+Add T3 items to `docs/owner-queue.md`. Continue independent work.>
 
 ## Verdicts
 
-<Required for a harness plan ([HAR-15](../standards/harness.md#har-15-keep-a-harness-change-only-on-evidence)); optional otherwise. A verdict is `helped`, `hurt`, `no effect`, `confounded` or `not measured`.>
+<Required for harness plans (HAR-15 in `docs/standards/harness.md`). Optional otherwise.>
+
+<Before an experiment, state the prediction, sample size and result that would disprove it.>
+<Compare both versions on the same inputs. Give counts, cost and limits.>
+<Use `helped`, `hurt`, `no effect`, `confounded` or `not measured`.>
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
 
 ## Lessons
 
-<Harness plans. At most one lesson per batch. A lesson that rests only on `confounded` rows is marked "(hypothesis)".>
+<For harness plans, keep at most one lesson per batch. If all its evidence is `confounded`, add "(hypothesis)".>
 
 - Cue: <what you saw>. Lesson: <what to do next time>. Evidence: <verdict rows>.
 
 ## Harness suggestions
 
-<Optional. Harness defects seen during the work. Suggestions only; the owner decides.>
+<Optional. Record defects and possible changes. The owner decides.>
 
 | Seen | Suggestion |
 | --- | --- |

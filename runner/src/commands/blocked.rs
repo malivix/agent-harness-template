@@ -4,9 +4,8 @@
 //! A second report in the same second gets `-2`, then `-3`. It has four headings in this
 //! order: the reason, the failing check, the conflicting spec line and the evidence. The
 //! reason is folded to one line and each `#` in it is escaped, so it cannot add a heading. The
-//! failing check lists each failed or unknown record of `target/quality/` with its first
-//! finding, oldest write first, so the last item is the last failed record. A `.json` file
-//! that is not a step record is listed as unreadable. The agent fills in the last two
+//! failing check lists the latest completed gate's FAIL and UNKNOWN rows in order. With no
+//! gate archive, it reads individual step records. The agent fills in the last two
 //! headings. The last line printed is the report path.
 //!
 //! The command also appends a `blocked` record to the ledger (`.harness/ledger/blocked.jsonl`,
@@ -19,6 +18,7 @@ use std::path::{Path, PathBuf};
 use super::{Report, problem_line};
 use crate::exit::{ExitCode, HarnessError};
 use crate::record::{StepRecord, StepState};
+use crate::verify::{GateRecord, failure, gate_record, logs};
 use crate::{artifacts, clock, repo};
 
 /// The usage line.
@@ -73,7 +73,8 @@ fn run_in(root: &Path, args: &[String], now: u64) -> Result<Report, HarnessError
     if reason.is_empty() {
         return Err(HarnessError::Usage(USAGE.to_owned()));
     }
-    let text = report_text(&reason, &failing_steps(root)?);
+    let (failing, source) = failing_steps(root)?;
+    let text = report_text(&reason, &failing, &source);
     let folder = artifacts::dir(root, "blocked")?;
     let path = write_new(&folder, &clock::utc_stamp(now), &text)?;
     Ok(Report {
@@ -92,38 +93,137 @@ fn one_line(reason: &str) -> String {
 }
 
 /// The report text.
-fn report_text(reason: &str, failing: &[String]) -> String {
+fn report_text(reason: &str, failing: &[String], source: &str) -> String {
     let failing = if failing.is_empty() {
-        "no failed step record in target/quality/\n".to_owned()
+        "no failed step record\n".to_owned()
     } else {
         let items: Vec<String> = failing.iter().map(|line| format!("- {line}")).collect();
         format!("{}\n", items.join("\n"))
     };
     format!(
         "# Blocked report\n\n## Reason\n\n{reason}\n\n## Failing check\n\n{failing}\n\
-         ## Conflicting spec line\n\n{FILL}\n\n## Evidence\n\n{FILL}\n"
+         ## Conflicting spec line\n\n{FILL}\n\n## Evidence\n\n{source}{FILL}\n"
     )
 }
 
-/// One line per failed or unknown record in `target/quality/`, oldest write first, then by
-/// step name: the step, its state and its first finding. The last one is marked as the last
-/// failed record. A `.json` file that is not a step record gives an unreadable line.
-fn failing_steps(root: &Path) -> Result<Vec<String>, HarnessError> {
-    let folder = crate::verify::logs::records_folder(root);
+/// Select the most recent completed gate. Report passes and interrupted runs have
+/// no gate record. A broken record must never send the reader to an older result.
+fn failing_steps(root: &Path) -> Result<(Vec<String>, String), HarnessError> {
+    let parent = logs::verify_folder(root);
+    let runs = match parent.symlink_metadata() {
+        Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+        Ok(meta) if meta.is_dir() => logs::run_folders(&parent)?,
+        _ => return Ok((vec!["Gate archive unavailable.".to_owned()], String::new())),
+    };
+    if !runs.is_empty() {
+        for run in runs.into_iter().rev() {
+            let path = run.join(gate_record::FILE);
+            let meta = path.symlink_metadata();
+            if meta
+                .as_ref()
+                .is_err_and(|error| error.kind() == ErrorKind::NotFound)
+            {
+                continue;
+            }
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            let mut source = format!("Gate record: `{}`\n\n", relative.display());
+            let lines = meta
+                .ok()
+                .filter(std::fs::Metadata::is_file)
+                .and_then(|_| archived_failures(&run, &mut source))
+                .unwrap_or_else(|| {
+                    vec!["Failure details unavailable. Check the gate record and logs.".to_owned()]
+                });
+            return Ok((lines, source));
+        }
+        return Ok((
+            vec!["No completed gate record is available.".to_owned()],
+            String::new(),
+        ));
+    }
+    let (mut warnings, mut lines) = record_lines(&logs::records_folder(root))?;
+    mark_last(&mut lines);
+    warnings.extend(lines);
+    Ok((warnings, String::new()))
+}
+
+/// A successful run can have raw failures that became reports. The final rows
+/// take precedence over those records. Never use text in a diagnostic as a path.
+fn archived_failures(run: &Path, source: &mut String) -> Option<Vec<String>> {
+    let gate = GateRecord::read(run).ok()??;
+    if gate.code == 0 {
+        return Some(Vec::new());
+    }
+    let path = run.join(failure::FILE);
+    match path.symlink_metadata() {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            // Older archives lack final states and order. List the raw observations
+            // under evidence only. A raw failure may have become a report.
+            let folder = run.join(logs::RECORDS);
+            if folder.symlink_metadata().ok()?.is_dir() {
+                let (warnings, lines) = record_lines(&folder).ok()?;
+                if !lines.is_empty() || !warnings.is_empty() {
+                    source.push_str(
+                        "Raw step records. The final verdict for each step is unavailable.\n\n",
+                    );
+                    for line in warnings.into_iter().chain(lines) {
+                        source.push_str("- ");
+                        source.push_str(&line);
+                        source.push('\n');
+                    }
+                    source.push('\n');
+                }
+            }
+            return None;
+        }
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let failures: Vec<failure::Failure> =
+        serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let mut lines = Vec::new();
+    for item in failures {
+        let state = match item.state {
+            StepState::Fail => "fail",
+            StepState::Unknown => "unknown",
+            StepState::Ok | StepState::Skipped => return None,
+        };
+        lines.push(one_line(&format!(
+            "{} ({state}): {}",
+            item.step, item.detail
+        )));
+    }
+    mark_last(&mut lines);
+    (!lines.is_empty()).then_some(lines)
+}
+
+fn mark_last(lines: &mut [String]) {
+    if lines.len() > 1
+        && let Some(last) = lines.last_mut()
+    {
+        last.push_str(" (the last failed record)");
+    }
+}
+
+/// Return read errors separately from raw failures in file time order.
+fn record_lines(folder: &Path) -> Result<(Vec<String>, Vec<String>), HarnessError> {
     let unreadable = |error: std::io::Error| HarnessError::Environment {
         what: format!("cannot read {}: {error}", folder.display()),
-        install: "check that target/quality/ is readable".to_owned(),
+        install: "check that the step records are readable".to_owned(),
     };
-    let entries = match std::fs::read_dir(&folder) {
+    let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
         Err(error) => return Err(unreadable(error)),
     };
     let mut records = Vec::new();
     let mut bad = Vec::new();
     for entry in entries {
-        let path = entry.map_err(unreadable)?.path();
-        if path.extension().is_none_or(|extension| extension != "json") {
+        let entry = entry.map_err(unreadable)?;
+        let path = entry.path();
+        if !entry.file_type().map_err(unreadable)?.is_file()
+            || path.extension().is_none_or(|extension| extension != "json")
+        {
             continue;
         }
         let name = path
@@ -142,17 +242,12 @@ fn failing_steps(root: &Path) -> Result<Vec<String>, HarnessError> {
     }
     records.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.step.cmp(&b.1.step)));
     bad.sort();
-    let mut lines: Vec<String> = records
+    let failures = records
         .iter()
         .filter_map(|(_, record)| failing_line(record))
+        .map(|line| one_line(&line))
         .collect();
-    if lines.len() > 1
-        && let Some(last) = lines.last_mut()
-    {
-        last.push_str(" (the last failed record)");
-    }
-    bad.extend(lines);
-    Ok(bad)
+    Ok((bad.iter().map(|line| one_line(line)).collect(), failures))
 }
 
 fn failing_line(record: &StepRecord) -> Option<String> {
@@ -289,6 +384,120 @@ mod tests {
             .trim_end()
     }
 
+    fn gate(fixture: &Fixture, suffix: u8, code: u8) {
+        fixture.write(
+            &format!(".artifacts/verify/20261129T000000.000Z-{suffix}/gate.json"),
+            &format!(
+                r#"{{"tier":"fast","head":null,"clean":false,"code":{code},"lines":[],"steps":[],"staged":false}}"#
+            ),
+        );
+    }
+
+    #[test]
+    fn latest_completed_gate_wins_even_after_a_report_run() {
+        let fixture = Fixture::new("latest_completed_gate");
+        gate(&fixture, 2, 0);
+        gate(&fixture, 10, 1);
+        fixture.write(
+            ".artifacts/verify/20261129T000000.000Z-10/failures.json",
+            r#"[{"step":"zz","state":"fail","detail":"bad input"},
+                 {"step":"aa","state":"unknown","detail":"no files\n## Reason"}]"#,
+        );
+        fixture.write(
+            ".artifacts/verify/20261129T000000.000Z-11/timing.json",
+            "{}",
+        );
+        fixture.write("target/quality/stale.json", "old");
+        let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        assert_eq!(
+            section(&text, "## Failing check"),
+            "- zz (fail): bad input\n- aa (unknown): no files \\#\\# Reason (the last failed record)"
+        );
+        assert!(section(&text, "## Evidence").contains("20261129T000000.000Z-10"));
+        gate(&fixture, 12, 0);
+        let clean = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let second = std::fs::read_to_string(clean.lines.last().unwrap()).unwrap();
+        assert!(section(&second, "## Failing check").starts_with("no failed step"));
+        assert!(!second.contains("bad input") && !second.contains("stale"));
+    }
+
+    #[test]
+    fn missing_or_broken_failure_evidence_does_not_hide_the_blocker() {
+        let fixture = Fixture::new("missing_failure_evidence");
+        gate(&fixture, 2, 1);
+        fixture.write("target/quality/stale.json", "old");
+        for file in ["missing", "failures.json", "gate.json"] {
+            fixture.write(
+                &format!(".artifacts/verify/20261129T000000.000Z-2/{file}"),
+                "bad",
+            );
+            let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+            let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+            assert!(
+                section(&text, "## Failing check").contains("unavailable"),
+                "{text}"
+            );
+            assert!(!text.contains("stale"), "{text}");
+        }
+    }
+
+    #[test]
+    fn unreadable_records_are_never_marked_as_the_last_failure() {
+        let fixture = Fixture::new("multiple_unreadable");
+        fixture.write("target/quality/one.json", "bad");
+        fixture.write("target/quality/two.json", "bad");
+        let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        assert_eq!(text.matches("(unreadable)").count(), 2);
+        assert!(!text.contains("last failed record"), "{text}");
+    }
+
+    #[test]
+    fn old_archives_do_not_claim_that_copy_order_is_run_order() {
+        let fixture = Fixture::new("old_archive");
+        gate(&fixture, 2, 1);
+        for id in ["zz", "aa"] {
+            fixture.write(
+                &format!(".artifacts/verify/20261129T000000.000Z-2/quality/{id}.json"),
+                &format!(r#"{{"step":"{id}","examined":1,"state":"fail","findings":[]}}"#),
+            );
+        }
+        let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        assert!(text.contains("zz (fail)") && text.contains("aa (fail)"));
+        assert!(!text.contains("last failed record"), "{text}");
+    }
+
+    #[test]
+    fn unfinished_runs_and_raw_records_cannot_decide_the_final_verdict() {
+        let fixture = Fixture::new("raw_reports");
+        let archive = ".artifacts/verify/20261129T000000.000Z-2";
+        let record = r#"{"step":"lint","examined":1,"state":"fail","findings":[]}"#;
+        fixture.write("target/quality/lint.json", record);
+        fixture.write(&format!("{archive}/quality/lint.json"), record);
+        let first = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let incomplete = std::fs::read_to_string(first.lines.last().unwrap()).unwrap();
+        assert!(
+            !section(&incomplete, "## Failing check").contains("lint (fail)"),
+            "{incomplete}"
+        );
+        fixture.write(
+            &format!("{archive}/gate.json"),
+            r#"{"tier":"fast","head":null,"clean":false,"code":1,"lines":["REPORT    lint: THEIRS","UNKNOWN   code: no checks"],"steps":[],"staged":false}"#,
+        );
+        let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        assert!(
+            !section(&text, "## Failing check").contains("lint (fail)"),
+            "{text}"
+        );
+        assert!(
+            section(&text, "## Evidence").contains("lint (fail)"),
+            "{text}"
+        );
+    }
+
     #[test]
     fn reason_cannot_add_a_heading() {
         let fixture = Fixture::new("reason_cannot_add_a_heading");
@@ -360,7 +569,7 @@ mod tests {
         let first = run_in(fixture.root(), &args(&["one"]), NOW).unwrap();
         let second = run_in(fixture.root(), &args(&["two"]), NOW).unwrap();
         let folder = fixture.root().join(".artifacts/blocked");
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), 2);
         assert!(first.lines.last().unwrap().ends_with("20261118T110640Z.md"));
         assert!(
             second.lines.last().unwrap().ends_with("-2.md"),

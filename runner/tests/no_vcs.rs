@@ -696,6 +696,59 @@ when_changed = ["src/**"]
     }
 
     #[test]
+    fn an_interrupted_replacement_is_never_used_for_a_skip() {
+        let root = folder("uncommitted_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test ! -f .artifacts/fault");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        // The snapshot bytes are complete but the gate is not yet published.
+        let pending = root.join(".harness/state/snapshot.pending");
+        std::fs::write(&pending, "").unwrap();
+        write(&root, ".artifacts/fault", "uncommitted\n");
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert!(pending.is_file());
+        std::fs::remove_file(root.join(".artifacts/fault")).unwrap();
+        assert!(row(&verify(&root).1, "build").starts_with("PASS"));
+        assert!(!pending.exists());
+        assert!(row(&verify(&root).1, "build").starts_with("SKIP"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_snapshot_link_does_not_hide_a_removal() {
+        let root = folder("dangling_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test -f src/main.sh");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        let snapshot = root.join(".harness/state/snapshot.json");
+        std::fs::remove_file(&snapshot).unwrap();
+        std::os::unix::fs::symlink("missing", &snapshot).unwrap();
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert!(snapshot.is_symlink());
+    }
+
+    #[test]
+    fn an_unknown_snapshot_version_cannot_hide_a_removal() {
+        let root = folder("unknown_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test -f src/main.sh");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        let path = root.join(".harness/state/snapshot.json");
+        let previous = r#"{"version":99,"files":{}}"#;
+        std::fs::write(&path, previous).unwrap();
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert_eq!(std::fs::read_to_string(path).unwrap(), previous);
+    }
+
+    #[test]
     fn workspace_selects_the_child_for_its_first_full_run() {
         let root = tiers("workspace/child");
         let workspace = root.parent().unwrap();

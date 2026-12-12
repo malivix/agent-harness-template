@@ -30,7 +30,7 @@ pub fn replace_file(
     install: &str,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
 ) -> Result<(), HarnessError> {
-    replace_file_after(dest, install, write, || Ok(()))
+    replace_file_after(dest, &temp_of(dest), install, write, || Ok(()))
 }
 
 /// Buffer the small writes from the JSON encoder. Flush before syncing
@@ -43,8 +43,16 @@ pub(crate) fn replace_json_after(
 ) -> Result<(), HarnessError> {
     use std::io::Write as _;
 
+    // A container can restart with the same PID after a crash. Never
+    // reuse or remove a previous writer's partial record.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = temp_of(dest).with_added_extension(stamp.to_string());
     replace_file_after(
         dest,
+        &temp,
         install,
         |file| {
             let mut writer = std::io::BufWriter::new(file);
@@ -60,6 +68,7 @@ pub(crate) fn replace_json_after(
 /// has saved the evidence that permits this replacement.
 fn replace_file_after(
     dest: &Path,
+    temp: &Path,
     install: &str,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
     before_publish: impl FnOnce() -> Result<(), HarnessError>,
@@ -68,11 +77,10 @@ fn replace_file_after(
         what: format!("cannot write {}: {error}", dest.display()),
         install: install.to_owned(),
     };
-    let temp = temp_of(dest);
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&temp)
+        .open(temp)
         .map_err(|error| {
             let mut failure = problem(&error);
             // A crash can leave the temp file, and a later run with the same process id then
@@ -93,12 +101,12 @@ fn replace_file_after(
     let published = prepared
         .map_err(|error| problem(&error))
         .and_then(|()| before_publish())
-        .and_then(|()| std::fs::rename(&temp, dest).map_err(|error| problem(&error)));
+        .and_then(|()| std::fs::rename(temp, dest).map_err(|error| problem(&error)));
     let Err(mut failure) = published else {
         return Ok(());
     };
     // This call made the temp file, so it removes it. One that stays is named in the error.
-    if let Err(left) = std::fs::remove_file(&temp)
+    if let Err(left) = std::fs::remove_file(temp)
         && left.kind() != std::io::ErrorKind::NotFound
         && let HarnessError::Environment { what, .. } = &mut failure
     {

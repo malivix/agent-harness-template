@@ -729,43 +729,26 @@ fn finish_run(
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
     if report.code == ExitCode::Success && options.filter.is_empty() {
-        publish_success(root, options.tier, taken, run_dir, &record)?;
-        report.lines.push(format!(
-            "snapshot: {} files in {}",
-            taken.files.len(),
-            snapshot::file(options.tier)
-        ));
+        record.write_after(run_dir, || snapshot::stage(root, options.tier, taken))?;
+        // The completed gate is authoritative. A leftover marker makes
+        // the next run recheck the inputs, so report the extra work.
+        let marker = snapshot::pending(root, options.tier);
+        let note = match std::fs::remove_file(&marker) {
+            Ok(()) => format!(
+                "snapshot: {} files in {}",
+                taken.files.len(),
+                snapshot::file(options.tier)
+            ),
+            Err(error) => format!(
+                "Cannot remove {} ({error}). The next run will recheck the inputs.",
+                marker.display()
+            ),
+        };
+        report.lines.push(note);
     } else {
         record.write(run_dir)?;
     }
     Ok(report)
-}
-
-/// A snapshot can suppress work on the next run. Publish the evidence
-/// first. If the final rename fails, withdraw the success marker.
-fn publish_success(
-    root: &Path,
-    tier: Tier,
-    taken: &snapshot::Snapshot,
-    run_dir: &Path,
-    record: &GateRecord,
-) -> Result<(), HarnessError> {
-    let mut published = false;
-    let result = snapshot::write_after(root, tier, taken, || {
-        record.write(run_dir)?;
-        published = true;
-        Ok(())
-    });
-    if let Err(error) = &result
-        && published
-    {
-        let path = run_dir.join(crate::verify::gate_record::FILE);
-        std::fs::remove_file(&path).map_err(|remove| HarnessError::Environment {
-            what: format!("{error}. Cannot withdraw {}: {remove}", path.display()),
-            install: "check the gate record and repeat verification".to_owned(),
-        })?;
-    }
-    result
 }
 
 /// [`finish_gate_run`] for a checkout with no version control: no head, no clean tree, and

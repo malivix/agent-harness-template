@@ -51,6 +51,16 @@ impl GateRecord {
     ///
     /// Returns [`HarnessError::Environment`] when the file cannot be written.
     pub fn write(&self, run_dir: &Path) -> Result<(), HarnessError> {
+        self.write_after(run_dir, || Ok(()))
+    }
+
+    /// Sync the gate in private. Publish the completion marker only when
+    /// the associated snapshot is in place.
+    pub(crate) fn write_after(
+        &self,
+        run_dir: &Path,
+        before_publish: impl FnOnce() -> Result<(), HarnessError>,
+    ) -> Result<(), HarnessError> {
         let path = run_dir.join(FILE);
         // The lines name the project's runner, as the printed output does (`[project] runner`).
         let mut record = self.clone();
@@ -61,7 +71,7 @@ impl GateRecord {
             &path,
             "check the verification folder and retry",
             &record,
-            || Ok(()),
+            before_publish,
         )
     }
 

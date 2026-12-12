@@ -104,10 +104,40 @@ pub fn read(root: &Path) -> Option<Snapshot> {
 /// Keep a read or parse error distinct from the absence of a snapshot.
 /// The current file list alone cannot identify earlier removals.
 fn read_for(root: &Path, tier: Tier) -> std::io::Result<Option<Snapshot>> {
-    match std::fs::read(root.join(file(tier))) {
-        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+    let path = root.join(file(tier));
+    let bytes = match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(std::fs::read(&path)?),
+        Ok(_) => return Err(std::io::Error::other("expected a regular snapshot file")),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if pending(root, tier).try_exists()? {
+        return Err(std::io::Error::other("snapshot publication incomplete"));
+    }
+    bytes
+        .map(|data| Ok(serde_json::from_slice(&data)?))
+        .transpose()
+}
+
+/// A verifier can stop between the two renames. While this marker exists,
+/// the snapshot cannot justify a skip, even if it is complete JSON.
+pub(crate) fn pending(root: &Path, tier: Tier) -> PathBuf {
+    root.join(file(tier)).with_extension("pending")
+}
+
+fn mark_pending(path: &Path) -> Result<(), HarnessError> {
+    match std::fs::File::create_new(path) {
+        Ok(_) => Ok(()),
+        Err(error)
+            if error.kind() == ErrorKind::AlreadyExists
+                && path.symlink_metadata().is_ok_and(|meta| meta.is_file()) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(environment(format!(
+            "cannot mark {}: {error}",
+            path.display()
+        ))),
     }
 }
 
@@ -120,13 +150,17 @@ pub fn write(root: &Path, snapshot: &Snapshot) -> Result<(), HarnessError> {
     write_after(root, Tier::Fast, snapshot, || Ok(()))
 }
 
-/// Prepare the replacement before publishing a successful gate. If the
-/// gate write fails, the next run still compares against the old snapshot.
-pub(crate) fn write_after(
+/// Mark a staged replacement just before its rename. A failed gate
+/// publication leaves this marker for the next run to detect.
+pub(crate) fn stage(root: &Path, tier: Tier, snapshot: &Snapshot) -> Result<(), HarnessError> {
+    write_after(root, tier, snapshot, || mark_pending(&pending(root, tier)))
+}
+
+fn write_after(
     root: &Path,
     tier: Tier,
     snapshot: &Snapshot,
-    publish_gate: impl FnOnce() -> Result<(), HarnessError>,
+    before_publish: impl FnOnce() -> Result<(), HarnessError>,
 ) -> Result<(), HarnessError> {
     let path = root.join(file(tier));
     if let Some(folder) = path.parent() {
@@ -137,7 +171,7 @@ pub(crate) fn write_after(
         &path,
         "check that .harness/state is writable and repeat verification",
         snapshot,
-        publish_gate,
+        before_publish,
     )
 }
 
@@ -181,7 +215,11 @@ pub(crate) struct Selection {
 pub(crate) fn change_set_for(root: &Path, tier: Tier) -> Result<Selection, HarnessError> {
     let now = take(root)?;
     let previous = read_for(root, tier);
-    let recover = previous.is_err();
+    let recover = match &previous {
+        Ok(Some(old)) => !matches!(old.version, 1 | 2 | VERSION),
+        Ok(None) => false,
+        Err(_) => true,
+    };
     let changed = match previous.unwrap_or_default() {
         Some(old) if old.version == VERSION => changed(&old, &now),
         Some(old) if old.version == 2 => {
@@ -240,6 +278,21 @@ mod tests {
         for (size, expected) in cases {
             assert_eq!(snapshot.files[&size.to_string()], expected, "{size}");
         }
+    }
+
+    #[test]
+    fn reusing_a_process_id_does_not_block_the_next_snapshot() {
+        let fixture = Fixture::new("snapshot_pid_reuse");
+        let stale = format!(".harness/state/.snapshot.json.new-{}", std::process::id());
+        fixture.write(&stale, "interrupted");
+        let root = fixture.root();
+        let snapshot = take(root).unwrap();
+        write(root, &snapshot).unwrap();
+        assert_eq!(read(root), Some(snapshot));
+        assert_eq!(
+            std::fs::read_to_string(root.join(stale)).unwrap(),
+            "interrupted"
+        );
     }
 
     #[test]

@@ -394,6 +394,52 @@ mod tests {
     }
 
     #[test]
+    fn an_interruption_between_renames_keeps_the_last_completed_failure() {
+        use crate::snapshot;
+        use crate::verify::plan::Tier;
+
+        let fixture = Fixture::new("between_renames");
+        let root = fixture.root();
+        gate(&fixture, 2, 1);
+        fixture.write(
+            ".artifacts/verify/20261129T000000.000Z-2/failures.json",
+            r#"[{"step":"build","state":"fail","detail":"missing input"}]"#,
+        );
+        let run = root.join(".artifacts/verify/20261129T000000.000Z-3");
+        std::fs::create_dir(&run).unwrap();
+        let success = GateRecord {
+            tier: "fast".to_owned(),
+            head: None,
+            clean: false,
+            code: 0,
+            lines: Vec::new(),
+            steps: Vec::new(),
+            staged: false,
+            advisory: None,
+        };
+        let check_previous = || {
+            let (lines, source) = failing_steps(root).unwrap();
+            assert_eq!(lines, ["build (fail): missing input"]);
+            assert!(source.contains("20261129T000000.000Z-2"));
+            assert_eq!(GateRecord::read(&run).unwrap(), None);
+            assert_eq!(snapshot::read(root), None);
+        };
+        let current = snapshot::take(root).unwrap();
+        let result = success.write_after(&run, || {
+            snapshot::stage(root, Tier::Fast, &current)?;
+            assert!(root.join(snapshot::FILE).is_file());
+            check_previous();
+            Err(HarnessError::Environment {
+                what: "interrupted before gate rename".to_owned(),
+                install: "retry".to_owned(),
+            })
+        });
+        let error = result.unwrap_err();
+        assert!(error.to_string().contains("interrupted before gate rename"));
+        check_previous();
+    }
+
+    #[test]
     fn latest_completed_gate_wins_even_after_a_report_run() {
         let fixture = Fixture::new("latest_completed_gate");
         gate(&fixture, 2, 0);

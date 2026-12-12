@@ -8,6 +8,7 @@
 //! [`CACHE_FOLDERS`], so a `__pycache__` file a step writes never shows as a change.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -94,12 +95,20 @@ pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
 /// The last successful fast snapshot, if the format is current.
 #[must_use]
 pub fn read(root: &Path) -> Option<Snapshot> {
-    read_for(root, Tier::Fast).filter(|old| old.version == VERSION)
+    read_for(root, Tier::Fast)
+        .ok()
+        .flatten()
+        .filter(|old| old.version == VERSION)
 }
 
-fn read_for(root: &Path, tier: Tier) -> Option<Snapshot> {
-    let text = std::fs::read_to_string(root.join(file(tier))).ok()?;
-    serde_json::from_str(&text).ok()
+/// Keep a read or parse error distinct from the absence of a snapshot.
+/// The current file list alone cannot identify earlier removals.
+fn read_for(root: &Path, tier: Tier) -> std::io::Result<Option<Snapshot>> {
+    match std::fs::read(root.join(file(tier))) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Writes `snapshot` to [`FILE`] under `root`.
@@ -108,19 +117,28 @@ fn read_for(root: &Path, tier: Tier) -> Option<Snapshot> {
 ///
 /// Returns [`HarnessError::Environment`] when the file cannot be written.
 pub fn write(root: &Path, snapshot: &Snapshot) -> Result<(), HarnessError> {
-    write_for(root, Tier::Fast, snapshot)
+    write_after(root, Tier::Fast, snapshot, || Ok(()))
 }
 
-pub(crate) fn write_for(root: &Path, tier: Tier, snapshot: &Snapshot) -> Result<(), HarnessError> {
+/// Prepare the replacement before publishing a successful gate. If the
+/// gate write fails, the next run still compares against the old snapshot.
+pub(crate) fn write_after(
+    root: &Path,
+    tier: Tier,
+    snapshot: &Snapshot,
+    publish_gate: impl FnOnce() -> Result<(), HarnessError>,
+) -> Result<(), HarnessError> {
     let path = root.join(file(tier));
-    let json = serde_json::to_string_pretty(snapshot)
-        .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .map_err(|error| environment(format!("cannot create {}: {error}", folder.display())))?;
     }
-    std::fs::write(&path, format!("{json}\n"))
-        .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))
+    crate::swap::replace_json_after(
+        &path,
+        "check that .harness/state is writable and repeat verification",
+        snapshot,
+        publish_gate,
+    )
 }
 
 /// The paths that differ between `old` and `new`: added, changed or removed, sorted.
@@ -149,15 +167,22 @@ pub fn changed(old: &Snapshot, new: &Snapshot) -> Vec<PathBuf> {
 ///
 /// Returns the error of [`take`].
 pub fn change_set(root: &Path) -> Result<(Vec<PathBuf>, Snapshot), HarnessError> {
-    change_set_for(root, Tier::Fast)
+    let selection = change_set_for(root, Tier::Fast)?;
+    Ok((selection.changed, selection.taken))
 }
 
-pub(crate) fn change_set_for(
-    root: &Path,
-    tier: Tier,
-) -> Result<(Vec<PathBuf>, Snapshot), HarnessError> {
+/// The current snapshot and how much of the previous history we can use.
+pub(crate) struct Selection {
+    pub changed: Vec<PathBuf>,
+    pub taken: Snapshot,
+    pub recover: bool,
+}
+
+pub(crate) fn change_set_for(root: &Path, tier: Tier) -> Result<Selection, HarnessError> {
     let now = take(root)?;
-    let changed = match read_for(root, tier) {
+    let previous = read_for(root, tier);
+    let recover = previous.is_err();
+    let changed = match previous.unwrap_or_default() {
         Some(old) if old.version == VERSION => changed(&old, &now),
         Some(old) if old.version == 2 => {
             // The old names can select checks for removed files. An old digest
@@ -174,7 +199,11 @@ pub(crate) fn change_set_for(
         }
         Some(_) | None => now.files.keys().map(PathBuf::from).collect(),
     };
-    Ok((changed, now))
+    Ok(Selection {
+        changed,
+        taken: now,
+        recover,
+    })
 }
 
 #[cfg(test)]

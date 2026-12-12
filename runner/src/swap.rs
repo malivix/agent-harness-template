@@ -30,6 +30,40 @@ pub fn replace_file(
     install: &str,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
 ) -> Result<(), HarnessError> {
+    replace_file_after(dest, install, write, || Ok(()))
+}
+
+/// Buffer the small writes from the JSON encoder. Flush before syncing
+/// so a short write cannot leave a partial record under the final name.
+pub(crate) fn replace_json_after(
+    dest: &Path,
+    install: &str,
+    value: &impl serde::Serialize,
+    before_publish: impl FnOnce() -> Result<(), HarnessError>,
+) -> Result<(), HarnessError> {
+    use std::io::Write as _;
+
+    replace_file_after(
+        dest,
+        install,
+        |file| {
+            let mut writer = std::io::BufWriter::new(file);
+            serde_json::to_writer_pretty(&mut writer, value)?;
+            writer.write_all(b"\n")?;
+            writer.flush()
+        },
+        before_publish,
+    )
+}
+
+/// Prepare and sync the bytes first. Publish them only after the caller
+/// has saved the evidence that permits this replacement.
+fn replace_file_after(
+    dest: &Path,
+    install: &str,
+    write: impl FnOnce(&mut File) -> std::io::Result<()>,
+    before_publish: impl FnOnce() -> Result<(), HarnessError>,
+) -> Result<(), HarnessError> {
     let problem = |error: &std::io::Error| HarnessError::Environment {
         what: format!("cannot write {}: {error}", dest.display()),
         install: install.to_owned(),
@@ -54,16 +88,15 @@ pub fn replace_file(
             }
             failure
         })?;
-    let written = write(&mut file)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| {
-            drop(file);
-            std::fs::rename(&temp, dest)
-        });
-    let Err(error) = written else {
+    let prepared = write(&mut file).and_then(|()| file.sync_all());
+    drop(file);
+    let published = prepared
+        .map_err(|error| problem(&error))
+        .and_then(|()| before_publish())
+        .and_then(|()| std::fs::rename(&temp, dest).map_err(|error| problem(&error)));
+    let Err(mut failure) = published else {
         return Ok(());
     };
-    let mut failure = problem(&error);
     // This call made the temp file, so it removes it. One that stays is named in the error.
     if let Err(left) = std::fs::remove_file(&temp)
         && left.kind() != std::io::ErrorKind::NotFound

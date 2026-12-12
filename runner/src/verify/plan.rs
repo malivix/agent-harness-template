@@ -418,9 +418,12 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
     {
         return Verdict::Skip("no unit selected".to_owned());
     }
-    if input.history == History::Snapshot {
+    if matches!(input.history, History::Snapshot | History::RecoverSnapshot) {
         if needs_merge_base(input.registry, step) || needs_vcs(step) {
             return Verdict::Skip(crate::vcs::NO_VCS.to_owned());
+        }
+        if input.history == History::RecoverSnapshot {
+            return Verdict::Run;
         }
     } else if input.merge_base.is_none() {
         // check_history already refused a CI run without history, so this is a local run or

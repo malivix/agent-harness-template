@@ -110,6 +110,7 @@ Check the queue on the relevant branch. A different checkout can show a differen
 ## Status
 
 The [six goals](docs/research/measurement/2026-12-10-good-version-plan.md) define readiness.
+See the [production readiness plan](docs/plans/active/production-readiness.md) for measured results and open risks.
 The tests on small projects do not establish a general gain in productivity.
 
 ## License

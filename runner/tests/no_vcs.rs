@@ -7,6 +7,7 @@
 mod tests {
     use harness_runner::scaffold::source::own_repo;
 
+    use std::fmt::Write as _;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -226,7 +227,8 @@ tool = "sh"
         let mut gates = GATES.to_owned();
         let mut quality = QUALITY.to_owned();
         for (tier, id) in [("full", "deep"), ("scheduled", "audit")] {
-            gates.push_str(&format!(
+            write!(
+                gates,
                 r#"
 [[{tier}]]
 id = "{id}"
@@ -237,7 +239,8 @@ measure = "QM-01"
 timeout_s = 5
 when_changed = ["src/**"]
 "#
-            ));
+            )
+            .unwrap();
             quality.push_str(
                 &QUALITY
                     .replace("version = 1\n", "")

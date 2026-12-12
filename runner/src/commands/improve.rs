@@ -203,20 +203,24 @@ fn run_in(
     let found = ladder::climb(&lines, &|_| false);
     let mut report = found.seen_once.clone();
     let mut written = 0;
+    let workspace = root.join(crate::workspace::FILE).is_file();
     for candidate in &found.candidates {
+        let mut slug = candidate.slug();
+        if workspace {
+            // Keep repository names out of paths. Different repositories often share rule IDs.
+            let digest = crate::sha256::hex(candidate.repo.as_bytes());
+            slug.push('-');
+            slug.push_str(&digest[..16]);
+        }
         if written >= options.max {
             report.push(format!(
-                "improve: --max {} reached; {} left",
-                options.max,
-                candidate.slug()
+                "improve: --max {} reached; {slug} left",
+                options.max
             ));
             break;
         }
-        if has_proposal(&folder, &candidate.slug()) {
-            report.push(format!(
-                "improve: {} has a proposal already",
-                candidate.slug()
-            ));
+        if has_proposal(&folder, &slug) {
+            report.push(format!("improve: {slug} has a proposal already"));
             if candidate.rung == ladder::Rung::Planted {
                 report.push(format!(
                     "improve: keep {} pending evidence from the planted test",
@@ -225,7 +229,7 @@ fn run_in(
             }
             continue;
         }
-        let path = write(&folder, candidate, now)?;
+        let path = write(&folder, &slug, candidate, now)?;
         report.push(format!("improve: wrote {}", path.display()));
         written += 1;
     }
@@ -241,9 +245,14 @@ fn run_in(
     })
 }
 
-fn write(folder: &Path, candidate: &ladder::Candidate, now: u64) -> Result<PathBuf, HarnessError> {
+fn write(
+    folder: &Path,
+    slug: &str,
+    candidate: &ladder::Candidate,
+    now: u64,
+) -> Result<PathBuf, HarnessError> {
     let date: String = crate::clock::utc_time(now).chars().take(10).collect();
-    let path = folder.join(format!("{date}-{}.md", candidate.slug()));
+    let path = folder.join(format!("{date}-{slug}.md"));
     let failed = |error: std::io::Error| HarnessError::Environment {
         what: format!("cannot write {}: {error}", path.display()),
         install: "check that docs/harness/proposals is writable".to_owned(),
@@ -263,6 +272,8 @@ mod tests {
 
     fn record(root: &Path, class: Class, rule: &str) {
         let mut entry = Entry::new("verify", "unit", class, NOW);
+        // The positive controls represent independent tasks.
+        entry.session = Some(format!("task-{}", crate::ledger::read_all(root).len()));
         entry.repo = "repo-a".to_owned();
         entry.rules = vec![rule.to_owned()];
         entry.summary = "exit 1".to_owned();

@@ -134,6 +134,62 @@ tool = "sh"
     }
 
     #[test]
+    fn failures_without_an_identity_cannot_establish_recurrence() {
+        let root = project("anonymous");
+        let mut entry = Entry::new("verify", "unit", Class::TestFail, 1_795_000_000);
+        entry.repo = "demo".into();
+        entry.rules = vec!["QM-38".into()];
+        for _ in 0..2 {
+            ledger::append(&root, &entry).unwrap();
+        }
+        let report = run(&root, &["improve"]);
+        assert!(report.contains("0 candidates"), "{report}");
+        assert!(report.contains("identity unknown"), "{report}");
+        entry.session = Some("one".into());
+        ledger::append(&root, &entry).unwrap();
+        let mixed = run(&root, &["improve"]);
+        assert!(mixed.contains("0 candidates"), "{mixed}");
+    }
+
+    #[test]
+    fn a_workspace_keeps_each_repository_proposal_across_reruns() {
+        let root = project("scope");
+        std::fs::write(
+            root.join("harness/workspace.toml"),
+            "version = 1\n[[repo]]\npath = 'one'\n[[repo]]\npath = 'two'\n",
+        )
+        .unwrap();
+        for repo in ["one", "two"] {
+            std::fs::create_dir(root.join(repo)).unwrap();
+            for head in ["aa", "bb"] {
+                let mut entry = Entry::new("verify", "unit", Class::TestFail, 1_795_000_000);
+                entry.repo = repo.into();
+                entry.rules = vec!["QM-38".into()];
+                entry.head = Some(head.into());
+                ledger::append(&root, &entry).unwrap();
+            }
+        }
+        let first = run(&root, &["improve"]);
+        assert!(first.contains("2 proposals written"), "{first}");
+        let again = run(&root, &["improve"]);
+        assert!(again.contains("0 proposals written"), "{again}");
+        let proposals = std::fs::read_dir(root.join("docs/harness/proposals"))
+            .unwrap()
+            .map(|p| std::fs::read_to_string(p.unwrap().path()).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(proposals.len(), 2);
+        for repo in ["one", "two"] {
+            assert_eq!(
+                proposals
+                    .iter()
+                    .filter(|s| s.contains(&format!("Repository: {repo}\n")))
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
     fn older_pass_records_do_not_establish_a_clean_history() {
         let root = project("legacy");
         let mut entry = Entry::new("run", "scheduled", Class::Run, 1_795_000_000);

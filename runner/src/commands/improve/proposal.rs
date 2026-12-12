@@ -10,6 +10,11 @@ fn change(candidate: &Candidate) -> String {
     let rule = &candidate.rule;
     let class = candidate.class.name();
     match candidate.rung {
+        Rung::Reproduce => format!(
+            "Reproduce `{rule}` in a clean checkout. The {} attempts concern one commit. \
+             Find the cause before proposing a rule.",
+            candidate.count
+        ),
         Rung::Gate => format!(
             "Make the mechanical check behind `{rule}` a gate step: `{class}` failures were seen \
              {} times, so a tool finds them before review.",
@@ -45,6 +50,10 @@ fn prediction(candidate: &Candidate, check_date: &str) -> String {
     let rule = &candidate.rule;
     let class = candidate.class.name();
     match candidate.rung {
+        Rung::Reproduce => format!(
+            "The same input on the recorded commit gives the same `{class}` failure for `{rule}`. \
+             Check on {check_date}. If the result differs, compare the inputs and environment."
+        ),
         Rung::Gate | Rung::Rule | Rung::Ratchet | Rung::Flaky => format!(
             "In the {CHECK_AFTER_DAYS} days after adoption the ledger holds at most 1 `{class}` \
              record on `{rule}` that reached review, against {} in the window before. Check on \
@@ -101,11 +110,13 @@ pub(super) fn text(candidate: &Candidate, now: u64) -> String {
         "# Proposal: {rung} `{rule}` ({class})\n\n\
          Status: **Proposed** (`harness improve`, {date})\n\
          Tier: {tier} ({why})\n\
+         Repository: {repo}\n\
          Rule: {rule}\n\
          Ladder: {rung}\n\
          Target: {target}\n\n\
          ## Change\n\n{change}\n\n\
          ## Evidence\n\n{evidence}\n\n\
+         Confirm which records refer to independent incidents. A retry supplies no new incident.\n\n\
          ## Prediction\n\n{prediction}\n\n\
          ## Adoption door\n\n\
          - [ ] Planted violation: a fixture with one `{class}` case on `{rule}` that the change \
@@ -117,6 +128,7 @@ pub(super) fn text(candidate: &Candidate, now: u64) -> String {
          `Status: open` and `Branch: <your branch>` when its pull request opens, and close it \
          after the check date. The `in-flight` check reads the merge-base copy.\n",
         rung = candidate.rung.name(),
+        repo = candidate.repo,
         rule = candidate.rule,
         class = candidate.class.name(),
         target = candidate.rung.target(),
@@ -133,6 +145,7 @@ mod tests {
 
     fn candidate(rung: Rung) -> Candidate {
         Candidate {
+            repo: "repo-a".into(),
             rung,
             class: Class::Lint,
             rule: "QM-07".to_owned(),
@@ -150,6 +163,7 @@ mod tests {
             Rung::Flaky,
             Rung::Planted,
             Rung::Retire,
+            Rung::Reproduce,
         ] {
             let text = text(&candidate(rung), 1_795_000_000);
             for heading in [

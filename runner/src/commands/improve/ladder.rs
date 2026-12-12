@@ -3,6 +3,7 @@
 //! | Seen | Candidate | Tier |
 //! | --- | --- | --- |
 //! | a cause once | fix it (printed, no proposal) | - |
+//! | repeated attempts on one clean commit | reproduce the failure | T2 |
 //! | a cause twice, mechanical class | gate | T3 |
 //! | a cause twice, a finding with a value and a limit | ratchet | T3 |
 //! | a cause twice, `flaky` | fix the flaky step | T2 |
@@ -10,10 +11,10 @@
 //! | a step had 10+ clean results only | planted test | T2 |
 //! | the same, and the step missed a verified planted fault | retirement | T3 |
 //!
-//! A cause is a class and a rule ID (the step ID when the record names no rule). A proposal
+//! Group by repository, class and rule ID (step ID if the record names no rule). A proposal
 //! whose target matches a core or protected path is T3 whatever its rung ([`path_tier`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ledger::{Class, Line};
 
@@ -35,6 +36,8 @@ pub(super) enum Rung {
     Planted,
     /// A verified planted fault escaped detection. Consider retirement.
     Retire,
+    /// A retry on a single known commit warrants a reproduction, not a new rule.
+    Reproduce,
 }
 
 impl Rung {
@@ -48,6 +51,7 @@ impl Rung {
             Self::Flaky => "flaky",
             Self::Planted => "planted-test",
             Self::Retire => "retire",
+            Self::Reproduce => "reproduce",
         }
     }
 
@@ -56,7 +60,7 @@ impl Rung {
     pub(super) fn tier(self) -> &'static str {
         match self {
             Self::Gate | Self::Ratchet | Self::Retire => "T3",
-            Self::Rule | Self::Flaky | Self::Planted => "T2",
+            Self::Rule | Self::Flaky | Self::Planted | Self::Reproduce => "T2",
         }
     }
 
@@ -68,6 +72,7 @@ impl Rung {
             Self::Ratchet => "harness/quality.toml",
             Self::Rule | Self::Flaky => "docs/harness/report-stage.md",
             Self::Planted => "tests/planted/",
+            Self::Reproduce => "docs/harness/reproductions/",
         }
     }
 }
@@ -75,6 +80,8 @@ impl Rung {
 /// One candidate change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Candidate {
+    /// The repository whose evidence supports this proposal.
+    pub(super) repo: String,
     /// Its rung.
     pub(super) rung: Rung,
     /// The class of the cause, or `run` for a step-level candidate.
@@ -118,8 +125,13 @@ pub(super) struct Found {
 }
 
 fn evidence_line(line: &Line) -> String {
+    let scope = match (&line.entry.head, &line.entry.session) {
+        (Some(head), _) => format!("commit {head}"),
+        (None, Some(_)) => "session only".to_owned(),
+        (None, None) => "identity unknown".to_owned(),
+    };
     format!(
-        "{}.jsonl:{} ({} {} {}: {})",
+        "{}.jsonl:{} ({} {} {}: {}, {scope})",
         line.kind,
         line.number,
         line.entry.ts,
@@ -129,11 +141,28 @@ fn evidence_line(line: &Line) -> String {
     )
 }
 
+/// Prefer the clean commit. A session is a proxy when no commit is available.
+fn identity(line: &Line) -> Option<(&'static str, &str)> {
+    let present = |name: &&str| !name.trim().is_empty();
+    line.entry
+        .head
+        .as_deref()
+        .filter(present)
+        .map(|id| ("commit", id))
+        .or_else(|| {
+            line.entry
+                .session
+                .as_deref()
+                .filter(present)
+                .map(|id| ("session", id))
+        })
+}
+
 /// Apply the ladder. A missed fault needs independent evidence from a planted test.
 #[must_use]
 pub(super) fn climb(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Found {
     let mut found = Found::default();
-    let mut causes: BTreeMap<(Class, String), Vec<&Line>> = BTreeMap::new();
+    let mut causes: BTreeMap<(&str, Class, String), Vec<&Line>> = BTreeMap::new();
     for line in lines.iter().filter(|line| line.entry.class.is_failure()) {
         let rules = if line.entry.rules.is_empty() {
             vec![line.entry.check.clone()]
@@ -142,12 +171,44 @@ pub(super) fn climb(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Foun
         };
         for rule in rules {
             causes
-                .entry((line.entry.class, rule))
+                .entry((&line.entry.repo, line.entry.class, rule))
                 .or_default()
                 .push(line);
         }
     }
-    for ((class, rule), seen) in causes {
+    for ((repo, class, rule), mut attempts) in causes {
+        let total = attempts.len();
+        attempts.retain(|line| identity(line).is_some());
+        if total > attempts.len() {
+            found.seen_once.push(format!(
+                "{repo} {rule}: identity unknown for {} records, excluded from promotion",
+                total - attempts.len()
+            ));
+        }
+        if attempts.is_empty() {
+            continue;
+        }
+        let mut keys = BTreeSet::new();
+        let seen: Vec<_> = attempts
+            .iter()
+            .copied()
+            .filter(|line| keys.insert(identity(line)))
+            .collect();
+        if seen.len() == 1 && attempts.len() > 1 && seen[0].entry.head.is_some() {
+            found.candidates.push(Candidate {
+                repo: repo.to_owned(),
+                rung: Rung::Reproduce,
+                class,
+                rule,
+                evidence: attempts
+                    .iter()
+                    .take(2)
+                    .map(|line| evidence_line(line))
+                    .collect(),
+                count: attempts.len(),
+            });
+            continue;
+        }
         if seen.len() < 2 {
             found
                 .seen_once
@@ -164,6 +225,7 @@ pub(super) fn climb(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Foun
             Rung::Rule
         };
         found.candidates.push(Candidate {
+            repo: repo.to_owned(),
             rung,
             class,
             rule,
@@ -200,7 +262,8 @@ fn quiet_steps(lines: &[Line], missed_fault: &dyn Fn(&str) -> bool) -> Vec<Candi
     }
     runs.into_iter()
         .filter(|(_, (ran, failed, _))| *ran >= MIN_RUNS && *failed == 0)
-        .map(|((_, step), (ran, _, evidence))| Candidate {
+        .map(|((repo, step), (ran, _, evidence))| Candidate {
+            repo,
             rung: if missed_fault(&step) {
                 Rung::Retire
             } else {
@@ -258,6 +321,7 @@ mod tests {
 
     fn line(number: usize, class: Class, check: &str, rules: &[&str]) -> Line {
         let mut entry = Entry::new("verify", check, class, 1_795_000_000);
+        entry.session = Some(format!("task-{number}"));
         entry.repo = "repo-a".to_owned();
         entry.rules = rules.iter().map(|rule| (*rule).to_owned()).collect();
         entry.summary = "exit 1".to_owned();
@@ -276,6 +340,32 @@ mod tests {
             .map(|(step, end)| ((*step).to_owned(), (*end).to_owned()))
             .collect();
         line
+    }
+
+    #[test]
+    fn retries_are_not_independent_failures() {
+        let mut first = line(1, Class::TestFail, "unit", &["QM-38"]);
+        first.entry.session = Some("task".into());
+        let mut retry = first.clone();
+        retry.number = 2;
+        let mut lines = vec![first, retry];
+        let same = climb(&lines, &|_| false);
+        assert!(same.candidates.is_empty(), "{same:?}");
+        assert_eq!(same.seen_once.len(), 1);
+        let mut other = lines[0].clone();
+        other.number = 3;
+        other.entry.repo = "repo-b".into();
+        lines.push(other);
+        assert_eq!(climb(&lines, &|_| false).candidates, Vec::new());
+        let mut distinct = lines[0].clone();
+        distinct.number = 4;
+        distinct.entry.session = Some("other-task".into());
+        lines.push(distinct);
+        let found = climb(&lines, &|_| false);
+        assert_eq!(found.candidates.len(), 1);
+        assert_eq!(found.candidates[0].rung, Rung::Rule);
+        assert_eq!(found.candidates[0].count, 2);
+        assert!(found.candidates[0].evidence[1].starts_with("verify.jsonl:4 "));
     }
 
     #[test]
@@ -307,6 +397,7 @@ mod tests {
         first.entry.measured = true;
         let mut second = first.clone();
         second.number = 2;
+        second.entry.session = Some("task-2".into());
         let flaky = [
             line(3, Class::Flaky, "unit", &[]),
             line(4, Class::Flaky, "unit", &[]),

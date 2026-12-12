@@ -6,7 +6,7 @@
 //! one report with a section per repo; `workon` refuses the no-git repo and makes a worktree
 //! of the git repo; a failing commit in that worktree is a `FAIL` attributed to
 //! `repo-a@fix/subtract`; the ledger holds the failures and its chain verifies; `improve`
-//! writes a proposal after the second failure of one class; `owner-queue ask` prints one
+//! proposes a reproduction after two failures on one commit; `owner-queue ask` prints one
 //! question.
 
 #[cfg(test)]
@@ -216,6 +216,12 @@ mod tests {
         let proposal = std::fs::read_to_string(&proposals[0]).unwrap();
         assert!(proposal.contains("Rule: QM-38"), "{proposal}");
         assert!(proposal.contains("## Prediction"), "{proposal}");
+        assert!(proposal.contains("Ladder: reproduce"), "{proposal}");
+        assert!(proposal.contains("one commit"), "{proposal}");
+        assert!(
+            !proposal.contains("Write `QM-38` down as a rule"),
+            "{proposal}"
+        );
     }
 
     fn owner_gets_one_question(home: &Path, root: &Path) {

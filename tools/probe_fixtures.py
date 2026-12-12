@@ -28,9 +28,16 @@ fn main() {
     fixture.write("marker", marker);
     fixture.commit("test: record the fixture owner");
     let intact = || {
-        let file = fs::read_to_string(fixture.root().join("marker")).unwrap();
-        let blob = fixture.git(&["show", "HEAD:marker"]);
-        file == marker && blob == marker
+        let file = fixture.root().join("marker");
+        let head = fixture.root().join(".git/HEAD");
+        if !file.try_exists().unwrap() || !head.try_exists().unwrap() {
+            return false;
+        }
+        let bytes = fs::read(file).expect("read the marker");
+        let entry = fixture.git(&["ls-tree", "HEAD", "--", "marker"]);
+        !entry.is_empty()
+            && fixture.git(&["show", "HEAD:marker"]) == marker
+            && bytes == marker.as_bytes()
     };
     assert!(intact(), "initial marker mismatch");
 
@@ -40,6 +47,10 @@ fn main() {
             .status()
             .expect("start the second process");
         assert!(status.success(), "second process failed");
+        if let Some(action) = args.next() {
+            assert_eq!(action, "delete");
+            fs::remove_file(fixture.root().join("marker")).expect("plant a deletion");
+        }
         println!("{}", if intact() { "intact" } else { "lost" });
     }
 }
@@ -50,18 +61,24 @@ def trial(root):
     (root / "fixture.rs").write_bytes(SOURCE.read_bytes())
     (root / "main.rs").write_text(DRIVER)
     program = root / "driver"
+    toolchain = {
+        key: os.environ[key]
+        for key in ("HOME", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN", "SYSTEMROOT")
+        if key in os.environ
+    }
     subprocess.run(
         ["rustc", "--edition=2024", "main.rs", "-o", program],
         cwd=root,
-        env={**os.environ, "CARGO_MANIFEST_DIR": str(root)},
+        env={**toolchain, "CARGO_MANIFEST_DIR": str(root)},
         check=True,
         timeout=30,
     )
 
-    def pair(first, second):
+    def pair(first, second, *actions):
         result = subprocess.run(
-            [program, first, second],
+            [program, first, second, *actions],
             cwd=root,
+            env={"PATH": os.environ["PATH"], "HOME": str(root)},
             stdout=subprocess.PIPE,
             text=True,
             check=True,
@@ -73,6 +90,8 @@ def trial(root):
 
     if pair("one", "two"):
         raise RuntimeError("The different-name control lost content")
+    if not pair("removed", "other", "delete"):
+        raise RuntimeError("The probe did not detect the planted deletion")
     lost = sum(pair(f"case-{i}", f"case-{i}") for i in range(5))
     print(f"Different names passed. Same names lost content in {lost}/5 pairs.")
     return int(lost > 0)

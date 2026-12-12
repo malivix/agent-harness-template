@@ -105,7 +105,7 @@ pub(super) fn extend(
 pub(super) fn units(text: &str, paths: &BTreeSet<&str>, pack: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Units {
-        unit: Vec<Unit>,
+        unit: Vec<Spanned<Unit>>,
     }
     #[derive(Deserialize)]
     struct Unit {
@@ -118,12 +118,17 @@ pub(super) fn units(text: &str, paths: &BTreeSet<&str>, pack: &str) -> Option<St
     let mut out = String::with_capacity(text.len());
     let mut offset = 0;
     let mut updated = 0;
-    for unit in project.unit {
+    for row in project.unit {
+        let row_start = row.span().start;
+        let unit = row.into_inner();
         if !paths.contains(unit.path.get_ref().as_str()) {
             continue;
         }
         let (at, extra) = if let Some(list) = unit.packs {
             insertion(text, &list, &value)?
+        } else if text.get(row_start..)?.starts_with('{') {
+            let at = row_start + 1;
+            (at..at, format!(" packs = [{value}], "))
         } else {
             let end = unit.path.span().end;
             let rest = text.get(end..)?;

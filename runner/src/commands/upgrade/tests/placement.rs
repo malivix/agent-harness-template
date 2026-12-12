@@ -124,3 +124,23 @@ fn a_unit_can_receive_its_first_pack_without_a_packs_key() {
     assert_eq!(project.units[0].packs, ["python"]);
     assert_eq!(project.units[0].name, "api");
 }
+
+#[test]
+fn a_unit_in_an_inline_table_can_receive_its_first_pack() {
+    let fixture = Fixture::new("inline_unit_pack");
+    let source = core_project(&fixture);
+    let root = fixture.root();
+    let path = root.join("harness/project.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let inline = "unit = [{ name = 'api', path = 'apps/api' }] # local policy";
+    std::fs::write(&path, format!("{inline}\n{original}")).unwrap();
+    fixture.write("apps/api/pyproject.toml", "[project]\nname = 'api'\n");
+    let before = Project::load(root).unwrap();
+    assert_eq!(before.units[0].packs, Vec::<String>::new());
+    run_with(root, &source, Mode::Apply, &["python".to_owned()]).unwrap();
+    let updated = std::fs::read_to_string(&path).unwrap();
+    assert!(updated.contains("# local policy"));
+    let project = Project::load(root).unwrap();
+    assert_eq!(project.units[0].packs, ["python"]);
+    assert_eq!(project.units[0].name, "api");
+}

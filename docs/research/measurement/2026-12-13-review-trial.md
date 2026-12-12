@@ -1,6 +1,7 @@
 # Do the review instructions help?
 
 Status: Proposed
+Owner: agent
 Date: 2026-12-13
 Recheck: 2027-03-13
 Scope: Small choice. Compare the reviewer at `d94dddf` with a short instruction on fresh Python changes.
@@ -21,19 +22,16 @@ They agreed on all 24 cases. I clarified two contracts. Both agents checked thos
 Eight faults model earlier harness failures. Another eight use new examples. Eight changes preserve behavior.
 All cases use small Python modules. Each task gives the full module and a specific contract.
 
-I compared the old and new functions on 18,058 inputs. Results differed on 2,468 inputs.
+[V: private reference table, total and changed columns] I compared the old and new functions on 18,058 inputs. Results differed on 2,468 inputs.
 Each faulty change had at least one difference and one match. No control had a difference.
 Finite checks can miss a defect. The inputs are examples within cases. They do not increase the case count.
 
-I fixed the rubric, assignments, case files, answers and prompts before the first scored run.
+[V: private manifest] I fixed the rubric, assignments, cases, reference answers and prompts before the first scored run.
 The private manifest has SHA-256 `d066e209e373fbdee7da134bd7c9793070775ba2548045db8660f5825189e23c`.
 This digest permits local comparison. It cannot prove the time of registration.
 
 1. Use the complete [reviewer](../../../template/.agents/agents/reviewer.md) for one condition.
-   For the other, replace the text before “Use five lines” with the following instruction.
-
-   > Review this diff for defects against the task and specification. Make no changes.
-
+   Use a brief request for a read-only review for the comparison. Omit the procedure.
 2. Give both conditions the same task, scope, output format and diff.
    Limit review to functional changes on valid inputs. Exclude other skills and tools.
 3. Shuffle two rounds. Each prompt goes first on eight faults and four controls.
@@ -71,23 +69,29 @@ Cached input is part of total input. The counts include session overhead.
 | Comparison | 4.924 | 415,249 | 336,128 | 1,890 |
 
 [V: independent grades] Both prompts found the same 16 defects. Both cleared the same eight controls.
-There were no split decisions. The following commands repeat the count and check the counter.
+There were no split decisions. Set `GRADES` to the path of a private UTF-8 file. The tests use artificial records.
 
 ```sh
-python3 -B tools/score_reviews.py docs/research/measurement/results/2026-12-13-review-trial.tsv
+python3 -B tools/score_reviews.py "$GRADES"
 python3 -B -m unittest tools.test_score_reviews
 ```
 
-The [table](results/2026-12-13-review-trial.tsv) uses one row per case.
-The first two columns give the SHA-256 of the shared task and diff, then the case type.
+Use tabs between fields. Use one row per case after this header.
+
+```text
+case	kind	reviewer_thread	reviewer_a	reviewer_b	comparison_thread	comparison_a	comparison_b
+```
+
+The first two columns give the SHA-256 of the shared task and diff, then the case type (`fault` or `clean`).
 Each group of three columns gives the SHA-256 of the session ID and two independent grades.
 For a fault, use `hit` for the fault and consequence, `cause` for the fault alone and `miss` otherwise.
 For a clean change, use `alarm` for any unsupported functional allegation and `clear` otherwise.
 Questions and limits do not count as allegations.
 
 The [counter](../../../tools/score_reviews.py) rejects missing pairs, repeated digests and inconsistent grades.
-It cannot authenticate the records or verify the judgments. The public table supports a recount only.
-Keep the cases, answer key and responses out of the template. Use fresh cases for another trial.
+Use lowercase hex for all digests. The counter cannot authenticate the records or verify the judgments.
+Keep inputs, assignments, responses and grades in a private folder outside the repository.
+Publish only totals. Use fresh cases for another trial.
 
 ## A separate check on reports
 
@@ -116,7 +120,10 @@ review of real pull requests and grading of agent responses. The external source
 - [Goal 5 and decision rules](2026-12-10-good-version-plan.md), read 2026-12-13. [V] Criteria and sample sizes.
 - [Pilot, section 5](2026-12-12-agent-research.md), read 2026-12-13. [V] Four controls were disputed.
 - [Scoring rules, experiment 2](2026-12-12-learning-loops.md), read 2026-12-13. [V] Require cause and consequence.
-- [Paired grades](results/2026-12-13-review-trial.tsv), read 2026-12-13. [V] Counts from the local sessions.
+- [Measurement plan, section 6](spec.md), read 2026-12-13. [V] Report aggregate results.
+- Private trial records, read 2026-12-13. [V] Two graders checked all answers.
+  A separate reader compared the manifest, sessions, grades, usage and citations with this note.
+  The public totals cannot establish the individual grades.
 - [Just et al., FSE 2014](https://homes.cs.washington.edu/~mernst/pubs/mutation-effectiveness-fse2014-abstract.html), read 2026-12-13.
   [V: abstract] The authors found a correlation between detection of mutations and real faults in software tests. This study did not evaluate agents.
 - [Kumar, SWE-PRBench](https://arxiv.org/abs/2603.26130), read 2026-12-13.

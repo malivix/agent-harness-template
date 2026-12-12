@@ -19,7 +19,8 @@ class ScoreTest(unittest.TestCase):
                               f"{200+i:064x}", second, second])
 
     def score(self):
-        lines = [score_reviews.HEADER] + ["\t".join(row) for row in self.rows]
+        lines = ["case\tkind\treviewer_thread\treviewer_a\treviewer_b\t"
+                 "comparison_thread\tcomparison_a\tcomparison_b"] + ["\t".join(row) for row in self.rows]
         return score_reviews.score(lines)
 
     def test_paired_counts_keep_fault_and_consequence_together(self):
@@ -29,24 +30,32 @@ class ScoreTest(unittest.TestCase):
         self.assertIn("hits: both 9, reviewer only 4, comparison only 3, neither 0", result)
         self.assertIn("alarms: both 0, reviewer only 1, comparison only 0, neither 7", result)
 
+    def test_wrong_header_cannot_relabel_grades(self):
+        with self.assertRaisesRegex(ValueError, "columns"):
+            score_reviews.score(["kind\tcase"])
+
+    def reject_field(self, column, value):
+        original = self.rows[0][column]
+        self.rows[0][column] = value
+        try:
+            with self.assertRaises(ValueError):
+                self.score()
+        finally:
+            self.rows[0][column] = original
+
     def test_cannot_reuse_case_or_thread_across_prompts(self):
-        for column, other in ((0, 0), (2, 2), (5, 5), (2, 5), (5, 2)):
-            with self.subTest(column=column, other=other):
-                original = self.rows[0][column]
-                self.rows[0][column] = self.rows[1][other]
-                with self.assertRaises(ValueError):
-                    self.score()
-                self.rows[0][column] = original
+        for column in (0, 2, 5):
+            for other in (0, 2, 5):
+                with self.subTest(column=column, other=other):
+                    self.reject_field(column, self.rows[1][other])
+        self.reject_field(2, self.rows[0][0])
+        self.reject_field(5, self.rows[0][2])
 
     def test_incomplete_or_disputed_grades_cannot_count(self):
         for column, value in ((0, "0"), (1, "other"), (2, "f" * 63 + "G"),
                               (3, "miss"), (4, ""), (5, ""), (6, "hit"), (7, "unknown")):
             with self.subTest(column=column):
-                original = self.rows[0][column]
-                self.rows[0][column] = value
-                with self.assertRaises(ValueError):
-                    self.score()
-                self.rows[0][column] = original
+                self.reject_field(column, value)
         self.rows[0][3:5] = ["clear", "clear"]
         with self.assertRaises(ValueError):
             self.score()

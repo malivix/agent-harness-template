@@ -21,22 +21,23 @@ def score(lines):
     records = iter(lines)
     if next(records, "").rstrip("\r\n") != HEADER:
         raise ValueError("use the eight trial columns in the documented order")
-    cases, threads = set(), set()
+    seen = set()
     hits, alarms = Counter(), Counter()
     for number, line in enumerate(records, 2):
         fields = line.rstrip("\r\n").split("\t")
         if len(fields) != 8:
             raise ValueError(f"line {number} must have eight fields")
-        case, kind, left, a, b, right, c, d = fields
-        claim(case, cases, "case", number)
-        claim(left, threads, "thread", number)
-        claim(right, threads, "thread", number)
-        if a != b or c != d or not {a, c} <= GRADES.get(kind, set()):
+        case, kind, left, review_a, review_b, right, other_a, other_b = fields
+        claim(case, seen, "case", number)
+        claim(left, seen, "thread", number)
+        claim(right, seen, "thread", number)
+        if (review_a != review_b or other_a != other_b
+                or not {review_a, other_a} <= GRADES.get(kind, set())):
             raise ValueError(f"line {number} has inconsistent or unknown grades")
         if kind == "fault":
-            hits[a == "hit", c == "hit"] += 1
+            hits[review_a == "hit", other_a == "hit"] += 1
         else:
-            alarms[a == "alarm", c == "alarm"] += 1
+            alarms[review_a == "alarm", other_a == "alarm"] += 1
     if sum(hits.values()) != 16 or sum(alarms.values()) != 8:
         raise ValueError("supply 16 fault pairs and eight clean pairs")
 

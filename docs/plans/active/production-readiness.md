@@ -1,6 +1,10 @@
 # Production readiness
 
-**Status on 2026-12-13** · Keep use experimental. The local results support further trials.
+Status: Proposed
+Owner: agent
+Date: 2026-12-13
+
+Keep use experimental. The local results support further trials.
 We lack evidence for deployment on critical projects.
 
 ## What counts as ready?
@@ -15,7 +19,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
-| Review | In [48 reviews](../../research/measurement/2026-12-13-review-trial.md), both prompts found 16/16 synthetic faults and raised 0/8 false alarms. | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
+| Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
 | Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery and review instructions bring it to 38,499 in 54 files. | Reach 15,000 words and run the agreed comparison with a ten-line agent map. Keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.

@@ -98,10 +98,33 @@ The runner now reports the line, links the next record to its bytes and reads th
 A test also checks that an append preserves an unreadable anchor.
 This experiment tests a damaged file. It does not simulate loss of power.
 
+### Interrupted verification writes
+
+The [recovery probe](../../../tools/probe_recovery.py) limits the size of files that one test process can write.
+The control at `b13d491` failed all three trials. At `6689538`, all three passed in each of three repetitions on macOS.
+
+| Fault | Control | Result after correction |
+| --- | --- | --- |
+| The gate write stops early. | An incomplete gate hides the previous failure. | The blocked report cites the previous failure. The next verification checks the repair. |
+| The snapshot write stops at 2,048 bytes. | The command exits 4 but publishes success. The next run skips the removal. | The previous snapshot stays intact. The next check detects the removal. |
+| The operating system stops the writer at the same limit. | The runner leaves a damaged snapshot and two completed ledger entries. | The runner leaves one completed entry. The next check detects the removal. |
+
+An independent review identified a second risk at `c03cfd1`. Readers could see a successful gate before the snapshot rename.
+The [reader test](../../../runner/src/commands/blocked.rs) now checks the interval between the two renames.
+The blocked report must still show the previous failure. The pending snapshot cannot justify a skip.
+Only a successful complete run of that tier clears the marker (R-129).
+The [CLI tests](../../../runner/tests/no_vcs.rs) also cover damaged history in all three tiers.
+
+The repeat selection trial at `6689538` took 0.23 seconds for one changed unit and 2.21 seconds for all 128.
+The probe does not test a power failure, directory durability or network file systems.
+A process that stops during a write can leave a private temporary file.
+
 ### Pack review
 
 The independent review of PR 32 at `d9c5c24` found four defects despite a successful CI result.
-Use the combined changes for the next review.
+PR 32 merged at `4a94855`. The two independent reviews of the follow-up at `b13d491` found no remaining blocker.
+[GitHub CI](https://github.com/malivix/agent-harness-template/actions/runs/49028346747) passed fast checks and rejected the protected changes without owner approval.
+This tests the current project. The first run in an adopter remains open.
 
 | Case | Correction |
 | --- | --- |
@@ -113,12 +136,13 @@ Use the combined changes for the next review.
 ## Repeat the short trials
 
 Use the local dependency cache. Run the commands from the repository root.
-The interruption trial requires a POSIX host. The memory probe supports macOS and Linux.
+The contention trial requires a POSIX host. The recovery and memory probes support macOS and Linux.
 
 ```sh
 (cd runner && cargo build --locked --offline --bin harness)
 python3 -B tools/probe_contention.py --burst
 python3 -B tools/probe_ledger.py
+python3 -B tools/probe_recovery.py
 python3 -B tools/probe_snapshot.py
 python3 -B tools/probe_units.py --units 128 --files 32
 python3 -B tools/probe_template.py
@@ -126,7 +150,6 @@ python3 -B tools/probe_template.py
 
 ## Next experiments
 
-1. Interrupt a verifier during a write. Check which result the next agent sees. Repeat after recovery.
-2. Test an offline reference set on installation and upgrade. Compare IDs, decisions, links, edited files and task outcomes.
-3. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
+1. Test an offline reference set on installation and upgrade. Compare IDs, decisions, links, edited files and task outcomes.
+2. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.

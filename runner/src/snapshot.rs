@@ -8,6 +8,7 @@
 //! [`CACHE_FOLDERS`], so a `__pycache__` file a step writes never shows as a change.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -94,12 +95,50 @@ pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
 /// The last successful fast snapshot, if the format is current.
 #[must_use]
 pub fn read(root: &Path) -> Option<Snapshot> {
-    read_for(root, Tier::Fast).filter(|old| old.version == VERSION)
+    read_for(root, Tier::Fast)
+        .ok()
+        .flatten()
+        .filter(|old| old.version == VERSION)
 }
 
-fn read_for(root: &Path, tier: Tier) -> Option<Snapshot> {
-    let text = std::fs::read_to_string(root.join(file(tier))).ok()?;
-    serde_json::from_str(&text).ok()
+/// Keep a read or parse error distinct from the absence of a snapshot.
+/// The current file list alone cannot identify earlier removals.
+fn read_for(root: &Path, tier: Tier) -> std::io::Result<Option<Snapshot>> {
+    let path = root.join(file(tier));
+    let bytes = match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(std::fs::read(&path)?),
+        Ok(_) => return Err(std::io::Error::other("expected a regular snapshot file")),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if pending(root, tier).try_exists()? {
+        return Err(std::io::Error::other("snapshot publication incomplete"));
+    }
+    bytes
+        .map(|data| Ok(serde_json::from_slice(&data)?))
+        .transpose()
+}
+
+/// A verifier can stop between the two renames. While this marker exists,
+/// the snapshot cannot justify a skip, even if it is complete JSON.
+pub(crate) fn pending(root: &Path, tier: Tier) -> PathBuf {
+    root.join(file(tier)).with_extension("pending")
+}
+
+fn mark_pending(path: &Path) -> Result<(), HarnessError> {
+    match std::fs::File::create_new(path) {
+        Ok(_) => Ok(()),
+        Err(error)
+            if error.kind() == ErrorKind::AlreadyExists
+                && path.symlink_metadata().is_ok_and(|meta| meta.is_file()) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(environment(format!(
+            "cannot mark {}: {error}",
+            path.display()
+        ))),
+    }
 }
 
 /// Writes `snapshot` to [`FILE`] under `root`.
@@ -108,19 +147,32 @@ fn read_for(root: &Path, tier: Tier) -> Option<Snapshot> {
 ///
 /// Returns [`HarnessError::Environment`] when the file cannot be written.
 pub fn write(root: &Path, snapshot: &Snapshot) -> Result<(), HarnessError> {
-    write_for(root, Tier::Fast, snapshot)
+    write_after(root, Tier::Fast, snapshot, || Ok(()))
 }
 
-pub(crate) fn write_for(root: &Path, tier: Tier, snapshot: &Snapshot) -> Result<(), HarnessError> {
+/// Mark a staged replacement just before its rename. A failed gate
+/// publication leaves this marker for the next run to detect.
+pub(crate) fn stage(root: &Path, tier: Tier, snapshot: &Snapshot) -> Result<(), HarnessError> {
+    write_after(root, tier, snapshot, || mark_pending(&pending(root, tier)))
+}
+
+fn write_after(
+    root: &Path,
+    tier: Tier,
+    snapshot: &Snapshot,
+    before_publish: impl FnOnce() -> Result<(), HarnessError>,
+) -> Result<(), HarnessError> {
     let path = root.join(file(tier));
-    let json = serde_json::to_string_pretty(snapshot)
-        .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .map_err(|error| environment(format!("cannot create {}: {error}", folder.display())))?;
     }
-    std::fs::write(&path, format!("{json}\n"))
-        .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))
+    crate::swap::replace_json_after(
+        &path,
+        "check that .harness/state is writable and repeat verification",
+        snapshot,
+        before_publish,
+    )
 }
 
 /// The paths that differ between `old` and `new`: added, changed or removed, sorted.
@@ -149,15 +201,26 @@ pub fn changed(old: &Snapshot, new: &Snapshot) -> Vec<PathBuf> {
 ///
 /// Returns the error of [`take`].
 pub fn change_set(root: &Path) -> Result<(Vec<PathBuf>, Snapshot), HarnessError> {
-    change_set_for(root, Tier::Fast)
+    let selection = change_set_for(root, Tier::Fast)?;
+    Ok((selection.changed, selection.taken))
 }
 
-pub(crate) fn change_set_for(
-    root: &Path,
-    tier: Tier,
-) -> Result<(Vec<PathBuf>, Snapshot), HarnessError> {
+/// The current snapshot and how much of the previous history we can use.
+pub(crate) struct Selection {
+    pub changed: Vec<PathBuf>,
+    pub taken: Snapshot,
+    pub recover: bool,
+}
+
+pub(crate) fn change_set_for(root: &Path, tier: Tier) -> Result<Selection, HarnessError> {
     let now = take(root)?;
-    let changed = match read_for(root, tier) {
+    let previous = read_for(root, tier);
+    let recover = match &previous {
+        Ok(Some(old)) => !matches!(old.version, 1 | 2 | VERSION),
+        Ok(None) => false,
+        Err(_) => true,
+    };
+    let changed = match previous.unwrap_or_default() {
         Some(old) if old.version == VERSION => changed(&old, &now),
         Some(old) if old.version == 2 => {
             // The old names can select checks for removed files. An old digest
@@ -174,7 +237,11 @@ pub(crate) fn change_set_for(
         }
         Some(_) | None => now.files.keys().map(PathBuf::from).collect(),
     };
-    Ok((changed, now))
+    Ok(Selection {
+        changed,
+        taken: now,
+        recover,
+    })
 }
 
 #[cfg(test)]
@@ -211,6 +278,21 @@ mod tests {
         for (size, expected) in cases {
             assert_eq!(snapshot.files[&size.to_string()], expected, "{size}");
         }
+    }
+
+    #[test]
+    fn reusing_a_process_id_does_not_block_the_next_snapshot() {
+        let fixture = Fixture::new("snapshot_pid_reuse");
+        let stale = format!(".harness/state/.snapshot.json.new-{}", std::process::id());
+        fixture.write(&stale, "interrupted");
+        let root = fixture.root();
+        let snapshot = take(root).unwrap();
+        write(root, &snapshot).unwrap();
+        assert_eq!(read(root), Some(snapshot));
+        assert_eq!(
+            std::fs::read_to_string(root.join(stale)).unwrap(),
+            "interrupted"
+        );
     }
 
     #[test]

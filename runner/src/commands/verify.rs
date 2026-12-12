@@ -413,13 +413,16 @@ fn read_inputs_no_vcs(
 ) -> Result<Inputs, HarnessError> {
     let branch = GatesFile::load(root)?;
     let quality = QualityFile::load(root)?;
-    let (changed, taken) = snapshot::change_set_for(root, options.tier)?;
+    let snapshot::Selection {
+        changed,
+        taken,
+        recover,
+    } = snapshot::change_set_for(root, options.tier)?;
     let workspace = packages::workspace_packages(root, &project)?;
-    let packages = match options.crates {
-        CrateScope::All | CrateScope::AllUnits => {
-            workspace.iter().map(|krate| krate.name.clone()).collect()
-        }
-        CrateScope::Changed => packages::changed_packages(root, &project, &workspace, &changed),
+    let packages = if recover || options.crates != CrateScope::Changed {
+        workspace.iter().map(|krate| krate.name.clone()).collect()
+    } else {
+        packages::changed_packages(root, &project, &workspace, &changed)
     };
     let lib_packages = workspace
         .iter()
@@ -435,7 +438,11 @@ fn read_inputs_no_vcs(
         branch,
         quality,
         merge_base: None,
-        history: History::Snapshot,
+        history: if recover {
+            History::RecoverSnapshot
+        } else {
+            History::Snapshot
+        },
         place,
         changed,
         packages,
@@ -656,7 +663,7 @@ fn first_run_note(mut report: Report, first_run: Option<&str>) -> Report {
 }
 
 /// Ends a gate run: the core steps of a merge-base run as reports, the `THEIRS` rows
-/// ([`theirs`]), the ledger records ([`ledger_rows`]), then [`finish_run`].
+/// ([`theirs`]), the completed gate ([`finish_run`]), then the ledger records ([`ledger_rows`]).
 fn end_gate_run(
     (records, options, vars): (&RecordPaths<'_>, &Options, &[(OsString, OsString)]),
     planned: &[PlannedStep],
@@ -666,8 +673,8 @@ fn end_gate_run(
 ) -> Result<Report, HarnessError> {
     let rows = core_as_reports(rows, &options.core_reports);
     let (rows, theirs) = theirs::attribute(records, rows, options, vars);
-    ledger_rows::record_run(records, options.tier, (planned, vars), &rows);
     let report = finish_run((records, options), run_dir, &rows, taken, (head, clean))?;
+    ledger_rows::record_run(records, options.tier, (planned, vars), &rows);
     let mut report = with_key_notes(records.root, theirs::note(report, theirs), planned);
     if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
     {
@@ -718,16 +725,28 @@ fn finish_run(
     let Some(taken) = taken else {
         return finish_gate_run(records, options, run_dir, rows, (head, clean));
     };
-    let mut report = finish_gate_run_advisory(root, options, run_dir, rows)?;
+    let (mut report, record) = advisory_result(root, options, run_dir, rows);
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
     if report.code == ExitCode::Success && options.filter.is_empty() {
-        snapshot::write_for(root, options.tier, taken)?;
-        report.lines.push(format!(
-            "snapshot: {} files in {}",
-            taken.files.len(),
-            snapshot::file(options.tier)
-        ));
+        record.write_after(run_dir, || snapshot::stage(root, options.tier, taken))?;
+        // The completed gate is authoritative. A leftover marker makes
+        // the next run recheck the inputs, so report the extra work.
+        let marker = snapshot::pending(root, options.tier);
+        let note = match std::fs::remove_file(&marker) {
+            Ok(()) => format!(
+                "snapshot: {} files in {}",
+                taken.files.len(),
+                snapshot::file(options.tier)
+            ),
+            Err(error) => format!(
+                "Cannot remove {} ({error}). The next run will recheck the inputs.",
+                marker.display()
+            ),
+        };
+        report.lines.push(note);
+    } else {
+        record.write(run_dir)?;
     }
     Ok(report)
 }
@@ -737,12 +756,12 @@ fn finish_run(
 /// `no VCS, policy pinned` when a person pinned the judged files and they still match, else
 /// `advisory: no VCS, policy not pinned`. The checks that need history were skipped, never
 /// passed, either way.
-fn finish_gate_run_advisory(
+fn advisory_result(
     root: &Path,
     options: &Options,
     run_dir: &Path,
     rows: &[Row],
-) -> Result<Report, HarnessError> {
+) -> (Report, GateRecord) {
     let home = crate::trust::process_config_home();
     let note = crate::trust::status(home.as_deref(), root).note();
     let (mut lines, code) = render::render(rows, run_dir);
@@ -755,8 +774,7 @@ fn finish_gate_run_advisory(
     }
     let mut record = gate_record(options, (None, false), &recorded, code);
     record.advisory = Some(note.to_owned());
-    record.write(run_dir)?;
-    Ok(Report { lines, code })
+    (Report { lines, code }, record)
 }
 
 /// Each row of a step in `core` as a `REPORT` row, as [`as_reports`] makes it. A `GATE-DIFF`

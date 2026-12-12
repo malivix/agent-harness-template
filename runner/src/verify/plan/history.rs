@@ -13,4 +13,7 @@ pub enum History {
     /// changed files of the no-VCS snapshot are a change set: steps that read history skip
     /// with the reason "no VCS", and the other skip rules read the changed files.
     Snapshot,
+    /// The previous snapshot was unreadable. A removed input has no path
+    /// in the new snapshot, so do not narrow the run by changed paths.
+    RecoverSnapshot,
 }

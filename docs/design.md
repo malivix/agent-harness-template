@@ -136,6 +136,14 @@ The runner records file paths and digests at the start of verification.
 It saves them only after a successful run of the complete tier.
 A single step with `--step` does not update the snapshot. Checks that need history report `SKIP` with the reason "no VCS".
 
+The runner writes each gate record and snapshot to a temporary file before renaming it (R-129).
+It prepares the gate record first. It marks the snapshot as pending before replacing the snapshot file.
+It publishes `gate.json` last. Only then can another reader use the new gate.
+The runner clears the pending marker and records the completed run in the ledger.
+A pending marker prevents the use of the new snapshot for a skip.
+If the snapshot is pending or unreadable, the runner repeats eligible checks across the selected units.
+A step that requires Git still reports SKIP. A focused retry leaves the snapshot unchanged.
+
 A person runs `harness trust` at a terminal to record digests of `policy.toml`, `gates.toml` and `quality.toml`.
 The record stays in the user's configuration directory. Its protection depends on the agent's write access there.
 When the digests match, `verify` reports `no VCS, policy pinned`.

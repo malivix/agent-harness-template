@@ -624,6 +624,131 @@ when_changed = ["src/**"]
     }
 
     #[test]
+    fn a_torn_snapshot_cannot_hide_a_removed_input() {
+        let root = folder("torn_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test -f src/main.sh");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        let snapshot = root.join(".harness/state/snapshot.json");
+        let torn = b"{\"version\":3,\"files\":{";
+        std::fs::write(&snapshot, torn).unwrap();
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        let (output, lines) = verify(&root);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert!(row(&lines, "commits").ends_with("no VCS"));
+        assert_eq!(std::fs::read(&snapshot).unwrap(), torn);
+        write(&root, "src/main.sh", "repaired\n");
+        assert!(verify(&root).0.status.success());
+        assert!(row(&verify(&root).1, "build").starts_with("SKIP"));
+    }
+
+    #[test]
+    fn a_failed_snapshot_write_publishes_no_success() {
+        let root = folder("snapshot_error");
+        let gates = GATES.replace("test ! -f broken", "mkdir -p .harness/state/snapshot.json");
+        write(&root, "harness/gates.toml", &gates);
+        let output = as_person()
+            .args(["verify", "fast"])
+            .current_dir(&root)
+            .env_remove("CI")
+            .env_remove("GITHUB_ACTIONS")
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("snapshot.json"));
+        let run = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert!(run.join("quality/build.json").is_file());
+        assert!(!run.join("gate.json").exists(), "unexpected completed gate");
+        assert!(!root.join(".harness/ledger/run.jsonl").exists());
+    }
+
+    #[test]
+    fn a_damaged_tier_rechecks_only_its_eligible_steps() {
+        let root = tiers("damaged_tier");
+        for tier in ["fast", "full", "scheduled"] {
+            assert!(verify_tier(&root, &[tier]).0.status.success());
+        }
+        let fast = root.join(".harness/state/snapshot.json");
+        let before = std::fs::read(&fast).unwrap();
+        let full = root.join(".harness/state/snapshot-full.json");
+        let scheduled = root.join(".harness/state/snapshot-scheduled.json");
+        std::fs::write(&full, b"partial").unwrap();
+        std::fs::write(&scheduled, [0xff]).unwrap();
+        let (single, lines, _) = verify_tier(&root, &["full", "--step", "deep"]);
+        assert!(single.status.success(), "{lines:?}");
+        assert_eq!(std::fs::read(&full).unwrap(), b"partial");
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        for (tier, id) in [("full", "deep"), ("scheduled", "audit")] {
+            let (output, failed, _) = verify_tier(&root, &[tier]);
+            assert_eq!(output.status.code(), Some(1), "{failed:?}");
+            assert!(row(&failed, id).starts_with("FAIL"), "{failed:?}");
+        }
+        assert_eq!(std::fs::read(&fast).unwrap(), before);
+        assert_eq!(std::fs::read(&full).unwrap(), b"partial");
+        assert_eq!(std::fs::read(&scheduled).unwrap(), [0xff]);
+    }
+
+    #[test]
+    fn an_interrupted_replacement_is_never_used_for_a_skip() {
+        let root = folder("uncommitted_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test ! -f .artifacts/fault");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        // The snapshot bytes are complete but the gate is not yet published.
+        let pending = root.join(".harness/state/snapshot.pending");
+        std::fs::write(&pending, "").unwrap();
+        write(&root, ".artifacts/fault", "uncommitted\n");
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert!(pending.is_file());
+        std::fs::remove_file(root.join(".artifacts/fault")).unwrap();
+        assert!(row(&verify(&root).1, "build").starts_with("PASS"));
+        assert!(!pending.exists());
+        assert!(row(&verify(&root).1, "build").starts_with("SKIP"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_snapshot_link_does_not_hide_a_removal() {
+        let root = folder("dangling_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test -f src/main.sh");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        let snapshot = root.join(".harness/state/snapshot.json");
+        std::fs::remove_file(&snapshot).unwrap();
+        std::os::unix::fs::symlink("missing", &snapshot).unwrap();
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert!(snapshot.is_symlink());
+    }
+
+    #[test]
+    fn an_unknown_snapshot_version_cannot_hide_a_removal() {
+        let root = folder("unknown_snapshot");
+        let gates = GATES.replace("test ! -f broken", "test -f src/main.sh");
+        write(&root, "harness/gates.toml", &gates);
+        assert!(verify(&root).0.status.success());
+        let path = root.join(".harness/state/snapshot.json");
+        let previous = r#"{"version":99,"files":{}}"#;
+        std::fs::write(&path, previous).unwrap();
+        std::fs::remove_file(root.join("src/main.sh")).unwrap();
+        let (failed, lines) = verify(&root);
+        assert_eq!(failed.status.code(), Some(1), "{lines:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"), "{lines:?}");
+        assert_eq!(std::fs::read_to_string(path).unwrap(), previous);
+    }
+
+    #[test]
     fn workspace_selects_the_child_for_its_first_full_run() {
         let root = tiers("workspace/child");
         let workspace = root.parent().unwrap();

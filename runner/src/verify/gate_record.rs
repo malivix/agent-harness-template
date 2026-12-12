@@ -51,16 +51,28 @@ impl GateRecord {
     ///
     /// Returns [`HarnessError::Environment`] when the file cannot be written.
     pub fn write(&self, run_dir: &Path) -> Result<(), HarnessError> {
+        self.write_after(run_dir, || Ok(()))
+    }
+
+    /// Sync the gate in private. Publish the completion marker only when
+    /// the associated snapshot is in place.
+    pub(crate) fn write_after(
+        &self,
+        run_dir: &Path,
+        before_publish: impl FnOnce() -> Result<(), HarnessError>,
+    ) -> Result<(), HarnessError> {
         let path = run_dir.join(FILE);
         // The lines name the project's runner, as the printed output does (`[project] runner`).
         let mut record = self.clone();
         for line in &mut record.lines {
             *line = crate::runner_name::rename(line).into_owned();
         }
-        let json = serde_json::to_string_pretty(&record)
-            .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))?;
-        std::fs::write(&path, format!("{json}\n"))
-            .map_err(|error| environment(format!("cannot write {}: {error}", path.display())))
+        crate::swap::replace_json_after(
+            &path,
+            "check the verification folder and retry",
+            &record,
+            before_publish,
+        )
     }
 
     /// Reads the record of `run_dir`, or `None` when the run wrote none.
@@ -113,6 +125,21 @@ mod tests {
         record().write(fixture.root()).unwrap();
         assert!(fixture.root().join(FILE).is_file());
         assert_eq!(GateRecord::read(fixture.root()).unwrap(), Some(record()));
+    }
+
+    #[test]
+    fn a_reader_of_the_previous_gate_keeps_the_complete_record() {
+        let fixture = Fixture::new("gate_publication");
+        let root = fixture.root();
+        record().write(root).unwrap();
+        let before = std::fs::read(root.join(FILE)).unwrap();
+        std::fs::hard_link(root.join(FILE), root.join("previous")).unwrap();
+        let mut next = record();
+        next.code = 1;
+        next.lines = vec!["FAIL      fmt: one failure".to_owned()];
+        next.write(root).unwrap();
+        assert_eq!(std::fs::read(root.join("previous")).unwrap(), before);
+        assert_eq!(GateRecord::read(root).unwrap(), Some(next));
     }
 
     #[test]

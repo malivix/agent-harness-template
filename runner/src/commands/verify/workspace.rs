@@ -145,7 +145,8 @@ fn checkouts(repo: &RepoAt) -> Vec<RepoAt> {
 /// True when the repo has a change to check.
 fn changed(repo: &RepoAt, tier: Tier) -> Result<bool, HarnessError> {
     if !repo.git {
-        return Ok(!snapshot::change_set_for(&repo.dir, tier)?.0.is_empty());
+        let selection = snapshot::change_set_for(&repo.dir, tier)?;
+        return Ok(selection.recover || !selection.changed.is_empty());
     }
     let name =
         GatesFile::load(&repo.dir).map_or_else(|_| "main".to_owned(), |file| file.default_branch);

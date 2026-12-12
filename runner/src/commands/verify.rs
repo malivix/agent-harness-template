@@ -713,6 +713,7 @@ fn finish_run(
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
     logs::copy_records_from(&records.gate, run_dir)?;
+    crate::verify::failure::Failure::write_all(run_dir, rows)?;
     let root = records.root;
     let Some(taken) = taken else {
         return finish_gate_run(records, options, run_dir, rows, (head, clean));

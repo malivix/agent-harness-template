@@ -117,10 +117,12 @@ The runner clears the environment, then adds allowed variables and the step's `e
 For pinned steps, the main checkout's `.harness/tools/bin` comes first on `PATH`.
 Other steps can use project tools first.
 
-- A local run holds a lock in the scratch folder. Other local runs wait. `--ci` takes no lock.
+- A local run locks its scratch folder. Other local runs that use this folder wait. `--ci` takes no lock.
 - A step that exceeds `timeout_s` fails with `timeout`. The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
 - Each step writes `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
-  The runner saves logs in `.artifacts/verify/<time>/`. It keeps the last `[paths] keep_runs` folders.
+  If a step changes the scratch setting, the next run uses the new folder.
+  The runner saves logs in `.artifacts/verify/<time>/`. It keeps the 10 most recent verification folders.
+  A failed gate also saves its final FAIL and UNKNOWN rows in `failures.json`.
 - Read the summary and any notes. On failure, the runner prints FAIL and UNKNOWN rows, fixes and the log path in at most 40 lines ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
 
 **Summary**
@@ -146,7 +148,7 @@ Other steps can use project tools first.
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. `--skip-scheduled` leaves out a tool that only scheduled steps name. The pull request jobs pass it. |
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
-| `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-a-test-or-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
+| `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-a-test-or-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
 | `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
 | `harness bench` | Runs the benchmarks and writes a JSON report under `.artifacts/bench/<time>/`. |
 | `harness accept <milestone>` | Runs every acceptance test of `harness/milestones.toml` up to that milestone, through the pack's test runner. Exit 1 when an ID has no test or a test fails. |

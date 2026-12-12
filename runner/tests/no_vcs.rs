@@ -198,6 +198,43 @@ tool = "sh"
     }
 
     #[test]
+    fn blocked_quotes_the_last_gate_after_a_failed_step_edits_scratch() {
+        let root = folder("blocked_after_move");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace(
+                "test ! -f broken",
+                "cat next.toml > harness/project.toml && exit 1",
+            ),
+        );
+        write(
+            &root,
+            "next.toml",
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\nscratch = \".harness/next\"\n",
+        );
+        write(
+            &root,
+            ".harness/next/quality/stale.json",
+            r#"{"step":"stale","examined":1,"state":"fail","findings":[]}"#,
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+        let report = as_person()
+            .args(["blocked", "synthetic diagnostic"])
+            .current_dir(&root)
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .output()
+            .unwrap();
+        assert!(report.status.success(), "{report:?}");
+        let printed = String::from_utf8(report.stdout).unwrap();
+        let text = std::fs::read_to_string(root.join(printed.lines().last().unwrap())).unwrap();
+        assert!(text.contains("build (fail)"), "{text}");
+        assert!(!text.contains("stale"), "{text}");
+    }
+
+    #[test]
     fn requested_skip_and_defer_reasons_print_before_the_summary() {
         let root = folder("selected_reasons");
         write(

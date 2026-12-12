@@ -111,8 +111,8 @@ pub fn create_run(root: &Path, time: SystemTime) -> Result<PathBuf, HarnessError
     )))
 }
 
-/// Removes the oldest run folders under `parent` until `keep` stay. Other entries stay.
-fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
+/// Only real run folders, oldest first. Compare suffixes as numbers.
+pub(crate) fn run_folders(parent: &Path) -> Result<Vec<PathBuf>, HarnessError> {
     let unreadable =
         |error: std::io::Error| environment(format!("cannot list {}: {error}", parent.display()));
     let mut runs = Vec::new();
@@ -126,9 +126,17 @@ fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
         }
     }
     runs.sort();
+    Ok(runs
+        .into_iter()
+        .map(|(_, name)| parent.join(name))
+        .collect())
+}
+
+/// Removes the oldest run folders under `parent` until `keep` stay. Other entries stay.
+fn prune(parent: &Path, keep: usize) -> Result<(), HarnessError> {
+    let runs = run_folders(parent)?;
     let extra = runs.len().saturating_sub(keep);
-    for (_, name) in runs.into_iter().take(extra) {
-        let folder = parent.join(name);
+    for folder in runs.into_iter().take(extra) {
         std::fs::remove_dir_all(&folder)
             .map_err(|error| environment(format!("cannot remove {}: {error}", folder.display())))?;
     }

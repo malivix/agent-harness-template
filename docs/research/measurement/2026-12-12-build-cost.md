@@ -2,15 +2,22 @@
 
 Status: Proposed
 Date: 2026-12-12
-Scope: Runner at `5aaba60` on Linux ARM64. Keep the current CI settings during the trial.
+Recheck: 2027-03-12
+Scope: Small choice. Which compiler setting should we test next for CI? Runner at `5aaba60` on Linux ARM64.
+
+**Proposed.** Test level 1 on hosted Linux. Keep the current CI settings.
+[V: second comparison] Level 1 reduced total time relative to level 3 in both groups.
+Level 0 had the shortest total time but slower checks after the build.
+Compare correctness, total time, repeated use, runner size and snapshot memory. Exclude deployment and changes to gates.
 
 ## Why measure both?
 
-The [fast job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675747) took 142 seconds.
+[V: GitHub job records, Moderate] The [fast job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675747) took 142 seconds.
 Installation took 61 seconds. The [merge base build](../../../runner/src/commands/verify/base_run.rs) took 63.5 seconds.
 The [full job](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675960) took 132 seconds.
 Installation took 55 seconds. Its merge base build took 58.5 seconds.
 The jobs ran in parallel. Each built the branch and the merge base separately.
+The times cover only one pull request. This limits the grade.
 
 A clean build occurs once per trial. A local agent can reuse the runner many times.
 The [probe](../../../tools/probe_build.py) times one build and four workloads.
@@ -22,8 +29,9 @@ It does not change the workflow, reuse branch files for a base build or set an i
 Require a shorter total in both pairs. Reject any incorrect outcome or memory finding.
 Examine the cost of each workload separately before a decision.
 
-Each row gives elapsed seconds in trial order. Total time includes the build and all four workloads.
+[V: local trial, Low] Each row gives elapsed seconds in trial order. Total time includes the build and all four workloads.
 The workloads include setup and evaluation. Rounding can affect the sum.
+Both comparisons use one host and synthetic projects. These two limits reduce the grade for transfer to CI.
 
 | Level | Build | Units | Snapshot | Recovery | Log | Total |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -38,6 +46,8 @@ The first check of the 32 MiB input took 1.01 to 1.02 seconds at level 0 and 0.1
 The snapshot probe reported peak memory of 16.28 to 16.44 MiB for that input across the four builds.
 This is the maximum for a child process so far. The control ran first. It excludes compilation.
 
+### Inference about repeated use
+
 The build saved about 11 seconds. The four workloads then cost about 2.8 seconds more.
 At these rates, four repetitions on the same binary would consume the saving.
 This estimate assumes constant times. It excludes changes in the disk cache and machine load.
@@ -47,6 +57,8 @@ This estimate assumes constant times. It excludes changes in the disk cache and 
 **Prediction.** Level 1 reduces the cost of the snapshot and log workloads relative to level 0.
 Its total must also beat level 3 in each group. Reject any incorrect outcome or memory finding.
 We selected this comparison after the first results. Keep the two sets separate.
+
+[V: local trial, Low] The same limits apply to these times in seconds.
 
 | Level | Build | Units | Snapshot | Recovery | Log | Total |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -64,12 +76,21 @@ All ten builds passed the four workloads. The same cases ran repeatedly. They do
 After the timing trials, the log probe also began to reject Boolean exit codes and floating-point test counts.
 A separate level 1 run passed the stricter checks. We excluded this confirmation from both comparisons.
 
-**Decision for the next trial.** Compare level 1 with level 3 on a hosted runner.
+### Inference for hosted CI
+
+Compare level 1 with level 3 on a hosted runner.
 Include level 0 for jobs that build once and discard the binary.
 Level 0 had the shortest total time here. Its slower repeated checks make it a poor default for local work.
 Use separate targets for the branch and the merge base. Measure both builds before changing a workflow.
-The [merge base command](../../../runner/src/commands/verify/base_run.rs) removes Cargo configuration variables from the branch environment.
+[V: runner source] The [merge base command](../../../runner/src/commands/verify/base_run.rs) removes Cargo configuration variables from the branch environment.
 A workflow variable alone cannot apply the experiment to that build.
+
+The probe now checks the compiler commands for the runner library and binary before it reports a time.
+The timed comparisons preceded this check. They used the requested settings in a container without inherited Rust flags.
+
+[V: separate Linux confirmation] The updated probe passed at levels 0, 1 and 3.
+A trial that requested level 3 with `RUSTFLAGS=-Copt-level=0` stopped before it reported a time.
+These controls do not establish which options a custom compiler wrapper uses.
 
 ## Repeat the experiment
 
@@ -101,3 +122,13 @@ The command returns zero for both inputs. The last summary changes from success 
 The probe compares the captured bytes, count, cause, verdict, exit code and saved snapshot.
 
 These are local comparisons. They omit dependency downloads, CI queue time, the second build of the runner and real team workloads.
+
+## Sources
+
+Search log for 2026-12-12. I compared the GitHub job durations with the merge base timings in both job logs.
+I inspected the Cargo arguments in the runner and compared the local probe output across two orders.
+
+- [Fast job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675747), read 2026-12-12.
+- [Full job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675960), read 2026-12-12.
+- [Merge base build and environment](../../../runner/src/commands/verify/base_run.rs), read at `5aaba60` on 2026-12-12.
+- [Local trial procedure](../../../tools/probe_build.py) and the two tables above, measured 2026-12-12.

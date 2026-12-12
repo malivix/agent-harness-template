@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -34,6 +35,7 @@ def check_result(folder, code, output, count, failure):
     require(quality["step"] == "quick" and quality["state"] == state
             and type(quality["examined"]) is int and quality["examined"] == count,
             "The quality record lost the test count or verdict")
+    require(isinstance(quality["findings"], list), "Expected a list of findings")
     messages = [row["message"] for row in quality["findings"]]
     expected = ["The command exited with zero. The test summary reports " + failure] if failure else []
     require(messages == expected, "The findings differ from the final test summary")
@@ -72,15 +74,41 @@ def long_log(binary, work):
     print(f"CLEAR test log, {count} tests, final failure detected", flush=True)
 
 
+def check_level(log, level):
+    """Check Cargo's verbose rustc commands for the runner library and binary."""
+    expected = {"harness_runner", "harness"}
+    seen = set()
+    for line in log.splitlines():
+        command = line.strip()
+        if not command.startswith("Running `") or "--crate-name " not in command:
+            continue
+        args = shlex.split(command.removeprefix("Running `").removesuffix("`"))
+        if "--crate-name" not in args:
+            continue
+        name = args[args.index("--crate-name") + 1]
+        if name not in expected:
+            continue
+        seen.add(name)
+        flags = [arg for arg in args if "opt-level=" in arg]
+        require(not any(arg == "-O" or arg.startswith("@") for arg in args)
+                and (flags == [f"opt-level={level}"] or (not flags and level == 0)),
+                "Cannot confirm the compiler level. Inspect the Cargo settings and Rust flags.")
+    require(seen == expected, "Missing compiler commands. Use the pinned compiler and a clean target.")
+
+
 def trial(level):
     with TemporaryDirectory(prefix="build-trial-") as temp:
         work = Path(temp).resolve()
         target = work / "target"
         start = monotonic()
-        subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--jobs", "5",
-                        "--target-dir", target, "-p", "harness-runner"],
-                       env=dict(os.environ, CARGO_PROFILE_RELEASE_OPT_LEVEL=str(level)),
-                       cwd=ROOT / "runner", timeout=180, check=True)
+        command = ["cargo", "build", "--release", "--locked", "--offline", "--jobs", "5",
+                   "--verbose", "--color", "never",
+                   "--target-dir", target, "-p", "harness-runner"]
+        build = subprocess.run(command, cwd=ROOT / "runner", timeout=180, text=True,
+                               env=dict(os.environ, CARGO_PROFILE_RELEASE_OPT_LEVEL=str(level)),
+                               stderr=subprocess.PIPE)
+        require(build.returncode == 0, "Cargo failed. Check the toolchain and offline dependencies.")
+        check_level(build.stderr, level)
         built = monotonic()
         binary = target / "release/harness"
         print(f"Level {level}, build {built-start:.2f} s, runner {binary.stat().st_size} bytes", flush=True)

@@ -23,12 +23,15 @@ class LogTrialTest(unittest.TestCase):
         self.output = b"# pass 99\n# fail 1\n"
         (self.folder / "quick.stdout").write_bytes(self.output)
 
-    def verify(self, code=1, label="FAIL", state="fail", count=100, finding=REASON):
+    def records(self, code, label, state, count, findings):
         gate = {"tier": "fast", "code": code, "lines": [label + "      quick: result"]}
         quality = {"step": "quick", "state": state, "examined": count,
-                   "findings": [{"message": finding}] if finding else []}
+                   "findings": findings}
         (self.folder / "gate.json").write_text(json.dumps(gate))
         (self.folder / "quality/quick.json").write_text(json.dumps(quality))
+
+    def verify(self, code=1, label="FAIL", state="fail", count=100, finding=REASON):
+        self.records(code, label, state, count, [{"message": finding}] if finding else [])
         probe_build.check_result(self.folder, 1, self.output, 100, "# fail 1")
 
     def test_require_the_summary_as_the_cause(self):
@@ -51,21 +54,32 @@ class LogTrialTest(unittest.TestCase):
     def test_control_cannot_contain_a_finding(self):
         clean = b"# pass 100\n# fail 0\n"
         (self.folder / "quick.stdout").write_bytes(clean)
-        gate = {"tier": "fast", "code": 0, "lines": ["PASS      quick: result"]}
-        quality = {"step": "quick", "state": "ok", "examined": 100, "findings": []}
-        (self.folder / "gate.json").write_text(json.dumps(gate))
-        path = self.folder / "quality/quick.json"
-        path.write_text(json.dumps(quality))
+        self.records(0, "PASS", "ok", 100, [])
         probe_build.check_result(self.folder, 0, clean, 100, None)
-        quality["findings"].append({"message": REASON})
-        path.write_text(json.dumps(quality))
-        with self.assertRaises(ValueError):
-            probe_build.check_result(self.folder, 0, clean, 100, None)
+        for findings in ([{"message": REASON}], {}, ""):
+            with self.subTest(findings=findings), self.assertRaises(ValueError):
+                self.records(0, "PASS", "ok", 100, findings)
+                probe_build.check_result(self.folder, 0, clean, 100, None)
 
     def test_truncated_output_cannot_confirm_the_cause(self):
         (self.folder / "quick.stdout").write_bytes(b"# pass 99\n")
         with self.assertRaises(ValueError):
             self.verify()
+
+
+class CompilerTrialTest(unittest.TestCase):
+    def test_validate_the_library_and_binary_before_reporting_a_level(self):
+        library = "Running `/bin/rustc --crate-name harness_runner -C opt-level=1`"
+        binary = "Running `/bin/rustc --crate-name harness -C opt-level=1`"
+        probe_build.check_level(library + "\n" + binary, 1)
+        for extra in (" -Copt-level=3", " --codegen opt-level=3", " -O"):
+            for name in ("harness", "harness_runner"):
+                with self.subTest(extra=extra, name=name), self.assertRaises(ValueError):
+                    text = library + "\n" + binary
+                    probe_build.check_level(text.replace(name + " -C opt-level=1",
+                                                         name + " -C opt-level=1" + extra), 1)
+        with self.assertRaises(ValueError):
+            probe_build.check_level(library, 1)
 
 
 if __name__ == "__main__":

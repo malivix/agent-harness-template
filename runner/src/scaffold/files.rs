@@ -59,8 +59,19 @@ impl Item {
 pub fn desired(root: &Path, source: &Source, names: &[String]) -> Result<Vec<Item>, HarnessError> {
     let path = root.join("harness/project.toml");
     let text = crate::config::read(&path)?;
-    let raw: toml::Table = crate::config::parse_toml(&text, &path)?;
-    let project = crate::config::project::Project::parse(&text, &path)?;
+    desired_with_project(root, source, names, &text)
+}
+
+/// Use the projected settings for a read-only upgrade that will move keys.
+pub(crate) fn desired_with_project(
+    root: &Path,
+    source: &Source,
+    names: &[String],
+    text: &str,
+) -> Result<Vec<Item>, HarnessError> {
+    let path = root.join(crate::config::project::FILE);
+    let raw: toml::Table = crate::config::parse_toml(text, &path)?;
+    let project = crate::config::project::Project::parse(text, &path)?;
     let manifest = Manifest::load(&source.dir)?;
     let packs: Vec<Pack> = names
         .iter()

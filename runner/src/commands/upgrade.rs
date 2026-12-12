@@ -108,41 +108,34 @@ fn run_with(
     let mut lock = Lock::load(root)?.ok_or_else(|| {
         HarnessError::Usage("no harness/harness.lock here; run `harness init` first".to_owned())
     })?;
-    let mut lines = vec![format!(
-        "upgrade: template {} -> {}",
-        lock.template_version, source.version
-    )];
-    let pending = migrations::pending(&source.dir, &lock.template_version, &source.version)?;
-    // Reject incompatible packs before the first move. Plan again after migration because
-    // a key or file move can change the local settings that the addition must preserve.
-    if mode == Mode::Apply && !pending.is_empty() {
-        let names = add_packs::wanted(root, asked, &lock)?;
-        if !names.is_empty() {
-            add_packs::plan(root, source, &names, &lock)?;
-        }
-    }
-    for (version, migration) in pending {
-        if mode == Mode::Check {
-            lines.push(format!("migrate: {version} would run"));
-        } else {
-            lines.extend(migrations::apply(root, &mut lock, &migration)?);
-        }
-    }
-    let packs = add_packs::wanted(root, asked, &lock)?;
-    if mode == Mode::Apply && !packs.is_empty() {
-        let addition = add_packs::plan(root, source, &packs, &lock)?;
-        lines.push(addition.apply(root, &mut lock)?);
-    } else if !packs.is_empty() {
-        lines.push(format!("packs: {} would be added", packs.join(", ")));
-    }
-    let items = files::desired(root, source, &lock.packs)?;
+    let Preparation {
+        mut lines,
+        projected,
+        packs_due,
+    } = migrate_and_add(root, source, mode, asked, &mut lock)?;
+    let items = match &projected {
+        Some(text) => files::desired_with_project(root, source, &lock.packs, text)?,
+        None => files::desired(root, source, &lock.packs)?,
+    };
     let plan = upgrade::plan(root, &items, &lock)?;
     lines.extend(plan_lines(&plan));
     let due = plan.iter().any(|step| step.action.is_drift())
         || source.version != lock.template_version
-        || !packs.is_empty();
-    let mut notice = policy_notice::lines(root, source);
-    notice.extend(pin_notice(root, source));
+        || packs_due;
+    let notice = if let Some(text) = projected {
+        let project = crate::config::project::Project::parse(
+            &text,
+            &root.join(crate::config::project::FILE),
+        )?;
+        let pin = pin_for_project(&project, source);
+        let mut notices = policy_notice::with_project(root, source, Ok(project));
+        notices.extend(pin);
+        notices
+    } else {
+        let mut notices = policy_notice::lines(root, source);
+        notices.extend(pin_notice(root, source));
+        notices
+    };
     if mode == Mode::Check {
         lines.extend(notice);
         lines.push(if due {
@@ -191,11 +184,66 @@ fn run_with(
     })
 }
 
+struct Preparation {
+    lines: Vec<String>,
+    projected: Option<String>,
+    packs_due: bool,
+}
+
+/// Check the requested packs against the migrated settings. For a read-only check, return
+/// the projected project file so that the file plan and notices use the same settings.
+fn migrate_and_add(
+    root: &Path,
+    source: &Source,
+    mode: Mode,
+    asked: &[String],
+    lock: &mut Lock,
+) -> Result<Preparation, HarnessError> {
+    let mut lines = vec![format!(
+        "upgrade: template {} -> {}",
+        lock.template_version, source.version
+    )];
+    let pending = migrations::pending(&source.dir, &lock.template_version, &source.version)?;
+    // Reject incompatible packs before the first move. Plan again after migration because
+    // a key or file move can change the local settings that the addition must preserve.
+    let preview = migrations::preview_project(root, &pending)?;
+    let mut packs = add_packs::wanted(root, asked, lock, preview.as_deref())?;
+    if mode == Mode::Apply && !pending.is_empty() && !packs.is_empty() {
+        add_packs::plan(root, source, &packs, lock, preview.clone())?;
+    }
+    for (version, migration) in &pending {
+        if mode == Mode::Check {
+            lines.push(format!("migrate: {version} would run"));
+        } else {
+            lines.extend(migrations::apply(root, lock, migration)?);
+        }
+    }
+    if mode == Mode::Apply && !pending.is_empty() {
+        packs = add_packs::wanted(root, asked, lock, None)?;
+    }
+    if mode == Mode::Apply && !packs.is_empty() {
+        let addition = add_packs::plan(root, source, &packs, lock, None)?;
+        lines.push(addition.apply(root, lock)?);
+    } else if !packs.is_empty() {
+        lines.push(format!("packs: {} would be added", packs.join(", ")));
+    }
+    let projected = preview.filter(|_| mode == Mode::Check);
+    Ok(Preparation {
+        lines,
+        projected,
+        packs_due: !packs.is_empty(),
+    })
+}
+
 /// What to do when CI installs the runner from another commit than the template's: that runner
 /// would judge the files this upgrade writes. `sync` reads the pin from the merge base (ruling
 /// R-80), so the pin lands first, in its own pull request.
 fn pin_notice(root: &Path, source: &Source) -> Option<String> {
     let project = crate::config::project::Project::load(root).ok()?;
+    pin_for_project(&project, source)
+}
+
+fn pin_for_project(project: &crate::config::project::Project, source: &Source) -> Option<String> {
     let repo = project.harness.template_repo.trim();
     let commit = source.published_commit()?;
     let pinned = project.harness.runner_rev.trim() == commit;

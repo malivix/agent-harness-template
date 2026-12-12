@@ -111,6 +111,20 @@ pub fn set_key(text: &str, table: &str, key: &str, value: &str) -> String {
     joined(&out)
 }
 
+/// Rename a key in place when its destination is free. Preserve its value, comments and order.
+pub(super) fn rename_key(text: &str, table: &str, old: &str, new: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let range = section(&lines, table)?;
+    if key_span(&lines, range, new).is_some() {
+        return None;
+    }
+    let (first, _) = key_span(&lines, range, old)?;
+    let mut out: Vec<_> = text.split_inclusive('\n').map(str::to_owned).collect();
+    let line = out.get_mut(first)?;
+    *line = line.replacen(old, new, 1);
+    Some(out.concat())
+}
+
 /// `text` without `key` of `table`, and the key's value; `text` unchanged when it is missing.
 #[must_use]
 pub fn remove_key(text: &str, table: &str, key: &str) -> (String, Option<toml::Value>) {

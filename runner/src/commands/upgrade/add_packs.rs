@@ -29,9 +29,18 @@ pub(super) fn wanted(
     root: &Path,
     asked: &[String],
     lock: &Lock,
+    preview: Option<&str>,
 ) -> Result<Vec<String>, HarnessError> {
     let mut names: Vec<String> = asked.to_vec();
-    for name in Project::load(root)?.all_packs() {
+    let project = match preview {
+        Some(text) => {
+            let project = Project::parse(text, &root.join(PROJECT))?;
+            crate::vcs::check_root(root, project.workspace.vcs)?;
+            project
+        }
+        None => Project::load(root)?,
+    };
+    for name in project.all_packs() {
         if !lock.packs.contains(&name) && !names.contains(&name) {
             names.push(name);
         }
@@ -64,6 +73,7 @@ pub(super) fn plan(
     source: &Source,
     names: &[String],
     lock: &Lock,
+    preview: Option<String>,
 ) -> Result<Addition, HarnessError> {
     let mut next = lock.clone();
     for name in names {
@@ -76,7 +86,10 @@ pub(super) fn plan(
         .iter()
         .map(|name| pack::load(&source.packs(), name))
         .collect::<Result<_, _>>()?;
-    let mut text = crate::config::read(&root.join(PROJECT))?;
+    let mut text = match preview {
+        Some(text) => text,
+        None => crate::config::read(&root.join(PROJECT))?,
+    };
     for pack in packs.iter().filter(|pack| names.contains(&pack.meta.name)) {
         text = place(root, pack, text)?;
     }

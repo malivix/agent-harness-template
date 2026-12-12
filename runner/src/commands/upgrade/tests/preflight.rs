@@ -169,3 +169,45 @@ fn an_added_pack_keeps_an_update_to_an_installed_pack_at_the_same_version() {
     run_in(&root, &source, Mode::Apply).unwrap();
     assert!(!root.join(copy).exists());
 }
+
+fn legacy_project(name: &str) -> (Fixture, PathBuf, Source, String) {
+    let fixture = Fixture::new(name);
+    let (root, source) = v1_project_and_v2(&fixture);
+    fixture.write("v2/packs/extra/pack.toml", EXTRA);
+    fixture.write(
+        "v2/migrations/0.2.0.toml",
+        "version = 1\n[[move_key]]\nfile = \"harness/project.toml\"\n\
+         from = \"project.old_description\"\nto = \"project.description\"\n",
+    );
+    let path = "harness/project.toml";
+    let old = read(&fixture, path).replace("description =", "old_description =");
+    assert!(old.contains("old_description ="));
+    fixture.write("app/harness/project.toml", &old);
+    (fixture, root, source, old)
+}
+
+#[test]
+fn an_obsolete_key_does_not_prevent_its_own_migration() {
+    let (fixture, root, source, old) = legacy_project("upgrade_old_plain");
+    run_in(&root, &source, Mode::Apply).unwrap();
+    assert_eq!(
+        read(&fixture, "harness/project.toml"),
+        old.replace("old_description", "description")
+    );
+}
+
+#[test]
+fn an_obsolete_key_can_be_previewed_and_upgraded_with_a_pack() {
+    let (fixture, root, source, old) = legacy_project("upgrade_old_pack");
+    let path = "harness/project.toml";
+    let preview = run_in(&root, &source, Mode::Check).unwrap();
+    assert_eq!(preview.code, ExitCode::Failed);
+    assert_eq!(read(&fixture, path), old);
+    let error = run_with(&root, &source, Mode::Apply, &["absent".to_owned()]).unwrap_err();
+    assert!(error.to_string().contains("no pack `absent`"), "{error}");
+    assert_eq!(read(&fixture, path), old);
+    run_with(&root, &source, Mode::Apply, &["extra".to_owned()]).unwrap();
+    let project = Project::load(&root).unwrap();
+    assert_eq!(project.project.packs, ["extra", "core"]);
+    assert!(!read(&fixture, path).contains("old_description"));
+}

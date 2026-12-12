@@ -160,19 +160,60 @@ fn move_key(root: &Path, step: &MoveKey) -> Result<Option<String>, HarnessError>
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(None);
     };
-    let (old_table, old_key) = split(&step.from);
-    let (text, Some(value)) = toml_text::remove_key(&text, old_table, old_key) else {
+    let Some(text) = moved_text(&path, &text, step)? else {
         return Ok(None);
     };
-    let (new_table, new_key) = split(&step.to);
-    let text = toml_text::set_key(&text, new_table, new_key, &inline(&value));
-    toml::from_str::<toml::Table>(&text)
-        .map_err(|error| config(&path, format!("the migrated file does not parse: {error}")))?;
     crate::sync::write_file(&path, &text)?;
     Ok(Some(format!(
         "migrate: moved {} to {} in {}",
         step.from, step.to, step.file
     )))
+}
+
+/// Check the result of project key moves before the new schema reads the old keys.
+/// The same conversion runs again when the migration writes the file.
+pub(crate) fn preview_project(
+    root: &Path,
+    pending: &[(String, Migration)],
+) -> Result<Option<String>, HarnessError> {
+    let file = crate::config::project::FILE;
+    let mut steps = pending
+        .iter()
+        .flat_map(|(_, migration)| &migration.move_key)
+        .filter(|step| step.file == file)
+        .peekable();
+    if steps.peek().is_none() {
+        return Ok(None);
+    }
+    let path = super::lock::checked_path(root, file)?;
+    if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+        return Ok(None);
+    }
+    let mut text = crate::config::read(&path)?;
+    for step in steps {
+        if let Some(after) = moved_text(&path, &text, step)? {
+            text = after;
+        }
+    }
+    Ok(Some(text))
+}
+
+fn moved_text(path: &Path, text: &str, step: &MoveKey) -> Result<Option<String>, HarnessError> {
+    let (old_table, old_key) = split(&step.from);
+    let (new_table, new_key) = split(&step.to);
+    let text = if old_table == new_table
+        && let Some(renamed) = toml_text::rename_key(text, old_table, old_key, new_key)
+    {
+        renamed
+    } else {
+        let (text, Some(value)) = toml_text::remove_key(text, old_table, old_key) else {
+            return Ok(None);
+        };
+        toml_text::set_key(&text, new_table, new_key, &inline(&value))
+    };
+    toml::from_str::<toml::Table>(&text)
+        .map_err(|error| config(path, format!("the migrated file does not parse: {error}")))?;
+    Ok(Some(text))
 }
 
 #[cfg(test)]

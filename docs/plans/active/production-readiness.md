@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery and review instructions bring it to 38,500 in 54 files. | Reach 15,000 words and run the agreed comparison with a ten-line agent map. Keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery and review instructions bring it to 38,500 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -33,11 +33,16 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`, `template/.agents/skills/review-change/SKILL.md`,
 `docs/research/measurement/*.md`, `docs/rulings.md` and this plan. Keep session records outside every repository.
 
+The local comparison also covers `docs/owner-queue.md`, `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
+`docs/research/measurement/results/*.md`.
+
 ## Steps
 
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
+- [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [ ] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 
 ## Gates
 
@@ -48,12 +53,16 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [paired trial](../../research/measurement/2026-12-13-review-trial.md) finished.
   `python3 -B -m unittest tools.test_score_reviews` reported `OK`.
   Next, select fresh changes for step 3. Record the model and runner revision before the trial.
+- 2026-12-13. The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) finished.
+  `python3 -B tools/probe_template.py` checked the installed core. `SHORT_INPUT` names the private copy of the short file.
+  Next, test changes that cross units. Distinguish the effect of the map from the effect of available skills.
 
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
 | 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
+| 2026-12-13 | **Proposed.** For a local folder with good checks, try the native command first. | The short and full setups used more tokens on these tasks. |
 
 ## Not in scope
 
@@ -65,6 +74,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | --- | --- | --- | --- |
 | Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
 | Include the plan in the task file | No comparison | not measured | The sessions started after the review. |
+| Full setup → short example | Same acceptance on the local tasks, lower token count | confounded | Skills and checks also changed. The native command alone cost less. See the [totals](../../research/measurement/results/2026-12-13-short-map.md#result). |
+| Python setup guidance | Fallback fails → shared environment passes | not measured | We tested the commands. We did not compare readers of the two guides. |
 
 ## Lessons
 
@@ -72,11 +83,32 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 The first verdict covers one comparison. In the next trial, vary which source contains the quote.
 Count corrected locations and any valid blocker that the agent drops.
 
+**Local comparison (hypothesis).** If a project has its own check command, confirm that it detects a seeded fault.
+Then try the local procedure in `docs/guide/README.md`. The cost comparison does not establish a benefit for larger projects.
+
 ## Local engineering trials
 
 **Proposed.** Test the following additional risks before using the harness with a large team.
 The results below use disposable projects and debug builds on one macOS host.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can two runner test processes share a checkout?
+
+**Open issue [OQ-003](../../owner-queue.md).** Use separate checkouts or run one suite at a time.
+The verification lock does not cover an independent `cargo test`.
+A different Cargo target folder alone cannot isolate [the test fixture](../../../runner/src/fixture.rs).
+The helper uses the manifest directory and deletes the previous folder with the same test name.
+
+At `dbb086f`, I ran `harness verify fast` from the root and `cargo test --locked --offline` from `runner/` at the same time.
+Both reported missing Git files.
+The runner step reported seven failed tests. The direct suite reported eleven.
+No tracked runner files changed.
+
+In a temporary copy, I started two processes. Each created a fixture and committed its own marker.
+The first process waited for the second commit. Both then checked their own file and Git content.
+Different names passed. The first process lost its marker in all five pairs that used the same name.
+A private prototype reserved a new folder for each process and removed only that folder on exit.
+All five pairs passed. This experiment covers one helper. Other fixed paths still need review.
 
 ### Did the required job finish before the merge?
 
@@ -276,5 +308,5 @@ python3 -B tools/probe_template.py
    Measure both builds, the checks and the complete job. Keep the current settings until a separate decision.
 2. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.
-3. Compare the [shorter reference](../../research/measurement/2026-12-12-reference-integrity.md) with a ten-line map and bare instructions on the same tasks.
+3. Repeat the local comparison on changes across units. Record which skills each agent reads.
    Check the output independently. Count failures, retries, cost and needless questions.

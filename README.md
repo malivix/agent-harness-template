@@ -10,6 +10,13 @@ To repeat the experiment, build the local runner and use `python3 tools/probe_fe
 The probe uses temporary projects. It needs no network, agent hook or owner reply.
 See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration.md) for setup times and short checks.
 
+## Choose a starting point
+
+- For local edits in a folder with reliable checks, start with the project's own command.
+  If agents need instructions, try the [ten-line example](docs/guide/README.md#local-work-with-existing-checks).
+- For shared policy, language checks and CI, use the installation below.
+  See [production readiness](docs/plans/active/production-readiness.md) before a team pilot.
+
 ## Quick start
 
 ### 1. Install the runner (once per machine)

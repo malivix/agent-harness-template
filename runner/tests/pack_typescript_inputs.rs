@@ -36,6 +36,17 @@ mod tests {
                     let file = format!("{prefix}src/index.{ext}");
                     assert!(matches(&file), "{id} skipped {file}");
                 }
+                for input in [
+                    "lib/tsconfig.json",
+                    "lib/options.json",
+                    "lib/package.json",
+                    "package-lock.json",
+                    "pnpm-lock.yaml",
+                    "yarn.lock",
+                ] {
+                    let file = format!("{prefix}{input}");
+                    assert!(matches(&file), "{id} skipped {file}");
+                }
                 assert!(!matches(&format!("{prefix}README.md")));
                 if path != "." {
                     assert!(!matches("apps/other/src/index.mts"));

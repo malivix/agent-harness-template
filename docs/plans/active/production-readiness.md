@@ -78,6 +78,38 @@ Each program printed its unit path and looked for a fault marker. The probe chec
 Both failed runs left the successful snapshot intact.
 These are shell programs on a local disk. The trial excludes compilation and service startup.
 
+### Ledger growth and interrupted writes
+
+The [ledger probe](../../../tools/probe_ledger.py) builds a valid history from a runner record.
+It computes each link with Python and checks the chain before and after the trials.
+The table shows median times for five focused retries of the same shell program, without Git.
+
+| Debug runner | Empty history | 20,000 earlier runs |
+| --- | ---: | ---: |
+| `8f28893` | 47.1 ms | 145.2 ms |
+| `3219a16` | 54.2 ms | 72.1 ms |
+
+Each trial detected a planted failure and retained all 16 notes from eight concurrent writers.
+A separate Git trial recorded one flaky result after one failure and two passes on the same clean commit.
+Appends still scan the file for the previous anchor. The time can grow with the number of records.
+
+A simulated cut in a UTF-8 character previously let an unreadable file pass verification.
+The runner now reports the line, links the next record to its bytes and reads the new note (R-125).
+A test also checks that an append preserves an unreadable anchor.
+This experiment tests a damaged file. It does not simulate loss of power.
+
+### Pack review
+
+The independent review of PR 32 at `d9c5c24` found four defects despite a successful CI result.
+Use the combined changes for the next review.
+
+| Case | Correction |
+| --- | --- |
+| A compiler input changes outside the original TypeScript file list. | `622913d` includes module and JavaScript files. |
+| A shell pipeline hides a failed test. | `622913d` checks recognized failure counts. |
+| An invalid pack request affects the next upgrade. | `11a8a15` checks all requested packs before writing. |
+| A pack addition deletes a local comment. | `8d3f364` edits selected arrays and keeps comments over two upgrades. |
+
 ## Repeat the short trials
 
 Use the local dependency cache. Run the commands from the repository root.
@@ -86,6 +118,7 @@ The interruption trial requires a POSIX host. The memory probe supports macOS an
 ```sh
 (cd runner && cargo build --locked --offline --bin harness)
 python3 -B tools/probe_contention.py --burst
+python3 -B tools/probe_ledger.py
 python3 -B tools/probe_snapshot.py
 python3 -B tools/probe_units.py --units 128 --files 32
 python3 -B tools/probe_template.py
@@ -93,9 +126,7 @@ python3 -B tools/probe_template.py
 
 ## Next experiments
 
-1. Measure the effect of ledger growth on a single retry. Compare an empty ledger with a long, valid history.
-   Keep the same program and evidence. Check for missing records after concurrent appends.
-2. Interrupt a verifier during a write. Check which result the next agent sees. Repeat after recovery.
-3. Test an offline reference set on installation and upgrade. Compare IDs, decisions, links, edited files and task outcomes.
-4. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
+1. Interrupt a verifier during a write. Check which result the next agent sees. Repeat after recovery.
+2. Test an offline reference set on installation and upgrade. Compare IDs, decisions, links, edited files and task outcomes.
+3. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.

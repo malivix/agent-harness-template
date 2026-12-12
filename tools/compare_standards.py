@@ -1,26 +1,31 @@
-"""Compare rules, measure rows and status declarations in two docs/standards folders.
+"""Compare rules, tables, decisions and inline code in two docs/standards folders.
 
 Use this optional check during a rewrite. A difference needs review.
 The tool recognizes the template's Markdown format. Review the meaning separately.
 """
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 import re
 
 RULE = re.compile(r"^### ([A-Z]+-[0-9]+)\b")
-ROW = re.compile(r"^\|\s*(QM-[0-9]+(?:\.[A-Za-z0-9_-]+)*)\b")
+ROW = re.compile(r"^\|\s*([A-Z]+-[0-9]+(?:\.[A-Za-z0-9_-]+)*|T[0-9]+)\b")
+LABEL = re.compile(r"\*\*(?:Proposed|Decided|Retired|unverified)\*\*")
+DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 def entries(text):
     """Keep the text of each occurrence. One ID can have several rows."""
     rule = fence = None
-    section = ""
+    section = ()
+    header = ""
     headings = {}
     lines = text.splitlines()
     for i, line in enumerate(lines):
+        if not line.startswith("|"):
+            header = ""
         if fence:
             if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
                 fence = None
@@ -38,17 +43,47 @@ def entries(text):
                 if rule:
                     key, start = rule
                     yield key, start + 1, section, "\n".join(lines[start:i]).rstrip()
-                section = line.rstrip()
+                section = tuple(headings.values())
                 match = RULE.match(line)
                 rule = (match[1], i) if match else None
         if line.startswith("Status:"):
             yield "status", i + 1, tuple(headings.values()), line.rstrip()
+        elif line.startswith("Owner:"):
+            yield "owner", i + 1, tuple(headings.values()), line.rstrip()
+        elif not rule and not line.startswith("|") and LABEL.search(line):
+            yield "label", i + 1, tuple(headings.values()), line.rstrip()
+        elif not rule and not line.startswith("|"):
+            for literal in re.findall(r"(?<!`)`[^`]+`(?!`)", line):
+                yield "literal", i + 1, tuple(headings.values()), literal
+        if not line.startswith("|"):
+            continue
+        # A heading alone cannot distinguish two tables in one section.
+        if i + 1 < len(lines) and DIVIDER.fullmatch(lines[i + 1]):
+            header = line.rstrip()
+            continue
+        if DIVIDER.fullmatch(line):
+            continue
         row = ROW.match(line)
-        if row:
-            yield row[1], i + 1, section, line.rstrip()
+        if row or (header and not rule):
+            key = row[1] if row else "table"
+            yield key, i + 1, (*headings.values(), header), line.rstrip()
     if rule:
         key, start = rule
         yield key, start + 1, section, "\n".join(lines[start:]).rstrip()
+
+
+def is_measure(row, header):
+    """The template uses five fields for a plan and seven for a staged measure."""
+    if not re.match(r"^\|\s*QM-[0-9]", row):
+        return False
+    fields = len(re.split(r"(?<!\\)\|", row.strip().strip("|")))
+    if not header:
+        return fields in (5, 7)
+    columns = tuple(cell.strip() for cell in header.strip("|").split("|"))
+    return len(columns) == fields and columns in (
+        ("ID", "Measure", "Tool", "Step", "Gate trigger"),
+        ("ID", "Measure", "Tool", "Tier", "Stage", "Threshold", "Step"),
+    )
 
 
 def read(root, *, baseline=False):
@@ -56,28 +91,33 @@ def read(root, *, baseline=False):
     if not root.is_dir():
         raise ValueError(f"Cannot find the standards folder {root}.")
     records = defaultdict(list)
-    words = rules = rows = statuses = 0
+    counts = Counter()
     for path in sorted(root.rglob("*.md")):
         if path.is_symlink() or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
-        words += len(text.split())
+        counts["word"] += len(text.split())
         for key, line, section, body in entries(text):
             records[path.relative_to(root), key].append((line, (section, body)))
-            if key == "status":
-                statuses += 1
-            elif body.startswith("|"):
-                rows += 1
+            if body.startswith("|"):
+                name = "measure row" if is_measure(body, section[-1]) else "reference row"
+            elif key == "status":
+                name = "status declaration"
+            elif key in ("owner", "literal", "label"):
+                name = key
             else:
-                rules += 1
-    if baseline and not rows:
+                name = "rule"
+            counts[name] += 1
+    if baseline and not counts["measure row"]:
         raise ValueError(f"No measure rows in {root}. Select a docs/standards folder.")
 
-    def count(n, label):
+    def count(label):
+        n = counts[label]
         return f"{n} {label}" if n == 1 else f"{n} {label}s"
 
-    print(f"{root}  {count(words, 'word')}, {count(rules, 'rule')}, "
-          f"{count(rows, 'measure row')}, {count(statuses, 'status declaration')}")
+    labels = ("word", "rule", "measure row", "reference row", "status declaration",
+              "owner", "label", "literal")
+    print(f"{root}  " + ", ".join(map(count, labels)))
     return records
 
 

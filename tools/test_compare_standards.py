@@ -100,6 +100,89 @@ class StandardsTest(unittest.TestCase):
         self.assertIn("3 removed", report)
         self.assertIn("removed QM-10.extra", report)
 
+    def test_reference_rows_stay_visible_but_cannot_supply_a_measure(self):
+        references = """# Quality measures
+
+## Retired IDs
+
+| IDs | Reason |
+| --- | --- |
+| QM-01, QM-02 | Removed. |
+
+## Proposals
+
+| Row | Proposed change |
+| --- | --- |
+| QM-10 | Count files. |
+"""
+        path = self.old / "quality-measures.md"
+        path.write_text(TEXT + references)
+        report = self.compare(TEXT + references, 0)
+        self.assertIn("3 measure rows,", report)
+        self.assertIn("2 reference rows", report)
+        self.assertIn("changed QM-01", self.compare(TEXT + references.replace("QM-02", "QM-03"), 1))
+        path.write_text(references)
+        self.assertIn("No measure rows", self.compare(references, 2))
+
+    def check_edits(self, path, source, edits):
+        (self.old / path).write_text(source)
+        for edit, action in edits:
+            with self.subTest(path=path, action=action, edit=edit):
+                (self.new / path).write_text(edit)
+                self.assertIn(f"{action}  {path}:", self.compare(TEXT, 1))
+
+    def test_rewrite_preserves_authority_and_retired_ids_outside_rules(self):
+        source = """# Conduct
+
+## Authority
+
+| Tier | Who acts |
+| --- | --- |
+| T3 | owner |
+
+## Retired IDs
+
+| ID | Title | Why |
+| --- | --- | --- |
+| AGT-07 | Wait | Replaced. |
+"""
+        self.check_edits("agent-conduct.md", source, [
+                (source.replace("T3 | owner", "T3 | agent"), "changed T3"),
+                (source.replace("Who acts", "Who waits"), "changed T3"),
+                (source.split("## Retired")[0], "removed AGT-07"),
+        ])
+
+    def test_a_proposal_cannot_lose_its_label_or_its_owner(self):
+        source = """# Measures
+Owner: the owner
+
+## Changes
+
+These **Proposed** changes need approval.
+"""
+        self.check_edits("README.md", source, [
+                (source.replace("Owner: the owner", "Owner: agent"), "changed owner"),
+                (source.replace("**Proposed** ", ""), "removed label"),
+                (source.replace("Proposed", "Decided"), "changed label"),
+        ])
+
+    def test_an_instruction_keeps_its_literal_in_the_same_section(self):
+        instruction = "Use `--step lint` twice. Retry with `--step lint`.\n"
+        head = "# Guide\n## Retry\n"
+        tail = "\n## CI\n"
+        path = "harness.md"
+        (self.old / path).write_text(head + instruction + tail)
+        candidate = self.new / path
+        candidate.write_text(head + instruction.replace("Use", "Select") + tail)
+        self.compare(TEXT, 0)
+        for edit in [
+                head + instruction.replace("`--step lint`", "it", 1) + tail,
+                head + tail + instruction,
+                head + "```\n" + instruction + "```\n" + tail]:
+            with self.subTest(edit=edit):
+                candidate.write_text(edit)
+                self.assertIn(f"literal  {path}:", self.compare(TEXT, 1))
+
     def test_an_empty_catalogue_cannot_pass_as_a_control(self):
         (self.old / "quality-measures.md").write_text("# Empty\n")
         self.assertIn("No measure rows", self.compare("# Empty\n", 2))

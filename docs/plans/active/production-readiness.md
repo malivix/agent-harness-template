@@ -36,8 +36,11 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
+The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
+
 ## Steps
 
+- [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
@@ -92,6 +95,41 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 **Proposed.** Test the following additional risks before using the harness with a large team.
 The results below use disposable projects and debug builds on one macOS host.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can two runner test processes share a checkout?
+
+**Open issue [OQ-003](../../owner-queue.md).** Use separate checkouts or run one suite at a time.
+The verification lock does not cover an independent `cargo test`.
+A different Cargo target folder alone cannot isolate [the test fixture](../../../runner/src/fixture.rs).
+The helper uses the manifest directory and deletes the previous folder with the same test name.
+
+At `dbb086f`, I ran `harness verify fast` from the root and `cargo test --locked --offline` from `runner/` at the same time.
+The checkout had local guide edits. The gate recorded `clean: false`. No tracked runner files changed.
+Both suites reported missing Git files. The `runner-test` step reported seven failed tests. The direct suite reported eleven.
+Local logs are in `.artifacts/verify/20261212T234243.837Z/runner-test.stdout` and `.artifacts/short-comparison/overlap`.
+The two suites passed when I ran them separately.
+
+In a temporary copy, I started two processes. Each created a fixture and committed its own marker.
+The first process waited for the second commit. Both then checked their own file and Git content.
+Different names passed. The first process lost its marker in all five pairs that used the same name.
+A private prototype reserved a new folder for each process and removed only that folder on exit.
+All five pairs passed. This experiment covers one helper. Other fixed paths still need review.
+
+### Repeat the collision without running the suites
+
+Run `python3 -B tools/probe_fixtures.py` with rustc and Git on PATH.
+The [probe](../../../tools/probe_fixtures.py) compiles a private copy of the helper.
+The first process checks its marker before and after the second process commits and exits.
+The second process also checks its marker before it exits. No timing delay controls the order.
+
+| Input | Observation | Exit |
+| --- | --- | ---: |
+| Current helper from `dbb086f` | Different names passed. Same names lost content in 5/5 pairs. | 1 |
+| Private prototype | Different names passed. Same names lost content in 0/5 pairs. | 0 |
+| No rustc on PATH | No valid evidence | 2 |
+
+This diagnostic runs on request. The current helper still loses data.
+An exit of 2 also covers an invalid control, a driver error or a timeout.
 
 ### Did the required job finish before the merge?
 

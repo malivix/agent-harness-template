@@ -6,6 +6,7 @@ Every item that waits for the owner (design D-6). Agents add T3 items with `harn
 
 | ID | Date | Item | Tier | Why | Proposed answer | Blocks |
 | --- | --- | --- | --- | --- | --- | --- |
+| OQ-003 | 2026-12-12 | Isolate concurrent runner test fixtures | T3 | Two test processes can delete each other's active Git fixtures in one checkout. | **Proposed**: Reserve a separate directory for each fixture. Test two processes with the same fixture name. Review the other fixed test paths. | Concurrent test suites in one checkout, including direct Cargo and verification |
 
 ## Answered
 

@@ -6,10 +6,15 @@ Every item that waits for the owner (design D-6). Agents add T3 items with `harn
 
 | ID | Date | Item | Tier | Why | Proposed answer | Blocks |
 | --- | --- | --- | --- | --- | --- | --- |
-| OQ-001 | 2026-12-12 | Review the protected changes on codex/pack-integration | T3 | The branch includes PR 32, feedback fixes, tool and pack selection, upgrades and link retention. It also changes test reports, unit retries, verification speed, evidence, concurrency, snapshots and ledger recovery. | **Proposed.** Review the final commit after local checks. Keep the current thresholds and permissions. | Merge only |
-| OQ-002 | 2026-12-12 | Review the recovery change on codex/evidence-recovery | T3 | The runner saves verification results and replaces snapshots after interrupted writes. | **Proposed.** Review the final commit after PR 33. Keep the current thresholds and permissions. | Merge only |
 
 ## Answered
 
 | ID | Date answered | Item | Owner's answer |
 | --- | --- | --- | --- |
+| OQ-001 | 2026-12-12 | Protected changes in [PR 33](https://github.com/malivix/agent-harness-template/pull/33) | The owner gave approval for `b13d491`. The [second attempt](https://github.com/malivix/agent-harness-template/actions/runs/49028346747) passed. |
+
+## Closed without approval of the final commit
+
+| ID | Date closed | Item | Result |
+| --- | --- | --- | --- |
+| OQ-002 | 2026-12-12 | Recovery changes in [PR 34](https://github.com/malivix/agent-harness-template/pull/34) | The owner gave approval for `11442e7`. The merge used `acad092`. The [final check](https://github.com/malivix/agent-harness-template/actions/runs/49032600969) failed on nine protected paths. |

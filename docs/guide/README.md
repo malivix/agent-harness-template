@@ -170,7 +170,9 @@ The fallback tools have separate environments. The test runner can find a module
 
 1. Check the [tool selection rules](../packs.md#tool-selection) for the affected unit.
 2. Use the project setup command to install its approved test and type tools together in the project environment.
-   For a project with an existing `uv.lock` that includes both tools in its default groups, use `uv sync --locked`.
+   Check the [target environment](https://docs.astral.sh/uv/concepts/projects/config/#project-environment-path) first.
+   Synchronization can remove packages. Stop if the target is shared or outside the project.
+   Use `uv sync --locked` only if the existing lock includes both tools in the default groups.
 3. Confirm that `.venv` contains both mypy and pytest. Keep the environment out of Git.
 4. Run `harness verify fast`. Confirm that both steps ran and passed. Investigate any skipped step.
 

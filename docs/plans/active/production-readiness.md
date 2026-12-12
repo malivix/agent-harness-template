@@ -33,8 +33,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`, `template/.agents/skills/review-change/SKILL.md`,
 `docs/research/measurement/*.md`, `docs/rulings.md` and this plan. Keep session records outside every repository.
 
-The local comparison also covers `docs/owner-queue.md`, `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
-`docs/research/measurement/results/*.md`.
+The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
+`docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
 ## Steps
 
@@ -42,6 +42,7 @@ The local comparison also covers `docs/owner-queue.md`, `README.md`, `docs/guide
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [ ] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 
 ## Gates

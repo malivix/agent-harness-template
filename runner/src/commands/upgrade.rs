@@ -137,6 +137,7 @@ fn run_with(
         notices
     };
     if mode == Mode::Check {
+        lines.extend(pending_copy_notice(root, &lock));
         lines.extend(notice);
         lines.push(if due {
             "upgrade: an upgrade is due; run harness upgrade".to_owned()
@@ -278,6 +279,24 @@ fn pin_for_project(project: &crate::config::project::Project, source: &Source) -
          that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml. \
          Then update this branch from the default branch, run harness sync and commit the upgrade"
     ))
+}
+
+/// A previous upgrade can leave a copy beside a local edit even after the lock
+/// advances. Check only names from the lock. Never read or follow the copy.
+fn pending_copy_notice(root: &Path, lock: &Lock) -> Option<String> {
+    let mut copies = lock.files.iter().filter_map(|file| {
+        let name = format!("{}{NEW_SUFFIX}", file.path);
+        let path = crate::scaffold::lock::checked_path(root, &name).ok()?;
+        let kind = std::fs::symlink_metadata(path).ok()?.file_type();
+        (kind.is_file() || kind.is_symlink()).then_some(name)
+    });
+    let first = copies.next()?;
+    let count = 1 + copies.count();
+    Some(if count == 1 {
+        format!("upgrade: review {first}")
+    } else {
+        format!("upgrade: review {count} copies with suffix {NEW_SUFFIX}. Start with {first}")
+    })
 }
 
 /// One line per file whose action is not `keep` or `skip-local`, then the count per action.

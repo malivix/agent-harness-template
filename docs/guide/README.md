@@ -350,6 +350,7 @@ The runner compares project files with the digests in `harness/harness.lock`.
 
 - It updates unchanged template files. It keeps local files.
 - If you edited a template file, the runner can write a new copy as `<file>.harness-new`.
+  The preview reports copies beside files in the lock, even when the template is up to date.
   Merge the changes. Remove the extra file after you check the result.
 - If the template drops a file, look for `leave-edited` and `leave-linked` in the preview.
   The project keeps edited files and the Markdown files that retained documents link to.

@@ -112,6 +112,7 @@ With a template repository and runner version, `ci.yml` runs `upgrade-check` on 
 This job stays outside `required` (R-30).
 
 The agent runs the upgrade, resolves differences in `.harness-new` files and merges under D-6.
+The preview reports copies beside files in the lock (R-117). The exit code still indicates whether an upgrade is due.
 
 ### D-4 Layout is a setting
 

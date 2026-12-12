@@ -133,6 +133,44 @@ fn v1_to_v2_updates_keeps_edits_and_removes_dropped_files() {
 }
 
 #[test]
+fn preview_names_pending_copies_even_when_the_template_is_current() {
+    let fixture = Fixture::new("upgrade_pending_copy");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    run_in(&root, &v2, Mode::Apply).unwrap();
+    let lock = read(&fixture, "harness/harness.lock");
+    fixture.write("app/unrelated.harness-new", "outside the lock\n");
+    let preview = run_in(&root, &v2, Mode::Check).unwrap();
+    assert_eq!(preview.code, ExitCode::Success, "{:?}", preview.lines);
+    assert!(
+        preview
+            .lines
+            .iter()
+            .any(|line| line == "upgrade: review docs/b.md.harness-new"),
+        "{:?}",
+        preview.lines
+    );
+    assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
+    assert_eq!(read(&fixture, "docs/b.md.harness-new"), "b2\n");
+    assert_eq!(read(&fixture, "harness/harness.lock"), lock);
+    fixture.write("app/harness/gates.toml.harness-new", "pack changes\n");
+    let several = run_in(&root, &v2, Mode::Check).unwrap();
+    assert!(
+        several
+            .lines
+            .iter()
+            .any(|line| line.contains("review 2 copies")),
+        "{:?}",
+        several.lines
+    );
+    for path in ["docs/b.md.harness-new", "harness/gates.toml.harness-new"] {
+        std::fs::remove_file(root.join(path)).unwrap();
+    }
+    let after = run_in(&root, &v2, Mode::Check).unwrap();
+    assert_eq!(after.code, ExitCode::Success);
+    assert!(!after.lines.join("\n").contains(".harness-new"));
+}
+
+#[test]
 fn a_project_without_a_lock_is_a_usage_error() {
     let fixture = Fixture::new("upgrade_no_lock");
     let source = source_at(&fixture, "v1", "0.1.0", &[]);

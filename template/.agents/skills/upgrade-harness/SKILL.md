@@ -8,7 +8,8 @@ disable-model-invocation: true
 
 1. Use the start procedure in `ship-a-change`. Select the local template folder at the requested revision.
 2. Use `harness upgrade --from <folder> --check`. Read the plan. Exit 1 with an upgrade notice means changes are available.
-3. Read the notices even on exit 0. If the runner requests a new `runner_rev`, prepare a separate pull request first.
+3. Read the notices even on exit 0. Before another upgrade, resolve existing `.harness-new` copies as in step 6.
+   If the runner requests a new `runner_rev`, prepare a separate pull request first.
    Include the indicated `runner_version` change. Get owner approval for the protected change. Follow the delivery procedure for that request.
    After the merge, update the work branch from the default branch. Repeat the preview.
 4. Record missing deny rules as **Proposed** in the owner queue. Keep local policy until the owner decides.

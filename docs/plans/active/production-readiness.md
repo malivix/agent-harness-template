@@ -1,6 +1,6 @@
 # Production readiness
 
-Status: Proposed
+Status: active
 Owner: agent
 Date: 2026-12-13
 

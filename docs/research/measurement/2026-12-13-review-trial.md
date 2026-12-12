@@ -90,7 +90,7 @@ Questions and limits do not count as allegations.
 
 The [counter](../../../tools/score_reviews.py) rejects missing pairs, repeated digests and inconsistent grades.
 Use lowercase hex for all digests. The counter cannot authenticate the records or verify the judgments.
-Keep inputs, assignments, responses and grades in a private folder outside the repository.
+Keep inputs, assignments, responses and grades in a private folder outside every repository.
 Publish only totals. Use fresh cases for another trial.
 
 ## A separate check on reports
@@ -125,8 +125,8 @@ review of real pull requests and grading of agent responses. The external source
   A separate reader compared the manifest, sessions, grades, usage and citations with this note.
   The public totals cannot establish the individual grades.
 - [Just et al., FSE 2014](https://homes.cs.washington.edu/~mernst/pubs/mutation-effectiveness-fse2014-abstract.html), read 2026-12-13.
-  [V: abstract] The authors found a correlation between detection of mutations and real faults in software tests. This study did not evaluate agents.
+  [A: abstract] The authors found a correlation between detection of mutations and real faults in software tests. This study did not evaluate agents.
 - [Kumar, SWE-PRBench](https://arxiv.org/abs/2603.26130), read 2026-12-13.
-  [V: abstract] The study uses 350 pull requests and human feedback. Its unit of analysis differs from a planted case.
+  [A: abstract] The study uses 350 pull requests and human feedback. Its unit of analysis differs from a planted case.
 - [Anthropic, Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents), read 2026-12-13.
-  [V: grading guidance] Reading transcripts can reveal a valid result that a grader rejected.
+  [A: grading guidance] Reading transcripts can reveal a valid result that a grader rejected.

@@ -18,10 +18,13 @@ class ScoreTest(unittest.TestCase):
             self.rows.append([f"{i:064x}", kind, f"{100+i:064x}", first, first,
                               f"{200+i:064x}", second, second])
 
+    def records(self):
+        header = ("case\tkind\treviewer_thread\treviewer_a\treviewer_b\t"
+                  "comparison_thread\tcomparison_a\tcomparison_b")
+        return [header] + ["\t".join(row) for row in self.rows]
+
     def score(self):
-        lines = ["case\tkind\treviewer_thread\treviewer_a\treviewer_b\t"
-                 "comparison_thread\tcomparison_a\tcomparison_b"] + ["\t".join(row) for row in self.rows]
-        return score_reviews.score(lines)
+        return score_reviews.score(self.records())
 
     def test_paired_counts_keep_fault_and_consequence_together(self):
         result = self.score()
@@ -33,6 +36,13 @@ class ScoreTest(unittest.TestCase):
     def test_wrong_header_cannot_relabel_grades(self):
         with self.assertRaisesRegex(ValueError, "columns"):
             score_reviews.score(["kind\tcase"])
+
+    def test_swapped_prompt_columns_cannot_reverse_the_result(self):
+        lines = self.records()
+        fields = lines[0].split("\t")
+        lines[0] = "\t".join(fields[:2] + fields[5:] + fields[2:5])
+        with self.assertRaisesRegex(ValueError, "columns"):
+            score_reviews.score(lines)
 
     def reject_field(self, column, value):
         original = self.rows[0][column]

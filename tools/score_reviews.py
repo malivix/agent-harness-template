@@ -27,10 +27,11 @@ def score(lines):
         fields = line.rstrip("\r\n").split("\t")
         if len(fields) != 8:
             raise ValueError(f"line {number} must have eight fields")
-        case, kind, left, review_a, review_b, right, other_a, other_b = fields
+        (case, kind, reviewer_thread, review_a, review_b,
+         comparison_thread, other_a, other_b) = fields
         claim(case, seen, "case", number)
-        claim(left, seen, "thread", number)
-        claim(right, seen, "thread", number)
+        claim(reviewer_thread, seen, "thread", number)
+        claim(comparison_thread, seen, "thread", number)
         if (review_a != review_b or other_a != other_b
                 or not {review_a, other_a} <= GRADES.get(kind, set())):
             raise ValueError(f"line {number} has inconsistent or unknown grades")

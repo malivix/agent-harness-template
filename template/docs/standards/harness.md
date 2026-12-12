@@ -117,7 +117,9 @@ The runner clears the environment, then adds allowed variables and the step's `e
 For pinned steps, the main checkout's `.harness/tools/bin` comes first on `PATH`.
 Other steps can use project tools first.
 
-- A local run locks its scratch folder. Other local runs that use this folder wait. `--ci` takes no lock.
+- Local runs in one checkout use `.artifacts/verify.lock`. A second run waits for the first.
+  Keep the lock file in place during verification. Let earlier versions finish before you replace the runner.
+  Use a separate checkout for each CI job. The `--ci` option takes no lock.
 - A step that exceeds `timeout_s` fails with `timeout`. The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
 - Each step writes `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
   If a step changes the scratch setting, the next run uses the new folder.

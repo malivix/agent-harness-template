@@ -124,7 +124,7 @@ impl Default for Identity {
 pub struct Paths {
     /// The folder of the harness config files.
     pub harness_dir: String,
-    /// The scratch folder of records, locks and merge-base builds. `None` picks `target` in a
+    /// The scratch folder of records and merge-base builds. `None` picks `target` in a
     /// cargo workspace, else `.harness/out`.
     pub scratch: Option<String>,
     /// The folder of the linked worktrees.

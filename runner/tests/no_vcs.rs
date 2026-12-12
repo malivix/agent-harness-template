@@ -198,6 +198,81 @@ tool = "sh"
     }
 
     #[test]
+    fn concurrent_local_runs_wait_across_a_scratch_edit() {
+        let root = folder("concurrent_scratch");
+        let body = r"if mkdir .artifacts/first 2>/dev/null; then
+    cp next.toml harness/project.toml || exit 4
+    touch .artifacts/ready
+    while test ! -f .artifacts/release; do sleep 0.02; done
+    echo first
+    exit 7
+fi
+echo second
+test -f .artifacts/release";
+        write(&root, "hold.sh", body);
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "sh hold.sh"),
+        );
+        write(
+            &root,
+            "next.toml",
+            "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\nscratch = \".harness/next\"\n",
+        );
+        let run = |name| {
+            let err = std::fs::File::create(root.join(name)).unwrap();
+            as_person()
+                .args(["verify", "fast", "--step", "build"])
+                .current_dir(&root)
+                .env_remove("CI")
+                .env_remove("GITHUB_ACTIONS")
+                .env("XDG_CONFIG_HOME", config_home(&root))
+                .stdout(std::process::Stdio::piped())
+                .stderr(err)
+                .spawn()
+                .unwrap()
+        };
+        let first = run("first.err");
+        let ready = root.join(".artifacts/ready");
+        let start = std::time::Instant::now();
+        let limit = std::time::Duration::from_secs(15);
+        while !ready.exists() && start.elapsed() < limit {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let mut second = run("second.err");
+        while !std::fs::read_to_string(root.join("second.err"))
+            .unwrap()
+            .contains("waiting")
+            && second.try_wait().unwrap().is_none()
+            && start.elapsed() < limit
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        write(&root, ".artifacts/release", "go");
+        let held = first.wait_with_output().unwrap();
+        let waited = second.wait_with_output().unwrap();
+        assert!(ready.is_file(), "{held:?}");
+        assert_eq!(held.status.code(), Some(1), "{held:?}");
+        assert!(
+            String::from_utf8_lossy(&held.stdout).contains("exited with 7: first"),
+            "{held:?}"
+        );
+        assert!(
+            waited.status.success(),
+            "second ran before release: {waited:?}"
+        );
+        assert!(
+            std::fs::read_to_string(root.join("second.err"))
+                .unwrap()
+                .contains("waiting")
+        );
+        let latest = root.join(".harness/next/quality/build.json");
+        let record = std::fs::read_to_string(latest).unwrap();
+        assert!(record.contains("\"ok\""), "{record}");
+    }
+
+    #[test]
     fn blocked_quotes_the_last_gate_after_a_failed_step_edits_scratch() {
         let root = folder("blocked_after_move");
         write(

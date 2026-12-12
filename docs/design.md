@@ -124,6 +124,8 @@ layout = "repo"     # "folder" | "repo" | "monorepo" | "multi-repo"
 vcs = "git"         # "git" | "none"
 ```
 
+Local runs use one file lock per checkout at `.artifacts/verify.lock` (R-122).
+A workspace run takes the lock of each selected checkout before it starts the checks.
 The runner selects the scratch folder once per verification run (R-119).
 It keeps gate results in `quality/` and report results in `quality-report/` under that folder.
 If a step changes the setting, the next run uses the new folder.

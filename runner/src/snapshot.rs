@@ -64,6 +64,7 @@ fn environment(what: String) -> HarnessError {
 /// Returns [`HarnessError::Environment`] when a folder or file cannot be read.
 pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
     let mut files = BTreeMap::new();
+    let mut buffer = Vec::new();
     for path in walk::files(root, &["**"])? {
         let cached = path
             .components()
@@ -78,10 +79,11 @@ pub fn take(root: &Path) -> Result<Snapshot, HarnessError> {
                 install: "use a UTF-8 file name and repeat verification".to_owned(),
             });
         }
-        let bytes = std::fs::read(root.join(&path))
+        let digest = std::fs::File::open(root.join(&path))
+            .and_then(|file| crate::sha256::reader_hex(file, &mut buffer))
             .map_err(|error| environment(format!("cannot read {}: {error}", path.display())))?;
         let key = walk::path_text(&path);
-        files.insert(key, crate::sha256::hex(&bytes));
+        files.insert(key, digest);
     }
     Ok(Snapshot {
         version: VERSION,
@@ -179,6 +181,37 @@ pub(crate) fn change_set_for(
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
+
+    #[test]
+    fn snapshot_digests_cross_chunk_and_padding_boundaries() {
+        let fixture = Fixture::new("snapshot_large_files");
+        // Reference digests from Python hashlib.sha256(b"a" * count).hexdigest().
+        let cases = [
+            (
+                65_535,
+                "6e1bebca6a8229364a162a72ef064826c4cd7457bf54f190ef782bd9deff3e42",
+            ),
+            (
+                65_536,
+                "bf718b6f653bebc184e1479f1935b8da974d701b893afcf49e701f3e2f9f9c5a",
+            ),
+            (
+                65_537,
+                "008ffc88d3c96a9f307524eb361e47c5222a887fc45fa0c1fb8d429c5c23b430",
+            ),
+            (
+                131_128,
+                "1b2ae702aa62171b3d0b60a92fd0425442bb5d324e6e0feb23d1f984d1c505ac",
+            ),
+        ];
+        for (size, _) in cases {
+            fixture.write(&size.to_string(), &"a".repeat(size));
+        }
+        let snapshot = take(fixture.root()).unwrap();
+        for (size, expected) in cases {
+            assert_eq!(snapshot.files[&size.to_string()], expected, "{size}");
+        }
+    }
 
     #[test]
     fn first_run_changes_everything_then_only_edits() {

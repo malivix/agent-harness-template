@@ -147,6 +147,28 @@ class MergeRecordTest(unittest.TestCase):
                 link["repo"] = self.pr[side]["repo"]
         self.assertFalse(self.file.exists())
 
+    def test_second_link_after_a_correct_link_prevents_save(self):
+        self.run["pull_requests"].append(dict(self.pr, number=8))
+        self.invoke("--save", 1, "link")
+        self.assertFalse(self.file.exists())
+
+    def test_second_link_in_history_prevents_confirmation(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        self.history["workflow_runs"][0]["pull_requests"].append(dict(self.pr, number=8))
+        self.invoke("--check", 1, "link")
+
+    def test_history_row_must_identify_the_same_run_as_its_link(self):
+        listed = self.history["workflow_runs"][0]
+        for field, value in (("head_branch", "other"), ("path", "other.yml"),
+                             ("repository", {"full_name": "org/other"}),
+                             ("head_repository", {"full_name": "fork/project"})):
+            with self.subTest(field=field):
+                listed[field] = value
+                self.invoke("--save", 1, "Different run")
+                listed[field] = self.run[field]
+        self.assertFalse(self.file.exists())
+
     def test_run_list_must_not_contradict_the_saved_link(self):
         self.invoke("--save", 0, "saved")
         self.merge()

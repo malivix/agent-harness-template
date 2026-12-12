@@ -75,9 +75,9 @@ def check_pr(args, pr):
     return pair
 
 
-def check_run(args, pr, run):
+def check_run(run_id, pr, run):
     base, head = pr["base"], pr["head"]
-    require(run["id"] == args.run and run["path"] == ".github/workflows/ci.yml"
+    require(run["id"] == run_id and run["path"] == ".github/workflows/ci.yml"
             and run["event"] in PR_EVENTS
             and run["repository"]["full_name"] == base["repo"]["full_name"]
             and run["head_repository"]["full_name"] == head["repo"]["full_name"]
@@ -111,6 +111,7 @@ def check_history(read, run, pr):
             and all(selected[0][key] == run[key] for key in
                     ("head_sha", "run_attempt", "run_number", "run_started_at", "event")),
             "The selected attempt changed. Read CI again.")
+    check_run(run["id"], pr, selected[0])
     check_links(selected[0], pr)
     for row in rows:
         if row["event"] not in PR_EVENTS or row["id"] == run["id"]:
@@ -183,7 +184,7 @@ def save_or_verify_record(args, read, pr, run, job, pair):
 
 def compare(args, pr, run, jobs, read):
     pair = check_pr(args, pr)
-    check_run(args, pr, run)
+    check_run(args.run, pr, run)
     job = required_job(jobs, run)
     merged = pr["merged_at"]
     require(not args.save or merged is None, "Save only while the PR is open.")

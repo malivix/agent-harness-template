@@ -140,6 +140,64 @@ tool = "sh"
     }
 
     #[test]
+    fn a_scratch_edit_takes_effect_on_the_next_run() {
+        let root = folder("scratch_edit");
+        let config = "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\n";
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{config}scratch = \".harness/first\"\n"),
+        );
+        write(
+            &root,
+            "next.toml",
+            &format!("{config}scratch = \".harness/next\"\n"),
+        );
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "cat next.toml > harness/project.toml"),
+        );
+        write(&root, ".harness/next/quality/stale.json", "{}\n");
+        let steps = ["fast", "--step", "build", "--step", "commits"];
+        let (output, lines, _) = verify_tier(&root, &steps);
+        assert!(output.status.success(), "{output:?}");
+        assert!(row(&lines, "build").starts_with("PASS"));
+        assert!(row(&lines, "commits").starts_with("SKIP"));
+        let first = root.join(".harness/first/quality");
+        let next = root.join(".harness/next/quality");
+        let copy = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+            .join("quality");
+        assert!(
+            !copy.join("stale.json").exists(),
+            "copied an earlier result"
+        );
+        for name in ["build.json", "commits.json"] {
+            assert!(!next.join(name).exists(), "wrote {name} outside the run");
+            assert_eq!(
+                std::fs::read(first.join(name)).unwrap(),
+                std::fs::read(copy.join(name)).unwrap()
+            );
+        }
+        let ledger = harness_runner::ledger::read_all(&root);
+        assert!(ledger.iter().any(|line| {
+            line.entry
+                .steps
+                .contains(&("build".to_owned(), "clean".to_owned()))
+        }));
+        write(&root, "src/main.sh", "echo changed\n");
+        let (repeat, _, _) = verify_tier(&root, &steps);
+        assert!(repeat.status.success(), "{repeat:?}");
+        assert!(next.join("build.json").is_file());
+        assert!(!next.join("stale.json").exists());
+    }
+
+    #[test]
     fn requested_skip_and_defer_reasons_print_before_the_summary() {
         let root = folder("selected_reasons");
         write(

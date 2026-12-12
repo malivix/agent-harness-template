@@ -25,7 +25,6 @@ use std::time::Instant;
 use super::{Options, parse_options, run_in, run_lock};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
-use crate::config::project::Project;
 use crate::exit::{ExitCode, HarnessError};
 use crate::verify::plan::Tier;
 use crate::workspace::{RepoAt, Workspace};
@@ -169,10 +168,9 @@ fn skipped(repo: &RepoAt, why: &str) -> Section {
 
 /// Runs one repo's verify in process; an error becomes that repo's `FAIL` section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
-    let result = run_lock::acquire(&repo.dir).and_then(|_lock| {
-        Project::load(&repo.dir)?;
-        run_in(&repo.dir, options, vars, Instant::now())
-    });
+    // run_in loads and validates the project after the lock is held.
+    let result = run_lock::acquire(&repo.dir)
+        .and_then(|_lock| run_in(&repo.dir, options, vars, Instant::now()));
     match result {
         Ok(report) => Section {
             advisory: report

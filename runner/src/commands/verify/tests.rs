@@ -960,7 +960,7 @@ fn ci_run_on_the_default_branch_tip_plans_every_crate() {
         assert_eq!(inputs.place, Place::Ci);
         assert_eq!(inputs.merge_base, None);
         assert_eq!(inputs.packages, ["a"]);
-        plan_run(Path::new("."), &inputs, &options).unwrap();
+        plan_run(Path::new("."), &inputs, &options, &options.filter).unwrap();
     }
 }
 
@@ -1134,6 +1134,26 @@ fn report_pass_keeps_the_measured_head() {
     assert_eq!(logs::read_head(fixture.root()), Some(other));
 }
 
+#[test]
+fn direct_run_steps_respects_the_checkout_scratch_folder() {
+    let fixture = Fixture::new("direct_run_steps_scratch");
+    fixture.write("harness/project.toml", "[paths]\nscratch = \"custom\"\n");
+    let root = fixture.root();
+    let context = context(root);
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let planned = [check_step("deferred", Verdict::Defer)];
+    let run = input(root, &planned, &context, &quality, &[]);
+    let result = run_steps(&run).unwrap();
+    assert_eq!(result.rows[0].kind, RowKind::Defer);
+    assert!(root.join("custom/quality/deferred.json").is_file());
+    let report = RunInput {
+        report_only: true,
+        ..run
+    };
+    run_steps(&report).unwrap();
+    assert!(root.join("custom/quality-report/deferred.json").is_file());
+}
+
 /// The branch pass after a merge-base run: its core rows report, and their records go to
 /// `target/quality-report/`, so the merge-base record in `target/quality/` stays.
 #[test]
@@ -1148,7 +1168,8 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     );
     let mut options = parse_options(&args(&["fast", "--ci"])).unwrap();
     options.core_reports = vec!["commits".to_owned()];
-    start_records(fixture.root(), &options, crate::config::project::Vcs::Git).unwrap();
+    let paths = RecordPaths::new(fixture.root(), &crate::config::project::DEFAULTS);
+    start_records(&paths, &options, crate::config::project::Vcs::Git).unwrap();
     assert!(base_record.exists(), "the merge-base record was cleared");
     let quality = QualityFile::from_toml("version = 1\n").unwrap();
     let planned = [
@@ -1189,7 +1210,7 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     assert_eq!(kinds, [RowKind::Report, RowKind::Pass, RowKind::GateDiff]);
     // A plain gate run still clears the folder.
     start_records(
-        fixture.root(),
+        &paths,
         &parse_options(&args(&["fast"])).unwrap(),
         crate::config::project::Vcs::Git,
     )
@@ -1269,7 +1290,7 @@ fn a_change_cannot_drop_what_a_step_needs() {
     );
     let options = parse_options(&args(&["fast"])).unwrap();
     let inputs = read_inputs(fixture.root(), &options, &[]).unwrap();
-    let planned = plan_run(fixture.root(), &inputs, &options).unwrap();
+    let planned = plan_run(fixture.root(), &inputs, &options, &options.filter).unwrap();
     let gone = planned
         .iter()
         .find(|planned| planned.step.id == "t")

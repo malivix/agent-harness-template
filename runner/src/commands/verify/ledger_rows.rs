@@ -12,20 +12,20 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
 
+use super::RecordPaths;
 use crate::config::gates::Action;
 use crate::exit::HarnessError;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
 use crate::record::{StepRecord, StepState};
-use crate::verify::logs;
 use crate::verify::plan::{PlannedStep, Tier};
 use crate::verify::render::{Row, RowKind};
 
 /// The facts of the run the records share.
 #[derive(Debug)]
 pub(super) struct RunFacts<'a> {
-    /// The checkout.
-    pub root: &'a Path,
+    /// The checkout and its gate records.
+    pub paths: &'a RecordPaths<'a>,
     /// The tier name.
     pub tier: &'a str,
     /// The planned steps.
@@ -38,13 +38,13 @@ pub(super) struct RunFacts<'a> {
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
 pub(super) fn record_run(
-    root: &Path,
+    paths: &RecordPaths<'_>,
     tier: Tier,
     (planned, vars): (&[PlannedStep], &[(OsString, OsString)]),
     rows: &[Row],
 ) {
     let facts = RunFacts {
-        root,
+        paths,
         tier: tier.name(),
         planned,
         vars,
@@ -80,10 +80,10 @@ pub(super) fn record_error(
 
 /// Writes the records of `rows`, ignoring any fault.
 pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
-    let ledger_root = ledger::root_for(facts.root);
-    let repo = ledger::repo_name(facts.root);
+    let ledger_root = ledger::root_for(facts.paths.root);
+    let repo = ledger::repo_name(facts.paths.root);
     let session = ledger::session_of(facts.vars);
-    let head = clean_head(facts.root);
+    let head = clean_head(facts.paths.root);
     let earlier = ledger::read_all(&ledger_root);
     let stamp = |mut entry: Entry| {
         entry.repo.clone_from(&repo);
@@ -94,7 +94,7 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
     let mut steps = Vec::new();
     for row in rows {
         let end = match row.kind {
-            RowKind::Pass => pass_outcome(facts.root, &row.id),
+            RowKind::Pass => pass_outcome(&facts.paths.gate, &row.id),
             RowKind::Fail => "fail",
             RowKind::Unknown => "unknown",
             RowKind::Report => "report",
@@ -121,8 +121,8 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
 
 /// A successful gate can still report findings. Only a matching result with
 /// examined inputs and no findings establishes a clean execution.
-fn pass_outcome(root: &Path, step: &str) -> &'static str {
-    let Some(record) = read_record(root, step) else {
+fn pass_outcome(folder: &Path, step: &str) -> &'static str {
+    let Some(record) = read_record(folder, step) else {
         return "unverified";
     };
     if record.step != step || record.state != StepState::Ok || record.examined == 0 {
@@ -165,7 +165,7 @@ fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
         summary,
     });
     let mut entry = Entry::new("verify", &row.id, class, facts.now);
-    let record = read_record(facts.root, &row.id);
+    let record = read_record(&facts.paths.gate, &row.id);
     let mut rules: BTreeSet<String> = record
         .iter()
         .flat_map(|record| record.findings.iter().map(|finding| finding.qm.clone()))
@@ -211,8 +211,8 @@ fn flaky(
 }
 
 /// The step record of `step` this run wrote, if it reads.
-fn read_record(root: &Path, step: &str) -> Option<StepRecord> {
-    let path = logs::records_folder(root).join(format!("{step}.json"));
+fn read_record(folder: &Path, step: &str) -> Option<StepRecord> {
+    let path = folder.join(format!("{step}.json"));
     let text = std::fs::read_to_string(path).ok()?;
     StepRecord::from_json(&text).ok()
 }

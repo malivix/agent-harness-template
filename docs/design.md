@@ -124,6 +124,10 @@ layout = "repo"     # "folder" | "repo" | "monorepo" | "multi-repo"
 vcs = "git"         # "git" | "none"
 ```
 
+The runner selects the scratch folder once per verification run (R-119).
+It keeps gate results in `quality/` and report results in `quality-report/` under that folder.
+If a step changes the setting, the next run uses the new folder.
+
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
 The runner records file paths and digests at the start of verification.

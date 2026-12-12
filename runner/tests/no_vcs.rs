@@ -235,6 +235,42 @@ tool = "sh"
     }
 
     #[test]
+    fn a_silent_failed_program_leaves_evidence_in_the_log_only() {
+        let root = folder("silent_exit");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("test ! -f broken", "exit 7"),
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(row(&lines, "build").starts_with("FAIL"));
+        let log = lines
+            .iter()
+            .find_map(|line| line.strip_prefix("log: "))
+            .unwrap();
+        let log = root.join(log);
+        for stream in ["stdout", "stderr"] {
+            assert_eq!(std::fs::read(log.with_extension(stream)).unwrap().len(), 0);
+        }
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            text.contains("runner") && text.contains("exit code 7"),
+            "{text:?}"
+        );
+        let record =
+            std::fs::read_to_string(log.parent().unwrap().join("quality/build.json")).unwrap();
+        assert!(
+            record.contains("printed nothing") && record.contains("gate.json"),
+            "{record}"
+        );
+        assert!(
+            !record.contains("exit code 7"),
+            "the parser read a runner note"
+        );
+    }
+
+    #[test]
     fn requested_skip_and_defer_reasons_print_before_the_summary() {
         let root = folder("selected_reasons");
         write(

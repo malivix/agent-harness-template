@@ -290,8 +290,8 @@ pub fn with_program_settings(mut env: Env, program: &str) -> Env {
 
 /// Runs the program of `spec` and waits for it, or kills it at the timeout.
 ///
-/// The log holds stdout, then stderr, then the runner's note on a kill. The two streams also
-/// come back in [`ProgramRun::output`] for the parser.
+/// The log holds stdout, then stderr, then any runner note. Silent nonzero exits
+/// leave the exit code in the log. Only the original streams reach the parser.
 #[must_use]
 pub fn run_program(spec: &ProgramSpec) -> ProgramRun {
     let out_path = spec.log.with_extension("stdout");
@@ -408,6 +408,18 @@ fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
     if !run.output.stderr.is_empty() {
         writeln!(log, "--- stderr ---")?;
         log.write_all(&run.output.stderr)?;
+    }
+    if let Some(code) = run.output.status
+        && code != 0
+        && run.fault.is_none()
+        && !run.timed_out
+        && run.output.stdout.trim_ascii().is_empty()
+        && run.output.stderr.trim_ascii().is_empty()
+    {
+        writeln!(
+            log,
+            "--- runner: exit code {code}. No diagnostic output. ---"
+        )?;
     }
     if run.timed_out {
         writeln!(

@@ -29,5 +29,7 @@ For test results and changed assertions, see [test measures](../../../docs/stand
 
 ## Reporting
 
-Name the step, cause, log path and fix. Quote the repeat result.
+Name the step, cause and fix. Quote the repeat result.
+For a gate run, cite the row in `.artifacts/verify/<time>/gate.json`.
+Include the step log path for details. An exit code alone cannot establish the cause.
 For a missing result, give the reason and evidence.

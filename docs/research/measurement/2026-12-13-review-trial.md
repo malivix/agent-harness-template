@@ -1,0 +1,125 @@
+# Do the review instructions help?
+
+Status: Proposed
+Date: 2026-12-13
+Recheck: 2027-03-13
+Scope: Small choice. Compare the reviewer at `d94dddf` with a short instruction on fresh Python changes.
+
+**Keep the reviewer for the next trial.** [V: paired results, Low] Both prompts found 16 of 16 faults.
+Neither flagged any of the eight clean changes. This test cannot distinguish the prompts.
+The sample is small and the changes are synthetic. These limits reduce the grade.
+The decision excludes merge authority and use on critical projects.
+
+Use [Goal 5](2026-12-10-good-version-plan.md). Require at least 13 detections and at most one false alarm.
+Eight or fewer detections rule out reliance on review alone. Count the two groups separately.
+Compare elapsed time and token use. A tie gives no basis to claim a benefit.
+
+## Method
+
+[V: local trial] Two independent agents read the contracts and diffs before the trial.
+They agreed on all 24 cases. I clarified two contracts. Both agents checked those changes again.
+Eight faults model earlier harness failures. Another eight use new examples. Eight changes preserve behavior.
+All cases use small Python modules. Each task gives the full module and a specific contract.
+
+I compared the old and new functions on 18,058 inputs. Results differed on 2,468 inputs.
+Each faulty change had at least one difference and one match. No control had a difference.
+Finite checks can miss a defect. The inputs are examples within cases. They do not increase the case count.
+
+I fixed the rubric, assignments, case files, answers and prompts before the first scored run.
+The private manifest has SHA-256 `d066e209e373fbdee7da134bd7c9793070775ba2548045db8660f5825189e23c`.
+This digest permits local comparison. It cannot prove the time of registration.
+
+1. Use the complete [reviewer](../../../template/.agents/agents/reviewer.md) for one condition.
+   For the other, replace the text before “Use five lines” with the following instruction.
+
+   > Review this diff for defects against the task and specification. Make no changes.
+
+2. Give both conditions the same task, scope, output format and diff.
+   Limit review to functional changes on valid inputs. Exclude other skills and tools.
+3. Shuffle two rounds. Each prompt goes first on eight faults and four controls.
+   In each round, run at most two different cases together.
+4. Start each session in a new empty directory. Send only the prompt and one case through standard input.
+   Keep the answer key and other cases outside the directory.
+5. Reject incomplete pairs or outside actions. Permit one retry for an infrastructure failure before an answer.
+   Never retry for quality.
+6. Have the two readers grade each response without the prompt assignment. Investigate disagreements and other alleged faults.
+   A real defect in a control invalidates the trial. A hit requires the fault and a correct functional consequence.
+
+[V: run log] All 48 sessions completed once. The log shows 48 distinct thread IDs and no tool calls.
+The two readers agreed on every grade. They found no extra unsupported functional claim.
+The readers also checked the reference cases. They knew the intended labels during grading.
+Response style can suggest which prompt produced a response.
+
+I used the local Codex CLI 0.172.0 with its default model. The JSON records do not identify a model snapshot.
+This is a run record. The experiment adds no CI step or tool requirement.
+
+```sh
+codex exec --ephemeral --sandbox read-only --ignore-user-config \
+  --disable memories --disable plugins --disable multi_agent \
+  --skip-git-repo-check --json -
+```
+
+## Results
+
+[V: CLI events, Low] The two rounds together took 146.16 seconds.
+These observations cover one host and one run per case and prompt.
+Cached input is part of total input. The counts include session overhead.
+
+| Prompt | Median seconds | Input tokens | Cached input tokens | Output tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Reviewer | 5.279 | 418,587 | 324,224 | 2,282 |
+| Comparison | 4.924 | 415,249 | 336,128 | 1,890 |
+
+[V: independent grades] Both prompts found the same 16 defects. Both cleared the same eight controls.
+There were no split decisions. The following commands repeat the count and check the counter.
+
+```sh
+python3 -B tools/score_reviews.py docs/research/measurement/results/2026-12-13-review-trial.tsv
+python3 -B -m unittest tools.test_score_reviews
+```
+
+The [table](results/2026-12-13-review-trial.tsv) uses one row per case.
+The first two columns give the SHA-256 of the shared task and diff, then the case type.
+Each group of three columns gives the SHA-256 of the session ID and two independent grades.
+For a fault, use `hit` for the fault and consequence, `cause` for the fault alone and `miss` otherwise.
+For a clean change, use `alarm` for any unsupported functional allegation and `clear` otherwise.
+Questions and limits do not count as allegations.
+
+The [counter](../../../tools/score_reviews.py) rejects missing pairs, repeated digests and inconsistent grades.
+It cannot authenticate the records or verify the judgments. The public table supports a recount only.
+Keep the cases, answer key and responses out of the template. Use fresh cases for another trial.
+
+## A separate check on reports
+
+[V: two readers] One response in each group cited the line before the quoted statement.
+The scoring rule covered behavior only. I kept both grades.
+The [handoff](../../../template/.agents/skills/review-change/SKILL.md) now asks the receiving agent to compare the quote with the reviewed source.
+Use the merge base for deleted text. A doubtful location does not resolve a blocker.
+
+[V: transfer check, Low] One new session received the revised action and reporting steps and three new reports.
+It corrected a head location from 31 to 32 and a deletion from 27 to 28 at the merge base.
+It kept the third blocker open because the source was missing.
+One synthetic exercise cannot establish an improvement rate.
+
+## Inference and next trial
+
+The controls address the [earlier pilot](2026-12-12-agent-research.md) problem with disputed examples.
+A full module and a narrow contract make a defect easier to locate than a change across multiple files.
+Use fresh historical fixes with a reproducible failing test. Hide the fix and test result from the reviewer.
+Include clean changes of similar size. Measure incorrect locations separately. Keep the current decision rules.
+
+## Sources
+
+Search log, 2026-12-13. I checked the plan, pilot and trial records. I searched for studies of mutation testing,
+review of real pull requests and grading of agent responses. The external sources guide the next trial.
+
+- [Goal 5 and decision rules](2026-12-10-good-version-plan.md), read 2026-12-13. [V] Criteria and sample sizes.
+- [Pilot, section 5](2026-12-12-agent-research.md), read 2026-12-13. [V] Four controls were disputed.
+- [Scoring rules, experiment 2](2026-12-12-learning-loops.md), read 2026-12-13. [V] Require cause and consequence.
+- [Paired grades](results/2026-12-13-review-trial.tsv), read 2026-12-13. [V] Counts from the local sessions.
+- [Just et al., FSE 2014](https://homes.cs.washington.edu/~mernst/pubs/mutation-effectiveness-fse2014-abstract.html), read 2026-12-13.
+  [V: abstract] The authors found a correlation between detection of mutations and real faults in software tests. This study did not evaluate agents.
+- [Kumar, SWE-PRBench](https://arxiv.org/abs/2603.26130), read 2026-12-13.
+  [V: abstract] The study uses 350 pull requests and human feedback. Its unit of analysis differs from a planted case.
+- [Anthropic, Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents), read 2026-12-13.
+  [V: grading guidance] Reading transcripts can reveal a valid result that a grader rejected.

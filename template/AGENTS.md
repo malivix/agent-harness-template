@@ -39,11 +39,11 @@ See `harness/policy.toml` for protected paths and command rules.
 
 ## How to work
 
-1. State the result the user needs. Select the smallest test that can show a defect.
-2. Use `write-test`. See the test fail for the expected reason.
-3. Change one thing. Run the test again. If it fails, use `debug-a-failure`.
-4. For a harness change, use `improve-harness`. For a new template version, use `upgrade-harness`.
-5. Use `ship-a-change` for commits, review and delivery.
+1. State the result the user needs. For a harness experiment, follow `improve-harness`. For a template upgrade, follow `upgrade-harness`.
+2. Before the first edit, use the start procedure in `ship-a-change`. Stay in that checkout.
+3. Use `write-test`. Run the smallest relevant test. See it fail for the expected reason.
+4. Change one thing. Run the test again. If it fails, use `debug-a-failure`.
+5. Use the delivery procedure in `ship-a-change` for commits, review and delivery.
 
 ## Rules easy to get wrong here
 

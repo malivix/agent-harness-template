@@ -19,7 +19,7 @@ This guidance adds no hook or permission request. It does not change the status 
 | 2. Nouns | Split groups of more than three nouns. Retain the full official name if a shorter form changes the meaning. |
 | 3. Verbs | Name the actor. Use a simple verb form. Give the action as a verb. Check participles and technical verbs in context. |
 | 4. Sentences | Give one idea at a time. Keep necessary articles and connecting words. Use a list for alternatives. Write words in full. |
-| 5. Procedures | Give the condition first. Then give one command per sentence. Use at most 20 words. Put information only in notes. |
+| 5. Procedures | Give the condition first. Then give one command per sentence. Use at most 20 words. Use notes for information only. Put instructions in steps. |
 | 6. Descriptions | Introduce the subject first. Keep each paragraph to one topic and at most six sentences. Use at most 25 words per sentence. |
 | 7. Safety | Identify the risk level. Put the required action before the hazard. State the consequence. |
 | 8. Punctuation | Check the word count with the rules for names, values, units, quotes, parentheses and lists. Avoid semicolons in prose. |
@@ -36,7 +36,7 @@ If a term has two meanings, name the specific object. For example, use “approv
 
 **Example question**
 
-> Can we add the parser dependency? I recommend the existing parser. It reads both sample files and avoids a new dependency.
+> Which formats must the reader accept? I recommend CSV only. The spreadsheet format requires a new dependency.
 
 ## Rules
 

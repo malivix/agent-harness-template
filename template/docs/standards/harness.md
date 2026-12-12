@@ -303,7 +303,7 @@ No hook checks an edit or a shell write, such as `sed -i` on a protected file. S
 
 - Rule: Compare each instruction, skill or hook change with the previous version. Use the plan benchmark or measure the target directly.
   - `helped` means the target improved.
-  - `hurt` means fewer passes, or more time or tokens for the same pass rate. Revert the change.
+  - `hurt` means a lower pass rate, or more time or tokens for the same pass rate. Revert the change.
   - `no effect` means no difference. Keep the change only if it reduces size.
   - `confounded` means one agent run per version or several changes in one comparison.
   - `not measured` means no comparison.

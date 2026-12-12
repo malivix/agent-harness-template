@@ -45,10 +45,11 @@ def probe(root, binary, source, previous):
             "--packs", "core", "--layout", "folder", "--vcs", "none")
 
     if previous:
-        require((previous / "template" / ARCHIVE / "quality-testing.md").is_file(),
+        old = previous / "template" / ARCHIVE
+        require((old / "quality-agent-harness.md").is_file(),
                 "Use a template revision that included the original studies.")
         init(previous)
-        edited = root / ARCHIVE / "quality-testing.md"
+        edited = root / ARCHIVE / "quality-agent-harness.md"
         original = edited.read_bytes() + b"\nLocal note.\n"
         edited.write_bytes(original)
         before = (root / "AGENTS.md").read_text().split("<!-- harness:managed:end -->")[1]
@@ -56,6 +57,18 @@ def probe(root, binary, source, previous):
         require(edited.read_bytes() == original, "upgrade lost the local note")
         require(not (root / ARCHIVE / "ci-cache.md").exists(), "old template copy remains")
         require((root / "AGENTS.md").read_text().endswith(before), "project text changed")
+        # Exercise the manual repair procedure. Research is outside the normal links check.
+        for name in ("quality-complexity.md", "quality-performance.md"):
+            target = edited.parent / name
+            require(f"]({name})" in edited.read_text(), "Expected a companion link")
+            if not target.exists():
+                print(f"Upgrade left a missing target. Restoring {name} from the prior version.")
+                target.write_bytes((old / name).read_bytes())
+            require(target.read_bytes() == (old / name).read_bytes(), "Wrong companion text")
+        run("upgrade", "--from", source)
+        require(edited.read_bytes() == original, "Repeat upgrade lost the local note")
+        for name in ("quality-complexity.md", "quality-performance.md"):
+            require((edited.parent / name).is_file(), "Repeat upgrade removed a companion")
     else:
         init(source)
 

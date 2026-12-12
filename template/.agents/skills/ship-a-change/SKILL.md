@@ -1,6 +1,6 @@
 ---
 name: ship-a-change
-description: Start a change, prepare a commit or deliver the result. Select the steps for the project layout.
+description: Use before the first edit and again for delivery. Select the steps for the project layout.
 ---
 
 # Ship a change
@@ -12,6 +12,9 @@ Read `[workspace]` and `[forge]` in `harness/project.toml`. Check the tier in `h
 1. If `vcs = "none"`, work in the project folder. Omit Git and forge steps.
 2. For a Git project, run `harness workon <type>/<name>`. At a workspace root, add the repository name before the branch.
 3. Use the worktree that the command prints. If you already have that worktree, continue there.
+
+Without Git, fast and full share a snapshot. A fast run can cause a full check to skip a changed file.
+Inspect the rows for both tiers. If a necessary check did not run, run it directly and report the gap.
 
 ## Check and deliver
 

@@ -7,7 +7,9 @@ Date: 2026-12-13
 Keep use experimental. The local results support further trials.
 We lack evidence for deployment on critical projects.
 
-## What counts as ready?
+## Goal
+
+Give the team a decision for each goal and the shortest check that can change it.
 
 Keep the [six agreed goals and decision rules](../../research/measurement/2026-12-10-good-version-plan.md).
 Record the tested revision, environment, case count and missing evidence for each decision.
@@ -25,6 +27,50 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
 Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
+
+## Paths
+
+The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`, `template/.agents/skills/review-change/SKILL.md`,
+`docs/research/measurement/*.md`, `docs/rulings.md` and this plan. Keep session records outside every repository.
+
+## Steps
+
+- [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
+- [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
+- [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
+
+## Gates
+
+Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
+
+## Progress
+
+- 2026-12-13. The [paired trial](../../research/measurement/2026-12-13-review-trial.md) finished.
+  `python3 -B -m unittest tools.test_score_reviews` reported `OK`.
+  Next, select fresh changes for step 3. Record the model and runner revision before the trial.
+
+## Decision log
+
+| Date | Decision | Reason |
+| --- | --- | --- |
+| 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
+
+## Not in scope
+
+This trial does not change policy, merge authority, dependencies or CI settings.
+
+## Verdicts
+
+| Change | Before → after | Verdict | Why |
+| --- | --- | --- | --- |
+| Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
+| Include the plan in the task file | No comparison | not measured | The sessions started after the review. |
+
+## Lessons
+
+**Hypothesis.** When a reviewer gives a wrong location, use the source check in `review-change/SKILL.md`.
+The first verdict covers one comparison. In the next trial, vary which source contains the quote.
+Count corrected locations and any valid blocker that the agent drops.
 
 ## Local engineering trials
 

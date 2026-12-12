@@ -49,6 +49,8 @@ The readers also checked the reference cases. They knew the intended labels duri
 
 [V: local version check and run script] I used Codex CLI 0.172.0 with its default model.
 [U: model identity] The JSON records do not identify a model snapshot.
+Do not attribute the counts to a named model. For the next trial, record the model before collecting responses.
+Keep the same model for both conditions. Record any change to the model or CLI.
 This is a run record. The experiment adds no CI step or tool requirement.
 
 ```sh
@@ -104,7 +106,10 @@ Use the merge base for deleted text. A doubtful location does not resolve a bloc
 [V: transfer check, Low] One new session received the revised action and reporting steps and three new reports.
 It corrected a head location from 31 to 32 and a deletion from 27 to 28 at the merge base.
 It kept the third blocker open because the source was missing.
-One synthetic exercise cannot establish an improvement rate.
+[V: repeat with previous instructions, Low] A separate session then used the previous steps on the same three reports.
+It also corrected both locations and kept the third blocker open.
+One session per version and synthetic inputs limit both observations. Neither session tested how an agent assembled the review packet.
+See the [verdicts](../../plans/active/production-readiness.md#verdicts).
 
 ## Inference and next trial
 

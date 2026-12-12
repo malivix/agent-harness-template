@@ -83,6 +83,34 @@ class ScoreTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.score()
 
+    def test_each_prompt_requires_a_grade_for_the_case_type(self):
+        for index, invalid in ((0, ("clear", "alarm", "", "unknown")),
+                               (16, ("hit", "cause", "miss", "", "unknown"))):
+            for start in (3, 6):
+                for grade in invalid:
+                    with self.subTest(index=index, start=start, grade=grade):
+                        row = self.rows[index]
+                        original = row[start:start + 2]
+                        row[start:start + 2] = [grade, grade]
+                        with self.assertRaises(ValueError):
+                            self.score()
+                        row[start:start + 2] = original
+
+    def test_require_every_fault_even_with_eight_clean_pairs(self):
+        self.rows.pop(0)
+        with self.assertRaises(ValueError):
+            self.score()
+
+    def test_extra_field_or_record_cannot_shift_a_grade(self):
+        self.rows[0].append("hit")
+        with self.assertRaises(ValueError):
+            self.score()
+        self.rows[0].pop()
+        self.rows.append([f"{300:064x}", "fault", f"{301:064x}", "hit", "hit",
+                          f"{302:064x}", "miss", "miss"])
+        with self.assertRaises(ValueError):
+            self.score()
+
     def test_check_denominators_even_with_24_pairs(self):
         row = self.rows.pop()
         with self.assertRaises(ValueError):

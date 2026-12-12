@@ -10,7 +10,7 @@ HEADER = ("case\tkind\treviewer_thread\treviewer_a\treviewer_b\t"
 GRADES = {"fault": {"hit", "cause", "miss"}, "clean": {"alarm", "clear"}}
 
 
-def claim(digest, seen, label, number):
+def register_unique_digest(digest, seen, label, number):
     if not re.fullmatch("[0-9a-f]{64}", digest) or digest in seen:
         raise ValueError(f"line {number} has an invalid or repeated {label} digest")
     seen.add(digest)
@@ -29,9 +29,9 @@ def score(lines):
             raise ValueError(f"line {number} must have eight fields")
         (case, kind, reviewer_thread, review_a, review_b,
          comparison_thread, other_a, other_b) = fields
-        claim(case, seen, "case", number)
-        claim(reviewer_thread, seen, "thread", number)
-        claim(comparison_thread, seen, "thread", number)
+        register_unique_digest(case, seen, "case", number)
+        register_unique_digest(reviewer_thread, seen, "thread", number)
+        register_unique_digest(comparison_thread, seen, "thread", number)
         if (review_a != review_b or other_a != other_b
                 or not {review_a, other_a} <= GRADES.get(kind, set())):
             raise ValueError(f"line {number} has inconsistent or unknown grades")

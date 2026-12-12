@@ -3,6 +3,9 @@ use crate::commands::init::{self, Options, Who};
 use crate::fixture::Fixture;
 use crate::scaffold::lock::Class;
 
+mod placement;
+mod preflight;
+
 const AGENTS: &str =
     "<!-- harness:managed:start -->\n# {{project.name}}\n<!-- harness:managed:end -->\n";
 

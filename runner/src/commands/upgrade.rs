@@ -112,9 +112,16 @@ fn run_with(
         "upgrade: template {} -> {}",
         lock.template_version, source.version
     )];
-    for (version, migration) in
-        migrations::pending(&source.dir, &lock.template_version, &source.version)?
-    {
+    let pending = migrations::pending(&source.dir, &lock.template_version, &source.version)?;
+    // Reject incompatible packs before the first move. Plan again after migration because
+    // a key or file move can change the local settings that the addition must preserve.
+    if mode == Mode::Apply && !pending.is_empty() {
+        let names = add_packs::wanted(root, asked, &lock)?;
+        if !names.is_empty() {
+            add_packs::plan(root, source, &names, &lock)?;
+        }
+    }
+    for (version, migration) in pending {
         if mode == Mode::Check {
             lines.push(format!("migrate: {version} would run"));
         } else {
@@ -123,7 +130,8 @@ fn run_with(
     }
     let packs = add_packs::wanted(root, asked, &lock)?;
     if mode == Mode::Apply && !packs.is_empty() {
-        lines.extend(add_packs::add(root, source, &packs, &mut lock)?);
+        let addition = add_packs::plan(root, source, &packs, &lock)?;
+        lines.push(addition.apply(root, &mut lock)?);
     } else if !packs.is_empty() {
         lines.push(format!("packs: {} would be added", packs.join(", ")));
     }

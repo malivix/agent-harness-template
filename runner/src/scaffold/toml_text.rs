@@ -5,7 +5,6 @@
 /// The `[start, end)` line range of the body of `table`: after its header, up to the next
 /// header. The top level runs from the first line to the first header.
 fn section(lines: &[&str], table: &str) -> Option<(usize, usize)> {
-    let is_header = |line: &&str| line.trim_start().starts_with('[');
     let start = if table.is_empty() {
         0
     } else {
@@ -14,11 +13,17 @@ fn section(lines: &[&str], table: &str) -> Option<(usize, usize)> {
             .position(|line| header_name(line).as_deref() == Some(table))?
             + 1
     };
+    // An array element such as `["git"]` also looks like a table header.
+    // A header can start only after all the preceding values are complete.
     let end = lines
         .iter()
+        .enumerate()
         .skip(start)
-        .position(is_header)
-        .map_or(lines.len(), |offset| start + offset);
+        .find(|(index, line)| {
+            line.trim_start().starts_with('[')
+                && toml::from_str::<toml::Table>(&lines[start..*index].join("\n")).is_ok()
+        })
+        .map_or(lines.len(), |(index, _)| index);
     Some((start, end))
 }
 
@@ -42,12 +47,13 @@ fn header_name(line: &str) -> Option<String> {
 /// The `[first, last)` line range of `key` inside `range`.
 fn key_span(lines: &[&str], range: (usize, usize), key: &str) -> Option<(usize, usize)> {
     let (start, end) = range;
+    let double = format!("\"{key}\"");
+    let single = format!("'{key}'");
     let first = (start..end).find(|index| {
-        lines.get(*index).is_some_and(|line| {
-            line.trim_start()
-                .strip_prefix(key)
-                .is_some_and(|rest| rest.trim_start().starts_with('='))
-        })
+        lines
+            .get(*index)
+            .and_then(|line| line.split_once('='))
+            .is_some_and(|(name, _)| [key, &double, &single].contains(&name.trim()))
     })?;
     let last = (first + 1..=end).find(|stop| {
         let text = lines.get(first..*stop).unwrap_or_default().join("\n");

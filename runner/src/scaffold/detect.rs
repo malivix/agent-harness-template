@@ -88,6 +88,16 @@ pub enum Asked {
 /// The choice for `packs` in `root`.
 #[must_use]
 pub fn choose(root: &Path, packs: &[&Pack], asked: Asked) -> Choice {
+    choose_with_units(root, packs, asked, &[])
+}
+
+/// Keep names of existing units when a new pack adds more folders.
+pub(crate) fn choose_with_units(
+    root: &Path,
+    packs: &[&Pack],
+    asked: Asked,
+    existing: &[crate::config::project::Unit],
+) -> Choice {
     let folders = candidates(root);
     let mut choice = Choice::default();
     for pack in packs {
@@ -109,12 +119,18 @@ pub fn choose(root: &Path, packs: &[&Pack], asked: Asked) -> Choice {
             }
             continue;
         }
-        add_units(&mut choice, root, &hits, &name);
+        add_units(&mut choice, root, &hits, &name, existing);
     }
     choice
 }
 
-fn add_units(choice: &mut Choice, root: &Path, hits: &[&PathBuf], pack: &str) {
+fn add_units(
+    choice: &mut Choice,
+    root: &Path,
+    hits: &[&PathBuf],
+    pack: &str,
+    existing: &[crate::config::project::Unit],
+) {
     let mut taken: Vec<String> = Vec::new();
     for folder in hits {
         let path = super::relative(root, folder);
@@ -129,11 +145,12 @@ fn add_units(choice: &mut Choice, root: &Path, hits: &[&PathBuf], pack: &str) {
             unit.packs.push(pack.to_owned());
             continue;
         }
-        let last = path.rsplit('/').next().unwrap_or(&path).to_owned();
-        let name = if choice.units.iter().any(|unit| unit.name == last) {
-            path.replace('/', "-")
-        } else {
-            last
+        let name = match existing.iter().find(|unit| unit.path == path) {
+            Some(unit) => unit.name.clone(),
+            None => unit_name(&path, |name| {
+                existing.iter().any(|unit| unit.name == name)
+                    || choice.units.iter().any(|unit| unit.name == name)
+            }),
         };
         choice.units.push(UnitChoice {
             name,
@@ -141,6 +158,22 @@ fn add_units(choice: &mut Choice, root: &Path, hits: &[&PathBuf], pack: &str) {
             packs: vec![pack.to_owned()],
         });
     }
+}
+
+/// Prefer the leaf name. A path such as `jobs/api` can also collide with `jobs-api`.
+fn unit_name(path: &str, taken: impl Fn(&str) -> bool) -> String {
+    let leaf = path.rsplit('/').next().unwrap_or(path);
+    if !taken(leaf) {
+        return leaf.to_owned();
+    }
+    let base = path.replace('/', "-");
+    let mut name = base.clone();
+    let mut suffix = 2;
+    while taken(&name) {
+        name = format!("{base}-{suffix}");
+        suffix += 1;
+    }
+    name
 }
 
 #[cfg(test)]

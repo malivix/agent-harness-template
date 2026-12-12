@@ -68,3 +68,41 @@ fn a_new_unit_cannot_take_an_existing_package_name() {
     let names: Vec<_> = packages.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["api", "jobs-api"]);
 }
+
+#[test]
+fn adding_a_pack_preserves_unit_comments_and_other_units() {
+    for (name, value) in [
+        ("one_line", "['go'] # local policy"),
+        ("multi_line", "[\n  'go', # local policy\n] # tools"),
+        ("empty", "[]# local policy"),
+    ] {
+        let fixture = Fixture::new(name);
+        let source = core_project(&fixture);
+        let root = fixture.root();
+        let path = root.join("harness/project.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let other = "[[unit]]\nname = 'web'\npath = 'apps/web'\npacks = ['go'] # keep\n";
+        let target = format!("[[unit]]\nname = 'api'\npath = 'apps/api'\n'packs' = {value}\n");
+        std::fs::write(&path, format!("{text}\n{other}\n{target}")).unwrap();
+        fixture.write("apps/api/go.mod", "module x\n");
+        fixture.write("apps/api/pyproject.toml", "[project]\nname = 'api'\n");
+        fixture.write("apps/web/go.mod", "module web\n");
+        for _ in 0..2 {
+            run_with(root, &source, Mode::Apply, &["python".to_owned()]).unwrap();
+        }
+        let updated = std::fs::read_to_string(&path).unwrap();
+        assert!(updated.contains(other));
+        assert!(updated.contains("# local policy"), "{name}");
+        assert!(updated.contains("'packs' = "), "{name}");
+        if name == "multi_line" {
+            assert!(updated.contains("# tools"));
+        }
+        let project = Project::load(root).unwrap();
+        let expected = if name == "empty" {
+            vec!["python"]
+        } else {
+            vec!["go", "python"]
+        };
+        assert_eq!(project.units[1].packs, expected);
+    }
+}

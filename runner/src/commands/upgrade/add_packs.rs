@@ -5,6 +5,7 @@
 //! steps, quality rows and tool pins to the seed files. The rest of `upgrade` then installs
 //! the pack's files. Run again, it adds what the project took out, and nothing twice.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::applications;
@@ -180,62 +181,102 @@ fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessEr
         let mut packs = project.project.packs;
         add_name(&mut packs, name);
         text = set_key(&text, "project", "packs", &strings(&packs));
+        return Ok(text);
     }
+    let existing: BTreeSet<_> = project
+        .units
+        .iter()
+        .map(|unit| unit.path.as_str())
+        .collect();
+    let mut targets = BTreeSet::new();
+    let mut extra = Vec::new();
     for unit in &choice.units {
-        text = if project.units.iter().any(|held| held.path == unit.path) {
-            add_to_unit(&text, &unit.path, name).ok_or_else(|| HarnessError::Config {
-                path: PROJECT.into(),
-                line: None,
-                message: format!(
-                    "add `{name}` to `packs` of the [[unit]] at `{}` by hand, then run the \
-                     command again",
-                    unit.path
-                ),
-            })?
+        if existing.contains(unit.path.as_str()) {
+            targets.insert(unit.path.as_str());
         } else {
-            append(
-                &text,
-                &format!(
-                    "[[unit]]\nname = {}\npath = {}\npacks = {}\n",
-                    string(&unit.name),
-                    string(&unit.path),
-                    strings(std::slice::from_ref(name))
-                ),
-            )
-        };
+            extra.push(format!(
+                "[[unit]]\nname = {}\npath = {}\npacks = {}\n",
+                string(&unit.name),
+                string(&unit.path),
+                strings(std::slice::from_ref(name))
+            ));
+        }
     }
-    if !choice.units.is_empty() && project.workspace.layout == crate::config::project::Layout::Repo
-    {
+    if !targets.is_empty() {
+        text = add_to_units(&text, &targets, name).ok_or_else(|| HarnessError::Config {
+            path: PROJECT.into(),
+            line: None,
+            message: format!(
+                "check the `packs` lists for {targets:?}. Add `{name}` to each list and try again"
+            ),
+        })?;
+    }
+    if !extra.is_empty() {
+        text = append(&text, &extra.join("\n"));
+    }
+    if project.workspace.layout == crate::config::project::Layout::Repo {
         text = set_key(&text, "workspace", "layout", "\"monorepo\"");
     }
     Ok(text)
 }
 
-/// `text` with `pack` added to the one-line `packs` of the `[[unit]]` row at `path`; `None`
-/// when the row has none.
-fn add_to_unit(text: &str, path: &str, pack: &str) -> Option<String> {
-    let mut out: Vec<String> = text.lines().map(str::to_owned).collect();
-    let key = |line: &str, key: &str| toml::from_str::<toml::Table>(line).ok()?.remove(key);
-    let starts = |line: &String| line.trim_start().starts_with('[');
-    let wanted = toml::Value::String(path.to_owned());
-    let at = out
-        .iter()
-        .position(|line| !starts(line) && key(line, "path").as_ref() == Some(&wanted))?;
-    let begin = out.get(..at)?.iter().rposition(starts)?;
-    if out.get(begin)?.trim() != "[[unit]]" {
-        return None;
+/// Copy the project once. Insert a name in each selected array using the
+/// original TOML offsets. Keep quoted keys, comments and other units intact.
+fn add_to_units(text: &str, paths: &BTreeSet<&str>, pack: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Units {
+        unit: Vec<Unit>,
     }
-    let line = out
-        .iter_mut()
-        .skip(begin + 1)
-        .take_while(|line| !line.trim_start().starts_with('['))
-        .find(|line| key(line, "packs").is_some())?;
-    let toml::Value::Array(mut packs) = key(line, "packs")? else {
-        return None;
-    };
-    packs.push(toml::Value::String(pack.to_owned()));
-    *line = format!("packs = {}", inline(&toml::Value::Array(packs)));
-    Some(format!("{}\n", out.join("\n")))
+    #[derive(serde::Deserialize)]
+    struct Unit {
+        path: String,
+        packs: Option<toml::Spanned<Vec<toml::Spanned<String>>>>,
+    }
+
+    let project: Units = toml::from_str(text).ok()?;
+    let value = string(pack);
+    let mut out = String::with_capacity(text.len());
+    let mut offset = 0;
+    let mut updated = 0;
+    for unit in project.unit {
+        if !paths.contains(unit.path.as_str()) {
+            continue;
+        }
+        let packs = unit.packs?;
+        updated += 1;
+        let Some(last) = packs.get_ref().last() else {
+            let at = packs.span().start + 1;
+            out.push_str(text.get(offset..at)?);
+            out.push_str(&value);
+            offset = at;
+            continue;
+        };
+        let end = last.span().end;
+        let close = packs.span().end.checked_sub(1)?;
+        let suffix = text.get(end..close)?;
+        out.push_str(text.get(offset..end)?);
+        if let Some((_, indent)) = suffix.rsplit_once('\n') {
+            // Keep a trailing comment on the same line as the original entry.
+            if !suffix
+                .lines()
+                .any(|line| line.trim_start().starts_with(','))
+            {
+                out.push(',');
+            }
+            out.push_str(suffix);
+            out.push_str("  ");
+            out.push_str(&value);
+            out.push_str(",\n");
+            out.push_str(indent);
+            offset = close;
+        } else {
+            out.push_str(", ");
+            out.push_str(&value);
+            offset = end;
+        }
+    }
+    out.push_str(text.get(offset..)?);
+    (updated == paths.len()).then_some(out)
 }
 
 fn strings(items: &[String]) -> String {

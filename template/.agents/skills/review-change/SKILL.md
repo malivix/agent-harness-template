@@ -11,21 +11,26 @@ description: Get an independent review before merge. Repeat after a fix.
 
 ## Prepare the review
 
-1. Save the diff. Expect a private folder path. This shell ignores Git replacement objects.
+1. Save the diff. Expect a private folder path. This shell ignores Git replacement objects and local grafts.
    If a shallow clone cannot confirm base ancestry, fetch more history and retry.
    For diverged branches, use a full clone.
    Stop for multiple merge bases.
 
 ```sh
 harness_review_diff() {
-  export GIT_NO_REPLACE_OBJECTS=1 &&
+  export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE="$review/no-grafts" &&
+    test ! -e "$GIT_GRAFT_FILE" &&
     test -n "$base" && test -n "$head" &&
     test "$(git rev-parse --verify "$base^{commit}")" = "$base" &&
     test "$(git rev-parse HEAD)" = "$head" &&
     shallow=$(git rev-parse --is-shallow-repository) || return 1
-  if test "$shallow" = true && ! git merge-base --is-ancestor "$base" "$head"; then
-    printf '%s\n' 'Cannot confirm base ancestry. Get more history.' >&2
-    return 1
+  if test "$shallow" = true; then
+    git merge-base --is-ancestor "$base" "$head" || {
+      result=$?
+      printf '`git merge-base --is-ancestor` returned %s\n' "$result" >&2
+      printf '%s\n' 'help: fetch more history and verify both commits' >&2
+      return "$result"
+    }
   fi
   git diff --no-ext-diff --no-textconv --no-color --ignore-submodules=none --merge-base "$base" "$head" --
 }

@@ -407,7 +407,7 @@ Use Python 3.11 or later and [GitHub CLI](https://cli.github.com/manual/gh_api) 
    ```
 
 4. Compare the first three settings with step 2 of section 5.
-   Each line names the source, such as `required check: classic`.
+   For each observed setting, the line names the source, such as `required check: classic`.
    [Active rulesets](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) can add requirements to classic branch protection.
    The report shows strict status checks and the classic `isAdminEnforced` flag separately.
 
@@ -420,6 +420,8 @@ Use Python 3.11 or later and [GitHub CLI](https://cli.github.com/manual/gh_api) 
 If GitHub returns no classic rule, only positive results from rulesets count. Other settings remain unknown.
 The report compares two reads of each source. A change in the response order can also give exit 2.
 Matching reads cannot exclude changes between them.
+The command passes only the search path, home folder and GitHub CLI configuration and authentication variables.
+It disables interactive prompts. If your connection requires other settings, inspect the controls directly on GitHub.
 
 Before you rely on the controls, verify the check provider, owner coverage for workflow files and exceptions for specific accounts.
 Confirm that an unapproved protected change stops the merge. The report gives no merge authority.

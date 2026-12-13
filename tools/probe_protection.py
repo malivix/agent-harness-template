@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,7 +73,7 @@ class Target(NamedTuple):
                 "invalid target",
                 "use OWNER/REPO, the default branch and a full lowercase commit ID",
             )
-        owner, repo = self.repository.split("/")
+        owner, name = self.repository.split("/")
         classic = (
             *GH,
             "graphql",
@@ -81,7 +82,7 @@ class Target(NamedTuple):
             "-f",
             "owner=" + owner,
             "-f",
-            "repo=" + repo,
+            "repo=" + name,
         )
         path = f"repos/{self.repository}/rules/branches/{quote(self.branch, safe='')}"
         return classic, (*GH, "--method", "GET", "--paginate", "--slurp", path)
@@ -174,37 +175,50 @@ def rule_settings(rule):
             "dismiss_stale_reviews_on_push",
         )
     if kind == "required_status_checks":
-        params = rule["parameters"]
-        checks = params["required_status_checks"]
+        parameters = rule["parameters"]
+        checks = parameters["required_status_checks"]
         require_field(isinstance(checks, list))
         return status_settings(
             [row["context"] for row in checks],
-            flag(params, "strict_required_status_checks_policy"),
+            flag(parameters, "strict_required_status_checks_policy"),
         )
     return set()
 
 
 def verified_rule(data, target):
     require_field(isinstance(data, dict) and "errors" not in data)
-    repo = data["data"]["repository"]
-    ref = repo["defaultBranchRef"]
-    require_field(isinstance(repo["id"], str) and repo["id"].strip())
+    repository = data["data"]["repository"]
+    reference = repository["defaultBranchRef"]
+    require_field(isinstance(repository["id"], str) and repository["id"].strip())
     if (
-        repo["nameWithOwner"] != target.repository
-        or ref["name"] != target.branch
-        or ref["target"]["oid"] != target.tip
+        repository["nameWithOwner"] != target.repository
+        or reference["name"] != target.branch
+        or reference["target"]["oid"] != target.tip
     ):
         raise Incomplete(
             "target",
             "different repository, branch or commit",
             "confirm the default branch and its full commit ID",
         )
-    return ref["branchProtectionRule"]
+    return reference["branchProtectionRule"]
+
+
+CLI_ENVIRONMENT = (
+    "PATH",
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "GH_CONFIG_DIR",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+)
 
 
 def read(query):
+    """Run one read with only GitHub CLI settings and the search path."""
+    environment = {key: os.environ[key] for key in CLI_ENVIRONMENT if key in os.environ}
+    environment["GH_PROMPT_DISABLED"] = "1"
     try:
-        return read_output(query, MAX_BYTES, READ_SECONDS)
+        return read_output(query, MAX_BYTES, READ_SECONDS, environment)
     except OutputTooLarge:
         raise Incomplete(
             "size", "response exceeds 2 MiB", "inspect the complete settings separately"
@@ -263,6 +277,12 @@ def observe(target):
 RECOMMENDED = {Setting.CHECK, Setting.OWNER, Setting.STALE}
 
 
+def outcome(rule, classic, active):
+    if RECOMMENDED <= classic | active:
+        return Outcome.OBSERVED
+    return Outcome.INCOMPLETE if rule is None else Outcome.GAP
+
+
 def report(rule, classic, active):
     """Show positive sources. Null classic data cannot establish absence."""
     print("Settings only. Verify enforcement separately.")
@@ -280,27 +300,36 @@ def report(rule, classic, active):
         )
     admins = "unknown" if rule is None else str(rule["isAdminEnforced"]).lower()
     print("classic isAdminEnforced: " + admins)
-    if RECOMMENDED <= classic | active:
-        return Outcome.OBSERVED
-    if rule is None:
+    result = outcome(rule, classic, active)
+    if result is Outcome.INCOMPLETE:
         raise Incomplete(
             "classic",
             "no classic rule returned",
             "confirm the missing settings with the owner",
         )
-    print("help: compare the missing settings with the adoption guide")
-    return Outcome.GAP
+    if result is Outcome.GAP:
+        print("help: compare the missing settings with the adoption guide")
+    return result
+
+
+class Arguments(argparse.ArgumentParser):
+    def error(self, message):
+        raise Incomplete(
+            "usage",
+            "invalid arguments",
+            "supply `OWNER/REPO`, the default branch and its full commit ID",
+        )
 
 
 def main(argv=None):
     """Report the selected settings. Return 2 for an incomplete observation."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Arguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("repository", metavar="OWNER/REPO")
     parser.add_argument("branch", help="Expected default branch")
     parser.add_argument("tip", help="Full commit ID at the branch tip")
-    args = parser.parse_args(argv)
-    target = Target(args.repository, args.branch, args.tip)
     try:
+        arguments = parser.parse_args(argv)
+        target = Target(arguments.repository, arguments.branch, arguments.tip)
         return report(*observe(target))
     except Incomplete as error:
         print(error, file=sys.stderr)

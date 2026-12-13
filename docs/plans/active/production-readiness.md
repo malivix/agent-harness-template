@@ -991,12 +991,12 @@ Treat the result as an observation of the default branch. Keep the enforcement t
 **Prediction.** At `5c96d51`, expect the status requirement and the review gap from [R-88](../../rulings.md).
 Expect the report to reject an earlier commit. Never change a setting to test the report.
 
-On 2026-12-13, two macOS reads of this repository gave exit 1 in 1.48 and 1.60 seconds.
+On 2026-12-13, two macOS runs on this repository gave exit 1 in 1.64 and 1.75 seconds.
 Classic protection listed `required`. Code owner review and dismissal of stale reviews were absent.
 Strict checks were off. The classic administrator flag was false.
 The [active rules](https://api.github.com/repos/malivix/agent-harness-template/rules/branches/main) returned an empty list.
 A separate read of [branch protection](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) agreed.
-The previous commit gave exit 2 in 0.51 seconds. The live results can change.
+The previous commit gave exit 2 in 0.48 seconds. The live results can change.
 
 **Offline repeat.** Run `python3 -B -m unittest tools.test_probe_protection`.
 The [tests](../../../tools/test_probe_protection.py) supply GitHub responses at the process boundary.
@@ -1009,6 +1009,12 @@ I added cases for each. The repeat detected all 27 changes on macOS and Linux AR
 A substitute CLI also produced the expected results for both Git ID lengths.
 Each length had a matching response, a review gap, excess output and a read failure.
 The command kept the private text out of its output.
+
+Review found that the first tests replaced the reader. They missed changes to both limits.
+The first command also passed an unrelated environment marker to the child process.
+The revised tests run the reader with a substitute executable.
+They check the wait limit, the output limit and the command in the guide.
+The substitute no longer receives the marker.
 
 The live trial had no active ruleset. We still need an independent project with active rulesets and a protected change.
 No forge setting, gate or agent permission changed.

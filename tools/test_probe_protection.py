@@ -1,11 +1,21 @@
 """Replay GitHub settings at the command boundary. No network or token."""
 
 import json
+import os
+import selectors
 import subprocess
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+if __package__:
+    from . import probe_protection as probe
+else:
+    import probe_protection as probe
 
 TIP = "a" * 64
 TARGET = ["team/example", "release/main", TIP]
@@ -41,21 +51,66 @@ def review_rule(*, dismiss):
 
 
 def branch(rule=CLASSIC, **changes):
-    ref = {"name": TARGET[1], "target": {"oid": TIP}, "branchProtectionRule": rule}
-    repo = {"id": "repo-id", "nameWithOwner": TARGET[0], "defaultBranchRef": ref}
-    return {"data": {"repository": dict(repo, **changes)}}
+    reference = {
+        "name": TARGET[1],
+        "target": {"oid": TIP},
+        "branchProtectionRule": rule,
+    }
+    repository = {
+        "id": "repo-id",
+        "nameWithOwner": TARGET[0],
+        "defaultBranchRef": reference,
+    }
+    return {"data": {"repository": dict(repository, **changes)}}
+
+
+# The output belongs to the next call. Record the command before each response.
+GITHUB_CLI = r"""#!/bin/sh
+set -eu
+cd "$HOME"
+test -f response1 || exit 1
+for i in 1 2 3 4 5; do
+    test -f "call$i" && continue
+    printf '%s\0' gh "$@" > "call$i"
+    if test -n "${UNRELATED_MARKER:-}"; then
+        printf 'unexpected environment' > leak
+    fi
+    if test -f "failure$i"; then
+        printf 'private failure' >&2
+        /bin/cat "response$i"
+        exit 1
+    fi
+    exec /bin/cat "response$i"
+done
+exit 1
+"""
 
 
 class ProtectionTest(unittest.TestCase):
-    def replay(self, expected, *records, target=TARGET):
-        if __package__:
-            from . import probe_protection as probe
-        else:
-            import probe_protection as probe
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.executable = self.home / "gh"
+        self.executable.write_text(GITHUB_CLI)
+        self.executable.chmod(0o700)
+        self.environment = {
+            "PATH": folder.name,
+            "HOME": folder.name,
+            "UNRELATED_MARKER": "private",
+        }
 
+    def prepare(self, records):
+        for path in self.home.glob("call*"):
+            path.unlink()
+        for index, record in enumerate(records, start=1):
+            (self.home / f"response{index}").write_bytes(record)
+
+    def replay(self, expected, *records, target=TARGET):
+        self.prepare(records)
         output = StringIO()
         with (
-            patch.object(probe, "read_output", side_effect=records) as request,
+            patch.dict(os.environ, self.environment, clear=True),
             redirect_stdout(output),
             redirect_stderr(output),
         ):
@@ -63,12 +118,66 @@ class ProtectionTest(unittest.TestCase):
         text = output.getvalue()
         self.assertEqual(result, expected, text)
         self.assertNotIn("private", text)
-        return text, [call.args[0] for call in request.call_args_list]
+        commands = [
+            path.read_text().split("\0")[:-1]
+            for path in sorted(self.home.glob("call*"))
+        ]
+        return text, commands
+
+    def snapshot(self, expected, info, pages=b"[[]]"):
+        return self.replay(expected, info, pages, pages, info)
 
     def observe(self, expected, classic=CLASSIC, rules=None):
         info = json.dumps(branch(classic)).encode()
         pages = json.dumps([[]] if rules is None else rules).encode()
-        return self.replay(expected, info, pages, pages, info)
+        return self.snapshot(expected, info, pages)
+
+    def test_limit_the_child_environment(self):
+        self.observe(0)
+        self.assertFalse((self.home / "leak").exists())
+
+    def test_handle_extra_arguments_without_echoing_them(self):
+        text, commands = self.replay(2, target=[*TARGET, "private"])
+        self.assertEqual(commands, [])
+        self.assertIn("(protection-usage)", text)
+        self.assertIn("help:", text)
+
+    def test_run_the_documented_command(self):
+        root = Path(__file__).resolve().parents[1]
+        guide = (root / "docs/guide/README.md").read_text()
+        section = guide.split("### Inspect GitHub merge settings", 1)[1]
+        command = section.split("```sh\n", 1)[1].split("\n   ```", 1)[0].strip()
+        self.assertEqual(
+            command,
+            'python3 -B tools/probe_protection.py "$repository" "$branch" "$tip"',
+        )
+        info = json.dumps(branch()).encode()
+        self.prepare((info, b"[[]]", b"[[]]", info))
+        (self.home / "python3").symlink_to(sys.executable)
+        environment = dict(
+            self.environment, repository=TARGET[0], branch=TARGET[1], tip=TIP
+        )
+        result = subprocess.run(
+            ["/bin/sh", "-c", command],
+            cwd=root,
+            check=False,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            capture_output=True,
+            timeout=12,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(
+            result.stdout,
+            "Settings only. Verify enforcement separately.\n"
+            "required check: classic\n"
+            "code owner review: classic\n"
+            "dismiss stale reviews: classic\n"
+            "strict checks: off\n"
+            "classic isAdminEnforced: false\n",
+        )
 
     def test_require_the_named_check(self):
         text, _ = self.observe(0)
@@ -117,7 +226,7 @@ class ProtectionTest(unittest.TestCase):
         self.assertEqual(commands[0][4], "graphql")
         self.assertIn("owner=team", commands[0])
         self.assertIn("repo=example", commands[0])
-        self.assertTrue(any(v.startswith("query=query(") for v in commands[0]))
+        self.assertTrue(any(value.startswith("query=query(") for value in commands[0]))
         self.assertEqual(tuple(commands[1][4:6]), ("--method", "GET"))
         self.assertEqual(commands[0], commands[3])
         self.assertEqual(commands[1], commands[2])
@@ -242,7 +351,7 @@ class ProtectionTest(unittest.TestCase):
     def test_reject_partial_data_with_graphql_errors(self):
         info = branch() | {"errors": [{"message": "private"}]}
         packet = json.dumps(info).encode()
-        text, _ = self.replay(2, packet, b"[[]]", b"[[]]", packet)
+        text, _ = self.snapshot(2, packet)
         self.assertIn("help:", text)
 
     def test_reject_duplicate_keys_even_if_the_last_value_passes(self):
@@ -254,25 +363,42 @@ class ProtectionTest(unittest.TestCase):
             )
             .encode()
         )
-        text, _ = self.replay(2, info, b"[[]]", b"[[]]", info)
+        text, _ = self.snapshot(2, info)
         self.assertIn("help:", text)
 
     def test_reject_non_json_numbers(self):
         info = json.dumps(branch() | {"extra": float("inf")}).encode()
-        text, _ = self.replay(2, info, b"[[]]", b"[[]]", info)
+        text, _ = self.snapshot(2, info)
         self.assertIn("help:", text)
 
     def test_never_use_a_partial_read(self):
         info = json.dumps(branch()).encode()
-        for error in (
-            OSError("private"),
-            subprocess.TimeoutExpired("private", 10),
-            subprocess.CalledProcessError(1, "private"),
-        ):
-            with self.subTest(error=error):
-                text, _ = self.replay(2, info, b"[[]]", b"[[]]", error)
-                self.assertIn("help:", text)
-                self.assertNotIn("required check: classic", text)
+        (self.home / "failure4").touch()
+        text, _ = self.snapshot(2, info)
+        self.assertIn("(protection-read)", text)
+        self.assertNotIn("required check: classic", text)
+
+    def test_missing_cli(self):
+        self.executable.unlink()
+        text, _ = self.replay(2)
+        self.assertIn("(protection-read)", text)
+        self.assertIn("help:", text)
+
+    def test_limit_the_wait_for_a_response(self):
+        waits = []
+
+        def unavailable(_selector, timeout):
+            waits.append(timeout)
+            return []
+
+        with patch.object(selectors.DefaultSelector, "select", unavailable):
+            text, _ = self.replay(2, b"")
+        self.assertEqual(probe.READ_SECONDS, 10)
+        self.assertEqual(len(waits), 1)
+        self.assertGreater(waits[0], 0)
+        self.assertLessEqual(waits[0], 10)
+        self.assertIn("(protection-time)", text)
+        self.assertIn("help:", text)
 
     def test_ignore_unrelated_rules_and_context_names(self):
         status = status_rule("private-required")
@@ -294,19 +420,18 @@ class ProtectionTest(unittest.TestCase):
         text, _ = self.replay(2, info, b"[[]]", b"[[]]", changed)
         self.assertIn("changed", text)
 
-    def test_reject_an_oversize_response(self):
-        if __package__:
-            from .bounded_output import OutputTooLarge
-        else:
-            from bounded_output import OutputTooLarge
-        text, _ = self.replay(2, OutputTooLarge(2097153))
+    def test_limit_complete_responses_to_two_mibibytes(self):
+        info = json.dumps(branch()).encode()
+        limit = 2 * 1024 * 1024
+        self.snapshot(0, info.ljust(limit))
+        text, _ = self.snapshot(2, info.ljust(limit + 1))
         self.assertIn("exceeds 2 MiB", text)
 
     def test_require_the_repository_id(self):
         for value in (None, "", 12):
             with self.subTest(value=value):
                 info = json.dumps(branch(id=value)).encode()
-                text, _ = self.replay(2, info, b"[[]]", b"[[]]", info)
+                text, _ = self.snapshot(2, info)
                 self.assertIn("help:", text)
 
     def test_validate_the_whole_context_list(self):

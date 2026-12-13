@@ -152,6 +152,30 @@ tool = "harness"
     }
 
     #[test]
+    fn unit_paths_are_data_even_when_they_name_a_placeholder() {
+        for token in ["{diff_file}", "{core_packages}", "{packages}"] {
+            let root = folder(&format!("literal-{token}"));
+            let project = PROJECT.replace("apps/web/**", token);
+            write(&root, "harness/project.toml", &project);
+            let broken = format!("{token}/broken");
+            write(&root, &broken, "x");
+            let (code, failures) = rows(&root);
+            assert_eq!(code, Some(1), "{token}: {failures:?}");
+            assert_eq!(
+                failures,
+                [row("PASS", "check@api"), row("FAIL", "check@web")]
+            );
+            std::fs::remove_file(root.join(broken)).unwrap();
+            let (repair_code, repaired) = rows(&root);
+            assert_eq!(repair_code, Some(0), "{token}: {repaired:?}");
+            assert_eq!(
+                repaired,
+                [row("PASS", "check@api"), row("PASS", "check@web")]
+            );
+        }
+    }
+
+    #[test]
     fn fast_budget_counts_only_the_units_that_will_run() {
         let root = folder("unit-budget");
         write(

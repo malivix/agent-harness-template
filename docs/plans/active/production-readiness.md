@@ -2985,3 +2985,25 @@ Run `cargo test --locked --offline --test ci_base budget` and `cargo test --lock
 At `d309fa5`, a tool line that began with `log:` displaced the real path.
 The runner now indents tool lines that resemble a fix or log marker. When combining older output,
 it checks the step name and the run folder in the summary. Run `cargo test --locked --offline --lib tail_cannot`.
+
+### Can a unit path hide a failure?
+
+At `386d416`, the runner expanded a unit path twice. It removed the literal folder name
+`{diff_file}` and passed a broken unit. It also replaced `{path}` inside a unit name.
+Expand the configured arguments once. Check the broken unit and then repair it.
+Repeat with `{packages}` and `{core_packages}`. Only the broken unit must fail.
+
+In `runner/`, run `cargo test --locked --offline --test monorepo unit_paths_are_data`.
+Run `cargo test --locked --offline --lib commands::verify::tests` for names and filters.
+
+| Units | Copy all names and folders per unit | Borrow names and index folders once |
+| ---: | ---: | ---: |
+| 100 | 1.80 ms | 0.28 ms |
+| 500 | 37.13 ms | 1.07 ms |
+| 1,000 | 156.17 ms | 2.13 ms |
+
+These are local medians for command planning only. Use a macOS debug build and one changed-unit step.
+Set its arguments to `--input` and `{packages}`. Set `package_arg` to `["{path}"]`.
+Time `per_unit::split` for units named `unit0` onwards in `packages/<name>`.
+Check each ID and argument after timing. Take three samples per size per process.
+Run old, new, new, old twice. This gives 12 samples per size and version.

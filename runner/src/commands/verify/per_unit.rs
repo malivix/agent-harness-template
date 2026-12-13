@@ -11,50 +11,42 @@ use crate::config::project::Layout;
 use crate::verify::packages::expands_units;
 use crate::verify::plan::{PlannedStep, Verdict};
 
-use super::{Expansion, RunInput, expand, step_expansion};
+use super::{RunInput, expansion::expand_for};
 
 /// The separator of a per-unit row ID.
 const UNIT_SEPARATOR: char = '@';
 
 /// The planned steps of `input`, each per-unit step split into one step per changed unit.
 pub(super) fn split(input: &RunInput<'_>) -> Vec<PlannedStep> {
-    if input.context.project.workspace.layout != Layout::Monorepo {
-        return input.planned.to_vec();
-    }
+    let monorepo = input.context.project.workspace.layout == Layout::Monorepo;
+    let folders = input.expansion.folders();
     let mut out = Vec::new();
     for planned in input.planned {
-        let units = step_expansion(input.expansion, planned.step.packages).packages;
-        let per_unit = planned.verdict == Verdict::Run && expands_units(&planned.step);
-        if !per_unit || units.is_empty() {
+        if planned.verdict != Verdict::Run {
             out.push(planned.clone());
             continue;
         }
-        let first = out.len();
-        for unit in &units {
-            out.push(one_unit(planned, input.expansion, unit));
+        let units = input.expansion.selected(planned.step.packages);
+        let prepare = |selected: &[String]| {
+            let mut copy = planned.clone();
+            if let Action::Program { args, .. } = &mut copy.step.action {
+                *args = expand_for(args, input.expansion, selected, &folders);
+            }
+            copy
+        };
+        if !monorepo || !expands_units(&planned.step) || units.is_empty() {
+            out.push(prepare(units));
+            continue;
         }
-        // Only the last copy keeps the `GATE-DIFF` mark, so the row prints once.
-        let last = out.len() - 1;
-        for copy in &mut out[first..last] {
-            copy.gate_diff = false;
+        let parser = planned.step.parse.parser_of(&planned.step.id);
+        for (index, unit) in units.iter().enumerate() {
+            let mut copy = prepare(std::slice::from_ref(unit));
+            copy.step.parse.parser = Some(parser.to_owned());
+            copy.step.id = format!("{}{UNIT_SEPARATOR}{unit}", planned.step.id);
+            // Print GATE-DIFF once, after the last unit.
+            copy.gate_diff = planned.gate_diff && index + 1 == units.len();
+            out.push(copy);
         }
     }
     out
-}
-
-/// `planned` for the unit `unit` alone.
-fn one_unit(planned: &PlannedStep, expansion: &Expansion, unit: &str) -> PlannedStep {
-    let mut copy = planned.clone();
-    let parser = planned.step.parse.parser_of(&planned.step.id).to_owned();
-    copy.step.parse.parser = Some(parser);
-    copy.step.id = format!("{}{UNIT_SEPARATOR}{unit}", planned.step.id);
-    if let Action::Program { args, .. } = &mut copy.step.action {
-        let alone = Expansion {
-            packages: vec![unit.to_owned()],
-            lib_packages: vec![unit.to_owned()],
-            ..expansion.clone()
-        };
-        *args = expand(args, &alone);
-    }
-    copy
 }

@@ -1319,7 +1319,7 @@ fn run_program_step(
             (input.root, step.dir.as_deref()),
             input.context.merge_base,
             program,
-            expand(args, &step_expansion(input.expansion, step.packages)),
+            args.to_vec(),
         )?,
         env,
         cwd: step_folder(input, step),

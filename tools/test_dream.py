@@ -226,37 +226,29 @@ class DreamReview(unittest.TestCase):
             "1 matches", self.review("--find", "example", "docs/notes/source.md")
         )
 
+    def run_with_hook(self, trigger, *args):
+        program = f"""import os, runpy, sys
+{trigger}
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        return subprocess.run(
+            [sys.executable, "-I", "-B", "-c", program, self.script, *args],
+            cwd=self.root, text=True, capture_output=True, timeout=5,
+        )
+
     def test_reject_an_intervening_edit_before_display(self):
         # Swap the first document while the reader opens the second.
         (self.note.parent / "other.md").write_text("Private example")
         (self.root / "replacement").write_text("Private correction")
         trigger = """
-import os, runpy, sys
 def edit(event, args):
     if event == 'open' and args[0] == 'other.md' and os.path.exists('replacement'):
         os.replace('replacement', 'docs/source.md')
 sys.addaudithook(edit)
-sys.argv = sys.argv[1:]
-runpy.run_path(sys.argv[0], run_name="__main__")
 """
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-B",
-                "-c",
-                trigger,
-                self.script,
-                "--find",
-                "Wave",
-                "docs/source.md",
-                "docs/other.md",
-            ],
-            cwd=self.root,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=5,
+        result = self.run_with_hook(
+            trigger, "--find", "Wave", "docs/source.md", "docs/other.md"
         )
         self.assertEqual(self.note.read_text(), "Private correction")
         self.assertEqual(result.returncode, 2)
@@ -596,6 +588,14 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         (self.note.parent / "alias").symlink_to(nested)
         self.review("--siblings", "--anchor", "wave", "docs/alias/rules.md", error=True)
 
+    def test_siblings_rejects_names_that_differ_only_in_case(self):
+        # A case-insensitive system may store both spellings as one file.
+        upper = self.note.parent / "Source.md"
+        if not upper.exists():
+            upper.write_text("# Wave\nCorrection.\n")
+        args = ("--siblings", "--anchor", "wave", "docs/source.md", "docs/Source.md")
+        self.assertIn("ambiguous", self.review(*args, error=True))
+
     def test_siblings_checks_the_list_before_opening_a_document(self):
         self.note.write_bytes(b"\0")
         (self.note.parent / "Private.md").write_text("Private note")
@@ -604,7 +604,6 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
     def test_siblings_checks_for_new_files_after_the_last_read(self):
         trigger = """
-import sys, runpy
 count = 0
 def create(event, args):
     global count
@@ -616,13 +615,9 @@ def create(event, args):
     if event == 'open' and args[0] == 'Private.md':
         raise AssertionError('unexpected read')
 sys.addaudithook(create)
-sys.argv = sys.argv[1:]
-runpy.run_path(sys.argv[0], run_name="__main__")
 """
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", trigger, self.script,
-             "--siblings", "--anchor", "wave", "docs/source.md"],
-            cwd=self.root, text=True, capture_output=True, timeout=5,
+        result = self.run_with_hook(
+            trigger, "--siblings", "--anchor", "wave", "docs/source.md"
         )
         self.assertTrue((self.note.parent / "Private.md").is_file())
         self.assertEqual(result.returncode, 2, result)

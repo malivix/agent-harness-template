@@ -339,6 +339,8 @@ def check_siblings(files):
         folder, leaf = document_path(name)
         expected[folder].add(leaf)
     for folder, remaining in expected.items():
+        if len({name.casefold() for name in remaining}) != len(remaining):
+            raise SelectionChanged("ambiguous letter case")
         with ExitStack() as stack:
             parent = open_folder(folder, stack)
             with os.scandir(parent) as entries:
@@ -484,9 +486,9 @@ def main():
             )
         if args.siblings:
             check_siblings(args.files)
-    except SelectionChanged:
+    except SelectionChanged as error:
         parser.error(
-            "incomplete selection\nhelp: review each folder and select all shared .md files or read originals"
+            f"{str(error) or 'incomplete selection'}\nhelp: check the list or read shared originals directly"
         )
     except OverflowError as error:
         parser.error(f"{error}\nhelp: read the sources directly")

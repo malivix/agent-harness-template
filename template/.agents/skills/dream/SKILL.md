@@ -29,7 +29,8 @@ python3 -I -B .agents/skills/dream/scripts/review --as-of 2026-12-13 docs/owner-
 | `--repeat start` | Recheck sources, query and results with `--repeat "$receipt"`. Expect `same lookup` or a report. |
 
 On exit 2, recheck the list. Restart from shared originals.
-For folders with private notes, hidden Markdown or .MD variants, skip `--siblings`. Read shared originals directly.
+For folders with private notes, hidden Markdown, .MD variants or names that differ only in case, skip `--siblings`. Read shared originals directly.
+
 Check due `Recheck:` dates and both scopes of repeated paragraphs.
 Read short or heavily linked sources directly. Links give no authority.
 Check unlinked changes, other link formats and skipped fenced or indented examples.

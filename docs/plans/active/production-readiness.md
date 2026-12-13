@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,582 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,659 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -67,6 +67,12 @@ The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `t
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
+
+- [x] Compare mixed and fresh Python workers with each assignment of two tests.
+  Run `python3 -B tools/probe_gate_reports.py WorkerPool`.
+  Require both test IDs and their worker, loaded build and result.
+  Expect a mixed pool to miss one fault or retain one failure. Reject any such result from a fresh pool.
+  Repeat three times. Compare with a separate native build in each environment.
 
 - [x] Compare restored Python inputs with and without a private bytecode cache.
   Run `python3 -B tools/probe_local_checks.py GuideExamples.test_python_restore`.
@@ -119,6 +125,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. A [mixed pair](#can-a-complete-test-report-hide-an-old-worker) missed 15 faults and retained 15 failures after repair.
+  Next, interrupt one worker. Check whether a late result can replace a retry for the same test.
 
 - 2026-12-13. A [private Python cache](#can-python-run-old-code-after-a-fast-edit) exposed stale imports.
   Next, test a project with several worker environments and a compiled extension.
@@ -213,6 +222,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Check the loaded build for each test group. See [R-168](../../rulings.md). | A new process can inherit old code. |
 | 2026-12-13 | **Proposed.** Use a new Python cache after a restore or rapid edits. See [R-167](../../rulings.md). | The test IDs alone cannot identify stale bytecode. |
 | 2026-12-13 | **Proposed.** Isolate outputs after an interruption. See [R-166](../../rulings.md). | The checkout lock could not prevent a late write. |
 | 2026-12-13 | **Proposed.** Confirm the full test IDs for affected packages. See [R-165](../../rulings.md). | The fast check passed with a consumer outside the selected folders. |
@@ -245,6 +255,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
+| Worker instructions | 40,582 → 40,659 core words | not measured | One reader found a missing trigger in the guide. The repeat found none. We lack a comparison of agent performance. |
 | Private Python cache | 0/45 → 45/45 module defects detected | helped | This excludes the separate worker with `-E`. That worker needed a fresh copy. |
 | Python delivery text | 40,395 → 40,582 core words | not measured | One reader identified both the cache and worker checks. We have no comparison with the previous text. |
 | Isolate the retry output | 0/24 → 24/24 defects detected | helped | The worker used the old output path in both trials. |
@@ -345,6 +357,53 @@ The child with `-E` ignored the variable. In separate folders without bytecode, 
 A clean folder still requires the correct build. In six macOS trials I deliberately installed a previous wheel with the same version.
 All six passed on the old build and failed on the changed build. All six passed after repair.
 These trials exclude native extensions, Windows, remote workers and real team data.
+
+### Can a complete test report hide an old worker?
+
+Yes. At `8ffcea1`, both test IDs could pass with a broken build on disk.
+The [delivery steps](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) now require a fresh interpreter after installation.
+Leave shared workers running. Repeat uncertain groups in private environments.
+
+```sh
+python3 -B tools/probe_gate_reports.py WorkerPool
+```
+
+The optional probe starts two Python workers. Each imports a module and waits for a signal.
+In a mixed pair, replace the module after the first import and before the second.
+Give one worker the price test and the other a positive value check. Then exchange assignments in a new pair.
+The price test expects 12. The fault returns 13. Success means the probe saw the expected errors and the recovery.
+The probe compares each process ID, loaded build, test ID and result.
+I changed each field in a separate copy. All four copies failed the comparison.
+
+Three runs passed on each system. Each Linux run took about 0.7 seconds.
+The macOS runs included the delivery text checks and took 2.3 to 3.7 seconds.
+
+#### Separate test with compiled code
+
+I used the five ARM64 Python environments from the [cache comparison](#separate-evaluation) and pytest 9.2.0.
+I built a C extension on macOS and a shared library for `ctypes` in the Linux container.
+Each worker had a private environment and cache. The compiled code returned its build ID and a charge.
+I compared the ID with the intended build and checked the file digest separately.
+The tests in `test_price.py` were `test_charge` (expect 37) and `test_region` (expect a positive charge).
+The fault returned 38. I ran both assignments three times per interpreter.
+
+| Pair | Wrong verdicts | Workers with old code |
+| --- | ---: | ---: |
+| Both original | 0/30 | 0/60 |
+| Original and broken | 15/30 false passes | 30/60 |
+| Both broken | 0/30 | 0/60 |
+| Broken and repaired | 15/30 false failures | 30/60 |
+| Both repaired | 0/30 | 0/60 |
+
+All 300 assigned test IDs had results. Only the worker with the exact charge test determined the verdict.
+The equal split follows from exchanging assignments. It gives no estimate of the frequency in a team.
+
+A new process ID alone also failed to identify the build.
+[Python describes what a fork inherits](https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods).
+On Linux, I kept a library open in the parent and replaced the file before starting each pair.
+In all six changes, both children saw the correct file digest. The forked child returned the old value.
+The child started with `spawn` returned the current value. Both methods passed three unchanged controls.
+These local trials exclude remote workers, Windows and actual team workloads.
 
 ### Can one inventory gap hide another?
 

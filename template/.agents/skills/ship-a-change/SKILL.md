@@ -31,7 +31,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Otherwise, use the package's documented test command.
    After a restore or link change, also [check the build](#check-restored-cargo-inputs).
 
-   After a restore or rapid Python edits, [check the code that ran](#check-restored-python-inputs).
+   After a restore, rapid Python edits or a native rebuild, [check the code that ran](#check-restored-python-inputs).
    For all languages, compare the full test IDs with the expected set for each affected package.
    Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
@@ -51,11 +51,14 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 
 ## Check restored Python inputs
 
-Python can reuse old bytecode after an edit that keeps the file size and modification time.
-Two different times in one second can have the same effect.
+Python can reuse old bytecode after a same-size edit within one second or a restore.
+Running workers can retain old code after a file changes.
 
-1. Mark affected results as unconfirmed. Verify the source or build in each test environment. A version number is insufficient.
-2. Use a new private bytecode cache for each test run. Keep the project options.
+1. Mark affected results as unconfirmed. Verify the source or build in each environment. A version number is insufficient.
+2. Rebuild affected native extensions from verified inputs in an empty build folder. Install them in private test environments.
+   After installation, start new worker processes with fresh interpreters. A fork can inherit old code.
+   Leave shared workers running. Use private workers for changes to Python modules too.
+3. Use a new private bytecode cache for each test run. Keep the project options.
    For local pytest on macOS or Linux, use the project test folder with the correct `.venv`.
    Set `test_id` to the full test ID with a path relative to that folder.
 
@@ -66,10 +69,12 @@ Two different times in one second can have the same effect.
 )
 ```
 
-3. Confirm that each worker uses the new cache. A Python worker with `-E` ignores this variable.
+4. Confirm that each worker uses the new cache. A Python worker with `-E` ignores this variable.
    If unsure, repeat in a fresh copy without bytecode. Include indirect users.
+   Match each test ID and result to its assigned group, worker process and loaded build.
+   A file digest alone cannot identify code in memory. Repeat uncertain assignments in fresh interpreters.
    Expect `<test_id> PASSED` for each ID. Report missing or skipped results as unconfirmed.
-4. After repair, repeat with new caches. Report direct results separately.
+5. After repair, repeat from step 1. Report direct results separately.
    The default gate filters this variable. Keep disputed results unconfirmed.
 
 ## After an interruption

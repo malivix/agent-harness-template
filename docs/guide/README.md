@@ -255,10 +255,17 @@ The fallback tools have separate environments. The test runner can find a module
 
 #### Tests for a shared Python change
 
-After a restore or rapid edits, use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) for all affected tests.
+After a restore, rapid edits or a native rebuild, use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) for all affected tests.
 This includes missing tests in step 3. The ordinary command below can reuse old bytecode.
 If the project installs a wheel, compare it with the intended build. Two builds can have the same version.
 See the [Python cache trial](../plans/active/production-readiness.md#can-python-run-old-code-after-a-fast-edit).
+
+A [worker trial](../plans/active/production-readiness.md#can-a-complete-test-report-hide-an-old-worker) found all test IDs even when one worker used an old build.
+Match each result to the test group, worker and code in memory.
+For example, compare a build ID from the running extension with the expected ID.
+A new process ID alone cannot confirm the build. A fork can inherit the old code.
+If the build is uncertain, repeat the group with a fresh interpreter in a private environment.
+Leave shared workers running.
 
 The [Python trial](../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer) shows how `py-test` can pass when pytest omits a package.
 Two packages can also have tests with the same name.

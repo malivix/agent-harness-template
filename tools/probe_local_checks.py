@@ -10,9 +10,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
+GIT_INIT = ("git", "init", "--quiet", "--template=", "-b", "main")
 GIT_LITERAL = ("git", "--literal-pathspecs")
 LIST_DELETED = (*GIT_LITERAL, "ls-files", "--deleted", "--")
-RESTORE_FILE = (*GIT_LITERAL, "restore", "--worktree", "--")
+RESTORE_FILE = (*GIT_LITERAL, "checkout-index", "--")
 
 
 def run(root, *command, expected=0):
@@ -285,18 +286,22 @@ class GuideExamples(unittest.TestCase):
         check_staging(self.root)
 
     def test_staged_project_copy(self):
-        """Keep a staged edit when an upgrade offers to add the missing path."""
-        run(self.root, "git", "init", "--quiet", "--template=", "-b", "main")
+        self.check_staged_recovery("docs/product/vision.md", "add")
+
+    def test_staged_merged_file(self):
+        self.check_staged_recovery(".gitignore", "update")
+
+    def check_staged_recovery(self, file, action):
+        run(self.root, *GIT_INIT)
         install(self.root, "core", layout="repo", vcs="git")
-        file = "docs/product/vision.md"
         path = self.root / file
-        content = path.read_bytes() + b"\nKeep this project requirement.\n"
+        content = path.read_bytes() + b"\n# Keep this project requirement.\n"
         path.write_bytes(content)
         run(self.root, "git", "add", "--", file)
         path.unlink()
         upgrade = (HARNESS, "upgrade", "--from", ROOT)
         preview = run(self.root, *upgrade, "--check", expected=1)
-        self.assertIn(["add", file], [row.split() for row in preview.splitlines()])
+        self.assertIn([action, file], [row.split() for row in preview.splitlines()])
         self.assertFalse(path.exists())
         self.assertEqual(run(self.root, *LIST_DELETED, file).splitlines(), [file])
         run(self.root, *RESTORE_FILE, file)
@@ -310,7 +315,7 @@ class GuideExamples(unittest.TestCase):
             run(self.root, *GIT_LITERAL, "diff", "--exit-code", "--", file)
 
     def test_literal_restore_leaves_the_other_edit_alone(self):
-        run(self.root, "git", "init", "--quiet", "--template=", "-b", "main")
+        run(self.root, *GIT_INIT)
         missing = self.root / "plan[1].md"
         other = self.root / "plan1.md"
         missing.write_text("Recover this version.")
@@ -325,15 +330,37 @@ class GuideExamples(unittest.TestCase):
         self.assertEqual(missing.read_text(), "Recover this version.")
         self.assertEqual(other.read_text(), "Keep this edit.")
 
+    def test_recreated_file_survives_recovery(self):
+        run(self.root, *GIT_INIT)
+        path = self.root / "plan.md"
+        path.write_text("Old version.")
+        run(self.root, "git", "add", "--", path.name)
+        path.unlink()
+        self.assertEqual(
+            run(self.root, *LIST_DELETED, path.name).splitlines(), [path.name]
+        )
+        path.write_text("Other writer.")
+        run(self.root, *RESTORE_FILE, path.name, expected=1)
+        self.assertEqual(path.read_text(), "Other writer.")
+
     def test_upgrade_guide_commands(self):
         guide = (ROOT / "docs/guide/README.md").read_text()
-        section = guide.partition("## 7. Upgrade a project")[2].partition("\n## ")[0]
-        for command in (LIST_DELETED, RESTORE_FILE):
-            example = " ".join(command) + ' "$file"'
-            if example not in section:
-                self.fail(
-                    f"missing example `{example}` (WR-11)\nhelp: check the upgrade procedure"
-                )
+        heading = "### Recover a missing working copy from the Git index"
+        section = guide.partition(heading)[2].partition("\n#")[0]
+        examples = re.findall(
+            r"^([0-9]+)\. [^\n]+\n(?:   [^\n]+\n)*\n```bash\n([^`]+?)\n```$",
+            section,
+            re.MULTILINE,
+        )
+        expected = [
+            (str(step), " ".join(command) + ' "$file"')
+            for step, command in enumerate((LIST_DELETED, RESTORE_FILE), 1)
+        ]
+        self.assertEqual(
+            examples,
+            expected,
+            "incorrect command order or arguments (WR-11)\nhelp: check the upgrade procedure",
+        )
 
     def test_make(self):
         check_make(self.root)

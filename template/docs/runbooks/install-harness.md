@@ -9,6 +9,7 @@ Install the runner, keep project files and verify the installation.
 ## When to use
 
 Install once per project. If `harness/harness.lock` exists, use `upgrade-harness`.
+Before you apply its preview, [check missing files](#check-missing-files).
 
 ## Before you start
 
@@ -107,10 +108,17 @@ An owner comment with `/approve` can satisfy the runner. A separate review requi
 2. For Git, after staging the installation, run `git ls-files --modified --others -- .agents .claude/agents .claude/skills .claude/rules`.
    Expect no core instruction or link in the output. Keep unrelated files out of the commit.
 3. Run `harness upgrade --check --from ~/src/agent-harness-template` against the same template.
-   Expect `upgrade: up to date` in each repository. Check each `add` path against the old lock and project history.
-   For a new path, check the template copy. For a lost file, recover the project copy first.
+   Expect `upgrade: up to date` in each repository. Otherwise, [check missing files](#check-missing-files).
 4. At a workspace root, run `harness verify fast --all-repos`.
    Compare the count after `workspace: PASS` with the expected checkouts.
+
+### Check missing files
+
+1. Examine each missing target in the preview, including `add` and `update` paths.
+   Check the Git index even for a new path. Compare the old lock, planned moves, history and backups.
+2. Check the template copy for a new file. Recover accidental deletions from verified project copies before the upgrade.
+   Resolve intentional removals separately. Stop if you cannot verify lost edits.
+3. Repeat the preview after a repair. Expect no `add` row for the restored path. Review any remaining updates.
 
 ## If a step fails
 
@@ -118,7 +126,7 @@ An owner comment with `/approve` can satisfy the runner. A separate review requi
 | --- | --- |
 | Unknown layout or pack | Correct the option and repeat the command. |
 | Generated files differ | Follow the reported fix. Correct the source settings and repeat `harness sync`. |
-| Missing or empty instructions | Check the Git index, history or backup for local edits. Restore lost edits before you use `upgrade-harness`. Stop if you cannot verify the text. Repeat the checks after repair. |
+| Missing or empty instructions | Check missing files as above. Restore lost text in empty files from a verified copy. Repeat the checks. |
 | Tool installation fails | Record the error with `harness blocked "<reason>"`. Keep the tool requirement. |
 | A check fails | Use `debug-a-failure`. Record the step and log path. Fix the cause. |
 | Existing debt | Report findings for owner review. `harness ratchet update` can tighten existing entries only. |

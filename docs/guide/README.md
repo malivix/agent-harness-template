@@ -383,27 +383,40 @@ Compare the records with actual questions and pull requests before you draw conc
    Exit 1 can mean that an upgrade is due. Read the notices even on exit 0.
 2. If the runner requests a new pin, merge that change first in a separate pull request.
    Update the work branch from the default branch. Repeat the preview.
-3. Check each `add` path against the old lock, planned moves, project history and backups.
-   For a new path, check the template content. For a missing file, an upgrade cannot recover lost edits.
-4. Recover accidental deletions before the upgrade. Use the latest verified project copy.
-   If a deletion was intentional, resolve the conflict before you proceed.
-   If you cannot verify the missing content, stop the upgrade and report the gap. A passing gate cannot confirm recovery.
-5. Repeat the preview after a repair. Expect no `add` row for the restored path.
+3. Identify every missing target, including `add` paths and missing `update` paths such as `.gitignore`.
+   Check the old lock, project history, planned moves and backups. In Git, always check the index, even for a new path.
+   If the path is new to the project, check the template content.
+4. Recover accidental deletions from the latest verified project copy. An upgrade cannot recover lost edits.
+   Resolve intentional deletions separately before you proceed.
+   If you cannot verify the missing content, stop the upgrade and report the gap.
+5. Repeat the preview after a repair. Expect no `add` row for a restored path. Review any remaining updates.
    Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
 
-**Git example for step 4.** Set `file` to one missing regular file, such as `file=docs/product/vision.md`.
-Use a checkout with no other writers. Run `git --literal-pathspecs ls-files --deleted -- "$file"` at the project root.
-Expect exactly one line with that path. Stop if the output differs.
-Check that the path is still absent and the index contains the intended version. Otherwise, stop before the next command.
-Follow the [autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) for protected files.
+### Recover a missing working copy from the Git index
+
+Use a checkout with no other writers. Follow the [autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) for protected files.
+For a staged deletion, use a verified earlier revision or backup. Without Git, use the project backup.
+
+1. Set `file` to one missing regular file, such as `file=docs/product/vision.md`. Run this command at the project root.
 
 ```bash
-git --literal-pathspecs restore --worktree -- "$file"
+git --literal-pathspecs ls-files --deleted -- "$file"
 ```
 
-Expect exit 0. Compare the contents with the saved version. An edit that you never staged can be missing.
-The `--literal-pathspecs` option prevents a name such as `plan[1].md` from matching `plan1.md`.
-For a staged deletion, use a verified earlier revision or backup. Without Git, use the project backup.
+2. Check for exactly one line with that path. Confirm that the index contains the intended version.
+   Stop if either check fails or the path now exists. Otherwise, copy the file from the index.
+
+```bash
+git --literal-pathspecs checkout-index -- "$file"
+```
+
+3. Expect exit 0. If the command fails, keep both versions and inspect the cause. Never force the copy.
+   Compare the contents with the saved version. An edit that you never staged can be missing.
+
+In the [recovery trial](../plans/active/production-readiness.md#can-an-upgrade-restore-the-wrong-content),
+the copy stopped when another writer created the file. See [Git checkout-index](https://git-scm.com/docs/git-checkout-index).
+
+### Review the upgrade results
 
 The runner compares project files with the digests in `harness/harness.lock`.
 

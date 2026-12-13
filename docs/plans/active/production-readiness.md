@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,242 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,299 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -50,7 +50,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
-- [x] Check [recovery before an upgrade](#can-an-upgrade-restore-the-wrong-content). Run the two focused examples below.
+- [x] Check [recovery before an upgrade](#can-an-upgrade-restore-the-wrong-content). Run the focused examples below.
 - [x] Check the [installed instructions](#can-an-installation-pass-without-its-instructions), the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 - [x] Compare Cargo selections with `python3 -B tools/probe_cargo_scope.py`. Check the [expected exit codes](#can-a-shared-input-hide-a-cargo-failure).
@@ -100,7 +100,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [installation trial](#can-an-installation-pass-without-its-instructions) found all 14 missing files in a clone.
   Next, check which instructions agents use in a real project with local edits.
 - 2026-12-13. The [recovery trial](#can-an-upgrade-restore-the-wrong-content) kept all 20 project copies when we recovered them before the upgrade.
-  Next, test recovery when two agents edit the same path.
+  Next, test recovery when the index changes between commands.
 
 ## Decision log
 
@@ -135,7 +135,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
-| Recovery before upgrade | 0/20 → 20/20 matching copies per system | helped | The commands recovered known versions. The installation guide grew by 31 words. |
+| Recovery before upgrade | 0/20 → 20/20 matching copies per system | helped | The commands recovered known versions. The installation guide grew by 88 words. |
 | Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 120 words. The check still accepts empty files. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
@@ -259,14 +259,15 @@ The preview identified the deletion in both cases.
 Yes. The [upgrade preview](../../guide/README.md#7-upgrade-a-project) can report the same `add` action for a new path and a lost project file.
 The runner supplies the template copy in both cases. It did not delete the original in this trial.
 
-1. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_staged_project_copy` with the debug runner.
-   The trial stages a requirement in the product vision and removes the working copy.
-   Expect `add` in the preview. The Git listing must identify the exact path.
-   Restore the staged version. Expect `upgrade: up to date` and the same bytes after two upgrades.
-2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_literal_restore_leaves_the_other_edit_alone`.
-   Expect `OK`. Without `--literal-pathspecs`, restoring `plan[1].md` also replaced a local edit in `plan1.md`.
-3. Compare the saved bytes after each upgrade. Run `harness verify fast` separately.
-   In the first trial without recovery, the gate passed and the requirement was missing.
+1. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_staged_project_copy GuideExamples.test_staged_merged_file` with the debug runner.
+   Expect `OK`. The trials stage a local change and remove the working copy.
+   They check for `add` for the product vision and `update` for the missing Git ignore file.
+   Each trial recovers the staged version, repeats the preview and compares the bytes after two upgrades.
+   Both trials run `harness verify fast` inside the temporary project.
+2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_literal_restore_leaves_the_other_edit_alone GuideExamples.test_recreated_file_survives_recovery`.
+   Expect `OK`. An earlier command, `git restore` without literal paths, also changed `plan1.md` when we restored `plan[1].md`.
+3. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_upgrade_guide_commands`.
+   Expect `OK`. The test checks the order and arguments of the two Git commands in the guide.
 
 We used the runner at `0d16c17` on macOS and repeated the comparison in a Linux ARM64 container on the same host.
 We edited five files in temporary projects. We used the root README, the product vision and features,
@@ -283,7 +284,14 @@ The fast gate passed twice in every case. Both systems gave the same results.
 The runner preserved existing edits. It could not recover an unstaged edit that we never saved elsewhere.
 In a separate macOS control, a new rule absent from the old lock and history needed the template copy.
 The preview listed the same path for a committed deletion. We recovered that copy from the preceding commit.
-These cases assume a single writer. They do not establish recovery under concurrent edits.
+On macOS, we staged a project rule at the new path before its first commit. We removed its working copy.
+The preview still listed `add`. It listed `update` for two absent files, `.gitignore` and `.gitattributes`.
+Both upgrades preserved all three edits when we recovered them first. Without recovery both gates passed with all three edits missing.
+
+We also created a file between the Git listing and the copy. On each system, `git restore --worktree` replaced all ten new edits.
+The [checkout-index command](https://git-scm.com/docs/git-checkout-index) returned 1 and preserved all ten.
+Both commands restored ten absent files per system. Both tests used literal paths.
+These ordered edits do not test simultaneous writes or changes to the index during recovery.
 
 ### Can a project reach a useful check in five minutes?
 

@@ -5,9 +5,9 @@ The tool recognizes the template's Markdown format. Review the meaning separatel
 """
 
 import argparse
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
-import re
 
 ID = r"[A-Z]+-[0-9]+(?:\.[A-Za-z0-9_-]+)*"
 RULE = re.compile(rf"^### ({ID})(?=\b|\s|$)")
@@ -101,7 +101,9 @@ def read(root, *, baseline=False):
         for key, line, section, body in entries(text):
             records[path.relative_to(root), key].append((line, (section, body)))
             if body.startswith("|"):
-                name = "measure row" if is_measure(body, section[-1]) else "reference row"
+                name = (
+                    "measure row" if is_measure(body, section[-1]) else "reference row"
+                )
             elif key == "status":
                 name = "status declaration"
             elif key in ("owner", "literal", "label"):
@@ -116,8 +118,16 @@ def read(root, *, baseline=False):
         n = counts[label]
         return f"{n} {label}" if n == 1 else f"{n} {label}s"
 
-    labels = ("word", "rule", "measure row", "reference row", "status declaration",
-              "owner", "label", "literal")
+    labels = (
+        "word",
+        "rule",
+        "measure row",
+        "reference row",
+        "status declaration",
+        "owner",
+        "label",
+        "literal",
+    )
     print(f"{root}  " + ", ".join(map(count, labels)))
     return records
 
@@ -153,12 +163,16 @@ def main():
         changes = list(compare(read(args.before, baseline=True), read(args.after)))
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    for action, key, path, line in (changes if args.all else changes[:8]):
+    for action, key, path, line in changes if args.all else changes[:8]:
         print(f"{action} {key}  {path}:{line}")
     if not args.all and len(changes) > 8:
         print("Use --all to see the remaining differences.")
-    print(", ".join(f"{sum(row[0] == action for row in changes)} {action}"
-                    for action in ("removed", "changed", "added")))
+    print(
+        ", ".join(
+            f"{sum(row[0] == action for row in changes)} {action}"
+            for action in ("removed", "changed", "added")
+        )
+    )
     return int(bool(changes))
 
 

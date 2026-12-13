@@ -37,9 +37,13 @@ def unique_fields(pairs):
     return fields
 
 
+def reject_constant(_):
+    raise RecordError("json", "invalid JSON number", "get the original record or response")
+
+
 def decode_record(data):
     try:
-        record = json.loads(data, object_pairs_hook=unique_fields)
+        record = json.loads(data, object_pairs_hook=unique_fields, parse_constant=reject_constant)
     except RecordError:
         raise
     except (ValueError, RecursionError):
@@ -322,8 +326,8 @@ def compare(args, pr, run, jobs, read):
     job = required_job(jobs, run)
     merged = pr["merged_at"]
     require(not args.save or merged is None, "Save only while the PR is open.")
-    checking = args.check is not None or args.check_digest is not None
-    require(not checking or merged is not None, "The PR must be merged before comparison.")
+    is_checking = args.check is not None or args.check_digest is not None
+    require(not is_checking or merged is not None, "The PR must be merged before comparison.")
     linked = run["pull_requests"] != []
     result = outcome(job)
     details = [f"PR {args.pr}", f"run {args.run} attempt {run['run_attempt']} {outcome(run)}",
@@ -346,9 +350,9 @@ def compare(args, pr, run, jobs, read):
         check_links(run, pr)
     if not timely or result != "success" or outcome(run) != "success":
         return False
-    if not linked and not checking:
+    if not linked and not is_checking:
         return False
-    if args.save or checking:
+    if args.save or is_checking:
         save_or_verify_record(args, read, pr, Attempt(run, jobs["jobs"], job), pair)
     return True
 

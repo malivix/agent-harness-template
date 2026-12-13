@@ -1,5 +1,6 @@
 """Replay the three GitHub responses without a network or a token."""
 
+import json
 import subprocess
 import sys
 import unittest
@@ -141,6 +142,49 @@ class MergeProbeTest(unittest.TestCase):
         self.assertIn("before", report)
 
 
+def fuzz_record(data):
+    """Feed arbitrary bytes to the shared file and response decoder."""
+    if __package__:
+        from . import probe_merge
+    else:
+        import probe_merge
+
+    def reject_constant(_):
+        raise ValueError
+
+    def reject_repeated(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError
+            result[key] = value
+        return result
+
+    try:
+        expected = json.loads(data, parse_constant=reject_constant, object_pairs_hook=reject_repeated)
+    except (ValueError, RecursionError):
+        expected = None
+    try:
+        actual = probe_merge.decode_record(data)
+    except probe_merge.RecordError:
+        if isinstance(expected, dict):
+            raise AssertionError("rejected a valid record") from None
+        return
+    if not isinstance(expected, dict) or actual != expected:
+        raise AssertionError("accepted an invalid or changed record")
+
+
+class RecordCorpusTest(unittest.TestCase):
+    def test_file_and_response_decoder(self):
+        for seed in (b'{"job":95}\n', b'{"jobs":[{"id":95}]}', b'{"job":95,"jo\\u0062":96}',
+                     b'{"run":NaN}', b'{"run":Infinity}', b'{"run":-Infinity}', b'\xff', b'[]'):
+            with self.subTest(seed=seed):
+                fuzz_record(seed)
+                for index in range(len(seed)):
+                    for value in (0, 34, 92, 255):
+                        fuzz_record(seed[:index] + bytes([value]) + seed[index + 1:])
+
+
 class ResponseTest(unittest.TestCase):
     def read(self, program):
         if __package__:
@@ -153,6 +197,9 @@ class ResponseTest(unittest.TestCase):
         with TemporaryDirectory() as folder:
             gh = Path(folder) / "gh"
             gh.write_text("""#!/bin/sh
+test "$1" = api && test "$2" = 'repos/{owner}/{repo}/actions/runs/42' || exit 1
+test ! -e called || exit 1
+: > called
 printf '%s\\n' '{"id":42,"id":43}'
 """)
             gh.chmod(0o700)

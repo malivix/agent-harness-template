@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -48,11 +50,15 @@ class MergeRecordTest(unittest.TestCase):
         args = ["7", "42", mode, str(self.file)]
         if reviewed:
             args += ["--reviewed", BASE, head]
+        return self.run_probe(args, code, message)
+
+    def run_probe(self, args, code, message):
         output = StringIO()
         with redirect_stdout(output):
             value = probe_merge.main(args, self.api.__getitem__)
         self.assertEqual(value, code, output.getvalue())
         self.assertIn(message, output.getvalue())
+        return output.getvalue()
 
     def merge(self):
         self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
@@ -70,25 +76,17 @@ class MergeRecordTest(unittest.TestCase):
         args = ["7", "42", "--check-digest", digest]
         if self.pr["merged_at"] is None:
             args += ["--reviewed", BASE, HEAD]
-        output = StringIO()
-        with redirect_stdout(output):
-            value = probe_merge.main(args, self.api.__getitem__)
-        self.assertEqual(value, code, output.getvalue())
-        self.assertIn(message, output.getvalue())
-        self.assertNotIn("private", output.getvalue())
+        output = self.run_probe(args, code, message)
+        self.assertNotIn("private", output)
         if code:
-            self.assertNotIn("tree matches", output.getvalue())
+            self.assertNotIn("tree matches", output)
 
     def test_save_prints_the_digest_of_the_original_bytes_once(self):
-        output = StringIO()
-        with redirect_stdout(output):
-            result = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--save", str(self.file)],
-                                      self.api.__getitem__)
-        self.assertEqual(result, 0)
+        output = self.invoke("--save", 0, "saved")
         digest = sha256(self.file.read_bytes()).hexdigest()
-        self.assertEqual(output.getvalue().splitlines()[-1], f"Record SHA-256 {digest}")
-        self.assertEqual(output.getvalue().count(digest), 1)
-        self.assertNotIn("org/project", output.getvalue())
+        self.assertEqual(output.splitlines()[-1], f"Record SHA-256 {digest}")
+        self.assertEqual(output.count(digest), 1)
+        self.assertNotIn("org/project", output)
 
     def test_handoff_after_both_pr_links_disappear(self):
         self.check_digest(self.handoff(), 0, "tree matches")
@@ -176,6 +174,26 @@ class MergeRecordTest(unittest.TestCase):
         self.merge()
         self.file = Path(os.devnull)
         self.invoke("--check", 1, "(record-file)")
+
+    def test_file_check_never_waits_for_a_pipe_writer(self):
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(self.file)
+        else:
+            self.file = Path(os.devnull)
+        program = """
+import sys
+import probe_merge
+try:
+    probe_merge.verify_record(sys.argv[1], {})
+except probe_merge.RecordError as error:
+    print(error)
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", program, self.file],
+            cwd=Path(__file__).parent, capture_output=True, text=True, timeout=3,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(record-file)", result.stdout)
 
     def test_save_cannot_publish_a_record_too_large_to_verify(self):
         name = "x" * (64 * 1024)

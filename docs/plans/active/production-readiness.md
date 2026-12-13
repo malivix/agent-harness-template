@@ -1253,7 +1253,7 @@ A match gives no authority to merge. The probe cannot verify an independent revi
 **Yes, if the reader has a trusted digest from before the merge.** Use this optional procedure for a direct squash.
 The [original comparison](#can-an-agent-compare-the-merged-files-with-the-preview) still accepts the private file.
 
-1. After independent review and successful CI, use the open pull request and a new file.
+1. Use a new file for the open pull request after independent review and successful CI.
    Set `PR` and `RUN` to the numbers from GitHub. Set `BASE` and `HEAD` to the two full IDs from review.
    Set `FILE` to a private path in an existing folder that supports hard links.
 
@@ -1264,14 +1264,14 @@ The [original comparison](#can-an-agent-compare-the-merged-files-with-the-previe
 2. Require exit 0. Keep the 64 lowercase hexadecimal digits after `Record SHA-256` with the review evidence before merge.
    Keep the file private. The digest covers the exact saved bytes, including the final line feed.
    Follow the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) for the merge.
-3. After merge, start in a clean checkout with GitHub read access. Use the same numbers and IDs.
+3. Start in a clean checkout with GitHub read access after the merge. Use the same numbers and IDs.
    Set `DIGEST` to the value recorded in step 2. Never calculate a replacement from the merged result.
 
    ```sh
    python3 -B tools/probe_merge.py "$PR" "$RUN" --reviewed "$BASE" "$HEAD" --check-digest "$DIGEST" --checkouts
    ```
 
-4. Expect exit 0 and `The squash tree matches the preview.`
+4. Expect exit 0 and `Saved PR link matches the job. The squash tree matches the preview.`
    For `record-digest`, check the original file, run, attempt and merge. Keep a mismatch open.
 
 The reader rebuilds the record from GitHub. It checks both repository IDs and names on the run and its history.
@@ -1295,7 +1295,10 @@ Use regular files. Check the original response separately if it exceeds the limi
 Run `python3 -B -m unittest tools.test_merge_record tools.test_ci_checkouts tools.test_probe_merge`. Expect `OK`.
 On macOS, two of 20 deliberate faults escaped the first run. One removed the final line feed.
 The other bypassed the response reader. We added an earlier record digest and a command test.
-The tests then caught all 20 faults. All 68 focused tests passed on macOS and Linux ARM64.
+The tests then caught all 20 faults. Review found two more gaps in the tests.
+One test missed a blocked pipe. Another accepted a later error when the first response went unchecked.
+The new trials isolate the first response and limit the pipe test to three seconds.
+The JSON tests include nonstandard numbers, repeated keys and changes to individual bytes.
 
 ### Did both jobs check out the preview?
 

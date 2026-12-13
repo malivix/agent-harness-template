@@ -3,21 +3,23 @@
 import argparse
 import hashlib
 import os
+import posixpath
 import re
 import stat
+from collections import defaultdict
 from contextlib import ExitStack
 from datetime import date
 
 HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]|$)")
 
 
-def prose(data):
+def prose(data, number=None, issues=None):
     """Mask examples without moving the remaining lines."""
     fence = None
     text = data.decode("utf-8-sig").replace("\r\n", "\n")
     if "\r" in text:
         raise ValueError("use LF or CRLF line endings")
-    for line in text.removesuffix("\n").split("\n"):
+    for i, line in enumerate(text.removesuffix("\n").split("\n"), 1):
         mark = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
         if fence:
             if mark and mark[1].startswith(fence) and not line[mark.end() :].strip():
@@ -27,6 +29,9 @@ def prose(data):
         elif not re.match(r"^(    | {0,3}\t)", line):
             yield line
             continue
+        elif issues is not None and "](" in line:
+            # Nested list items can look like indented code.
+            issues.add(f"unresolved {number}:{i} indented link")
         yield ""
     if fence:
         raise ValueError("unclosed example")
@@ -146,21 +151,150 @@ def sections(lines):
         yield start, len(lines), tuple(parents)
 
 
+def heading_key(line):
+    if not HEADING.match(line):
+        return None
+    title = line.strip().lstrip("#").strip().lower()
+    return re.sub(r"[^a-z0-9 _-]", "", title).replace(" ", "-")
+
+
+def references(line, name):
+    """Resolve plain Markdown fragments lexically. Never open a link target."""
+    for match in re.finditer(r"\]\(([^()\s]*)", line):
+        path, _, fragment = match[1].partition("#")
+        if not line.startswith(")", match.end()) or not re.fullmatch(
+            r"[a-z0-9_-]+", fragment
+        ):
+            yield None
+        else:
+            target = posixpath.join(posixpath.dirname(name), path) if path else name
+            yield posixpath.normpath(target), fragment
+
+
+def read_range(number, start, last, parents):
+    return f"read {number}:{start + 1}-{last} scope {scope(parents)}"
+
+
+class References:
+    """Connect citations both ways. A later correction can cite an old rule."""
+
+    def __init__(self, files):
+        self.files = files
+        self.entries = 0
+        self.issues = Report("unresolved")
+        self.rows = {}
+        self.ancestors = {}
+        self.children = defaultdict(list)
+        self.headings = defaultdict(list)
+        self.keys = {}
+        self.outgoing = defaultdict(list)
+        self.incoming = defaultdict(set)
+
+    def reserve(self):
+        # Even one small file can contain hundreds of thousands of headings.
+        self.entries += 1
+        if self.entries > 65_536:
+            raise OverflowError("reference index full")
+
+    def visit(self, number, lines):
+        name = self.files[number - 1]
+        stack = []
+        for start, end, parents in sections(lines):
+            self.reserve()
+            node = number, start
+            del stack[len(parents) :]
+            self.ancestors[node] = tuple(stack)
+            if stack:
+                self.children[stack[-1]].append(node)
+            stack.append(node)
+            key = heading_key(lines[start])
+            if key:
+                self.headings[name, key].append(node)
+                self.keys[node] = name, key
+            # A selected preamble covers all top-level sections.
+            last = (
+                section_end(lines, start, end)
+                if HEADING.match(lines[start])
+                else len(lines)
+            )
+            self.rows[node] = last, parents
+            for i in range(start, end):
+                for target in references(lines[i], name):
+                    self.reserve()
+                    self.outgoing[node].append((target, i + 1))
+                    if target is not None:
+                        self.incoming[target].add(node)
+
+    def connected(self, roots):
+        """Inspect the introductions of parents without adding all their children."""
+        selected, inspected = set(), set()
+        pending = list(roots)
+        followed, reversed_keys = set(), set()
+        while pending:
+            node = pending.pop()
+            if node in selected:
+                continue
+            selected.add(node)
+            pending.extend(self.children.get(node, ()))
+            for context in (*self.ancestors[node], node):
+                if context in inspected:
+                    continue
+                inspected.add(context)
+                key = self.keys.get(context)
+                if key in self.incoming and key not in reversed_keys:
+                    reversed_keys.add(key)
+                    pending.extend(sorted(self.incoming[key]))
+                for target, line in self.outgoing.get(context, ()):
+                    destinations = self.headings.get(target, ())
+                    if len(destinations) != 1:
+                        reason = (
+                            "ambiguous" if destinations else "missing or unsupported"
+                        )
+                        self.issues.add(f"unresolved {context[0]}:{line} {reason}")
+                    if target not in followed:
+                        followed.add(target)
+                        pending.extend(destinations)
+        return selected
+
+    def reports(self, anchor):
+        roots = [
+            node
+            for name in self.files
+            for node in self.headings.get((name, anchor), ())
+        ]
+        matches = Report("matches")
+        if len(roots) > 1:
+            self.issues.add("ambiguous starting heading")
+        selected = self.connected(roots)
+        # Keep the requested heading visible when its scope covers the
+        # complete citing section. A sibling requires the wider range.
+        display = {}
+        for root in roots:
+            for parent in reversed(self.ancestors[root]):
+                if len(self.children[parent]) != 1:
+                    break
+                display[parent] = root
+        for node in sorted(selected):
+            if any(parent in selected for parent in self.ancestors[node]):
+                continue
+            node = display.get(node, node)
+            number, start = node
+            last, parents = self.rows[node]
+            matches.add(read_range(number, start, last, parents))
+        return matches, self.issues
+
+
 def locate(number, lines, terms, anchor):
     for start, end, parents in sections(lines):
         if anchor:
-            if not HEADING.match(lines[start]):
-                continue
-            title = lines[start].strip().lstrip("#").strip().lower()
-            key = re.sub(r"[^a-z0-9 _-]", "", title).replace(" ", "-")
-            if key != anchor:
+            if heading_key(lines[start]) != anchor:
                 continue
         else:
             body = "\n".join(lines[start:end]).casefold()
             if not all(term.casefold() in body for term in terms):
                 continue
         last = section_end(lines, start, end)
-        yield f"read {number}:{start + 1}-{last} scope {scope(parents)}"
+        yield read_range(number, start, last, parents)
 
 
 def read_document(name):
@@ -194,7 +328,7 @@ def read_document(name):
         return (info.st_dev, info.st_ino), data
 
 
-def scan(files, visit=None):
+def scan(files, visit=None, issues=None):
     seen = set()
     digest = hashlib.sha256()
     for number, name in enumerate(files, 1):
@@ -206,7 +340,7 @@ def scan(files, visit=None):
             digest.update(len(value).to_bytes(8, "big"))
             digest.update(value)
         if visit:
-            visit(number, list(prose(data)))
+            visit(number, list(prose(data, number, issues)))
     return digest.hexdigest()
 
 
@@ -216,6 +350,7 @@ def main():
     mode.add_argument(
         "--find", action="append", help="match every phrase in one section"
     )
+    mode.add_argument("--related", help="find a heading and its local references")
     mode.add_argument("--anchor", help="find a simple heading key without the #")
     mode.add_argument("--as-of", help="find repeats and dates due by YYYY-MM-DD")
     parser.add_argument("--expect", help="require the previous snapshot")
@@ -223,7 +358,8 @@ def main():
     args = parser.parse_args()
     if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
         parser.error("unsupported file access\nhelp: read the sources directly")
-    if args.anchor is not None and not re.fullmatch(r"[a-z0-9_-]+", args.anchor):
+    key = args.related if args.related is not None else args.anchor
+    if key is not None and not re.fullmatch(r"[a-z0-9_-]+", key):
         parser.error(
             "invalid anchor\nhelp: use a simple heading key or search with --find"
         )
@@ -237,6 +373,10 @@ def main():
             notes = Notes(parse_date(args.as_of))
             snapshot = scan(args.files, notes.visit)
             reports = (notes.due, notes.repeats)
+        elif args.related:
+            references_index = References(args.files)
+            snapshot = scan(args.files, references_index.visit, references_index.issues)
+            reports = references_index.reports(args.related)
         else:
             matches = Report("matches")
 
@@ -252,6 +392,8 @@ def main():
             parser.error(
                 "sources changed\nhelp: reopen the original files and repeat the review"
             )
+    except OverflowError as error:
+        parser.error(f"{error}\nhelp: read the sources directly")
     except (OSError, ValueError) as error:
         cause = getattr(error, "strerror", None) or error
         parser.error(

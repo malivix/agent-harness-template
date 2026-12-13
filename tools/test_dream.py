@@ -283,3 +283,136 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn(
             "read 1:6-9 scope 1-1", self.review("--find", "withdrawn", "docs/source.md")
         )
+
+    def test_related_finds_a_correction_that_points_back(self):
+        other = self.root / "docs/changes.md"
+        other.write_text(
+            "# Changes\n## Pending\nNo effect.\n## Correction\n"
+            "Replace [earlier rule](source.md#wave).\n### Except\nKeep the review.\n"
+        )
+        files = ("docs/source.md", "docs/changes.md")
+        self.assertNotIn("read 2:", self.review("--anchor", "wave", *files))
+        report = self.review("--related", "wave", *files)
+        self.assertIn("read 1:5-6 scope 1-2,3-4", report)
+        self.assertIn("read 2:4-7 scope 1-1", report)
+        self.assertNotIn("read 2:2-", report)
+        self.assertIn("2 matches (0 omitted)", report)
+
+    def test_follow_a_chain_in_both_directions_without_crossing_projects(self):
+        (self.note.parent / "extra").mkdir()
+        other = self.note.parent / "extra/other.md"
+        self.note.write_text("# Plans\n## Wave\nSee [hold](extra/other.md#hold).\n")
+        other.write_text(
+            "# Island\n## Hold\nSee [start](../source.md#wave).\n"
+            "## End\nCorrect [hold](#hold).\n"
+            "## Unrelated\nThe other Wave.\n"
+        )
+        files = ("docs/source.md", "docs/extra/other.md")
+        result = self.review("--related", "wave", *files)
+        self.assertIn("3 matches (0 omitted)", result)
+        self.assertIn("read 2:2-3 scope 1-1", result)
+        self.assertIn("read 2:4-5 scope 1-1", result)
+        self.assertNotIn("read 2:6-", result)
+        self.assertEqual(self.review("--related", "wave", *files), result)
+        self.assertIn("0 matches", self.review("--related", "unknown", *files))
+
+    def test_do_not_open_unselected_sources(self):
+        import os
+
+        os.mkfifo(self.note.parent / "blocked.md")
+        self.note.write_text("# Wave\n[Private title](blocked.md#hold)\n")
+        result = self.review("--related", "wave", "docs/source.md")
+        self.assertIn("unresolved 1:2", result)
+        self.assertNotIn("blocked", result)
+
+    def test_related_follows_scope_and_children_before_a_decision(self):
+        self.note.write_text(
+            "# Plans\n## Island\nRead [policy](#policy).\n"
+            "### Wave\nOne review.\n#### Exception\n[Case](#case).\n"
+            "## Policy\nTwo reviews for a rebase.\n"
+            "## Case\nRevision changed.\n"
+            "## Correction\nReplaces [exception](#exception).\n"
+            "## Other\n~~~\n[Example](#wave)\n~~~\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md")
+        self.assertIn("4 matches (0 omitted)", output)
+        self.assertIn("read 1:4-7 scope 1-1,2-3", output)
+        self.assertIn("read 1:8-9", output)
+        self.assertIn("read 1:10-11", output)
+        self.assertIn("read 1:12-13", output)
+        self.assertNotIn("read 1:14-", output)
+
+    def test_related_marks_ambiguity_and_caps_reported_positions(self):
+        self.note.write_text(
+            "# Plans\n## Entry\nCompare [notes](#policy).\n"
+            + "## Policy\nOne review.\n" * 7
+        )
+        result = self.review("--related", "entry", "docs/source.md")
+        self.assertIn("unresolved 1:3", result)
+        self.assertIn("8 matches (4 omitted)", result)
+        self.assertIn("ambiguous", result)
+        self.assertLessEqual(len(result.splitlines()), 12)
+
+    def test_related_distinguishes_same_filename_in_two_folders(self):
+        for folder in ("a", "b"):
+            path = self.note.parent / folder
+            path.mkdir()
+            (path / "index.md").write_text("# Status\n## Notice\nOne review.\n")
+        self.note.write_text("# Plans\n## Entry\n[Private title](a/index.md#notice)\n")
+        args = (
+            "--related",
+            "entry",
+            "docs/source.md",
+            "docs/a/index.md",
+            "docs/b/index.md",
+        )
+        first = self.review(*args)
+        self.assertIn("read 2:2-3", first)
+        self.assertNotIn("read 3:", first)
+        self.note.write_text("# Plans\n## Entry\n[Private title](b/index.md#notice)\n")
+        self.assertIn(
+            "changed", self.review("--expect", first.split()[1], *args, error=True)
+        )
+        self.assertIn("read 3:2-3", self.review(*args))
+
+    def test_related_warnings_include_ambiguous_starting_headings(self):
+        self.note.write_text("# Plans\n## Entry\nOne review.\n## Entry\nNone.\n")
+        result = self.review("--related", "entry", "docs/source.md")
+        self.assertIn("ambiguous", result)
+        self.assertIn("2 matches", result)
+
+    def test_parent_that_cites_its_child_can_have_a_sibling_exception(self):
+        self.note.write_text(
+            "# Plans\n## Change\nThis change replaces [wave](#wave).\n"
+            "### Wave\nOne review.\n### Exception\nTwo on Friday.\n"
+            "## Separate\nAnother rule.\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md")
+        self.assertIn("read 1:2-7 scope 1-1", output)
+
+    def test_related_stops_when_short_lines_fill_the_index(self):
+        first = "docs/source.md"
+        self.note.write_text("# A\n" * 32768)
+        other = self.note.parent / "other.md"
+        other.write_text("# B\n" + "[x](#b)\n" * 32768)
+        error = self.review("--related", "a", first, "docs/other.md", error=True)
+        self.assertIn("index full", error)
+        self.assertIn("read the sources directly", error)
+
+    def test_related_preamble_cannot_hide_a_cited_heading(self):
+        self.note.write_text(
+            "[See](#wave)\n# Wave\nOne review.\n# Exception\nTwo reviews.\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md")
+        self.assertIn("read 1:1-5 scope -", output)
+
+    def test_related_warns_about_a_withdrawal_in_a_nested_list(self):
+        other = self.note.parent / "news.md"
+        other.write_text(
+            "# News\n## Withdrawal\n1. Stop releases.\n"
+            "    - Revokes [Wave](source.md#wave).\n"
+            "~~~\n    - [Example](source.md#wave)\n~~~\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md", "docs/news.md")
+        self.assertIn("1 unresolved (0 omitted)", output)
+        self.assertIn("unresolved 2:4", output)

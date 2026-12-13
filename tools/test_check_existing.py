@@ -128,9 +128,15 @@ class ExistingSettings(unittest.TestCase):
         self.assertIn("settings-changed", output)
         self.assertNotIn("parsed", output)
 
+    def test_allow_diagnostics_at_the_limit(self):
+        (self.settings / "tools.toml").write_text("[tool]\n")
+        output = self.substitute("dd if=/dev/zero bs=4096 count=1 >&2 2>/dev/null\nexit 0\n")
+        self.assertIn("settings-control", output)
+        self.assertNotIn("parsed", output)
+
     def test_limit_noisy_diagnostics_during_execution(self):
         (self.settings / "tools.toml").write_text("[tool]\n")
-        output = self.substitute("dd if=/dev/zero bs=4097 count=1 >&2\nexit 0\n")
+        output = self.substitute("dd if=/dev/zero bs=4097 count=1 >&2 2>/dev/null\nexit 0\n")
         self.assertIn("settings-diagnostic", output)
         self.assertNotIn("parsed", output)
 

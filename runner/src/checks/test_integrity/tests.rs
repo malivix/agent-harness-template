@@ -786,6 +786,81 @@ fn one_missing_test_cannot_have_two_move_destinations() {
 }
 
 #[test]
+fn a_disabled_rename_cannot_explain_a_running_removal() {
+    for (name, old, new) in [
+        ("disabled-both", "#[cfg(any())]", "#[cfg(any())]"),
+        ("disabled-old", "#[ignore]", ""),
+        ("disabled-new", "", "#[ignore]"),
+    ] {
+        let (fixture, base) = branch(name, &format!("{old} #[test] fn old() {{}}"));
+        fixture.write(LIB, &format!("{new} #[test] fn new() {{}}"));
+        fixture.commit("rename a test with a skip");
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&["elsewhere::new"]),
+            Some(&listing(&["generated::old"])),
+        )
+        .unwrap();
+        assert!(
+            output
+                .findings
+                .iter()
+                .any(|finding| finding.message.contains("generated::old")),
+            "{name}: {output:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unique_running_rename_still_accounts_for_the_original() {
+    let (fixture, base) = branch("one-rename", "#[test] fn old() { assert!(true); }");
+    fixture.write(LIB, "#[test] fn new() { assert!(true); }");
+    fixture.commit("rename a running test");
+    let output = with_listings(
+        &context(&fixture, &base),
+        &listing(&["new"]),
+        Some(&listing(&["old"])),
+    )
+    .unwrap();
+    assert_eq!(output.findings, []);
+}
+
+#[test]
+fn the_first_matching_body_is_not_proof_of_a_move() {
+    for (name, before, after) in [
+        ("two-destinations", vec!["old"], vec!["left", "right"]),
+        ("two-sources", vec!["left", "right"], vec!["new"]),
+    ] {
+        let tests = |names: &[&str]| {
+            use std::fmt::Write as _;
+            let mut source = String::new();
+            for case in names {
+                writeln!(source, "#[test] fn {case}() {{ assert!(true); }}").unwrap();
+            }
+            source
+        };
+        let (fixture, base) = branch(name, &tests(&before));
+        fixture.write(LIB, &tests(&after));
+        fixture.commit("duplicate test bodies");
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&after),
+            Some(&listing(&before)),
+        )
+        .unwrap();
+        for removed in before {
+            assert!(
+                output
+                    .findings
+                    .iter()
+                    .any(|finding| finding.message.contains(&format!("a {removed}`"))),
+                "{name}: {output:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_listed_move_needs_a_confirmed_move() {
     let moved = LIST_BASE.replace("\"tests::adds_zero\"", "\"other::adds_zero\"");
     let unconfirmed = no_longer_listed(Some(LIST_BASE), &moved, &[], &BTreeMap::new()).unwrap();

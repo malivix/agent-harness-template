@@ -166,6 +166,33 @@ mod tests {
     }
 
     #[test]
+    fn cargo_build_folders_reach_steps_without_compiler_overrides() {
+        let root = folder("cargo_build_folders");
+        for place in [Place::Local, Place::Ci] {
+            for target in ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"] {
+                let parent = source(&[
+                    (target, "fresh target"),
+                    ("CARGO_BUILD_BUILD_DIR", "fresh intermediates"),
+                    ("CARGO_BUILD_RUSTC_WRAPPER", "compiler"),
+                    ("RUSTC_WRAPPER", "compiler"),
+                ]);
+                let mut spec = spec(&root, probe(), &["exit", "0"]);
+                spec.env = run_step::step_env(&parent, &root, place, &BTreeMap::new()).unwrap();
+                let run = run_step::run_program(&spec);
+                assert_eq!(run.output.status, Some(0));
+                let stdout = String::from_utf8_lossy(&run.output.stdout);
+                for line in [
+                    format!("{target}=fresh target"),
+                    "CARGO_BUILD_BUILD_DIR=fresh intermediates".to_owned(),
+                ] {
+                    assert!(stdout.lines().any(|entry| entry == line), "missing {line}");
+                }
+                assert!(!stdout.contains("RUSTC_WRAPPER="));
+            }
+        }
+    }
+
+    #[test]
     fn tools_bin_is_first_on_path() {
         let root = folder("tools_bin_is_first_on_path");
         let parent = source(&[("PATH", "/usr/bin"), ("GITHUB_SHA", "abc")]);

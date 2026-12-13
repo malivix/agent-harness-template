@@ -307,6 +307,8 @@ mod tests {
                     .current_dir(&template)
                     .env("RUNNER_TEMP", fixture.root().join("tmp"))
                     .env("CARGO_INSTALL_ROOT", fixture.root().join("installed"))
+                    .env_remove("CARGO_BUILD_BUILD_DIR")
+                    .env_remove("CARGO_BUILD_TARGET_DIR")
                     .env("CARGO_TARGET_DIR", fixture.root().join("build"))
                     .env("CARGO_NET_OFFLINE", "true")
                     .output()

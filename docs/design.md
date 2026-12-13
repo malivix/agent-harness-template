@@ -133,6 +133,10 @@ The runner selects the scratch folder once per verification run (R-119).
 It keeps gate results in `quality/` and report results in `quality-report/` under that folder.
 If a step changes the setting, the next run uses the new folder.
 
+Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` (R-199).
+A step can set its own values. For recovery, use fresh target and intermediate folders for each checkout.
+The build of the merge base runner does not inherit these settings.
+
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
 The runner records file paths and digests at the start of verification.

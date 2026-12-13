@@ -46,6 +46,8 @@ pub const ALLOWED: &[&str] = &[
     "RUSTUP_HOME",
     "RUSTUP_TOOLCHAIN",
     "CARGO_TARGET_DIR",
+    "CARGO_BUILD_TARGET_DIR",
+    "CARGO_BUILD_BUILD_DIR",
     "TMPDIR",
     "TEMP",
     "USERPROFILE",

@@ -55,6 +55,8 @@ mod tests {
         let output = command
             .args(["--locked", "--message-format", "json", "--manifest-path"])
             .arg(folder.join("Cargo.toml"))
+            .env_remove("CARGO_BUILD_BUILD_DIR")
+            .env_remove("CARGO_BUILD_TARGET_DIR")
             .env("CARGO_TARGET_DIR", root.join("target/lint-fixtures"))
             .env("CLIPPY_CONF_DIR", &root)
             .output()

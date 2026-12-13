@@ -629,6 +629,8 @@ mod tests {
             ("RUSTUP_HOME", "/rustup"),
             ("CARGO", "/bin/cargo"),
             ("CARGO_TARGET_DIR", "/t"),
+            ("CARGO_BUILD_TARGET_DIR", "/alternate"),
+            ("CARGO_BUILD_BUILD_DIR", "/intermediate"),
             ("CARGO_BUILD_RUSTC_WRAPPER", "w"),
             ("CARGO_ENCODED_RUSTFLAGS", "x"),
             ("RUSTC", "r"),

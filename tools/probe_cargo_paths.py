@@ -10,6 +10,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 if __package__:
     from .probe_cargo_scope import Mode, Runner, setup
@@ -64,6 +65,16 @@ def prepare(root, env):
         )
 
 
+class CargoCall(NamedTuple):
+    scratch: Path
+    temporary: Path
+    temporary_alias: Path
+    target: Path
+    build: Path
+    warnings: str
+    command: list[str]
+
+
 class CargoRecovery(unittest.TestCase):
     """Run the installed shell example with local tools that record their inputs."""
 
@@ -92,14 +103,18 @@ if test "$1" = "$fail"; then exit 42; fi
             )
             tool.chmod(0o700)
 
-    def invoke(self, *, fail="", targets="with-lib", expected=0, temp=None):
+    def read_call(self, name):
+        record = (self.root / f"{name}.args").read_text().splitlines()
+        return CargoCall(*map(Path, record[:5]), record[5], record[6:])
+
+    def invoke(self, *, fail="", targets="with-lib", expected=0, temporary_parent=None):
         result = subprocess.run(
             ["sh", "-c", self.command],
             cwd=self.root,
             env={
                 "PATH": f"{self.tools}:{os.defpath}",
                 "HOME": str(self.root),
-                "TMPDIR": temp or str(self.root),
+                "TMPDIR": temporary_parent or str(self.root),
                 "TEMP": str(self.root),
                 "TMP": str(self.root),
                 "tools": str(self.tools),
@@ -124,9 +139,9 @@ if test "$1" = "$fail"; then exit 42; fi
             self.assertEqual(self.invoke(), names * attempt)
             builds = set()
             for name in names:
-                args = (self.root / f"{name}.args").read_text().splitlines()
-                scratch, temp, tmp, target, build = map(Path, args[:5])
-                self.assertEqual((temp, tmp), (scratch, scratch))
+                call = self.read_call(name)
+                scratch, target, build = call.scratch, call.target, call.build
+                self.assertEqual((call.temporary, call.temporary_alias), (scratch, scratch))
                 self.assertTrue((scratch / "sample-output").is_dir())
                 self.assertEqual(scratch.parent, target.parent)
                 self.assertEqual(scratch.parent, build.parent)
@@ -140,10 +155,10 @@ if test "$1" = "$fail"; then exit 42; fi
             self.assertEqual(marker.read_text(), "other run")
 
     def test_require_absolute_temporary_paths_for_package_subfolders(self):
-        self.invoke(temp=".")
-        args = (self.root / "nextest.args").read_text().splitlines()
-        for folder in args[:5]:
-            self.assertTrue(Path(folder).is_absolute(), folder)
+        self.invoke(temporary_parent=".")
+        call = self.read_call("nextest")
+        for folder in (call.scratch, call.temporary, call.temporary_alias, call.target, call.build):
+            self.assertTrue(folder.is_absolute(), folder)
 
     def test_keep_the_pinned_commands_and_warning_policy(self):
         self.assertEqual(self.invoke(), ["nextest", "test", "clippy"])
@@ -152,8 +167,9 @@ if test "$1" = "$fail"; then exit 42; fi
             ("test", "", "test --locked --workspace --doc"),
             ("clippy", "deny", "clippy --locked --workspace --all-targets"),
         ):
-            args = (self.root / f"{name}.args").read_text().splitlines()
-            self.assertEqual(args[5:], [warnings, *command.split()])
+            call = self.read_call(name)
+            self.assertEqual(call.warnings, warnings)
+            self.assertEqual(call.command, command.split())
 
     def test_binary_only_skips_documentation_tests(self):
         self.assertEqual(self.invoke(targets="no-lib"), ["nextest", "clippy"])

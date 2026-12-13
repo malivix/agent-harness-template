@@ -97,7 +97,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. The [Cargo recovery trial](#can-recovery-checks-share-temporary-files) caught two false passes in each shell.
-  Next, check for collisions between tests in the same step.
+  Two tests in one step still shared a file. Next, check how a project reserves its test paths.
 
 - 2026-12-13. The [isolated repeat](#can-a-clean-gate-describe-a-temporary-edit) matched the committed input in eight runs.
   Next, measure the cost on a large project with shared build outputs.
@@ -1595,17 +1595,45 @@ Both `sh` and `zsh` gave these exit codes.
 | Documentation test makes its own file | 0 | 0 |
 | Clippy reports `identity_op` | 101 | 101 |
 
-1. Use disposable library packages with the Rust pack's nextest settings. Give them one temporary parent.
-2. In a unit test, read `std::env::temp_dir().join("sample-output")`. Expect `ready`. Check the test name and failure in JUnit.
-3. In a second checkout, write the file and signal the reader. Keep the writer active until the reader exits.
-   Run the reader again. Compare both reports.
-4. Start with an empty parent. Write the file in a unit test. Check for the file in a documentation test.
-   After the change, expect the example to fail and Clippy to stay idle.
-5. Make the example write its own file. Expect success. Then change a return value from `7` to `7 + 0`.
-   Confirm that Clippy gives the expected warning and the command fails.
+For the documentation case, a unit test wrote `sample-output` in the temporary folder.
+The example checked for the file. The revised command stopped before Clippy.
+I made the example write its own file. It passed. Changing a return value from `7` to `7 + 0` then stopped Clippy.
+
+#### Repeat the overlap
+
+1. Prepare two disposable library packages, `reader` and `writer`, with lock files and the Rust pack's nextest settings.
+   Save the recovery command as a shell script. Export its absolute path as `check`.
+   Export the absolute tools folder as `tools` and set `export targets=with-lib`.
+   Set `export TMPDIR="$(mktemp -d)"` in a disposable shell. Use the same parent for both packages.
+2. Add a unit test to both packages. Read `std::env::temp_dir().join("sample-output")` with `std::fs::read_to_string`.
+   Compare `.as_deref().ok()` with `Some("ready")`. In the writer only, write `ready` before the read.
+   After the assertion, let the writer create `read` in its package folder and wait up to 16 seconds for `go`.
+3. Run `(cd reader && sh "$check")` alone. Expect `left: None` and exit 100.
+4. Save the following commands as `overlap.sh` beside both packages. Run `sh overlap.sh` once per fresh pair.
+   Expect `writer 0 reader 100`. The old command gave `writer 0 reader 0`.
+   Confirm the missing value in `reader.log` and the test failure in `reader/target/nextest/default/junit.xml`.
+
+```sh
+(cd writer && sh "$check") > writer.log 2>&1 &
+writer=$!
+for second in 1 2 3 4 5 6 7 8 9 10; do
+  test -f writer/read && break
+  sleep 1
+done
+test -f writer/read || { touch writer/go; wait "$writer"; exit 1; }
+reader_code=0
+(cd reader && sh "$check") > reader.log 2>&1 || reader_code=$?
+touch writer/go
+writer_code=0
+wait "$writer" || writer_code=$?
+printf 'writer %s reader %s\n' "$writer_code" "$reader_code"
+```
+
+With two workers in one nextest step, a reader still passed after a second test wrote the file.
+Separate names exposed the missing write. Both tests passed after each wrote its own file.
 
 For a quick repeat after building the runner, run `python3 -B -m unittest tools.probe_cargo_paths.CargoRecovery`.
-The five tests use substitute tools. They check the command arguments, warning policy, paths, binary packages and early exits.
+Expect `OK`. The five tests use substitute tools. They check the command arguments, warning policy, paths, binary packages and early exits.
 All five passed on macOS and Linux ARM64. The real nextest trial ran only on macOS.
 
 Each step now sets `TMPDIR`, `TEMP` and `TMP` to its own absolute path. Tests in one step still share that path.

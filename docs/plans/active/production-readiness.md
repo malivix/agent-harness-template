@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,567 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,574 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -115,7 +115,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
 | Cargo trial with an old snapshot | 1/2 → 2/2 incomplete changes detected | helped | The original trial missed a change that corrected only selection. The new trial also checked the retry. |
-| Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill lost two words. |
+| Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by five words. |
 
 ## Lessons
 
@@ -516,11 +516,22 @@ The runner source was unchanged at `062c82d`. The three private builds used the 
 | Change both | 2/2 | 2/2 | 2/2 | 0 |
 
 Each ratio counts faults detected with default selection. The wider checks found both faults in every phase.
-Each complete trial in the table took five to six seconds on this Mac with the tools installed.
+The last four trials on this Mac took five to seven seconds each with the tools installed.
+I repeated the comparison in an offline Linux arm64 container with Rust 1.100.0.
+I built four debug binaries from `062c82d` and private changes. The original build supplied the old snapshots.
+The selection change on Linux also handled ambiguous member names. The file names in this trial matched exactly.
+All four rows gave the same counts and exit codes. Each Linux trial took two to three seconds.
+These measurements include the test projects but exclude the runner builds. Both systems used the same host.
 A runner that already detected the first fault could not create the required old state. The probe returned 2.
 In a separate control I switched to the first partial change only on retry. The probe reported both misses.
 I also added one byte to the snapshot after a failed check of a new edit.
 The first probe missed the extra byte. The revised probe returned 2.
+
+**Review controls.** A symlink to a valid snapshot forced recovery.
+The probe at `5efd0e3` returned 0 for the selection change because recovery selected all packages.
+It also returned 0 after a failed check replaced a snapshot with an identical copy.
+The revised probe returned 2 for both. It requires a regular UTF-8 file and checks the file identity, times and bytes.
+These checks compare the states before and after each run. They cannot detect every intermediate write.
 
 **Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.
 The manifest still named `crates/consumer`. I changed the expected value in the member test.

@@ -1,6 +1,5 @@
 """Check the evidence required by the Cargo scope trial."""
 
-import hashlib
 import json
 import unittest
 from contextlib import redirect_stderr
@@ -51,7 +50,7 @@ class Evidence(unittest.TestCase):
 
     def test_rejects_unrelated_or_duplicate_gate_results(self):
         gate = {"tier": "fast", "code": 0, "lines": ["PASS links:", "PASS quick:"]}
-        record = {"step": "quick", "examined": 1, "state": "ok"}
+        record = {"step": "quick", "examined": 1, "state": "ok", "findings": []}
         probe.check_gate(0, gate, record)
         for extra in ("FAIL other:", "UNKNOWN other:", "SKIP quick:", "PASS quick:"):
             with self.assertRaises(ValueError):
@@ -104,7 +103,9 @@ class UpgradeEvidence(unittest.TestCase):
     def read(self, replay=True):
         (self.root / "gate.json").write_text(json.dumps(self.gate))
         (self.root / "quality/quick.json").write_text(json.dumps(self.record))
-        return probe.read_result(self.root, 0, replay)
+        return probe.read_result(
+            self.root, 0, probe.Mode.UPGRADE if replay else probe.Mode.DEFAULT
+        )
 
     def test_only_a_replay_can_report_a_skip_as_a_miss(self):
         self.assertIsNone(self.read())
@@ -142,10 +143,12 @@ class UpgradeEvidence(unittest.TestCase):
         path = root / ".harness/state/snapshot.json"
         path.parent.mkdir(parents=True)
         (root / "shared.txt").write_bytes(b"bad")
-        digest = hashlib.sha256(b"bad").hexdigest()
+        # D-4. Cross-check with printf bad | shasum -a 256.
+        digest = "2f05d4b689d270cafb02285f35f44866f7dc8a2d368a3f9d1124373eeab31fb1"
         valid = {"version": 3, "files": {"shared.txt": digest}}
-        path.write_text(json.dumps(valid))
-        self.assertEqual(probe.snapshot(root, previous=True), path.read_bytes())
+        expected = json.dumps(valid).encode("utf-8")
+        path.write_bytes(expected)
+        self.assertEqual(probe.snapshot(root, previous=True).raw, expected)
         for change in (
             {"version": 4},
             {"files": {}},
@@ -165,13 +168,75 @@ class UpgradeEvidence(unittest.TestCase):
         path = self.root / ".harness/state/snapshot.json"
         path.parent.mkdir(parents=True)
         raw = b'{"version":3,"files":{}}'
+        path.write_bytes(raw)
+        before = probe.snapshot(self.root)
         path.write_bytes(raw + b"\n")
         with self.assertRaisesRegex(ValueError, "changed the snapshot"):
-            probe.snapshot(self.root, unchanged=raw)
+            probe.snapshot(self.root, unchanged=before)
 
     def test_duplicate_snapshot_keys_cannot_force_a_recheck(self):
         path = self.root / ".harness/state/snapshot.json"
         path.parent.mkdir(parents=True)
         path.write_bytes(b'{"version":3,"files":{},"version":3}')
-        with self.assertRaisesRegex(ValueError, "Duplicate"):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
             probe.snapshot(self.root, previous=True)
+
+    def test_seed_must_be_a_regular_utf8_snapshot(self):
+        root = self.root / "project"
+        path = root / ".harness/state/snapshot.json"
+        path.parent.mkdir(parents=True)
+        raw = '{"version":3,"files":{}}'
+        for encoding in ("utf-16", "utf-8-sig"):
+            with self.subTest(encoding=encoding), self.assertRaises(ValueError):
+                path.write_bytes(raw.encode(encoding))
+                probe.snapshot(root, previous=True)
+        target = self.root / "seed"
+        target.write_text(raw)
+        path.unlink()
+        path.symlink_to(target)
+        with self.assertRaises(ValueError):
+            probe.snapshot(root, previous=True)
+
+    def test_identical_replacement_cannot_hide_a_write_on_failure(self):
+        path = self.root / ".harness/state/snapshot.json"
+        path.parent.mkdir(parents=True)
+        raw = b'{"version":3,"files":{}}'
+        path.write_bytes(raw)
+        before = probe.snapshot(self.root)
+        replacement = path.with_suffix(".tmp")
+        replacement.write_bytes(raw)
+        replacement.replace(path)
+        with self.assertRaisesRegex(ValueError, "changed the snapshot"):
+            probe.snapshot(self.root, unchanged=before)
+
+    def test_an_extra_report_or_gate_diff_invalidates_a_skip(self):
+        for label in ("REPORT", "GATE-DIFF"):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                self.gate["lines"] = [
+                    "SKIP quick: no unit selected",
+                    f"{label} quick: result",
+                ]
+                self.read()
+
+    def test_findings_must_match_the_program_exit(self):
+        for code, label, state, findings in (
+            (0, "PASS", "ok", [1]),
+            (1, "FAIL", "fail", []),
+            (1, "FAIL", "fail", [{"qm": "QM-38", "message": "exited with 0"}]),
+        ):
+            gate = {
+                "tier": "fast",
+                "code": code,
+                "lines": [f"{label} quick: 1 failing findings"],
+            }
+            record = {
+                "step": "quick",
+                "state": state,
+                "examined": 1,
+                "findings": findings,
+            }
+            with (
+                self.subTest(code=code, findings=findings),
+                self.assertRaises(ValueError),
+            ):
+                probe.check_gate(code, gate, record)

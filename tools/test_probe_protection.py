@@ -147,6 +147,118 @@ class ProtectionTest(unittest.TestCase):
         pages = json.dumps([[]] if rules is None else rules).encode()
         return self.snapshot(expected, info, pages)
 
+    def push(self, status="pass", result="pass"):
+        pr = {
+            "number": 7, "state": "closed", "merged": True,
+            "merged_at": "2026-12-13T10:00:00Z", "merge_commit_sha": TIP,
+            "base": {"ref": TARGET[1], "sha": "b" * 64,
+                     "repo": {"id": 41, "full_name": TARGET[0]}},
+        }
+        check = {"rule_type": "required_status_checks", "enforcement": "active",
+                 "result": status, "rule_source": {"type": "ruleset", "id": 16}}
+        suite = {
+            "id": 83, "repository_id": 41, "repository_name": "example",
+            "before_sha": "b" * 64, "after_sha": TIP, "ref": "refs/heads/release/main",
+            "pushed_at": "2026-12-13T10:59:59+01:00", "actor_name": "private",
+            "result": result, "rule_evaluations": [check],
+        }
+        return pr, suite
+
+    def merged(self, expected, pr, suite):
+        return self.replay(
+            expected, json.dumps(pr).encode(), json.dumps(suite).encode(),
+            target=[*TARGET, "--merged", "7", "83"],
+        )
+
+    def test_compare_status_enforcement_on_one_merged_push(self):
+        for status, result, code in (("pass", "pass", 0), ("fail", "bypass", 1)):
+            with self.subTest(result=result):
+                text, commands = self.merged(code, *self.push(status, result))
+                self.assertIn(f"push {result}", text)
+                self.assertIn(f"status rule {status}", text)
+                self.assertIn("ruleset 16", text)
+                self.assertEqual([cmd[-1] for cmd in commands], [
+                    "repos/team/example/pulls/7",
+                    "repos/team/example/rulesets/rule-suites/83",
+                ])
+                self.assertTrue(all(cmd[1:-1] == [
+                    "api", "--hostname", "github.com", "--method", "GET"
+                ] for cmd in commands))
+                self.assertFalse((self.home / "leak").exists())
+
+    def test_compare_status_rejects_mixed_push_evidence(self):
+        for path, value in (
+            ("pr.number", 8), ("pr.state", "open"), ("pr.merged", 1),
+            ("pr.base.ref", "main"), ("pr.base.repo.full_name", "fork/example"),
+            ("pr.base.repo.name", "other"), ("pr.base.repo.id", 42), ("pr.merge_commit_sha", "c" * 64),
+            ("suite.id", 82), ("suite.repository_name", "other"),
+            ("suite.repository_id", 41.0), ("suite.before_sha", "c" * 64),
+            ("suite.after_sha", "c" * 64), ("suite.ref", "refs/tags/release/main"),
+            ("suite.pushed_at", "2026-12-13T09:59:58Z"),
+            ("suite.pushed_at", "2026-12-13T10:00:01Z"),
+            ("pr.merged_at", "2026-12-13T10:00:00"), ("suite.result", "fail"),
+            ("status.result", "fail"), ("status.enforcement", "evaluate"),
+            ("status.rule_source.id", True), ("status.rule_source.type", "other"),
+            ("status.rule_type", "pull_request"), ("suite.rule_evaluations", []),
+            ("pr.errors", ["private"]), ("suite.errors", ["private"]),
+        ):
+            with self.subTest(path=path, value=value):
+                pr, suite = self.push()
+                node = dict(pr=pr, suite=suite, status=suite["rule_evaluations"][0])
+                *steps, key = path.split(".")
+                for step in steps:
+                    node = node[step]
+                node[key] = value
+                self.merged(2, pr, suite)
+
+    def test_compare_status_rejects_malformed_evaluation(self):
+        for extra in ({}, {"result": "unknown"}):
+            with self.subTest(extra=extra):
+                pr, suite = self.push()
+                suite["rule_evaluations"].append(dict(
+                    extra, enforcement="evaluate", rule_type="required_status_checks"
+                ))
+                self.merged(2, pr, suite)
+
+    def test_run_the_documented_push_example(self):
+        guide = (ROOT / "docs/guide/README.md").read_text()
+        section = guide.split("### Inspect a merged push", 1)[1]
+        example = section.split("```sh\n", 1)[1].split("\n   ```", 1)[0].strip()
+        self.assertEqual(
+            example,
+            'python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"',
+        )
+        pr, suite = self.push()
+        text, _ = self.merged(0, pr, suite)
+        expected = "PR 7, suite 83, push pass, ruleset 16, status rule pass"
+        self.assertIn(f"`{expected}`", section)
+        self.assertEqual(text, expected + "\nSelected push only. Check job results and approvals separately.\n")
+
+    def test_compare_status_distinguishes_push_from_status_result(self):
+        pr, suite = self.push("pass", "bypass")
+        rows = suite["rule_evaluations"]
+        rows.append(dict(rows[0], rule_type="pull_request", result="fail"))
+        rows.append(dict(rows[0], enforcement="evaluate", result="fail"))
+        text, _ = self.merged(1, pr, suite)
+        self.assertIn("status rule pass", text)
+        rows.append(rows[0])
+        self.merged(2, pr, suite)
+
+    def test_compare_status_rejects_creation_and_deletion(self):
+        pr, suite = self.push()
+        pr["base"]["sha"] = suite["before_sha"] = "0" * 64
+        self.merged(2, pr, suite)
+        pr, suite = self.push()
+        pr["merge_commit_sha"] = suite["after_sha"] = "0" * 64
+        self.replay(2, json.dumps(pr).encode(), json.dumps(suite).encode(),
+                    target=[*TARGET[:2], "0" * 64, "--merged", "7", "83"])
+
+    def test_compare_status_rejects_invalid_selection_before_read(self):
+        for extra in (("0", "83"), ("7", "-1"), ("7", "private"), ("7", "8_3"),
+                      ("7", "83", "--merged", "7", "83")):
+            _, commands = self.replay(2, target=[*TARGET, "--merged", *extra])
+            self.assertEqual(commands, [])
+
     def test_limit_the_child_environment(self):
         self.observe(0)
         self.assertFalse((self.home / "leak").exists())

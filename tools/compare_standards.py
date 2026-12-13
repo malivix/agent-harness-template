@@ -20,6 +20,7 @@ LABEL = re.compile(r"\*\*(?:Proposed|Decided|Retired|unverified)\*\*")
 DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 AUTHORITY_HEADINGS = {"# Agent conduct", "## Autonomy tiers", "## Source order"}
+HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)")
 SECTION = re.compile(r"^ {0,3}(#{1,2})(?:[ \t]+(.*)|$)")
 LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+]|[0-9]+[.)])\s")
 
@@ -37,6 +38,77 @@ def mask_examples(lines):
             yield ""
         else:
             yield line
+
+
+# The template reserves these sections for references. A copied table can
+# still have the original measure columns after a local retirement.
+REFERENCE = re.compile(
+    r"^#{1,6}\s+(?:[0-9.]+\s+)?(?:not in the template|retired(?: ids)?|"
+    r"(?:rows|rules) in language packs|pack assignments|exclusions|proposed row changes)$",
+    re.IGNORECASE,
+)
+
+
+RETIRED = re.compile(r"^Status:\s*(?:\*\*Retired\*\*|Retired)(?=$|[., \t])", re.IGNORECASE)
+
+
+class Section:
+    """A heading occurrence. Two headings can have the same title."""
+
+    def __init__(self, title="", *, is_reference=False):
+        self.title = title
+        self.is_reference = is_reference
+        self.notes = []
+
+    def defines_measure(self, key, row, header):
+        # The first table directly under the core catalogue lists retirements.
+        cell = row.split("|", 2)[1].strip()
+        return (
+            not self.is_reference
+            and self.title != "## 3. Catalogue"
+            and cell in (key, f"{key} (**Proposed**)")
+            and is_measure(row, header)
+        )
+
+
+def index_sections(text):
+    """Keep local notes and retirements with the rows under each heading."""
+    current = Section()
+    ancestors = {0: current}
+    sections = {}
+    for number, line in enumerate(mask_examples(text.splitlines()), 1):
+        heading = HEADING.match(line)
+        if heading:
+            depth = len(heading[1])
+            ancestors = {level: item for level, item in ancestors.items() if level < depth}
+            title = re.sub(r"[ \t]+#+[ \t]*$", "", line.strip())
+            title = " ".join(title.split())
+            current = Section(
+                title,
+                is_reference=any(item.is_reference for item in ancestors.values())
+                or bool(REFERENCE.fullmatch(title)),
+            )
+            ancestors[depth] = current
+        sections[number] = current
+        if RETIRED.match(line):
+            current.is_reference = True
+        if heading or not line.strip():
+            continue
+        if not line.startswith(("|", "Status:", "Owner:", "Date:")):
+            current.notes.append((number, line))
+    return sections
+
+
+def find_measure_notes(sections, records):
+    """Match notes to the measures in the same occurrence of the heading."""
+    groups = defaultdict(list)
+    for key, line, headings, body in records:
+        if body.startswith("|") and is_measure(body, headings[-1]):
+            groups[sections[line]].append((headings, key))
+    for section, measures in groups.items():
+        if section.notes:
+            lines = tuple(text for _, text in section.notes)
+            yield section.notes[0][0], (tuple(measures), lines)
 
 
 def find_authority(text):
@@ -87,7 +159,7 @@ def entries(text):
     for i, line in enumerate(mask_examples(lines)):
         if not line.startswith("|"):
             header = ""
-        heading = re.match(r"^(#{1,6})\s", line)
+        heading = HEADING.match(line)
         if heading:
             depth = len(heading[1])
             headings = {n: title for n, title in headings.items() if n < depth}
@@ -208,11 +280,17 @@ def read(root, *, baseline=False):
         for line, identity, fingerprint in find_authority(text):
             records[relative, "authority", identity].append((line, fingerprint))
             counts["authority section"] += 1
-        for key, line, section, body in entries(text):
-            records[relative, key, ()].append((line, (section, body)))
+        items = list(entries(text))
+        sections = index_sections(text)
+        for line, notes in find_measure_notes(sections, items):
+            records[relative, "notes", ()].append((line, notes))
+            counts["measure note group"] += 1
+        for key, line, section, body in items:
+            scope = sections[line]
+            records[relative, key, ()].append((line, (section, body, scope.is_reference)))
             if body.startswith("|"):
                 name = (
-                    "measure row" if is_measure(body, section[-1]) else "reference row"
+                    "measure row" if scope.defines_measure(key, body, section[-1]) else "reference row"
                 )
             elif key == "status":
                 name = "status declaration"
@@ -242,6 +320,7 @@ def read(root, *, baseline=False):
         "label",
         "literal",
         "authority section",
+        "measure note group",
     )
     print(f"{root}  " + ", ".join(map(count, labels)))
     return records

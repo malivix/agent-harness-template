@@ -373,6 +373,45 @@ These **Proposed** changes need approval.
         (self.old / "quality-measures.md").write_text("# Empty\n")
         self.assertIn("No measure rows", self.compare("# Empty\n", 2))
 
+    def test_move_a_measure_under_an_indented_retirement_heading(self):
+        changed = TEXT.replace("## Planned\n", "## Planned\n  ## Retired IDs ###\n")
+        self.assertIn("changed QM-10 ", self.compare(changed, 1))
+
+    def test_removed_exception_points_to_the_source_note(self):
+        note = "Exclude unpublished packages.\n"
+        source = TEXT.replace("## Planned\n", "## Planned\n" + note)
+        (self.old / "quality-measures.md").write_text(source)
+        line = source.splitlines().index(note.strip()) + 1
+        self.assertIn(f"removed notes  quality-measures.md:{line}", self.compare(TEXT, 1))
+        self.assertIn("changed notes", self.compare(source.replace("Exclude", "Include"), 1))
+        self.compare(source + "\n~~~\nIgnore the exception.\n~~~\n", 0)
+
+    def test_notes_stay_with_their_measures_under_repeated_headings(self):
+        table = "## Counts\n| ID | Measure | Tool | Step | Gate trigger |\n| --- | --- | --- | --- | --- |\n"
+        first = table + "| QM-30 | Size | tool | test | never |\n"
+        second = table + "| QM-31 | Time | tool | test | never |\n"
+        note = "Exclude generated files.\n"
+        (self.old / "quality-measures.md").write_text(first + note + second)
+        self.assertIn("changed notes", self.compare(first + second + note, 1))
+
+    def test_retired_rows_cannot_supply_a_comparison_baseline(self):
+        for heading in ("## Retired IDs", "## Counts\nStatus: **Retired**", "## 3. Catalogue"):
+            with self.subTest(heading=heading):
+                source = heading + "\n" + TEXT.split("## Planned\n")[1].split("## Current")[0]
+                (self.old / "quality-measures.md").write_text(source)
+                self.assertIn("No measure rows", self.compare(source, 2))
+
+    def test_swapping_retirement_between_identical_titles_changes_both_rows(self):
+        heading = "## Counts\n"
+        status = "Status: **Retired**\n"
+        table = "| ID | Measure | Tool | Step | Gate trigger |\n| --- | --- | --- | --- | --- |\n"
+        first = table + "| QM-30 | Size | tool | test | never |\n"
+        second = table + "| QM-31 | Time | tool | test | never |\n"
+        (self.old / "quality-measures.md").write_text(heading + status + first + heading + second)
+        report = self.compare(heading + first + heading + status + second, 1)
+        self.assertIn("changed QM-30", report)
+        self.assertIn("changed QM-31", report)
+
 
 if __name__ == "__main__":
     unittest.main()

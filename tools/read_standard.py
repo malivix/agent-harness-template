@@ -6,18 +6,9 @@ import re
 import sys
 from pathlib import Path
 
-from compare_standards import ID, entries, is_measure
+from compare_standards import ID, entries, index_sections
 
 SPAN = re.compile(r"([A-Z]+-)([0-9]+) to \1([0-9]+)")
-
-
-# The template reserves these sections for references. A copied table can
-# still have the original measure columns after a local retirement.
-REFERENCE = re.compile(
-    r"^#{1,6}\s+(?:[0-9.]+\s+)?(?:not in the template|retired(?: ids)?|"
-    r"(?:rows|rules) in language packs|pack assignments|exclusions|proposed row changes)$",
-    re.IGNORECASE,
-)
 
 
 def documents(root):
@@ -51,37 +42,53 @@ def mentions(cell, ids):
     return False
 
 
+PART = re.compile(rf"^[-*+] +({ID})(?=:|, (?:in |outside ))")
+
+
+def read_section_notes(path, notes, ids):
+    """Give each run of consecutive lines its original source position."""
+    is_omitted = False
+    last_line = None
+    for number, text in notes:
+        is_new_block = is_omitted or last_line != number - 1
+        if last_line != number - 1 or not text.startswith((" ", "\t")):
+            part = PART.match(text)
+            is_omitted = bool(part and part[1] not in ids)
+        last_line = number
+        if is_omitted:
+            continue
+        if is_new_block:
+            yield f"{path}:{number}  Section notes"
+        yield text
+
+
 def excerpts(path, ids, found):
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise ValueError(f"invalid UTF-8 in `{path}` at byte {error.start}") from error
     records = list(entries(text))
+    sections = index_sections(text)
+    shown = set()
     context = []
-    for key, _, scope, body in records:
+    for key, _, titles, body in records:
         if key in ("status", "owner"):
-            context.extend(title for title in scope if title.startswith("##"))
+            context.extend(title for title in titles if title.lstrip().startswith("##"))
             context.append(body)
     for key, line, headings, body in records:
+        scope = sections[line]
+        notes = []
         if body.startswith("|"):
             cell = body.split("|", 2)[1].strip()
             if not mentions(cell, ids):
                 continue
             header = headings[-1]
             kind = "Related row"
-            single = cell in (key, f"{key} (**Proposed**)")
-            section = headings[:-1]
-            # In the core catalogue the first table lists retired IDs.
-            retired = section and section[-1] == "## 3. Catalogue"
-            if (
-                key in ids
-                and single
-                and header
-                and is_measure(body, header)
-                and not retired
-                and not any(map(REFERENCE.fullmatch, section))
-            ):
+            if key in ids and header and scope.defines_measure(key, body, header):
                 found.add(key)
+                if scope not in shown:
+                    notes = read_section_notes(path, scope.notes, ids)
+                    shown.add(scope)
                 kind = (
                     "Planned measure" if "Gate trigger" in header else "Staged measure"
                 )
@@ -90,7 +97,7 @@ def excerpts(path, ids, found):
             content = body.partition("\n")[2].lstrip()
             if (
                 not key.startswith("QM-")
-                and not any(map(REFERENCE.fullmatch, headings))
+                and not scope.is_reference
                 and re.match(r"- Rule(?: \(\*\*Proposed\*\*\))?: +\S", content)
             ):
                 found.add(key)
@@ -98,7 +105,7 @@ def excerpts(path, ids, found):
             headings = headings[:-1]
         else:
             continue
-        yield "\n".join([f"{path}:{line}  {kind}", *context, *headings, body])
+        yield "\n".join([f"{path}:{line}  {kind}", *context, *headings, body, *notes])
 
 
 def main():

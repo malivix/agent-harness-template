@@ -298,18 +298,18 @@ class BlindScoreTest(unittest.TestCase):
             self.resolve("digest")
             path.write_bytes(data)
 
-    def test_two_independent_decisions_must_cover_exactly_the_disputes(self):
+    def test_reject_repeated_decisions(self):
         self.resolution_files()
-        for path in (self.third, self.fourth):
-            for rows, reason in [
-                    (self.decisions[:-1], "disputed threads"),
-                    ([*self.decisions, f"{101:064x}\thit"], "disputed threads"),
-                    ([*self.decisions, self.decisions[0]], "repeated thread"),
-                    ([f"{100:064x}\thit", self.decisions[1]], "inconsistent")]:
-                with self.subTest(path=path.name, reason=reason):
-                    self.write(path, [self.grades[0], *rows])
-                    self.resolve(reason)
-            self.write(path, [self.grades[0], *self.decisions])
+        self.write(self.third, [self.grades[0], *self.decisions, self.decisions[0]])
+        self.resolve("repeated thread")
+
+    def test_keep_a_second_disagreement_open(self):
+        self.resolution_files()
+        self.write(self.fourth, [self.grades[0], f"{100:064x}\thit", self.decisions[1]])
+        self.resolve("inconsistent")
+
+    def test_decisions_must_use_different_files(self):
+        self.resolution_files()
         self.fourth.unlink()
         os.link(self.third, self.fourth)
         self.resolve("different files")
@@ -340,3 +340,66 @@ class BlindScoreTest(unittest.TestCase):
             self.write(path, [self.grades[0]])
         self.originals[2] = self.originals[4] = sha256(self.first.read_bytes()).hexdigest()
         self.resolve("no disputed threads")
+
+
+    def test_a_grade_digest_failure_identifies_the_sheet(self):
+        self.resolution_files()
+        self.originals[4] = "0" * 64
+        self.resolve("grader `B` digest differs (score-digest)")
+
+    def test_limit_each_grade_file_to_eight_kibibytes(self):
+        self.resolution_files()
+        for path in (self.first, self.second, self.third, self.fourth):
+            data = path.read_bytes()
+            path.write_bytes(b"x" * 8193)
+            self.resolve("score-size")
+            path.write_bytes(data)
+
+    def test_an_assignment_at_the_limit_still_reaches_the_digest_check(self):
+        self.assignment.write_bytes(b"x" * 8192)
+        self.invoke("digest")
+        self.assignment.write_bytes(b"x" * 8193)
+        self.invoke("score-size")
+
+    def test_reject_a_pipe_without_waiting_for_a_writer(self):
+        if hasattr(os, "mkfifo"):
+            self.second = self.first.with_name("private-pipe")
+            os.mkfifo(self.second)
+        else:
+            self.second = Path(os.devnull)
+        self.invoke("score-file")
+
+    def test_assignment_digest_is_mandatory_for_direct_callers(self):
+        with self.assertRaisesRegex(ValueError, "score-digest"):
+            score_reviews.score_blind(None, self.assignment, self.first, self.second)
+
+    def test_decisions_always_require_both_grade_digests(self):
+        self.resolution_files()
+        for missing in ("digest_a", "digest_b"):
+            digests = {"digest_a": self.originals[2], "digest_b": self.originals[4]}
+            del digests[missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "score-digest"):
+                score_reviews.score_blind(*self.originals[:2], self.first, self.second,
+                                          decisions=(self.third, self.fourth), **digests)
+
+    def test_limit_combined_grades_before_parsing(self):
+        self.first.write_bytes(b"x" * 8193)
+        with self.assertRaisesRegex(ValueError, "score-size"):
+            score_reviews.main([str(self.first)])
+
+    def test_cli_rejects_an_agreed_grade_on_both_decision_sheets(self):
+        self.resolution_files()
+        for path in (self.third, self.fourth):
+            self.write(path, [self.grades[0], *self.decisions, f"{101:064x}\thit"])
+        self.resolve("score-coverage")
+
+
+class DecisionTest(unittest.TestCase):
+    def test_each_reader_must_cover_only_the_disputed_threads(self):
+        kinds = {"one": "fault", "two": "clean"}
+        originals = ({"one": "hit", "two": "clear"}, {"one": "miss", "two": "clear"})
+        for invalid in ({}, {"one": "hit", "two": "clear"}):
+            for readers in [(invalid, {"one": "hit"}), ({"one": "hit"}, invalid)]:
+                with self.subTest(readers=readers):
+                    with self.assertRaisesRegex(ValueError, "disputed threads .*score-coverage"):
+                        score_reviews.apply_decisions(kinds, originals, readers)

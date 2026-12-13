@@ -71,6 +71,8 @@ We calculated the original grade digests for this replay. They cannot establish 
 
 **Proposed.** Use this procedure only after a disagreement in the [separate grade files](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 
+Use separate regular files. Each input must fit in 8 KiB. All 24 pairs fit in one trial.
+
 1. At grading time, save the SHA-256 of each original file separately. Use the assignment digest command on each grade file.
    Set `SHA_A` and `SHA_B` to those recorded values. Keep `A` and `B` unchanged.
 2. Investigate the disputed answers. Give two new readers the evidence without the prompt assignments.

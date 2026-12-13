@@ -2,11 +2,12 @@
 
 import os
 import re
+import stat
 import sys
 from collections import Counter
 from hashlib import sha256
 from io import StringIO
-from pathlib import Path
+from typing import NamedTuple, Optional
 
 HEADER = ("case\tkind\treviewer_thread\treviewer_a\treviewer_b\t"
           "comparison_thread\tcomparison_a\tcomparison_b")
@@ -81,22 +82,42 @@ def read_grades(source, label):
     return grades
 
 
-def read_sheets(files):
-    """Check each identity and digest on the same open file used for grading."""
-    sheets = []
-    identities = set()
-    for label, path, digest in files:
-        with open(path, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            identity = (info.st_dev, info.st_ino)
-            if identity in identities:
-                raise ValueError("use different files for all graders")
-            identities.add(identity)
-            data = stream.read()
-        if digest is not None and sha256(data).hexdigest() != digest:
-            raise ValueError(f"{label} digest differs from the saved value. Check the original file.")
-        sheets.append(read_grades(StringIO(data.decode("utf-8"), newline=None), label))
-    return sheets
+# Even 24 combined rows with three digests, four grades and CRLF fit in 6 KiB.
+TRIAL_BYTES = 8 * 1024
+
+
+class TrialFile(NamedTuple):
+    label: str
+    path: str
+    digest: Optional[str] = None
+
+
+class TrialError(ValueError):
+    def __init__(self, code, problem, remedy):
+        super().__init__(f"{problem} (score-{code})\nhelp: {remedy}")
+
+
+def open_input(path, flags):
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
+def read_input(file, identities):
+    """Check identity, size and digest on the same bytes used for scoring."""
+    with open(file.path, "rb", opener=open_input) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise TrialError("file", f"invalid {file.label} input", "supply a regular file")
+        identity = (info.st_dev, info.st_ino)
+        if identity in identities:
+            raise TrialError("shared", "repeated input file", "use different files for all graders")
+        identities.add(identity)
+        data = stream.read(TRIAL_BYTES + 1)
+    if len(data) > TRIAL_BYTES:
+        raise TrialError("size", f"{file.label} exceeds `{TRIAL_BYTES}` bytes",
+                         "supply only the rows for one trial")
+    if file.digest is not None and sha256(data).hexdigest() != file.digest:
+        raise TrialError("digest", f"{file.label} digest differs", "check the original file and recorded digest")
+    return StringIO(data.decode("utf-8"), newline=None)
 
 
 def apply_decisions(kinds, originals, decisions):
@@ -104,28 +125,30 @@ def apply_decisions(kinds, originals, decisions):
     first, second = originals
     for thread, kind in kinds.items():
         if not {first[thread], second[thread]} <= GRADES.get(kind, set()):
-            raise ValueError("unknown grade. Check the original grades and case types.")
+            raise TrialError("grade", "unknown grade", "check the original grades and case types")
     disputed = {thread for thread in kinds if first[thread] != second[thread]}
     if not disputed:
-        raise ValueError("no disputed threads. Use --blind.")
+        raise TrialError("agreement", "no disputed threads", "use `--blind`")
     for sheet in decisions:
         if sheet.keys() != disputed:
-            raise ValueError("supply exactly the disputed threads in each decision file")
+            raise TrialError("coverage", "decision rows differ from disputed threads",
+                             "supply one row per disputed thread in each decision file")
     return [{**original, **sheet} for original, sheet in zip(originals, decisions)]
 
 
-def score_blind(digest, assignment, first, second, *, resolution=None):
+def score_blind(digest, assignment, first, second, *, digest_a=None, digest_b=None, decisions=()):
     """Join independently ordered grades using the original assignment bytes."""
-    data = Path(assignment).read_bytes()
-    if sha256(data).hexdigest() != digest:
-        raise ValueError("assignment digest differs from the saved value")
-    files = [("grader A", first, None), ("grader B", second, None)]
-    if resolution is not None:
-        digest_a, digest_b, third, fourth = resolution
-        files = [("grader A", first, digest_a), ("grader B", second, digest_b),
-                 ("grader C", third, None), ("grader D", fourth, None)]
-    grades_a, grades_b, *decisions = read_sheets(files)
-    source = StringIO(data.decode("utf-8"), newline=None)
+    if digest is None or (decisions and (digest_a is None or digest_b is None)):
+        raise TrialError("digest", "missing original digest", "supply the recorded digests for this mode")
+    identities = set()
+    source = read_input(TrialFile("assignment", assignment, digest), identities)
+    files = [TrialFile("grader `A`", first, digest_a), TrialFile("grader `B`", second, digest_b)]
+    if decisions:
+        third, fourth = decisions
+        files.extend([TrialFile("grader `C`", third), TrialFile("grader `D`", fourth)])
+    grades_a, grades_b, *readers = [
+        read_grades(read_input(file, identities), file.label) for file in files
+    ]
     assignments = list(read_table(source, "assignments", ASSIGNMENTS))
     kinds = {}
     for number, (_, kind, reviewer, comparison) in enumerate(assignments, 2):
@@ -134,7 +157,7 @@ def score_blind(digest, assignment, first, second, *, resolution=None):
                 raise ValueError(f"assignment line {number} has a missing grade")
             kinds[thread] = kind
     if decisions:
-        grades_a, grades_b = apply_decisions(kinds, (grades_a, grades_b), decisions)
+        grades_a, grades_b = apply_decisions(kinds, (grades_a, grades_b), readers)
     result = score_rows(
         (case, kind, reviewer, grades_a[reviewer], grades_b[reviewer],
          comparison, grades_a[comparison], grades_b[comparison])
@@ -149,12 +172,11 @@ def main(args):
     if len(args) == 9 and args[0] == "--resolved":
         _, digest, assignment, digest_a, first, digest_b, second, third, fourth = args
         return score_blind(digest, assignment, first, second,
-                           resolution=(digest_a, digest_b, third, fourth))
+                           digest_a=digest_a, digest_b=digest_b, decisions=(third, fourth))
     if len(args) == 5 and args[0] == "--blind":
         return score_blind(*args[1:])
     if len(args) == 1 and args[0] not in ("--blind", "--resolved"):
-        with open(args[0], encoding="utf-8") as source:
-            return score(source)
+        return score(read_input(TrialFile("grades", args[0]), set()))
     sys.exit("Usage: python3 tools/score_reviews.py GRADES.tsv\n"
              "   or: python3 tools/score_reviews.py --blind SHA256 ASSIGNMENTS.tsv A.tsv B.tsv\n"
              "   or: python3 tools/score_reviews.py --resolved SHA256 ASSIGNMENTS.tsv "
@@ -164,6 +186,8 @@ def main(args):
 if __name__ == "__main__":
     try:
         print(main(sys.argv[1:]))
+    except TrialError as error:
+        sys.exit(str(error))
     except OSError as error:
         sys.exit(f"Cannot read the trial files. {error.strerror}")
     except ValueError as error:

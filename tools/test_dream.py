@@ -282,6 +282,80 @@ sys.addaudithook(swap)
                 self.assertIn("help:", result.stderr)
                 self.assertIn("2 matches", self.review(*args))
 
+    def test_reject_repeated_file_swaps_in_one_folder(self):
+        # Move through (1,1) -> (2,1) -> (2,2) and back. The pair (1,2)
+        # never exists, but both scans read it if they check only bytes.
+        args = ("--anchor", "wave", "docs/a.md", "docs/b.md")
+        for letter in "ab":
+            (self.note.parent / f"{letter}.md").write_text("# Wave\nOne\n")
+        trigger = """
+def change(event, args):
+    if event != 'open' or args[0] not in ('a.md', 'b.md'):
+        return
+    first = args[0] == 'a.md'
+    for letter in ('ba' if first else 'ab'):
+        with open('next', 'w') as f:
+            f.write('# Wave\\n' + ('One' if first else 'Two') + '\\n')
+        os.replace('next', 'docs/' + letter + '.md')
+sys.addaudithook(change)
+"""
+        self.assertIn("2 matches", self.review(*args))
+        result = self.run_with_hook(trigger, "--repeat", "start", *args)
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("sources changed", result.stderr)
+        self.assertIn("help:", result.stderr)
+        self.assertIn("2 matches", self.review(*args))
+
+    def test_refuse_temporary_in_place_correction_during_a_repeat(self):
+        other = self.note.parent / "other.md"
+        other.write_text("# Wave\nKeep this.\n")
+        args = ("--siblings", "--anchor", "wave", "docs/source.md", "docs/other.md")
+        token = self.review("--repeat", "start", *args).split()[1]
+        repeat = ("--repeat", token, *args)
+        trigger = """
+def change(event, args):
+    if event == 'open' and args[0] == 'other.md':
+        path = 'docs/source.md'
+        with open(path, 'r+b') as f:
+            original = f.read()
+            f.seek(0)
+            f.write(original.replace(b'One', b'Two'))
+            f.seek(0)
+            f.write(original)
+        os.utime(path, (1, 1))
+sys.addaudithook(change)
+"""
+        result = self.run_with_hook(trigger, *repeat)
+        self.assertIn("One reviewer.", self.note.read_text())
+        self.assertEqual(self.note.stat().st_mtime, 1)
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("sources changed", result.stderr)
+        self.assertEqual(self.review(*repeat), "same lookup\n")
+
+    def test_refuse_an_edit_after_the_first_file_was_read_twice(self):
+        (self.note.parent / "other.md").write_text("# Wave\nKeep this.\n")
+        trigger = """
+count = 0
+def change(event, args):
+    global count
+    if event == 'open' and args[0] == 'other.md':
+        count += 1
+        if count == 2:
+            with open('docs/source.md', 'w') as f:
+                f.write('Private correction')
+sys.addaudithook(change)
+"""
+        result = self.run_with_hook(
+            trigger, "--related", "wave", "docs/source.md", "docs/other.md"
+        )
+        self.assertEqual(self.note.read_text(), "Private correction")
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("Private", result.stderr)
+        self.assertIn("sources changed", result.stderr)
+
     def test_reject_ambiguous_parent_spellings_before_a_mixed_read(self):
         for lower, alias in (
             ("live", "LIVE"),

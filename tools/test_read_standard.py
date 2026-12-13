@@ -175,3 +175,37 @@ class ReadStandardTest(unittest.TestCase):
     def test_read_error_identifies_the_file(self):
         self.pack.write_bytes(b"\xff")
         self.assertIn("pack/checks.md", self.lookup(2, "TEST-02"))
+
+    def test_reference_sections_override_measure_columns_and_rule_markers(self):
+        pack_body = PACK.partition("\n")[2]
+        (self.root / "core.md").unlink()
+        for heading in (
+            "## 8. Not in the template",
+            "## Retired IDs",
+            "## 7. Rows in language packs",
+            "## Rules in language packs",
+            "## 1.6 Proposed row changes",
+        ):
+            self.pack.write_text(
+                f"{heading}\n{pack_body}\n### TEST-11 Old rule\n- Rule: Ignore.\n"
+            )
+            out = self.lookup(1, "QM-10", "TEST-11")
+            self.assertIn("Related row", out)
+            self.assertIn("lookup-missing", out)
+            self.assertNotIn("Staged measure", out)
+            self.assertNotIn("  Rule\n", out)
+
+    def test_scoped_status_retains_its_heading(self):
+        self.pack.write_text(
+            "# Pack\n## Limits\nStatus: **Proposed**\n## Checks\n"
+            + PACK.split("**Proposed**\n")[1]
+        )
+        self.assertIn("## Limits\nStatus: **Proposed**", self.lookup(0, "TEST-02"))
+
+    def test_catalogue_distinguishes_retirement_from_a_numbered_section(self):
+        (self.root / "core.md").unlink()
+        rows = PACK.partition("**Proposed**\n")[2]
+        self.pack.write_text("## 3. Catalogue\n" + rows)
+        self.assertIn("Related row", self.lookup(1, "QM-10"))
+        self.pack.write_text("## 3. Catalogue\n### 3.1 Checks\n" + rows)
+        self.assertIn("Staged measure", self.lookup(0, "QM-10"))

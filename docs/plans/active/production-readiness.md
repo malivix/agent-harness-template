@@ -212,12 +212,14 @@ Each trial checks an observable outcome. Elapsed times depend on host load.
 Use the [lookup procedure](../../guide/README.md#find-a-rule-or-measure-offline) when the ID is known.
 The tool recognizes a level-three ID heading with a rule directly below it.
 It uses the five or seven standard columns for a measure.
+It treats the template's retirement, exclusion, proposal and pack lists as references.
+Check renamed sections and nonstandard Markdown separately.
 It includes related rows with IDs, lists or ranges in the first cell. It omits references in prose.
 
 1. Install `core` in a disposable folder. Repeat with `core,rust,go,python,typescript`.
 2. List the rule headings and the measure rows. Compare each location and text with the output for all IDs.
    The core returned 191 rules and 122 measures. All packs together returned 233 rules and 174 measures.
-3. Run the guide example seven times. Count words at whitespace. The core returned 156 words with a median time of 44 ms.
+3. Run the guide example seven times. Count words at whitespace. The core returned 156 words with a median time of 46 ms.
    The two source files had 9,158 words. With all packs, `TEST-02 TEST-15 QM-05` returned 382 words from four files with 11,925 words.
 4. Edit the `TEST-02` title. Upgrade from a template copy with a different change to that title.
    Both projects returned the local title. The new title appeared only in the `.harness-new` copy.

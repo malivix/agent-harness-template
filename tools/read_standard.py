@@ -11,6 +11,15 @@ from compare_standards import ID, entries, is_measure
 SPAN = re.compile(r"([A-Z]+-)([0-9]+) to \1([0-9]+)")
 
 
+# The template reserves these sections for references. A copied table can
+# still have the original measure columns after a local retirement.
+REFERENCE = re.compile(
+    r"^#{1,6}\s+(?:[0-9.]+\s+)?(?:not in the template|retired(?: ids)?|"
+    r"(?:rows|rules) in language packs|pack assignments|exclusions|proposed row changes)$",
+    re.IGNORECASE,
+)
+
+
 def documents(root):
     """Report directory errors. Do not follow links to other copies."""
     with os.scandir(root) as folder:
@@ -48,7 +57,11 @@ def excerpts(path, ids, found):
     except UnicodeDecodeError as error:
         raise ValueError(f"invalid UTF-8 in `{path}` at byte {error.start}") from error
     records = list(entries(text))
-    context = [body for key, _, _, body in records if key in ("status", "owner")]
+    context = []
+    for key, _, scope, body in records:
+        if key in ("status", "owner"):
+            context.extend(title for title in scope if title.startswith("##"))
+            context.append(body)
     for key, line, headings, body in records:
         if body.startswith("|"):
             cell = body.split("|", 2)[1].strip()
@@ -57,7 +70,17 @@ def excerpts(path, ids, found):
             header = headings[-1]
             kind = "Related row"
             single = cell in (key, f"{key} (**Proposed**)")
-            if key in ids and single and header and is_measure(body, header):
+            section = headings[:-1]
+            # In the core catalogue the first table lists retired IDs.
+            retired = section and section[-1] == "## 3. Catalogue"
+            if (
+                key in ids
+                and single
+                and header
+                and is_measure(body, header)
+                and not retired
+                and not any(map(REFERENCE.fullmatch, section))
+            ):
                 found.add(key)
                 kind = (
                     "Planned measure" if "Gate trigger" in header else "Staged measure"
@@ -65,8 +88,10 @@ def excerpts(path, ids, found):
         elif key in ids and body.split(maxsplit=2)[1] == key:
             kind = "Related heading"
             content = body.partition("\n")[2].lstrip()
-            if not key.startswith("QM-") and re.match(
-                r"- Rule(?: \(\*\*Proposed\*\*\))?: +\S", content
+            if (
+                not key.startswith("QM-")
+                and not any(map(REFERENCE.fullmatch, headings))
+                and re.match(r"- Rule(?: \(\*\*Proposed\*\*\))?: +\S", content)
             ):
                 found.add(key)
                 kind = "Rule"

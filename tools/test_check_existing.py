@@ -169,16 +169,16 @@ class RetainedSteps(unittest.TestCase):
             'ci_only = true\n'
         )
 
-    def step(self, tier, number, *, key="private-value", timeout=1, deferred=False):
+    def make_step(self, tier, number, *, key="private-value", timeout=1, is_deferred=False):
         marker = json.dumps(str(self.root / "executed"), ensure_ascii=False)
         return (
             f'[[{tier}]]\nid = "private-value-{number}"\nprogram = "touch"\n'
             f'args = [{marker}]\ntool = "{key}"\ntimeout_s = {timeout}\n'
-            f'defer_to_ci = {str(deferred).lower()}\nparser = "exit-code"\nmeasure = "QM-38"\n'
+            f'defer_to_ci = {str(is_deferred).lower()}\nparser = "exit-code"\nmeasure = "QM-38"\n'
         )
 
     def invoke(self, expected, *options):
-        before = {p: p.read_bytes() for p in self.settings.iterdir()}
+        before = {path: path.read_bytes() for path in self.settings.iterdir()}
         result = subprocess.run(
             [sys.executable, "-I", "-B", SCRIPT, "--step-settings", *options, self.root],
             text=True, capture_output=True, timeout=15, check=False,
@@ -187,81 +187,99 @@ class RetainedSteps(unittest.TestCase):
         self.assertNotIn("private-value", output)
         self.assertNotIn(str(self.root), output)
         self.assertEqual(result.returncode, expected, output)
-        self.assertEqual(before, {p: p.read_bytes() for p in self.settings.iterdir()})
+        self.assertEqual(before, {path: path.read_bytes() for path in self.settings.iterdir()})
         self.assertFalse((self.root / "executed").exists())
         return output
 
     def test_check_pins_in_each_tier_and_repeat_after_repair(self):
         tiers = ("fast", "full", "scheduled")
         self.gates.write_text(self.header + "".join(
-            self.step(tier, 1, deferred=True) + self.step(tier, 2, key="missing")
-            + self.step(tier, 3) for tier in tiers
+            self.make_step(tier, 1, is_deferred=True) + self.make_step(tier, 2, key="missing")
+            + self.make_step(tier, 3) for tier in tiers
         ))
         output = self.invoke(1)
         for tier in tiers:
-            self.assertIn(f"{tier} step 2 (settings-pin)", output)
-            self.assertIn(f"{tier} step 3 (settings-ci-only)", output)
-        self.assertNotIn("step 1 ", output)
+            self.assertIn(f"tier `{tier}` step `2` (settings-pin)", output)
+            self.assertIn(f"tier `{tier}` step `3` (settings-ci-only)", output)
+        self.assertNotIn("step `1` ", output)
         self.tools.write_text(
             self.tools.read_text().replace("true", "false")
             + '[tool.missing]\nversion = "1.2.3"\nsource = "https://example.invalid"\n'
         )
         self.assertIn("checked 9 tool references", self.invoke(0, "--unit-paths"))
 
+    def test_require_deferral_when_the_field_is_absent(self):
+        step = self.make_step("fast", 1, is_deferred=True)
+        self.gates.write_text(self.header + step.replace("defer_to_ci = true\n", ""))
+        self.assertNotIn("defer_to_ci", self.gates.read_text())
+        output = self.invoke(1)
+        self.assertIn("tier `fast` step `1` (settings-ci-only)", output)
+        self.assertNotIn("(settings-pin)", output)
+        self.gates.write_text(self.header + step)
+        self.assertIn("checked 1 tool reference", self.invoke(0))
+
+    def test_count_only_unsupported_top_level_keys(self):
+        compare = runpy.run_path(str(SCRIPT))["compare_steps"]
+        gates = {"fast": [{"tool": "example"}]}
+        tools = {"tool": {"example": {"ci_only": False}}}
+        self.assertEqual(compare(gates, tools).unsupported_keys, 0)
+        tools.update({"other": {"key": "private-value"}, "list": [{}, {}]})
+        self.assertEqual(compare(gates, tools).unsupported_keys, 2)
+
     def test_show_all_timeouts_and_unknown_tool_keys_after_runner_rejection(self):
         self.gates.write_text(self.header + "".join(
-            self.step("scheduled", i, timeout=seconds, deferred=True)
+            self.make_step("scheduled", i, timeout=seconds, is_deferred=True)
             for i, seconds in enumerate([3600, 3601, 4500], 1)
         ))
         self.tools.write_text(self.tools.read_text() + '[[private-value]]\n[other]\n')
         output = self.invoke(1)
         self.assertEqual(output.count("(settings-format)"), 2)
         self.assertEqual(output.count("(settings-step-timeout)"), 2)
-        self.assertIn("scheduled step 2 (settings-step-timeout)", output)
-        self.assertIn("scheduled step 3 (settings-step-timeout)", output)
-        self.assertIn("2 unsupported top-level keys", output)
-        self.assertNotIn("step 1 ", output)
+        self.assertIn("tier `scheduled` step `2` (settings-step-timeout)", output)
+        self.assertIn("tier `scheduled` step `3` (settings-step-timeout)", output)
+        self.assertIn("`2` unsupported top-level keys", output)
+        self.assertNotIn("step `1` ", output)
 
     def test_limit_with_one_deferred_step_and_a_pin(self):
-        self.gates.write_text(self.header + self.step("fast", 1, deferred=True, timeout=3600))
+        self.gates.write_text(self.header + self.make_step("fast", 1, is_deferred=True, timeout=3600))
         self.assertIn("checked 1 tool reference\n", self.invoke(0))
 
     def test_incomplete_if_python_rejects_an_accepted_file(self):
         trial = runpy.run_path(str(SCRIPT))
         with self.assertRaisesRegex(trial["TrialError"], "settings-step-input") as caught:
-            trial["retained_tables"]({"gates.toml": b"[private-value\n"}, {"gates.toml": None})
+            trial["read_retained_tables"]({"gates.toml": b"[private-value\n"}, {"gates.toml": None})
         self.assertNotIn("private-value", str(caught.exception))
 
     def test_step_number_includes_builtin_checks(self):
         self.gates.write_text(
             self.header + '[[full]]\nid = "links"\ncheck = "links"\n'
-            + self.step("full", 1, key="missing")
+            + self.make_step("full", 1, key="missing")
         )
-        self.assertIn("full step 2 (settings-pin)", self.invoke(1))
+        self.assertIn("tier `full` step `2` (settings-pin)", self.invoke(1))
 
     def test_absent_files_are_not_missing_pins(self):
-        self.gates.write_text(self.header + self.step("fast", 1))
+        self.gates.write_text(self.header + self.make_step("fast", 1))
         self.tools.unlink()
-        self.assertIn("no retained tools.toml", self.invoke(0))
+        self.assertIn("no retained `tools.toml`", self.invoke(0))
         self.gates.unlink()
-        self.assertIn("no retained gates.toml", self.invoke(0))
+        self.assertIn("no retained `gates.toml`", self.invoke(0))
 
     def test_invalid_toml_does_not_hide_the_other_file(self):
         self.gates.write_text("[private-value\n")
         self.tools.write_text("[private-value]\n")
         output = self.invoke(1)
         self.assertIn("settings-format", output)
-        self.assertIn("1 unsupported top-level key", output)
+        self.assertIn("`1` unsupported top-level key", output)
         self.assertNotIn("checked", output)
 
     def test_count_all_conflicts_and_limit_each_kind(self):
         self.gates.write_text(self.header + "".join(
-            self.step("full", i, key="missing") for i in range(1, 65)
+            self.make_step("full", i, key="missing") for i in range(1, 65)
         ))
         output = self.invoke(1)
-        self.assertIn("64", output)
+        self.assertIn("(`64` total)", output)
         self.assertEqual(output.count("(settings-pin)"), 5)
-        self.assertNotIn("step 6 ", output)
+        self.assertNotIn("step `6` ", output)
 
 
 class UnitPaths(unittest.TestCase):

@@ -121,7 +121,13 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
   Use regular files of at most 1 MiB each. Review larger files separately.
 
 With `--step-settings`, exit 1 can also indicate a conflict with this template's [step rules](../../template/docs/standards/harness.md#5-harnessgatestoml).
-Count all steps from 1 within each tier, including built-in checks. For example, `scheduled step 2` means the second `[[scheduled]]` table.
+Count all steps from 1 within each tier, including built-in checks.
+For example, this result identifies a missing tool row for the first `[[scheduled]]` step.
+
+```text
+tier `scheduled` step `1` (settings-pin)
+```
+
 The report gives at most five positions per problem and the total for that problem.
 
 | Result | Action |
@@ -131,7 +137,8 @@ The report gives at most five positions per problem and the total for that probl
 | `settings-step-timeout` | Review each `timeout_s` above 3,600 seconds with the owner. |
 | `settings-tool-keys` | Review the top-level keys outside `[tool]` with the owner. |
 
-If a file is absent, repeat the comparison in the disposable copy after installation.
+If a file is absent, exit 0 can include `tool comparison unavailable`.
+Repeat the comparison in the disposable copy after installation. An upgrade preview can miss a conflict.
 If Python cannot parse a file that the runner accepts, the check returns 2.
 Resolve each conflict before installation in the working project. Repeat the check after each repair.
 

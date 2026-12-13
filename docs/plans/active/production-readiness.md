@@ -2981,3 +2981,7 @@ Two full failure reports took 81 lines. Reserve the branch header and share spac
 Keep the verdict lines and log paths. A trial with nine failures per pass exposed a missing base heading
 when individual fixes took priority. Keep complete rows where possible. The saved records stay intact.
 Run `cargo test --locked --offline --test ci_base budget` and `cargo test --locked --offline --lib two_dense_reports`.
+
+At `d309fa5`, a tool line that began with `log:` displaced the real path.
+The runner now indents tool lines that resemble a fix or log marker. When combining older output,
+it checks the step name and the run folder in the summary. Run `cargo test --locked --offline --lib tail_cannot`.

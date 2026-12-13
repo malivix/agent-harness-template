@@ -308,7 +308,14 @@ fn exit_failure(end: &StepEnd<'_>, status: Option<i32>) -> (RowKind, Vec<String>
 /// the log path.
 fn fail_lines(summary: &str, fix: &str, end: &StepEnd<'_>) -> Vec<String> {
     let mut lines = vec![summary.to_owned(), fix.to_owned()];
-    lines.extend(end.tail.iter().cloned());
+    // Keep tool output distinct from the runner's diagnostic markers.
+    lines.extend(end.tail.iter().map(|line| {
+        if line.starts_with("log: ") || line.starts_with("fix: ") {
+            format!("  {line}")
+        } else {
+            line.clone()
+        }
+    }));
     lines.push(log_line(end.log));
     lines
 }

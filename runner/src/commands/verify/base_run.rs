@@ -135,21 +135,63 @@ fn fit_pass(mut lines: Vec<String>, room: usize) -> Vec<String> {
     let summary = lines.pop();
     let original = lines.len();
     let space = room.saturating_sub(2);
-    let is_log = |line: &String| line.starts_with("log: ");
-    if let Some(last) = lines.iter().take(space).rposition(is_log) {
-        lines.truncate(last + 1);
-    } else if let Some(first) = lines.iter().position(is_log) {
-        lines.truncate(first + 1);
-        let log = lines.pop();
-        lines.truncate(space.saturating_sub(1));
-        lines.extend(log);
-    } else {
-        lines.truncate(space);
+    match last_complete_row(&lines, summary.as_deref(), space) {
+        Some(last) if last < space => lines.truncate(last + 1),
+        Some(first) => {
+            lines.truncate(first + 1);
+            let log = lines.pop();
+            lines.truncate(space.saturating_sub(1));
+            lines.extend(log);
+        }
+        None => lines.truncate(space),
     }
     let hidden = original - lines.len();
     lines.push(format!("... {hidden} lines cut from this pass"));
     lines.extend(summary);
     lines
+}
+
+/// A previous runner can print unmarked tool text. Match its log to the
+/// active step and run folder. If no row fits, return the first log.
+fn last_complete_row(lines: &[String], summary: Option<&str>, space: usize) -> Option<usize> {
+    let folder = summary
+        .and_then(|line| line.split_once(" skipped. Logs: "))
+        .map(|(_, path)| path);
+    let mut expected = None;
+    let mut last = None;
+    for (index, line) in lines.iter().enumerate() {
+        if expected.is_none() {
+            expected = line
+                .strip_prefix("FAIL      ")
+                .or_else(|| line.strip_prefix("UNKNOWN   "))
+                .and_then(|row| row.split_once(": "))
+                .map(|(id, _)| format!("{id}.log"));
+        }
+        let Some(path) = line.strip_prefix("log: ").map(Path::new) else {
+            continue;
+        };
+        if !matches_log(path, expected.as_deref(), folder) {
+            continue;
+        }
+        if index >= space {
+            return last.or(Some(index));
+        }
+        last = Some(index);
+        expected = None;
+    }
+    last
+}
+
+fn matches_log(path: &Path, expected: Option<&str>, folder: Option<&str>) -> bool {
+    if path.file_name().and_then(|name| name.to_str()) != expected || expected.is_none() {
+        return false;
+    }
+    let Some(folder) = folder else { return true };
+    path.parent().and_then(Path::to_str).is_some_and(|parent| {
+        folder
+            .strip_prefix(parent)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("; "))
+    })
 }
 
 /// The worse of two exit codes: any failure beats success, and between two failures the
@@ -457,6 +499,23 @@ mod tests {
         ] {
             assert!(text.contains(expected), "{expected}: {text}");
         }
+    }
+
+    #[test]
+    fn old_runner_tail_cannot_replace_the_actual_log_path() {
+        let mut lines = vec![
+            "FAIL      lint: timeout".to_owned(),
+            "fix: retry lint".to_owned(),
+            "log: retrying".to_owned(),
+            "log: other/lint.log".to_owned(),
+            "log: run/other.log".to_owned(),
+        ];
+        lines.extend(vec!["detail".to_owned(); 17]);
+        lines.push("log: run/lint.log".to_owned());
+        lines.push("0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run".to_owned());
+        let shown = fit_pass(lines, 19);
+        assert!(shown.contains(&"log: run/lint.log".to_owned()), "{shown:?}");
+        assert!(shown.contains(&"fix: retry lint".to_owned()));
     }
 
     #[test]

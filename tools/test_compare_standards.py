@@ -56,7 +56,10 @@ class StandardsTest(unittest.TestCase):
     def assert_invalid_pair(self, before, after, cause, *paths):
         result = self.run_comparison(before, after, 2)
         self.assertIn(cause, result.stderr)
-        self.assertIn("independent copies", result.stderr)
+        self.assertIn(
+            "help: use independent copies of both standards folders without links",
+            result.stderr.splitlines(),
+        )
         for path in paths:
             self.assertIn(str(path), result.stderr)
         self.assertNotIn("0 removed", result.stdout)
@@ -82,7 +85,7 @@ class StandardsTest(unittest.TestCase):
                 self.compare(TEXT, 0)
                 sidecar.unlink()
 
-    def test_large_folders_compare_all_rules_and_ignore_independent_notes(self):
+    def test_large_folders_compare_all_rules_and_allow_shared_text_notes(self):
         for index in range(260):
             for folder in (self.old, self.new):
                 (folder / f"{index}.md").write_text("# Standards\n")
@@ -100,7 +103,7 @@ class StandardsTest(unittest.TestCase):
         broken.write_bytes(b"test\xff")
         result = self.run_comparison(self.old, self.new, 2)
         self.assertIn(f"invalid UTF-8 in `{broken}` at byte `4` (comparison-text)", result.stderr)
-        self.assertIn("help: save the file as UTF-8", result.stderr)
+        self.assertIn("help: save the file as UTF-8", result.stderr.splitlines())
 
     def test_missing_folder_gives_the_path_and_remedy(self):
         missing = self.old / "absent"

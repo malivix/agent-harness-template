@@ -45,7 +45,7 @@ path = "services/api"
 build_inputs = ["package.json"]
 ```
 
-The `globs` provider treats `[` literally. Give each unit a unique name. Reports list units by name.
+The `globs` provider treats `[` literally. Use unique unit names. Reports sort by name.
 
 | Path | Example | Coverage |
 | --- | --- | --- |
@@ -93,7 +93,8 @@ Use root guidance for absent instructions. Keep local standards and skills. Root
 Never use hard links for independent copies. An edit can change both.
 
 Each repository needs local settings, gates and quality rows. `harness sync` reads local policy.
-Run `harness check links` inside each repository. Expect `harness: ok`. This result cannot confirm independent copies.
+Run `harness check links` at the root and in each repository. Expect `harness: ok`.
+Examine links outside `[docs] link_scope` separately. A pass cannot confirm independent copies.
 
 ### Commands at the root
 
@@ -112,7 +113,7 @@ Look for `== repo <name> ==` per checkout and `<repo>@<branch>` for changed work
 Read the run count and failures after `workspace: PASS` or `workspace: FAIL`. Zero runs give no evidence.
 Use `--ci` only inside a repository.
 
-Local Git edits count as changes. With a merge base, a commit different from the default branch tip also counts.
+Git changes include local edits and, with a merge base, commits different from the default branch tip.
 Without `.git`, use UTF-8 filenames. Workspace and child use the requested tier's snapshot.
 After an upgrade from version 1 or 2 to 3, each tier examines all current paths.
 Version 2 paths also select checks for removals. Only complete successful runs update that tier.

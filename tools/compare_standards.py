@@ -99,7 +99,7 @@ class ComparisonError(ValueError):
 
     def __init__(self, problem, code="comparison-input", help_text=None):
         remedy = help_text or "use independent copies of both standards folders without links"
-        super().__init__(f"{problem} ({code})\\nhelp: {remedy}")
+        super().__init__(f"{problem} ({code})\nhelp: {remedy}")
 
 
 def walk_files(path):

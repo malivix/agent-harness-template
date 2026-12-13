@@ -5,25 +5,55 @@ description: Get an independent review before merge. Repeat after a fix.
 
 # Review a change
 
-1. Read the default branch in `harness/project.toml`. Check the base and head against the pull request.
-2. Save the diff in a private folder. Check for missing files and private data.
-3. Save the task, plan and specification together. Exclude your reasoning and chat history.
-4. Give one reviewer in a fresh context the worktree path, diff and task file.
+1. Read the default branch in `harness/project.toml`. Compare the base and head with the pull request.
+2. Set `base` and `head` to the full commit IDs. Start at the worktree root.
+3. Use a separate shell for each review. Keep it open until the review ends.
+   Stop on any failure. Start again if either commit or any input changes.
 
-In Claude Code, use the `reviewer` agent. In Codex, run these commands from the worktree.
-Substitute the actual base and paths. Use a private output folder.
+## Prepare the review
 
-```sh
-mkdir -p .harness/out
-git diff origin/main...HEAD > .harness/out/pr.diff
-```
-
-Use `.harness/out/task.md` for the task file. Check all inputs. Stop for missing or empty input.
+1. Save the diff. Expect the path of a new private folder.
 
 ```sh
-cat .agents/agents/reviewer.md .harness/out/task.md .harness/out/pr.diff > .harness/out/review.txt &&
-  codex exec --sandbox read-only --ephemeral - < .harness/out/review.txt
+harness_review_diff() {
+  test -n "$base" && test -n "$head" &&
+    test "$(git rev-parse --verify "$base^{commit}")" = "$base" &&
+    test "$(git rev-parse HEAD)" = "$head" &&
+    git diff --no-ext-diff --no-textconv --no-color --ignore-submodules=none "$base...$head" --
+}
+review=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXXXX") &&
+  harness_review_diff > "$review/pr.diff" &&
+  test -s "$review/pr.diff" && printf '%s\n' "$review"
 ```
+
+2. Save both IDs, the task, plan and specification in `$review/task.md`. Exclude your reasoning and chat history.
+3. Examine all inputs for private data and missing files. Stop for missing or empty input.
+   Examine binary files and submodule changes separately. The diff can omit their contents.
+
+## Start the review
+
+1. Compare both IDs with the pull request again. Set `client` to `claude` or `codex`.
+2. Compare the task with its sources. Compare `.agents/agents/reviewer.md` with the copy at `head`.
+   Run this command. Use one reviewer in a fresh context.
+
+```sh
+test -n "$review" && test -s .agents/agents/reviewer.md &&
+  test -s "$review/task.md" && test -s "$review/pr.diff" &&
+  harness_review_diff > "$review/current.diff" &&
+  cmp "$review/pr.diff" "$review/current.diff" &&
+  case "$client" in
+    claude) printf '%s\n' 'Ready for Claude Code.' ;;
+    codex) cat .agents/agents/reviewer.md "$review/task.md" "$review/pr.diff" > "$review/review.txt" &&
+             codex exec --sandbox read-only --ephemeral - < "$review/review.txt" ;;
+    *) printf '%s\n' 'Set client to claude or codex.' >&2; false ;;
+  esac
+```
+
+3. In Claude Code, wait for `Ready for Claude Code.` Give the `reviewer` agent the worktree path, task file and diff.
+   In Codex, the command starts the review. Expect findings or `No findings.`
+4. Stop delivery for an incomplete review. Compare `HEAD` with `head` and both IDs with the pull request after review.
+   Compare the inputs with their sources again. Use `ship-a-change` for the final comparison before merge.
+5. Remove only the temporary folder for this review.
 
 ## Act on the review
 

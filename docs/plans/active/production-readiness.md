@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,804 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,035 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -88,6 +88,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Use these tests before the next comparison of runner builds.
 - 2026-12-13. The [restore trial](#can-all-units-pass-with-an-old-test-binary) found four false passes with nextest.
   The direct command found all four faults. Next, measure its cost on a real workspace with a restored build.
+- 2026-12-13. The [review replay](#can-two-reviews-share-a-checkout) kept 10/10 pairs separate.
+  Next, grade fresh changes. Keep the input comparison separate from the grades.
 
 ## Decision log
 
@@ -101,6 +103,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Check all crates for shared inputs when the workspace has a root package. See [R-138](../../rulings.md). | The root can hide a change from a member. |
 | 2026-12-13 | **Proposed.** Test an old false pass and a new edit after repair. See [R-139](../../rulings.md). | The snapshot can hide the first failure. A check of all files on upgrade can hide the next selection error. |
 | 2026-12-13 | **Proposed.** Check restored Cargo inputs with a separate build. See [R-140](../../rulings.md). | The selected tests can still run an old binary. |
+| 2026-12-13 | **Proposed.** Separate review inputs. See [R-141](../../rulings.md). | The second task can replace the first before the reviewer starts. |
 
 ## Not in scope
 
@@ -124,6 +127,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by eight words. |
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
+| Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
+| Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |
 
 ## Lessons
 
@@ -336,6 +341,82 @@ The next private prototype also reserved separate folders for the other paths.
 All 13 tests passed alone and all 65 pairs passed. Two overlapping default suites each passed 1,141 tests and ignored 41.
 These local results do not cover every test schedule, forced exits or other operating systems.
 The runner in this repository still needs separate checkouts or one suite at a time.
+
+### Can two reviews share a checkout?
+
+**Prediction for GIT-09.** A separate folder for each review keeps both tasks and diffs intact.
+Start the second review before the first sends its input. Repeat with a new head for the second review.
+Reject a mix of inputs, a launch with an incomplete diff or old head, or a failure of the single review.
+
+**Result.** With the [old commands](https://github.com/malivix/agent-harness-template/blob/a439d19/template/.agents/skills/review-change/SKILL.md),
+the first review sent the second task in all ten pairs. Changing only the folder kept all ten pairs intact.
+With the [new commands](../../../template/.agents/skills/review-change/SKILL.md), all 20 inputs matched.
+The three replays took 3.00, 2.14 and 2.98 seconds in that order. Each included local setup.
+The skill grew from 262 to 493 words. The commands add no hook or CI step.
+
+Use a disposable local clone with the base and head commits. Use a separate shell for each review.
+Use the default Git settings. Keep the captures outside the clone.
+
+1. Select a pull request from the [sample](#which-commits-did-ci-test). Use its full base and head IDs.
+   Check out the head in the clone. Run `mkdir -p .agents/agents`.
+   Copy `template/.agents/agents/reviewer.md` to `.agents/agents/reviewer.md`.
+2. In each shell, set `client=codex`. Use a function in place of Codex. Set `capture` to a different absolute file path in each shell.
+   After you define the function, run `command -V codex`. Stop unless the shell selects the function.
+
+   ```sh
+   codex() { cat > "$capture"; }
+   ```
+
+3. Run the first shell example in the skill. For the old commands, replace `origin/main` with the base ID.
+   Save `alpha`, a space, the base ID, a space, the head ID and a newline as the task file.
+   This marker replaces the task only in the trial. Save a separate copy of the expected input outside the clone.
+   Join the reviewer file, marker line and output of `git diff "$base...$head" --` in that order.
+4. Repeat step 3 in the second shell with `beta`. Keep the expected files separate.
+5. Start the second example in both shells. In each shell, run `cmp "$expected" "$capture"` with its own paths.
+   With the old commands, expect a difference in the first task. The second matches.
+   For the folder comparison, use the old commands with a new folder for each shell.
+   Replace `mkdir -p .harness/out` with `review=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXXXX")`.
+   Use `"$review"` in place of `.harness/out` for all three files.
+   For this comparison and the new commands, expect both comparisons to exit 0 without output.
+   Use a single review as the control. Expect a match with all versions.
+6. In a separate trial, use new capture paths. Advance the local head after preparation. Run the second example.
+   Repeat with an unchanged head and only the first 20 bytes of the diff.
+   The old commands send both inputs. With the new commands, expect a nonzero exit and no new capture each time.
+   Repeat the new commands with `client=claude`. Expect no `Ready for Claude Code.` line in either case.
+
+On macOS, the revised commands passed 13 Codex cases and 12 Claude Code cases in each shell (sh, Bash and Zsh).
+The same cases passed in sh and Bash in an offline Linux container on the same host.
+Both groups include missing and empty files and wrong commit inputs. Only the Codex group tests exit code 17.
+For Claude Code, we tested the signal to start. We did not run either model.
+With `diff.ignoreSubmodules=all`, the old commands showed one of two changes.
+The first revision compared two incomplete diffs. The [Git option](https://git-scm.com/docs/git-diff)
+`--ignore-submodules=none` restored the missing submodule ID change on both systems.
+
+These trials test the commands only. They cannot establish review quality or protect files from another writer.
+Comparisons can miss a change between reads. Keep the final comparison in the delivery procedure.
+
+### Which commits did CI test?
+
+On 2026-12-13 I compared the ten most recent merges at `a439d19` with the [local records](#can-an-agent-compare-the-merged-files-with-the-preview).
+These are changes to this project. The replay used distinct task markers for the same diff.
+It gives no evidence that earlier reviews mixed inputs.
+
+| PR runs | Seconds from completion of `required` to merge, in order |
+| --- | --- |
+| [38](https://github.com/malivix/agent-harness-template/actions/runs/49036983990), [39](https://github.com/malivix/agent-harness-template/actions/runs/49039582331), [40](https://github.com/malivix/agent-harness-template/actions/runs/49042548293), [41](https://github.com/malivix/agent-harness-template/actions/runs/49043150175), [42](https://github.com/malivix/agent-harness-template/actions/runs/49050934349) | 20, 25, 21, 18, 25 |
+| [43](https://github.com/malivix/agent-harness-template/actions/runs/49051934457), [44](https://github.com/malivix/agent-harness-template/actions/runs/49053620460), [45](https://github.com/malivix/agent-harness-template/actions/runs/49059057993), [47](https://github.com/malivix/agent-harness-template/actions/runs/49061271782), [48](https://github.com/malivix/agent-harness-template/actions/runs/49062682872) | 17, 31, 34, 27, 17 |
+
+All ten PR descriptions linked the correct run. Each saved record matched the job and squash.
+For each run, both jobs (`fast` and `full`) logged the same checkout commit after `git log -1 --format=%H`.
+The parents matched the base and head. The tree matched the preview and squash. Both jobs logged the expected merge base.
+Each branch summary reported one or three skips. The counts alone cannot identify the steps.
+For example, [PR 41](https://github.com/malivix/agent-harness-template/pull/41) reports local results but omits those CI skips.
+The sample cannot establish complete reports or adoption by another team.
+
+The [branch record](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) listed `required` with `strict = false`.
+It had no review requirement and did not enforce the rule for administrators.
+The [active rules query](https://api.github.com/repos/malivix/agent-harness-template/rules/branches/main) returned an empty list.
+These observations can change. They do not prove enforcement. See [R-88](../../rulings.md).
 
 ### Did the required job finish before the merge?
 

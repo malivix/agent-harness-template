@@ -333,7 +333,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | --- | --- | --- | --- |
 | Separate recovery file | [File comparison](../../research/measurement/results/2026-12-13-delivery.md#why-keep-one-file) | hurt | Both clients used more tokens and time. Discard the split. |
 | Add a reading hint | [Range comparison](../../research/measurement/results/2026-12-13-delivery.md#can-a-reading-hint-avoid-a-second-request) | hurt | The stale hint required another read. Discard the hint. |
-| Supply the complete text | [Paired requests](../../research/measurement/results/2026-12-13-delivery.md#what-worked) | helped | Fewer tokens and less time for short questions. Test reuse separately. |
+| Supply text and change the opening | [Trial P](../../research/measurement/results/2026-12-13-delivery.md#what-worked) | confounded | Both groups used the same files. The opening changed too. |
+| Supply text with the same opening | [Trial S](../../research/measurement/results/2026-12-13-delivery.md#what-worked) | hurt | One reply failed the exact format. Discard this variant. |
 | Move recovery after reporting | 2,203 → 1,058 words through reporting | helped | Same text. The reader can stop earlier for routine delivery. |
 | Revise the delivery skill | 2,203 → 2,091 words overall | helped | The revised text includes evidence for folders without Git. Routine reading grew by 14 words after the move. |
 | Delivery decisions | One reader, revised questions | confounded | No matched speed or accuracy comparison. |

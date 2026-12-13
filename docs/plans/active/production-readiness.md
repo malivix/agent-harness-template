@@ -159,7 +159,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
-| Compare saved results with both build reports | 3/7 → 7/7 changes detected for each outcome | helped | The [replay](../../research/measurement/2026-12-13-ci-builds.md#can-a-damaged-record-pass-the-example) used reconstructed fields. |
+| Compare saved results with both build reports | 3/7 → 7/7 changes detected for each outcome | confounded | I changed several checks together. The [replay](../../research/measurement/2026-12-13-ci-builds.md#can-a-damaged-record-pass-the-example) used reconstructed fields. |
 | Compare review histories | 0/4 → 4/4 bad inputs stopped or corrected | helped | The control and the retry passed. The trial tested the diff only. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
 | Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |

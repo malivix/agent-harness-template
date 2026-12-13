@@ -190,7 +190,7 @@ class ProtectionTest(unittest.TestCase):
         for path, value in (
             ("pr.number", 8), ("pr.state", "open"), ("pr.merged", 1),
             ("pr.base.ref", "main"), ("pr.base.repo.full_name", "fork/example"),
-            ("pr.base.repo.id", 42), ("pr.merge_commit_sha", "c" * 64),
+            ("pr.base.repo.name", "other"), ("pr.base.repo.id", 42), ("pr.merge_commit_sha", "c" * 64),
             ("suite.id", 82), ("suite.repository_name", "other"),
             ("suite.repository_id", 41.0), ("suite.before_sha", "c" * 64),
             ("suite.after_sha", "c" * 64), ("suite.ref", "refs/tags/release/main"),
@@ -210,6 +210,29 @@ class ProtectionTest(unittest.TestCase):
                     node = node[step]
                 node[key] = value
                 self.merged(2, pr, suite)
+
+    def test_compare_status_rejects_malformed_evaluation(self):
+        for extra in ({}, {"result": "unknown"}):
+            with self.subTest(extra=extra):
+                pr, suite = self.push()
+                suite["rule_evaluations"].append(dict(
+                    extra, enforcement="evaluate", rule_type="required_status_checks"
+                ))
+                self.merged(2, pr, suite)
+
+    def test_run_the_documented_push_example(self):
+        guide = (ROOT / "docs/guide/README.md").read_text()
+        section = guide.split("### Inspect a merged push", 1)[1]
+        example = section.split("```sh\n", 1)[1].split("\n   ```", 1)[0].strip()
+        self.assertEqual(
+            example,
+            'python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"',
+        )
+        pr, suite = self.push()
+        text, _ = self.merged(0, pr, suite)
+        expected = "PR 7, suite 83, push pass, ruleset 16, status rule pass"
+        self.assertIn(f"`{expected}`", section)
+        self.assertEqual(text, expected + "\nSelected push only. Check job results and approvals separately.\n")
 
     def test_compare_status_distinguishes_push_from_status_result(self):
         pr, suite = self.push("pass", "bypass")

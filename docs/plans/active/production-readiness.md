@@ -296,7 +296,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
-| 2026-12-13 | R-186. Compare the merge with its push. | Settings alone missed three bypasses. |
+| 2026-12-13 | **Proposed.** R-186. Compare the merge with its push. | Settings alone missed three bypasses. |
 | 2026-12-13 | **Proposed.** Keep folder checks optional. See [R-183](../../rulings.md). | Many folders exceed the selection limit. |
 | 2026-12-13 | **Proposed.** Keep delivery evidence before recovery commands. See [R-181](../../rulings.md). | The routine procedure needs no recovery command. |
 | 2026-12-13 | **Proposed.** Verify repeated queries separately. See [R-180](../../rulings.md). | A new source can change the answer. |
@@ -403,7 +403,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 ## Lessons
 
-A configured rule can allow exceptions. Verify the push as in the [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged).
+A configured rule can allow exceptions. Use [probe_protection.py](../../../tools/probe_protection.py) as in the [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged).
 
 For a short question about `ship-a-change/SKILL.md`, count all reads. See the [paired requests](../../research/measurement/results/2026-12-13-delivery.md#what-worked).
 
@@ -1722,6 +1722,8 @@ The time check reflects the five observed pairs. It is no guarantee from GitHub.
 Run `python3 -B -m unittest tools.test_probe_protection -k compare_status` for the offline cases.
 The first version accepted zero commit IDs and records with errors. It also read a malformed suite number.
 The revised tests reject all three.
+Review exposed two more false passes. A repository name contradicted its full name.
+An evaluation had no valid result. Both cases now give exit 2.
 
 **Next.** Ask the owner to check bypass access. Observe an authorized trial with an unapproved protected edit.
 Require evidence that GitHub stops the merge. Leave settings, permissions and the live project unchanged.

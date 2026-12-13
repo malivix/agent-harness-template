@@ -574,16 +574,21 @@ Confirm that an unapproved protected change stops the merge. The report gives no
 
 ### Inspect a merged push
 
-Use the same tools, repository and branch as above. Set `pr` to the pull request number.
-Set `merge` to the full merge commit ID from the [closed pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request).
-Find its [rule suite](https://docs.github.com/en/rest/repos/rule-suites) on that branch.
-Set `suite` to the ID beside the matching commit. Check the time if a commit appears twice.
+Use the same tools, repository and branch as above.
 
-```sh
-gh api --hostname github.com "repos/$repository/rulesets/rule-suites" --paginate \
-  --jq '.[] | [.id, .ref, .after_sha, .pushed_at, .result]'
-python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"
-```
+1. Set `pr` to the pull request number.
+2. Set `merge` to the full merge commit ID from the [closed pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request).
+3. Find the push in the [list of rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites).
+   Match `ref`, `after_sha` and `pushed_at`. Set `suite` to its numeric `id`.
+4. Run the report from the template root.
+
+   ```sh
+   python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"
+   ```
+
+5. Check the first line. Example for a pass on pull request 7 with suite 83 and ruleset 16.
+
+   `PR 7, suite 83, push pass, ruleset 16, status rule pass`
 
 | Exit | Observation | Next action |
 | --- | --- | --- |

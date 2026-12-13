@@ -350,6 +350,7 @@ def match_push(target, number, suite_id, pr, suite):
         and positive_id(repo["id"]) and positive_id(suite["repository_id"])
         and repo["id"] == suite["repository_id"]
         and repo["full_name"] == target.repository
+        and repo.get("name", suite["repository_name"]) == suite["repository_name"]
         and suite["repository_name"] == target.repository.split("/")[1]
         and base["ref"] == target.branch and suite["ref"] == "refs/heads/" + target.branch
         and valid_sha(base["sha"]) and len(base["sha"]) == len(target.tip)
@@ -369,8 +370,8 @@ def status_evaluation(suite):
         kind = row["rule_type"]
         require_field(isinstance(kind, str) and re.fullmatch(r"[a-z][a-z0-9_]*", kind))
         require_field(row["enforcement"] in ("active", "evaluate"))
+        require_field(row["result"] in ("pass", "fail"))
         if row["enforcement"] == "active":
-            require_field(row["result"] in ("pass", "fail"))
             require_field(suite["result"] != "pass" or row["result"] == "pass")
             if kind == "required_status_checks":
                 matches.append(row)

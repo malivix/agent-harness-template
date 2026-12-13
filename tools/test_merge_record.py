@@ -4,6 +4,7 @@ import json
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -55,6 +56,93 @@ class MergeRecordTest(unittest.TestCase):
     def merge(self):
         self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
         self.run["pull_requests"] = []
+
+    def handoff(self):
+        self.invoke("--save", 0, "saved")
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.file.unlink()
+        self.merge()
+        self.history["workflow_runs"][0]["pull_requests"] = []
+        return digest
+
+    def check_digest(self, digest, code, message):
+        args = ["7", "42", "--check-digest", digest]
+        if self.pr["merged_at"] is None:
+            args += ["--reviewed", BASE, HEAD]
+        output = StringIO()
+        with redirect_stdout(output):
+            value = probe_merge.main(args, self.api.__getitem__)
+        self.assertEqual(value, code, output.getvalue())
+        self.assertIn(message, output.getvalue())
+        self.assertNotIn("private", output.getvalue())
+        if code:
+            self.assertNotIn("tree matches", output.getvalue())
+
+    def test_save_prints_the_digest_of_the_original_bytes_once(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            result = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--save", str(self.file)],
+                                      self.api.__getitem__)
+        self.assertEqual(result, 0)
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.assertEqual(output.getvalue().splitlines()[-1], f"Record SHA-256 {digest}")
+        self.assertEqual(output.getvalue().count(digest), 1)
+        self.assertNotIn("org/project", output.getvalue())
+
+    def test_handoff_after_both_pr_links_disappear(self):
+        self.check_digest(self.handoff(), 0, "tree matches")
+        self.assertFalse(self.file.exists())
+
+    def test_digest_requires_a_completed_merge(self):
+        self.invoke("--save", 0, "saved")
+        self.check_digest(sha256(self.file.read_bytes()).hexdigest(), 1, "merged")
+
+    def test_digest_is_checked_even_if_live_links_still_match(self):
+        digest = self.handoff()
+        self.run["pull_requests"] = [self.pr]
+        self.history["workflow_runs"][0]["pull_requests"] = [self.pr]
+        changed = ("0" if digest[0] != "0" else "1") + digest[1:]
+        self.check_digest(changed, 1, "(record-digest)\nhelp: ")
+
+    def test_reject_bad_digest_before_reading_github(self):
+        self.api.clear()
+        for value in ("", "a" * 40, "a" * 63, "a" * 65, "private", "A" * 64):
+            with self.subTest(value=value):
+                self.check_digest(value, 1, "record-format")
+
+    def test_handoff_retains_the_original_job(self):
+        digest = self.handoff()
+        self.job["id"] += 1
+        self.check_digest(digest, 1, "record-digest")
+
+    def test_handoff_retains_the_preview_tree(self):
+        digest = self.handoff()
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = HEAD
+        self.check_digest(digest, 1, "record-digest")
+
+    def test_handoff_never_overrides_a_conflicting_link(self):
+        digest = self.handoff()
+        self.run["pull_requests"] = [dict(self.pr, number=8)]
+        self.check_digest(digest, 1, "pr-link-conflict")
+
+    def test_handoff_cannot_hide_newer_evidence(self):
+        digest = self.handoff()
+        self.history["workflow_runs"][0]["run_attempt"] += 1
+        self.check_digest(digest, 1, "attempt changed")
+
+    def test_saved_records_reject_reused_repository_names(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        listed = self.history["workflow_runs"][0]
+        listed["pull_requests"] = []
+        for record in (self.run, listed):
+            for key in ("repository", "head_repository"):
+                saved = record[key]
+                for value in (102, 101.0, None):
+                    with self.subTest(key=key, value=value):
+                        record[key] = dict(saved, id=value)
+                        self.invoke("--check", 1, "Different run")
+                record[key] = saved
 
     def test_squash_keeps_the_reviewed_result_when_the_run_loses_the_link(self):
         self.invoke("--save", 0, "saved")

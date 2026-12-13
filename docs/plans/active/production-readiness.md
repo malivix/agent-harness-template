@@ -150,6 +150,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. Dream rejected [mixed reads](2026-12-13-dream.md#can-two-scans-agree-on-a-pair-that-never-existed) across two folders.
+  Next, test file changes within one folder.
+
 - 2026-12-13. Both clients missed a [new correction](2026-12-13-dream.md#can-a-new-correction-invalidate-a-saved-list) during reuse.
   Next, test interruptions and concurrent changes in large folders.
 

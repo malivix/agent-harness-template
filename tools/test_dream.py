@@ -255,6 +255,33 @@ sys.addaudithook(edit)
         self.assertEqual(result.stdout, "")
         self.assertIn("sources changed", result.stderr)
 
+    def test_reject_a_mixed_pair_even_when_both_scans_agree(self):
+        # Each published folder has matching revisions. Swap after opening
+        # the parent of each file, so an unchecked scan always reads 1, 2.
+        for folder, version in (("live", "One"), ("other", "Two")):
+            directory = self.root / "docs" / folder
+            directory.mkdir()
+            for name in ("a.md", "b.md"):
+                (directory / name).write_text(f"# Wave\n{version}\n")
+        trigger = """
+def swap(event, args):
+    if event == 'open' and args[0] in ('a.md', 'b.md'):
+        os.rename('docs/live', 'docs/holding')
+        os.rename('docs/other', 'docs/live')
+        os.rename('docs/holding', 'docs/other')
+sys.addaudithook(swap)
+"""
+        for flags in ((), ("--siblings",)):
+            with self.subTest(flags=flags):
+                args = (*flags, "--anchor", "wave", "docs/live/a.md", "docs/live/b.md")
+                self.assertIn("2 matches", self.review(*args))
+                result = self.run_with_hook(trigger, *args)
+                self.assertEqual(result.returncode, 2, result)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("folder changed", result.stderr)
+                self.assertIn("help:", result.stderr)
+                self.assertIn("2 matches", self.review(*args))
+
     def test_repeat_includes_each_child_exception(self):
         self.note.write_text(
             "# Plans\n## Wave\nOne review.\n### Exception\nTwo if rebased.\n"

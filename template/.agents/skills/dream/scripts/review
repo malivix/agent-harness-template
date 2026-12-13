@@ -317,22 +317,30 @@ def document_path(name):
     return tuple(parts[:-1]), parts[-1]
 
 
-def open_folder(parts, stack):
+def open_folder(parts, stack, folders):
     """Keep the walk under docs without following directory links."""
     parent = None
+    identity = None
     for part in parts:
         parent = os.open(
             part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
         )
         stack.callback(os.close, parent)
+        # Compare each step of the walk across both scans. A writer can
+        # alternate two folders and produce the same mixed digest twice.
+        key = (identity, part)
+        info = os.fstat(parent)
+        identity = (info.st_dev, info.st_ino)
+        if folders.setdefault(key, identity) != identity:
+            raise SelectionChanged("folder changed during review")
     return parent
 
 
 class SelectionChanged(ValueError):
-    """A direct Markdown entry differs from the explicit selection."""
+    """The folder identity or its Markdown entries differ."""
 
 
-def check_siblings(files):
+def check_siblings(files, folders):
     """Check names only. Never expand the set of files to open."""
     expected = defaultdict(set)
     for name in files:
@@ -342,7 +350,7 @@ def check_siblings(files):
         if len({name.casefold() for name in remaining}) != len(remaining):
             raise SelectionChanged("ambiguous letter case")
         with ExitStack() as stack:
-            parent = open_folder(folder, stack)
+            parent = open_folder(folder, stack, folders)
             with os.scandir(parent) as entries:
                 for entry in entries:
                     if not entry.name.casefold().endswith(".md"):
@@ -354,11 +362,11 @@ def check_siblings(files):
                 raise SelectionChanged
 
 
-def read_document(name):
+def read_document(name, folders):
     """Walk from the checkout without following links or waiting on pipes."""
     folder, leaf = document_path(name)
     with ExitStack() as stack:
-        parent = open_folder(folder, stack)
+        parent = open_folder(folder, stack, folders)
         fd = os.open(
             leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
         )
@@ -373,11 +381,11 @@ def read_document(name):
         return (info.st_dev, info.st_ino), data
 
 
-def scan(files, visit=None, issues=None):
+def scan(files, folders, visit=None, issues=None):
     seen = set()
     digest = hashlib.sha256()
     for number, name in enumerate(files, 1):
-        identity, data = read_document(name)
+        identity, data = read_document(name, folders)
         if identity in seen:
             raise ValueError("repeated file")
         seen.add(identity)
@@ -454,16 +462,19 @@ def main():
             "invalid request\nhelp: use up to 16 documents and nonempty search terms"
         )
 
+    folders = {}
     try:
         if args.siblings:
-            check_siblings(args.files)
+            check_siblings(args.files, folders)
         if args.as_of is not None:
             notes = Notes(parse_date(args.as_of))
-            snapshot = scan(args.files, notes.visit)
+            snapshot = scan(args.files, folders, notes.visit)
             reports = (notes.due, notes.repeats)
         elif args.related:
             references_index = References(args.files)
-            snapshot = scan(args.files, references_index.visit, references_index.issues)
+            snapshot = scan(
+                args.files, folders, references_index.visit, references_index.issues
+            )
             reports = references_index.reports(args.related)
         else:
             matches = Report("matches")
@@ -472,20 +483,20 @@ def main():
                 for row in locate(number, lines, args.find, args.anchor):
                     matches.add(row)
 
-            snapshot = scan(args.files, search)
+            snapshot = scan(args.files, folders, search)
             reports = (matches,)
         content = snapshot
         if args.siblings:
             # A receipt for selected files alone cannot prove folder coverage.
             snapshot = hashlib.sha256(b"siblings-v1\0" + bytes.fromhex(snapshot)).hexdigest()
         if (args.expect is not None and snapshot != args.expect) or scan(
-            args.files
+            args.files, folders
         ) != content:
             parser.error(
                 "sources changed\nhelp: reopen the original files and repeat the review"
             )
         if args.siblings:
-            check_siblings(args.files)
+            check_siblings(args.files, folders)
     except SelectionChanged as error:
         parser.error(
             f"{str(error) or 'incomplete selection'}\nhelp: check the list or read shared originals directly"

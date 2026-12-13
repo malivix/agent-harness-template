@@ -117,7 +117,7 @@ set -eu
 if test -f .artifacts/hold;then
  cp src/value .artifacts/old
  touch .artifacts/ready
- exec sleep 8
+ kill -STOP "$$"
 fi
 root=.artifacts/verify/new
 mkdir -p "$root/quality"

@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [layout edit](#can-a-workspace-share-one-standards-folder) brings the current core to 39,501 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,926 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -95,6 +95,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [isolated repeat](#can-a-clean-gate-describe-a-temporary-edit) matched the committed input in eight runs.
+  Next, measure the cost on a large project with shared build outputs.
 
 - 2026-12-13. The [authority trial](#can-a-shorter-guide-lose-an-owner-decision) detected nine edits. Next, check a real local rewrite against its original.
 
@@ -903,13 +906,73 @@ It had no review requirement and did not enforce the rule for administrators.
 The [active rules query](https://api.github.com/repos/malivix/agent-harness-template/rules/branches/main) returned an empty list.
 These observations can change. They do not prove enforcement. See [R-88](../../rulings.md).
 
+### Can a clean gate describe a temporary edit?
+
+Yes. At `2b4ab6d`, the [runner](../../../runner/src/commands/verify.rs) checks the commit and Git status at the start and end.
+The verifier lock coordinates verification runs. A different writer can edit a file between the two observations.
+A clean result cannot establish which bytes a test read.
+
+**Two writers.** In a temporary Git repository on macOS, I committed a file with one number.
+The unit check required 7. It signaled a second process to write the temporary value.
+The check read the number and saved it in an ignored file. It waited for the other process to restore the committed value.
+It then tested the number it had read. The check used the same file without a pause in the private copy.
+Each shared run recorded the correct head and `clean: true`.
+
+| Committed | Read during the edit | Shared checkout | Private repeat |
+| ---: | ---: | --- | --- |
+| 8 | 7 | PASS | FAIL |
+| 7 | 8 | FAIL | PASS |
+| 7 | 7 | PASS | PASS |
+| 8 | 8 | FAIL | FAIL |
+
+I repeated all four cases with sh and zsh. The private checks agreed with the committed input in all eight runs.
+A separate repeat in the original checkout after the writer stopped gave the same eight results.
+
+**Repeat the installed procedure.** Build the debug runner. Run `python3 -B -m unittest tools.probe_gate_reports.IsolatedRepeat`.
+The [tests](../../../tools/probe_gate_reports.py) read the installed command.
+One case uses a local build step that temporarily moves a file and restores it on exit.
+Git sees no change before or after the check. The isolated run must detect the committed fault.
+Another case advances the source branch. The repeat must still test the reviewed commit.
+
+The first command accepted a different default branch tip, a missing branch, a symbolic head and a short ID.
+The next version accepted shallow and unrelated histories.
+I removed one protection at a time in private copies. The tests detected a missing base comparison,
+a missing shallow check, a missing merge base check and selection of the latest branch tip.
+The complete reporting trial passed 14 tests on macOS and Linux ARM64.
+
+**Default branch.** The local [runner](../../../runner/src/commands/verify/default_branch.rs) uses the branch that Git names in `origin/HEAD`.
+At `076ab34`, the private clone used the source checkout's change branch. Both checked commit IDs matched.
+In the small test, a build ran for an unchanged folder. In the template repository, the commits step skipped for lack of a merge base.
+The command now sets the reference in the private clone. The test checks both the reference and the build selection.
+
+**Unit selection.** I repeated the two-unit test with 512 units of 32 files each on macOS.
+The clone took 1.48 seconds. The selected step checked the changed unit in 0.84 seconds.
+With `--all-units`, the same step ran all 512 units in 8.33 seconds and detected a planted fault in an unchanged unit.
+Both gate records listed only `quick` in `steps`. Preserve the original options and compare unit rows.
+These times measure one local run with small shell checks. They exclude fixture setup and cleanup.
+
+**Staged changes.** A separate trial staged a file that makes the unit step fail.
+The staged run failed. I then removed the working file and left the index unchanged.
+The same command passed. The program read the working folder.
+The repeat test now checks the difference with `git diff --quiet --`.
+It verifies that restoring the file from the index exposes the fault again.
+This comparison does not cover untracked inputs or changes during verification.
+Keep staged, local, committed and CI results separate.
+
+A preview and two upgrades kept the local skill edit in both Git and folder projects.
+The new skill appeared in `.harness-new`. Without the local edit, both projects received the change directly.
+
+**Limits.** Use the [repeat procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#repeat-a-disputed-check) for disputed inputs.
+Cloning copies history and can cost more than a focused test. It cannot stop a step from rewriting inputs in the copy.
+Check required external inputs and build outputs separately. The trial does not measure frequency in a team.
+
 ### Which run describes the commit?
 
 Use the folder from the command output. A later successful run can cover a different checkout or one step.
 The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
-2. Run `python3 -B tools/probe_gate_reports.py`. Expect five tests and `OK`.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect 14 tests and `OK`.
    The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.

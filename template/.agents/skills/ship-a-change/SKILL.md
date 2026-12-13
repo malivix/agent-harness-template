@@ -34,6 +34,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
+   If another writer may have changed an input, [repeat the check](#repeat-a-disputed-check).
    Match the tier and result for that pass. Separate the merge base from the branch.
    With `--report-only`, cite the branch output as a report. That pass writes no gate record.
    In CI, retain any separate merge-base gate. Its failure still fails the command.
@@ -43,6 +44,52 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
+
+## Repeat a disputed check
+
+Git can report a clean tree before and after a temporary edit.
+Keep the first report. Mark the result unconfirmed. Identify the writer.
+A build step can change an input even in a fresh clone. Stop if you cannot keep inputs stable.
+Save the original command. Keep all options, including `--step` and `--all-units`.
+Compare unit rows such as `PASS      quick@api:` in both gate.json files.
+For grouped checks, verify unit coverage in the program logs. Report missing evidence.
+
+- For local edits, secure exclusive access. Verify the intended files against an independent copy. Repeat the check locally.
+- For `--staged`, also compare the index with the working files. Programs can read unstaged edits.
+  Run `git diff --quiet --` at the root. Expect silence and exit 0. Investigate differences and untracked inputs before retrying.
+- For CI, repeat the affected jobs in CI. Confirm the commits and attempt.
+- For a local result on a Git commit, use the procedure below.
+  Before review, record both commit IDs. Check them against the review before delivery.
+
+1. Start a fresh shell without Git overrides. Set `source` to the absolute path of a trusted full clone with both local branches.
+2. Set `branch` to the default branch name. Set `base` and `head` to the full default branch and change commit IDs.
+3. Run this command. Expect exit 0 and a final absolute path ending in `/repo`.
+   The command sets the default branch reference only in the new copy. The local runner reads that reference.
+   On failure, stop. Check the commits and require one merge base. The temporary folder message alone cannot confirm success.
+
+```sh
+(
+  test -n "$source" && test -n "$base" && test -n "$head" &&
+  git check-ref-format "refs/heads/$branch" &&
+  fresh=$(mktemp -d "${TMPDIR:-/tmp}/repeat.XXXXXXXX") &&
+  printf 'Temporary folder %s\n' "$fresh" >&2 &&
+  git clone -q --no-local --no-checkout -- "$source" "$fresh/repo" &&
+  cd "$fresh/repo" &&
+  test "$(git rev-parse --is-shallow-repository)" = false &&
+  test "$(git show-ref --verify --hash "refs/remotes/origin/$branch")" = "$base" &&
+  test "$(git rev-parse --verify --end-of-options "$head^{commit}")" = "$head" &&
+  common=$(git merge-base --all "$base" "$head") &&
+  git cat-file -e "$common^{commit}" &&
+  git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$branch" &&
+  git switch -q --detach "$head" &&
+  test "$(git rev-parse --verify HEAD)" = "$head" &&
+  pwd -P
+)
+```
+
+4. Work in the new `repo` folder. Restore required dependencies. Keep build outputs separate. Install the pinned tools.
+5. Repeat the original command. Investigate any disagreement. Run any required whole tier separately.
+6. Archive both results before removing the temporary copy.
 
 ## Check restored Cargo inputs
 

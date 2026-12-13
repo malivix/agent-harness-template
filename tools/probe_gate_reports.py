@@ -8,9 +8,11 @@ from tempfile import TemporaryDirectory
 if __package__:
     from .probe_feedback import fixture
     from .probe_local_checks import GIT_INIT, HARNESS, install, run
+    from .probe_units import setup as setup_units
 else:
     from probe_feedback import fixture
     from probe_local_checks import GIT_INIT, HARNESS, install, run
+    from probe_units import setup as setup_units
 
 
 def commit(root, message):
@@ -73,6 +75,184 @@ class DeliveryInstructions(unittest.TestCase):
                 self.assertRegex(reporting, rf"\b{field}\b")
 
 
+def gate_for(output):
+    folder = Path(output.split(" skipped. Logs: ")[1].splitlines()[0])
+    return json.loads((folder / "gate.json").read_bytes())
+
+
+class IsolatedRepeat(unittest.TestCase):
+    """Run the command that an agent gets from a core installation."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.work = Path(folder.name).resolve()
+        self.source = self.work / "team project"
+        self.source.mkdir()
+        prepare(self.source)
+        self.base = run(self.source, "git", "rev-parse", "main").strip()
+        self.head = run(self.source, "git", "rev-parse", "HEAD").strip()
+        template = self.work / "installed"
+        template.mkdir()
+        install(template, "core")
+        text = (template / ".agents/skills/ship-a-change/SKILL.md").read_text()
+        section = text.partition("## Repeat a disputed check\n")[2]
+        self.assertIn("```sh\n", section, "missing installed repeat command")
+        self.guidance = section.split("```sh\n")[0]
+        self.script = section.split("```sh\n")[1].split("\n```")[0]
+
+    def checkout(self, *, expected=0, **changes):
+        settings = {
+            "source": self.source, "base": self.base, "head": self.head,
+            "branch": "main", "TMPDIR": self.work, **changes,
+        }
+        output = run(self.work, "env", *(f"{k}={v}" for k, v in settings.items()),
+                     "sh", "-c", self.script, expected=expected)
+        if expected:
+            return None
+        copy = Path(output.splitlines()[0])
+        self.assertTrue(copy.is_absolute())
+        self.assertEqual(copy.resolve().parent.parent, self.work)
+        self.assertNotEqual(copy.resolve(), self.source)
+        self.assertEqual(run(copy, "git", "rev-parse", "HEAD").strip(), settings["head"])
+        self.assertEqual(run(copy, "git", "rev-parse", "origin/main").strip(), settings["base"])
+        self.assertEqual(run(copy, "git", "status", "--porcelain"), "")
+        return copy
+
+    def test_repeat_uses_the_default_branch_for_change_selection(self):
+        isolated = self.checkout()
+        output = run(isolated, HARNESS, "verify", "fast")
+        record = gate_for(output)
+        self.assertIn("SKIP      build: no changed path matches", record["lines"])
+        ref = run(isolated, "git", "symbolic-ref", "refs/remotes/origin/HEAD")
+        self.assertEqual(ref.strip(), "refs/remotes/origin/main")
+
+    def test_repeat_keeps_the_selected_step_and_unit_flags(self):
+        source = self.work / "workspace"
+        setup_units(source, ["api", "web"], 1)
+        project = source / "harness/project.toml"
+        project.write_text(project.read_text().replace('vcs = "none"', 'vcs = "git"'))
+        (source / ".gitignore").write_text(".artifacts/\n.harness/\ntarget/\n")
+        (source / "apps/web/broken").write_text("existing fault\n")
+        run(source, *GIT_INIT)
+        run(source, "git", "add", "--", "harness", "apps", "shared.txt", "trial.sh",
+            "AGENTS.md", "CLAUDE.md", ".gitignore", "src")
+        commit(source, "test: plant a failure in web")
+        base = run(source, "git", "rev-parse", "main").strip()
+        run(source, "git", "switch", "-qc", "codex/api")
+        (source / "apps/api/part0.py").write_text("value = 9\n")
+        run(source, "git", "add", "--", "apps/api/part0.py")
+        commit(source, "fix: change api only")
+        head = run(source, "git", "rev-parse", "HEAD").strip()
+        isolated = self.checkout(source=source, base=base, head=head)
+        selected = (HARNESS, "verify", "fast", "--step", "quick")
+        for flags, code in (([], 0), (["--all-units"], 1)):
+            output = run(isolated, *selected, *flags, expected=code)
+            record = gate_for(output)
+            self.assertEqual(record["steps"], ["quick"])
+            self.assertTrue(any(row.startswith("PASS      quick@api:") for row in record["lines"]))
+            web = [row for row in record["lines"] if "quick@web:" in row]
+            if flags:
+                self.assertIn("FAIL      quick@web: 1 failing findings", web)
+            else:
+                self.assertEqual(web, [])
+        for term in ("--step", "--all-units", "gate.json", "quick@api"):
+            self.assertIn(term, self.guidance)
+
+    def test_repeat_uses_the_commit_during_a_local_repair(self):
+        marker = self.source / "broken"
+        marker.write_text("fault\n")
+        run(self.source, "git", "add", "--", marker.name)
+        commit(self.source, "test: plant a failure")
+        faulty = run(self.source, "git", "rev-parse", "HEAD").strip()
+        marker.unlink()
+        run(self.source, HARNESS, "verify", "fast")
+        isolated = self.checkout(head=faulty)
+        self.assertFalse(marker.exists())
+        self.assertEqual((isolated / "broken").read_text(), "fault\n")
+        self.assertIn("FAIL      unit:", run(isolated, HARNESS, "verify", "fast", expected=1))
+
+    def test_refuse_another_base_or_an_unpinned_head(self):
+        for changes in ({"base": self.head}, {"branch": "missing"},
+                        {"head": "origin/main"}, {"head": self.head[:10]},
+                        {"base": ""}, {"head": ""}):
+            with self.subTest(changes=changes):
+                self.checkout(expected=1, **changes)
+
+    def test_refuse_a_shallow_source_that_lacks_the_common_history(self):
+        shallow = self.work / "shallow"
+        run(self.work, "git", "clone", "-q", "--no-local", "--depth=1", self.source, shallow)
+        run(shallow, "git", "branch", "main", self.head)
+        self.checkout(source=shallow, base=self.head, expected=1)
+
+    def test_refuse_a_head_from_an_unrelated_history(self):
+        tree = run(self.source, "git", "rev-parse", "HEAD^{tree}").strip()
+        head = run(self.source, "git", "-c", "user.name=Trial", "-c",
+                   "user.email=t@example.invalid", "commit-tree", tree, "-m", "other").strip()
+        run(self.source, "git", "branch", "other", head)
+        self.checkout(head=head, expected=1)
+
+    def test_repeat_stays_on_the_reviewed_head_when_the_branch_advances(self):
+        marker = self.source / "broken"
+        marker.write_text("later fault\n")
+        run(self.source, "git", "add", "--", marker.name)
+        commit(self.source, "test: change the branch after review")
+        isolated = self.checkout()
+        self.assertTrue(marker.exists())
+        self.assertFalse((isolated / "broken").exists())
+        run(isolated, HARNESS, "verify", "fast")
+        self.assertIn("FAIL      unit:", run(self.source, HARNESS, "verify", "fast", expected=1))
+
+    def test_repeat_after_a_temporary_edit_inside_the_gate(self):
+        # Model a build that substitutes a local input, then restores it.
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "sh check.sh"))
+        (self.source / "check.sh").write_text(
+            """set -eu
+if test -f .artifacts/substitute; then
+    mv broken .artifacts/held
+    trap 'mv .artifacts/held broken' EXIT
+fi
+test ! -f broken
+"""
+        )
+        marker = self.source / "broken"
+        marker.write_text("fault\n")
+        run(self.source, "git", "add", "--", "broken", "check.sh", "harness/gates.toml")
+        commit(self.source, "test: exercise temporary inputs")
+        head = run(self.source, "git", "rev-parse", "HEAD").strip()
+        scratch = self.source / ".artifacts"
+        scratch.mkdir(exist_ok=True)
+        (scratch / "substitute").touch()
+        self.assertEqual(run(self.source, "git", "status", "--porcelain"), "")
+        run(self.source, HARNESS, "verify", "fast")
+        self.assertEqual(marker.read_text(), "fault\n")
+        self.assertEqual(run(self.source, "git", "status", "--porcelain"), "")
+        isolated = self.checkout(head=head)
+        self.assertFalse((isolated / ".artifacts/substitute").exists())
+        result = run(isolated, HARNESS, "verify", "fast", expected=1)
+        self.assertIn("FAIL      unit:", result)
+
+    def test_staged_input_can_differ_from_the_file_a_program_reads(self):
+        marker = self.source / "broken"
+        marker.write_text("staged fault\n")
+        run(self.source, "git", "add", "--", marker.name)
+        command = (HARNESS, "verify", "fast", "--staged")
+        self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))
+        compare = ("git", "diff", "--quiet", "--")
+        self.assertIn(f"`{' '.join(compare)}`", self.guidance)
+        self.assertEqual(run(self.source, *compare), "")
+        marker.unlink()
+        self.assertEqual(run(self.source, "git", "show", ":broken"), "staged fault\n")
+        self.assertEqual(run(self.source, *compare, expected=1), "")
+        marker.write_text(run(self.source, "git", "show", ":broken"))
+        self.assertEqual(run(self.source, *compare), "")
+        self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))
+        self.assertIn("--staged", self.guidance)
+        for label in ("local", "CI", "commit"):
+            self.assertIn(label, self.guidance)
+
+
 class PassingFinding(unittest.TestCase):
     def test_pass_can_have_a_finding(self):
         folder = TemporaryDirectory()
@@ -83,8 +263,7 @@ class PassingFinding(unittest.TestCase):
         self.assertIn("1 findings on rows that do not gate", output)
         self.assertIn("style: notice", output)
         self.assertIn("1 passed, 0 failed", output)
-        log = Path(output.split(" skipped. Logs: ")[1].splitlines()[0])
-        gate = json.loads((log / "gate.json").read_bytes())
+        gate = gate_for(output)
         self.assertTrue(gate["lines"][0].startswith("PASS      style:"))
         self.assertIn("1 findings on rows that do not gate", gate["lines"][0])
         self.assertEqual(gate["steps"], ["style"])

@@ -62,7 +62,9 @@ def setup(root, env):
         header + "[[row]]" + row.replace('tool = "sh"', 'tool = "cargo"')
     )
     (root / "Cargo.toml").write_text(MANIFEST)
-    (root / "src/lib.rs").write_text("#[test]\nfn check_shell() {}\n")
+    (root / "src/lib.rs").write_text(
+        '#[test]\nfn check_shell() { assert_eq!(env!("CARGO_PKG_NAME"), "shell"); }\n'
+    )
     (root / "shared.txt").write_text("ok")
     member = root / "crates/consumer"
     (member / "src").mkdir(parents=True)
@@ -87,21 +89,34 @@ fn check_consumer() {
     )
 
 
-def passed(log):
-    return sorted(re.findall(r"^test (check_\w+) \.\.\. ok$", log, re.MULTILINE))
+ROOT_PASS = ("check_shell", "ok")
+MEMBER_PASS = ("check_consumer", "ok")
+MEMBER_FAIL = ("check_consumer", "FAILED")
+
+
+def results(log):
+    return sorted(re.findall(r"^test (\S+) \.\.\. (.*)$", log, re.MULTILINE))
+
+
+def check_pass(log, expected):
+    if results(log) != expected or "error:" in log:
+        raise ValueError(f"Expected only these test results: {expected}")
 
 
 def detected(code, log, kind):
     if code == 0:
-        if not passed(log) or " ... FAILED" in log or "error:" in log:
-            raise ValueError("No reliable passing test result")
+        check_pass(log, [ROOT_PASS])
         return False
     if code == 1:
-        if kind == "lint" and "error: unused variable: `trial_unused`" in log:
+        if (
+            kind == "lint"
+            and not results(log)
+            and "error: unused variable: `trial_unused`" in log
+        ):
             return True
         if (
             kind == "data"
-            and "test check_consumer ... FAILED" in log
+            and results(log) == [MEMBER_FAIL, ROOT_PASS]
             and "shared data changed" in log
         ):
             return True
@@ -109,29 +124,31 @@ def detected(code, log, kind):
 
 
 def check_control(code, log):
-    if (
-        code != 0
-        or passed(log) != ["check_consumer", "check_shell"]
-        or " ... FAILED" in log
-        or "error:" in log
-    ):
+    if code != 0:
         raise ValueError("Expected both tests to pass")
+    check_pass(log, [MEMBER_PASS, ROOT_PASS])
 
 
 def check_gate(code, gate, record):
+    lines = gate["lines"]
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise ValueError("Expected a list of gate lines")
     label, state = ("FAIL", "fail") if code else ("PASS", "ok")
     rows = [
         line.split()[:2]
-        for line in gate["lines"]
+        for line in lines
         if line.startswith(("PASS ", "FAIL ", "UNKNOWN ", "SKIP ", "DEFER "))
     ]
     if (
-        gate["code"] != code
+        code not in (0, 1)
+        or type(gate["code"]) is not int
+        or gate["code"] != code
         or gate["tier"] != "fast"
         or [row for row in rows if row[1:] == ["quick:"]] != [[label, "quick:"]]
         or any(row[0] in ("FAIL", "UNKNOWN") and row[1:] != ["quick:"] for row in rows)
         or record["step"] != "quick"
         or record["state"] != state
+        or type(record["examined"]) is not int
         or record["examined"] != 1
     ):
         raise ValueError("The gate and step results do not agree")
@@ -193,7 +210,7 @@ def trial(binary, root):
             if wide and not found:
                 raise ValueError(f"All units missed the {kind} fault")
             missed |= not found
-            result = "detected" if found else f"missed, passed {passed(log)}"
+            result = "detected" if found else "missed, only check_shell passed"
             mode = "all units" if wide else "default"
             print(f"{kind}, {mode}: {result} in {elapsed:.2f} s")
         path.write_bytes(original)
@@ -201,15 +218,15 @@ def trial(binary, root):
     return int(missed)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--binary", type=Path, default=Path("runner/target/debug/harness")
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
-            sys.exit(trial(args.binary.resolve(), Path(folder).resolve() / "project"))
+            return trial(args.binary.resolve(), Path(folder).resolve() / "project")
     except (
         OSError,
         ValueError,
@@ -218,4 +235,8 @@ if __name__ == "__main__":
         subprocess.SubprocessError,
     ) as error:
         print(f"Invalid trial: {error}", file=sys.stderr)
-        sys.exit(2)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

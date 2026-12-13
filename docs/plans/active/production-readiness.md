@@ -18,7 +18,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Goal | Evidence so far | What is missing |
 | --- | --- | --- |
 | Installation | The [first trial](../done/2026-12-12-short-setup.md) used local caches. The [repeat](#can-a-project-reach-a-useful-check-in-five-minutes) included the clone and build. All six totals were under five minutes. | Repeat with other operating systems and a real adopter. |
-| CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
+| CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. The [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged) found three bypasses. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
@@ -74,6 +74,7 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 
 ## Steps
 
+- [x] Compare five merged pushes in the [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged). Repeat with the wrong rule suite.
 - [x] Compare the [client reads](../../research/measurement/results/2026-12-13-delivery.md) in fresh folders.
   Use `claude -p --safe-mode --no-session-persistence --strict-mcp-config --tools Read --allowedTools Read --permission-mode dontAsk --output-format stream-json --verbose --effort low`
   and `codex exec --ephemeral --ignore-user-config --sandbox read-only --skip-git-repo-check -c 'model_reasoning_effort="low"' --json -`.
@@ -150,6 +151,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged) matched two passes and three bypasses. Verify a blocked protected edit next.
 - 2026-12-13. Dream rejected [mixed file versions](2026-12-13-dream.md#can-two-scans-miss-edits-inside-one-folder).
   Next, verify CI results at merge time for the first adopter.
 
@@ -294,6 +296,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | R-186. Compare the merge with its push. | Settings alone missed three bypasses. |
 | 2026-12-13 | **Proposed.** Keep folder checks optional. See [R-183](../../rulings.md). | Many folders exceed the selection limit. |
 | 2026-12-13 | **Proposed.** Keep delivery evidence before recovery commands. See [R-181](../../rulings.md). | The routine procedure needs no recovery command. |
 | 2026-12-13 | **Proposed.** Verify repeated queries separately. See [R-180](../../rulings.md). | A new source can change the answer. |
@@ -341,6 +344,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged) | Settings → one historical push | helped | Identified three bypasses. Future enforcement remains open. |
 | Separate recovery file | [File comparison](../../research/measurement/results/2026-12-13-delivery.md#why-keep-one-file) | hurt | Both clients used more tokens and time. Discard the split. |
 | Add a reading hint | [Range comparison](../../research/measurement/results/2026-12-13-delivery.md#can-a-reading-hint-avoid-a-second-request) | hurt | The stale hint required another read. Discard the hint. |
 | Supply text and change the opening | [Trial P](../../research/measurement/results/2026-12-13-delivery.md#what-worked) | confounded | Both groups used the same files. The opening changed too. |
@@ -398,6 +402,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Check disagreement for both prompts and run the original command | 11/14 → 14/14 changes detected | helped | The first tests checked disagreement only for the comparison prompt. |
 
 ## Lessons
+
+A configured rule can allow exceptions. Verify the push as in the [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged).
 
 For a short question about `ship-a-change/SKILL.md`, count all reads. See the [paired requests](../../research/measurement/results/2026-12-13-delivery.md#what-worked).
 
@@ -1677,6 +1683,48 @@ It now requires both paths and their changes before and after the graft. The sam
 All 20 inputs in the [paired replay](#can-two-reviews-share-a-checkout) still matched.
 The replay used local substitutes for the review clients. It did not measure review quality.
 The skill grew from 493 to 543 words. No hook or permission changed.
+
+### Did the required status rule pass when the pull request merged?
+
+**Question.** Can a configured rule and a successful upgrade check hide a bypass?
+Compare each [pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)
+with the [rule suite](https://docs.github.com/en/rest/repos/rule-suites) for its push.
+Keep actor names, private links and job logs out of the report.
+
+On 2026-12-13, five consecutive merges in one adopter repository shared one active status rule.
+The previous merge commit was the next base in all four transitions.
+The pilot used the [optional command](../../guide/README.md#inspect-a-merged-push) on macOS with Python 3.14.
+The base template was `97e52e8`. The two earlier pushes served as controls.
+
+| Pushes | Active status rule | Push | Required job |
+| --- | --- | --- | --- |
+| 2 | Pass | Pass | Check separately |
+| 1 | Fail | Bypass | Failed before merge |
+| 2 | Fail | Bypass | Failed after merge |
+
+All three upgrade previews passed. A later job failure alone cannot show what GitHub did at merge time.
+The rule record supplies that evidence. The result gives no reason for the exception.
+The adopter used a different job name from the template.
+
+**Try to attach the wrong evidence.** The live command matched all five results.
+It rejected a sixth query with two different bypass records.
+For an offline repeat, make five consecutive merges on one branch with one ruleset.
+Give the first two a pass and the other three a bypass with a failed status rule.
+Pair every pull request with every suite. Then set each push time to its paired merge time.
+
+| Pairing | Correct pairs | Wrong pairs rejected |
+| --- | ---: | ---: |
+| Recorded times | 5/5 | 20/20 |
+| Same second | 5/5 | 20/20 |
+
+These replays used selected fields and synthetic responses. They test record matching on one chain.
+The time check reflects the five observed pairs. It is no guarantee from GitHub.
+Run `python3 -B -m unittest tools.test_probe_protection -k compare_status` for the offline cases.
+The first version accepted zero commit IDs and records with errors. It also read a malformed suite number.
+The revised tests reject all three.
+
+**Next.** Ask the owner to check bypass access. Observe an authorized trial with an unapproved protected edit.
+Require evidence that GitHub stops the merge. Leave settings, permissions and the live project unchanged.
 
 ### Can a successful job establish the review settings?
 

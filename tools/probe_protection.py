@@ -1,4 +1,4 @@
-"""Read GitHub.com settings for one expected default branch. Never authorize a merge."""
+"""Inspect GitHub.com settings or a merged push. Never authorize a merge."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from enum import Enum, IntEnum
 from typing import NamedTuple
 from urllib.parse import quote
@@ -52,8 +53,7 @@ class Target(NamedTuple):
     branch: str
     tip: str
 
-    def queries(self):
-        """Return read commands for this target or raise Incomplete before any request."""
+    def validate(self):
         if (
             not re.fullmatch(
                 r"[a-zA-Z0-9-]{1,39}/[a-zA-Z0-9_.-]{1,100}", self.repository
@@ -73,6 +73,9 @@ class Target(NamedTuple):
                 "invalid target",
                 "use OWNER/REPO, the default branch and a full lowercase commit ID",
             )
+
+    def queries(self):
+        self.validate()
         owner, name = self.repository.split("/")
         classic = (
             *GH,
@@ -99,7 +102,7 @@ def require_field(condition):
     if not condition:
         raise Incomplete(
             "format",
-            "incomplete GitHub settings",
+            "incomplete GitHub record",
             "inspect the response format and read access",
         )
 
@@ -232,7 +235,7 @@ def read(query):
     except (OSError, subprocess.CalledProcessError):
         raise Incomplete(
             "read",
-            "cannot read GitHub settings",
+            "cannot read GitHub data",
             "check `gh`, repository access and the connection",
         ) from None
 
@@ -312,24 +315,113 @@ def report(rule, classic, active):
     return result
 
 
+def positive_id(value):
+    return type(value) is int and value > 0
+
+
+def selection_id(value):
+    if not re.fullmatch(r"[1-9][0-9]*", value):
+        raise ValueError("use a positive decimal ID")
+    return int(value)
+
+
+def event_time(value):
+    # The API can express the same event in UTC or with a local offset.
+    try:
+        if isinstance(value, str) and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value
+        ):
+            return datetime.fromisoformat(value)
+    except ValueError:
+        pass
+    raise Incomplete("time-format", "invalid event time", "check the push and merge times")
+
+
+def match_push(target, number, suite_id, pr, suite):
+    require_field("errors" not in pr and "errors" not in suite)
+    base = pr["base"]
+    repo = base["repo"]
+    delay = event_time(pr["merged_at"]) - event_time(suite["pushed_at"])
+    if not (
+        positive_id(pr["number"]) and pr["number"] == number
+        and pr["state"] == "closed" and pr["merged"] is True
+        and positive_id(suite["id"]) and suite["id"] == suite_id
+        and positive_id(repo["id"]) and positive_id(suite["repository_id"])
+        and repo["id"] == suite["repository_id"]
+        and repo["full_name"] == target.repository
+        and suite["repository_name"] == target.repository.split("/")[1]
+        and base["ref"] == target.branch and suite["ref"] == "refs/heads/" + target.branch
+        and valid_sha(base["sha"]) and len(base["sha"]) == len(target.tip)
+        and base["sha"].strip("0")
+        and base["sha"] == suite["before_sha"] and base["sha"] != target.tip
+        and pr["merge_commit_sha"] == suite["after_sha"] == target.tip
+        and delay.total_seconds() in (0, 1)
+    ):
+        raise Incomplete("push", "push does not match merge", "check both IDs, commits and times")
+
+
+def status_evaluation(suite):
+    rows = suite["rule_evaluations"]
+    require_field(isinstance(rows, list) and suite["result"] in ("pass", "bypass"))
+    matches = []
+    for row in rows:
+        kind = row["rule_type"]
+        require_field(isinstance(kind, str) and re.fullmatch(r"[a-z][a-z0-9_]*", kind))
+        require_field(row["enforcement"] in ("active", "evaluate"))
+        if row["enforcement"] == "active":
+            require_field(row["result"] in ("pass", "fail"))
+            require_field(suite["result"] != "pass" or row["result"] == "pass")
+            if kind == "required_status_checks":
+                matches.append(row)
+    if len(matches) != 1:
+        raise Incomplete("status", "expected one active status rule", "inspect the rule suite")
+    source = matches[0]["rule_source"]
+    require_field(source["type"] == "ruleset" and positive_id(source["id"]))
+    return source["id"], matches[0]["result"]
+
+
+def report_merge(target, number, suite_id):
+    target.validate()
+    require_field(target.tip.strip("0"))
+    root = f"repos/{target.repository}"
+    get = (*GH, "--method", "GET")
+    pr = decode(read((*get, f"{root}/pulls/{number}")))
+    suite = decode(read((*get, f"{root}/rulesets/rule-suites/{suite_id}")))
+    match_push(target, number, suite_id, pr, suite)
+    source, result = status_evaluation(suite)
+    print(f"PR {number}, suite {suite_id}, push {suite['result']}, ruleset {source}, status rule {result}")
+    print("Selected push only. Check job results and approvals separately.")
+    if suite["result"] == "bypass":
+        print("help: review the exception with the owner")
+        return Outcome.GAP
+    return Outcome.OBSERVED
+
+
 class Arguments(argparse.ArgumentParser):
     def error(self, message):
         raise Incomplete(
             "usage",
             "invalid arguments",
-            "supply `OWNER/REPO`, the default branch and its full commit ID",
+            "supply OWNER/REPO, branch and full commit ID. For a merge add --merged PR SUITE",
         )
 
 
 def main(argv=None):
-    """Report the selected settings. Return 2 for an incomplete observation."""
+    """Report settings or one historical push. Return 2 for an incomplete observation."""
     parser = Arguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("repository", metavar="OWNER/REPO")
     parser.add_argument("branch", help="Expected default branch")
-    parser.add_argument("tip", help="Full commit ID at the branch tip")
+    parser.add_argument("tip", help="Full commit ID at the branch tip or the selected merge")
+    parser.add_argument("--merged", nargs=2, action="append", type=selection_id, metavar=("PR", "SUITE"),
+                        help="compare a merged pull request and its rule suite")
     try:
         arguments = parser.parse_args(argv)
         target = Target(arguments.repository, arguments.branch, arguments.tip)
+        if arguments.merged is not None:
+            if len(arguments.merged) != 1:
+                parser.error("repeated merge")
+            return report_merge(target, *arguments.merged[0])
         return report(*observe(target))
     except Incomplete as error:
         print(error, file=sys.stderr)

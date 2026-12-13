@@ -572,6 +572,30 @@ It disables interactive prompts. If your connection requires other settings, ins
 Before you rely on the controls, verify the check provider, owner coverage for workflow files and exceptions for specific accounts.
 Confirm that an unapproved protected change stops the merge. The report gives no merge authority.
 
+### Inspect a merged push
+
+Use the same tools, repository and branch as above. Set `pr` to the pull request number.
+Set `merge` to the full merge commit ID from the [closed pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request).
+Find its [rule suite](https://docs.github.com/en/rest/repos/rule-suites) on that branch.
+Set `suite` to the ID beside the matching commit. Check the time if a commit appears twice.
+
+```sh
+gh api --hostname github.com "repos/$repository/rulesets/rule-suites" --paginate \
+  --jq '.[] | [.id, .ref, .after_sha, .pushed_at, .result]'
+python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"
+```
+
+| Exit | Observation | Next action |
+| --- | --- | --- |
+| 0 | The push and one active status rule passed. | Check job names, providers and approvals separately. |
+| 1 | GitHub recorded a bypass. | Read the status result. Another rule can account for the bypass. Tell the owner. |
+| 2 | Evidence is incomplete. | Check both records and access. Inspect ambiguous cases manually. |
+
+The two records must agree on the repository, branch and commits before and after the push.
+The tool accepts a push in the merge second or the preceding second. Other times need manual review.
+It requires exactly one active ruleset status rule. This report covers one selected push.
+It cannot prove that a later merge will stop.
+
 ## 6. The harness improves itself
 
 Start with a short experiment. Record a prediction, a failure and the closest valid case.

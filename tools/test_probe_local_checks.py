@@ -29,6 +29,13 @@ class PythonConsumerTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
             probe.check_quantity_results(report, ["consumer"])
 
+    def test_missing_result_does_not_list_unrelated_passes(self):
+        report = '<testsuite><testcase classname="library.test_library" name="test_quantity"/></testsuite>'
+        with self.assertRaises(AssertionError) as problem:
+            probe.check_quantity_results(report, ["library", "orders"])
+        self.assertIn("orders.test_orders", str(problem.exception))
+        self.assertNotIn("library.test_library", str(problem.exception))
+
     def test_guide_cannot_substitute_the_passing_library_test(self):
         guide = (probe.ROOT / "docs/guide/README.md").read_text()
         changed = guide.replace("consumer/test_consumer.py", "library/test_library.py")

@@ -7,6 +7,7 @@ import shlex
 import stat
 import subprocess
 import unittest
+from collections import Counter
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -290,16 +291,23 @@ def check_python(root):
 
 def check_quantity_results(report, folders):
     """Match the exact set of passes in the disposable project's JUnit report."""
-    expected = sorted(
-        (f"{folder}.test_{folder}", "test_quantity", []) for folder in folders
+    expected = Counter(
+        (f"{folder}.test_{folder}", "test_quantity", ()) for folder in folders
     )
-    actual = sorted(
-        (case.get("classname", ""), case.get("name", ""), [child.tag for child in case])
+    actual = Counter(
+        (
+            case.get("classname", ""),
+            case.get("name", ""),
+            tuple(child.tag for child in case),
+        )
         for case in ElementTree.fromstring(report).iter("testcase")
     )
     if actual != expected:
+        missing = next(iter(expected - actual), None)
+        extra = next(iter(actual - expected), None)
         raise AssertionError(
-            f"expected `{expected}`, found `{actual}` (R-165)\nhelp: examine test discovery and skipped tests"
+            f"first missing pass `{missing}`, first unexpected result `{extra}` (R-165)\n"
+            "help: examine test discovery and skipped tests"
         )
 
 

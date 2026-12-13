@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -208,3 +209,150 @@ class LocalChecksTest(unittest.TestCase):
             )
             self.assertEqual(env["UV_OFFLINE"], "1")
             self.assertEqual(env["UV_NO_CONFIG"], "1")
+
+
+class ReviewHistoryTest(unittest.TestCase):
+    """Run the preparation example only. Never start a review client."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.repository = self.root / "source"
+        self.repository.mkdir()
+        probe.run(self.repository, *probe.GIT_INIT)
+        skill = probe.ROOT / "template/.agents/skills/review-change/SKILL.md"
+        self.prepare = skill.read_text().split("```sh\n", 1)[1].split("\n```", 1)[0]
+        for tool in ("git", "mktemp"):
+            (self.root / tool).symlink_to(shutil.which(tool))
+        self.start = self.commit("old")
+
+    def run_git(self, *arguments):
+        return probe.run(self.repository, "git", *arguments).strip()
+
+    def commit(self, rule, *parents):
+        (self.repository / "rule").write_text(rule + "\n")
+        (self.repository / "count").write_text(str(len(parents)) + "\n")
+        self.run_git("add", "rule", "count")
+        tree = self.run_git("write-tree")
+        flags = [part for parent in parents for part in ("-p", parent)]
+        return self.run_git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit-tree",
+            tree,
+            "-m",
+            rule,
+            *flags,
+        )
+
+    def prepare_diff(self, base, head):
+        self.run_git("update-ref", "HEAD", head)
+        return subprocess.run(
+            ["/bin/sh", "-c", self.prepare],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            cwd=self.repository,
+            env={
+                "PATH": str(self.root),
+                "HOME": str(self.root),
+                "TMPDIR": str(self.root),
+                "LC_ALL": "C",
+                "base": base,
+                "head": head,
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    def read_diff(self, base, head):
+        result = self.prepare_diff(base, head)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return (Path(result.stdout.strip()) / "pr.diff").read_text()
+
+    def test_two_merge_bases_cannot_select_one_side_of_the_review(self):
+        left = self.commit("left", self.start)
+        right = self.commit("right", self.start)
+        base = self.commit("base", left, right)
+        head = self.commit("head", right, left)
+        bases = self.run_git("merge-base", "--all", base, head).splitlines()
+        self.assertCountEqual(bases, [left, right])
+        result = self.prepare_diff(base, head)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("multiple merge bases", result.stderr)
+
+    def test_shallow_history_can_hide_a_reverted_rule(self):
+        # Leave history beyond both depths so the retry is still shallow.
+        fork = self.start
+        for rule in ("one", "two", "three", "old"):
+            fork = self.commit(rule, fork)
+        base = self.commit("required", fork)
+        first = self.commit("first", base)
+        second = self.commit("second", first)
+        side = self.commit("side", fork)
+        head = self.commit("old", second, side)
+        self.assertEqual(self.run_git("merge-base", "--all", base, head), base)
+        self.run_git("update-ref", "refs/heads/main", head)
+        self.run_git("update-ref", "refs/heads/base", base)
+        shallow = self.root / "copy"
+        self.run_git(
+            "clone",
+            "--quiet",
+            "--depth=3",
+            "--no-single-branch",
+            self.repository.as_uri(),
+            str(shallow),
+        )
+        self.repository = shallow
+        self.assertEqual(self.run_git("merge-base", "--all", base, head), fork)
+        self.assertEqual(
+            self.run_git("diff", "--name-only", f"{base}...{head}"), "count"
+        )
+        result = self.prepare_diff(base, head)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("`git merge-base --is-ancestor` returned 1\n", result.stderr)
+        self.assertIn("help: fetch more history and verify both commits", result.stderr)
+
+        self.run_git("fetch", "--quiet", "--deepen=1", "origin")
+        self.assertEqual(self.run_git("rev-parse", "--is-shallow-repository"), "true")
+        self.assertEqual(self.run_git("merge-base", "--all", base, head), base)
+        diff = self.read_diff(base, head)
+        self.assertIn("-required\n+old\n", diff)
+        self.assertIn("-1\n+2\n", diff)
+
+    def assert_head_changes(self, diff):
+        self.assertIn("diff --git a/count b/count\n", diff)
+        self.assertIn("-0\n+1\n", diff)
+        self.assertIn("diff --git a/rule b/rule\n", diff)
+        self.assertIn("-old\n+new\n", diff)
+        self.assertNotIn("other", diff)
+
+    def test_diverged_branches_show_only_the_head_change(self):
+        base = self.commit("other", self.start)
+        head = self.commit("new", self.start)
+        diff = self.read_diff(base, head)
+        self.assert_head_changes(diff)
+
+        # A local graft makes the other branch appear to be the parent.
+        grafts = self.repository / ".git/info/grafts"
+        grafts.parent.mkdir(exist_ok=True)
+        grafts.write_text(f"{head} {base}\n")
+        repeated = self.read_diff(base, head)
+        self.assert_head_changes(repeated)
+        self.assertEqual(repeated, diff)
+        self.assertEqual(grafts.read_text(), f"{head} {base}\n")
+
+    def test_local_replacement_cannot_change_the_reviewed_commit(self):
+        head = self.commit("published", self.start)
+        local = self.commit("local", self.start)
+        self.run_git("replace", head, local)
+        self.assertIn("+local", self.run_git("diff", f"{self.start}...{head}"))
+        diff = self.read_diff(self.start, head)
+        self.assertIn("-old\n+published\n", diff)
+        self.assertNotIn("+local", diff)
+        self.assertEqual(self.run_git("replace", "--list"), head)

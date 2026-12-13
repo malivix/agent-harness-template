@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,320 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,370 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -50,6 +50,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [x] Compare [review histories](#can-two-matching-diffs-omit-a-change). Run `python3 -B -m unittest tools.test_probe_local_checks.ReviewHistoryTest`.
 - [x] Check [index changes during recovery](#can-the-index-change-during-recovery). Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`.
 - [x] Check [recovery before an upgrade](#can-an-upgrade-restore-the-wrong-content). Run the focused examples below.
 - [x] Check the [installed instructions](#can-an-installation-pass-without-its-instructions), the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
@@ -104,11 +105,15 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Next, test recovery when the index changes between commands.
 - 2026-12-13. The [index trial](#can-the-index-change-during-recovery) rejected both copies that differed after the index changed back.
   Next, check a real handoff with independent evidence for the intended version.
+- 2026-12-13. All four [review history tests](#can-two-matching-diffs-omit-a-change) passed.
+  Independent review found a local graft that added two unrelated files. The revised diff matched all four intended files.
+  Next, compare review quality on changes across files with the same inputs for both prompts.
 
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Require one merge base and use the original Git objects. | A short history can hide a change. See [R-147](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check the index entry and the recovered file separately. | A change of permission can leave the content intact. A temporary change can leave both readings equal. |
 | 2026-12-13 | **Proposed.** Check the source of each missing file before an upgrade. | A template copy can pass the gate without a project requirement. |
 | 2026-12-13 | **Proposed.** Link the core instructions from the installation guide. Check the Git listing after staging. | The links check can see files that a clone will lack. |
@@ -150,6 +155,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
+| Compare review histories | 0/4 → 4/4 bad inputs stopped or corrected | helped | The control and the retry passed. The trial tested the diff only. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
 | Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |
 | Check disagreement for both prompts and run the original command | 11/14 → 14/14 changes detected | helped | The first tests checked disagreement only for the comparison prompt. |
@@ -599,6 +605,52 @@ The first revision compared two incomplete diffs. The [Git option](https://git-s
 
 These trials test the commands only. They cannot establish review quality or protect files from another writer.
 Comparisons can miss a change between reads. Keep the final comparison in the delivery procedure.
+
+### Can two matching diffs omit a change?
+
+**Yes.** At `4412676`, the [review commands](../../../template/.agents/skills/review-change/SKILL.md) accepted four incorrect or uncertain inputs.
+The two commits had the expected IDs. The problem was the history that Git used to compare them.
+
+| History | Result before the change | Expected result now |
+| --- | --- | --- |
+| Two branches merge each other independently | Git warned about two merge bases and selected one. The command returned 0. | Stop before review. |
+| A shallow clone has both commits and one apparent merge base | The diff showed the change to `count`. It omitted the removal of `required` from `rule`. | Stop. Fetch one more level in this example. Show both changes. |
+| A local replacement changes the head | The diff showed `local` in place of `published`. | Show `published`. Keep the local replacement intact. |
+| A local graft changes the parent of the head | The diff omitted `count` and compared `rule` with the other branch. | Use the original parent. Keep the graft file intact. |
+| Two branches diverge from one commit in a full clone | The diff showed the head change only. | Keep that result. |
+
+Run `python3 -B -m unittest tools.test_probe_local_checks.ReviewHistoryTest`. Expect four passes.
+The tests run the first shell example in temporary projects. The shallow clone uses a local file URL.
+The head has two parents. One path reaches the base through two other commits.
+The shorter path reaches an earlier version of the rule. At depth three, Git sees only the shorter path to a common ancestor.
+After the fetch, the clone is still shallow. The base is now a visible ancestor of the head.
+
+[Git can have several best common ancestors](https://git-scm.com/docs/git-merge-base).
+In a [shallow repository](https://git-scm.com/docs/shallow), the history can end at an intermediate commit.
+Use [`git diff --merge-base`](https://git-scm.com/docs/git-diff) with the two IDs.
+Both tested Git versions rejected multiple merge bases with this command.
+For a shallow clone, first require a visible path from the head to the base.
+The separate review shell [ignores replacement objects](https://git-scm.com/docs/git-replace).
+An independent reviewer found that this setting left a second mechanism active.
+A graft file can give a commit different parents. The review shell now selects an absent graft file in its private folder.
+Neither setting restores a working file. Verify the review inputs against the original commits.
+
+I repeated the reviewer's case at `c761451`. I set `GIT_GRAFT_FILE` to a temporary file.
+Its only line gave the head ID and the parent of the base, with one space between the IDs.
+Both diff calls agreed on six files. With the new commands, both matched the four files in the original diff.
+I repeated the comparison in sh, Bash and Zsh on macOS.
+
+I repeated the four cases with SHA-1 and SHA-256 on macOS and Linux on one host.
+Git 2.56.1 and 2.39.5 gave the same results. Six partial changes each failed at least one test.
+One used the old three-dot comparison. Two permitted or rejected all shallow clones.
+Two used replacements or grafts. One compared the tips directly.
+A second reader asked whether two identical results could omit the same file.
+At `3fab693`, I limited the diff to `rule`. The test for diverged branches passed with `count` missing.
+It now requires both paths and their changes before and after the graft. The same omission failed the test.
+
+All 20 inputs in the [paired replay](#can-two-reviews-share-a-checkout) still matched.
+The replay used local substitutes for the review clients. It did not measure review quality.
+The skill grew from 493 to 543 words. No hook or permission changed.
 
 ### Which commits did CI test?
 

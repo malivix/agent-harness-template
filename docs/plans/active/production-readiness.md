@@ -1719,9 +1719,13 @@ I changed one field at a time in each record. The reader rejected all 100 copies
 I selected a step, used a Boolean exit code, removed the first row, changed the head or marked the tree dirty.
 
 1. Build the runner as in the [delivery trial](#which-run-describes-the-commit).
-2. Run `python3 -B -m unittest tools.test_report_gate`. Eight cases passed on macOS and Linux ARM64.
+2. Run `python3 -B -m unittest tools.test_report_gate`. Ten cases passed on macOS and Linux ARM64.
 3. For a new sample, keep the command and its timestamped folder. Use the [guide](../../guide/README.md#report-one-git-check).
    Compare the printed counts, step IDs and reasons with the original rows. Keep failure details private.
+
+Review found two valid records the first version refused. A monorepo test now names the failing `quick@web` step.
+Two runs in one millisecond can have the same timestamp. The reader now accepts the numbered suffix.
+Run the command from the project root so the expected commit comes from the right repository.
 
 Only the original producer knows the complete command. A report-only invocation can leave an earlier file intact.
 The reader checks internal consistency. A writer can replace both rows and totals.

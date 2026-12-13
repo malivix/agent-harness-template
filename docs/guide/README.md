@@ -442,11 +442,12 @@ Follow section 5 for the second pull request.
 ### Report one Git check
 
 Use the [reader](../../tools/report_gate.py) in a trusted template clone on macOS or Linux.
-Use Python 3.11 or later. Give the expected tier and full commit ID.
-Copy the run folder from the original command. A later retry can check different steps.
+Start in the project root. Use Python 3.11 or later. Give the expected tier and full commit ID.
+Set `run_folder` to the folder from the original command. A later retry can check different steps.
 
 ```sh
-python3 -B tools/report_gate.py fast "$(git rev-parse HEAD)" "$run_folder"
+template=~/src/agent-harness-template
+python3 -B "$template/tools/report_gate.py" fast "$(git rev-parse HEAD)" "$run_folder"
 ```
 
 The first line gives the recorded gate exit. The next lines separate PASS from REPORT in the printed count.
@@ -458,7 +459,8 @@ If the report gives a line index, read that item in the JSON array privately. Th
 - Exit 2 means the reader could not use this record. Check the original file and scope.
 
 The reader expects a regular UTF-8 `gate.json` of at most 8 MiB in a timestamped run folder.
-Keep the folder name when you copy a record.
+Keep the folder name and any numeric suffix when you copy a record.
+Use step and unit IDs with ASCII letters, digits, dots, underscores or hyphens. The reader accepts `step@unit`.
 Use the [delivery procedure](../../template/.agents/skills/ship-a-change/SKILL.md#reporting) for other formats and scopes.
 This local summary cannot authenticate a record, confirm the last command or prove CI coverage.
 

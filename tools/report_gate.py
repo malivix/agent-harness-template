@@ -16,7 +16,7 @@ else:
 LIMIT_BYTES = 8 * 1024 * 1024
 FIELDS = {"tier", "head", "code", "clean", "steps", "staged", "lines"}
 LABELS = ("PASS", "REPORT", "FAIL", "UNKNOWN", "DEFER", "SKIP", "GATE-DIFF")
-HEADER = re.compile(r"([A-Z-]+ +)([a-zA-Z0-9][a-zA-Z0-9_.-]*): (.+)", re.DOTALL)
+HEADER = re.compile(r"([A-Z-]+ +)([a-zA-Z0-9_.-]+(?:@[a-zA-Z0-9_.-]+)?): (.+)", re.DOTALL)
 EXAMINED = r"[1-9][0-9]* examined in [0-9]+\.[0-9] s"
 SKIP_REASONS = {
     "no changed path matches", "no merge base", "no crate changed",
@@ -27,28 +27,31 @@ SKIP_REASONS = {
 
 def require(condition, problem):
     if not condition:
-        raise RecordError("gate", problem, "check the original command, commit and gate.json")
+        raise RecordError("gate", problem, "check the original command, commit and `gate.json`")
 
 
 def open_record(path, flags):
     return os.open(path, flags | os.O_NONBLOCK | os.O_NOFOLLOW)
 
 
-def read_lines(folder, tier, head):
-    require(re.fullmatch(r"[0-9]{8}T[0-9]{6}\.[0-9]{3}Z", folder.name),
+def read_record(folder):
+    require(re.fullmatch(r"[0-9]{8}T[0-9]{6}\.[0-9]{3}Z(?:-(?:[2-9]|[1-9][0-9]|100))?", folder.name),
             "expected the run folder from the command")
     require(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "requires POSIX file flags")
     require(not folder.is_symlink(), "the run folder is a link")
     with open(folder / "gate.json", "rb", opener=open_record) as stream:
         require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), "expected a regular file")
         data = stream.read(LIMIT_BYTES + 1)
-    require(len(data) <= LIMIT_BYTES, "gate.json exceeds 8 MiB")
-    gate = decode_record(data.decode("utf-8"))
+    require(len(data) <= LIMIT_BYTES, "`gate.json` exceeds `8 MiB`")
+    return decode_record(data.decode("utf-8"))
+
+
+def validate_scope(gate, tier, head):
     require("advisory" not in gate, "advisory record")
     require(gate.keys() == FIELDS, "unexpected gate fields")
     require(valid_sha(head) and head == gate["head"], "expected the full commit ID")
     require(tier == gate["tier"], "wrong tier")
-    require(gate["clean"] is True, "local edits at the start of the run")
+    require(gate["clean"] is True, "the run lacks a stable clean commit")
     require(gate["staged"] is False and gate["steps"] == [], "staged or selected steps")
     require(type(gate["code"]) is int and gate["code"] in (0, 1), "invalid gate exit code")
     lines = gate["lines"]
@@ -127,13 +130,13 @@ def main():
     parser.add_argument("folder", type=Path, help="run folder printed by verify")
     arguments = parser.parse_args()
     try:
-        lines, code = read_lines(arguments.folder, arguments.tier, arguments.head)
+        lines, code = validate_scope(read_record(arguments.folder), arguments.tier, arguments.head)
         report, status = summarize(lines, code, arguments.folder.name)
     except RecordError as error:
         print(error, file=sys.stderr)
         return 2
     except (OSError, UnicodeError):
-        print("Cannot read the gate (gate-input)\nhelp: use a regular UTF-8 file on POSIX", file=sys.stderr)
+        print("cannot read the gate (gate-input)\nhelp: use a regular UTF-8 file on POSIX", file=sys.stderr)
         return 2
     print(f"{arguments.tier} {arguments.head} {arguments.folder.name} exit {code}")
     print(*report, sep="\n")

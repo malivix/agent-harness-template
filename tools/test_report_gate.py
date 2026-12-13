@@ -8,9 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 if __package__:
-    from .probe_gate_reports import HARNESS, commit, prepare, run
+    from .probe_gate_reports import GIT_INIT, HARNESS, commit, prepare, run
+    from .probe_units import setup as setup_units
 else:
-    from probe_gate_reports import HARNESS, commit, prepare, run
+    from probe_gate_reports import GIT_INIT, HARNESS, commit, prepare, run
+    from probe_units import setup as setup_units
 
 
 class GateReport(unittest.TestCase):
@@ -133,3 +135,30 @@ class GateReport(unittest.TestCase):
         saved = self.path.rename(self.root / "saved")
         self.path.symlink_to(saved)
         self.read_report(2)
+
+    def test_names_failed_unit(self):
+        self.root = self.root / "units"
+        setup_units(self.root, ["api", "web"], 1)
+        project = self.root / "harness/project.toml"
+        project.write_text(project.read_text().replace('vcs = "none"', 'vcs = "git"'))
+        (self.root / ".gitignore").write_text(".artifacts/\n.harness/\ntarget/\n")
+        run(self.root, *GIT_INIT)
+        run(self.root, "git", "add", "--", "harness", "apps", "shared.txt", "trial.sh",
+            "AGENTS.md", "CLAUDE.md", ".gitignore", "src")
+        commit(self.root, "test: configure two units")
+        run(self.root, "git", "switch", "-qc", "codex/web")
+        (self.root / "apps/web/broken").touch()
+        run(self.root, "git", "add", "--", "apps/web/broken")
+        commit(self.root, "test: plant a failure in web")
+        self.verify("--all-units", expected=1)
+        self.assertIn("FAIL quick@web", self.read_report(1))
+
+    def test_same_millisecond_run_name(self):
+        gate = self.verify()
+        folder = self.path.parent
+        for suffix in ("-2", "-100"):
+            destination = folder.with_name(folder.name + suffix)
+            destination.mkdir()
+            self.path = destination / "gate.json"
+            self.path.write_text(json.dumps(gate).replace(folder.name, destination.name))
+            self.assertIn(destination.name, self.read_report(0))

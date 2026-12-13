@@ -7,6 +7,8 @@ Exit 0 means both faults were detected, 1 means a missed fault and 2 means
 invalid evidence. This optional trial uses a temporary folder without Git.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -258,39 +260,64 @@ def decode_record(raw):
     return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
 
 
+@dataclass(frozen=True)
+class ProgramFiles:
+    """An absent file and an empty file have different meanings."""
+
+    stdout: bytes | None
+    stderr: bytes | None
+    log: bytes | None
+    failures: bytes | None
+
+
+def check_output(step, files, *, message=None, detail=None):
+    if step is Step.FAIL:
+        if files.failures is None or not detail:
+            raise TrialError("missing final failure record")
+        failures = decode_record(files.failures)
+        if failures != [{"step": "quick", "state": "fail", "detail": detail}]:
+            raise TrialError("the final failure record differs from the gate")
+    elif files.failures is not None:
+        raise TrialError("unexpected failure record for a successful run")
+    stdout, stderr, log = files.stdout, files.stderr, files.log
+    if step is Step.SKIP:
+        if any(data is not None for data in (stdout, stderr, log)):
+            raise TrialError("a skipped step has program output")
+        return None
+    if stdout is None or not stderr or log != stdout + b"--- stderr ---\n" + stderr:
+        raise TrialError("the log differs from the program output")
+    if step is Step.FAIL:
+        error = next(iter(cargo_errors(stderr.decode())), None)
+        if not error or message != f"the program exited with 101: {error}":
+            raise TrialError("the finding differs from the first Cargo error")
+    return log.decode()
+
+
+def read_optional(path):
+    try:
+        return read_file(path)
+    except FileNotFoundError:
+        return None
+
+
 def read_result(folder, code, mode):
     gate = decode_record(read_file(folder / "gate.json"))
     record = decode_record(read_file(folder / "quality/quick.json"))
     step = check_gate(code, gate, record, folder, mode)
-    failure_path = folder / "failures.json"
+    read_stream = read_optional if step is Step.SKIP else read_file
+    read_failures = read_file if step is Step.FAIL else read_optional
+    files = ProgramFiles(
+        read_stream(folder / "quick.stdout"),
+        read_stream(folder / "quick.stderr"),
+        read_stream(folder / "quick.log"),
+        read_failures(folder / "failures.json"),
+    )
     if step is Step.FAIL:
         detail = next(line for line in gate["lines"] if line.startswith("quick:"))
-        failures = decode_record(read_file(failure_path))
-        if failures != [{"step": "quick", "state": "fail", "detail": detail}]:
-            raise TrialError("the final failure record differs from the gate")
-    elif os.path.lexists(failure_path):
-        raise TrialError("unexpected failure record for a successful run")
-    if step is Step.SKIP:
-        if any(
-            os.path.lexists(folder / name)
-            for name in ("quick.log", "quick.stdout", "quick.stderr")
-        ):
-            raise TrialError("a skipped step has program output")
-        return None
-    stdout = read_file(folder / "quick.stdout")
-    stderr = read_file(folder / "quick.stderr")
-    log = read_file(folder / "quick.log")
-    if not stderr or log != stdout + b"--- stderr ---\n" + stderr:
-        raise TrialError("the log differs from the program output")
-    if step is Step.FAIL:
-        error = next(iter(cargo_errors(stderr.decode())), None)
-        if (
-            not error
-            or record["findings"][0]["message"]
-            != f"the program exited with 101: {error}"
-        ):
-            raise TrialError("the finding differs from the first Cargo error")
-    return log.decode()
+        return check_output(
+            step, files, message=record["findings"][0]["message"], detail=detail
+        )
+    return check_output(step, files)
 
 
 @dataclass(frozen=True)
@@ -382,8 +409,17 @@ def snapshot(root, *, version=None, unchanged=None):
     try:
         path.with_suffix(".pending").lstat()
     except FileNotFoundError:
-        pass
+        is_pending = False
     else:
+        is_pending = True
+    inputs = project_files(root) if unchanged is None else None
+    return check_snapshot(
+        current, inputs, is_pending=is_pending, version=version, unchanged=unchanged
+    )
+
+
+def check_snapshot(current, inputs, *, is_pending, version=None, unchanged=None):
+    if is_pending:
         raise TrialError("verification left a pending snapshot")
     if unchanged is not None:
         # A failed check must preserve the previous project, even after an edit.
@@ -392,11 +428,13 @@ def snapshot(root, *, version=None, unchanged=None):
         return current
     saved = decode_record(current.raw)
     if (
-        set(saved) != {"version", "files"}
+        not isinstance(inputs, dict)
+        or not isinstance(saved, dict)
+        or set(saved) != {"version", "files"}
         or type(saved["version"]) is not int
         or not (3 <= saved["version"] <= 0xFFFF_FFFF)
         or (version is not None and saved["version"] != version)
-        or saved["files"] != project_files(root)
+        or saved["files"] != inputs
     ):
         raise TrialError("expected a complete snapshot matching the project")
     return current

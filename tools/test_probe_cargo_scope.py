@@ -2,11 +2,14 @@
 
 import json
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from functools import partial
 from io import StringIO
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 if __package__:
     from . import probe_cargo_scope as probe
@@ -332,6 +335,64 @@ def complete_gate(code, *lines):
     }
 
 
+def write_output(root, log):
+    stdout, stderr = log.split(SEPARATOR)
+    (root / "quick.stdout").write_bytes(stdout.encode())
+    (root / "quick.stderr").write_bytes(stderr.encode())
+    (root / "quick.log").write_bytes(log.encode())
+
+
+def write_records(root, gate, record):
+    (root / "quality").mkdir(exist_ok=True)
+    (root / "gate.json").write_text(json.dumps(gate))
+    (root / "quality/quick.json").write_text(json.dumps(record))
+
+
+def write_failure(root, message, count=1, *, log=LINT_FAILURE):
+    write_output(root, log)
+    item = {
+        "qm": "QM-38",
+        "message": "the program exited with 101: " + message,
+        "fix": "inspect the log",
+        "path": None,
+        "line": None,
+        "value": None,
+        "limit": None,
+    }
+    detail = f"quick: {item['message']}; inspect the log"
+    gate = complete_gate(
+        1,
+        f"FAIL quick: {count} failing findings",
+        detail,
+        f"log: {root / 'quick.log'}",
+        f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
+    )
+    record = {"step": "quick", "state": "fail", "examined": 1, "findings": [item]}
+    write_records(root, gate, record)
+    (root / "failures.json").write_text(
+        json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
+    )
+
+
+def write_success(root, log):
+    if log is None:
+        gate = complete_gate(
+            0,
+            "SKIP quick: no unit selected",
+            f"2 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: {root}",
+        )
+        record = {"step": "quick", "state": "skipped", "examined": 0, "findings": []}
+    else:
+        write_output(root, log)
+        gate = complete_gate(
+            0,
+            "PASS quick: 1 examined in 0.1 s",
+            f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
+        )
+        record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
+    write_records(root, gate, record)
+
+
 class GateAgreement(unittest.TestCase):
     def setUp(self):
         self.gate = complete_gate(
@@ -365,49 +426,20 @@ class GateAgreement(unittest.TestCase):
                     Path("run"),
                 )
 
-    def write_failure(self, root, message, count=1):
-        (root / "quality").mkdir(exist_ok=True)
-        (root / "quick.stdout").write_text("")
-        (root / "quick.stderr").write_text(LINT_STDERR)
-        (root / "quick.log").write_text(LINT_FAILURE)
-        item = {
-            "qm": "QM-38",
-            "message": "the program exited with 101: " + message,
-            "fix": "inspect the log",
-            "path": None,
-            "line": None,
-            "value": None,
-            "limit": None,
-        }
-        detail = f"quick: {item['message']}; inspect the log"
-        gate = complete_gate(
-            1,
-            f"FAIL quick: {count} failing findings",
-            detail,
-            f"log: {root / 'quick.log'}",
-            f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
-        )
-        record = dict(self.record, state="fail", findings=[item])
-        (root / "gate.json").write_text(json.dumps(gate))
-        (root / "quality/quick.json").write_text(json.dumps(record))
-        (root / "failures.json").write_text(
-            json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
-        )
-
     def test_diagnostic_must_come_from_the_program_log(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             error = "error: unused variable: `trial_unused`"
-            self.write_failure(root, error)
+            write_failure(root, error)
             self.assertIn(error, probe.read_result(root, 1, probe.Mode.DEFAULT))
             for message, count in [("error: missing tool", 1), ("", 1), (error, 0)]:
-                self.write_failure(root, message, count)
+                write_failure(root, message, count)
                 with (
                     self.subTest(message=message, count=count),
                     self.assertRaises(ValueError),
                 ):
                     probe.read_result(root, 1, probe.Mode.DEFAULT)
-            self.write_failure(root, error)
+            write_failure(root, error)
             (root / "quick.stdout").write_text("extra output")
             with self.assertRaisesRegex(ValueError, "log differs"):
                 probe.read_result(root, 1, probe.Mode.DEFAULT)
@@ -415,7 +447,7 @@ class GateAgreement(unittest.TestCase):
     def test_gate_requires_matching_final_failures(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             final = root / "failures.json"
             final.unlink()
             with self.assertRaises(FileNotFoundError):
@@ -435,10 +467,7 @@ class GateAgreement(unittest.TestCase):
             root = Path(folder).resolve()
             (root / "quality").mkdir()
             (root / "quality/quick.json").write_text(json.dumps(self.record))
-            stdout, stderr = HEALTHY.split(SEPARATOR)
-            (root / "quick.stdout").write_text(stdout)
-            (root / "quick.stderr").write_text(stderr)
-            (root / "quick.log").write_text(HEALTHY)
+            write_output(root, HEALTHY)
             summary = (
                 f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}"
             )
@@ -475,10 +504,7 @@ class GateAgreement(unittest.TestCase):
             (wide / "gate.json").write_text(
                 json.dumps(complete_gate(0, "PASS quick: 1 examined in 0.1 s", summary))
             )
-            stdout, stderr = HEALTHY.split(SEPARATOR)
-            (wide / "quick.stdout").write_text(stdout)
-            (wide / "quick.stderr").write_text(stderr)
-            (wide / "quick.log").write_text(HEALTHY)
+            write_output(wide, HEALTHY)
             with self.assertRaises(ValueError):
                 probe.read_result(retry, 0, probe.Mode.RETRY)
 
@@ -664,7 +690,7 @@ class GateAgreement(unittest.TestCase):
     def test_a_finding_must_have_exactly_the_runner_fields(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             path = root / "quality/quick.json"
             record = json.loads(path.read_text())
             record["findings"][0]["state"] = "ok"
@@ -728,7 +754,7 @@ class GateAgreement(unittest.TestCase):
     def test_missing_failure_file_identifies_the_check(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             (root / "failures.json").unlink()
             with self.assertRaisesRegex(
                 FileNotFoundError, "failures[.]json"
@@ -740,3 +766,222 @@ class GateAgreement(unittest.TestCase):
             self.assertIn("failures.json", errors.getvalue())
             self.assertIn("help:", errors.getvalue())
             self.assertNotIn(str(root), errors.getvalue())
+
+
+class ReplaySequence(unittest.TestCase):
+    def run_replay(self, skipped_retry):
+        previous, candidate = Path("old"), Path("new")
+        wide = ("--all-units",)
+        expected = []
+        for kind in ("lint", "data"):
+            failure = LINT_FAILURE if kind == "lint" else DATA_FAILURE
+            retry = None if skipped_retry == kind else failure
+            expected.extend(
+                [
+                    (kind, previous, wide, "clean", HEALTHY),
+                    (kind, previous, (), kind, ROOT_OK),
+                    (kind, candidate, (), kind, failure),
+                    (kind, candidate, wide, kind, failure),
+                    (kind, candidate, (), kind, retry),
+                    (kind, candidate, wide, "clean", HEALTHY),
+                    (kind, candidate, (), "clean", None),
+                    (kind, candidate, (), kind, failure),
+                    (kind, candidate, wide, kind, failure),
+                    (kind, candidate, wide, "clean", HEALTHY),
+                    (kind, candidate, (), "clean", None),
+                ]
+            )
+
+        def run(command, *, cwd, **options):
+            if command == ["cargo", "generate-lockfile", "--offline"]:
+                (cwd / "Cargo.lock").write_text("version = 4\n")
+                return CompletedProcess(command, 0)
+            self.assertTrue(expected, "unexpected verification")
+            name, binary, flags, fault, log = expected.pop(0)
+            self.assertEqual(command, [binary, "verify", "fast", *flags])
+            self.assertEqual(cwd, project / name)
+            setting = "deny" if fault == "lint" else "allow"
+            self.assertIn(
+                f'unused_variables = "{setting}"', (cwd / "Cargo.toml").read_text()
+            )
+            self.assertEqual(
+                (cwd / "shared.txt").read_text(), "bad" if fault == "data" else "ok"
+            )
+            folder = cwd / ".artifacts/verify" / str(len(expected))
+            folder.mkdir(parents=True)
+            if log in (LINT_FAILURE, DATA_FAILURE):
+                error = (
+                    "error: unused variable: `trial_unused`"
+                    if fault == "lint"
+                    else "error: test failed, to rerun pass `-p consumer --lib`"
+                )
+                write_failure(folder, error, log=log.replace("/project", str(cwd)))
+                return CompletedProcess(command, 1)
+            write_success(folder, log)
+            if log is not None:
+                snapshot = cwd / ".harness/state/snapshot.json"
+                snapshot.parent.mkdir(parents=True, exist_ok=True)
+                snapshot.write_text(
+                    json.dumps({"version": 3, "files": probe.project_files(cwd)})
+                )
+            return CompletedProcess(command, 0)
+
+        with (
+            TemporaryDirectory() as home,
+            patch.object(probe.subprocess, "run", run),
+            redirect_stdout(StringIO()) as output,
+        ):
+            project = Path(home).resolve() / "project"
+            result = probe.trial(candidate, project, previous)
+        self.assertEqual(expected, [])
+        return result, output.getvalue()
+
+    def test_only_a_missed_retry_changes_the_exit_after_repair(self):
+        for fault in ("lint", "data"):
+            with self.subTest(fault=fault):
+                result, output = self.run_replay(fault)
+                self.assertEqual(output.count("missed"), 1)
+                self.assertIn(f"{fault}, retry: missed, skipped", output)
+                self.assertEqual(result, 1)
+
+    def test_both_retries_detect_the_faults(self):
+        result, output = self.run_replay(None)
+        self.assertEqual(output.count("retry: detected"), 2)
+        self.assertEqual(result, 0)
+
+    def verify_command(self, mode, flags, log):
+        with TemporaryDirectory() as folder:
+            runner = probe.Runner(Path("candidate"), Path(folder).resolve(), {})
+
+            def respond(command, *, cwd, **options):
+                self.assertEqual(command, [runner.binary, "verify", "fast", *flags])
+                directory = cwd / ".artifacts/verify" / mode.name
+                directory.mkdir(parents=True)
+                write_success(directory, log)
+                return CompletedProcess(command, 0)
+
+            with patch.object(probe.subprocess, "run", respond):
+                return runner.verify(mode)
+
+    def test_only_the_wider_command_selects_all_units(self):
+        for mode, flags, log in (
+            (probe.Mode.UPGRADE, [], HEALTHY),
+            (probe.Mode.WIDE, ["--all-units"], HEALTHY),
+            (probe.Mode.RETRY, [], None),
+            (probe.Mode.DEFAULT, [], ROOT_OK),
+            (probe.Mode.IDLE, [], None),
+        ):
+            with self.subTest(mode=mode):
+                code, actual, _ = self.verify_command(mode, flags, log)
+                self.assertEqual((code, actual), (0, log))
+
+    def test_the_adapter_checks_the_requested_mode(self):
+        with self.assertRaisesRegex(probe.TrialError, "unexpected skip"):
+            self.verify_command(probe.Mode.DEFAULT, [], None)
+        with self.assertRaisesRegex(probe.TrialError, "unexpected skip"):
+            self.verify_command(probe.Mode.WIDE, ["--all-units"], None)
+        with self.assertRaisesRegex(probe.TrialError, "reuse its own snapshot"):
+            self.verify_command(probe.Mode.IDLE, [], HEALTHY)
+        code, log, _ = self.verify_command(probe.Mode.UPGRADE, [], None)
+        self.assertEqual((code, log), (0, None))
+
+
+class EvidenceComparisons(unittest.TestCase):
+    def test_compare_passing_output_in_memory(self):
+        stdout, stderr = HEALTHY.encode().split(SEPARATOR.encode())
+        output = probe.ProgramFiles(stdout, stderr, HEALTHY.encode(), None)
+        self.assertEqual(probe.check_output(probe.Step.PASS, output), HEALTHY)
+        for change in (
+            {"stderr": b""},
+            {"stderr": b"", "log": stdout + SEPARATOR.encode()},
+            {"stderr": None},
+            {"log": None},
+            {"stdout": b""},
+            {"stdout": None},
+            {"log": b"other"},
+            {"failures": b"[]"},
+        ):
+            with self.subTest(change=change), self.assertRaises(probe.TrialError):
+                probe.check_output(probe.Step.PASS, replace(output, **change))
+
+    def test_empty_output_is_still_evidence_of_execution(self):
+        empty = probe.ProgramFiles(None, None, None, None)
+        self.assertIsNone(probe.check_output(probe.Step.SKIP, empty))
+        for field in ("stdout", "stderr", "log", "failures"):
+            with self.subTest(field=field), self.assertRaises(probe.TrialError):
+                probe.check_output(probe.Step.SKIP, replace(empty, **{field: b""}))
+
+    def test_compare_the_error_and_final_record_in_memory(self):
+        message = "the program exited with 101: error: unused variable: `trial_unused`"
+        detail = f"quick: {message}; inspect the log"
+        final = json.dumps(
+            [{"step": "quick", "state": "fail", "detail": detail}]
+        ).encode()
+        files = probe.ProgramFiles(
+            b"", LINT_STDERR.encode(), LINT_FAILURE.encode(), final
+        )
+        self.assertEqual(
+            probe.check_output(probe.Step.FAIL, files, message=message, detail=detail),
+            LINT_FAILURE,
+        )
+        with self.assertRaisesRegex(probe.TrialError, "first Cargo error"):
+            probe.check_output(
+                probe.Step.FAIL,
+                files,
+                message="the program exited with 101: error: other",
+                detail=detail,
+            )
+        with self.assertRaisesRegex(probe.TrialError, "final failure record"):
+            probe.check_output(
+                probe.Step.FAIL, files, message=message, detail=detail + " extra"
+            )
+
+    def test_failure_needs_the_expected_detail_and_final_record(self):
+        message = "the program exited with 101: error: unused variable: `trial_unused`"
+        for final, detail in (
+            (None, f"quick: {message}; inspect the log"),
+            (b'[{"step":"quick","state":"fail","detail":null}]', None),
+        ):
+            files = probe.ProgramFiles(
+                b"", LINT_STDERR.encode(), LINT_FAILURE.encode(), final
+            )
+            with (
+                self.subTest(final=final),
+                self.assertRaisesRegex(probe.TrialError, "final failure record"),
+            ):
+                probe.check_output(
+                    probe.Step.FAIL, files, message=message, detail=detail
+                )
+
+    def test_compare_snapshot_to_the_expected_inputs_in_memory(self):
+        current = probe.Snapshot(b'{"version":3,"files":{}}', 1, 2, 3, 4)
+        self.assertEqual(
+            probe.check_snapshot(current, {}, is_pending=False, version=3), current
+        )
+        with self.assertRaisesRegex(probe.TrialError, "matching the project"):
+            probe.check_snapshot(current, {"file": "0" * 64}, is_pending=False)
+        with self.assertRaisesRegex(probe.TrialError, "pending"):
+            probe.check_snapshot(current, {}, is_pending=True)
+        with self.assertRaisesRegex(probe.TrialError, "matching the project"):
+            probe.check_snapshot(current, {}, is_pending=False, version=4)
+
+    def test_missing_manifest_cannot_match_missing_snapshot_entries(self):
+        missing = probe.Snapshot(b'{"version":3,"files":null}', 1, 2, 3, 4)
+        with self.assertRaisesRegex(probe.TrialError, "matching the project"):
+            probe.check_snapshot(missing, None, is_pending=False)
+
+    def test_compare_failed_snapshot_bytes_and_metadata_in_memory(self):
+        before = probe.Snapshot(b'{"version":3,"files":{}}', 1, 2, 3, 4)
+        self.assertEqual(
+            probe.check_snapshot(before, None, is_pending=False, unchanged=before),
+            before,
+        )
+        for field in ("raw", "device", "inode", "modified_ns", "changed_ns"):
+            after = replace(before, **{field: b"" if field == "raw" else 0})
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(probe.TrialError, "changed the snapshot"),
+            ):
+                probe.check_snapshot(after, None, is_pending=False, unchanged=before)
+        with self.assertRaisesRegex(probe.TrialError, "pending"):
+            probe.check_snapshot(before, None, is_pending=True, unchanged=before)

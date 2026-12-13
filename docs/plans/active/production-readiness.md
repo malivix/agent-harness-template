@@ -83,6 +83,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Repeat the [Cargo trial](#can-a-shared-input-hide-a-cargo-failure) after the owner decides on [OQ-005](../../owner-queue.md).
 - 2026-12-13. Two private changes each missed a different part of the [snapshot trial](#can-an-upgrade-keep-a-false-pass).
   Repeat both phases with the next runner candidate. Keep the trial separate from routine checks.
+- 2026-12-13. The [retry tests](#can-the-tests-detect-a-missing-retry) caught the missing step in all three cases.
+  Use these tests before the next comparison of runner builds.
 
 ## Decision log
 
@@ -116,6 +118,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
 | Cargo trial with an old snapshot | 1/2 → 2/2 incomplete changes detected | helped | The original trial missed a change that corrected only selection. The new trial also checked the retry. |
 | Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by eight words. |
+| Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 
 ## Lessons
 
@@ -562,6 +565,34 @@ It missed the fault when only the folder used an uppercase `Ü` or a separate co
 The wider check caught all four faults. All four repairs passed. A second run gave the same results.
 Use the wider command for different spellings. Repeat it after repair. The [delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md) includes this case.
 The portable trial uses matching names. The runner changes still need [OQ-005](../../owner-queue.md) and independent review.
+
+### Can the tests detect a missing retry?
+
+[Issue 46](https://github.com/malivix/agent-harness-template/issues/46) covers the order of the checks and the evidence reader.
+**Prediction.** The tests at `b298d9e` pass when the trial omits the retry.
+In a temporary copy, remove only the retry. Compare the tests before and after the change.
+Use a fake runner with two projects. Miss only one retry and require exit 1. Detect every fault and require exit 0.
+Reject the change if the tests accept the missing retry or if any of the four builds changes its result.
+Check the record comparisons in memory. Keep the tests for files and links. Keep the trial optional.
+
+**Result.** All 56 original tests passed without the retry.
+The new tests detected its removal in the control and in both cases with a missed retry.
+A separate test checks the command arguments. Only the wider check uses `--all-units`.
+The 67 focused tests passed on macOS with Python 3.9 and 3.14.
+The four builds gave the same results as in the [upgrade trial](#can-an-upgrade-keep-a-false-pass) on macOS and Linux arm64.
+Both systems used the same host. The private builds still need independent validation.
+
+The first 66 tests still passed when the adapter discarded the log.
+The revised tests run the adapter. A fake external command writes the records that the adapter reads.
+The command test checks the returned log. It detected the missing log in three cases.
+
+**Repeat the negative control**
+
+1. Run `python3 -B -m unittest tools.test_probe_cargo_scope` at the repository root. Expect `OK`.
+2. Copy `tools/` to a temporary directory. Keep the original files unchanged.
+3. Edit the copy of `probe_cargo_scope.py`. Remove `, Mode.RETRY` from the tuple that starts with `Mode.UPGRADE`.
+4. Run `python3 -B -m unittest tools.test_probe_cargo_scope` from the parent of the copied `tools/` directory.
+   Expect `FAILED (failures=3)`. Check that all three failures name `ReplaySequence`.
 
 ### Selection in a large project
 

@@ -119,6 +119,37 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
 The check stops if a runner command exceeds 10 seconds or sends more than 4,096 bytes to standard error.
 The check cannot prove that the settings work together, that a tool exists or that the project passes its checks.
 
+### Check unit paths before installation
+
+1. For a new monorepo, use Python 3.11 or later. Set the paths as above.
+2. Run the command from the project root.
+
+```sh
+python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --unit-paths "$PWD"
+```
+
+3. Compare the unit count with the expected layout. For one unit at `apps/cart`, expect this line.
+
+```text
+checked 1 unit for unquoted spaces and tabs in CI folder changes
+```
+
+The separate trial puts empty files at the pack marker paths in a temporary folder.
+It lets `init` select the units. It reads the generated setup without running it.
+It does not read the contents of the markers or print the unit names.
+
+- Exit 0 means the checks found no listed problem. Check the unit count. A root pack can hide nested markers.
+- Exit 1 can also mean that a generated step ID failed or that a CI folder change uses an unquoted space or tab.
+  For `settings-unit-name`, check the unit names against the step ID rules.
+  For `settings-unit-path`, find the numbered `[[unit]]` in a disposable install. Start at 1 in `harness/project.toml`.
+  Check the matching `cd` in both CI jobs. Resolve the path with the owner before you use the workflow.
+- Exit 2 means the check is incomplete. Use a stable copy without links. For a timeout, retry with a release build.
+  For `settings-unit-copy`, use a system that preserves the case of each folder name.
+  Each scan allows 100,000 entries and 4,096 markers. The generated project file must fit in 1 MiB.
+
+The trial checks the root and two folder levels. It checks the current packs' `cd` commands for spaces and tabs only.
+It cannot validate shell syntax, existing project settings, explicit pack choices or upgrades.
+
 ### Install the files
 
 Run `init` at the project root. Replace `my-login` with the GitHub login of the owner.

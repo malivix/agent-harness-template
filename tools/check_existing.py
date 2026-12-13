@@ -1,4 +1,4 @@
-"""Try the runner's three retained settings files separately before installation."""
+"""Check retained settings and optional unit paths before installation."""
 
 import argparse
 import os
@@ -132,29 +132,187 @@ def snapshot(project):
         raise TrialError("input", "cannot read the settings", "check access and use regular files without links") from None
 
 
+UNIT_INIT = ("init", "--from", ROOT, "--vcs", "none", "--layout", "monorepo",
+             "--name", "sample", "--owner", "example", "--yes")
+# Match the candidate folders in runner/src/scaffold/detect.rs.
+SKIPPED = {"vendor", "third_party", "target", "node_modules", "__pycache__"}
+UNIT_DEPTH = 2
+ENTRY_LIMIT = 100_000
+MARKER_LIMIT = 4096
+REPORT_LIMIT = 5
+
+
+def marker_names():
+    try:
+        import tomllib
+    except ImportError:
+        raise TrialError("python", "missing `tomllib`", "use Python `3.11` or later for `--unit-paths`") from None
+    names = {}
+    try:
+        for path in (ROOT / "packs").glob("*/pack.toml"):
+            with path.open("rb") as stream:
+                data = stream.read(FILE_BYTES + 1)
+            if len(data) > FILE_BYTES:
+                raise ValueError
+            for name in tomllib.loads(data.decode())["pack"]["detect"]:
+                if not isinstance(name, str) or Path(name).name != name or name in {"", ".."}:
+                    raise ValueError
+                names[name.casefold()] = name
+        if not names:
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        raise TrialError("packs", "cannot read pack markers", "check the template and its pack definitions") from None
+    return names
+
+
+def scan_markers(project, names):
+    """Keep only marker locations. Never read or copy the project's manifests."""
+    paths = set()
+    count = 0
+
+    def visit(directory, relative):
+        nonlocal count
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                count += 1
+                if count > ENTRY_LIMIT:
+                    raise TrialError("unit-size", "unit scan limit reached", "review the complete layout separately")
+                path = relative / entry.name
+                if entry.name.startswith(".") or entry.name in SKIPPED:
+                    continue
+                is_candidate = len(path.parts) <= UNIT_DEPTH
+                if entry.is_symlink() and (is_candidate or entry.name.casefold() in names):
+                    raise TrialError("unit-input", "linked unit input", "use a stable copy without links")
+                if is_candidate and entry.is_dir(follow_symlinks=False):
+                    descend(entry.name, path, directory)
+                elif entry.name.casefold() in names and entry.is_file(follow_symlinks=False):
+                    record(directory, path)
+
+    def record(directory, path):
+        # Respect the source file system when the marker differs only in case.
+        name = names[path.name.casefold()]
+        try:
+            status = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if stat.S_ISREG(status.st_mode):
+            str(path).encode("utf-8")
+            paths.add(path.parent / name)
+        if len(paths) > MARKER_LIMIT:
+            raise TrialError("unit-size", "too many pack markers", "review the complete layout separately")
+
+    def descend(name, path, parent):
+        directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            visit(directory, path)
+        finally:
+            os.close(directory)
+
+    try:
+        descend(project, Path(), None)
+    except (OSError, UnicodeError):
+        raise TrialError("unit-input", "cannot scan units", "check access and use a stable copy without links") from None
+    return paths
+
+
+def split_units(folder):
+    """Match the current pack prefix literally. Never execute a generated setup command."""
+    import tomllib
+    try:
+        with (folder / "harness/project.toml").open("rb") as stream:
+            data = stream.read(FILE_BYTES + 1)
+        if len(data) > FILE_BYTES:
+            raise TrialError("unit-size", "generated project exceeds `1 MiB`", "review the complete layout separately")
+        project = tomllib.loads(data.decode())
+        units = project.get("unit", [])
+        setup = project["ci"]["setup"]
+        if not isinstance(units, list) or not isinstance(setup, list):
+            raise TypeError
+        if not all(isinstance(line, str) for line in setup):
+            raise TypeError
+        paths = [unit["path"] for unit in units]
+        return len(paths), affected_units(paths, setup)
+    except (OSError, KeyError, TypeError, RecursionError, tomllib.TOMLDecodeError, UnicodeError):
+        raise TrialError("unit-output", "cannot read generated units", "check the runner and template") from None
+
+
+def affected_units(paths, setup):
+    return [index for index, path in enumerate(paths, 1)
+            if re.search(r"[ \t]", path) and any(line.startswith(f"cd {path} && ") for line in setup)]
+
+
+def check_units(runner, markers, names):
+    with TemporaryDirectory(dir="/tmp") as work:
+        folder = Path(work).resolve()
+        try:
+            for marker in markers:
+                path = folder / marker
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(exist_ok=False)
+            # Two distinct parents on the source volume can become one in /tmp.
+            if scan_markers(folder, names) != markers:
+                raise FileExistsError
+        except (FileExistsError, NotADirectoryError):
+            raise TrialError("unit-copy", "temporary layout differs from the source",
+                             "use a system that preserves all folder names") from None
+        code, error = run(runner, folder, UNIT_INIT)
+        if code == 3 and error.startswith(b"harness/gates.toml:") and b"must be kebab case" in error:
+            return TrialError("unit-name", "runner rejected a generated step ID",
+                              "check unit names in a disposable copy before installation")
+        if code:
+            raise TrialError("unit-init", "cannot install the layout", "check `init` in a disposable copy")
+        return split_units(folder)
+
+
+def report_units(result):
+    if isinstance(result, TrialError):
+        print(result)
+        return 1
+    count, split = result
+    if len(split) > REPORT_LIMIT:
+        print(f"{len(split)} affected units. Showing the first {REPORT_LIMIT}.")
+    for index in split[:REPORT_LIMIT]:
+        print(TrialError("unit-path", f"unquoted space or tab in CI setup for unit `{index}`",
+                         "check the corresponding `[[unit]]` in a disposable install before using CI"))
+    if not split:
+        noun = "unit" if count == 1 else "units"
+        print(f"checked {count} {noun} for unquoted spaces and tabs in CI folder changes")
+    return int(bool(split))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
     parser.add_argument("--runner", type=Path, default=RUNNER, help="absolute path to the trusted runner")
+    parser.add_argument("--unit-paths", action="store_true", help="also try pack detection with empty markers")
     args = parser.parse_args()
     project = args.project
     try:
         if not args.runner.is_absolute():
             raise TrialError("runner", "relative runner path", "use the absolute path to the trusted runner")
         inputs = snapshot(project)
-        if not inputs:
-            print("no retained settings in scope")
-            return 0
+        names = marker_names() if args.unit_paths else {}
+        markers = scan_markers(project, names) if names else set()
         results = {name: check(args.runner, name, data) for name, data in inputs.items()}
+        units = check_units(args.runner, markers, names) if markers else None
+        if names and scan_markers(project, names) != markers:
+            raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")
         if snapshot(project) != inputs:
             raise TrialError("changed", "settings changed during the trial", "repeat with a stable copy")
     except TrialError as error:
         print(error)
         return 2
+    except subprocess.TimeoutExpired:
+        print(f"runner exceeded `{SECONDS}` seconds (settings-timeout)\nhelp: retry with a release build in a private copy")
+        return 2
     except (OSError, subprocess.SubprocessError):
         print("cannot complete the trial (settings-runner)\nhelp: build the runner and check temporary storage")
         return 2
-    return report(results)
+    if not inputs:
+        print("no retained settings in scope")
+    if args.unit_paths and not markers:
+        print("no pack markers in scope")
+    return max(report(results), report_units(units) if units else 0)
 
 
 if __name__ == "__main__":

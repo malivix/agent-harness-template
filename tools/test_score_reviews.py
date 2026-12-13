@@ -341,7 +341,6 @@ class BlindScoreTest(unittest.TestCase):
         self.originals[2] = self.originals[4] = sha256(self.first.read_bytes()).hexdigest()
         self.resolve("no disputed threads")
 
-
     def test_a_grade_digest_failure_identifies_the_sheet(self):
         self.resolution_files()
         self.originals[4] = "0" * 64
@@ -377,10 +376,11 @@ class BlindScoreTest(unittest.TestCase):
         self.resolution_files()
         for missing in ("digest_a", "digest_b"):
             digests = {"digest_a": self.originals[2], "digest_b": self.originals[4]}
-            del digests[missing]
+            digests[missing] = None
             with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "score-digest"):
+                evidence = score_reviews.Resolution(third=self.third, fourth=self.fourth, **digests)
                 score_reviews.score_blind(*self.originals[:2], self.first, self.second,
-                                          decisions=(self.third, self.fourth), **digests)
+                                          resolution=evidence)
 
     def test_limit_combined_grades_before_parsing(self):
         self.first.write_bytes(b"x" * 8193)

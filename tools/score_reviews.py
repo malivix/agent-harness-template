@@ -92,6 +92,14 @@ class TrialFile(NamedTuple):
     digest: Optional[str] = None
 
 
+class Resolution(NamedTuple):
+    """The recorded original grade digests and both independent decision files."""
+    digest_a: str
+    digest_b: str
+    third: str
+    fourth: str
+
+
 class TrialError(ValueError):
     def __init__(self, code, problem, remedy):
         super().__init__(f"{problem} (score-{code})\nhelp: {remedy}")
@@ -136,16 +144,17 @@ def apply_decisions(kinds, originals, decisions):
     return [{**original, **sheet} for original, sheet in zip(originals, decisions)]
 
 
-def score_blind(digest, assignment, first, second, *, digest_a=None, digest_b=None, decisions=()):
+def score_blind(digest, assignment, first, second, *, resolution=None):
     """Join independently ordered grades using the original assignment bytes."""
-    if digest is None or (decisions and (digest_a is None or digest_b is None)):
+    digest_a = resolution.digest_a if resolution is not None else None
+    digest_b = resolution.digest_b if resolution is not None else None
+    if digest is None or (resolution is not None and (digest_a is None or digest_b is None)):
         raise TrialError("digest", "missing original digest", "supply the recorded digests for this mode")
     identities = set()
     source = read_input(TrialFile("assignment", assignment, digest), identities)
     files = [TrialFile("grader `A`", first, digest_a), TrialFile("grader `B`", second, digest_b)]
-    if decisions:
-        third, fourth = decisions
-        files.extend([TrialFile("grader `C`", third), TrialFile("grader `D`", fourth)])
+    if resolution is not None:
+        files.extend([TrialFile("grader `C`", resolution.third), TrialFile("grader `D`", resolution.fourth)])
     grades_a, grades_b, *readers = [
         read_grades(read_input(file, identities), file.label) for file in files
     ]
@@ -156,7 +165,7 @@ def score_blind(digest, assignment, first, second, *, digest_a=None, digest_b=No
             if thread not in grades_a or thread not in grades_b:
                 raise ValueError(f"assignment line {number} has a missing grade")
             kinds[thread] = kind
-    if decisions:
+    if resolution is not None:
         grades_a, grades_b = apply_decisions(kinds, (grades_a, grades_b), readers)
     result = score_rows(
         (case, kind, reviewer, grades_a[reviewer], grades_b[reviewer],
@@ -172,7 +181,7 @@ def main(args):
     if len(args) == 9 and args[0] == "--resolved":
         _, digest, assignment, digest_a, first, digest_b, second, third, fourth = args
         return score_blind(digest, assignment, first, second,
-                           digest_a=digest_a, digest_b=digest_b, decisions=(third, fourth))
+                           resolution=Resolution(digest_a=digest_a, digest_b=digest_b, third=third, fourth=fourth))
     if len(args) == 5 and args[0] == "--blind":
         return score_blind(*args[1:])
     if len(args) == 1 and args[0] not in ("--blind", "--resolved"):

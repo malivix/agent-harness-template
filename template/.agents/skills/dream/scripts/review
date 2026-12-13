@@ -318,6 +318,12 @@ def document_path(name):
     return tuple(parts[:-1]), parts[-1]
 
 
+def folded_name(name):
+    # Case folding can turn a combining accent into a base letter.
+    canonical = unicodedata.normalize("NFD", name)
+    return unicodedata.normalize("NFD", canonical.casefold())
+
+
 def open_folder(parts, stack, folders):
     """Keep the walk under docs without following directory links."""
     parent = None
@@ -329,9 +335,7 @@ def open_folder(parts, stack, folders):
         stack.callback(os.close, parent)
         # Compare each step of the walk across both scans. A writer can
         # alternate two folders and produce the same mixed digest twice.
-        # Case folding can turn a combining accent into a base letter.
-        canonical = unicodedata.normalize("NFD", part)
-        key = (identity, unicodedata.normalize("NFD", canonical.casefold()))
+        key = (identity, folded_name(part))
         info = os.fstat(parent)
         identity = (info.st_dev, info.st_ino)
         spelling, previous = folders.setdefault(key, (part, identity))
@@ -371,6 +375,49 @@ def check_siblings(files, folders):
 def file_version(info):
     """Compare local changes within one request. Keep receipts portable."""
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def watch_state(paths, folders):
+    """Read metadata for shared Markdown files without opening their contents."""
+    allowed = set(paths)
+    if len(allowed) != len(paths):
+        raise SelectionChanged("repeated watch path")
+    rows = []
+    for path in paths:
+        parts = path.split("/")
+        if parts[0] != "docs" or any(not part or part.startswith(".") for part in parts):
+            raise SelectionChanged("invalid watch path")
+        with ExitStack() as stack:
+            parent = open_folder(parts, stack, folders)
+            info = os.fstat(parent)
+            rows.append((path, info.st_dev, info.st_ino))
+            seen = set()
+            with os.scandir(parent) as entries:
+                for entry in entries:
+                    name = path + "/" + entry.name
+                    if entry.is_symlink():
+                        raise SelectionChanged("link in watched folder")
+                    if entry.is_dir(follow_symlinks=False):
+                        if name not in allowed:
+                            raise SelectionChanged("unlisted subfolder")
+                        continue
+                    key = folded_name(entry.name)
+                    if not key.endswith(".md"):
+                        continue
+                    info = entry.stat(follow_symlinks=False)
+                    if (key in seen or entry.name.startswith(".")
+                            or not name.endswith(".md") or not stat.S_ISREG(info.st_mode)):
+                        raise SelectionChanged("ambiguous Markdown entry")
+                    seen.add(key)
+                    rows.append((name, file_version(info)))
+    return sorted(rows)
+
+
+def watched_snapshot(snapshot, state):
+    import json
+
+    data = json.dumps(["watch-v1", snapshot, state], separators=(",", ":"))
+    return hashlib.sha256(data.encode("ascii")).hexdigest()
 
 
 def read_document(name, folders):
@@ -469,6 +516,10 @@ def main():
         metavar="start|RECEIPT",
         help="issue a receipt or verify the same lookup",
     )
+    parser.add_argument(
+        "--watch", action="append", metavar="DIR",
+        help="check local Markdown metadata in each named shared folder",
+    )
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
     if (
@@ -491,6 +542,8 @@ def main():
 
     folders = {}
     try:
+        if args.watch:
+            state = watch_state(args.watch, folders)
         if args.siblings:
             check_siblings(args.files, folders)
         if args.as_of is not None:
@@ -516,12 +569,16 @@ def main():
         if args.siblings:
             # A receipt for selected files alone cannot prove folder coverage.
             snapshot = hashlib.sha256(b"siblings-v1\0" + bytes.fromhex(snapshot)).hexdigest()
+        if args.watch:
+            snapshot = watched_snapshot(snapshot, state)
         if (args.expect is not None and snapshot != args.expect) or scan(
             args.files, folders
         ) != (content, versions):
             parser.error(
                 "sources changed\nhelp: reopen the original files and repeat the review"
             )
+        if args.watch and state != watch_state(args.watch, folders):
+            raise SelectionChanged("watched files changed")
         check_versions(versions, folders)
         if args.siblings:
             check_siblings(args.files, folders)
@@ -546,6 +603,8 @@ def main():
             )
         elif not any(report.needs_display() for report in reports):
             print("same lookup")
+            if args.watch:
+                print("Watched folders use metadata only for unselected files.")
             return
     print("snapshot", snapshot)
     for result in reports:

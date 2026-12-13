@@ -33,7 +33,8 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
 
 Check for an old test binary even if all units pass. Report the gate and this check separately.
 
-1. Wait for the gate to finish. Save its test report before the next run.
+1. Wait for the gate to finish. Move any existing test report to a unique archive path.
+   Keep other test runs out of this checkout until you save the new report.
 2. Run the affected tests directly with new target and build folders. Keep the project settings and pinned tools.
    For the standard Rust pack on macOS or Linux, start at the Cargo workspace root.
    Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`. Without Git, use the project's copy.
@@ -47,9 +48,10 @@ fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") &&
   "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace
 ```
 
-3. Require exit 0 and a pass for each affected test in the new report.
+3. Compare the test counts in the summary and the new report.
+   Require exit 0 and a pass for each affected test in the new report.
    Stop delivery and report any failure, conflict or missing evidence.
-4. Save the result. Remove only the temporary folder that this command creates.
+4. Archive the new report separately. Remove only the temporary folder that this command creates.
 5. After repair, repeat the gate and this check with new folders. Check both results again.
 
 ## Merge on GitHub

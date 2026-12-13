@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,775 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,804 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -663,13 +663,44 @@ Direct Cargo tests also missed the failure. A new build found it.
 6. Restore `"ok"` in the assertion in `crates/consumer/src/lib.rs`. Repeat step 5 with two other empty folders.
    Expect exit 0 and a pass for each test. Leave the project folder. Remove only the temporary folder that step 1 created.
 
+**Repeat the variants**
+
+1. Use a new project for each case. For default folders, omit both lines that set up `.cargo` in step 1.
+   Expect step 4 to detect the fault with the new target folder.
+2. For the link case, run these commands after step 1 from this repository's root.
+   Check that the link points to `first` and that the second copy contains the fault.
+
+   ```sh
+   (
+     cd "$work/app/crates" &&
+     mv consumer first && cp -R first second &&
+     mv "$work/restore.rs" second/src/lib.rs &&
+     ln -s first consumer && readlink consumer && grep '"no"' second/src/lib.rs
+   )
+   ```
+
+3. Run step 2 of the restore trial. In step 3, replace the `mv` command with
+   `unlink crates/consumer && ln -s second crates/consumer`. Run the same wider check.
+   Expect the same false pass. Repeat steps 4 and 5.
+4. For the repair in step 6, run `unlink crates/consumer && ln -s first crates/consumer`.
+   Confirm that both tests pass with new folders. Repeat with the other folder setting.
+
 The [Cargo configuration reference](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir) describes the two folders.
 The runner's [default environment](../../../runner/src/verify/run_step.rs) keeps `CARGO_TARGET_DIR` and filters `CARGO_BUILD_BUILD_DIR`.
 A project can change the environment. A direct test gives separate evidence. It cannot certify the other gate steps.
 
 **Rust pack control.** On macOS, I used the pack's test step, report settings and pinned nextest 0.9.152.
 I tested a restore and a link change with default and separate build folders in temporary projects without Git.
-I checked the process result, gate records for runner commands, changed JUnit reports and both test names.
+I checked the process result, gate records for runner commands, new JUnit reports and both test names.
+To repeat the comparison, use these changes to the trials above.
+
+1. Copy the Rust pack's `.config/nextest.toml`, `harness/tools.toml` and pinned nextest installation from a prepared project.
+   Include the tool digest. Check that `.harness/tools/bin/cargo-nextest nextest --version` reports `0.9.152`.
+2. Replace the temporary `quick` step with the installed Rust pack's fast `test` step.
+   In the quality row, set `step = "test"` and `tool = "cargo-nextest"`.
+   Check the gate row and both names in the JUnit report after each run.
+3. Use the direct command below for step 5 and the check after repair. Keep the reports separate.
+   Expect the failed assertion before repair and two passes after repair.
 
 | Command with the broken input | Default folders | Separate intermediate folder |
 | --- | ---: | ---: |
@@ -678,9 +709,18 @@ I checked the process result, gate records for runner commands, changed JUnit re
 | [Direct command in the delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs) | 2/2 | 2/2 |
 
 Each ratio counts failures detected. The direct command gave exit 100 and `1 passed, 1 failed, 0 skipped`.
-All four repairs gave exit 0 and `2 passed, 0 skipped`. Each direct check took 0.56 to 0.61 seconds.
+All four repairs gave exit 0 and `2 passed, 0 skipped`. Each direct check took 0.574 to 0.601 seconds.
 These times include compilation of two small packages. They do not predict the cost for a large workspace.
 The procedure cannot repair an existing cache. We have no Windows result or independent team trial.
+
+**Cost on the runner.** In a temporary archive of `f190443`, I changed the fallback for a missing path in `real_path.rs`.
+I prepared the faulty and original files before the first build. I kept the test unchanged.
+I ran `cargo test --offline --locked --lib real_path::tests::canonical_keeps_a_missing_path -- --exact` in `runner/` on macOS.
+The cached test passed in 0.051 seconds after I restored the faulty file.
+With new folders, the same test failed in 13.694 seconds.
+When I restored the original file, the second build still failed in 0.047 seconds.
+Another fresh build passed in 13.618 seconds. These single observations include local build time.
+Use new folders after repair, too.
 
 ### Selection in a large project
 

@@ -14,7 +14,7 @@ Include changes to public APIs, schemas or security code (DOC-05 in `docs/standa
    For a milestone, wait for the owner to accept it first.
 
 Do not ask again about steps in an approved plan.
-Protected changes still need owner approval of the head commit.
+Check project and forge rules for required reviews.
 
 ## Goal
 

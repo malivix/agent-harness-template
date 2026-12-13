@@ -140,7 +140,7 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
 - Exit 0 means the runner parsed the listed files or found none in scope.
   Check the list against the project. Test the complete installation in a disposable copy.
 - Exit 1 identifies a file the runner rejected. The line can identify the step that contains the error.
-  Compare that section with the runner's requirements. Keep protected changes in the owner queue.
+  Compare that section with the runner's requirements. Queue only new T3 decisions.
 - Exit 2 means the trial could not confirm the result. Follow the help line.
   Use regular files of at most 1 MiB each. Review larger files separately.
 
@@ -411,12 +411,12 @@ Check the tier before you act. An architecture decision record (ADR) documents a
 | T0 | Read files, run tests, use scratch files | Agent |
 | T1 | Edit, branch, commit | Agent |
 | T2 | Push own branch, open a pull request, merge after checks and review | Agent |
-| T3 | Change a threshold, protected path or core path. Approve a new dependency or accept an ADR. | Owner, in one group of decisions |
+| T3 | Change a threshold. Approve a new dependency or accept an ADR. | Owner, in one group of decisions |
 | T4 | Publish, tag, release, change forge settings, handle secrets or money | Owner only |
 
 For T0 to T2, proceed independently. Use decisions in approved plans and accepted ADRs.
-A protected change still needs owner approval of the head commit.
-An agent must never approve a pull request or post `/approve`.
+Include protected changes in PR review. Check project rules before merge.
+An agent must never approve a pull request.
 
 For each new T3 decision, use the [owner queue](../../template/docs/owner-queue.md#how-to-add-an-item).
 Give the choice, cost and work it blocks.
@@ -428,7 +428,7 @@ If no person can answer, deny actions that need a reply. Record the stop with `h
 **Local permissions.** The harness installs no agent hooks (R-92 and R-93). It keeps the project's own hooks.
 The command `harness sync` translates `harness/policy.toml` into settings for each agent.
 The template sets `unmatched = "allow"` for shell commands in Claude Code.
-The deny rules still apply. They match the first words of a command.
+The template leaves Git commands to the user and branch rules to the forge. Other deny rules still apply. They match the first words of a command.
 A later flag or wrapper can escape a match. The harness does not enable the Claude Code sandbox.
 Other tools can still ask for permission.
 
@@ -446,7 +446,7 @@ CI and code owner review depend on the forge settings in section 5.
   For a clean build comparison, keep separate Cargo target and build folders for each checkout.
   A fixed `build.build-dir` in `$CARGO_HOME/config.toml` can put intermediate files in one folder.
   See the [two-build trial](../research/measurement/2026-12-13-ci-builds.md#controls-for-misleading-times).
-- The protected path check uses the policy at the merge base. CI requires approval for protected and core changes.
+- The protected path check uses the policy at the merge base. The default reports protected and core changes for review.
   The test list check reads `[[test_list]]` from the project file at the merge base.
 
 **Settings that control CI.** When a trusted project file exists, `harness sync` reads these settings from the merge base (R-80).
@@ -509,18 +509,20 @@ The template repository chose to require only the `required` check (R-88).
 A pull request can change its own workflow and make that check pass without `protected-diff`.
 A separate code owner review protects against this case. An owner cannot review a pull request under the same account.
 
-**Approval of a protected change.** Review the head commit on the forge.
-On GitHub, the owner can also put `/approve` or `/approve <prefix>` on the first line of a new pull request comment.
-Use at least seven hexadecimal digits of the head commit ID for the optional prefix.
+**Review a protected change.** The default reports changed paths. The forge enforces its own rules.
+For an accepted ADR or a project with strict path checks, a code owner must review the current head.
+The runner ignores comments and statuses.
 
-The workflow checks the sender against `[owner] login` and uses the current head of the open pull request (R-87).
-It sets `harness/owner-approval` and repeats failed CI jobs after any active run ends.
-It requests write access to `actions`, `pull-requests` and `statuses` and read access to `contents`.
-If the status exists but the rerun fails to start, repeat the CI run manually.
+**Upgrade an existing project.** Keep project rules unless the owner requested the new defaults.
+Follow the current merge process while the old runner or stages still apply.
 
-An owner request for changes cancels approval. After a new push, approve the new head.
-A queue entry cannot approve a commit. The comment can satisfy the runner only.
-Any separate forge review requirement still applies.
+1. Compare the project policy with the new template. Keep custom restrictions and secret rules.
+   To adopt the defaults, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`.
+   Keep the Git allow rule. Review `[agents] own_deny` separately.
+2. Copy the report rows for `QM-108.unapproved` and `QM-108.core` from the core pack. Keep `QM-108` as a gate.
+3. After the new runner and settings take effect, review and remove the old generated owner-approval workflow.
+   Preserve any project-specific work. Sync reports a remaining file and leaves it intact.
+4. Run `harness sync`. Check the generated permissions, workflow and CODEOWNERS diff before merge.
 
 **Other decisions.** Answer pending T3 items together. Accept or reject plans and ADRs.
 Review the project's rulings. Only the owner performs T4 actions.
@@ -572,7 +574,7 @@ The command passes only the search path, home folder and GitHub CLI configuratio
 It disables interactive prompts. If your connection requires other settings, inspect the controls directly on GitHub.
 
 Before you rely on the controls, verify the check provider, owner coverage for workflow files and exceptions for specific accounts.
-Confirm that an unapproved protected change stops the merge. The report gives no merge authority.
+If the forge requires a review, confirm that a missing review stops the merge. The report gives no merge authority.
 
 ### Inspect a merged push
 
@@ -777,7 +779,7 @@ The CI upgrade check reports differences from the configured template revision.
 | Change a limit | Get an owner decision on the ADR (T3). After acceptance, update the enforcing check or tool setting, its QM row and `harness/quality.toml` together. |
 | Add a command rule | Include `match` and `not_match` examples in a `[[command]]` row in `harness/policy.toml`. Run `harness sync`. |
 
-Apply the owner requirements for each protected path.
+Check the tier of the action and follow the project rules.
 
 ## 9. Move an existing harness to this template
 

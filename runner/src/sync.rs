@@ -8,7 +8,7 @@
 //! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (the
 //!   project's own hooks) and `.codex/rules/project.rules` (a managed block of prefix rules);
 //! - with git: `.githooks/pre-commit` and `commit-msg`; with git and a forge: `CODEOWNERS`
-//!   (a managed block) and the CI and owner-approval workflows (whole files).
+//!   (a managed block) and the CI workflows (whole files).
 //!
 //! Each renderer takes the file's current text, so content outside the managed parts stays.
 //! `--check` renders and compares, and the `generated-drift` check runs the same compare.
@@ -24,7 +24,6 @@ pub mod ci;
 pub mod codeowners;
 pub mod codex;
 pub mod hooks;
-pub mod owner_approval;
 pub mod settings;
 
 /// The template text of the `AGENTS.md` managed section, installed by `init`.
@@ -146,7 +145,7 @@ fn recorded(lock: &crate::scaffold::lock::Lock) -> std::collections::BTreeMap<St
 }
 
 /// What to tell the person before `outputs` are written: the permission rules they change, the
-/// Codex keys the project sets itself, and an owner who cannot approve. Each line starts with
+/// Codex keys the project sets itself, and a missing code owner. Each line starts with
 /// `command`.
 ///
 /// # Errors
@@ -162,7 +161,12 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
                 current.as_deref().unwrap_or_default(),
                 &Policy::load(root)?,
             )?),
-            owner_approval::PATH => out.extend(owner_note(&Project::load(root)?)),
+            ".github/workflows/ci.yml" => {
+                out.extend(owner_note(&Project::load(root)?));
+                if root.join(".github/workflows/owner-approval.yml").exists() {
+                    out.push("review and remove the retired .github/workflows/owner-approval.yml in a PR. Sync leaves existing files intact.".to_owned());
+                }
+            }
             _ => {}
         }
     }
@@ -218,18 +222,24 @@ pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// The warning of a project whose owner cannot approve a change with `/approve`.
+/// Warn when generated CODEOWNERS cannot name the project owner.
 fn owner_note(project: &Project) -> Option<String> {
     let why = match project.owner.login() {
-        None => "no owner is set".to_owned(),
-        Some(login) if owner_approval::owner_login(project).is_empty() => {
-            format!("the owner \"{login}\" is not one GitHub account")
+        None => "no owner is set",
+        Some(login)
+            if login.len() > 39
+                || login.starts_with('-')
+                || login.ends_with('-')
+                || !login
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') =>
+        {
+            "invalid owner login"
         }
         Some(_) => return None,
     };
     Some(format!(
-        "warning: {why}, so `/approve` will refuse you. Set [owner] login in \
-         {PROJECT_FILE} to the owner's GitHub login, then run `harness sync`"
+        "warning: {why}. Set [owner] login in {PROJECT_FILE} for CODEOWNERS, then run `harness sync`"
     ))
 }
 

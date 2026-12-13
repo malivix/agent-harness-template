@@ -31,7 +31,7 @@
 **/tests/** @malivix
 *.snap @malivix
 /docs/decisions/** @malivix
-# critical: never below T3
+# critical paths for review
 /harness/policy.toml @malivix
 /harness/gates.toml @malivix
 /harness/quality.toml @malivix

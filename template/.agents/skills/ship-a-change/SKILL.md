@@ -69,8 +69,7 @@ description: Use before the first edit and again for delivery. Select the steps 
    For a new base, examine the new diff and integration result.
    For a new head or diff, repeat review and checks.
 2. Require success for `required` on the latest pull request CI attempt for this head. Never use an override.
-   For protected changes, finish fixes before owner review. Require owner approval of this head.
-   A push changes the head. Plan or ADR approval covers only the decision.
+   Review protected changes. Require owner review of this head for ADR acceptance or when project rules require it.
 3. Use `gh pr merge <number> --match-head-commit <reviewed-sha>` for a required merge queue. Wait for the merge.
 4. Skip this step with a queue. Otherwise, save the pull request title as `title`. Write the reason and final trailers in a body file.
    Combine title, blank line and body in a separate file.

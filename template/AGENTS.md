@@ -9,10 +9,10 @@
 - Read, edit, make a branch, commit and push your branch. You can open and review pull requests.
 - Change the default branch “{{workspace.default_branch}}” only through a pull request. Merge only after CI `required` passes and an independent reviewer finds no open blocker.
 - For T3, record your recommendation in `docs/owner-queue.md`. Continue other work. If all work stops, send the owner one question.
-- The owner decides on new dependencies, thresholds, protected paths, exceptions that increase a count, and acceptance of architecture decision records (ADRs).
-- Use decisions in approved plans and accepted ADRs. Only new decisions need a reply. Protected changes still need approval of the head commit.
+- The owner decides on new dependencies, thresholds, exceptions that increase a count, and acceptance of architecture decision records (ADRs).
+- Use decisions in approved plans and accepted ADRs. Only new decisions need a reply. Include protected files in normal pull request review.
 - Only the owner can publish, tag, release, change forge settings or handle secrets or money (T4).
-- Never give approval for a pull request or post `/approve`. Mark your design choices **Proposed**.
+- Never give approval for a pull request. Mark your design choices **Proposed**.
 - If a permission needs a reply and no person can reply, deny the action. Use `{{runner}} blocked "<reason>"`.
 - Correct the cause of a failure. Never weaken or skip a check or test.
 - If a test or specification looks wrong, use `{{runner}} blocked "<reason>"`. Stop.

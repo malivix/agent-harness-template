@@ -17,7 +17,7 @@ Use the template clone at `~/src/agent-harness-template`.
 Replace `my-login` with the owner's GitHub login. Without GitHub, omit `--owner my-login`.
 
 Follow the [autonomy tiers](../standards/agent-conduct.md#autonomy-tiers).
-The owner controls protected files, Git hooks and forge settings.
+Review protected files in the PR. The owner controls Git hook installation and forge settings.
 Continue independent work while you wait.
 
 | Project | Options for `harness init` |
@@ -87,7 +87,7 @@ If the settings still match, `harness verify fast` reports `policy pinned`. With
 For GitHub, the owner applies the rulesets in `harness/project.toml` to the default branch.
 Require the `required` check and code owner review.
 Check that the default branch has `CODEOWNERS`.
-An owner comment with `/approve` can satisfy the runner. A separate review requirement on the forge still applies.
+Verify the forge rules before you rely on them. The default path checks report changes for review.
 
 ## Check
 

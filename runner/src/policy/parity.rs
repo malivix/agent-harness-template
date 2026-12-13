@@ -230,7 +230,71 @@ mod tests {
 
     const POLICY: &str = include_str!("../../../template/harness/policy.toml");
 
-    /// The gaps of the template policy.
+    #[test]
+    fn new_projects_leave_git_to_the_forge() {
+        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        let found = emitted("parity_git_forge", &policy, &["rust"]);
+        for command in [
+            "git push --force origin feat/change",
+            "git push origin +main",
+            "git push --force-with-lease origin feat/change",
+            "git push --delete origin feat/change",
+            "git push origin main",
+            "git merge --ff-only origin/main",
+            "git branch -u main",
+            "git reset --hard HEAD",
+            "git clean -fdx",
+            "git checkout .",
+            "git restore .",
+            "git config --global user.name example",
+            "git -c core.pager=less log",
+            "git config alias.x status",
+            "git commit --no-verify",
+            "git tag --list",
+        ] {
+            assert_eq!(
+                claude::decide(&found.claude, command, Decision::Ask),
+                Decision::Allow,
+                "{command}"
+            );
+            assert!(!codex::forbids(&found.codex, command), "{command}");
+        }
+        for command in [
+            "gh pr review --approve 12",
+            "gh pr merge --admin 12",
+            "gh release create v1",
+            "cargo publish",
+        ] {
+            assert_eq!(
+                claude::decide(&found.claude, command, Decision::Ask),
+                Decision::Deny,
+                "{command}"
+            );
+            assert!(codex::forbids(&found.codex, command), "{command}");
+        }
+    }
+
+    #[test]
+    fn new_projects_allow_pr_edits_but_keep_secret_rules() {
+        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        let rules = emitted("parity_pr_edits", &policy, &[]).claude.deny;
+        for path in [
+            "/harness/policy.toml",
+            "/.github/workflows/**",
+            "/harness/quality.toml",
+            "/.github/CODEOWNERS",
+        ] {
+            assert!(!rules.contains(&format!("Edit({path})")), "{path}");
+        }
+        for path in ["**/.env", "**/*.pem", "**/*.key"] {
+            assert!(rules.contains(&format!("Edit({path})")), "{path}");
+        }
+    }
+
+    // A project may keep its own Git rules. Exercise this repo's stricter local policy too.
+    const LOCAL: &str = include_str!("../../../harness/policy.toml");
+
+    /// The gaps of the local policy.
     const EXPECTED_GAPS: &[&str] = &[
         "git-force-push-plus: `git push origin +feat/x`: the emitted codex rules miss it",
         "git-force-push-plus: `git push origin +main`: the emitted codex rules miss it",
@@ -243,7 +307,7 @@ mod tests {
     /// Finding S8: the check fails each rule whose file should have carried it.
     #[test]
     fn empty_emitted_deny_lists_fail_the_check() {
-        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        let policy = Policy::parse(LOCAL, Path::new("policy.toml")).unwrap();
         let mut found = emitted("parity_empty_denies", &policy, &[]);
         found.claude.deny.clear();
         found.codex.clear();
@@ -289,10 +353,10 @@ mod tests {
     }
 
     #[test]
-    fn template_policy_has_parity_in_the_emitted_files_for_every_pack_set() {
-        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+    fn local_policy_has_parity_in_the_emitted_files_for_every_pack_set() {
+        let policy = Policy::parse(LOCAL, Path::new("policy.toml")).unwrap();
         for packs in [vec![], vec!["rust"]] {
-            let found = emitted("parity_template", &policy, &packs);
+            let found = emitted("parity_local", &policy, &packs);
             assert!(found.claude.deny.contains(&"Bash(git tag)".to_owned()));
             assert!(found.codex.iter().any(|rule| rule.id == "git-tag"));
             let owned: Vec<String> = packs.iter().map(|pack| (*pack).to_owned()).collect();
@@ -300,6 +364,27 @@ mod tests {
             assert_eq!(report.failures, Vec::<String>::new(), "packs {packs:?}");
             assert!(report.examples > 70, "{}", report.examples);
             assert_eq!(report.gaps, EXPECTED_GAPS, "packs {packs:?}");
+        }
+    }
+
+    #[test]
+    fn template_policy_has_parity_in_the_emitted_files_for_every_pack_set() {
+        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        for packs in [vec![], vec!["rust"]] {
+            let found = emitted("parity_template", &policy, &packs);
+            assert!(
+                !found
+                    .claude
+                    .deny
+                    .iter()
+                    .any(|rule| rule.starts_with("Bash(git "))
+            );
+            assert!(!found.codex.iter().any(|rule| rule.pattern.first().is_some_and(|word| matches!(word, Word::Any(words) if words.iter().any(|token| token == "git")))));
+            let owned: Vec<String> = packs.iter().map(|pack| (*pack).to_owned()).collect();
+            let report = check(&policy, &owned, "main", &found);
+            assert_eq!(report.failures, Vec::<String>::new(), "packs {packs:?}");
+            assert!(report.examples > 70, "{}", report.examples);
+            assert!(report.gaps.is_empty(), "{:?}", report.gaps);
         }
     }
 
@@ -315,7 +400,7 @@ mod tests {
         }
         for command in [
             "rm -rf ~",
-            "git push --force",
+            "gh pr merge --admin 12",
             "make && gh release create v1",
         ] {
             assert_eq!(decide(command), Decision::Deny, "{command}");

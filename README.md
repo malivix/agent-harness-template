@@ -83,8 +83,7 @@ See the [owner procedure](docs/guide/README.md#5-the-owners-job).
 
 The template adds no agent hook. Git hooks run at commit time when the project enables them.
 Local rules cannot prevent every mistake. The owner selects the merge requirements on the forge.
-An owner comment with `/approve` can satisfy the runner for the current head.
-A separate GitHub review requirement still applies.
+Agents can include policy and workflow edits in a pull request. CI lists these changes for review.
 
 ### 5. Hand work to agents
 

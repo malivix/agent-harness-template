@@ -36,17 +36,13 @@ pub use workflow_run::WorkflowRun;
 const GH: &str = "gh";
 /// The code owners file, relative to the root.
 pub const CODEOWNERS: &str = ".github/CODEOWNERS";
-/// The context of the commit status that the `owner-approval` workflow sets when the owner
-/// approves a pull request head (ruling R-87).
+/// Retired context for reading historical records. No status grants approval.
 pub const OWNER_APPROVAL_CONTEXT: &str = "harness/owner-approval";
-/// The login GitHub gives a status set with a workflow's `GITHUB_TOKEN`. Only a status by this
-/// creator approves; one set with a personal token never does (ruling R-87).
+/// Login of the Actions bot.
 pub const ACTIONS_BOT: &str = "github-actions[bot]";
-/// The workflow file whose run alone may set the owner-approval status (ruling R-87).
+/// Path of the retired workflow.
 pub const OWNER_APPROVAL_WORKFLOW: &str = ".github/workflows/owner-approval.yml";
-/// The events of a genuine owner-approval run. `issue_comment` takes the workflow file from the
-/// default branch and reports it as the run's branch; the label route on `pull_request_target`
-/// was dropped (ruling R-87).
+/// Event used by the retired workflow.
 pub const OWNER_APPROVAL_EVENTS: &[&str] = &["issue_comment"];
 
 #[derive(Deserialize)]

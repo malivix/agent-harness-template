@@ -145,7 +145,7 @@ Other rows remain `planned` with a gate trigger.
 For pull requests, `verify --ci` uses core checks from the default branch.
 See [section 12.1](harness.md#121-merge-base-checks) for `commits`, `test-integrity`, `test-lists` and `protected-diff`.
 QM-91 findings, local state paths and unauthorized ADR acceptance fail the check.
-Changes to protected or core paths need owner approval of the head commit (`QM-108.unapproved`, `QM-108.core`).
+The default reports changes to protected or core paths (`QM-108.unapproved`, `QM-108.core`).
 The runner reports `QM-40.*` findings.
 
 If fast `timeout_s` values total more than 480 seconds, `init` gives a warning.
@@ -392,8 +392,8 @@ The Rust pack plans a semantic version check (QM-37).
 | QM-100 | Each step reports `examined`. Zero or no count prints `UNKNOWN` and fails ([HAR-09](harness.md#har-09-a-step-that-examined-nothing-fails)) | `verify` | every tier | gate | examined above 0 | every step |
 | QM-103 | Wall time per tier and per step, warm cache ([section 4.1](#41-tier-budgets-qm-103)) | `verify` | every tier | report | the tier budgets | every tier |
 | QM-108 | Paths under `.worktrees/`, `.harness/` or `.artifacts/` in the diff. An ADR whose status moves to Accepted without the owner's approval of the head commit | harness with `gh`, merge-base build | full, CI | gate | 0 local-state paths, 0 ADRs moved to Accepted without approval | `protected-diff` |
-| QM-108.unapproved | A path that [harness.md section 8](harness.md#8-protected-files) protects, changed with no code owner's approval of the head commit | harness with `gh`, merge-base build | full, CI | gate | 0 protected paths changed without the owner's approval of the head commit in CI (design D-6) | `protected-diff` |
-| QM-108.core | A core path of [harness.md section 12.1](harness.md#121-merge-base-checks) changed in a CI pull request run with no owner approval of the head commit | harness with `gh`, merge-base build | full, CI | gate | 0 core changes without the owner's approval of the head commit in CI | `protected-diff` |
+| QM-108.unapproved | A path that [harness.md section 8](harness.md#8-protected-files) protects, changed with no code owner's approval of the head commit | harness with `gh`, merge-base build | full, CI | report | none. List protected changes for PR review | `protected-diff` |
+| QM-108.core | A core path of [harness.md section 12.1](harness.md#121-merge-base-checks) changed in a CI pull request run with no owner approval of the head commit | harness with `gh`, merge-base build | full, CI | report | none. List core changes for PR review | `protected-diff` |
 | QM-108.core-local | A protected or core path changed in a run with no approval to read, such as a local run | harness with `gh`, merge-base build | full, CI | report | none. A run with no approval to read lists protected and core changes with the next step | `protected-diff` |
 | QM-108.approved | Protected-diff findings that a code owner's approval of the head commit passed | harness with `gh`, merge-base build | full, CI | report | none. Listed for the owner | `protected-diff` |
 

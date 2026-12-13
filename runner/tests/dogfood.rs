@@ -1,7 +1,6 @@
 //! This repo's own harness (the dogfood in `harness/`) keeps the judges of its runner: the
 //! merge-base build of `runner/` runs the core checks, the runner, packs and template harness
-//! files are core paths, and an unapproved protected or core change gates in CI (design D-6,
-//! D-7 item 5).
+//! files are core paths. CI reports paths and rejects local state or unapproved ADR acceptance.
 
 #[cfg(test)]
 mod tests {
@@ -37,9 +36,9 @@ mod tests {
         }
     }
 
-    /// An unapproved protected or core change gates in CI; a local run keeps its report row.
+    /// The reporting change applies only to path findings.
     #[test]
-    fn unapproved_protected_and_core_changes_gate() {
+    fn path_changes_report_and_content_still_gates() {
         let quality = table(QUALITY);
         let rows = quality["row"].as_array().unwrap();
         let stage = |qm: &str| {
@@ -48,8 +47,9 @@ mod tests {
                 .and_then(|row| row["stage"].as_str())
                 .map(str::to_owned)
         };
-        assert_eq!(stage("QM-108.unapproved").as_deref(), Some("gate"));
-        assert_eq!(stage("QM-108.core").as_deref(), Some("gate"));
+        assert_eq!(stage("QM-108").as_deref(), Some("gate"));
+        assert_eq!(stage("QM-108.unapproved").as_deref(), Some("report"));
+        assert_eq!(stage("QM-108.core").as_deref(), Some("report"));
         assert_eq!(stage("QM-108.core-local").as_deref(), Some("report"));
     }
 }

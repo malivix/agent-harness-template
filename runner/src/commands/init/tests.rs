@@ -122,10 +122,10 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     assert!(fixture.root().join("crates/AGENTS.md").is_file());
     assert!(fixture.root().join(".github/workflows/ci.yml").is_file());
     assert!(
-        fixture
+        !fixture
             .root()
             .join(".github/workflows/owner-approval.yml")
-            .is_file()
+            .exists()
     );
     assert!(fixture.root().join(".githooks/pre-commit").is_file());
     let outputs = crate::sync::render(fixture.root()).unwrap();

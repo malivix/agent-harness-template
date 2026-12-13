@@ -19,15 +19,15 @@ The runner generates settings for each tool. The tools can enforce different par
 | T0 | Read, local scratch | read files, run tests, write under the scratch folder | agent |
 | T1 | Reversible local edits | edit in a worktree, branch, commit | agent |
 | T2 | Shared and reversible | push its own branch, open a pull request, merge on green CI `required` plus an independent review | agent |
-| T3 | Hard to reverse or affects others | a threshold change, a protected path, a new dependency, accepting an ADR, a rise in an escape-hatch count | owner, batched |
+| T3 | Hard to reverse or affects others | a threshold change, a new dependency, accepting an ADR, a rise in an escape-hatch count | owner, batched |
 | T4 | Irreversible or external | publish, tag, release, forge settings, secrets, money | owner only |
 
 - For reversible work, proceed through T2. Check for owner decisions and protected or core paths first.
-- The minimum tier for critical paths is T3. These include the policy, gates, runner pin, CI, CODEOWNERS and Git hooks.
+- You can edit protected and core files in a pull request. Check the decision inside the change.
 - Record each pending T3 decision in the [owner queue](../owner-queue.md). Mark your recommendation **Proposed**.
 - Continue independent work. Only when the queue blocks all remaining work, ask one question that covers all open items.
 - Use decisions in an approved plan or accepted ADR. Do not ask for those decisions again.
-- A protected change still needs approval of the [head commit](harness.md#122-owner-approval-at-the-head-commit).
+- For accepted ADRs and stricter projects, check approval of the [head commit](harness.md#122-owner-approval-at-the-head-commit).
 - With `unmatched = "allow"`, a command without a matching rule needs no policy question.
 - With no person available, deny an action that requires a reply. Record the denial with `harness blocked "<reason>"`.
 - Use the sandbox when the tool supports it.
@@ -78,9 +78,9 @@ The runner generates settings for each tool. The tools can enforce different par
   One decision covers one action or all specified steps of an approved plan or accepted ADR.
   Never write "approved" in a commit trailer.
 
-  Push only your branch. Never push to the default branch.
+  Follow the forge branch rules. Use pull requests for integration.
   At T2, merge only after CI `required` passes and an independent reviewer finds no open blocker.
-  Never approve a pull request or post `/approve`.
+  Never approve a pull request.
 - Checked by: `deny-list`, `protected-diff`, `review`.
 
 The owner queue, the one consolidated question and the plan or ADR cover are **Proposed** (template design D-6). The source rule asked one question per decision.

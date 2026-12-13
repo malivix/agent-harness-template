@@ -45,7 +45,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
     }
     let critical = critical_paths(inputs);
     if !critical.is_empty() {
-        lines.push("# critical: never below T3".to_owned());
+        lines.push("# critical paths for review".to_owned());
         for glob in critical {
             let pattern = anchor(&glob);
             if seen.insert(pattern.clone()) {
@@ -141,6 +141,7 @@ mod tests {
             git: true,
         };
         let rendered = render(&inputs).text;
+        assert!(!rendered.contains("never below T3"));
         for path in [
             "/harness/quality.toml",
             "/harness/tools.toml",

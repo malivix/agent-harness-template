@@ -74,14 +74,18 @@ fn a_claude_file_that_is_not_utf8_is_kept() {
 }
 
 #[test]
-fn an_owner_with_an_at_sign_owns_and_approves() {
+fn an_owner_with_an_at_sign_owns_without_a_comment_job() {
     let fixture = Fixture::new("existing_owner_at_sign");
     fixture.git_init();
     let assert_owned = || {
         let owners = read(&fixture, ".github/CODEOWNERS");
         assert!(owners.contains("/AGENTS.md @me\n"), "{owners}");
-        let workflow = read(&fixture, ".github/workflows/owner-approval.yml");
-        assert!(workflow.contains("OWNER: \"me\""), "{workflow}");
+        assert!(
+            !fixture
+                .root()
+                .join(".github/workflows/owner-approval.yml")
+                .exists()
+        );
     };
     let report = run_in(fixture.root(), &options(Some("@me")), Who::Agent).unwrap();
     assert!(!report.lines.join("\n").contains("--owner"));
@@ -120,9 +124,46 @@ fn init_without_an_owner_warns() {
         let owners = read(&fixture, ".github/CODEOWNERS");
         assert!(owners.contains("\n/AGENTS.md\n"), "{owners}");
         assert!(!owners.contains('@'), "{owners}");
-        let workflow = read(&fixture, ".github/workflows/owner-approval.yml");
-        assert!(workflow.contains("OWNER: \"\""), "{workflow}");
+        assert!(
+            !fixture
+                .root()
+                .join(".github/workflows/owner-approval.yml")
+                .exists()
+        );
     }
+}
+
+#[test]
+fn sync_reports_a_legacy_workflow_without_overwriting_it() {
+    let fixture = Fixture::new("legacy_workflow");
+    fixture.git_init();
+    init(&fixture);
+    let path = ".github/workflows/owner-approval.yml";
+    fixture.write(path, "# project workflow\n");
+    let report = sync_in(fixture.root(), Mode::Write).unwrap();
+    assert!(
+        report
+            .lines
+            .join("\n")
+            .contains("review and remove the retired")
+    );
+    assert_eq!(read(&fixture, path), "# project workflow\n");
+}
+
+#[test]
+fn sync_warns_when_the_owner_cannot_review() {
+    let fixture = Fixture::new("invalid_owner_for_reviews");
+    fixture.git_init();
+    init(&fixture);
+    let path = "harness/project.toml";
+    let project = read(&fixture, path);
+    let login = project
+        .lines()
+        .find(|line| line.starts_with("login = "))
+        .unwrap();
+    fixture.write(path, &project.replace(login, "login = \"bad login\""));
+    let report = sync_in(fixture.root(), Mode::Write).unwrap();
+    assert!(report.lines.join("\n").contains("invalid owner login"));
 }
 
 /// A project's own map passes `agents-md` after `init`, with all of its text.

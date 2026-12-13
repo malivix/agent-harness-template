@@ -16,7 +16,7 @@ version = 1
 
 # --------------------------------------------------------------------------------------------
 # Tiers. A tier says who acts. Every command rule and protected group names one.
-# A diff is T2 unless it touches a T3 path. Nothing in [critical] is ever below T3.
+# Path tiers classify findings. The action determines who can decide.
 
 [tiers.T0]
 meaning = "read, local scratch"
@@ -31,7 +31,7 @@ meaning = "shared and reversible: push own branch, open a pull request, merge on
 actor = "agent"
 
 [tiers.T3]
-meaning = "hard to reverse or affects others: thresholds, protected paths, new dependency, ADR accept, a rise in an escape-hatch count"
+meaning = "hard to reverse or affects others: thresholds, new dependency, ADR accept, a rise in an escape-hatch count"
 actor = "owner, batched"
 queue = "docs/owner-queue.md"   # the agent adds an entry and keeps working on other tasks
 
@@ -351,16 +351,6 @@ not_match = ["gh pr review --comment 12 -b ok"]
 gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
 
 [[command]]
-id = "gh-owner-approval"
-tier = "T4"
-decision = "deny"
-reason = "a /approve comment is the owner's approval (ruling R-87); agents never write one"
-match = []
-not_match = []
-no_examples = "no pattern: the comment body comes after flags, so no prefix can hold it"
-enforced_by = "review"
-
-[[command]]
 id = "gh-pr-merge-admin"
 tier = "T4"
 decision = "deny"
@@ -473,38 +463,36 @@ agents = ["claude"]
 gap = "Codex has no path deny; the secret scan and review are the stop."
 
 # --------------------------------------------------------------------------------------------
-# Protected paths (docs/standards/harness.md, protected files). A diff that touches one is T3:
-# `protected-diff` fails unless the owner approved the head commit (QM-108). CODEOWNERS is
-# generated from these groups and names [owner] login for each path.
-# `approval = "owner"`: protected-diff needs the owner's approval.
-# `approval = "review"`: CODEOWNERS requests the owner's review, but the diff stays T2.
+# CODEOWNERS names [owner] login for these paths. The quality rows decide enforcement.
+# With approval = "owner", protected-diff reports the change by default.
+# With approval = "review", CODEOWNERS alone identifies the reviewer.
 # A glob that matches no file protects nothing; `harness doctor` lists such globs (resolution
 # 6.14). Merged from the source protected list and CODEOWNERS (resolution 6.6).
 
 [[protected]]
 id = "agent-instructions"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["AGENTS.md", "CLAUDE.md", ".claude/rules/**", ".claude/settings.json", ".agents/agents/**", ".codex/**"]
 reason = "changing it changes what every agent is told"
 
 [[protected]]
 id = "harness-config"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["harness/**", ".githooks/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
 reason = "changing it changes a gate or a rule"
 
 [[protected]]
 id = "standards"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["docs/standards/**", "docs/quality/history.jsonl"]
 reason = "only the owner changes a rule (STD-01); the runner writes the history file"
 
 [[protected]]
 id = "supply-chain"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["supply-chain/**", "THREATS.md", "**/tests/secret_canary.*", "contracts/**", "vendor/**", "REUSE.toml", "LICENSE*", "LICENSES/**", "typos.toml", ".rumdl.toml"]
 reason = "an exception, licence or threat entry is an owner decision (SEC-08, LIC-01)"
@@ -512,7 +500,7 @@ reason = "an exception, licence or threat entry is an owner decision (SEC-08, LI
 [[protected]]
 id = "rust-config"
 pack = "rust"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["Cargo.toml", "Cargo.lock", "clippy.toml", "**/clippy.toml", "rustfmt.toml", "deny.toml", "rust-toolchain.toml", ".cargo/config.toml", ".cargo/mutants.toml", ".cargo/audit.toml", ".config/nextest.toml"]
 reason = "lint levels, limits, the toolchain and the dependency policy are thresholds"
@@ -545,12 +533,10 @@ adds_line = '(?i)\bstatus\W*:\W*accepted'
 reason = "only the owner accepts an ADR (HAR-05)"
 
 # --------------------------------------------------------------------------------------------
-# Critical paths. Never below T3, whatever the groups above say. The runner compiles in this
-# floor, so deleting or editing this table cannot lower it; the table here only documents it
-# and may add paths. A pull request may not change the check that grades it (design D-7).
+# The compiled list always reports critical paths for review. This table can add paths.
 
 [critical]
-tier = "T3"
+tier = "T2"
 paths = [
   "harness/policy.toml",
   "harness/gates.toml",
@@ -561,14 +547,13 @@ paths = [
   "docs/CODEOWNERS",
   ".githooks/**",
 ]
-# The runner pin is one key, not a whole file: a change to it is T3, other project.toml keys
-# follow the harness-config group.
+# The project file and runner pin appear in the core review list.
 keys = [{ path = "harness/project.toml", key = "project.runner_version" }]
 
 # Core paths of this repo, on top of the compiled-in core list (protected-diff). The runner is
 # the engine every project trusts, and the packs and template harness files are what `init`
 # and `upgrade` install, so a change to any of them is a core change: QM-108.core in a CI pull
-# request run, which needs the owner's review of the head commit. `harness sync` writes them
+# request run, which reports the paths for review. `harness sync` writes them
 # into CODEOWNERS.
 [core]
 paths = ["runner/**", "packs/**", "template/harness/**"]

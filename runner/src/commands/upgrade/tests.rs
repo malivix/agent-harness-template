@@ -260,7 +260,8 @@ fn upgrade_names_the_refusals_the_policy_lacks() {
     let (root, v2) = v1_project_and_v2(&fixture);
     run_in(&root, &v2, Mode::Apply).unwrap();
     let path = "harness/policy.toml";
-    let ours = read(&fixture, path).replace("-fd|-df|", "");
+    let ours =
+        read(&fixture, path).replace("create|new|delete|delete-asset", "create|new|delete-asset");
     fixture.write(&format!("app/{path}"), &ours);
     let check = run_in(&root, &v2, Mode::Check).unwrap();
     let applied = run_in(&root, &v2, Mode::Apply).unwrap();
@@ -268,7 +269,7 @@ fn upgrade_names_the_refusals_the_policy_lacks() {
         let notes: Vec<_> = report
             .lines
             .iter()
-            .filter(|line| line.contains("rules to copy: git-clean."))
+            .filter(|line| line.contains("rules to copy: gh-release."))
             .collect();
         assert_eq!(notes.len(), 1, "{:?}", report.lines);
     }

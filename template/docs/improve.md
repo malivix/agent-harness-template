@@ -88,7 +88,7 @@ It reports attempts with no identity and excludes them from the decision.
 | 10 or more clean executions and no other recorded outcome in the period | planted test | T2 |
 | independent evidence of a missed planted fault | review for retirement, pending manual evidence | T3 |
 
-A change to a core or protected path is T3.
+Review core and protected changes. A proposal that changes a gate or threshold is T3.
 
 **Caution.** Check the original results before you act on a proposal.
 

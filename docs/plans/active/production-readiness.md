@@ -138,7 +138,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations in three series.
-  It also identified nine local tool changes. Next, test many units with local steps and different languages.
+  It also identified nine local tool changes. The mixed trial reached the file limit. Next, test how to compare large files with bounded memory.
 
 - 2026-12-13. The [step comparison](#can-valid-files-disagree-about-a-tool) found six missing pins.
   Six of eight mixed installations also had missing pins after installation.
@@ -881,7 +881,22 @@ After the correction, all four reports matched. The preview keeps a `.py` marker
 A separate scan trial used a test limit of seven entries and 5,000 files below four folders.
 I counted entries read by the Python source scan. It stopped at entry eight after the correction. It had read all 5,004.
 
-**Upgrade trial.** At the same base, I added a local tool row to a core project.
+**Mixed projects.** At `af795b9`, I created folders `units/team-0000`, `units/team-0001` and so on.
+I cycled through empty `requirements.txt`, `go.mod`, `package.json` and `Cargo.toml` files, one per folder.
+Starting at zero, I added `main.py` to every eighth folder. I retained only the core tools file.
+I selected `python,go,typescript,rust` and repeated steps 3 to 6 above.
+
+At 4, 16, 64, 128 and 256 units, the reports matched. They counted 11, 42, 168, 336 and 672 missing references.
+At 512 units, the preview reached the 10-second limit during concurrent builds. Installation completed separately.
+The generated gates file had 1,296,175 bytes. The local check stopped at the 1 MiB file limit.
+I counted 1,344 missing references directly in the files. Exit 2 leaves this layout unverified.
+
+When I repeated the 512-unit trial, the preview stopped at the file limit in 4.34 seconds.
+At 400 units, the file had 1,012,843 bytes. The preview counted all 1,050 missing references.
+At 416 units, the file had 1,053,319 bytes. Both checks stopped at the file limit.
+These results apply to this mix of steps and folder names. They cannot establish a general limit on units.
+
+**Upgrade trial.** With the runner from `79e3551`, I added a local tool row to a core project.
 For Rust, Go and Python I used `cargo-nextest`, `gotestsum` and `ruff`, respectively.
 I used four copies per tool. The first row matched the pack. In the others I changed one field each.
 I set `version` to `0.0.1`, set `source` to `https://example.invalid/tools/sample` or set `ci_only` to true.

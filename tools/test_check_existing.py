@@ -177,9 +177,9 @@ class RetainedSteps(unittest.TestCase):
             f'defer_to_ci = {str(is_deferred).lower()}\nparser = "exit-code"\nmeasure = "QM-38"\n'
         )
 
-    def invoke(self, expected, *options, step_settings=True):
+    def invoke(self, expected, *options, is_step_settings_enabled=True):
         before = {path: path.read_bytes() for path in self.settings.iterdir()}
-        flags = ["--step-settings"] if step_settings else []
+        flags = ["--step-settings"] if is_step_settings_enabled else []
         result = subprocess.run(
             [sys.executable, "-I", "-B", SCRIPT, *flags, *options, self.root],
             text=True, capture_output=True, timeout=15, check=False,
@@ -232,7 +232,7 @@ class RetainedSteps(unittest.TestCase):
     def test_preview_standalone_checks_retained_gates_and_generated_pins(self):
         self.tools.unlink()
         self.gates.write_text(self.header + self.make_step("fast", 1, key="pip-audit"))
-        output = self.invoke(1, "--preview-packs", "python", step_settings=False)
+        output = self.invoke(1, "--preview-packs", "python", is_step_settings_enabled=False)
         self.assertIn("tier `fast` step `1` (settings-ci-only)", output)
         self.assertIn("preview supplies `tools.toml`", output)
 

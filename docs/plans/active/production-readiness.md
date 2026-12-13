@@ -30,6 +30,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The permission trial covers `tools/compare_permissions.py`, its test, the guide, the owner queue, this plan and the rulings.
+
 The settings report covers `tools/probe_protection.py`, `tools/test_probe_protection.py`, the guide, the rulings and this plan.
 
 The inventory trial covers `tools/check_provenance.py`, `tools/test_check_provenance.py`, `tools/bounded_output.py`,
@@ -136,6 +138,9 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [permission trial](#can-an-installation-change-project-permissions) found four missing prompts.
+  Two restored entries also matched deny entries. Next, check effective decisions in both clients.
 
 - 2026-12-13. The [local report](#can-a-short-report-name-the-omitted-checks) identified 28 skipped and ten deferred checks.
   Next, compare each delivery claim with the actual records in the adopter trial.
@@ -257,6 +262,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Compare two settings files privately. See [R-176](../../rulings.md). | Entry counts can hide replacements and conflicts. |
 | 2026-12-13 | **Proposed.** Give the reader an explicit run. See [R-175](../../rulings.md). | The same commit can have a failed tier and a successful retry. |
 | 2026-12-13 | **Proposed.** Show notes with measures. Exclude retired definitions. See [R-174](../../rulings.md). | The same row can apply to different items after an edit to the surrounding text. |
 | 2026-12-13 | **Proposed.** Compare ordered steps separately after validation. See [R-173](../../rulings.md). | The report needs five examples per problem and an exact count. |
@@ -297,6 +303,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Compare existing permission entries | 4 missing prompts, 2 exact conflicts after restoration | helped | The report identifies positions without printing commands. |
 | Identify omissions in saved runs | 38/38 with step and reason | local result | This measures the reader. A person still has to use the result. |
 | Compare notes with measures | 1/11 → 11/11 edits detected | helped | The edits changed scope without changing a row. |
 | Show measure notes | 86 → 103 words per ID at the median with all packs | tradeoff | The longer output includes ten selected details. We have no measure of decision quality. |
@@ -1704,6 +1711,25 @@ The new skill appeared in `.harness-new`. Without the local edit, both projects 
 **Limits.** Use the [repeat procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#repeat-a-disputed-check) for disputed inputs.
 Cloning copies history and can cost more than a focused test. It cannot stop a step from rewriting inputs in the copy.
 Check required external inputs and build outputs separately. The trial does not measure frequency in a team.
+
+### Can an installation change project permissions?
+
+At `cd6ff17`, I installed Rust and TypeScript in a disposable copy of a project on macOS.
+The owner requires separate decisions for changes to shared prompts.
+
+| Trial | Ask entries retained | Deny entries retained | Exact ask and deny overlap |
+| --- | ---: | ---: | ---: |
+| Initial installation | 0/4 | 23/23 | 0 |
+| Restored prompts in trial policy, two syncs | 4/4 | 23/23 | 2 |
+| Upgrade from the same template | 4/4 | 23/23 | 2 |
+
+The project hook stayed intact. The CI workflow still differed. No client ran.
+A separate synthetic hook only printed an example. The [matcher](../../../runner/src/sync/hooks.rs) removed it.
+See [OQ-011](../../owner-queue.md). The reader detects the change. The installer still makes it.
+
+Build the debug runner. Run `python3 -B -m unittest tools.test_compare_permissions`.
+Ten cases passed on macOS and Linux ARM64. The [guide](../../guide/README.md#compare-project-permissions-before-adoption) explains the output.
+The comparison covers shared Claude settings only. It cannot prove what a client permits.
 
 ### Can a short report name the omitted checks?
 

@@ -92,6 +92,27 @@ If CI has no installation source, the install step fails and gives the fix.
 
 ## 3. Start a project
 
+### Compare project permissions before adoption
+
+Keep the original project unchanged. Run installation or upgrade in a private copy first.
+Use two stable project roots with regular `.claude/settings.json` files. Keep logs private.
+Use Python 3.11 or later on macOS or Linux. Run from the trusted template clone.
+
+```sh
+python3 -B tools/compare_permissions.py "$original" "$candidate"
+```
+
+| Exit | Result | Action |
+| --- | --- | --- |
+| 0 | Same settings after JSON parsing | Check actual agent behavior separately. |
+| 1 | Settings differ | Inspect the listed positions privately. Resolve team rules with the owner before adoption. |
+| 2 | Comparison unavailable | Check inputs, permissions and the 1 MiB file limit. |
+
+Positions start at one. Use the original for removals and the candidate for additions or new overlaps.
+The reader compares exact strings. A deny can override an ask. Different patterns can also match the same command.
+Check hooks, broad grants and local overrides separately. Repeat after sync and upgrade.
+Keep team restrictions in shared configuration. A private settings file applies to one user.
+
 ### Check existing settings before installation
 
 If the project has a `harness/` folder, look for `gates.toml`, `quality.toml` and `tools.toml`.
@@ -270,7 +291,7 @@ Compare the report with the files you had before installation.
 | `AGENTS.md` | Adds the managed block and missing sections. Renames duplicate headings. Lists project sections under `[agents] sections`. | Remove duplicate lines. Stay within `[agents] max_lines`. |
 | One file with a link under the other name | Keeps the text in `AGENTS.md`. Makes `CLAUDE.md` import it. | Check the import. |
 | `.codex/config.toml` | Keeps existing top-level values and adds missing policy settings. | Check each reported difference. A project value can give more or less access. |
-| `.claude/settings.json` | Keeps existing deny rules in `[agents] own_deny` in `harness/project.toml`. Replaces other permission rules from the policy. | Read the added and removed rules. Keep any necessary personal rule in `.claude/settings.local.json`. |
+| `.claude/settings.json` | Keeps existing deny rules in `[agents] own_deny` in `harness/project.toml`. Replaces other permission rules from the policy. | Compare [project permissions](#compare-project-permissions-before-adoption). Check the retained hooks. |
 | CI workflow with the same name | Keeps the workflow and writes a `.harness-new` copy. | Rename the original. Run `harness sync`. Compare the files before you remove the copy. |
 | `pre-commit` or `commit-msg` in `.githooks/` | Keeps the hook and writes a `.harness-new` copy. | Preserve existing behavior before you install the new hook. The owner can instead remove its name from `[git] hooks` before the first merge. Remove the spare copy. |
 | Active hooks in `.git/hooks` or another `core.hooksPath` | Keeps the Git setting. | Call the harness from those hooks or let the owner switch the hook folder. |

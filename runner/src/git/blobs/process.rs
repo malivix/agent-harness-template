@@ -114,17 +114,27 @@ mod tests {
     #[test]
     fn pipe_timeout_stops_a_child_waiting_for_input() {
         let git = &mut command(Path::new("."), Index::Drop);
-        let process = Process::start(git.args(["hash-object", "--stdin"]), |input, output| {
-            // With stdin open, neither side can make progress until the caller stops Git.
-            let result = super::super::expect_end(&mut BufReader::new(output));
-            drop(input);
-            result
-        })
+        let (closed, observed) = mpsc::sync_channel(1);
+        let process = Process::start(
+            git.args(["hash-object", "--stdin"]),
+            move |input, output| {
+                // With stdin open, neither side can make progress until the caller stops Git.
+                super::super::expect_end(&mut BufReader::new(output))?;
+                // Observe EOF while this worker still holds the child's input open.
+                closed.try_send(()).unwrap();
+                drop(input);
+                Ok(())
+            },
+        )
         .unwrap();
         let error = process.finish(Duration::from_millis(50)).unwrap_err();
         assert!(
             error.to_string().contains("Git response timed out"),
             "{error}"
+        );
+        assert!(
+            observed.recv_timeout(CLEANUP_LIMIT).is_ok(),
+            "Git still holds its output"
         );
     }
 }

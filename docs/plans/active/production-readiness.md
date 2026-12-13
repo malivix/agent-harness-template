@@ -2882,3 +2882,7 @@ These are per-input limits. A large tree still needs memory for the index and pa
 Repeat the [regression tests](../../../runner/src/git/tests.rs) in `runner/` with `cargo test --locked --offline --lib inventory_`.
 Check a moving ref, changes in six manifests and constant command counts. Unix also tests raw path bytes.
 The two nextest builds still need separate measurements on a large CI worker.
+
+**Cleanup control.** Remove the call to `stop_child` in a disposable clone.
+The original timeout test still passed. The new test failed because Git kept its output open.
+With cleanup present, the test observed EOF while it still held the input pipe open.

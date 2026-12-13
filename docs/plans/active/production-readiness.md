@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,633 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [layout edit](#can-a-workspace-share-one-standards-folder) brings the current core to 39,495 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -35,6 +35,8 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
+
+The [workspace trial](#can-a-workspace-share-one-standards-folder) adds `template/docs/layouts.md` and `tools/test_compare_standards.py` to the lookup paths.
 
 The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, `tools/compare_standards.py`, the guide, the rulings and this plan.
 
@@ -54,6 +56,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Compare independent standards. Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Check [excluded packages](#can-an-excluded-package-break-a-workspace). Run `python3 -B tools/probe_cargo_paths.py -v`.
 - [x] Check [local rule excerpts](#can-an-agent-find-a-local-rule-offline). Run `python3 -B -m unittest tools.test_read_standard`.
 - [x] Compare [run scope and counts](#which-run-describes-the-commit). Run `python3 -B tools/probe_gate_reports.py`.
@@ -85,6 +88,8 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [workspace trial](#can-a-workspace-share-one-standards-folder) ruled out shared files. Next, measure which rules a team reads across units.
 
 - 2026-12-13. The [paired trial](../../research/measurement/2026-12-13-review-trial.md) finished.
   `python3 -B -m unittest tools.test_score_reviews` reported `OK`.
@@ -171,6 +176,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Layout guide | 1,029 → 891 words | helped | Same headings and root commands. The guide now explains how shared edits affect both copies. Reader outcomes remain unmeasured. |
 | Cargo delivery instructions | 0/5 → 5/5 specific actions | confounded | One reader per version. The wider gate alone caught one of three faults. |
 | Rule lookup | 9,158 → 156 words | helped | Less text for the first lookup. The reader still needs the surrounding requirements. |
 | Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
@@ -214,6 +220,44 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 The trials used disposable projects on one macOS host. The setup timing trials used release builds.
 The other local runner trials used debug builds unless specified.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can a workspace share one standards folder?
+
+Keep independent copies. A child without its standards met the size limit but failed 18 link checks.
+The [layout guide](../../../template/docs/layouts.md#inheritance) explains what the source labels mean.
+
+I predicted that sharing the root folder would break local links or lose a local rule.
+I used a core workspace and one child without Git. The control at `4cf2fce` had 39,633 words.
+With the shorter guide, the child had 39,495 words. The 19 standards contained 28,841 words.
+The size target remains open.
+
+| Child folder | Source from `harness workspace list` | Result |
+| --- | --- | --- |
+| Complete independent copy | repo | Both the links check and the workspace gate passed. |
+| Absent | root | 10,654 words. The gate reported 18 link failures. |
+| Empty | repo | The gate reported 18 link failures. |
+| Only a local README with a title | repo | The gate reported 16 link failures. |
+| Symbolic link to the root standards | repo | The upgrade preview reported no change. The gate reported 18 link failures. |
+| One hard link to the root test standard | repo | The gate passed even after an edit changed both copies. |
+
+I expected one fewer finding with an empty folder. The links check still reported a missing path in `AGENTS.md`.
+After removal of the child standards, the upgrade preview listed 19 additions.
+Two upgrades restored and retained the original files. Two further upgrades preserved a local rule in a separate file copy.
+The layout guide also survived two upgrades with and without Git. An edited guide kept its text and gained a `.harness-new` copy.
+
+**Compare two copies**
+
+1. Save a separate copy of the standards before the edit. Keep both folders unchanged during comparison.
+2. Run `python3 -B tools/compare_standards.py "$before" "$after"` from the template checkout.
+   Expect `0 removed, 0 changed, 0 added` for identical records. Exit 1 indicates differences.
+   Exit 2 indicates invalid input. Examine the paths. Use local folders without symbolic links.
+3. Run `python3 -B -m unittest tools.test_compare_standards`. Expect `OK`.
+   The [tests](../../../tools/test_compare_standards.py) include a renamed hard link and an independent file with identical text.
+
+The old comparison gave exit 0 after a shared edit. The new comparison rejects matching file identities across inputs.
+It examines the named folders and their contents. It does not inspect ancestor links or detect concurrent changes.
+A separate copy made after the shared edit still gave exit 0. Only the earlier copy exposed the added rule.
+Review [meaning and exceptions](../../research/measurement/2026-12-12-reference-integrity.md#what-the-comparison-can-miss) separately.
 
 ### Can an agent find a local rule offline?
 

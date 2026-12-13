@@ -2,10 +2,9 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-12
+Date: 2026-12-13
 
-See `[workspace]` in `harness/project.toml` for the layout.
-Use the [installation procedure](runbooks/install-harness.md) to select one.
+See `[workspace]` in `harness/project.toml`. [Select a layout](runbooks/install-harness.md).
 
 | Layout | Where to run `harness verify fast` |
 | --- | --- |
@@ -16,19 +15,18 @@ Use the [installation procedure](runbooks/install-harness.md) to select one.
 
 ## Which rule wins
 
-Follow the [source order](standards/README.md#source-order).
-The **Proposed** order below adds previous owner decisions at position 2.
+[Source order](standards/README.md#source-order) with **Proposed** item 2
 
-1. Instructions from the owner for the current task.
-2. Recorded owner decisions in rulings or the [Answered table](owner-queue.md#answered).
-3. Accepted architecture decision records in `docs/decisions/`.
-4. Standards in `docs/standards/`.
-5. Plans in `docs/plans/`.
-6. Research notes in `docs/research/`.
+1. Current owner instructions
+2. Owner decisions in rulings or the [Answered table](owner-queue.md#answered)
+3. Accepted ADRs in `docs/decisions/`
+4. Standards in `docs/standards/`
+5. Plans in `docs/plans/`
+6. Research in `docs/research/`
 
 ## Monorepo
 
-Example sections of `harness/project.toml` follow.
+Example from `harness/project.toml`
 
 ```toml
 [workspace]
@@ -47,36 +45,32 @@ path = "services/api"
 build_inputs = ["package.json"]
 ```
 
-The `globs` package provider reads three path forms.
+The `globs` provider treats `[` literally. Give each unit a unique name. Reports list units by name.
 
-| Form | Example | Result |
+| Path | Example | Coverage |
 | --- | --- | --- |
-| Folder | `services/api` | One unit contains all files below the folder. |
-| File pattern with `**` | `libs/*/src/**` | One unit contains all matches. The part before the first wildcard gives `{path}`. |
-| Folder pattern with `*` or `?`, without `**` | `services/*` | Each matching folder gives one unit with that folder name. |
+| Folder | `services/api` | One unit for all files below it. |
+| Pattern with `**` | `libs/*/src/**` | One unit for all matches. The prefix before the first wildcard gives `{path}`. |
+| `*` or `?` without `**` | `services/*` | One unit per matching folder. Its name identifies the unit. |
 
-The runner treats `[` as a literal character. Unit names must be unique.
-The report lists units in name order.
+Each changed file selects all units that contain it. Outside the units, a `build_inputs` match selects all units.
+Otherwise, a `harness_inputs` match outside the units selects `harness_packages`.
 
-- A change selects every unit that contains the file.
-- Outside all units, a change to a `build_inputs` file selects all units.
-- Otherwise, a change outside all units that matches `harness_inputs` selects the units in `harness_packages`.
-
-A program step with `scope = "changed-units"` and `{packages}` in `args` runs once per selected unit.
-The runner expands `{packages}` with `package_arg` from `[repo]`.
-The quality rows for `<step>` apply to each `<step>@<unit>` row.
-In other layouts, the step runs once with all selected units.
+With `scope = "changed-units"` and `{packages}` in `args`, a program runs once per selected unit.
+Other layouts run it once for all selected units.
+The runner expands `{packages}` with `[repo]` setting `package_arg`. Each `<step>@<unit>` uses the quality rows for `<step>`.
 
 For a Rust root with units, `init` sets `packages = "cargo"` in `[repo]`.
-Rust steps run by crate. Other units keep their own steps.
+Rust steps run by crate. Other units keep their steps.
 
 ## Multi-repo workspace
 
-Run `harness init --layout multi-repo` at the root, with or without Git.
-Check the entries in `harness/workspace.toml` with `harness workspace list`.
+1. Run `harness init --layout multi-repo` at the root. Git is optional.
+2. Compare `harness workspace list` with `harness/workspace.toml`. Expect one entry per repository.
+3. Run `harness init` in each repository without a harness. Confirm the layout in the installation report.
 
-The runner checks immediate subfolders for Git, a harness or files that a language pack recognizes.
-Each path must stay below the root. The last folder name gives the default repository name.
+Discovery uses Git, a harness or recognized language files in immediate subfolders.
+Paths must stay below the root. The last folder gives the default name.
 
 ```toml
 version = 1
@@ -89,25 +83,17 @@ name = "repo-a"
 path = "services/repo-b"
 ```
 
-Run `harness init` in each repository without a harness.
-Each repository needs its own project settings, gates and quality rows.
-A folder without a `.git` entry uses snapshots. Use UTF-8 file names in this folder.
-After the upgrade to snapshot version 3, each tier checks all current paths again.
-Version 2 paths still select checks for removed files. A successful complete run saves the new snapshot.
-
 ### Inheritance
 
-For each item below, `harness workspace list` first looks in the repository and then at the root.
+`harness workspace list` reports the first existing path in the repository (`repo`) or workspace (`root`).
+`none` means neither has it. This applies to `harness/policy.toml`, `docs/standards/`, `.agents/skills/` and `AGENTS.md`.
+An empty folder counts. The command copies nothing.
 
-- `harness/policy.toml`
-- `docs/standards/`
-- `.agents/skills/`
-- `AGENTS.md`
+Use root guidance for absent instructions. Keep local standards and skills. Root guidance cannot repair local links.
+Never use hard links for independent copies. An edit can change both.
 
-The report shows `repo`, `root` or `none`.
-Use the root guidance when the repository has no copy.
-This lookup does not copy files. Inside a repository, `harness sync` reads the local policy.
-The runner also reads gates and quality rows locally.
+Each repository needs local settings, gates and quality rows. `harness sync` reads local policy.
+Run `harness check links` inside each repository. Expect `harness: ok`. This result cannot confirm independent copies.
 
 ### Commands at the root
 
@@ -122,32 +108,28 @@ The runner also reads gates and quality rows locally.
 | Check an edit location | `harness workspace check-edit <path>` |
 | Reserve paths for a session | `harness lease take <paths...> --ttl 2h` |
 
-For each selected checkout, the report shows `== repo <name> ==`.
-A changed worktree has the name `<repo>@<branch>`.
-The last line starts with `workspace: PASS` or `workspace: FAIL`.
-Check the run count and the list of failures. A pass with zero runs gives no test evidence.
-
-A Git checkout with local edits counts as changed.
-With a merge base, a commit that differs from the default branch tip also counts as a change.
-For a folder without Git, the workspace and the child use the snapshot of the requested tier.
-The first run of each tier after an upgrade from shared history sees all current files.
-Only a successful complete run updates that tier. A failed run or a run with `--step` leaves its history unchanged.
+Look for `== repo <name> ==` per checkout and `<repo>@<branch>` for changed worktrees.
+Read the run count and failures after `workspace: PASS` or `workspace: FAIL`. Zero runs give no evidence.
 Use `--ci` only inside a repository.
+
+Local Git edits count as changes. With a merge base, a commit different from the default branch tip also counts.
+Without `.git`, use UTF-8 filenames. Workspace and child use the requested tier's snapshot.
+After an upgrade from version 1 or 2 to 3, each tier examines all current paths.
+Version 2 paths also select checks for removals. Only complete successful runs update that tier.
+Failures and `--step` leave history unchanged.
 
 ### Worktrees
 
-Edit each Git repository in its worktree under `<root>/.worktrees/<repo>/<branch-slug>`.
-For a folder without Git, edit in place. The runner refuses `workon` for that folder.
+Edit Git files under `<root>/.worktrees/<repo>/<branch-slug>`.
+Without Git, edit in place. The runner refuses `workon`.
 
-Use `harness workspace check-edit <path>` to check the location.
-Exit 0 permits the location. Exit 1 identifies a main checkout and gives the worktree command.
-The command reports a decision. It cannot prevent an edit.
+`harness workspace check-edit <path>` reports permission (exit 0) or a main checkout and its worktree command (exit 1).
+It cannot prevent edits.
 
 ### Leases and `THEIRS`
 
-A lease records the paths of one session and its expiry time.
-Worktrees share `.harness/state/leases.jsonl` at the workspace root or the main checkout.
-The runner takes the first available session ID from `HARNESS_SESSION`, `CLAUDE_CODE_SESSION_ID` and `CODEX_SESSION_ID`.
+A lease records session paths and expiry in `.harness/state/leases.jsonl` at the workspace root or main checkout.
+Worktrees share it. The first available ID wins in order of `HARNESS_SESSION`, `CLAUDE_CODE_SESSION_ID`, then `CODEX_SESSION_ID`.
 
 **Proposed** handling of local failures
 

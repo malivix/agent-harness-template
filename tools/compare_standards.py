@@ -6,6 +6,7 @@ The tool recognizes the template's Markdown format. Review the meaning separatel
 
 import argparse
 import re
+import stat
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -87,15 +88,44 @@ def is_measure(row, header):
     )
 
 
-def read(root, *, baseline=False):
-    """Inspect regular Markdown files. Skip links to other copies."""
-    if not root.is_dir():
-        raise ValueError(f"Cannot find the standards folder {root}.")
+def documents(root):
+    """Report links and directory errors instead of silently omitting records."""
+    pending = [root]
+    files = []
+    while pending:
+        path = pending.pop()
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"symbolic link: {path}")
+        if stat.S_ISDIR(info.st_mode):
+            pending.extend(sorted(path.iterdir(), reverse=True))
+        elif path == root:
+            raise ValueError(f"expected a standards folder: {root}")
+        elif path.match("*.md"):
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"expected a regular Markdown file: {path}")
+            files.append((path, (info.st_dev, info.st_ino)))
+    return files
+
+
+def independent_inputs(before, after):
+    """An edit to a shared file can change both sides of the comparison."""
+    first = documents(before)
+    second = documents(after)
+    if before.samefile(after):
+        raise ValueError(f"same folder: {before} and {after}")
+    originals = {identity: path for path, identity in first}
+    for path, identity in second:
+        if identity in originals:
+            raise ValueError(f"same file: {originals[identity]} and {path}")
+    return first, second
+
+
+def read(root, files, *, baseline=False):
+    """Read the Markdown files in one inventory."""
     records = defaultdict(list)
     counts = Counter()
-    for path in sorted(root.rglob("*.md")):
-        if path.is_symlink() or not path.is_file():
-            continue
+    for path, _ in files:
         text = path.read_text(encoding="utf-8")
         counts["word"] += len(text.split())
         for key, line, section, body in entries(text):
@@ -160,9 +190,11 @@ def main():
     parser.add_argument("--all", action="store_true", help="Show every difference.")
     args = parser.parse_args()
     try:
-        changes = list(compare(read(args.before, baseline=True), read(args.after)))
+        first, second = independent_inputs(args.before, args.after)
+        before = read(args.before, first, baseline=True)
+        changes = list(compare(before, read(args.after, second)))
     except (OSError, ValueError) as error:
-        parser.error(str(error))
+        parser.error(f"{error}\nhelp: use independent copies of both standards folders")
     for action, key, path, line in changes if args.all else changes[:8]:
         print(f"{action} {key}  {path}:{line}")
     if not args.all and len(changes) > 8:

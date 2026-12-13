@@ -1,0 +1,244 @@
+"""Check whether a root package hides shared inputs from a member.
+
+Run python3 -B tools/probe_cargo_scope.py with a local runner and Cargo.
+Exit 0 means both faults were detected, 1 means a missed fault and 2 means
+invalid evidence. This optional trial uses a temporary folder without Git.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from time import monotonic
+
+if __package__:
+    from .probe_feedback import fixture
+else:
+    from probe_feedback import fixture
+
+MANIFEST = """[workspace]
+members = ["crates/consumer"]
+resolver = "2"
+[workspace.lints.rust]
+unused_variables = "allow"
+[package]
+name = "shell"
+version = "0.1.0"
+edition = "2021"
+[lints]
+workspace = true
+"""
+
+GATE = """version = 1
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "quick"
+program = "cargo"
+args = ["test", "--offline", "--locked", "--lib", "--no-fail-fast", "{packages}"]
+scope = "changed-crates"
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 30
+"""
+
+
+def setup(root, env):
+    fixture(root)
+    (root / "src/broken").unlink()
+    (root / "harness/project.toml").write_text(
+        '[workspace]\nlayout = "folder"\nvcs = "none"\n'
+        '[scope]\nbuild_inputs = ["Cargo.toml", "shared.txt"]\n'
+    )
+    (root / "harness/gates.toml").write_text(GATE)
+    quality = root / "harness/quality.toml"
+    header, row, _ = quality.read_text().split("[[row]]", 2)
+    quality.write_text(
+        header + "[[row]]" + row.replace('tool = "sh"', 'tool = "cargo"')
+    )
+    (root / "Cargo.toml").write_text(MANIFEST)
+    (root / "src/lib.rs").write_text(
+        '#[test]\nfn check_shell() { assert_eq!(env!("CARGO_PKG_NAME"), "shell"); }\n'
+    )
+    (root / "shared.txt").write_text("ok")
+    member = root / "crates/consumer"
+    (member / "src").mkdir(parents=True)
+    (member / "Cargo.toml").write_text(
+        '[package]\nname = "consumer"\nversion = "0.1.0"\nedition = "2021"\n'
+        "[lints]\nworkspace = true\n"
+    )
+    (member / "src/lib.rs").write_text(
+        """#[test]
+fn check_consumer() {
+    let trial_unused = 1;
+    assert_eq!(include_str!("../../../shared.txt"), "ok", "shared data changed");
+}
+"""
+    )
+    subprocess.run(
+        ["cargo", "generate-lockfile", "--offline"],
+        cwd=root,
+        env=env,
+        check=True,
+        timeout=30,
+    )
+
+
+ROOT_PASS = ("check_shell", "ok")
+MEMBER_PASS = ("check_consumer", "ok")
+MEMBER_FAIL = ("check_consumer", "FAILED")
+
+
+def results(log):
+    return sorted(re.findall(r"^test (\S+) \.\.\. (.*)$", log, re.MULTILINE))
+
+
+def check_pass(log, expected):
+    if results(log) != expected or "error:" in log:
+        raise ValueError(f"Expected only these test results: {expected}")
+
+
+def detected(code, log, kind):
+    if code == 0:
+        check_pass(log, [ROOT_PASS])
+        return False
+    if code == 1:
+        if (
+            kind == "lint"
+            and not results(log)
+            and "error: unused variable: `trial_unused`" in log
+        ):
+            return True
+        if (
+            kind == "data"
+            and results(log) == [MEMBER_FAIL, ROOT_PASS]
+            and "shared data changed" in log
+        ):
+            return True
+    raise ValueError(f"Expected the planted {kind} failure")
+
+
+def check_control(code, log):
+    if code != 0:
+        raise ValueError("Expected both tests to pass")
+    check_pass(log, [MEMBER_PASS, ROOT_PASS])
+
+
+def check_gate(code, gate, record):
+    lines = gate["lines"]
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise ValueError("Expected a list of gate lines")
+    label, state = ("FAIL", "fail") if code else ("PASS", "ok")
+    rows = [
+        line.split()[:2]
+        for line in lines
+        if line.startswith(("PASS ", "FAIL ", "UNKNOWN ", "SKIP ", "DEFER "))
+    ]
+    if (
+        code not in (0, 1)
+        or type(gate["code"]) is not int
+        or gate["code"] != code
+        or gate["tier"] != "fast"
+        or [row for row in rows if row[1:] == ["quick:"]] != [[label, "quick:"]]
+        or any(row[0] in ("FAIL", "UNKNOWN") and row[1:] != ["quick:"] for row in rows)
+        or record["step"] != "quick"
+        or record["state"] != state
+        or type(record["examined"]) is not int
+        or record["examined"] != 1
+    ):
+        raise ValueError("The gate and step results do not agree")
+
+
+def verify(binary, root, env, wide):
+    flags = ["--all-units"] if wide else []
+    before = set(root.glob(".artifacts/verify/*/gate.json"))
+    start = monotonic()
+    run = subprocess.run(
+        [binary, "verify", "fast", *flags],
+        check=False,
+        cwd=root,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=45,
+    )
+    elapsed = monotonic() - start
+    (path,) = set(root.glob(".artifacts/verify/*/gate.json")) - before
+    gate = json.loads(path.read_text())
+    record = json.loads((path.parent / "quality/quick.json").read_text())
+    check_gate(run.returncode, gate, record)
+    return run.returncode, (path.parent / "quick.log").read_text(), elapsed
+
+
+def trial(binary, root):
+    env = {
+        "HOME": str(root.parent),
+        "PATH": os.environ["PATH"],
+        "CARGO_HOME": str(root.parent / "cargo"),
+        "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
+        "CARGO_NET_OFFLINE": "true",
+        "GIT_CEILING_DIRECTORIES": str(root.parent),
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    for key in ("RUSTUP_TOOLCHAIN", "SystemRoot", "TEMP", "TMPDIR"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    setup(root, env)
+
+    def healthy(label):
+        code, log, elapsed = verify(binary, root, env, True)
+        check_control(code, log)
+        print(f"{label}: both tests passed in {elapsed:.2f} s")
+
+    healthy("Baseline")
+    missed = False
+    for kind, file, fault in (
+        ("lint", "Cargo.toml", MANIFEST.replace('"allow"', '"deny"')),
+        ("data", "shared.txt", "bad"),
+    ):
+        path = root / file
+        original = path.read_bytes()
+        path.write_text(fault)
+        for wide in (False, True):
+            code, log, elapsed = verify(binary, root, env, wide)
+            found = detected(code, log, kind)
+            if wide and not found:
+                raise ValueError(f"All units missed the {kind} fault")
+            missed |= not found
+            result = "detected" if found else "missed, only check_shell passed"
+            mode = "all units" if wide else "default"
+            print(f"{kind}, {mode}: {result} in {elapsed:.2f} s")
+        path.write_bytes(original)
+        healthy(f"Repair after {kind}")
+    return int(missed)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--binary", type=Path, default=Path("runner/target/debug/harness")
+    )
+    args = parser.parse_args(argv)
+    try:
+        if not args.binary.is_file():
+            raise ValueError(f"No runner file at {args.binary}")
+        with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
+            return trial(args.binary.resolve(), Path(folder).resolve() / "project")
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        subprocess.SubprocessError,
+    ) as error:
+        print(f"Invalid trial: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

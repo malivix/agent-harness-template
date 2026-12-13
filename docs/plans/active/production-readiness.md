@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,539 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,569 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -41,6 +41,9 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
 `docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
+The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/test_probe_cargo_scope.py`,
+`template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
+
 ## Steps
 
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
@@ -48,7 +51,8 @@ The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbo
 - [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
-- [ ] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
+- [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
+- [x] Compare Cargo selections with `python3 -B tools/probe_cargo_scope.py`. Check the [expected exit codes](#can-a-shared-input-hide-a-cargo-failure).
 - [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 - [x] Run `python3 -B tools/probe_fixtures.py` in each [private helper copy](#can-a-repair-change-the-project-name).
   Compare the exit codes with the original probe.
@@ -74,6 +78,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   The repeat trial caught changes to both names. Review [OQ-003](../../owner-queue.md) before changing the runner.
 - 2026-12-13. Both shell examples stopped after each failed command. See the [installation trial](#can-a-new-user-build-the-runner).
   Next, compare a real team's first check with these small local projects.
+- 2026-12-13. A workspace manifest and a shared test file each exposed a missed Cargo failure.
+  Repeat the [Cargo trial](#can-a-shared-input-hide-a-cargo-failure) after the owner decides on [OQ-005](../../owner-queue.md).
 
 ## Decision log
 
@@ -84,6 +90,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Give each fixture its own folder. See [R-135](../../rulings.md). | The second process can replace the first process’s files. |
 | 2026-12-13 | **Proposed.** Reserve the parent folder. See [R-136](../../rulings.md). | The project name affects generated files. |
 | 2026-12-13 | **Proposed.** Build from the runner folder. Stop on failure. See [R-137](../../rulings.md). | Another compiler can reject the build. An older runner can hide a failure. |
+| 2026-12-13 | **Proposed.** Check all crates for shared inputs when the workspace has a root package. See [R-138](../../rulings.md). | The root can hide a change from a member. |
 
 ## Not in scope
 
@@ -102,6 +109,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
+| Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
 
 ## Lessons
 
@@ -421,6 +429,55 @@ The runner must detect the change, run the program and keep the last successful 
 
 The reader now uses a buffer for 64 KiB of input at a time (R-124).
 The file list and digest map still grow with the number of paths.
+
+### Can a shared input hide a Cargo failure?
+
+**Prediction for Cargo.** A workspace with a package at its root can miss a failed member after a shared input changes.
+Compare two workspaces with the same members. Put a package at the root of only one.
+Change a workspace lint and a shared data file in separate trials.
+Require a known compiler or test failure in the affected member. Check an unchanged member and a repair.
+Compare `harness verify fast` with `harness verify fast --all-units`. Reject the workaround if it misses either fault.
+Measure time and check which crates ran. Keep the runner and Rust pack unchanged.
+
+**Result at `afe36d3`.** Yes. For these changes use `harness verify fast --all-units`.
+The [selector](../../../runner/src/verify/crates.rs) assigns the path to the deepest package that contains it.
+It checks the shared input list only for paths without an owner. The root package owns the workspace manifest.
+Its list of dependents need not include other members.
+
+**Git trial.** I installed the Rust pack in two local repositories with Rust 1.100.0 and cargo-nextest 0.9.152.
+Each had two member libraries. One repository also had a root package. Each package had one test.
+The first attempt omitted lint inheritance in the root package. Cargo warned and the clean check failed.
+I enabled inheritance in every package. The initial commit ran all tests, so it could not distinguish the commands.
+I created a work branch and committed a note to establish a distinct merge base.
+
+I changed the inherited `unused_variables` lint from `allow` to `deny`.
+Only the consumer had an unused variable. For the other fault I changed a file that the consumer reads with `include_str!`.
+I had listed that file in `[scope] build_inputs`. I restored each change and verified all packages before the next change.
+
+| Workspace | Fast command | Lint change | Shared data change |
+| --- | --- | --- | --- |
+| Root package | Default | Missed, 1.49 s | Missed, 1.18 s |
+| Root package | `--all-units` | Detected, 1.45 s | Detected, 1.57 s |
+| No root package | Default | Detected, 1.37 s | Detected, 1.59 s |
+| No root package | `--all-units` | Detected, 1.22 s | Detected, 1.22 s |
+
+Both missed checks reported nine passes and one skip. Each ran only the root test.
+The wider command ran second. Caches and host load can affect the times.
+
+**Short repeat without Git.** Run `python3 -B tools/probe_cargo_scope.py` after building the runner.
+The [probe](../../../tools/probe_cargo_scope.py) uses Cargo offline and one test per package.
+It checks the gate, the quality record and the program output. Run `python3 -B -m unittest tools.test_probe_cargo_scope` to check the reader.
+Exit 1 reports a missed fault. Exit 2 means invalid evidence. Exit 0 requires detection of both faults and passing controls.
+The release and debug builds both returned 1. A private change checked shared paths before assigning them to the root.
+It returned 0 and also detected both faults in both Git workspaces. The protected runner still needs [OQ-005](../../owner-queue.md).
+
+**Larger trial.** I added two crates in a dependency chain and 60 independent crates to the two-package probe.
+I used `--no-fail-fast` because Cargo stopped before the last test in the first attempt.
+The release build ran all 64 tests in 12.61 seconds.
+Changing a function in the first crate selected three tests. The consumer two edges away failed in 0.79 seconds.
+After repair all three passed. A shared file change selected only the root test, which passed in 0.14 seconds.
+The wider check ran all 64 tests and reported the consumer failure in 0.54 seconds. All 64 passed after repair.
+These small libraries have no registry dependencies. Larger builds can take longer.
 
 ### Selection in a large project
 

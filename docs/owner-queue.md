@@ -8,6 +8,7 @@ Every item that waits for the owner (design D-6). Agents add T3 items with `harn
 | --- | --- | --- | --- | --- | --- | --- |
 | OQ-003 | 2026-12-12 | Isolate concurrent runner test fixtures | T3 | Two test processes can delete each other's active Git fixtures in one checkout. | **Proposed**: Reserve a separate directory for each fixture. Test two processes with the same fixture name. Review the other fixed test paths. | Concurrent test suites in one checkout, including direct Cargo and verification |
 | OQ-004 | 2026-12-13 | Use the pinned compiler in the agent build instruction | T3 | At 25eea1a the command in AGENTS.md selected Rust 1.97 outside runner and failed with exit 101. | **Proposed**: Update the managed source in harness/templates/AGENTS.md.in and regenerate AGENTS.md. Use (cd runner && cargo install --locked --path .). | Agent setup from the repository root with an older default compiler |
+| OQ-005 | 2026-12-13 | Check shared Cargo inputs in workspaces with a root package | T3 | At afe36d3 a workspace lint and a shared test input each broke a member. The fast check passed after testing only the root. | **Proposed**: Select all crates when a declared build input belongs to the root package. Preserve selection for nested crates and local source files. | Trust in the default fast check for shared Cargo changes. Use harness verify fast --all-units for these changes. |
 
 ## Answered
 

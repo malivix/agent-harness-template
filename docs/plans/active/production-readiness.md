@@ -209,10 +209,12 @@ We repeated the revised checks in a Linux ARM64 container on the same host.
    It compares the Git listing with all 16 paths before staging, after staging and after deletion.
 3. For the clone trial, build the debug runner. In a new temporary folder, run `git init -b main`.
    Set `T` to the absolute template checkout path. Add `$T/runner/target/debug` to the front of `PATH`.
-   Run `harness init --from "$T" --packs core --name sample --owner example --layout repo --vcs git`.
+   Use agent mode in this temporary repository so that `init` leaves the hook settings unchanged.
+   Run `HARNESS_AGENT=1 harness init --from "$T" --packs core --name sample --owner example --layout repo --vcs git </dev/null`.
    Stage the installation and commit it. For each file in the list, use `git rm -- "$file"`.
    Run `harness check links`. Restore with `git restore --source=HEAD --staged --worktree -- "$file"`.
-   Then commit all 14 deletions. Run `harness check links`, `harness check-harness` and `harness verify fast`.
+   Repeat `git rm -- "$file"` for all 14 paths without restoring them. Commit the deletions.
+   Run `harness check links`, `harness check-harness` and `harness verify fast`.
    Run `git clone --no-local . ../copy` with a new destination. Check links in that copy.
 4. In a new installation, keep the files on disk. Ignore the delivery skill and the four Claude rules before staging.
    Compare the Git listing in the guide with the findings in a new clone.
@@ -228,6 +230,10 @@ The revised checks failed on the incomplete folder and commit. Complete installa
 The comparison of the folder, Git repository and clone took 7.0 seconds on macOS and 1.8 seconds on Linux with the revision.
 We also checked links before and after the group removal in all four layouts and in folders with each of the four language packs.
 Each complete case passed. Each removal produced all 14 paths.
+
+On macOS, we also removed each of the 54 Markdown files separately in a folder without Git.
+The links check detected 37 omissions before the change and 50 after it. It retained every previous finding.
+It missed the root and runbook index files and the product files for features and vision.
 
 The Git listing also identified all 16 ignored paths when we tested each separately.
 With five ignored files on disk, the fast gate and upgrade preview passed. The clone lacked all five.

@@ -90,7 +90,7 @@ def get_instruction_paths(template):
     }
     if sources != names:
         raise AssertionError(
-            f"core paths differ (HAR-06). Check `{sorted(sources ^ names)}` against the template"
+            f"core paths differ (HAR-06)\nhelp: check `{sorted(sources ^ names)}` against the template"
         )
     return names
 
@@ -100,19 +100,19 @@ def check_contents(project, template, names):
         path = project / name
         if path.is_symlink() or not path.is_file():
             raise AssertionError(
-                f"expected a regular file at `{name}` (HAR-06). Check the installed file type"
+                f"expected a regular file at `{name}` (HAR-06)\nhelp: check the installed file type"
             )
         installed = path.read_bytes()
         if not installed.strip() or installed != (template / name).read_bytes():
             raise AssertionError(
-                f"empty or different content at `{name}` (HAR-06). Compare the installation with the source"
+                f"empty or different content at `{name}` (HAR-06)\nhelp: compare the installation with the source"
             )
     for group in ("agents", "skills"):
         link = project / ".claude" / group
         target = f"../.agents/{group}"
         if not link.is_symlink() or os.readlink(link) != target or not link.is_dir():
             raise AssertionError(
-                f"invalid relative link at `.claude/{group}` (HAR-06). Check the target `{target}`"
+                f"invalid relative link at `.claude/{group}` (HAR-06)\nhelp: check the target `{target}`"
             )
 
 
@@ -120,7 +120,7 @@ def check_listing(project, listing, expected, state):
     results = {Path(line) for line in run(project, *listing).splitlines()}
     if results != expected:
         raise AssertionError(
-            f"unexpected {state} paths (HAR-06). Check `{sorted(results ^ expected)}` in the Git listing"
+            f"unexpected {state} paths (HAR-06)\nhelp: check `{sorted(results ^ expected)}` in the Git listing"
         )
 
 
@@ -142,7 +142,7 @@ def check_staging(project):
     guide = (project / "docs/runbooks/install-harness.md").read_text()
     if f"`{' '.join(listing)}`" not in guide:
         raise AssertionError(
-            "missing Git command (HAR-06). Compare the guide with the staging trial"
+            "missing Git command (HAR-06)\nhelp: compare the guide with the staging trial"
         )
     paths = names | {Path(".claude/agents"), Path(".claude/skills")}
     run(project, "git", "init", "--quiet", "--template=")
@@ -181,7 +181,7 @@ def check_instructions(folder):
     }
     if findings != names:
         raise AssertionError(
-            f"link findings differ (QM-82). Check the guide links for `{sorted(findings ^ names)}`"
+            f"link findings differ (QM-82)\nhelp: check the guide links for `{sorted(findings ^ names)}`"
         )
     upgrade = (HARNESS, "upgrade", "--from", ROOT)
     preview = run(project, *upgrade, "--check", expected=1)
@@ -192,12 +192,12 @@ def check_instructions(folder):
     }
     if additions != {name.as_posix() for name in names}:
         raise AssertionError(
-            f"unexpected additions (HAR-06). Compare the missing files with the preview `{preview.strip()}`"
+            f"unexpected additions (HAR-06)\nhelp: compare the missing files with the preview `{preview.strip()}`"
         )
     for name in sorted(names):
         if os.path.lexists(project / name):
             raise AssertionError(
-                f"preview created `{name}` (HAR-06). Check the upgrade plan"
+                f"preview created `{name}` (HAR-06)\nhelp: check the upgrade plan"
             )
     run(project, *upgrade)
     check_contents(project, template, names)

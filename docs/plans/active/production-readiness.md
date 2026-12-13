@@ -137,6 +137,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [ordered comparison](#can-the-checker-compare-one-step-at-a-time) kept all 1,050 findings in the count.
+  Peak Python allocations fell by 87% at 400 units. Next, measure the runner and the complete command near the file limit.
+
 - 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations in three series.
   It also identified nine local tool changes. The mixed trial reached the file limit. Next, test how to compare large files with bounded memory.
 
@@ -248,6 +251,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Compare ordered steps separately after validation. See [R-173](../../rulings.md). | The report needs five examples per problem and an exact count. |
 | 2026-12-13 | **Proposed.** Preview missing settings and report local overrides. See [R-172](../../rulings.md). | The runner can add steps that require different tools. |
 | 2026-12-13 | **Proposed.** Compare steps with retained tool rows. See [R-171](../../rulings.md). | The runner can read the files separately and reject a reference during verification. |
 | 2026-12-13 | **Proposed.** Follow the test step's configuration during recovery. See [R-170](../../rulings.md). | The default search missed the project settings. |
@@ -285,6 +289,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Compare one step at a time | 7.70 → 1.03 MB at 400 units | helped | The comparison kept the input bytes. This measures Python allocations only. |
 | Preview folder settings | 50/50 predictions matched in three series | agreement only | These comparisons measure agreement with installation. We have no measure of team performance. |
 | Check retained pins | 0/6 → 6/6 missing pins found | helped | The optional check compares the actual tool keys in both files. |
 | Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 75 words. |
@@ -837,6 +842,43 @@ I used local caches and a fresh shared Cargo build folder for the two consecutiv
 I set `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`, `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_BUILD_JOBS=6` for those cases.
 The times exclude compilation of the test program. An exit of 0 can include skipped steps.
 We still need default Rust installation times, hosted setup checks and a trial with an independent team.
+
+### Can the checker compare one step at a time?
+
+Use the runner to check each complete file first. For the generated layout, compare each step with the tool table.
+Count every problem. Keep the first five positions per problem. Keep the input bytes for the final stability check.
+If the layout changes, discard the partial result and read the complete file.
+A runner rejection still appears in the report. An unreadable file cannot supply part of a count.
+
+**Repeat on macOS ARM64 with Python 3.14.7.**
+
+1. Use the four-language folders in the [preview trial](#can-a-preview-find-conflicts-before-installation).
+   Generate the files with the release runner from `dab8b3f`. Confirm that all pins match.
+2. Keep the bytes of this repository's `harness/tools.toml` in memory. It contains only `lychee`.
+   Use the same files for the comparison at `dab8b3f` and the new comparison.
+3. Collect garbage. Start `tracemalloc` before reading the gates bytes. Parse both inputs and compare the steps.
+   At the base use `read_retained_tables` and `compare_steps`. Now use `inspect_settings`. Supply two successful runner results.
+4. Record the peak before stopping the trace. Compare reference counts, totals and the first five positions per problem.
+   Restore the complete tool table and check again. Confirm that the gate bytes did not change.
+
+| Units | Gate bytes | Missing references | Earlier peak in bytes | New peak in bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 162,847 | 168 | 1,245,255 | 180,941 |
+| 256 | 648,559 | 672 | 4,934,183 | 666,717 |
+| 400 | 1,012,843 | 1,050 | 7,701,977 | 1,031,066 |
+
+All results matched. Three runs at 400 units gave the same peaks. These figures exclude the runner and installation.
+The separate command trial found all 1,050 missing references before and after installation.
+At 416 and 512 units both commands exited 2 at the 1 MiB limit. These layouts remain unverified.
+
+**Check the fallback.** Run `python3 -B -m unittest tools.test_check_existing.RetainedSteps`.
+The cases include a duplicate ID, a broken last step, a header inside a multiline argument and a late change in tier order.
+In a copy I collected all steps in a list before the first comparison. The first six new tests missed the change.
+The added test detected it. The comparison must check the first pin before it reaches the broken last step.
+On 8,192 missing references the earlier comparison kept all 8,192 positions. The new comparison kept five.
+In a separate local trial I varied headings, order, line endings, byte order marks, tool keys and syntax errors in 1,500 inputs.
+I supplied success and rejection for each gates file. All 3,000 Python reports and exit codes matched the base.
+This simulated the runner result. It cannot establish which inputs the runner accepts.
 
 ### Can a preview find conflicts before installation?
 

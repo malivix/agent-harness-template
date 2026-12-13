@@ -313,62 +313,121 @@ def report_preview(defaults, inputs, tables, results):
         print(f"help: compare the local rows with the pack defaults (`{len(changes)}` total)")
 
 
+TIERS = ("fast", "full", "scheduled")
+STEP_HEADER = re.compile(rb"(?m)^\[\[(" + "|".join(TIERS).encode("ascii") + rb")\]\]\r?$")
+
+
+def read_ordered_steps(data):
+    """Read the layout from pack/merge.rs. Let the full parser handle other TOML."""
+    import tomllib
+    if b'"""' in data or b"'''" in data:
+        raise ValueError
+    headers = STEP_HEADER.finditer(data)
+    header = next(headers, None)
+    if header is None:
+        raise ValueError
+    preamble = tomllib.loads(data[:header.start()].decode("utf-8-sig"))
+    if preamble.keys() - {"repo", "version"}:
+        raise ValueError
+    previous = 0
+    number = 0
+    while header:
+        tier = header[1].decode("ascii")
+        rank = TIERS.index(tier)
+        if rank < previous:
+            raise ValueError
+        number = number + 1 if rank == previous else 1
+        previous = rank
+        start = header.start()
+        header = next(headers, None)
+        stop = header.start() if header else len(data)
+        block = tomllib.loads(data[start:stop].decode())
+        if block.keys() != {tier} or len(block[tier]) != 1:
+            raise ValueError
+        yield tier, number, block[tier][0]
+
+
+def inspect_settings(inputs, results):
+    """Compare only after whole-file runner checks. Discard partial results on fallback."""
+    tool_input = {"tools.toml": inputs["tools.toml"]} if "tools.toml" in inputs else {}
+    tools = read_retained_tables(tool_input, results)
+    settings = tools.get("tools.toml", {})
+    data = inputs.get("gates.toml")
+    if data is not None and results["gates.toml"] is None:
+        try:
+            comparison = compare_steps(data, settings, read_ordered_steps)
+            return tools, set(tools) | {"gates.toml"}, comparison
+        except (ValueError, RecursionError, OverflowError):
+            pass
+    gates = read_retained_tables({"gates.toml": data} if data is not None else {}, results)
+    comparison = compare_steps(gates.get("gates.toml", {}), settings)
+    return tools, set(tools) | set(gates), comparison
+
+
 def enumerate_steps(gates):
-    for tier in ("fast", "full", "scheduled"):
+    for tier in TIERS:
         rows = gates.get(tier, [])
         if isinstance(rows, list):
             for number, row in enumerate(rows, 1):
                 if isinstance(row, dict):
-                    yield f"tier `{tier}` step `{number}`", row
+                    yield tier, number, row
 
 
 class StepComparison(NamedTuple):
     references: int
     unsupported_keys: int
     findings: "dict[str, list[str]]"
+    totals: "dict[str, int]"
 
 
-def compare_steps(gates, settings):
+def compare_steps(gates, settings, read_steps=enumerate_steps):
     pins = settings.get("tool")
     findings = {kind: [] for kind in STEP_HELP}
+    totals = dict.fromkeys(STEP_HELP, 0)
     references = 0
-    for location, row in enumerate_steps(gates):
+
+    def record(kind, location):
+        totals[kind] += 1
+        if totals[kind] <= REPORT_LIMIT:
+            findings[kind].append(location)
+
+    for tier, number, row in read_steps(gates):
+        location = f"tier `{tier}` step `{number}`"
         timeout = row.get("timeout_s")
         if type(timeout) is int and timeout > STEP_TIMEOUT_S:
-            findings["step-timeout"].append(location)
+            record("step-timeout", location)
         key = row.get("tool")
         if not isinstance(pins, dict) or not isinstance(key, str):
             continue
         references += 1
         pin = pins.get(key)
         if not isinstance(pin, dict):
-            findings["pin"].append(location)
+            record("pin", location)
         elif pin.get("ci_only") is True and row.get("defer_to_ci") is not True:
-            findings["ci-only"].append(location)
+            record("ci-only", location)
 
-    return StepComparison(references, len(settings.keys() - {"tool"}), findings)
+    return StepComparison(references, len(settings.keys() - {"tool"}), findings, totals)
 
 
-def report_steps(tables, results):
+def report_steps(available, comparison, results):
     """Use only fixed labels and positions. Names and values can contain private text."""
     for name in STEP_FILES:
-        if name not in tables:
+        if name not in available:
             reason = "unreadable" if name in results else "no retained"
             print(f"tool comparison unavailable ({reason} `{name}`)")
 
-    comparison = compare_steps(tables.get("gates.toml", {}), tables.get("tools.toml", {}))
     if comparison.unsupported_keys:
         noun = "key" if comparison.unsupported_keys == 1 else "keys"
         print(f"found `{comparison.unsupported_keys}` unsupported top-level {noun} in `tools.toml` (settings-tool-keys)")
         print("help: review entries outside `[tool]` with the owner")
     for kind, positions in comparison.findings.items():
         if positions:
-            for position in positions[:REPORT_LIMIT]:
+            for position in positions:
                 print(f"{position} (settings-{kind})")
-            print(f"help: {STEP_HELP[kind]} (`{len(positions)}` total)")
+            print(f"help: {STEP_HELP[kind]} (`{comparison.totals[kind]}` total)")
     if comparison.unsupported_keys or any(comparison.findings.values()):
         return 1
-    if all(name in tables and results[name] is None for name in STEP_FILES):
+    if all(name in available and results[name] is None for name in STEP_FILES):
         noun = "reference" if comparison.references == 1 else "references"
         print(f"checked {comparison.references} tool {noun}")
     return 0
@@ -540,7 +599,8 @@ def main():
             defaults = preview_settings(args.runner, packs, markers if is_layout_needed else set(), names, code)
         combined = {**defaults, **inputs}
         results = {name: check(args.runner, name, data) for name, data in combined.items()}
-        tables = read_retained_tables(combined, results) if args.step_settings or defaults else None
+        if args.step_settings or defaults:
+            tools, available, comparison = inspect_settings(combined, results)
         units = check_units(args.runner, markers, names) if args.unit_paths and markers else None
         if is_python_scan_needed and scan_python_code(project, markers) != code:
             raise TrialError("changed", "Python source presence changed", "repeat with a stable copy")
@@ -549,7 +609,7 @@ def main():
         if snapshot(project) != inputs:
             raise TrialError("changed", "settings changed during the trial", "repeat with a stable copy")
         if defaults:
-            report_preview(defaults, inputs, tables, results)
+            report_preview(defaults, inputs, tools, results)
     except TrialError as error:
         print(error)
         return 2
@@ -565,7 +625,7 @@ def main():
         print("no pack markers in scope")
     return max(
         report(results),
-        report_steps(tables, results) if tables is not None else 0,
+        report_steps(available, comparison, results) if args.step_settings or defaults else 0,
         report_units(units) if units else 0,
     )
 

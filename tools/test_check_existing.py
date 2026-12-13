@@ -407,6 +407,88 @@ class RetainedSteps(unittest.TestCase):
         self.assertIn("`1` unsupported top-level key", output)
         self.assertNotIn("checked", output)
 
+    def test_keep_only_five_examples_per_problem_while_counting_all(self):
+        checker = runpy.run_path(str(SCRIPT))
+        steps = {"full": [{"tool": "missing", "timeout_s": 4500}] * 8192}
+        comparison = checker["compare_steps"](steps, {"tool": {}})
+        self.assertEqual(comparison.references, 8192)
+        for kind in ("pin", "step-timeout"):
+            self.assertEqual(len(comparison.findings[kind]), 5)
+            self.assertEqual(comparison.findings[kind][-1], "tier `full` step `5`")
+            self.assertEqual(comparison.totals[kind], 8192)
+
+    def test_compare_accepted_pack_layout_without_decoding_the_whole_file(self):
+        class GateBytes(bytes):
+            def decode(self, *args, **kwargs):
+                raise AssertionError("decoded all gates at once")
+
+        checker = runpy.run_path(str(SCRIPT))
+        steps = self.make_step("fast", 1) + self.make_step("scheduled", 2)
+        inputs = {"gates.toml": GateBytes(self.header + steps, "utf-8"), "tools.toml": self.tools.read_bytes()}
+        _, available, comparison = checker["inspect_settings"](inputs, dict.fromkeys(inputs))
+        self.assertEqual(available, set(inputs))
+        self.assertEqual(comparison.references, 2)
+        self.assertEqual(comparison.findings["ci-only"], ["tier `fast` step `1`", "tier `scheduled` step `1`"])
+
+    def test_compare_a_pin_before_decoding_the_last_block(self):
+        lookups = []
+
+        class Pins(dict):
+            def get(self, key, default=None):
+                lookups.append(key)
+                return super().get(key, default)
+
+        checker = runpy.run_path(str(SCRIPT))
+        steps = self.make_step("fast", 1, key="first") + "[[full]]\ninvalid = [\n"
+        with self.assertRaises(ValueError):
+            checker["compare_steps"]((self.header + steps).encode(), {"tool": Pins()}, checker["read_ordered_steps"])
+        self.assertEqual(lookups, ["first"])
+
+    def test_compare_ordered_steps_before_reading_the_tail(self):
+        checker = runpy.run_path(str(SCRIPT))
+        steps = self.make_step("fast", 1) + self.make_step("fast", 2) + self.make_step("full", 3)
+        data = (self.header + steps + "[[scheduled]]\ninvalid = [\n").encode()
+        reader = checker["read_ordered_steps"](data)
+        for expected in (("fast", 1), ("fast", 2), ("full", 1)):
+            self.assertEqual(next(reader)[:2], expected)
+        with self.assertRaises(ValueError):
+            next(reader)
+        with self.assertRaisesRegex(checker["TrialError"], "settings-step-input"):
+            checker["inspect_settings"]({"gates.toml": data}, {"gates.toml": None})
+
+    def test_preserve_tier_order_and_multiline_arguments(self):
+        step = self.make_step("scheduled", 1, key="missing")
+        step = step.replace('args = [', 'args = ["""text\n[[full]]\nprivate-value""", ')
+        self.gates.write_text(self.header + step + self.make_step("fast", 2, key="missing"))
+        output = self.invoke(1)
+        self.assertNotIn("settings-format", output)
+        self.assertNotIn("tier `full`", output)
+        self.assertLess(output.index("tier `fast` step `1`"), output.index("tier `scheduled` step `1`"))
+        self.assertIn("(`2` total)", output)
+
+    def test_reject_duplicate_ids_and_discard_a_partial_comparison(self):
+        step = self.make_step("fast", 1, key="missing")
+        self.gates.write_text(self.header + step * 2)
+        output = self.invoke(1)
+        self.assertIn("settings-format", output)
+        self.assertNotIn("checked", output)
+        self.gates.write_text(self.header + step + "[[full]]\ninvalid = [\n")
+        output = self.invoke(1)
+        self.assertIn("settings-format", output)
+        self.assertIn("unreadable `gates.toml`", output)
+        self.assertNotIn("settings-pin", output)
+
+    def test_restart_after_a_late_change_of_tier_order_or_header_format(self):
+        for heading in ("[[fast]]", "[[ fast ]] # local"):
+            with self.subTest(heading=heading):
+                earlier = self.make_step("full", 1, key="missing")
+                later = self.make_step("fast", 2, key="missing").replace("[[fast]]", heading)
+                self.gates.write_text(self.header + earlier + later)
+                output = self.invoke(1)
+                self.assertNotIn("settings-format", output)
+                self.assertIn("(`2` total)", output)
+                self.assertLess(output.index("tier `fast` step `1`"), output.index("tier `full` step `1`"))
+
     def test_count_all_conflicts_and_limit_each_kind(self):
         self.gates.write_text(self.header + "".join(
             self.make_step("full", i, key="missing") for i in range(1, 65)

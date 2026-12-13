@@ -142,6 +142,92 @@ MARKER_LIMIT = 4096
 REPORT_LIMIT = 5
 
 
+# The template's step contract (harness.md section 5), independent of the selected binary.
+STEP_TIMEOUT_S = 3600
+STEP_HELP = {
+    "step-timeout": f"review timeout_s above {STEP_TIMEOUT_S} seconds with the owner",
+    "pin": "match the step's tool to a row under [tool] in tools.toml",
+    "ci-only": "check defer_to_ci for the step that requires a CI-only tool",
+}
+
+
+def retained_tables(inputs, results):
+    """Keep the other file available when the runner and Python reject one file."""
+    try:
+        import tomllib
+    except ImportError:
+        raise TrialError("python", "missing `tomllib`", "use Python 3.11 or later for --step-settings") from None
+    tables = {}
+    for name in ("gates.toml", "tools.toml"):
+        if name not in inputs:
+            continue
+        try:
+            tables[name] = tomllib.loads(inputs[name].decode("utf-8-sig"))
+        except (ValueError, RecursionError, OverflowError):
+            if results[name] is None:
+                raise TrialError("step-input", f"cannot read accepted `{name}`",
+                                 "compare the runner and Python TOML versions") from None
+    return tables
+
+
+def step_locations(gates):
+    for tier in ("fast", "full", "scheduled"):
+        rows = gates.get(tier, [])
+        if isinstance(rows, list):
+            for number, row in enumerate(rows, 1):
+                if isinstance(row, dict):
+                    yield f"{tier} step {number}", row
+
+
+def compare_steps(gates, pins):
+    findings = {kind: [] for kind in STEP_HELP}
+    references = 0
+    for location, row in step_locations(gates):
+        timeout = row.get("timeout_s")
+        if type(timeout) is int and timeout > STEP_TIMEOUT_S:
+            findings["step-timeout"].append(location)
+        key = row.get("tool")
+        if not isinstance(pins, dict) or not isinstance(key, str):
+            continue
+        references += 1
+        pin = pins.get(key)
+        if not isinstance(pin, dict):
+            findings["pin"].append(location)
+        elif pin.get("ci_only") is True and row.get("defer_to_ci") is not True:
+            findings["ci-only"].append(location)
+
+    return references, findings
+
+
+def report_steps(tables, results):
+    """Use only fixed labels and positions. Names and values can contain private text."""
+    failed = False
+    for name in ("gates.toml", "tools.toml"):
+        if name not in tables:
+            reason = "unreadable" if name in results else "no retained"
+            print(f"tool comparison unavailable ({reason} {name})")
+    settings = tables.get("tools.toml", {})
+    extra = len(settings.keys() - {"tool"})
+    if extra:
+        failed = True
+        noun = "key" if extra == 1 else "keys"
+        print(f"tools.toml has {extra} unsupported top-level {noun} (settings-tool-keys)")
+        print("help: review entries outside [tool] with the owner")
+
+    references, findings = compare_steps(tables.get("gates.toml", {}), settings.get("tool"))
+    for kind, positions in findings.items():
+        if not positions:
+            continue
+        failed = True
+        for position in positions[:REPORT_LIMIT]:
+            print(f"{position} (settings-{kind})")
+        print(f"help: {STEP_HELP[kind]} ({len(positions)} total)")
+    if len(tables) == 2 and not failed and all(results[name] is None for name in tables):
+        noun = "reference" if references == 1 else "references"
+        print(f"checked {references} tool {noun}")
+    return int(failed)
+
+
 def marker_names():
     try:
         import tomllib
@@ -285,6 +371,7 @@ def main():
     parser.add_argument("project", type=Path)
     parser.add_argument("--runner", type=Path, default=RUNNER, help="absolute path to the trusted runner")
     parser.add_argument("--unit-paths", action="store_true", help="also try pack detection with empty markers")
+    parser.add_argument("--step-settings", action="store_true", help="compare step limits and tool pins (Python 3.11+)")
     args = parser.parse_args()
     project = args.project
     try:
@@ -294,6 +381,7 @@ def main():
         names = marker_names() if args.unit_paths else {}
         markers = scan_markers(project, names) if names else set()
         results = {name: check(args.runner, name, data) for name, data in inputs.items()}
+        tables = retained_tables(inputs, results) if args.step_settings else None
         units = check_units(args.runner, markers, names) if markers else None
         if names and scan_markers(project, names) != markers:
             raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")
@@ -312,7 +400,11 @@ def main():
         print("no retained settings in scope")
     if args.unit_paths and not markers:
         print("no pack markers in scope")
-    return max(report(results), report_units(units) if units else 0)
+    return max(
+        report(results),
+        report_steps(tables, results) if tables is not None else 0,
+        report_units(units) if units else 0,
+    )
 
 
 if __name__ == "__main__":

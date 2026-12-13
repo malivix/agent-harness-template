@@ -34,6 +34,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
+   If another writer may have changed an input, [repeat the check](#repeat-a-disputed-check).
    Match the tier and result for that pass. Separate the merge base from the branch.
    With `--report-only`, cite the branch output as a report. That pass writes no gate record.
    In CI, retain any separate merge-base gate. Its failure still fails the command.
@@ -43,6 +44,43 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
+
+## Repeat a disputed check
+
+Keep other writers out of the checkout during verification. Git can report a clean tree at both ends of a temporary edit.
+If inputs might have changed, keep the first report. Mark the result unconfirmed.
+
+Identify the writer first. A build step can change an input even in a fresh clone.
+If you cannot keep inputs stable, report the gap. Do not claim a pass.
+
+For a trusted Git project, use a fresh shell without Git overrides.
+Set `source` to the absolute path of a full clone with both local branches.
+Set `branch` to the default branch name. Set `base` and `head` to the full reviewed commit IDs.
+
+```sh
+(
+  test -n "$source" && test -n "$base" && test -n "$head" &&
+  git check-ref-format "refs/heads/$branch" &&
+  fresh=$(mktemp -d "${TMPDIR:-/tmp}/repeat.XXXXXXXX") &&
+  printf 'Temporary folder %s\n' "$fresh" >&2 &&
+  git clone -q --no-local --no-checkout -- "$source" "$fresh/repo" &&
+  cd "$fresh/repo" &&
+  test "$(git rev-parse --is-shallow-repository)" = false &&
+  test "$(git show-ref --verify --hash "refs/remotes/origin/$branch")" = "$base" &&
+  test "$(git rev-parse --verify --end-of-options "$head^{commit}")" = "$head" &&
+  common=$(git merge-base --all "$base" "$head") &&
+  git cat-file -e "$common^{commit}" &&
+  git switch -q --detach "$head" &&
+  test "$(git rev-parse --verify HEAD)" = "$head" &&
+  pwd -P
+)
+```
+
+Stop on error. Check both branch tips and require one merge base.
+On success, work in the new `repo` folder. Restore required dependencies. Keep build outputs separate. Install the pinned tools.
+Repeat the entire affected tier. Confirm that the affected checks ran. Investigate any disagreement.
+Archive both results before removing the temporary copy.
+Without Git, secure exclusive access and verify the intended files against an independent copy before repeating the check.
 
 ## Check restored Cargo inputs
 

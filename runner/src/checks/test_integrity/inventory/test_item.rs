@@ -7,6 +7,8 @@ use super::ItemKind;
 /// One test function or test helper.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestItem {
+    /// The Cargo package that supplied the file. Empty for a standalone syntax scan.
+    pub package: String,
     /// The file, relative to the root.
     pub path: PathBuf,
     /// The inline module path and the function name, as in `tests::adds`.

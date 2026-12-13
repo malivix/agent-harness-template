@@ -6,7 +6,7 @@
 //! - `lines <n>` prints `line 1` to `line <n>`, then exits 0.
 //! - `exit <code>` prints its environment as `NAME=value` lines, then exits with `code`.
 //! - `empty` prints nothing and exits 0.
-//! - `nextest list --locked --message-format json` prints the checkout’s inventory fixture.
+//! - `nextest list --locked [--workspace] --message-format json` prints the checkout’s inventory fixture.
 //!   With `probe-block`, start a lock holder. An `open_pipe` marker lets the lister exit first.
 //! - `worker` starts a lock holder and waits for it.
 //! - `next` acquires the same lock as the worker.
@@ -18,7 +18,7 @@ use std::time::Duration;
 use harness_runner::output;
 
 /// The usage line for a bad command line.
-const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next|nextest list --locked --message-format json>";
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next|nextest list --locked [--workspace] --message-format json>";
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,24 +50,21 @@ fn main() -> std::io::Result<ExitCode> {
             }
             Err(_) => usage(),
         },
-        ["nextest", "list", "--locked", "--message-format", "json"] => {
-            if std::path::Path::new("probe-block").exists() {
-                let dir = std::env::var_os("RUNNER_TEMP")
-                    .ok_or_else(|| std::io::Error::other("missing fixture directory"))?;
-                let mut child = std::process::Command::new(std::env::current_exe()?)
-                    .current_dir(dir)
-                    .env_clear()
-                    .arg("lock")
-                    .spawn()?;
-                if std::fs::read_to_string("probe-block")? == "open_pipe" {
-                    // Simulate a lister that exits while a worker still owns its output.
-                    drop(child);
-                } else if !child.wait()?.success() {
-                    return Ok(ExitCode::FAILURE);
-                }
-            }
-            output::line(&std::fs::read_to_string("probe-list.json")?)?;
-            Ok(ExitCode::SUCCESS)
+        ["nextest", "list", "--locked", "--message-format", "json"] => inventory("probe-list.json"),
+        [
+            "nextest",
+            "list",
+            "--locked",
+            "--workspace",
+            "--message-format",
+            "json",
+        ] => {
+            let file = if std::path::Path::new("probe-workspace.json").is_file() {
+                "probe-workspace.json"
+            } else {
+                "probe-list.json"
+            };
+            inventory(file)
         }
         ["worker"] => {
             let status = std::process::Command::new(std::env::current_exe()?)
@@ -100,4 +97,25 @@ fn main() -> std::io::Result<ExitCode> {
 fn usage() -> std::io::Result<ExitCode> {
     output::error_line(USAGE)?;
     Ok(ExitCode::from(2))
+}
+
+/// Print a test list after the optional lock probe.
+fn inventory(list: &str) -> std::io::Result<ExitCode> {
+    if std::path::Path::new("probe-block").exists() {
+        let dir = std::env::var_os("RUNNER_TEMP")
+            .ok_or_else(|| std::io::Error::other("missing fixture directory"))?;
+        let mut child = std::process::Command::new(std::env::current_exe()?)
+            .current_dir(dir)
+            .env_clear()
+            .arg("lock")
+            .spawn()?;
+        if std::fs::read_to_string("probe-block")? == "open_pipe" {
+            // Simulate a lister that exits while a worker still owns its output.
+            drop(child);
+        } else if !child.wait()?.success() {
+            return Ok(ExitCode::FAILURE);
+        }
+    }
+    output::line(&std::fs::read_to_string(list)?)?;
+    Ok(ExitCode::SUCCESS)
 }

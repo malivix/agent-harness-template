@@ -20,6 +20,10 @@ pub use matched::Matched;
 /// A test that moved, by its name at the merge base and at the head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Move {
+    /// The package at the merge base.
+    pub from_package: String,
+    /// The package at the head.
+    pub to_package: String,
     /// The name at the merge base, as in `tests::adds`.
     pub from: String,
     /// The name at the head.
@@ -63,7 +67,12 @@ pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
         }
     }
     let mut pool = Pool::new(head, |item| !old_by_key.contains_key(&key(item)));
+    // Decide which moves can explain a missing test before taking any candidates.
     let mut matched = Matched::default();
+    if !pool.moves.is_empty() {
+        let missing = Pool::new(base, |item| !new_by_key.contains_key(&key(item)));
+        matched.moves = missing.confirmed_moves(&pool);
+    }
     for name in order {
         let olds = old_by_key.get(&name).map_or(&[][..], Vec::as_slice);
         let news = new_by_key.get(&name).map_or(&[][..], Vec::as_slice);
@@ -90,10 +99,6 @@ pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
         for old in olds.iter().skip(news.len()) {
             let moved = pool.take(old);
             if let Some(new) = moved {
-                matched.moves.push(Move {
-                    from: old.name.clone(),
-                    to: new.name.clone(),
-                });
                 matched.findings.extend(weakened(old, new));
             } else if old.kind == ItemKind::Test || old.assertions > 0 {
                 matched.findings.push(removed(old));
@@ -103,9 +108,9 @@ pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
     matched
 }
 
-/// The head items of new keys, for moves and renames. Each item pairs at most once.
+/// Candidates from one revision. Each item pairs at most once.
 struct Pool<'a> {
-    head: &'a [TestItem],
+    items: &'a [TestItem],
     /// By kind, function name and body hash: a move.
     moves: BTreeMap<(ItemKind, String, u64), Vec<usize>>,
     /// By file, kind and body hash: a rename in the same file.
@@ -114,15 +119,15 @@ struct Pool<'a> {
 }
 
 impl<'a> Pool<'a> {
-    fn new(head: &'a [TestItem], is_new: impl Fn(&TestItem) -> bool) -> Self {
+    fn new(items: &'a [TestItem], selected: impl Fn(&TestItem) -> bool) -> Self {
         let mut pool = Self {
-            head,
+            items,
             moves: BTreeMap::new(),
             renames: BTreeMap::new(),
-            used: vec![false; head.len()],
+            used: vec![false; items.len()],
         };
-        for (index, item) in head.iter().enumerate().rev() {
-            if is_new(item) {
+        for (index, item) in items.iter().enumerate().rev() {
+            if selected(item) {
                 pool.moves
                     .entry((item.kind, item.function().to_owned(), item.body_hash))
                     .or_default()
@@ -136,6 +141,46 @@ impl<'a> Pool<'a> {
         pool
     }
 
+    /// A matching name or a rename in one file must lead to the same single item.
+    fn unique_index(&self, item: &TestItem) -> Option<usize> {
+        let moved = self
+            .moves
+            .get(&(item.kind, item.function().to_owned(), item.body_hash))
+            .map_or(&[][..], Vec::as_slice);
+        let renamed = self
+            .renames
+            .get(&(item.path.clone(), item.kind, item.body_hash))
+            .map_or(&[][..], Vec::as_slice);
+        match (moved, renamed) {
+            ([one], []) | ([], [one]) => Some(*one),
+            ([one], [other]) if one == other => Some(*one),
+            _ => None,
+        }
+    }
+
+    /// The source comparison can pair duplicate bodies. A listing needs proof in both directions.
+    fn confirmed_moves(&self, added: &Pool<'_>) -> Vec<Move> {
+        let mut moves = Vec::new();
+        for &index in self.moves.values().flatten() {
+            if let Some(old) = self.items.get(index)
+                && old.kind == ItemKind::Test
+                && !old.ignored
+                && let Some(destination) = added.unique_index(old)
+                && let Some(new) = added.items.get(destination)
+                && !new.ignored
+                && self.unique_index(new) == Some(index)
+            {
+                moves.push(Move {
+                    from_package: old.package.clone(),
+                    to_package: new.package.clone(),
+                    from: old.name.clone(),
+                    to: new.name.clone(),
+                });
+            }
+        }
+        moves
+    }
+
     /// The head item `old` moved to: a move first, then a rename.
     fn take(&mut self, old: &TestItem) -> Option<&'a TestItem> {
         let moved = self
@@ -147,7 +192,7 @@ impl<'a> Pool<'a> {
                 .get_mut(&(old.path.clone(), old.kind, old.body_hash))
                 .and_then(|list| next_unused(list, &mut self.used))
         })?;
-        self.head.get(index)
+        self.items.get(index)
     }
 }
 

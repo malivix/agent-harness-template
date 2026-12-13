@@ -431,6 +431,33 @@ tool='syn'
     }
 
     #[test]
+    fn inventory_compares_nondefault_members_on_both_sides() {
+        let repo = inventory("inventory-members", None);
+        let member = |tests: &[&str]| {
+            let cases: serde_json::Map<_, _> = tests
+                .iter()
+                .map(|name| {
+                    (
+                        name.to_string(),
+                        serde_json::json!({"filter-match":{"status":"matches"}}),
+                    )
+                })
+                .collect();
+            serde_json::json!({"rust-suites":{"member":{"testcases":cases}}}).to_string()
+        };
+        repo.write("probe-workspace.json", &member(&["removed", "preserved"]));
+        let base = repo.commit("list two generated tests outside the default packages");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("probe-workspace.json", &member(&["preserved"]));
+        repo.commit("remove only one generated test");
+        let (output, _) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("member removed"), "{text}");
+        assert!(!text.contains("member preserved"), "{text}");
+    }
+
+    #[test]
     fn inventory_times_both_lists_without_hiding_a_removal() {
         let repo = inventory(
             "inventory-timed",

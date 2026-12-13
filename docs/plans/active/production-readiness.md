@@ -3031,3 +3031,37 @@ Run `cargo test --locked --offline --lib commands::upgrade::tests::preflight` in
 Check the conflict before template writes. Retry after moving the pending file aside.
 The upgrade has separate phases. A migration or pack addition can already have run.
 A later sync error does not roll back earlier work. Use an isolated checkout with one writer.
+
+### Can the default packages hide a generated test?
+
+Yes. At `5570a3b`, nextest listed only the default packages. The full test run selected the workspace.
+The two commands could also build a shared dependency with different features.
+
+Use nextest 0.9.152 and two packages. Put a macro in the second package that generates two tests.
+Remove one call. Run `harness verify full --ci --step test-integrity` against the previous commit.
+Read the findings even if the command passes. Restore the call and repeat.
+In a separate trial, rename an ordinary test in the first package. Keep its body and use the same old name as the generated test.
+Remove the generated test in the second package. Expect one finding against the second manifest.
+
+| Layout | Removal before → after | With rename before → after | Repair after |
+| --- | --- | --- | --- |
+| Root package | Miss → found | Miss → found | Clear |
+| Virtual workspace with only the first default | Miss → found | Miss → found | Clear |
+| Virtual workspace with both defaults | Found → found | Miss → found | Clear |
+
+Linux and macOS ARM64 gave the same results. A separate `accept M0` test wrote a marker in the second package.
+Only the last layout produced the marker before the fix. All three did after it.
+
+For the build trial, give both packages a local dependency outside the workspace.
+Enable an extra feature only from the second package. Start each pair with an empty target folder.
+List tests, then run `cargo nextest run --locked --profile default --retries 0 --no-tests=fail --workspace`.
+Count rustc calls with `--emit` for the three crates. Run default, workspace, workspace, default.
+
+| List scope | Calls to list | Calls to run | Linux seconds per pair | macOS seconds per pair |
+| --- | ---: | ---: | --- | --- |
+| Default | 3 | 5 | 0.424, 0.429 | 1.450, 1.435 |
+| Workspace | 5 | 0 | 0.290, 0.289 | 1.135, 1.079 |
+
+Both tests passed in every pair. Times include a Python compiler wrapper. They exclude the base checkout and build.
+A wider base list can take longer. A member that fails to build now surfaces during discovery.
+Ambiguous moves can produce extra reports. Review them. The check still treats the same name in another binary of one package as present.

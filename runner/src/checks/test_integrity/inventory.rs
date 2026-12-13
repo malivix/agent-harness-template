@@ -74,10 +74,21 @@ pub fn items_in(
     path: &Path,
     context: FileContext,
 ) -> Result<Vec<TestItem>, HarnessError> {
+    package_items("", file, path, context)
+}
+
+/// Keep the package from the module walk. A path alone can belong to several packages.
+pub(super) fn package_items(
+    package: &str,
+    file: &syn::File,
+    path: &Path,
+    context: FileContext,
+) -> Result<Vec<TestItem>, HarnessError> {
     let under_tests = path
         .components()
         .any(|part| part == Component::Normal("tests".as_ref()));
     let mut finder = Finder {
+        package,
         path,
         modules: Vec::new(),
         contexts: vec![FileContext {
@@ -105,6 +116,7 @@ struct Function<'a> {
 }
 
 struct Finder<'a> {
+    package: &'a str,
     path: &'a Path,
     modules: Vec<String>,
     /// The context of the file, then of each inline module around the item.
@@ -141,6 +153,7 @@ impl Finder<'_> {
         };
         let context = self.context();
         self.found.push(TestItem {
+            package: self.package.to_owned(),
             path: self.path.to_path_buf(),
             name,
             line: syntax::line_of(function.ident.span()),

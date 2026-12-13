@@ -212,7 +212,12 @@ fn head_items(
         for file in tree::load(root, member)?.files {
             match &file.parsed {
                 Parsed::File(parsed) => {
-                    head.extend(inventory::items_in(parsed, &file.path, file.context)?);
+                    head.extend(inventory::package_items(
+                        &member.name,
+                        parsed,
+                        &file.path,
+                        file.context,
+                    )?);
                 }
                 Parsed::Broken(fault) => {
                     broken.push(syntax::broken_finding(QM, &file.path, fault));
@@ -233,7 +238,12 @@ fn merge_base_items(
     for member in members {
         for file in tree::load_from(revision, member)?.files {
             if let Parsed::File(parsed) = &file.parsed {
-                found.extend(inventory::items_in(parsed, &file.path, file.context)?);
+                found.extend(inventory::package_items(
+                    &member.name,
+                    parsed,
+                    &file.path,
+                    file.context,
+                )?);
             }
         }
     }

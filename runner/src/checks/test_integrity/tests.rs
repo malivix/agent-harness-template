@@ -648,11 +648,279 @@ fn planted_test_integrity_no_longer_listed() {
 }
 
 #[test]
+fn a_rename_cannot_hide_a_generated_removal_in_another_package() {
+    let fixture = workspace(
+        "rename-and-removal",
+        "version = 1\n",
+        &[
+            Krate {
+                dir: "crates/a",
+                name: "a",
+                extra: "",
+                source: "macro_rules! add { () => { #[test] fn old() {} } } add!();",
+            },
+            Krate {
+                dir: "crates/b",
+                name: "b",
+                extra: "",
+                source: "#[test] fn old() {}",
+            },
+        ],
+    );
+    fixture.git_init();
+    let base = fixture.commit("base");
+    fixture.write(LIB, "");
+    fixture.write("crates/b/src/lib.rs", "#[test] fn new() {}");
+    fixture.commit("rename in b and drop the generated test in a");
+    let before = r#"{"rust-suites":{
+        "a":{"testcases":{"old":{"filter-match":{"status":"matches"}}}},
+        "b":{"testcases":{"old":{"filter-match":{"status":"matches"}}}}
+    }}"#;
+    let after = r#"{"rust-suites":{
+        "a":{"testcases":{}},
+        "b":{"testcases":{"new":{"filter-match":{"status":"matches"}}}}
+    }}"#;
+    let output = with_listings(&context(&fixture, &base), after, Some(before)).unwrap();
+    assert_eq!(output.findings.len(), 1, "{output:?}");
+    assert_eq!(
+        output.findings[0].path.as_deref(),
+        Some(Path::new(MANIFEST))
+    );
+    assert!(output.findings[0].message.contains("a old"));
+}
+
+#[test]
+fn renaming_a_helper_is_not_evidence_that_a_test_moved() {
+    let (fixture, base) = branch("helper-rename", "#[cfg(test)] mod tools { fn old() {} }");
+    fixture.write(LIB, "#[cfg(test)] mod tools { fn new() {} }");
+    fixture.commit("rename a helper");
+    let output = with_listings(
+        &context(&fixture, &base),
+        &listing(&["elsewhere::tools::new"]),
+        Some(&listing(&["generated::tools::old"])),
+    )
+    .unwrap();
+    assert_eq!(output.findings.len(), 1, "{output:?}");
+    assert!(output.findings[0].message.contains("generated::tools::old"));
+}
+
+#[test]
+fn one_move_cannot_cover_two_missing_tests_with_the_same_suffix() {
+    let moves = [Move {
+        from_package: "a".to_owned(),
+        from: "old".to_owned(),
+        to_package: "a".to_owned(),
+        to: "new".to_owned(),
+    }];
+    let compare = |before: &[&str], after: &[&str]| {
+        no_longer_listed(
+            Some(&listing(before)),
+            &listing(after),
+            &moves,
+            &BTreeMap::new(),
+        )
+        .unwrap()
+    };
+    let both = ["left::old", "right::old"];
+    let result = compare(&both, &["left::new"]);
+    assert_eq!(result.len(), 2, "{result:?}");
+    let after = ["left::new", "right::old"];
+    let ambiguous = compare(&both, &after);
+    assert_eq!(ambiguous.len(), 1, "{ambiguous:?}");
+    assert!(ambiguous[0].message.contains("left::old"));
+    // The full module name resolves the ambiguity. Keep the positive control.
+    let qualified = [Move {
+        from: "left::old".to_owned(),
+        to: "left::new".to_owned(),
+        ..moves[0].clone()
+    }];
+    assert_eq!(
+        no_longer_listed(
+            Some(&listing(&both)),
+            &listing(&after),
+            &qualified,
+            &BTreeMap::new()
+        )
+        .unwrap(),
+        []
+    );
+}
+
+#[test]
+fn a_move_needs_a_new_destination_in_the_named_package() {
+    let moves = [Move {
+        from_package: "a".to_owned(),
+        from: "old".to_owned(),
+        to_package: "b".to_owned(),
+        to: "new".to_owned(),
+    }];
+    let original = listing(&["old"]);
+    let after = listing(&["new"]).replace("\"a\"", "\"b\"");
+    let compare = |before: &str, head: &str| {
+        no_longer_listed(Some(before), head, &moves, &BTreeMap::new()).unwrap()
+    };
+    assert_eq!(compare(&original, &after), []);
+    assert_eq!(compare(&original, &listing(&["new"])).len(), 1);
+    let before = r#"{"rust-suites":{
+        "a":{"testcases":{"old":{"filter-match":{"status":"matches"}}}},
+        "b":{"testcases":{"new":{"filter-match":{"status":"matches"}}}}
+    }}"#;
+    assert_eq!(compare(before, &after).len(), 1);
+}
+
+#[test]
+fn two_moves_cannot_claim_one_running_destination() {
+    let moves = ["first", "second"].map(|name| Move {
+        from_package: "a".to_owned(),
+        from: name.to_owned(),
+        to_package: "a".to_owned(),
+        to: "new".to_owned(),
+    });
+    let missing = no_longer_listed(
+        Some(&listing(&["first", "second"])),
+        &listing(&["new"]),
+        &moves,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(missing.len(), 2, "{missing:?}");
+}
+
+#[test]
+fn one_missing_test_cannot_have_two_move_destinations() {
+    let moves = [("old", "left"), ("tools::old", "right")].map(|(from, to)| Move {
+        from_package: "a".to_owned(),
+        from: from.to_owned(),
+        to_package: "a".to_owned(),
+        to: to.to_owned(),
+    });
+    let missing = no_longer_listed(
+        Some(&listing(&["tools::old"])),
+        &listing(&["left", "right"]),
+        &moves,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+}
+
+#[test]
+fn a_disabled_rename_cannot_explain_a_running_removal() {
+    for (name, old, new) in [
+        ("disabled-both", "#[cfg(any())]", "#[cfg(any())]"),
+        ("disabled-old", "#[ignore]", ""),
+        ("disabled-new", "", "#[ignore]"),
+    ] {
+        let (fixture, base) = branch(name, &format!("{old} #[test] fn old() {{}}"));
+        fixture.write(LIB, &format!("{new} #[test] fn new() {{}}"));
+        fixture.commit("rename a test with a skip");
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&["elsewhere::new"]),
+            Some(&listing(&["generated::old"])),
+        )
+        .unwrap();
+        assert!(
+            output
+                .findings
+                .iter()
+                .any(|finding| finding.message.contains("generated::old")),
+            "{name}: {output:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unique_running_rename_still_accounts_for_the_original() {
+    let (fixture, base) = branch("one-rename", "#[test] fn old() { assert!(true); }");
+    fixture.write(LIB, "#[test] fn new() { assert!(true); }");
+    fixture.commit("rename a running test");
+    let output = with_listings(
+        &context(&fixture, &base),
+        &listing(&["new"]),
+        Some(&listing(&["old"])),
+    )
+    .unwrap();
+    assert_eq!(output.findings, []);
+}
+
+#[test]
+fn the_first_matching_body_is_not_proof_of_a_move() {
+    for (name, before, after) in [
+        ("two-destinations", vec!["old"], vec!["left", "right"]),
+        ("two-sources", vec!["left", "right"], vec!["new"]),
+    ] {
+        let tests = |names: &[&str]| {
+            use std::fmt::Write as _;
+            let mut source = String::new();
+            for case in names {
+                writeln!(source, "#[test] fn {case}() {{ assert!(true); }}").unwrap();
+            }
+            source
+        };
+        let (fixture, base) = branch(name, &tests(&before));
+        fixture.write(LIB, &tests(&after));
+        fixture.commit("duplicate test bodies");
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&after),
+            Some(&listing(&before)),
+        )
+        .unwrap();
+        for removed in before {
+            assert!(
+                output
+                    .findings
+                    .iter()
+                    .any(|finding| finding.message.contains(&format!("a {removed}`"))),
+                "{name}: {output:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_retained_test_can_make_either_side_of_a_rename_ambiguous() {
+    let (fixture, base) = branch("retained", "#[test] fn old() { assert!(true); }");
+    fixture.write(LIB, "#[test] fn new() { assert!(true); }");
+    fixture.commit("rename a test and change a generated test");
+    for (before, after, lost) in [
+        (["old", "generated::old"], ["old", "new"], "generated::old"),
+        (["new", "old"], ["new", "generated::new"], "old"),
+        (
+            ["tools::old", "generated::old"],
+            ["tools::old", "new"],
+            "generated::old",
+        ),
+        (
+            ["tools::new", "old"],
+            ["tools::new", "generated::new"],
+            "old",
+        ),
+    ] {
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&after),
+            Some(&listing(&before)),
+        )
+        .unwrap();
+        assert_eq!(
+            output.findings.len(),
+            1,
+            "{before:?} -> {after:?}: {output:?}"
+        );
+        assert!(output.findings[0].message.contains(lost));
+    }
+}
+
+#[test]
 fn a_listed_move_needs_a_confirmed_move() {
     let moved = LIST_BASE.replace("\"tests::adds_zero\"", "\"other::adds_zero\"");
     let unconfirmed = no_longer_listed(Some(LIST_BASE), &moved, &[], &BTreeMap::new()).unwrap();
     assert_eq!(unconfirmed.len(), 1, "{unconfirmed:?}");
     let confirmed = [Move {
+        from_package: "fixture".to_owned(),
+        to_package: "fixture".to_owned(),
         from: "tests::adds_zero".to_owned(),
         to: "adds_zero".to_owned(),
     }];

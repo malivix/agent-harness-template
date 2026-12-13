@@ -246,7 +246,8 @@ The fast gate passed all 12 cases. This optional comparison adds no gate.
 | [Source order](../../../template/docs/standards/README.md#source-order) | Exchange the first two sources. Decide a conflict alone. |
 
 The tool compares the introduction under `# Agent conduct` and the sections under `## Autonomy tiers` and `## Source order`.
-It stops each comparison at the next level one or two heading. It keeps list order and indentation.
+It stops each comparison at the next level one or two heading. It keeps list order and the indent of each list marker.
+It matches repeated headings by title and occurrence. If you remove a duplicate, review all later occurrences of that title.
 It ignores blank lines and fenced examples for this comparison. A simple line wrap between words can give the same result.
 Other records, such as a complete rule, still use their original comparison.
 The section titles must match. Review other headings, Markdown rendering and meaning separately.

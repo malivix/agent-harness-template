@@ -348,6 +348,27 @@ These **Proposed** changes need approval.
         self.assertIn("removed authority  agent-conduct.md:1", report)
         self.assertIn("1 removed, 0 changed, 0 added", report)
 
+    def test_removed_introduction_and_changed_tiers_use_different_sources(self):
+        path = "agent-conduct.md"
+        intro = "# Agent conduct\n\nOnly the owner changes a rule.\n"
+        tiers = "## Autonomy tiers\n\n- Use T3.\n"
+        (self.old / path).write_text(intro + tiers)
+        (self.new / path).write_text("\n" + tiers.replace("T3", "T1"))
+        report = self.compare(TEXT, 1)
+        self.assertIn("removed authority  agent-conduct.md:1", report)
+        self.assertIn("changed authority  agent-conduct.md:2", report)
+        self.assertIn("1 removed, 1 changed, 0 added", report)
+
+    def test_list_continuation_can_wrap_at_four_spaces(self):
+        path = "agent-conduct.md"
+        start = "## Autonomy tiers\n\n- Only the owner"
+        (self.old / path).write_text(start + " changes a rule.\n")
+        target = self.new / path
+        target.write_text(start + "\n    changes a rule.\n")
+        self.compare(TEXT, 0)
+        target.write_text(start + "\n\n    changes a rule.\n")
+        self.assertIn("changed authority  agent-conduct.md:1", self.compare(TEXT, 1))
+
     def test_an_empty_catalogue_cannot_pass_as_a_control(self):
         (self.old / "quality-measures.md").write_text("# Empty\n")
         self.assertIn("No measure rows", self.compare("# Empty\n", 2))

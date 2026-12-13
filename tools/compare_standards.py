@@ -43,12 +43,14 @@ def find_authority(text):
     """Keep ordered section fingerprints without retaining a second copy of the words."""
     digest = None
     start = occurrence = 0
+    key = ""
+    new_block = True
     seen = Counter()
     for number, line in enumerate(mask_examples(text.splitlines()), start=1):
         heading = SECTION.match(line)
         if heading:
             if digest is not None:
-                yield start, (occurrence, digest.digest())
+                yield start, (key, occurrence), digest.digest()
             title = re.sub(r"[ \t]+#+[ \t]*$", "", heading[2] or "").strip()
             key = f"{heading[1]} {title}"
             digest = None
@@ -62,14 +64,17 @@ def find_authority(text):
         # A soft wrap separates words. A new list item or code indent can change
         # what the reader sees. The newline marker cannot occur within a line.
         if not line.strip():
+            new_block = True
             continue
-        if LIST_MARKER.match(line) or line.startswith(("    ", "\t")):
+        code_indent = new_block and line.startswith(("    ", "\t"))
+        new_block = bool(heading)
+        if LIST_MARKER.match(line) or code_indent:
             digest.update(b"\n")
         else:
             line = line.lstrip()
         digest.update(line.rstrip().encode("utf-8") + b" ")
     if digest is not None:
-        yield start, (occurrence, digest.digest())
+        yield start, (key, occurrence), digest.digest()
 
 
 def entries(text):
@@ -199,11 +204,12 @@ def read(root, *, baseline=False):
                 "save the file as UTF-8",
             ) from error
         counts["word"] += len(text.split())
-        for line, fingerprint in find_authority(text):
-            records[path.relative_to(root), "authority"].append((line, fingerprint))
+        relative = path.relative_to(root)
+        for line, identity, fingerprint in find_authority(text):
+            records[relative, "authority", identity].append((line, fingerprint))
             counts["authority section"] += 1
         for key, line, section, body in entries(text):
-            records[path.relative_to(root), key].append((line, (section, body)))
+            records[relative, key, ()].append((line, (section, body)))
             if body.startswith("|"):
                 name = (
                     "measure row" if is_measure(body, section[-1]) else "reference row"
@@ -243,9 +249,10 @@ def read(root, *, baseline=False):
 
 def compare(before, after):
     """Match identical copies first, even if their line numbers changed."""
-    for path, key in sorted(before.keys() | after.keys()):
-        old = before.get((path, key), [])
-        new = list(after.get((path, key), []))
+    for identity in sorted(before.keys() | after.keys()):
+        path, key, _ = identity
+        old = before.get(identity, [])
+        new = list(after.get(identity, []))
         missing = []
         for line, body in old:
             match = next((i for i, item in enumerate(new) if item[1] == body), None)

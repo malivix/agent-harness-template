@@ -309,10 +309,10 @@ A second writer changed only the execute permission. The bytes still matched.
 An entry from `git add -N` also passed the path check. Git copied zero bytes.
 Check the [index entry and the copy](../../guide/README.md#recover-a-missing-working-copy-from-the-git-index) separately.
 
-1. Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`. Expect eight tests and `OK`.
+1. Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`. Expect ten tests and `OK`.
    The tests change the index between commands in temporary repositories. They also check the working file.
 2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_upgrade_guide_commands`.
-   Expect `OK` for the order and arguments of the five commands.
+   Expect `OK` for the order and arguments of the six commands.
 3. Run the two [upgrade examples](#can-an-upgrade-restore-the-wrong-content) with the debug runner.
    Expect `OK` after two upgrades of each file.
 
@@ -324,9 +324,17 @@ The revised example uses `git cat-file -s` with the full object ID.
 | Expected result per format and system | Cases | Count |
 | --- | --- | --- |
 | Accept the verified copy | Regular file, executable, unrelated staged change, line ending conversion | 4/4 |
-| Stop before copying | Intent to add, empty content, staged link, merge conflict | 4/4 |
+| Report intent to add | A path with no staged content | 1/1 |
+| Report empty content | A staged file of zero bytes | 1/1 |
+| Report a link | A symbolic link in the index | 1/1 |
+| Report a conflict | Multiple stages for one path | 1/1 |
 | Detect a changed index entry | Different content of the same length, changed execute permission | 2/2 |
 | Reject the working file despite equal index entries | Link, changed execute permission, other content or mode copied before the index changed back | 4/4 |
+
+The first probe rejected all four cases before copying but gave the same reason for all four.
+For a zero size, the revised probe compares the results of two [experimental Git options](https://git-scm.com/docs/git-diff).
+The options show or hide an entry from `git add -N`. If Git rejects either option, the probe fails.
+The recovery procedure stops at zero bytes without these options.
 
 The two index readings can agree after an intervening change. Compare the file type, execute permission and saved content.
 The trials used a fixed order of edits. They do not establish safe recovery during simultaneous writes.

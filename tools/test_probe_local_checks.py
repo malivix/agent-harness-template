@@ -31,7 +31,8 @@ class IndexRecoveryTest(unittest.TestCase):
 
     def test_unrelated_staging_keeps_an_executable_copy_valid(self):
         self.stage("--chmod=+x")
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
+        self.assertEqual(before.mode.value, "100755")
         (self.root / "other.md").write_text("Separate change.")
         probe.run(self.root, "git", "add", "--", "other.md")
         probe.run(self.root, *probe.RESTORE_FILE, self.file)
@@ -41,7 +42,7 @@ class IndexRecoveryTest(unittest.TestCase):
 
     def test_mode_change_is_visible_with_matching_content(self):
         self.stage()
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
         self.path.write_bytes(self.original)
         self.stage("--chmod=+x")
         probe.run(self.root, *probe.RESTORE_FILE, self.file)
@@ -49,14 +50,34 @@ class IndexRecoveryTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "index changed"):
             probe.check_recovered(self.root, self.file, before, self.original)
 
+    def test_empty_blob_has_no_recoverable_content(self):
+        self.path.write_bytes(b"")
+        self.stage()
+        with self.assertRaisesRegex(AssertionError, "empty staged file"):
+            probe.read_recovery_entry(self.root, self.file)
+
+    def test_conflict_requires_resolution(self):
+        self.stage()
+        tree = probe.run(self.root, "git", "write-tree").strip()
+        self.path.write_bytes(b"Our decision.\n")
+        self.stage()
+        ours = probe.run(self.root, "git", "write-tree").strip()
+        self.path.write_bytes(b"Their decision.\n")
+        self.stage()
+        theirs = probe.run(self.root, "git", "write-tree").strip()
+        probe.run(self.root, "git", "read-tree", ours)
+        probe.run(self.root, "git", "read-tree", "-m", tree, ours, theirs)
+        with self.assertRaisesRegex(AssertionError, "unresolved conflict"):
+            probe.read_recovery_entry(self.root, self.file)
+
     def test_intent_to_add_has_no_saved_content(self):
         self.stage("--intent-to-add")
-        with self.assertRaisesRegex(AssertionError, "index entry"):
-            probe.recovery_entry(self.root, self.file)
+        with self.assertRaisesRegex(AssertionError, "intent to add"):
+            probe.read_recovery_entry(self.root, self.file)
 
     def test_link_to_the_original_is_not_a_regular_copy(self):
         self.stage()
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
         source = self.root / "source"
         source.write_bytes(self.original)
         self.path.symlink_to(source)
@@ -67,12 +88,12 @@ class IndexRecoveryTest(unittest.TestCase):
         self.path.unlink()
         self.path.symlink_to("source")
         self.stage()
-        with self.assertRaisesRegex(AssertionError, "index entry"):
-            probe.recovery_entry(self.root, self.file)
+        with self.assertRaisesRegex(AssertionError, "staged link"):
+            probe.read_recovery_entry(self.root, self.file)
 
     def test_execute_bit_differs_only_in_the_working_copy(self):
         self.stage()
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
         probe.run(self.root, *probe.RESTORE_FILE, self.file)
         self.path.chmod(0o755)
         with self.assertRaisesRegex(AssertionError, "file type"):
@@ -80,7 +101,7 @@ class IndexRecoveryTest(unittest.TestCase):
 
     def test_changed_content_with_the_same_length(self):
         self.stage()
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
         self.path.write_bytes(b"Later decision.\n")
         self.stage()
         probe.run(self.root, *probe.RESTORE_FILE, self.file)
@@ -93,7 +114,7 @@ class IndexRecoveryTest(unittest.TestCase):
             self.root, "git", "hash-object", "--no-filters", "--", self.file
         ).strip()
         self.stage()
-        before = probe.recovery_entry(self.root, self.file)
+        before = probe.read_recovery_entry(self.root, self.file)
         self.path.write_bytes(b"Later decision.\n")
         self.stage()
         probe.run(self.root, *probe.RESTORE_FILE, self.file)
@@ -106,7 +127,7 @@ class IndexRecoveryTest(unittest.TestCase):
             original_id,
             self.file,
         )
-        self.assertEqual(probe.recovery_entry(self.root, self.file), before)
+        self.assertEqual(probe.read_recovery_entry(self.root, self.file), before)
         with self.assertRaisesRegex(AssertionError, "content differs"):
             probe.check_recovered(self.root, self.file, before, self.original)
 

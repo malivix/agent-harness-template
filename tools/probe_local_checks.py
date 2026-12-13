@@ -7,8 +7,10 @@ import shlex
 import stat
 import subprocess
 import unittest
+from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
@@ -277,28 +279,59 @@ def check_python(root):
     print("uv sync --locked restored both checks. The test detected the fault.")
 
 
-def recovery_entry(root, file):
+class FileMode(Enum):
+    REGULAR = "100644"
+    EXECUTABLE = "100755"
+
+
+class RecoveryEntry(NamedTuple):
+    line: str
+    mode: FileMode
+
+
+def reject_empty_entry(root, file):
+    """Distinguish intent to add from a staged empty file in the test repository."""
+    diff = (*GIT_LITERAL, "diff", "--cached", "--no-ext-diff", "--name-status")
+    visible = run(root, *diff, "--ita-visible-in-index", "--", file)
+    hidden = run(root, *diff, "--ita-invisible-in-index", "--", file)
+    reason = "intent to add" if visible != hidden else "empty staged file"
+    raise AssertionError(
+        f"{reason} for `{file}` (R-146)\nhelp: verify a project backup before recovery"
+    )
+
+
+def read_recovery_entry(root, file):
     """Read the identity of one nonempty, unconflicted regular file."""
     entry = run(root, *LIST_ENTRY, file)
-    pattern = r"100(?:644|755) ([0-9a-f]{40}(?:[0-9a-f]{24})?) 0\t"
+    if re.search(r" [123]\t", entry):
+        raise AssertionError(
+            f"unresolved conflict for `{file}` (R-146)\nhelp: resolve the index conflict first"
+        )
+    if entry.startswith("120000 "):
+        raise AssertionError(
+            f"staged link at `{file}` (R-146)\nhelp: check the link target separately"
+        )
+    pattern = r"(100644|100755) ([0-9a-f]{40}(?:[0-9a-f]{24})?) 0\t"
     match = re.fullmatch(pattern + re.escape(file) + r"\n", entry)
-    if not match or int(run(root, *OBJECT_SIZE, match[1])) <= 0:
+    if not match:
         raise AssertionError(
             f"unexpected index entry for `{file}` (R-146)\nhelp: verify the staged version before recovery"
         )
-    return entry
+    if int(run(root, *OBJECT_SIZE, match[2])) <= 0:
+        reject_empty_entry(root, file)
+    return RecoveryEntry(entry, FileMode(match[1]))
 
 
 def check_recovered(root, file, before, content):
     """Check the recovered file against evidence from before the copy."""
-    if run(root, *LIST_ENTRY, file) != before:
+    if run(root, *LIST_ENTRY, file) != before.line:
         raise AssertionError(
             f"index changed for `{file}` (R-146)\nhelp: retain both versions and compare the staged changes"
         )
     path = root / file
     mode = path.lstat().st_mode
-    executable = bool(mode & stat.S_IXUSR)
-    if not stat.S_ISREG(mode) or executable != before.startswith("100755 "):
+    is_executable = bool(mode & stat.S_IXUSR)
+    if not stat.S_ISREG(mode) or is_executable != (before.mode is FileMode.EXECUTABLE):
         raise AssertionError(
             f"file type or mode differs for `{file}` (R-146)\nhelp: check the project file and its execute permission"
         )
@@ -339,7 +372,7 @@ class GuideExamples(unittest.TestCase):
         self.assertIn([action, file], [row.split() for row in preview.splitlines()])
         self.assertFalse(path.exists())
         self.assertEqual(run(self.root, *LIST_DELETED, file).splitlines(), [file])
-        before = recovery_entry(self.root, file)
+        before = read_recovery_entry(self.root, file)
         run(self.root, *RESTORE_FILE, file)
         check_recovered(self.root, file, before, content)
         plan = run(self.root, *upgrade, "--check")
@@ -389,12 +422,16 @@ class GuideExamples(unittest.TestCase):
             re.MULTILINE,
         )
         expected = [
-            ("1", shlex.join(LIST_DELETED) + ' "$file"'),
-            ("2", shlex.join(LIST_ENTRY) + ' "$file"'),
-            ("3", shlex.join(OBJECT_SIZE) + ' "$oid"'),
-            ("4", shlex.join(RESTORE_FILE) + ' "$file"'),
-            ("5", shlex.join(LIST_ENTRY) + ' "$file"'),
+            ("1", 'git --literal-pathspecs ls-files --deleted -- "$file"'),
+            ("2", 'git --literal-pathspecs ls-files --stage -- "$file"'),
+            ("3", 'git cat-file -s "$oid"'),
+            ("4", 'git --literal-pathspecs checkout-index -- "$file"'),
+            ("5", 'git --literal-pathspecs ls-files --stage -- "$file"'),
+            ("6", 'ls -ld -- "$file"'),
         ]
+        commands = [LIST_DELETED, LIST_ENTRY, OBJECT_SIZE, RESTORE_FILE, LIST_ENTRY]
+        for (_, line), command in zip(expected[:5], commands, strict=True):
+            self.assertEqual(shlex.split(line)[:-1], list(command))
         self.assertEqual(
             examples,
             expected,

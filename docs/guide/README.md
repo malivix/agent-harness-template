@@ -435,7 +435,14 @@ git --literal-pathspecs ls-files --stage -- "$file"
 ```
 
 6. Compare the entire line with the saved line. Stop if the entry changed.
-   Check for a regular file. The owner must have execute permission for `100755` and no execute permission for `100644`.
+   Inspect the file type and permissions without following a symbolic link.
+
+```bash
+ls -ld -- "$file"
+```
+
+7. Expect `-` at the start of the line for a regular file.
+   Check the fourth character. Expect `x` for mode `100755` and `-` for mode `100644`.
    Compare the file with the verified working copy. Stop if the type, permission or content differs.
 
 The [index trial](../plans/active/production-readiness.md#can-the-index-change-during-recovery) found a wrong copy between two identical readings.

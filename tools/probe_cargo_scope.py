@@ -142,16 +142,27 @@ class Mode(Enum):
     RETRY = "retry"
 
 
-def check_findings(code, findings):
-    if not code and findings == []:
+class Step(Enum):
+    PASS = "ok"
+    FAIL = "fail"
+    SKIP = "skipped"
+
+
+class Verdict(Enum):
+    DETECTED = 0
+    MISSED = 1
+
+
+def check_findings(step, findings, lines):
+    if step is not Step.FAIL and findings == []:
         return
-    if code and isinstance(findings, list) and len(findings) == 1:
+    if step is Step.FAIL and isinstance(findings, list) and len(findings) == 1:
         item = findings[0]
         if (
-            isinstance(item, dict)
-            and item.get("qm") == "QM-38"
-            and isinstance(item.get("message"), str)
-            and item["message"].startswith("the program exited with 101: ")
+            item["qm"] == "QM-38"
+            and isinstance(item["message"], str)
+            and item["message"].startswith("the program exited with 101: error")
+            and f"quick: {item['message']}; {item['fix']}" in lines
         ):
             return
     raise ValueError("the findings disagree with the Cargo exit")
@@ -161,42 +172,39 @@ def check_gate(code, gate, record, mode=Mode.DEFAULT):
     lines = gate["lines"]
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise ValueError("Expected a list of gate lines")
-    label, state = ("FAIL", "fail") if code else ("PASS", "ok")
-    skipped = (
-        mode in (Mode.UPGRADE, Mode.RETRY)
-        and code == 0
-        and record["state"] == "skipped"
-    )
-    if skipped:
-        label, state = "SKIP", "skipped"
-        if not any(
-            line.split() == ["SKIP", "quick:", "no", "unit", "selected"]
-            for line in lines
-        ):
-            raise ValueError("unexpected reason for a skipped check")
-    rows = [
-        parts[:2]
-        for parts in map(str.split, lines)
-        if parts
-        and parts[0]
-        in ("PASS", "FAIL", "UNKNOWN", "SKIP", "DEFER", "REPORT", "GATE-DIFF")
-    ]
+    step = Step(record["state"])
     if (
-        code not in (0, 1)
-        or type(gate["code"]) is not int
+        type(gate["code"]) is not int
         or gate["code"] != code
+        or code != (1 if step is Step.FAIL else 0)
         or gate["tier"] != "fast"
-        or [row for row in rows if row[1:] == ["quick:"]] != [[label, "quick:"]]
-        or any(row[0] in ("FAIL", "UNKNOWN") and row[1:] != ["quick:"] for row in rows)
+        or gate["steps"] != []
+        or gate["staged"] is not False
+        or gate["head"] is not None
+        or gate["clean"] is not False
         or record["step"] != "quick"
-        or record["state"] != state
         or type(record["examined"]) is not int
-        or record["examined"] != (0 if skipped else 1)
+        or record["examined"] != (0 if step is Step.SKIP else 1)
     ):
-        raise ValueError("The gate and step results do not agree")
-
-    check_findings(code, record["findings"])
-    return skipped
+        raise ValueError("expected a complete fast check without Git")
+    if step is Step.SKIP and mode not in (Mode.UPGRADE, Mode.RETRY):
+        raise ValueError("unexpected skip outside replay")
+    summaries = {
+        Step.PASS: r"PASS quick: 1 examined in [0-9]+[.][0-9] s",
+        Step.FAIL: "FAIL quick: 1 failing findings",
+        Step.SKIP: "SKIP quick: no unit selected",
+    }
+    labels = {"PASS", "FAIL", "UNKNOWN", "SKIP", "DEFER", "REPORT", "GATE-DIFF"}
+    rows = [parts for parts in map(str.split, lines) if parts and parts[0] in labels]
+    quick = [" ".join(row) for row in rows if row[1:2] == ["quick:"]]
+    if (
+        len(quick) != 1
+        or not re.fullmatch(summaries[step], quick[0])
+        or any(row[0] in ("FAIL", "UNKNOWN") and row[1:2] != ["quick:"] for row in rows)
+    ):
+        raise ValueError("the gate and step results do not agree")
+    check_findings(step, record["findings"], lines)
+    return step
 
 
 def unique_fields(pairs):
@@ -213,14 +221,35 @@ def read_result(folder, code, mode):
     record = json.loads(
         (folder / "quality/quick.json").read_text(), object_pairs_hook=unique_fields
     )
-    if check_gate(code, gate, record, mode):
+    step = check_gate(code, gate, record, mode)
+    if step is Step.SKIP:
         if any(
             (folder / name).exists()
             for name in ("quick.log", "quick.stdout", "quick.stderr")
         ):
             raise ValueError("a skipped step has program output")
         return None
-    return (folder / "quick.log").read_text()
+    stdout = (folder / "quick.stdout").read_bytes()
+    stderr = (folder / "quick.stderr").read_bytes()
+    log = (folder / "quick.log").read_bytes()
+    if log != stdout + (b"--- stderr ---\n" + stderr if stderr else b""):
+        raise ValueError("the log differs from the program output")
+    if step is Step.FAIL:
+        error = next(
+            (
+                line.strip()
+                for line in stderr.decode().splitlines()
+                if line.strip().lower().startswith("error")
+            ),
+            None,
+        )
+        if (
+            not error
+            or record["findings"][0]["message"]
+            != f"the program exited with 101: {error}"
+        ):
+            raise ValueError("the finding differs from the first Cargo error")
+    return log.decode()
 
 
 @dataclass(frozen=True)
@@ -232,6 +261,7 @@ class Runner:
     def verify(self, mode):
         flags = ["--all-units"] if mode is Mode.WIDE else []
         before = set(self.root.glob(".artifacts/verify/*/gate.json"))
+        inputs = project_files(self.root)
         start = monotonic()
         run = subprocess.run(
             [self.binary, "verify", "fast", *flags],
@@ -243,6 +273,8 @@ class Runner:
             timeout=45,
         )
         elapsed = monotonic() - start
+        if project_files(self.root) != inputs:
+            raise ValueError("verification changed the trial inputs")
         (path,) = set(self.root.glob(".artifacts/verify/*/gate.json")) - before
         log = read_result(path.parent, run.returncode, mode)
         return run.returncode, log, elapsed
@@ -257,7 +289,26 @@ class Snapshot:
     changed_ns: int
 
 
-def snapshot(root, *, previous=False, unchanged=None):
+def project_files(root):
+    files = {}
+
+    def unreadable(error):
+        raise error
+
+    for folder, dirs, names in os.walk(root, onerror=unreadable):
+        if Path(folder) == root:
+            dirs[:] = [d for d in dirs if d not in (".harness", ".artifacts", "target")]
+        if any((Path(folder) / name).is_symlink() for name in dirs + names):
+            raise ValueError("unexpected symlink in the trial inputs")
+        for name in names:
+            file = Path(folder) / name
+            files[file.relative_to(root).as_posix()] = hashlib.sha256(
+                file.read_bytes()
+            ).hexdigest()
+    return files
+
+
+def snapshot(root, *, version=None, unchanged=None):
     """Check the complete fast snapshot against the small project on disk."""
     path = root / ".harness/state/snapshot.json"
     meta = path.lstat()
@@ -274,21 +325,12 @@ def snapshot(root, *, previous=False, unchanged=None):
             raise ValueError("a failed check changed the snapshot")
         return current
     saved = json.loads(current.raw.decode("utf-8"), object_pairs_hook=unique_fields)
-    files = {}
-    for folder, dirs, names in os.walk(root):
-        if Path(folder) == root:
-            dirs[:] = [d for d in dirs if d not in (".harness", ".artifacts", "target")]
-        for name in names:
-            file = Path(folder) / name
-            files[file.relative_to(root).as_posix()] = hashlib.sha256(
-                file.read_bytes()
-            ).hexdigest()
     if (
         set(saved) != {"version", "files"}
         or type(saved["version"]) is not int
         or saved["version"] < 3
-        or (previous and saved["version"] != 3)
-        or saved["files"] != files
+        or (version is not None and saved["version"] != version)
+        or saved["files"] != project_files(root)
     ):
         raise ValueError("expected a complete snapshot matching the project")
     return current
@@ -296,28 +338,28 @@ def snapshot(root, *, previous=False, unchanged=None):
 
 def check_fault(runner, kind, before, modes):
     """Check selection against the all-unit control. Retry an old false pass."""
-    missed = False
+    verdict = Verdict.DETECTED
     for mode in modes:
         code, log, elapsed = runner.verify(mode)
         found = log is not None and detected(code, log, kind)
         if mode is Mode.WIDE and not found:
             raise ValueError(f"All units missed the {kind} fault")
         before = snapshot(runner.root, unchanged=before if code else None)
-        missed |= not found
         result = "detected"
         if not found:
+            verdict = Verdict.MISSED
             result = (
                 "missed, skipped" if log is None else "missed, only check_shell passed"
             )
         print(f"{kind}, {mode.value}: {result} in {elapsed:.2f} s")
-    return missed
+    return verdict
 
 
-def healthy(runner, label, *, previous=False):
+def healthy(runner, label, *, version=None):
     code, log, elapsed = runner.verify(Mode.WIDE)
     check_control(code, log)
     print(f"{label}: both tests passed in {elapsed:.2f} s")
-    return snapshot(runner.root, previous=previous)
+    return snapshot(runner.root, version=version)
 
 
 def plant(previous, kind):
@@ -326,7 +368,7 @@ def plant(previous, kind):
         raise ValueError(
             f"previous runner detected {kind}. Use a runner that missed it"
         )
-    return snapshot(previous.root, previous=True)
+    return snapshot(previous.root, version=3)
 
 
 def trial(binary, root, previous=None):
@@ -346,7 +388,7 @@ def trial(binary, root, previous=None):
     if previous is None:
         setup(root, env)
         before = healthy(Runner(binary, root, env), "Baseline")
-    missed = False
+    verdicts = set()
     for kind, file, fault in (
         ("lint", "Cargo.toml", MANIFEST.replace('"allow"', '"deny"')),
         ("data", "shared.txt", "bad"),
@@ -356,22 +398,26 @@ def trial(binary, root, previous=None):
         if previous is not None:
             setup(project, env)
             old = Runner(previous, project, env)
-            healthy(old, f"{kind} baseline", previous=True)
+            healthy(old, f"{kind} baseline", version=3)
         path = project / file
         original = path.read_bytes()
         if previous is not None:
             path.write_text(fault)
             seed = plant(old, kind)
-            missed |= check_fault(
-                candidate, kind, seed, (Mode.UPGRADE, Mode.WIDE, Mode.RETRY)
+            verdicts.add(
+                check_fault(
+                    candidate, kind, seed, (Mode.UPGRADE, Mode.WIDE, Mode.RETRY)
+                )
             )
             path.write_bytes(original)
             before = healthy(candidate, f"Repair after {kind} replay")
         path.write_text(fault)
-        missed |= check_fault(candidate, kind, before, (Mode.DEFAULT, Mode.WIDE))
+        verdicts.add(check_fault(candidate, kind, before, (Mode.DEFAULT, Mode.WIDE)))
         path.write_bytes(original)
         before = healthy(candidate, f"Repair after {kind}")
-    return int(missed)
+    return (
+        Verdict.MISSED.value if Verdict.MISSED in verdicts else Verdict.DETECTED.value
+    )
 
 
 def main(argv=None):

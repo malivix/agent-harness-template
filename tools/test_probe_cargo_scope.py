@@ -49,7 +49,7 @@ class Evidence(unittest.TestCase):
                 probe.check_control(0, log)
 
     def test_rejects_unrelated_or_duplicate_gate_results(self):
-        gate = {"tier": "fast", "code": 0, "lines": ["PASS links:", "PASS quick:"]}
+        gate = complete_gate(0, "PASS links:", "PASS quick: 1 examined in 0.1 s")
         record = {"step": "quick", "examined": 1, "state": "ok", "findings": []}
         probe.check_gate(0, gate, record)
         for extra in ("FAIL other:", "UNKNOWN other:", "SKIP quick:", "PASS quick:"):
@@ -87,11 +87,7 @@ class UpgradeEvidence(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.gate = {
-            "tier": "fast",
-            "code": 0,
-            "lines": ["SKIP quick: no unit selected"],
-        }
+        self.gate = complete_gate(0, "SKIP quick: no unit selected")
         self.record = {
             "step": "quick",
             "examined": 0,
@@ -148,7 +144,7 @@ class UpgradeEvidence(unittest.TestCase):
         valid = {"version": 3, "files": {"shared.txt": digest}}
         expected = json.dumps(valid).encode("utf-8")
         path.write_bytes(expected)
-        self.assertEqual(probe.snapshot(root, previous=True).raw, expected)
+        self.assertEqual(probe.snapshot(root, version=3).raw, expected)
         for change in (
             {"version": 4},
             {"files": {}},
@@ -158,11 +154,11 @@ class UpgradeEvidence(unittest.TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 path.write_text(json.dumps(dict(valid, **change)))
-                probe.snapshot(root, previous=True)
+                probe.snapshot(root, version=3)
         path.write_text(json.dumps(valid))
         path.with_suffix(".pending").touch()
         with self.assertRaises(ValueError):
-            probe.snapshot(root, previous=True)
+            probe.snapshot(root, version=3)
 
     def test_a_failed_check_must_leave_the_same_bytes(self):
         path = self.root / ".harness/state/snapshot.json"
@@ -179,7 +175,7 @@ class UpgradeEvidence(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_bytes(b'{"version":3,"files":{},"version":3}')
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            probe.snapshot(self.root, previous=True)
+            probe.snapshot(self.root, version=3)
 
     def test_seed_must_be_a_regular_utf8_snapshot(self):
         root = self.root / "project"
@@ -189,13 +185,13 @@ class UpgradeEvidence(unittest.TestCase):
         for encoding in ("utf-16", "utf-8-sig"):
             with self.subTest(encoding=encoding), self.assertRaises(ValueError):
                 path.write_bytes(raw.encode(encoding))
-                probe.snapshot(root, previous=True)
+                probe.snapshot(root, version=3)
         target = self.root / "seed"
         target.write_text(raw)
         path.unlink()
         path.symlink_to(target)
         with self.assertRaises(ValueError):
-            probe.snapshot(root, previous=True)
+            probe.snapshot(root, version=3)
 
     def test_identical_replacement_cannot_hide_a_write_on_failure(self):
         path = self.root / ".harness/state/snapshot.json"
@@ -224,11 +220,12 @@ class UpgradeEvidence(unittest.TestCase):
             (1, "FAIL", "fail", []),
             (1, "FAIL", "fail", [{"qm": "QM-38", "message": "exited with 0"}]),
         ):
-            gate = {
-                "tier": "fast",
-                "code": code,
-                "lines": [f"{label} quick: 1 failing findings"],
-            }
+            gate = complete_gate(
+                code,
+                "FAIL quick: 1 failing findings"
+                if code
+                else "PASS quick: 1 examined in 0.1 s",
+            )
             record = {
                 "step": "quick",
                 "state": state,
@@ -240,3 +237,72 @@ class UpgradeEvidence(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 probe.check_gate(code, gate, record)
+
+
+def complete_gate(code, *lines):
+    return {
+        "tier": "fast",
+        "code": code,
+        "steps": [],
+        "staged": False,
+        "head": None,
+        "clean": False,
+        "lines": list(lines),
+    }
+
+
+class GateAgreement(unittest.TestCase):
+    def setUp(self):
+        self.gate = complete_gate(0, "PASS quick: 1 examined in 0.1 s")
+        self.record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
+
+    def test_require_the_whole_unstaged_tier(self):
+        probe.check_gate(0, self.gate, self.record)
+        for changes in ({"steps": ["quick"]}, {"staged": True}, {"head": "unexpected"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                probe.check_gate(0, dict(self.gate, **changes), self.record)
+
+    def test_check_full_summary_even_when_the_label_matches(self):
+        for line in (
+            "PASS quick: 0 examined in 0.1 s",
+            "PASS quick: 1 failing findings",
+        ):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                probe.check_gate(0, complete_gate(0, line), self.record)
+
+    def test_diagnostic_must_come_from_the_program_log(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "quality").mkdir()
+            (root / "quick.stdout").write_text("")
+            error = "error: unused variable: `trial_unused`"
+            (root / "quick.stderr").write_text(error + "\n")
+            (root / "quick.log").write_text("--- stderr ---\n" + error + "\n")
+
+            def result(message, count):
+                item = {
+                    "qm": "QM-38",
+                    "message": "the program exited with 101: " + message,
+                    "fix": "inspect the log",
+                }
+                gate = complete_gate(
+                    1,
+                    f"FAIL quick: {count} failing findings",
+                    f"quick: {item['message']}; inspect the log",
+                    f"log: {root / 'quick.log'}",
+                )
+                record = dict(self.record, state="fail", findings=[item])
+                (root / "gate.json").write_text(json.dumps(gate))
+                (root / "quality/quick.json").write_text(json.dumps(record))
+                return probe.read_result(root, 1, probe.Mode.DEFAULT)
+
+            self.assertIn(error, result(error, 1))
+            for message, count in [("error: missing tool", 1), ("", 1), (error, 0)]:
+                with (
+                    self.subTest(message=message, count=count),
+                    self.assertRaises(ValueError),
+                ):
+                    result(message, count)
+            (root / "quick.stdout").write_text("extra output")
+            with self.assertRaises(ValueError):
+                result(error, 1)

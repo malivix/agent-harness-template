@@ -491,12 +491,18 @@ These small libraries have no registry dependencies. Larger builds can take long
 Test each fault in a separate folder without Git. Require detection on upgrade, on retry and after a new edit.
 Reject the result if a failed check changes the snapshot or the wider check misses the failure.
 
-**Repeat.** Use two local runner binaries. Set `OLD` to a build of `062c82d` and `NEW` to the candidate.
-Use the same path for both to reproduce the current misses.
+**Repeat the trial**
 
-```sh
-python3 -B tools/probe_cargo_scope.py --previous "$OLD" --binary "$NEW"
-```
+1. Set `OLD` to the path of a runner built from `062c82d`.
+2. Set `NEW` to the path of the candidate. To reproduce the current misses, use the same path for both.
+3. Run this command from the project root.
+
+   ```sh
+   python3 -B tools/probe_cargo_scope.py --previous "$OLD" --binary "$NEW"
+   ```
+
+4. Look for `lint, upgrade: detected` and `data, retry: detected` with elapsed times.
+   Check the exit code. Only exit 0 means the candidate detected both faults at each step.
 
 The previous runner must pass both tests, then run only the root test after the edit.
 The probe compares all version 3 paths and SHA-256 values with the project files.
@@ -516,7 +522,7 @@ The runner source was unchanged at `062c82d`. The three private builds used the 
 | Change both | 2/2 | 2/2 | 2/2 | 0 |
 
 Each ratio counts faults detected with default selection. The wider checks found both faults in every phase.
-The last four trials on this Mac took five to seven seconds each with the tools installed.
+The four trials on this Mac took five to seven seconds each with the tools installed.
 I repeated the comparison in an offline Linux arm64 container with Rust 1.100.0.
 I built four debug binaries from `062c82d` and private changes. The original build supplied the old snapshots.
 The selection change on Linux also handled ambiguous member names. The file names in this trial matched exactly.
@@ -531,7 +537,10 @@ The first probe missed the extra byte. The revised probe returned 2.
 The probe at `5efd0e3` returned 0 for the selection change because recovery selected all packages.
 It also returned 0 after a failed check replaced a snapshot with an identical copy.
 The revised probe returned 2 for both. It requires a regular UTF-8 file and checks the file identity, times and bytes.
-These checks compare the states before and after each run. They cannot detect every intermediate write.
+The probe at `e2d98bf` missed edits to both source files during a wider check.
+Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
+It also compares the gate counts and findings with the Cargo output.
+These comparisons cannot detect every intermediate write.
 
 **Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.
 The manifest still named `crates/consumer`. I changed the expected value in the member test.

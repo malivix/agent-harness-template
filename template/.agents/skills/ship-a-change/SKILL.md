@@ -20,7 +20,7 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
 
 1. After each edit, do the smallest test that can show the defect. Before handover, use `harness verify fast`.
    In Cargo workspaces with a root package, use `harness verify fast --all-units` for shared changes, including the root manifest.
-   Also use it when the manifest and member folder differ in capitalization. Repeat it after repair.
+   Also use it if the manifest and disk use different spellings for a member path. Repeat it after repair.
 2. Read the rows in the run record `.artifacts/verify/<time>/gate.json`. Use `debug-a-failure` for FAIL or UNKNOWN.
 3. For Git, stage only the intended paths. Use a Conventional Commits header within the project limit. Explain why in the body.
 4. Add the trailers in GIT-02. Include `Test-change:` for removed tests, changed assertions or skips. Include `Harness-change:` for harness paths.

@@ -16,7 +16,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -124,7 +123,9 @@ def check_findings(step, findings, lines):
     if step is Step.FAIL and isinstance(findings, list) and len(findings) == 1:
         item = findings[0]
         if (
-            item["qm"] == "QM-38"
+            isinstance(item, dict)
+            and set(item) == {"qm", "path", "line", "limit", "value", "message", "fix"}
+            and item["qm"] == "QM-38"
             and isinstance(item.get("fix"), str)
             and item["fix"].strip()
             and all(
@@ -138,29 +139,57 @@ def check_findings(step, findings, lines):
     raise ValueError("the findings disagree with the Cargo exit")
 
 
-def check_totals(gate, rows, folder, step):
-    counts = Counter(row[0] for row in rows)
-    totals = (
-        f"{counts['PASS'] + counts['REPORT']} passed, {counts['FAIL']} failed, "
-        f"{counts['UNKNOWN']} unknown, {counts['DEFER']} deferred, {counts['SKIP']} skipped. Logs: {folder}"
-    )
-    if gate.get("advisory") != "advisory: no VCS, policy not pinned":
+def check_rows(gate, folder, step):
+    """Compare every gate line with this project's four steps in execution order."""
+    advisory = "advisory: no VCS, policy not pinned"
+    if gate["advisory"] != advisory:
         raise ValueError("expected the advisory for this project without Git")
-    totals += f"; {gate['advisory']}"
+    passed, failed, skipped = {
+        Step.PASS: (3, 0, 1),
+        Step.FAIL: (2, 1, 1),
+        Step.SKIP: (2, 0, 2),
+    }[step]
+    quick = {
+        Step.PASS: "PASS quick: 1 examined",
+        Step.FAIL: "FAIL quick: 1 failing findings",
+        Step.SKIP: "SKIP quick: no unit selected",
+    }[step]
+    expected = [
+        "PASS agents-md: 2 examined",
+        "PASS links: 2 examined",
+        "SKIP generated-drift: no harness/policy.toml, so harness sync is not set up",
+        quick,
+    ]
     lines = gate["lines"]
-    if lines[-1] != totals or any(
-        re.match(r"^\d+ passed,", line) for line in lines[:-1]
-    ):
-        raise ValueError("the totals or run folder disagree with the gate rows")
-    logs = [line for line in lines if line.startswith("log: ")]
-    expected = [f"log: {folder / 'quick.log'}"] if step is Step.FAIL else []
-    if logs != expected:
-        raise ValueError("the gate refers to the wrong log")
+    if step is Step.FAIL:
+        expected.extend(
+            [
+                next(line for line in lines if line.startswith("quick:")),
+                f"log: {folder / 'quick.log'}",
+            ]
+        )
+    expected.append(
+        f"{passed} passed, {failed} failed, 0 unknown, 0 deferred, {skipped} skipped. Logs: {folder}; {advisory}"
+    )
+    actual = []
+    for line in lines:
+        if line.startswith(("PASS ", "SKIP ", "FAIL ")):
+            line = re.sub(r"^(PASS|SKIP|FAIL) +", r"\1 ", line)
+        if line.startswith("PASS "):
+            match = re.fullmatch(r"(PASS .+ examined) in [0-9]+[.][0-9] s", line)
+            if not match:
+                raise ValueError("the gate and step results do not agree")
+            line = match[1]
+        actual.append(line)
+    if actual != expected:
+        raise ValueError("the gate and step results do not agree")
 
 
 def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
     lines = gate["lines"]
-    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+    if not isinstance(lines, list) or not all(
+        isinstance(line, str) and line.splitlines() == [line] for line in lines
+    ):
         raise ValueError("Expected a list of gate lines")
     step = Step(record["state"])
     if (
@@ -184,22 +213,8 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
         raise ValueError("the candidate could not reuse its own snapshot")
     if step is Step.SKIP and mode not in (Mode.UPGRADE, Mode.RETRY, Mode.IDLE):
         raise ValueError("unexpected skip outside replay")
-    summaries = {
-        Step.PASS: r"PASS quick: 1 examined in [0-9]+[.][0-9] s",
-        Step.FAIL: "FAIL quick: 1 failing findings",
-        Step.SKIP: "SKIP quick: no unit selected",
-    }
-    labels = {"PASS", "FAIL", "UNKNOWN", "SKIP", "DEFER", "REPORT", "GATE-DIFF"}
-    rows = [parts for parts in map(str.split, lines) if parts and parts[0] in labels]
-    quick = [" ".join(row) for row in rows if row[1:2] == ["quick:"]]
-    if (
-        len(quick) != 1
-        or not re.fullmatch(summaries[step], quick[0])
-        or any(row[0] in ("FAIL", "UNKNOWN") and row[1:2] != ["quick:"] for row in rows)
-    ):
-        raise ValueError("the gate and step results do not agree")
     check_findings(step, record["findings"], lines)
-    check_totals(gate, rows, folder, step)
+    check_rows(gate, folder, step)
     return step
 
 
@@ -259,7 +274,7 @@ def read_result(folder, code, mode):
     stdout = read_file(folder / "quick.stdout")
     stderr = read_file(folder / "quick.stderr")
     log = read_file(folder / "quick.log")
-    if log != stdout + (b"--- stderr ---\n" + stderr if stderr else b""):
+    if not stderr or log != stdout + b"--- stderr ---\n" + stderr:
         raise ValueError("the log differs from the program output")
     if step is Step.FAIL:
         error = next(iter(cargo_errors(stderr.decode())), None)
@@ -354,7 +369,11 @@ def snapshot(root, *, version=None, unchanged=None):
     current = Snapshot(
         read_file(path), meta.st_dev, meta.st_ino, meta.st_mtime_ns, meta.st_ctime_ns
     )
-    if path.with_suffix(".pending").exists():
+    try:
+        path.with_suffix(".pending").lstat()
+    except FileNotFoundError:
+        pass
+    else:
         raise ValueError("verification left a pending snapshot")
     if unchanged is not None:
         # A failed check must preserve the previous project, even after an edit.

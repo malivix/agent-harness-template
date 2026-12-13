@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,574 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,577 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -545,7 +545,8 @@ It compares the gate counts, log paths and findings with the Cargo output.
 The final failure record must agree with the gate. Each error must identify the expected source location.
 The [output reader](../../../tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
 It requires the expected failure in the consumer, including the two values in the failed assertion for the data case.
-The trial expects the diagnostics from Rust 1.100.0. Other versions can give different messages.
+The trial compares each output stream in order. It expects the diagnostics from Rust 1.100.0.
+Other versions can give different messages. A pending marker invalidates the trial, even if the marker is a broken link.
 An earlier trial blocked on a named pipe. This small trial reads regular files of up to one MiB each.
 It checks at most 128 project entries and 128 run folders per scan. These limits apply only to the trial.
 A snapshot version above the Rust integer limit forced recovery and hid both selection errors.
@@ -555,7 +556,11 @@ These comparisons cannot detect every intermediate write.
 **Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.
 The manifest still named `crates/consumer`. I changed the expected value in the member test.
 The default command checked only the root. The wider command detected the failed assertion.
-Use the wider command again after repair. The [delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md) includes this case.
+I repeated this trial with the combined private build. The default check caught the change to `Consumer`.
+It also caught the fault when both names were `consümer`.
+It missed the fault when only the folder used an uppercase `Ü` or a separate combining mark for the two dots.
+The wider check caught all four faults. All four repairs passed. A second run gave the same results.
+Use the wider command for different spellings. Repeat it after repair. The [delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md) includes this case.
 The portable trial uses matching names. The runner changes still need [OQ-005](../../owner-queue.md) and independent review.
 
 ### Selection in a large project

@@ -17,15 +17,22 @@ PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered
 FAILED = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
 SHELL_RUN = "     Running unittests src/lib.rs (target/debug/deps/shell-aabbccdd)\n"
 MEMBER_RUN = "     Running unittests src/lib.rs (target/debug/deps/consumer-aabbccdd)\n"
-ROOT_OK = f"running 1 test\ntest check_shell ... ok\n{PASSED}\n{SHELL_RUN}"
-MEMBER_OK = f"running 1 test\ntest check_consumer ... ok\n{PASSED}\n{MEMBER_RUN}"
-LINT_FAILURE = (
+FINISHED = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s\n"
+SEPARATOR = "--- stderr ---\n"
+ROOT_TEST = f"running 1 test\ntest check_shell ... ok\n{PASSED}\n"
+MEMBER_TEST = f"running 1 test\ntest check_consumer ... ok\n{PASSED}\n"
+ROOT_OK = ROOT_TEST + SEPARATOR + FINISHED + SHELL_RUN
+MEMBER_OK = MEMBER_TEST + SEPARATOR + FINISHED + MEMBER_RUN
+HEALTHY = MEMBER_TEST + ROOT_TEST + SEPARATOR + FINISHED + MEMBER_RUN + SHELL_RUN
+LINT_STDERR = (
+    "   Compiling consumer v0.1.0 (/project/crates/consumer)\n"
     "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
     "  |\n3 |     let trial_unused = 1;\n"
     "  |         ^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_trial_unused`\n"
     "  |\n  = note: requested on the command line with `-D unused-variables`\n"
     "error: could not compile `consumer` (lib test) due to 1 previous error"
 )
+LINT_FAILURE = SEPARATOR + LINT_STDERR
 PANIC = "thread 'check_consumer' (9) panicked at crates/consumer/src/lib.rs:4:5:"
 DATA_FAILURE = (
     "running 1 test\ntest check_consumer ... FAILED\n"
@@ -34,7 +41,7 @@ DATA_FAILURE = (
     '  left: "bad"\n right: "ok"\n'
     "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
     "failures:\n    check_consumer\n"
-    f"{FAILED}\n{MEMBER_RUN}error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:\n    `-p consumer --lib`"
+    f"{FAILED}\n{ROOT_TEST}{SEPARATOR}{FINISHED}{MEMBER_RUN}error: test failed, to rerun pass `-p consumer --lib`\n{SHELL_RUN}error: 1 target failed:\n    `-p consumer --lib`"
 )
 
 
@@ -51,15 +58,14 @@ class Evidence(unittest.TestCase):
         self.assertIn("Invalid trial: No runner file", errors.getvalue())
 
     def test_partial_or_mixed_data_failure_is_invalid(self):
-        failure = DATA_FAILURE
-        for prefix in (
-            "",
-            ROOT_OK * 2,
-            ROOT_OK + MEMBER_OK,
-            ROOT_OK + MEMBER_OK.replace("check_consumer", "check_other"),
+        for log in (
+            DATA_FAILURE.replace(ROOT_TEST, "").replace(SHELL_RUN, ""),
+            ROOT_TEST + DATA_FAILURE,
+            MEMBER_TEST + DATA_FAILURE,
+            MEMBER_TEST.replace("check_consumer", "check_other") + DATA_FAILURE,
         ):
-            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
-                probe.detected(1, prefix + failure, "data")
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                probe.detected(1, log, "data")
 
     def test_unrelated_pass_is_invalid(self):
         with self.assertRaises(ValueError):
@@ -68,7 +74,7 @@ class Evidence(unittest.TestCase):
             probe.detected(0, ROOT_OK.replace("check_shell", "check_unrelated"), "data")
 
     def test_control_checks_both_members_and_rejects_mixed_results(self):
-        healthy = ROOT_OK + MEMBER_OK
+        healthy = HEALTHY
         probe.check_control(0, healthy)
         for log in (
             ROOT_OK,
@@ -81,9 +87,8 @@ class Evidence(unittest.TestCase):
     def test_rejects_unrelated_or_duplicate_gate_results(self):
         gate = complete_gate(
             0,
-            "PASS links:",
             "PASS quick: 1 examined in 0.1 s",
-            "2 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+            "3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
         )
         record = {"step": "quick", "examined": 1, "state": "ok", "findings": []}
         probe.check_gate(0, gate, record, Path("run"))
@@ -112,7 +117,7 @@ class Evidence(unittest.TestCase):
                 probe.detected(0, log, "data")
 
     def test_lint_and_assertion_are_distinct(self):
-        cases = {"lint": LINT_FAILURE, "data": ROOT_OK + DATA_FAILURE}
+        cases = {"lint": LINT_FAILURE, "data": DATA_FAILURE}
         for kind, log in cases.items():
             self.assertTrue(probe.detected(1, log, kind))
             with self.assertRaises(ValueError):
@@ -124,7 +129,7 @@ class UpgradeEvidence(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
-        self.gate = complete_gate(0, "SKIP quick: no unit selected")
+        self.gate = {"lines": ["SKIP quick: no unit selected"]}
         self.record = {
             "step": "quick",
             "examined": 0,
@@ -135,7 +140,7 @@ class UpgradeEvidence(unittest.TestCase):
 
     def read(self, mode=probe.Mode.UPGRADE):
         summary = (
-            f"0 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {self.root}"
+            f"2 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: {self.root}"
         )
         gate = complete_gate(0, *self.gate["lines"], summary)
         (self.root / "gate.json").write_text(json.dumps(gate))
@@ -267,11 +272,11 @@ class UpgradeEvidence(unittest.TestCase):
                 *(
                     [
                         "log: run/quick.log",
-                        "0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+                        "2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
                     ]
                     if code
                     else [
-                        "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run"
+                        "3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run"
                     ]
                 ),
             )
@@ -298,6 +303,11 @@ def complete_gate(code, *lines):
         "clean": False,
         "advisory": "advisory: no VCS, policy not pinned",
         "lines": [
+            "PASS agents-md: 2 examined in 0.0 s",
+            "PASS links: 2 examined in 0.0 s",
+            "SKIP generated-drift: no harness/policy.toml, so harness sync is not set up",
+        ]
+        + [
             line + "; advisory: no VCS, policy not pinned"
             if ". Logs: " in line
             else line
@@ -311,7 +321,7 @@ class GateAgreement(unittest.TestCase):
         self.gate = complete_gate(
             0,
             "PASS quick: 1 examined in 0.1 s",
-            "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+            "3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
         )
         self.record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
 
@@ -331,7 +341,10 @@ class GateAgreement(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 probe.check_gate(
                     0,
-                    dict(self.gate, lines=[line, self.gate["lines"][-1]]),
+                    dict(
+                        self.gate,
+                        lines=[*self.gate["lines"][:3], line, self.gate["lines"][-1]],
+                    ),
                     self.record,
                     Path("run"),
                 )
@@ -339,12 +352,16 @@ class GateAgreement(unittest.TestCase):
     def write_failure(self, root, message, count=1):
         (root / "quality").mkdir(exist_ok=True)
         (root / "quick.stdout").write_text("")
-        (root / "quick.stderr").write_text(LINT_FAILURE)
-        (root / "quick.log").write_text("--- stderr ---\n" + LINT_FAILURE)
+        (root / "quick.stderr").write_text(LINT_STDERR)
+        (root / "quick.log").write_text(LINT_FAILURE)
         item = {
             "qm": "QM-38",
             "message": "the program exited with 101: " + message,
             "fix": "inspect the log",
+            "path": None,
+            "line": None,
+            "value": None,
+            "limit": None,
         }
         detail = f"quick: {item['message']}; inspect the log"
         gate = complete_gate(
@@ -352,7 +369,7 @@ class GateAgreement(unittest.TestCase):
             f"FAIL quick: {count} failing findings",
             detail,
             f"log: {root / 'quick.log'}",
-            f"0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}",
+            f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
         )
         record = dict(self.record, state="fail", findings=[item])
         (root / "gate.json").write_text(json.dumps(gate))
@@ -392,7 +409,7 @@ class GateAgreement(unittest.TestCase):
                 probe.read_result(root, 1, probe.Mode.DEFAULT)
 
     def test_mix_unrelated_cargo_error_with_expected_text(self):
-        for kind, body in (("lint", LINT_FAILURE), ("data", ROOT_OK + DATA_FAILURE)):
+        for kind, body in (("lint", LINT_FAILURE), ("data", DATA_FAILURE)):
             self.assertTrue(probe.detected(1, body, kind))
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 probe.detected(1, "error: missing tool\n" + body, kind)
@@ -402,10 +419,12 @@ class GateAgreement(unittest.TestCase):
             root = Path(folder).resolve()
             (root / "quality").mkdir()
             (root / "quality/quick.json").write_text(json.dumps(self.record))
-            for name in ("quick.stdout", "quick.stderr", "quick.log"):
-                (root / name).write_bytes(b"")
+            stdout, stderr = HEALTHY.split(SEPARATOR)
+            (root / "quick.stdout").write_text(stdout)
+            (root / "quick.stderr").write_text(stderr)
+            (root / "quick.log").write_text(HEALTHY)
             summary = (
-                f"1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}"
+                f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}"
             )
 
             def read(*lines):
@@ -416,12 +435,12 @@ class GateAgreement(unittest.TestCase):
                 )
                 return probe.read_result(root, 0, probe.Mode.DEFAULT)
 
-            self.assertEqual(read(summary), "")
+            self.assertEqual(read(summary), HEALTHY)
             for lines in (
                 [],
                 [summary, summary],
                 [summary + "-other"],
-                [summary.replace("1 passed", "0 passed")],
+                [summary.replace("3 passed", "0 passed")],
             ):
                 with self.subTest(lines=lines), self.assertRaises(ValueError):
                     read(*lines)
@@ -434,14 +453,16 @@ class GateAgreement(unittest.TestCase):
             (wide / "quality").mkdir(parents=True)
             retry.symlink_to(wide, target_is_directory=True)
             summary = (
-                f"1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {retry}"
+                f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {retry}"
             )
             (wide / "quality/quick.json").write_text(json.dumps(self.record))
             (wide / "gate.json").write_text(
                 json.dumps(complete_gate(0, "PASS quick: 1 examined in 0.1 s", summary))
             )
-            for name in ("quick.stdout", "quick.stderr", "quick.log"):
-                (wide / name).write_bytes(b"")
+            stdout, stderr = HEALTHY.split(SEPARATOR)
+            (wide / "quick.stdout").write_text(stdout)
+            (wide / "quick.stderr").write_text(stderr)
+            (wide / "quick.log").write_text(HEALTHY)
             with self.assertRaises(ValueError):
                 probe.read_result(retry, 0, probe.Mode.RETRY)
 
@@ -466,14 +487,14 @@ class GateAgreement(unittest.TestCase):
             0,
             "SKIP quick: no unit selected",
             "quick: the program exited with 101: error: missing tool",
-            "0 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
+            "2 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: run",
         )
         record = dict(self.record, state="skipped", examined=0)
         with self.assertRaises(ValueError):
             probe.check_gate(0, gate, record, Path("run"), probe.Mode.RETRY)
 
     def test_contradictory_test_summaries_do_not_prove_a_repair(self):
-        log = (ROOT_OK + MEMBER_OK).replace(PASSED, FAILED, 1)
+        log = (HEALTHY).replace(PASSED, FAILED, 1)
         with self.assertRaisesRegex(ValueError, "summaries"):
             probe.check_control(0, log)
 
@@ -501,7 +522,7 @@ class GateAgreement(unittest.TestCase):
             probe.detected(0, ROOT_OK + MEMBER_RUN, "data")
 
     def test_data_failure_requires_the_actual_operands_and_target(self):
-        log = ROOT_OK + DATA_FAILURE
+        log = DATA_FAILURE
         self.assertTrue(probe.detected(1, log, "data"))
         for change in (
             log.replace('left: "bad"', 'left: "ok"'),
@@ -524,12 +545,22 @@ class GateAgreement(unittest.TestCase):
             "FAIL quick: 1 failing findings",
             f"quick: {message}; None",
             "log: run/quick.log",
-            "0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+            "2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
         )
         record = dict(
             self.record,
             state="fail",
-            findings=[{"qm": "QM-38", "message": message, "fix": None}],
+            findings=[
+                {
+                    "qm": "QM-38",
+                    "message": message,
+                    "fix": None,
+                    "path": None,
+                    "line": None,
+                    "value": None,
+                    "limit": None,
+                }
+            ],
         )
         with self.assertRaises(ValueError):
             probe.check_gate(1, lines, record, Path("run"))
@@ -537,7 +568,7 @@ class GateAgreement(unittest.TestCase):
     def test_a_cargo_error_cannot_hide_behind_whitespace_or_a_code(self):
         for error in ("error[E0308]: mismatched types", "  error: missing tool"):
             with self.subTest(error=error), self.assertRaises(ValueError):
-                probe.check_control(0, ROOT_OK + MEMBER_OK + "\n" + error)
+                probe.check_control(0, HEALTHY + "\n" + error)
             with self.subTest(error=error), self.assertRaises(ValueError):
                 probe.detected(1, LINT_FAILURE + "\n" + error, "lint")
 
@@ -546,7 +577,7 @@ class GateAgreement(unittest.TestCase):
             "thread 'check_shell' (9) panicked at src/lib.rs:4:5:",
             "thread 'check_consumer' (9) panicked at crates/consumer/src/lib.rs:5:1:",
         ):
-            log = ROOT_OK + DATA_FAILURE.replace(PANIC, location)
+            log = DATA_FAILURE.replace(PANIC, location)
             with self.subTest(location=location), self.assertRaises(ValueError):
                 probe.detected(1, log, "data")
 
@@ -558,8 +589,7 @@ class GateAgreement(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.check_control(
                 0,
-                ROOT_OK
-                + MEMBER_OK
+                HEALTHY
                 + "thread 'check_consumer' (8) panicked at crates/consumer/src/lib.rs:4:5:\n",
             )
 
@@ -567,7 +597,79 @@ class GateAgreement(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.check_control(
                 0,
-                ROOT_OK
-                + MEMBER_OK
+                HEALTHY
                 + "warning: build failed, waiting for other jobs to finish...\n",
             )
+
+    def test_build_success_after_failed_compilation_is_invalid(self):
+        with self.assertRaises(ValueError):
+            probe.detected(1, LINT_FAILURE + "\n" + FINISHED, "lint")
+
+    def test_member_error_before_its_test_is_invalid(self):
+        error = "error: test failed, to rerun pass `-p consumer --lib`\n"
+        log = DATA_FAILURE.replace(MEMBER_RUN + error, error + MEMBER_RUN)
+        with self.assertRaises(ValueError):
+            probe.detected(1, log, "data")
+
+    def test_reject_extra_gate_lines(self):
+        for extra in (
+            "  2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
+            "  log: old/quick.log",
+            "quick failed\nlog: old/quick.log",
+        ):
+            lines = [*self.gate["lines"][:-1], extra, self.gate["lines"][-1]]
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                probe.check_gate(
+                    0, dict(self.gate, lines=lines), self.record, Path("run")
+                )
+
+    def test_pending_link_is_not_a_valid_seed(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            path = root / ".harness/state/snapshot.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'{"version":3,"files":{}}')
+            pending = path.with_suffix(".pending")
+            pending.symlink_to(pending)
+            with self.assertRaisesRegex(ValueError, "pending"):
+                probe.snapshot(root)
+
+    def test_internal_labels_are_not_cargo_evidence(self):
+        for log in (
+            HEALTHY.replace(MEMBER_RUN, "ran consumer\n"),
+            HEALTHY.replace(FINISHED, "finished\n"),
+            HEALTHY.replace("; finished in 0.00s", ""),
+        ):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                probe.check_control(0, log)
+        with self.assertRaises(ValueError):
+            probe.detected(
+                1, DATA_FAILURE.replace(" (9) panicked", " panicked"), "data"
+            )
+
+    def test_a_finding_must_have_exactly_the_runner_fields(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.write_failure(root, "error: unused variable: `trial_unused`")
+            path = root / "quality/quick.json"
+            record = json.loads(path.read_text())
+            record["findings"][0]["state"] = "ok"
+            path.write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, "findings disagree"):
+                probe.read_result(root, 1, probe.Mode.DEFAULT)
+
+    def test_stdout_cannot_claim_to_be_both_streams(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "quality").mkdir()
+            (root / "quality/quick.json").write_text(json.dumps(self.record))
+            lines = [
+                line.replace("Logs: run", "Logs: " + str(root))
+                for line in self.gate["lines"]
+            ]
+            (root / "gate.json").write_text(json.dumps(dict(self.gate, lines=lines)))
+            (root / "quick.stdout").write_text(HEALTHY)
+            (root / "quick.stderr").write_text("")
+            (root / "quick.log").write_text(HEALTHY)
+            with self.assertRaisesRegex(ValueError, "program output"):
+                probe.read_result(root, 0, probe.Mode.DEFAULT)

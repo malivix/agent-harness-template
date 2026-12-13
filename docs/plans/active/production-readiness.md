@@ -3013,3 +3013,21 @@ Run old, new, new, old twice. This gives 12 samples per size and version.
 At `2cd7d16` the runner still removed a path named `--locked` from a Cargo command
 in a project without a lockfile. Check the configured Cargo flags before inserting the paths.
 Keep all arguments after `--`. On Unix run `cargo test --locked --offline --test monorepo cargo_removes`.
+
+### Can an upgrade replace a pending copy?
+
+At `b503a77`, change only a check in an installed pack. Keep the template version.
+The preview reported `up to date`. Applying the plan replaced a pending edit.
+
+| Trial | Expected result |
+| --- | --- |
+| New pack defaults, different local file | Exit 1. Name the proposed copy. Keep the local file. |
+| New defaults already on disk | Exit 1. Update only the recorded digest on apply. |
+| Existing copy with different bytes | Keep it. Name the conflict and give the recovery step. |
+| Link to identical bytes | Leave the link and its target intact. |
+| Repeat after success | Keep identical copies. A pending copy alone still permits exit 0. |
+
+Run `cargo test --locked --offline --lib commands::upgrade::tests::preflight` in `runner/`.
+Check the conflict before template writes. Retry after moving the pending file aside.
+The upgrade has separate phases. A migration or pack addition can already have run.
+A later sync error does not roll back earlier work. Use an isolated checkout with one writer.

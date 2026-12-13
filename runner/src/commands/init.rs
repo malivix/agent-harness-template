@@ -134,6 +134,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 /// Returns [`HarnessError::Usage`] for a bad answer or a folder that already has a lock,
 /// [`HarnessError::Config`] for a pack or project file problem, and
 /// [`HarnessError::Environment`] when a file cannot be written or git fails.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, HarnessError> {
     if root.join(crate::scaffold::lock::FILE).is_file() {
         return Err(HarnessError::Usage(
@@ -228,7 +229,9 @@ fn before_writing(error: HarnessError) -> HarnessError {
                 "{message}. init wrote nothing; once the file is right, run `harness init` again"
             ),
         },
-        other @ (HarnessError::Usage(_) | HarnessError::Environment { .. }) => other,
+        other @ (HarnessError::Usage(_)
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Environment { .. }) => other,
     }
 }
 

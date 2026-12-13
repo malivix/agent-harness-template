@@ -509,6 +509,7 @@ fn an_upgrade_keeps_a_strict_project_strict() {
         fixture.root(),
         &source,
         &Lock::load(fixture.root()).unwrap().unwrap(),
+        None,
     );
     let offered = GatesFile::from_toml(&packed.unwrap().gates).unwrap();
     let step = offered

@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use super::files::{self, Body, Item};
-use super::install::{NEW_SUFFIX, entry};
+use super::install::{CopyKind, NEW_SUFFIX, entry};
 use super::io_error;
 use super::lock::{Class, Entry, Lock, digest, disk_digest};
 use crate::exit::HarnessError;
@@ -169,6 +169,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written or deleted.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
     let mut lines = Vec::new();
     for step in plan {
@@ -183,9 +184,9 @@ pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<Strin
                     lines.push(files::kept_real_path_line(
                         root, "upgrade", &item.path, target,
                     ));
-                } else {
+                } else if let Body::Bytes(bytes) = &item.body {
                     let copy = format!("{}{NEW_SUFFIX}", item.path);
-                    files::install(root, &copy, &item.body)?;
+                    super::install::write_copy(root, &copy, bytes, CopyKind::Document)?;
                     lines.push(format!("upgrade: settle {copy} into {}", item.path));
                 }
                 lock.set(entry(item, item.digest()));

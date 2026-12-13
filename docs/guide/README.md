@@ -674,6 +674,9 @@ Compare the records with actual questions and pull requests before you draw conc
 
 1. Inspect the plan with `harness upgrade --from ~/src/agent-harness-template --check`.
    Exit 1 can mean that an upgrade is due. Read the notices even on exit 0.
+   Check for new pack defaults even if the version stays the same.
+   For `pending-copy`, review the existing proposal and move it aside. Then repeat the preview.
+   Check the working tree after an error. Earlier steps can have changed files.
 2. If the runner requests a new pin, merge that change first in a separate pull request.
    Update the work branch from the default branch. Repeat the preview.
 3. Identify every missing target, including `add` paths and missing `update` paths such as `.gitignore`.

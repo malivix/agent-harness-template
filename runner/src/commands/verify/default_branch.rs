@@ -180,7 +180,9 @@ pub(super) fn default_copy(root: &Path, name: &str) -> Result<DefaultCopy, Harne
             line,
             message,
         },
-        other @ (HarnessError::Usage(_) | HarnessError::Environment { .. }) => other,
+        other @ (HarnessError::Usage(_)
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Environment { .. }) => other,
     })?;
     if file.default_branch == name {
         Ok(DefaultCopy::Found(file))

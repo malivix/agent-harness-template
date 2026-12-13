@@ -93,7 +93,9 @@ fn relabel(error: HarnessError, shown: &std::path::Path) -> HarnessError {
             line,
             message,
         },
-        other @ (HarnessError::Usage(_) | HarnessError::Environment { .. }) => other,
+        other @ (HarnessError::Usage(_)
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Environment { .. }) => other,
     }
 }
 

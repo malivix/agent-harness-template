@@ -1,11 +1,14 @@
 """Check whether a root package hides shared inputs from a member.
 
 Run python3 -B tools/probe_cargo_scope.py with a local runner and Cargo.
+Use --previous OLD to replay each missed fault from a version 3 snapshot.
+After each repair, repeat the edit with the new runner.
 Exit 0 means both faults were detected, 1 means a missed fault and 2 means
 invalid evidence. This optional trial uses a temporary folder without Git.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -129,15 +132,23 @@ def check_control(code, log):
     check_pass(log, [MEMBER_PASS, ROOT_PASS])
 
 
-def check_gate(code, gate, record):
+def check_gate(code, gate, record, replay=False):
     lines = gate["lines"]
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise ValueError("Expected a list of gate lines")
     label, state = ("FAIL", "fail") if code else ("PASS", "ok")
+    skipped = replay and code == 0 and record["state"] == "skipped"
+    if skipped:
+        label, state = "SKIP", "skipped"
+        if not any(
+            line.split() == ["SKIP", "quick:", "no", "unit", "selected"]
+            for line in lines
+        ):
+            raise ValueError("Unexpected reason for a skipped check")
     rows = [
-        line.split()[:2]
-        for line in lines
-        if line.startswith(("PASS ", "FAIL ", "UNKNOWN ", "SKIP ", "DEFER "))
+        parts[:2]
+        for parts in map(str.split, lines)
+        if parts and parts[0] in ("PASS", "FAIL", "UNKNOWN", "SKIP", "DEFER")
     ]
     if (
         code not in (0, 1)
@@ -149,12 +160,39 @@ def check_gate(code, gate, record):
         or record["step"] != "quick"
         or record["state"] != state
         or type(record["examined"]) is not int
-        or record["examined"] != 1
+        or record["examined"] != (0 if skipped else 1)
+        or (skipped and record["findings"] != [])
     ):
         raise ValueError("The gate and step results do not agree")
 
+    return skipped
 
-def verify(binary, root, env, wide):
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate field in verification evidence")
+    return fields
+
+
+def read_result(folder, code, replay):
+    gate = json.loads(
+        (folder / "gate.json").read_text(), object_pairs_hook=unique_fields
+    )
+    record = json.loads(
+        (folder / "quality/quick.json").read_text(), object_pairs_hook=unique_fields
+    )
+    if check_gate(code, gate, record, replay):
+        if any(
+            (folder / name).exists()
+            for name in ("quick.log", "quick.stdout", "quick.stderr")
+        ):
+            raise ValueError("A skipped step has program output")
+        return None
+    return (folder / "quick.log").read_text()
+
+
+def verify(binary, root, env, wide, *, replay=False):
     flags = ["--all-units"] if wide else []
     before = set(root.glob(".artifacts/verify/*/gate.json"))
     start = monotonic()
@@ -169,13 +207,80 @@ def verify(binary, root, env, wide):
     )
     elapsed = monotonic() - start
     (path,) = set(root.glob(".artifacts/verify/*/gate.json")) - before
-    gate = json.loads(path.read_text())
-    record = json.loads((path.parent / "quality/quick.json").read_text())
-    check_gate(run.returncode, gate, record)
-    return run.returncode, (path.parent / "quick.log").read_text(), elapsed
+    log = read_result(path.parent, run.returncode, replay and not wide)
+    return run.returncode, log, elapsed
 
 
-def trial(binary, root):
+def snapshot(root, *, previous=False, unchanged=None):
+    """Check the complete fast snapshot against the small project on disk."""
+    path = root / ".harness/state/snapshot.json"
+    raw = path.read_bytes()
+    if path.with_suffix(".pending").exists():
+        raise ValueError("Verification left a pending snapshot")
+    if unchanged is not None:
+        # A failed check must preserve the previous project, even after an edit.
+        if raw != unchanged:
+            raise ValueError("A failed check changed the snapshot")
+        return raw
+    saved = json.loads(raw, object_pairs_hook=unique_fields)
+    files = {}
+    for folder, dirs, names in os.walk(root):
+        if Path(folder) == root:
+            dirs[:] = [d for d in dirs if d not in (".harness", ".artifacts", "target")]
+        for name in names:
+            file = Path(folder) / name
+            files[file.relative_to(root).as_posix()] = hashlib.sha256(
+                file.read_bytes()
+            ).hexdigest()
+    if (
+        set(saved) != {"version", "files"}
+        or type(saved["version"]) is not int
+        or saved["version"] < 3
+        or (previous and saved["version"] != 3)
+        or saved["files"] != files
+    ):
+        raise ValueError("Expected a complete snapshot matching the project")
+    return raw
+
+
+def check_fault(binary, root, env, kind, before, *, replay=False):
+    """Check selection against the all-unit control. Retry an old false pass."""
+    labels = ("upgrade", "all units", "retry") if replay else ("default", "all units")
+    missed = False
+    for label in labels:
+        wide = label == "all units"
+        code, log, elapsed = verify(binary, root, env, wide, replay=replay)
+        found = log is not None and detected(code, log, kind)
+        if wide and not found:
+            raise ValueError(f"All units missed the {kind} fault")
+        before = snapshot(root, unchanged=before if code else None)
+        missed |= not found
+        result = "detected"
+        if not found:
+            result = (
+                "missed, skipped" if log is None else "missed, only check_shell passed"
+            )
+        print(f"{kind}, {label}: {result} in {elapsed:.2f} s")
+    return missed
+
+
+def healthy(binary, root, env, label, *, previous=False):
+    code, log, elapsed = verify(binary, root, env, True)
+    check_control(code, log)
+    print(f"{label}: both tests passed in {elapsed:.2f} s")
+    return snapshot(root, previous=previous)
+
+
+def plant(previous, project, env, kind):
+    code, log, _ = verify(previous, project, env, False)
+    if detected(code, log, kind):
+        raise ValueError(
+            f"Previous runner detected {kind}. Use a runner that missed it"
+        )
+    return snapshot(project, previous=True)
+
+
+def trial(binary, root, previous=None):
     env = {
         "HOME": str(root.parent),
         "PATH": os.environ["PATH"],
@@ -188,33 +293,31 @@ def trial(binary, root):
     for key in ("RUSTUP_TOOLCHAIN", "SystemRoot", "TEMP", "TMPDIR"):
         if key in os.environ:
             env[key] = os.environ[key]
-    setup(root, env)
 
-    def healthy(label):
-        code, log, elapsed = verify(binary, root, env, True)
-        check_control(code, log)
-        print(f"{label}: both tests passed in {elapsed:.2f} s")
-
-    healthy("Baseline")
+    if previous is None:
+        setup(root, env)
+        before = healthy(binary, root, env, "Baseline")
     missed = False
     for kind, file, fault in (
         ("lint", "Cargo.toml", MANIFEST.replace('"allow"', '"deny"')),
         ("data", "shared.txt", "bad"),
     ):
-        path = root / file
+        project = root if previous is None else root / kind
+        if previous is not None:
+            setup(project, env)
+            healthy(previous, project, env, f"{kind} baseline", previous=True)
+        path = project / file
         original = path.read_bytes()
+        if previous is not None:
+            path.write_text(fault)
+            seed = plant(previous, project, env, kind)
+            missed |= check_fault(binary, project, env, kind, seed, replay=True)
+            path.write_bytes(original)
+            before = healthy(binary, project, env, f"Repair after {kind} replay")
         path.write_text(fault)
-        for wide in (False, True):
-            code, log, elapsed = verify(binary, root, env, wide)
-            found = detected(code, log, kind)
-            if wide and not found:
-                raise ValueError(f"All units missed the {kind} fault")
-            missed |= not found
-            result = "detected" if found else "missed, only check_shell passed"
-            mode = "all units" if wide else "default"
-            print(f"{kind}, {mode}: {result} in {elapsed:.2f} s")
+        missed |= check_fault(binary, project, env, kind, before)
         path.write_bytes(original)
-        healthy(f"Repair after {kind}")
+        before = healthy(binary, project, env, f"Repair after {kind}")
     return int(missed)
 
 
@@ -223,12 +326,21 @@ def main(argv=None):
     parser.add_argument(
         "--binary", type=Path, default=Path("runner/target/debug/harness")
     )
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        help="Runner that saved false passes with snapshot version 3",
+    )
     args = parser.parse_args(argv)
     try:
-        if not args.binary.is_file():
-            raise ValueError(f"No runner file at {args.binary}")
+        for path in (args.binary, args.previous):
+            if path is not None and not path.is_file():
+                raise ValueError(f"No runner file at {path}")
+        previous = args.previous.resolve() if args.previous else None
         with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
-            return trial(args.binary.resolve(), Path(folder).resolve() / "project")
+            return trial(
+                args.binary.resolve(), Path(folder).resolve() / "project", previous
+            )
     except (
         OSError,
         ValueError,

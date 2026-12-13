@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,569 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,567 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -53,6 +53,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/test_probe_cargo_sco
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 - [x] Compare Cargo selections with `python3 -B tools/probe_cargo_scope.py`. Check the [expected exit codes](#can-a-shared-input-hide-a-cargo-failure).
+- [x] Repeat both edits after an upgrade. Follow the [snapshot trial](#can-an-upgrade-keep-a-false-pass).
 - [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 - [x] Run `python3 -B tools/probe_fixtures.py` in each [private helper copy](#can-a-repair-change-the-project-name).
   Compare the exit codes with the original probe.
@@ -80,6 +81,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Next, compare a real team's first check with these small local projects.
 - 2026-12-13. A workspace manifest and a shared test file each exposed a missed Cargo failure.
   Repeat the [Cargo trial](#can-a-shared-input-hide-a-cargo-failure) after the owner decides on [OQ-005](../../owner-queue.md).
+- 2026-12-13. Two private changes each missed a different part of the [snapshot trial](#can-an-upgrade-keep-a-false-pass).
+  Repeat both phases with the next runner candidate. Keep the trial separate from routine checks.
 
 ## Decision log
 
@@ -91,6 +94,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Reserve the parent folder. See [R-136](../../rulings.md). | The project name affects generated files. |
 | 2026-12-13 | **Proposed.** Build from the runner folder. Stop on failure. See [R-137](../../rulings.md). | Another compiler can reject the build. An older runner can hide a failure. |
 | 2026-12-13 | **Proposed.** Check all crates for shared inputs when the workspace has a root package. See [R-138](../../rulings.md). | The root can hide a change from a member. |
+| 2026-12-13 | **Proposed.** Test an old false pass and a new edit after repair. See [R-139](../../rulings.md). | The snapshot can hide the first failure. A check of all files on upgrade can hide the next selection error. |
 
 ## Not in scope
 
@@ -110,6 +114,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
+| Cargo trial with an old snapshot | 1/2 → 2/2 incomplete changes detected | helped | The original trial missed a change that corrected only selection. The new trial also checked the retry. |
+| Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill lost two words. |
 
 ## Lessons
 
@@ -478,6 +484,49 @@ Changing a function in the first crate selected three tests. The consumer two ed
 After repair all three passed. A shared file change selected only the root test, which passed in 0.14 seconds.
 The wider check ran all 64 tests and reported the consumer failure in 0.54 seconds. All 64 passed after repair.
 These small libraries have no registry dependencies. Larger builds can take longer.
+
+### Can an upgrade keep a false pass?
+
+**Prediction.** Yes. A change to selection alone can pass both new edits and miss both old failures.
+Test each fault in a separate folder without Git. Require detection on upgrade, on retry and after a new edit.
+Reject the result if a failed check changes the snapshot or the wider check misses the failure.
+
+**Repeat.** Use two local runner binaries. Set `OLD` to a build of `062c82d` and `NEW` to the candidate.
+Use the same path for both to reproduce the current misses.
+
+```sh
+python3 -B tools/probe_cargo_scope.py --previous "$OLD" --binary "$NEW"
+```
+
+The previous runner must pass both tests, then run only the root test after the edit.
+The probe compares all version 3 paths and SHA-256 values with the project files.
+The candidate must detect the planted failure before and after a check with `--all-units`.
+After a successful repair, the probe repeats the edit. The candidate must detect it again.
+Each repair must pass both tests. Exit 1 means a missed fault. Exit 2 means invalid evidence.
+A skip because no unit was selected counts as a miss only during replay. Other unexpected skips invalidate the trial.
+
+**Result.** On macOS, the release build at `afe36d3` created both old snapshots.
+The runner source was unchanged at `062c82d`. The three private builds used the debug profile.
+
+| Candidate | First check | Retry | Edit after repair | Exit |
+| --- | ---: | ---: | ---: | ---: |
+| Original runner | 0/2 | 0/2 | 0/2 | 1 |
+| Change selection only | 0/2 | 0/2 | 2/2 | 1 |
+| Repeat checks on upgrade only | 2/2 | 2/2 | 0/2 | 1 |
+| Change both | 2/2 | 2/2 | 2/2 | 0 |
+
+Each ratio counts faults detected with default selection. The wider checks found both faults in every phase.
+Each complete trial in the table took five to six seconds on this Mac with the tools installed.
+A runner that already detected the first fault could not create the required old state. The probe returned 2.
+In a separate control I switched to the first partial change only on retry. The probe reported both misses.
+I also added one byte to the snapshot after a failed check of a new edit.
+The first probe missed the extra byte. The revised probe returned 2.
+
+**Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.
+The manifest still named `crates/consumer`. I changed the expected value in the member test.
+The default command checked only the root. The wider command detected the failed assertion.
+Use the wider command again after repair. The [delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md) includes this case.
+The portable trial uses matching names. The runner changes still need [OQ-005](../../owner-queue.md) and independent review.
 
 ### Selection in a large project
 

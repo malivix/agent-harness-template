@@ -100,6 +100,7 @@ Check `[workspace] default_branch` in `harness/project.toml` and `[repo] default
 The owner can correct both files before the first merge.
 
 Read the installation report. Resolve conflicts as described in section 3.1.
+If you keep a local installation guide, merge the links to the core files into that guide.
 Then run these commands.
 
 ```bash
@@ -116,6 +117,7 @@ Look for `doctor: ok`, `harness: ok` and `0 failed, 0 unknown` in each gate summ
 The fast and full tiers select separate lists of steps. Both include common harness checks.
 A full run alone does not cover every fast step.
 Check the rows for steps that did not run.
+Check the [core instructions](../../template/docs/runbooks/install-harness.md#core-instructions).
 
 If the fast step timeouts total more than 480 seconds, `init` prints a warning.
 A fast run with a planned budget above that deadline also reports the budget.

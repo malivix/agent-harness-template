@@ -2,7 +2,9 @@
 
 import json
 import os
+import re
 import subprocess
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -37,6 +39,172 @@ def run(root, *command, expected=0):
             f"{command} returned {result.returncode}, expected {expected}\n{output}"
         )
     return output
+
+
+def install(root, packs):
+    run(
+        root,
+        HARNESS,
+        "init",
+        "--name",
+        "sample",
+        "--owner",
+        "example",
+        "--from",
+        ROOT,
+        "--packs",
+        packs,
+        "--layout",
+        "folder",
+        "--vcs",
+        "none",
+    )
+
+
+def get_instruction_paths(template):
+    names = {
+        *(
+            Path(".agents/skills") / skill / "SKILL.md"
+            for skill in (
+                "address-pr-comments",
+                "debug-a-failure",
+                "improve-harness",
+                "review-change",
+                "ship-a-change",
+                "upgrade-harness",
+                "write-docs",
+                "write-test",
+            )
+        ),
+        Path(".agents/agents/fresh-reader.md"),
+        Path(".agents/agents/reviewer.md"),
+        Path(".claude/rules/dependencies.md"),
+        Path(".claude/rules/docs.md"),
+        Path(".claude/rules/harness.md"),
+        Path(".claude/rules/tests.md"),
+    }
+    sources = {
+        file.relative_to(template)
+        for group in (".agents/skills", ".agents/agents", ".claude/rules")
+        for file in (template / group).rglob("*.md")
+    }
+    if sources != names:
+        raise AssertionError(
+            f"core paths differ (HAR-06)\nhelp: check `{sorted(sources ^ names)}` against the template"
+        )
+    return names
+
+
+def check_contents(project, template, names):
+    for name in names:
+        path = project / name
+        if path.is_symlink() or not path.is_file():
+            raise AssertionError(
+                f"expected a regular file at `{name}` (HAR-06)\nhelp: check the installed file type"
+            )
+        installed = path.read_bytes()
+        if not installed.strip() or installed != (template / name).read_bytes():
+            raise AssertionError(
+                f"empty or different content at `{name}` (HAR-06)\nhelp: compare the installation with the source"
+            )
+    for group in ("agents", "skills"):
+        link = project / ".claude" / group
+        target = f"../.agents/{group}"
+        if not link.is_symlink() or os.readlink(link) != target or not link.is_dir():
+            raise AssertionError(
+                f"invalid relative link at `.claude/{group}` (HAR-06)\nhelp: check the target `{target}`"
+            )
+
+
+def check_listing(project, listing, expected, state):
+    results = {Path(line) for line in run(project, *listing).splitlines()}
+    if results != expected:
+        raise AssertionError(
+            f"unexpected {state} paths (HAR-06)\nhelp: check `{sorted(results ^ expected)}` in the Git listing"
+        )
+
+
+def check_staging(project):
+    """Test the guide command with ignored files and unstaged deletions."""
+    install(project, "core")
+    names = get_instruction_paths(ROOT / "template")
+    listing = (
+        "git",
+        "ls-files",
+        "--modified",
+        "--others",
+        "--",
+        ".agents",
+        ".claude/agents",
+        ".claude/skills",
+        ".claude/rules",
+    )
+    guide = (project / "docs/runbooks/install-harness.md").read_text()
+    if f"`{' '.join(listing)}`" not in guide:
+        raise AssertionError(
+            "missing Git command (HAR-06)\nhelp: compare the guide with the staging trial"
+        )
+    paths = names | {Path(".claude/agents"), Path(".claude/skills")}
+    run(project, "git", "init", "--quiet", "--template=")
+    (project / ".git/info").mkdir(exist_ok=True)
+    (project / ".git/info/exclude").write_text(".agents/\n.claude/\n")
+    check_listing(project, listing, paths, "ignored")
+    run(project, "git", "add", "--force", "--", *sorted(paths))
+    check_listing(project, listing, set(), "staged")
+    for path in paths:
+        (project / path).unlink()
+    check_listing(project, listing, paths, "deleted")
+    print(f"Git reported all {len(paths)} paths in both trials.")
+
+
+def check_instructions(folder):
+    """Test the installation procedure in a disposable project."""
+    project = folder / "project"
+    project.mkdir()
+    install(project, "core")
+    template = ROOT / "template"
+    names = get_instruction_paths(template)
+    check_contents(project, template, names)
+    run(project, HARNESS, "check", "links")
+    for name in sorted(names):
+        saved = folder / "saved" / name
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        (project / name).rename(saved)
+    report = run(project, HARNESS, "check", "links", expected=1)
+    findings = {
+        Path(target)
+        for target in re.findall(
+            r"^docs/runbooks/install-harness[.]md:[0-9]+: links: the link target `\.\./\.\./([^`]+)` does not exist;",
+            report,
+            re.MULTILINE,
+        )
+    }
+    if findings != names:
+        raise AssertionError(
+            f"link findings differ (QM-82)\nhelp: check the guide links for `{sorted(findings ^ names)}`"
+        )
+    upgrade = (HARNESS, "upgrade", "--from", ROOT)
+    preview = run(project, *upgrade, "--check", expected=1)
+    additions = {
+        line.split(maxsplit=1)[1]
+        for line in preview.splitlines()
+        if line.startswith("add ")
+    }
+    if additions != {name.as_posix() for name in names}:
+        raise AssertionError(
+            f"unexpected additions (HAR-06)\nhelp: compare the missing files with the preview `{preview.strip()}`"
+        )
+    for name in sorted(names):
+        if os.path.lexists(project / name):
+            raise AssertionError(
+                f"preview created `{name}` (HAR-06)\nhelp: check the upgrade plan"
+            )
+    run(project, *upgrade)
+    check_contents(project, template, names)
+    run(project, HARNESS, "check", "links")
+    print(
+        f"The links check found all {len(names)} missing instructions. Upgrade restored them."
+    )
 
 
 def check_make(root):
@@ -87,23 +255,7 @@ def check_python(root):
         '    with pytest.raises(ValueError):\n        int("abc")\n'
     )
     run(root, "uv", "lock")
-    run(
-        root,
-        HARNESS,
-        "init",
-        "--name",
-        "sample",
-        "--owner",
-        "example",
-        "--from",
-        ROOT,
-        "--packs",
-        "core,python",
-        "--layout",
-        "folder",
-        "--vcs",
-        "none",
-    )
+    install(root, "core,python")
     run(root, HARNESS, "tools", "install", "--tier", "fast")
     logs = verify(root, "FAIL", "PASS")
     if '"pytest"  [import-not-found]' not in (logs / "py-types.stdout").read_text():
@@ -117,7 +269,24 @@ def check_python(root):
     print("uv sync --locked restored both checks. The test detected the fault.")
 
 
+class GuideExamples(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_instruction_recovery(self):
+        check_instructions(self.root)
+
+    def test_git_staging(self):
+        check_staging(self.root)
+
+    def test_make(self):
+        check_make(self.root)
+
+    def test_python(self):
+        check_python(self.root)
+
+
 if __name__ == "__main__":
-    for example in (check_make, check_python):
-        with TemporaryDirectory() as folder:
-            example(Path(folder))
+    unittest.main()

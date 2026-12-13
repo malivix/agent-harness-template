@@ -13,6 +13,21 @@ else:
     import probe_cargo_scope as probe
 
 
+PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+FAILED = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+ROOT_OK = f"test check_shell ... ok\n{PASSED}\n"
+MEMBER_OK = f"test check_consumer ... ok\n{PASSED}\n"
+LINT_FAILURE = (
+    "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
+    "error: could not compile `consumer` (lib test) due to 1 previous error"
+)
+DATA_FAILURE = (
+    "test check_consumer ... FAILED\n"
+    "assertion `left == right` failed: shared data changed\n"
+    f"{FAILED}\nerror: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:"
+)
+
+
 class Evidence(unittest.TestCase):
     def test_bad_gate_line_is_invalid_evidence(self):
         broken = {"tier": "fast", "code": 0, "lines": [None, "PASS quick:"]}
@@ -26,17 +41,12 @@ class Evidence(unittest.TestCase):
         self.assertIn("Invalid trial: No runner file", errors.getvalue())
 
     def test_partial_or_mixed_data_failure_is_invalid(self):
-        failure = (
-            "test check_consumer ... FAILED\n"
-            "assertion `left == right` failed: shared data changed\n"
-            "error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:"
-        )
-        root = "test check_shell ... ok\n"
+        failure = DATA_FAILURE
         for prefix in (
             "",
-            root * 2,
-            root + "test check_consumer ... ok\n",
-            root + "test check_other ... ok\n",
+            ROOT_OK * 2,
+            ROOT_OK + MEMBER_OK,
+            ROOT_OK + MEMBER_OK.replace("check_consumer", "check_other"),
         ):
             with self.subTest(prefix=prefix), self.assertRaises(ValueError):
                 probe.detected(1, prefix + failure, "data")
@@ -46,9 +56,9 @@ class Evidence(unittest.TestCase):
             probe.detected(0, "test check_unrelated ... ok", "data")
 
     def test_control_checks_both_members_and_rejects_mixed_results(self):
-        healthy = "test check_shell ... ok\ntest check_consumer ... ok"
+        healthy = ROOT_OK + MEMBER_OK
         probe.check_control(0, healthy)
-        for log in (healthy.splitlines()[0], healthy + "\ntest check_shell ... FAILED"):
+        for log in (ROOT_OK, healthy + f"test check_shell ... FAILED\n{FAILED}"):
             with self.assertRaises(ValueError):
                 probe.check_control(0, log)
 
@@ -62,15 +72,18 @@ class Evidence(unittest.TestCase):
         record = {"step": "quick", "examined": 1, "state": "ok", "findings": []}
         probe.check_gate(0, gate, record, Path("run"))
         for extra in ("FAIL other:", "UNKNOWN other:", "SKIP quick:", "PASS quick:"):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "gate and step"):
                 probe.check_gate(
-                    0, dict(gate, lines=gate["lines"] + [extra]), record, Path("run")
+                    0,
+                    dict(gate, lines=[*gate["lines"][:-1], extra, gate["lines"][-1]]),
+                    record,
+                    Path("run"),
                 )
         with self.assertRaises(ValueError):
             probe.check_gate(0, gate, dict(record, state="fail"), Path("run"))
 
     def test_partial_success_is_a_finding(self):
-        self.assertFalse(probe.detected(0, "test check_shell ... ok\n", "lint"))
+        self.assertFalse(probe.detected(0, ROOT_OK, "lint"))
 
     def test_wrong_failure_invalidates_the_trial(self):
         for log in ["error: missing tool", "test check_shell ... FAILED"]:
@@ -83,13 +96,7 @@ class Evidence(unittest.TestCase):
                 probe.detected(0, log, "data")
 
     def test_lint_and_assertion_are_distinct(self):
-        cases = {
-            "lint": "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
-            "error: could not compile `consumer` (lib test) due to 1 previous error",
-            "data": "test check_shell ... ok\ntest check_consumer ... FAILED\n"
-            "assertion `left == right` failed: shared data changed\n"
-            "error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:",
-        }
+        cases = {"lint": LINT_FAILURE, "data": ROOT_OK + DATA_FAILURE}
         for kind, log in cases.items():
             self.assertTrue(probe.detected(1, log, kind))
             with self.assertRaises(ValueError):
@@ -114,7 +121,7 @@ class UpgradeEvidence(unittest.TestCase):
         summary = (
             f"0 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {self.root}"
         )
-        gate = dict(self.gate, lines=[*self.gate["lines"], summary])
+        gate = complete_gate(0, *self.gate["lines"], summary)
         (self.root / "gate.json").write_text(json.dumps(gate))
         (self.root / "quality/quick.json").write_text(json.dumps(self.record))
         return probe.read_result(self.root, 0, mode)
@@ -241,6 +248,16 @@ class UpgradeEvidence(unittest.TestCase):
                 "FAIL quick: 1 failing findings"
                 if code
                 else "PASS quick: 1 examined in 0.1 s",
+                *(
+                    [
+                        "log: run/quick.log",
+                        "0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+                    ]
+                    if code
+                    else [
+                        "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run"
+                    ]
+                ),
             )
             record = {
                 "step": "quick",
@@ -250,7 +267,7 @@ class UpgradeEvidence(unittest.TestCase):
             }
             with (
                 self.subTest(code=code, findings=findings),
-                self.assertRaises(ValueError),
+                self.assertRaisesRegex(ValueError, "findings disagree"),
             ):
                 probe.check_gate(code, gate, record, Path("run"))
 
@@ -263,7 +280,13 @@ def complete_gate(code, *lines):
         "staged": False,
         "head": None,
         "clean": False,
-        "lines": list(lines),
+        "advisory": "advisory: no VCS, policy not pinned",
+        "lines": [
+            line + "; advisory: no VCS, policy not pinned"
+            if ". Logs: " in line
+            else line
+            for line in lines
+        ],
     }
 
 
@@ -292,7 +315,7 @@ class GateAgreement(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 probe.check_gate(
                     0,
-                    complete_gate(0, line, self.gate["lines"][-1]),
+                    dict(self.gate, lines=[line, self.gate["lines"][-1]]),
                     self.record,
                     Path("run"),
                 )
@@ -336,13 +359,8 @@ class GateAgreement(unittest.TestCase):
                 result(error, 1)
 
     def test_mix_unrelated_cargo_error_with_expected_text(self):
-        for kind, body in (
-            ("lint", "error: unused variable: `trial_unused`"),
-            (
-                "data",
-                "test check_shell ... ok\ntest check_consumer ... FAILED\nno shared data changed",
-            ),
-        ):
+        for kind, body in (("lint", LINT_FAILURE), ("data", ROOT_OK + DATA_FAILURE)):
+            self.assertTrue(probe.detected(1, body, kind))
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 probe.detected(1, "error: missing tool\n" + body, kind)
 
@@ -400,3 +418,51 @@ class GateAgreement(unittest.TestCase):
             (root / "shared.txt").write_bytes(b"x" * (1024 * 1024 + 1))
             with self.assertRaisesRegex(ValueError, "exceeds one MiB"):
                 probe.project_files(root)
+
+    def test_snapshot_version_fits_runner_integer(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            path = root / ".harness/state/snapshot.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'{"version":4294967296,"files":{}}')
+            with self.assertRaises(ValueError):
+                probe.snapshot(root)
+
+    def test_no_diagnostic_for_a_skipped_step(self):
+        gate = complete_gate(
+            0,
+            "SKIP quick: no unit selected",
+            "quick: the program exited with 101: error: missing tool",
+            "0 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: run",
+        )
+        record = dict(self.record, state="skipped", examined=0)
+        with self.assertRaises(ValueError):
+            probe.check_gate(0, gate, record, Path("run"), probe.Mode.RETRY)
+
+    def test_contradictory_test_summaries_do_not_prove_a_repair(self):
+        log = "test check_shell ... ok\ntest check_consumer ... ok\ntest result: FAILED. 0 passed; 1 failed"
+        with self.assertRaises(ValueError):
+            probe.check_control(0, log)
+
+    def test_many_small_inputs_do_not_exhaust_the_trial(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            for n in range(129):
+                (root / str(n)).touch()
+            with self.assertRaisesRegex(ValueError, "too many"):
+                probe.project_files(root)
+
+    def test_bad_advisory_cannot_pass_as_absent(self):
+        with self.assertRaises(ValueError):
+            probe.check_gate(
+                0, dict(self.gate, advisory=False), self.record, Path("run")
+            )
+
+    def test_compiler_failure_cannot_include_a_test_summary(self):
+        log = (
+            "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
+            "error: could not compile `consumer` (lib test) due to 1 previous error\n"
+            "test result: ok. 1 passed; 0 failed;"
+        )
+        with self.assertRaises(ValueError):
+            probe.detected(1, log, "lint")

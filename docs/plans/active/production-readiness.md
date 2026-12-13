@@ -507,7 +507,8 @@ Reject the result if a failed check changes the snapshot or the wider check miss
 The previous runner must pass both tests, then run only the root test after the edit.
 The probe compares all version 3 paths and SHA-256 values with the project files.
 The candidate must detect the planted failure before and after a check with `--all-units`.
-After a successful repair, the probe repeats the edit. The candidate must detect it again.
+After each repair, the probe checks the unchanged project. The candidate must skip the Cargo step.
+The probe then repeats the edit after the first repair. The candidate must detect it again.
 Each repair must pass both tests. Exit 1 means a missed fault. Exit 2 means invalid evidence.
 A skip because no unit was selected counts as a miss only during replay. Other unexpected skips invalidate the trial.
 
@@ -542,7 +543,10 @@ The probe at `e2d98bf` missed edits to both source files during a wider check.
 Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
 It compares the gate counts, log paths and findings with the Cargo output.
 The trial expects the diagnostics from Rust 1.100.0. Other versions can give different messages.
-It accepts regular files of up to one MiB each in this small project. A named pipe blocked an earlier read.
+An earlier trial blocked on a named pipe. This small trial reads regular files of up to one MiB each.
+It checks at most 128 project entries and 128 run folders per scan. These limits apply only to the trial.
+A snapshot version above the Rust integer limit forced recovery and hid both selection errors.
+The reader now checks the version range. An unchanged check also exposed a version the candidate could write but could not read.
 These comparisons cannot detect every intermediate write.
 
 **Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.

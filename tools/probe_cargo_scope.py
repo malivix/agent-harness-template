@@ -102,7 +102,23 @@ MEMBER_FAIL = ("check_consumer", "FAILED")
 
 
 def results(log):
-    return sorted(re.findall(r"^test (\S+) \.\.\. (.*)$", log, re.MULTILINE))
+    tests = []
+    summaries = []
+    for line in log.splitlines():
+        if line.startswith("test result:"):
+            summaries.append(line.partition("; finished in ")[0])
+        elif line.startswith("test "):
+            name, sep, outcome = line[5:].partition(" ... ")
+            if not sep or outcome not in ("ok", "FAILED"):
+                raise ValueError("unexpected test output")
+            tests.append((name, outcome))
+    expected = [
+        f"test result: {outcome}. {int(outcome == 'ok')} passed; {int(outcome == 'FAILED')} failed; 0 ignored; 0 measured; 0 filtered out"
+        for _, outcome in tests
+    ]
+    if summaries != expected:
+        raise ValueError("test results disagree with the Cargo summaries")
+    return sorted(tests)
 
 
 def check_pass(log, expected):
@@ -156,6 +172,7 @@ class Mode(Enum):
     WIDE = "all units"
     UPGRADE = "upgrade"
     RETRY = "retry"
+    IDLE = "unchanged"
 
 
 class Step(Enum):
@@ -170,7 +187,8 @@ class Verdict(Enum):
 
 
 def check_findings(step, findings, lines):
-    if step is not Step.FAIL and findings == []:
+    diagnostics = [line for line in lines if line.lstrip().startswith("quick:")]
+    if step is not Step.FAIL and findings == [] and not diagnostics:
         return
     if step is Step.FAIL and isinstance(findings, list) and len(findings) == 1:
         item = findings[0]
@@ -178,7 +196,7 @@ def check_findings(step, findings, lines):
             item["qm"] == "QM-38"
             and isinstance(item["message"], str)
             and item["message"].startswith("the program exited with 101: error")
-            and f"quick: {item['message']}; {item['fix']}" in lines
+            and diagnostics == [f"quick: {item['message']}; {item['fix']}"]
         ):
             return
     raise ValueError("the findings disagree with the Cargo exit")
@@ -190,8 +208,9 @@ def check_totals(gate, rows, folder, step):
         f"{counts['PASS'] + counts['REPORT']} passed, {counts['FAIL']} failed, "
         f"{counts['UNKNOWN']} unknown, {counts['DEFER']} deferred, {counts['SKIP']} skipped. Logs: {folder}"
     )
-    if gate.get("advisory"):
-        totals += f"; {gate['advisory']}"
+    if gate.get("advisory") != "advisory: no VCS, policy not pinned":
+        raise ValueError("expected the advisory for this project without Git")
+    totals += f"; {gate['advisory']}"
     lines = gate["lines"]
     if lines[-1] != totals or any(
         re.match(r"^\d+ passed,", line) for line in lines[:-1]
@@ -222,7 +241,9 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
         or record["examined"] != (0 if step is Step.SKIP else 1)
     ):
         raise ValueError("expected a complete fast check without Git")
-    if step is Step.SKIP and mode not in (Mode.UPGRADE, Mode.RETRY):
+    if mode is Mode.IDLE and step is not Step.SKIP:
+        raise ValueError("the candidate could not reuse its own snapshot")
+    if step is Step.SKIP and mode not in (Mode.UPGRADE, Mode.RETRY, Mode.IDLE):
         raise ValueError("unexpected skip outside replay")
     summaries = {
         Step.PASS: r"PASS quick: 1 examined in [0-9]+[.][0-9] s",
@@ -252,6 +273,7 @@ def unique_fields(pairs):
 
 # Bound individual inputs in this two-package fixture. No project gate uses this limit.
 MAX_BYTES = 1024 * 1024
+MAX_ENTRIES = 128
 
 
 def read_file(path):
@@ -316,7 +338,8 @@ class Runner:
 
     def verify(self, mode):
         flags = ["--all-units"] if mode is Mode.WIDE else []
-        before = set(self.root.glob(".artifacts/verify/*"))
+        archive = self.root / ".artifacts/verify"
+        before = set(entries(archive)) if archive.exists() else set()
         inputs = project_files(self.root)
         start = monotonic()
         run = subprocess.run(
@@ -332,7 +355,7 @@ class Runner:
         elapsed = monotonic() - start
         if project_files(self.root) != inputs:
             raise ValueError("verification changed the trial inputs")
-        (folder,) = set(self.root.glob(".artifacts/verify/*")) - before
+        (folder,) = set(entries(archive)) - before
         log = read_result(folder, run.returncode, mode)
         return run.returncode, log, elapsed
 
@@ -346,22 +369,37 @@ class Snapshot:
     changed_ns: int
 
 
+def entries(folder):
+    with os.scandir(folder) as listing:
+        for index, entry in enumerate(listing):
+            if index >= MAX_ENTRIES:
+                raise ValueError("too many entries for this trial")
+            yield Path(entry.path)
+
+
 def project_files(root):
     files = {}
-
-    def unreadable(error):
-        raise error
-
-    for folder, dirs, names in os.walk(root, onerror=unreadable):
-        if Path(folder) == root:
-            dirs[:] = [d for d in dirs if d not in (".harness", ".artifacts", "target")]
-        if any((Path(folder) / name).is_symlink() for name in dirs + names):
-            raise ValueError("unexpected symlink in the trial inputs")
-        for name in names:
-            file = Path(folder) / name
-            files[file.relative_to(root).as_posix()] = hashlib.sha256(
-                read_file(file)
-            ).hexdigest()
+    pending = [root]
+    budget = MAX_ENTRIES
+    while pending:
+        for file in entries(pending.pop()):
+            budget -= 1
+            if budget < 0:
+                raise ValueError("too many project inputs for this trial")
+            if file.is_symlink():
+                raise ValueError("unexpected symlink in the trial inputs")
+            if file.parent == root and file.name in (
+                ".harness",
+                ".artifacts",
+                "target",
+            ):
+                continue
+            if file.is_dir():
+                pending.append(file)
+            else:
+                files[file.relative_to(root).as_posix()] = hashlib.sha256(
+                    read_file(file)
+                ).hexdigest()
     return files
 
 
@@ -385,7 +423,7 @@ def snapshot(root, *, version=None, unchanged=None):
     if (
         set(saved) != {"version", "files"}
         or type(saved["version"]) is not int
-        or saved["version"] < 3
+        or not (3 <= saved["version"] <= 0xFFFF_FFFF)
         or (version is not None and saved["version"] != version)
         or saved["files"] != project_files(root)
     ):
@@ -416,7 +454,14 @@ def healthy(runner, label, *, version=None):
     code, log, elapsed = runner.verify(Mode.WIDE)
     check_control(code, log)
     print(f"{label}: both tests passed in {elapsed:.2f} s")
-    return snapshot(runner.root, version=version)
+    current = snapshot(runner.root, version=version)
+    if version is not None:
+        return current
+    runner.verify(Mode.IDLE)
+    idle = snapshot(runner.root)
+    if idle.raw != current.raw:
+        raise ValueError("the unchanged check saved different snapshot data")
+    return idle
 
 
 def plant(previous, kind):

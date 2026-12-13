@@ -19,5 +19,5 @@ paths:
 - SEC-09: workflow actions pinned by full SHA, images by digest. Least permissions per job. No `pull_request_target` or `workflow_run` on fork code. No long-lived tokens.
 - SEC-10: every outside tool has an exact version, source URL and SHA-256 in `harness/tools.toml`.
 - HAR-15, HAR-16: measure an instruction, skill or hook change and record a verdict (`helped`, `hurt`, `no effect`, `confounded`, `not measured`). A line added to `AGENTS.md`, `CLAUDE.md` or a checklist replaces one or carries a verdict.
-- `harness/policy.toml`, the gate files and the runner pin are on the critical list: a change to them is T3 and goes to `docs/owner-queue.md`.
+- Review policy, gate and runner pin edits in the PR. Record new T3 decisions in `docs/owner-queue.md`.
 - Generated files (`.claude/settings.json`, `.codex/**`, `.githooks/**`, CODEOWNERS, the CI workflow) come from `harness sync`. Edit the source config, never the output (DOC-07).

@@ -17,7 +17,7 @@ Use the template clone at `~/src/agent-harness-template`.
 Replace `my-login` with the owner's GitHub login. Without GitHub, omit `--owner my-login`.
 
 Follow the [autonomy tiers](../standards/agent-conduct.md#autonomy-tiers).
-The owner controls protected files, Git hooks and forge settings.
+Review protected files in the PR. The owner controls Git hook installation and forge settings.
 Continue independent work while you wait.
 
 | Project | Options for `harness init` |

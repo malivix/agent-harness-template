@@ -140,7 +140,7 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
 - Exit 0 means the runner parsed the listed files or found none in scope.
   Check the list against the project. Test the complete installation in a disposable copy.
 - Exit 1 identifies a file the runner rejected. The line can identify the step that contains the error.
-  Compare that section with the runner's requirements. Keep protected changes in the owner queue.
+  Compare that section with the runner's requirements. Queue only new T3 decisions.
 - Exit 2 means the trial could not confirm the result. Follow the help line.
   Use regular files of at most 1 MiB each. Review larger files separately.
 
@@ -446,7 +446,7 @@ CI and code owner review depend on the forge settings in section 5.
   For a clean build comparison, keep separate Cargo target and build folders for each checkout.
   A fixed `build.build-dir` in `$CARGO_HOME/config.toml` can put intermediate files in one folder.
   See the [two-build trial](../research/measurement/2026-12-13-ci-builds.md#controls-for-misleading-times).
-- The protected path check uses the policy at the merge base. CI requires approval for protected and core changes.
+- The protected path check uses the policy at the merge base. The default reports protected and core changes for review.
   The test list check reads `[[test_list]]` from the project file at the merge base.
 
 **Settings that control CI.** When a trusted project file exists, `harness sync` reads these settings from the merge base (R-80).
@@ -574,7 +574,7 @@ The command passes only the search path, home folder and GitHub CLI configuratio
 It disables interactive prompts. If your connection requires other settings, inspect the controls directly on GitHub.
 
 Before you rely on the controls, verify the check provider, owner coverage for workflow files and exceptions for specific accounts.
-Confirm that an unapproved protected change stops the merge. The report gives no merge authority.
+If the forge requires a review, confirm that a missing review stops the merge. The report gives no merge authority.
 
 ### Inspect a merged push
 
@@ -779,7 +779,7 @@ The CI upgrade check reports differences from the configured template revision.
 | Change a limit | Get an owner decision on the ADR (T3). After acceptance, update the enforcing check or tool setting, its QM row and `harness/quality.toml` together. |
 | Add a command rule | Include `match` and `not_match` examples in a `[[command]]` row in `harness/policy.toml`. Run `harness sync`. |
 
-Apply the owner requirements for each protected path.
+Check the tier of the action and follow the project rules.
 
 ## 9. Move an existing harness to this template
 

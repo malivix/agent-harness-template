@@ -55,7 +55,7 @@ Each value must meet the [QM-91](quality-measures.md#310-git-pull-requests-and-r
 
 ### GIT-05 The forge controls branch history
 
-- Rule: Follow the forge rules for pushes, merges and history. Use the pull request title as the squash header.
+- Rule: Follow the forge rules for pushes, merges and history. Use the pull request title as the squash header. QM-91 still rejects merge commits in the proposed commits.
 - Checked by: forge rules and review.
 
 ### GIT-14 Commits on the default branch are signed once the owner turns it on

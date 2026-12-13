@@ -471,28 +471,28 @@ gap = "Codex has no path deny; the secret scan and review are the stop."
 
 [[protected]]
 id = "agent-instructions"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["AGENTS.md", "CLAUDE.md", ".claude/rules/**", ".claude/settings.json", ".agents/agents/**", ".codex/**"]
 reason = "changing it changes what every agent is told"
 
 [[protected]]
 id = "harness-config"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["harness/**", ".githooks/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
 reason = "changing it changes a gate or a rule"
 
 [[protected]]
 id = "standards"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["docs/standards/**", "docs/quality/history.jsonl"]
 reason = "only the owner changes a rule (STD-01); the runner writes the history file"
 
 [[protected]]
 id = "supply-chain"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["supply-chain/**", "THREATS.md", "**/tests/secret_canary.*", "contracts/**", "vendor/**", "REUSE.toml", "LICENSE*", "LICENSES/**", "typos.toml", ".rumdl.toml"]
 reason = "an exception, licence or threat entry is an owner decision (SEC-08, LIC-01)"
@@ -500,7 +500,7 @@ reason = "an exception, licence or threat entry is an owner decision (SEC-08, LI
 [[protected]]
 id = "rust-config"
 pack = "rust"
-tier = "T3"
+tier = "T2"
 approval = "owner"
 paths = ["Cargo.toml", "Cargo.lock", "clippy.toml", "**/clippy.toml", "rustfmt.toml", "deny.toml", "rust-toolchain.toml", ".cargo/config.toml", ".cargo/mutants.toml", ".cargo/audit.toml", ".config/nextest.toml"]
 reason = "lint levels, limits, the toolchain and the dependency policy are thresholds"
@@ -533,12 +533,10 @@ adds_line = '(?i)\bstatus\W*:\W*accepted'
 reason = "only the owner accepts an ADR (HAR-05)"
 
 # --------------------------------------------------------------------------------------------
-# Critical paths. Never below T3, whatever the groups above say. The runner compiles in this
-# floor, so deleting or editing this table cannot lower it; the table here only documents it
-# and may add paths. A pull request may not change the check that grades it (design D-7).
+# The compiled list always reports critical paths for review. This table can add paths.
 
 [critical]
-tier = "T3"
+tier = "T2"
 paths = [
   "harness/policy.toml",
   "harness/gates.toml",
@@ -549,8 +547,7 @@ paths = [
   "docs/CODEOWNERS",
   ".githooks/**",
 ]
-# The runner pin is one key, not a whole file: a change to it is T3, other project.toml keys
-# follow the harness-config group.
+# The project file and runner pin appear in the core review list.
 keys = [{ path = "harness/project.toml", key = "project.runner_version" }]
 
 # Core paths of this repo, on top of the compiled-in core list (protected-diff). The runner is

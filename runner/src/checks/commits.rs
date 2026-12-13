@@ -3,7 +3,7 @@
 //!
 //! `examined` is the count of those commits. Each commit gets:
 //!
-//! - a merge commit (two parents or more) is one finding, because history is linear (GIT-05).
+//! - a merge commit (two parents or more) is one finding, under QM-91 for the proposed commits.
 //!   Its message and paths are not read further;
 //! - the findings of [`commit_message::check`];
 //! - one finding when a `docs` or `chore` commit changes a file under `crates/*/src`

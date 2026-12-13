@@ -196,7 +196,7 @@ If the merge base had a match and the current branch has none, the runner report
 The message identifies the missing input. The check rejects an empty script and common commands that do no work.
 Examples include `true`, `exit 0`, `echo ...` and `... || true`.
 
-To replace or remove a check, change the step in `harness/gates.toml`. A protected change needs owner approval.
+To replace or remove a check, change the step in `harness/gates.toml`. A gate or threshold decision needs owner approval.
 Without a merge base, the runner cannot identify a deleted input from history.
 It can still report a unit that has code and has lost its last configured program check.
 

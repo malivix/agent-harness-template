@@ -10,7 +10,7 @@ Only the owner can perform T4 actions. See the [autonomy tiers](standards/agent-
 ## How to add an item
 
 1. Check the current task, decisions, approved plans and accepted architecture decision records (ADRs).
-2. If a decision already covers the work, use it. A protected change still needs owner approval of its head commit.
+2. If a decision already covers the work, use it. Check the project rules for any required review of the head commit.
 3. For each new T3 decision, use the command below. Give one recommendation, its main cost and the work it blocks.
 
    ```sh

@@ -14,7 +14,7 @@ Rust files, steps, hooks and rules that add to the template's `docs/standards/ha
 | Ignored by git | `target/` (the pack sets `[paths] scratch = "target"`), `*.pending-snap` |
 | Nested map | `crates/AGENTS.md`, linking the `rust.md` and `crates.md` checklists |
 
-All of the build and lint config files are protected paths at T3 (`harness/policy.toml`, group `rust-config`).
+Review build and lint settings in the PR. The owner decides changes to thresholds and new dependencies.
 
 ## 2. Steps
 

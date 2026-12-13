@@ -85,7 +85,9 @@ class CargoRecovery(unittest.TestCase):
         install(self.root, "core")
         skill = self.root / ".agents/skills/ship-a-change/SKILL.md"
         section = skill.read_text().split("## Check restored Cargo inputs\n")[1]
-        self.command = section.split("```sh\n")[1].split("\n```")[0]
+        self.section = section.partition("\n## ")[0]
+        self.command = self.section.split("```sh\n")[1].split("\n```")[0]
+        self.unit = self.root
         self.tools = self.root / "tools"
         self.tools.mkdir()
         for name in ("cargo-nextest", "cargo"):
@@ -99,18 +101,23 @@ printf '%s\\n' "$TMPDIR" "$TEMP" "$TMP" "$CARGO_TARGET_DIR" "$CARGO_BUILD_BUILD_
 test ! -e "$TMPDIR/sample-output" || exit 73
 mkdir "$TMPDIR/sample-output"
 if test "$1" = "$fail"; then exit 42; fi
+if test "$1" = nextest && test "$3" = --config-file; then
+  cat "$4" > selected.toml
+fi
 """
             )
             tool.chmod(0o700)
 
     def read_call(self, name):
-        record = (self.root / f"{name}.args").read_text().splitlines()
+        record = (self.unit / f"{name}.args").read_text().splitlines()
         return CargoCall(*map(Path, record[:5]), record[5], record[6:])
 
-    def invoke(self, *, fail="", targets="with-lib", expected=0, temporary_parent=None):
+    def invoke(
+        self, *, fail="", targets="with-lib", expected=0, temporary_parent=None, config=""
+    ):
         result = subprocess.run(
             ["sh", "-c", self.command],
-            cwd=self.root,
+            cwd=self.unit,
             env={
                 "PATH": f"{self.tools}:{os.defpath}",
                 "HOME": str(self.root),
@@ -119,6 +126,7 @@ if test "$1" = "$fail"; then exit 42; fi
                 "TMP": str(self.root),
                 "tools": str(self.tools),
                 "targets": targets,
+                **({"nextest_config": config} if config else {}),
                 "fail": fail,
             },
             capture_output=True,
@@ -127,7 +135,7 @@ if test "$1" = "$fail"; then exit 42; fi
             check=False,
         )
         self.assertEqual(result.returncode, expected, result.stderr)
-        calls = self.root / "calls"
+        calls = self.unit / "calls"
         return calls.read_text().splitlines() if calls.exists() else []
 
     def test_isolate_temporary_inputs_between_runs_and_steps(self):
@@ -171,6 +179,37 @@ if test "$1" = "$fail"; then exit 42; fi
             self.assertEqual(call.warnings, warnings)
             self.assertEqual(call.command, command.split())
 
+    def test_locate_the_report_from_the_unit_directory(self):
+        setup = " ".join(self.section.partition("```sh")[0].split())
+        self.assertIn(
+            "For each affected Rust unit, find its fast nextest step in `harness/gates.toml`. "
+            "From the project root, enter the step's `dir` if specified. "
+            "If it uses `--config-file`, set `nextest_config` to that path. "
+            "Otherwise, run `unset nextest_config`.",
+            setup,
+        )
+        self.assertIn(
+            "`target/nextest/default/junit.xml` relative to the unit root",
+            self.section.partition("\n```\n")[2],
+        )
+
+    def test_pass_the_unit_config_only_to_nextest(self):
+        self.unit = self.root / "apps/shop"
+        self.unit.mkdir(parents=True)
+        settings = self.root / "shared settings/nextest.toml"
+        settings.parent.mkdir()
+        settings.write_text('[profile.default.junit]\npath = "junit.xml"\n')
+        config = "../../shared settings/nextest.toml"
+        self.assertEqual(self.invoke(config=config), ["nextest", "test", "clippy"])
+        self.assertEqual(
+            self.read_call("nextest").command,
+            ["nextest", "run", "--config-file", config]
+            + "--locked --profile default --retries 0 --no-tests=fail --workspace".split(),
+        )
+        self.assertEqual((self.unit / "selected.toml").read_bytes(), settings.read_bytes())
+        for name in ("test", "clippy"):
+            self.assertNotIn("--config-file", self.read_call(name).command)
+
     def test_binary_only_skips_documentation_tests(self):
         self.assertEqual(self.invoke(targets="no-lib"), ["nextest", "clippy"])
 
@@ -192,6 +231,7 @@ class CargoPaths(unittest.TestCase):
             "## Check restored Cargo inputs"
         )[0]
         for phrase in (
+            "If checkouts share a target or build folder, [check the build](#check-restored-cargo-inputs)",
             "path dependency",
             "outside the workspace",
             "indirect",
@@ -206,6 +246,12 @@ class CargoPaths(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+        self.assertIn(
+            "After restores, link changes or shared builds, "
+            "use fresh target and build folders for each affected nonmember.",
+            " ".join(text.split()),
+        )
 
     def test_one_file_can_require_three_runs(self):
         with TemporaryDirectory() as work:

@@ -6,6 +6,7 @@ import os
 import posixpath
 import re
 import stat
+import unicodedata
 from collections import defaultdict
 from contextlib import ExitStack
 from datetime import date
@@ -328,10 +329,13 @@ def open_folder(parts, stack, folders):
         stack.callback(os.close, parent)
         # Compare each step of the walk across both scans. A writer can
         # alternate two folders and produce the same mixed digest twice.
-        key = (identity, part)
+        key = (identity, unicodedata.normalize("NFD", part.casefold()))
         info = os.fstat(parent)
         identity = (info.st_dev, info.st_ino)
-        if folders.setdefault(key, identity) != identity:
+        spelling, previous = folders.setdefault(key, (part, identity))
+        if spelling != part:
+            raise SelectionChanged("ambiguous folder spelling")
+        if previous != identity:
             raise SelectionChanged("folder changed during review")
     return parent
 

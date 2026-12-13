@@ -282,6 +282,21 @@ sys.addaudithook(swap)
                 self.assertIn("help:", result.stderr)
                 self.assertIn("2 matches", self.review(*args))
 
+    def test_reject_ambiguous_parent_spellings_before_a_mixed_read(self):
+        for lower, alias in (("live", "LIVE"), ("café", "cafe\u0301")):
+            for name in (lower, alias):
+                for part in ("one", "two"):
+                    directory = self.root / "docs" / name / part
+                    directory.mkdir(parents=True, exist_ok=True)
+                    (directory / "rule.md").write_text("# Wave\nOne.\n")
+            for flags in ((), ("--siblings",)):
+                with self.subTest(alias=alias, flags=flags):
+                    args = (*flags, "--anchor", "wave", f"docs/{lower}/one/rule.md")
+                    stable = self.review(*args, f"docs/{lower}/two/rule.md")
+                    self.assertIn("2 matches", stable)
+                    error = self.review(*args, f"docs/{alias}/two/rule.md", error=True)
+                    self.assertIn("ambiguous folder", error)
+
     def test_repeat_includes_each_child_exception(self):
         self.note.write_text(
             "# Plans\n## Wave\nOne review.\n### Exception\nTwo if rebased.\n"

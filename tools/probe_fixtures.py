@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 SOURCE = Path(__file__).resolve().parents[1] / "runner/src/fixture.rs"
 DRIVER = """
@@ -23,19 +24,23 @@ fn marker(fixture: &Fixture, expected: &[u8]) -> bool {
     file.try_exists().unwrap() && fs::read(file).unwrap() == expected
 }
 
-fn same_process(drop_first: bool) -> (bool, bool) {
+fn report_name(fixture: &Fixture, requested: &str) {
+    let stable = fixture.root().file_name() == Some(OsStr::new(requested));
+    println!("{}", if stable { "stable" } else { "renamed" });
+}
+
+fn same_process(drop_first: bool) -> bool {
     let name = "sample_project";
     let first = Fixture::new(name);
     first.write("marker", "first");
     assert!(marker(&first, b"first"), "initial marker mismatch");
 
     let second = Fixture::new(name);
-    let named = [&first, &second].iter().all(|f| {
-        f.root().file_name() == Some(OsStr::new(name))
-    });
+    report_name(&first, name);
+    report_name(&second, name);
     second.write("marker", "second");
     assert!(marker(&second, b"second"), "second marker mismatch");
-    let separate = first.root() != second.root() && marker(&first, b"first");
+    let separate = marker(&first, b"first") && first.root() != second.root();
     let survived = if drop_first {
         drop(first);
         marker(&second, b"second")
@@ -43,22 +48,24 @@ fn same_process(drop_first: bool) -> (bool, bool) {
         drop(second);
         marker(&first, b"first")
     };
-    (named, separate && survived)
+    separate && survived
 }
 
 fn main() {
     let mut args = env::args().skip(1);
     let Some(name) = args.next() else {
-        let results = [same_process(false), same_process(true)];
-        let named = results.iter().all(|&(name, _)| name);
-        let intact = results.iter().all(|&(_, content)| content);
-        println!("{}", if named { "stable" } else { "renamed" });
-        println!("{}", if intact { "intact" } else { "lost" });
+        let newer_closed = same_process(false);
+        let older_closed = same_process(true);
+        println!("{}", if newer_closed && older_closed { "intact" } else { "lost" });
         return;
     };
     let child = args.next();
     let marker = if child.is_some() { "first" } else { "second" };
-    let fixture = Fixture::new(&name);
+    let fixture = if env::var_os("PROBE_NORMALIZE_CHILD").is_some() {
+        Fixture::new(&name.replace('-', "_"))
+    } else {
+        Fixture::new(&name)
+    };
     fixture.git_init();
     fixture.write("marker", marker);
     fixture.commit("test: record the fixture owner");
@@ -77,19 +84,30 @@ fn main() {
     assert!(intact(), "initial marker mismatch");
 
     if let Some(other) = child {
-        let status = Command::new(env::current_exe().unwrap())
-            .arg(other)
-            .status()
-            .expect("start the second process");
+        let mut command = Command::new(env::current_exe().unwrap());
+        let action = args.next();
+        match action.as_deref() {
+            Some("normalize") => { command.env("PROBE_NORMALIZE_CHILD", "1"); }
+            Some("delete") | None => {}
+            _ => panic!("unknown control"),
+        }
+        let status = command.arg(other).status().expect("start the second process");
         assert!(status.success(), "second process failed");
-        if let Some(action) = args.next() {
-            assert_eq!(action, "delete");
+        if action.as_deref() == Some("delete") {
             fs::remove_file(fixture.root().join("marker")).expect("plant a deletion");
         }
+        report_name(&fixture, &name);
         println!("{}", if intact() { "intact" } else { "lost" });
+    } else {
+        report_name(&fixture, &name);
     }
 }
 """
+
+
+class Observation(NamedTuple):
+    renamed: bool
+    lost: bool
 
 
 def trial(root):
@@ -119,34 +137,36 @@ def trial(root):
             check=True,
             timeout=10,
         )
-        return result.stdout.splitlines()
+        lines = result.stdout.splitlines()
+        names = lines[:-1]
+        if (
+            len(names) != (2 if args else 4)
+            or any(name not in ("stable", "renamed") for name in names)
+            or lines[-1] not in ("intact", "lost")
+        ):
+            raise RuntimeError("Expected a result for each name and one marker result")
+        if args[-1:] == ("normalize",) and names[0] != "renamed":
+            raise RuntimeError("The probe missed the change to the child's name")
+        return Observation("renamed" in names, lines[-1] == "lost")
 
-    def pair(first, second, *actions):
-        lines = observe(first, second, *actions)
-        if lines not in (["intact"], ["lost"]):
-            raise RuntimeError("Expected one observation from the first process")
-        return lines == ["lost"]
-
-    if pair("one", "two"):
+    control = observe("one", "two")
+    if control.lost:
         raise RuntimeError("The different-name control lost content")
-    if not pair("removed", "other", "delete"):
+    deletion = observe("removed", "other", "delete")
+    if not deletion.lost:
         raise RuntimeError("The probe did not detect the planted deletion")
+    if observe("parent", "child-project", "normalize").lost:
+        raise RuntimeError("The name control lost content")
     local = observe()
-    if (
-        len(local) != 2
-        or local[0] not in ("stable", "renamed")
-        or local[1] not in ("intact", "lost")
-    ):
-        raise RuntimeError("Expected a project name result and a marker result")
-    lost = sum(pair(f"case-{i}", f"case-{i}") for i in range(5))
-    print("Project name changed." if local[0] == "renamed" else "Project name stable.")
+    pairs = [observe(f"case-{i}", f"case-{i}") for i in range(5)]
+    lost = sum(pair.lost for pair in pairs)
+    renamed = any(case.renamed for case in [control, deletion, local, *pairs])
+    print("Project name changed." if renamed else "Project name stable.")
+    print("Same process lost content." if local.lost else "Same process passed.")
     print(
-        "Same process lost content." if local[1] == "lost" else "Same process passed."
+        f"Across processes, different names kept content. Same names lost content in {lost}/5 pairs."
     )
-    print(
-        f"Across processes, different names passed. Same names lost content in {lost}/5 pairs."
-    )
-    return int(lost > 0 or local != ["stable", "intact"])
+    return int(lost > 0 or local.lost or renamed)
 
 
 if __name__ == "__main__":

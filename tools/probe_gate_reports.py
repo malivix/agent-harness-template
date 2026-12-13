@@ -8,9 +8,11 @@ from tempfile import TemporaryDirectory
 if __package__:
     from .probe_feedback import fixture
     from .probe_local_checks import GIT_INIT, HARNESS, install, run
+    from .probe_units import setup as setup_units
 else:
     from probe_feedback import fixture
     from probe_local_checks import GIT_INIT, HARNESS, install, run
+    from probe_units import setup as setup_units
 
 
 def commit(root, message):
@@ -73,6 +75,11 @@ class DeliveryInstructions(unittest.TestCase):
                 self.assertRegex(reporting, rf"\b{field}\b")
 
 
+def gate_for(output):
+    folder = Path(output.split(" skipped. Logs: ")[1].splitlines()[0])
+    return json.loads((folder / "gate.json").read_bytes())
+
+
 class IsolatedRepeat(unittest.TestCase):
     """Run the command that an agent gets from a core installation."""
 
@@ -108,9 +115,49 @@ class IsolatedRepeat(unittest.TestCase):
         self.assertEqual(copy.resolve().parent.parent, self.work)
         self.assertNotEqual(copy.resolve(), self.source)
         self.assertEqual(run(copy, "git", "rev-parse", "HEAD").strip(), settings["head"])
-        self.assertEqual(run(copy, "git", "rev-parse", "origin/main").strip(), self.base)
+        self.assertEqual(run(copy, "git", "rev-parse", "origin/main").strip(), settings["base"])
         self.assertEqual(run(copy, "git", "status", "--porcelain"), "")
         return copy
+
+    def test_repeat_uses_the_default_branch_for_change_selection(self):
+        isolated = self.checkout()
+        output = run(isolated, HARNESS, "verify", "fast")
+        record = gate_for(output)
+        self.assertIn("SKIP      build: no changed path matches", record["lines"])
+        ref = run(isolated, "git", "symbolic-ref", "refs/remotes/origin/HEAD")
+        self.assertEqual(ref.strip(), "refs/remotes/origin/main")
+
+    def test_repeat_keeps_the_selected_step_and_unit_flags(self):
+        source = self.work / "workspace"
+        setup_units(source, ["api", "web"], 1)
+        project = source / "harness/project.toml"
+        project.write_text(project.read_text().replace('vcs = "none"', 'vcs = "git"'))
+        (source / ".gitignore").write_text(".artifacts/\n.harness/\ntarget/\n")
+        (source / "apps/web/broken").write_text("existing fault\n")
+        run(source, *GIT_INIT)
+        run(source, "git", "add", "--", "harness", "apps", "shared.txt", "trial.sh",
+            "AGENTS.md", "CLAUDE.md", ".gitignore", "src")
+        commit(source, "test: plant a failure in web")
+        base = run(source, "git", "rev-parse", "main").strip()
+        run(source, "git", "switch", "-qc", "codex/api")
+        (source / "apps/api/part0.py").write_text("value = 9\n")
+        run(source, "git", "add", "--", "apps/api/part0.py")
+        commit(source, "fix: change api only")
+        head = run(source, "git", "rev-parse", "HEAD").strip()
+        isolated = self.checkout(source=source, base=base, head=head)
+        selected = (HARNESS, "verify", "fast", "--step", "quick")
+        for flags, code in (([], 0), (["--all-units"], 1)):
+            output = run(isolated, *selected, *flags, expected=code)
+            record = gate_for(output)
+            self.assertEqual(record["steps"], ["quick"])
+            self.assertTrue(any(row.startswith("PASS      quick@api:") for row in record["lines"]))
+            web = [row for row in record["lines"] if "quick@web:" in row]
+            if flags:
+                self.assertIn("FAIL      quick@web: 1 failing findings", web)
+            else:
+                self.assertEqual(web, [])
+        for flag in ("--step", "--all-units"):
+            self.assertIn(flag, self.guidance)
 
     def test_repeat_uses_the_commit_during_a_local_repair(self):
         marker = self.source / "broken"

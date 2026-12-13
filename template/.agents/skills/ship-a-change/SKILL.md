@@ -50,6 +50,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 Git can report a clean tree before and after a temporary edit.
 Keep the first report. Mark the result unconfirmed. Identify the writer.
 A build step can change an input even in a fresh clone. Stop if you cannot keep inputs stable.
+Save the original command. Keep all options, including `--step` and `--all-units`. Check which units ran.
+The gate record alone cannot identify all options.
 
 - For local edits, secure exclusive access. Verify the intended files against an independent copy. Repeat the check locally.
 - For `--staged`, also compare the index with the working files. Programs can read unstaged edits.
@@ -61,6 +63,7 @@ A build step can change an input even in a fresh clone. Stop if you cannot keep 
 1. Start a fresh shell without Git overrides. Set `source` to the absolute path of a trusted full clone with both local branches.
 2. Set `branch` to the default branch name. Set `base` and `head` to the full default branch and change commit IDs.
 3. Run this command. Expect exit 0 and a final absolute path ending in `/repo`.
+   The command sets the default branch reference only in the new copy. The local runner reads that reference.
    On failure, stop. Check the commits and require one merge base. The temporary folder message alone cannot confirm success.
 
 ```sh
@@ -76,6 +79,7 @@ A build step can change an input even in a fresh clone. Stop if you cannot keep 
   test "$(git rev-parse --verify --end-of-options "$head^{commit}")" = "$head" &&
   common=$(git merge-base --all "$base" "$head") &&
   git cat-file -e "$common^{commit}" &&
+  git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$branch" &&
   git switch -q --detach "$head" &&
   test "$(git rev-parse --verify HEAD)" = "$head" &&
   pwd -P
@@ -83,7 +87,7 @@ A build step can change an input even in a fresh clone. Stop if you cannot keep 
 ```
 
 4. Work in the new `repo` folder. Restore required dependencies. Keep build outputs separate. Install the pinned tools.
-5. Repeat the entire affected tier. Confirm that the affected checks ran. Investigate any disagreement.
+5. Repeat the original command. Investigate any disagreement. Run any required whole tier separately.
 6. Archive both results before removing the temporary copy.
 
 ## Check restored Cargo inputs

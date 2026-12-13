@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,869 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,914 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -938,7 +938,18 @@ The first command accepted a different default branch tip, a missing branch, a s
 The next version accepted shallow and unrelated histories.
 I removed one protection at a time in private copies. The tests detected a missing base comparison,
 a missing shallow check, a missing merge base check and selection of the latest branch tip.
-The complete reporting trial passed 12 tests on macOS and Linux ARM64.
+The complete reporting trial passed 14 tests on macOS and Linux ARM64.
+
+**Default branch.** The local [runner](../../../runner/src/commands/verify/default_branch.rs) uses the branch that Git names in `origin/HEAD`.
+At `076ab34`, the private clone used the source checkout's change branch. Both checked commit IDs matched.
+In the small test, a build ran for an unchanged folder. In the template repository, the commits step skipped for lack of a merge base.
+The command now sets the reference in the private clone. The test checks both the reference and the build selection.
+
+**Unit selection.** I repeated the two-unit test with 512 units of 32 files each on macOS.
+The clone took 1.48 seconds. The selected step checked the changed unit in 0.84 seconds.
+With `--all-units`, the same step ran all 512 units in 8.33 seconds and detected a planted fault in an unchanged unit.
+Both gate records listed only `quick` in `steps`. Preserve the original options and compare unit rows.
+These times measure one local run with small shell checks. They exclude fixture setup and cleanup.
 
 **Staged changes.** A separate trial staged a file that makes the unit step fail.
 The staged run failed. I then removed the working file and left the index unchanged.
@@ -961,7 +972,7 @@ Use the folder from the command output. A later successful run can cover a diffe
 The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
-2. Run `python3 -B tools/probe_gate_reports.py`. Expect 12 tests and `OK`.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect 14 tests and `OK`.
    The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.

@@ -108,6 +108,11 @@ tool = "harness"
 
     /// Keep a usage error from reusing a previous result.
     fn verify(root: &Path, args: &[&str]) -> (Option<i32>, Vec<(String, String)>) {
+        let output = invoke(root, args);
+        (output.status.code(), recorded_rows(root))
+    }
+
+    fn invoke(root: &Path, args: &[&str]) -> std::process::Output {
         let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .arg("verify")
             .args(args)
@@ -117,6 +122,10 @@ tool = "harness"
             .output()
             .unwrap();
         assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
+        output
+    }
+
+    fn recorded_rows(root: &Path) -> Vec<(String, String)> {
         let run = std::fs::read_dir(root.join(".artifacts/verify"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
@@ -124,7 +133,7 @@ tool = "harness"
             .unwrap();
         let record: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(run.join("gate.json")).unwrap()).unwrap();
-        let rows = record["lines"]
+        record["lines"]
             .as_array()
             .unwrap()
             .iter()
@@ -135,12 +144,39 @@ tool = "harness"
                 Some((label, id))
             })
             .filter(|(_, id)| id.starts_with("check") || id == "code")
-            .collect();
-        (output.status.code(), rows)
+            .collect()
     }
 
     fn row(label: &str, id: &str) -> (String, String) {
         (label.to_owned(), id.to_owned())
+    }
+
+    #[test]
+    fn fast_budget_counts_only_the_units_that_will_run() {
+        let root = folder("unit-budget");
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replace("timeout_s = 30", "timeout_s = 300"),
+        );
+        let run = || {
+            let output = invoke(&root, &["fast"]);
+            assert!(output.status.success(), "{output:?}");
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let both = run();
+        assert_eq!(
+            recorded_rows(&root),
+            [row("PASS", "check@api"), row("PASS", "check@web")]
+        );
+        assert!(
+            both.contains("budget: the planned fast steps allow 600 s"),
+            "{both}"
+        );
+        write(&root, "apps/web/index.ts", "export const x = 1;\n");
+        let one = run();
+        assert_eq!(recorded_rows(&root), [row("PASS", "check@web")]);
+        assert!(!one.contains("budget:"), "{one}");
     }
 
     #[test]

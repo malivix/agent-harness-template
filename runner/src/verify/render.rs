@@ -114,6 +114,14 @@ pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
             let fix = fault_fix(end.step);
             (RowKind::Fail, fail_lines(text, &fix, end), 0, Vec::new())
         }
+        Ending::DeadlineBeforeStart { limit } => {
+            let summary = format!(
+                "not started: tier deadline of {} s reached",
+                limit.as_secs()
+            );
+            let fix = "fix: check earlier steps in timing.json and rerun the tier";
+            (RowKind::Fail, fail_lines(&summary, fix, end), 0, Vec::new())
+        }
         Ending::TimedOut { limit } => {
             let summary = format!("timeout after {} s", limit.as_secs());
             let fix = "fix: find the slow part of the step from its log; raising `timeout_s` in \

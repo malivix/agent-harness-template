@@ -2950,3 +2950,24 @@ At `5076905` the timeout left the lock held. Checking expiry before reaping the 
 A separate checkout hook held the checkout past one second. The first report blamed a base list that never started.
 Checking the deadline before timing a phase left only head, checkout and cleanup times.
 Run `cargo test --locked --offline --lib expired_` on Linux to check both conditions.
+
+### Which units used the fast tier?
+
+The runner at `b36ec06` counted one limit per definition. It printed a timeout for each waiting step.
+Use `timing.json` for elapsed time. The sum of configured limits can exceed the deadline even on a short run.
+
+| Trial | Before | After |
+| --- | --- | --- |
+| Two units at 300 s each | No warning | 600 s warning |
+| Edit one unit | No warning | No warning |
+| 50 units at 30 s each | No warning | 1,500 s warning |
+| Tier expired before a program and a built-in check | Two timeouts | Two failures marked `not started` |
+| Add the warning to a full failure report | 41 lines | 40 lines |
+
+On macOS, expand the monorepo test project to 50 units. Use one folder per unit with its own source file.
+Run `harness verify fast` with no snapshot. Repeat in a new copy with a file named `broken` in each unit.
+Both runners recorded 50 distinct unit times per run and all 50 failures in `failures.json` on the second run.
+This tests selection and reporting. It does not measure compiler speed.
+
+In `runner/`, use `cargo test --locked --offline --test monorepo --test fast_budget`.
+Run `cargo test --locked --offline --lib commands::verify::tests` for the expired tier and output limits.

@@ -132,6 +132,10 @@ Use separate checkouts for CI jobs. `--ci` takes no lock.
 
 A step that exceeds `timeout_s` fails with `timeout`.
 The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
+The budget warning adds the configured limits for each selected run, including each unit.
+If the deadline prevents a step from starting, the step fails with `not started`.
+In `timing.json`, check `steps[].deadline_before_start`. A zero time alone can also mean a very short run.
+
 For `test-integrity` and `test-lists`, all list commands share the earlier step or tier deadline.
 The runner waits for both output streams to close and the command to exit.
 Each timed stream can supply up to 128 MiB. Cleanup can take more time.
@@ -213,7 +217,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `scope` | `"workspace"` or `"changed-units"` | Default `"workspace"`. |
 | `packages` | `"all"` or `"lib"` | Default `"all"`. `"lib"` keeps only changed units with a library target, and needs `scope = "changed-units"`. |
 | `when_changed` | list of globs | Skip unless a changed path matches. |
-| `timeout_s` | integer | Required for `program` steps. At most 3600. Fast-tier values sum to at most the tier deadline. |
+| `timeout_s` | integer | Required for `program` steps. At most 3600. If fast limits exceed the tier deadline, the runner warns and keeps the deadline. |
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |
 | `report_only` | bool | True only when none of the step's QM rows has stage `gate`. |
 

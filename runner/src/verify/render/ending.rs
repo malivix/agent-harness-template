@@ -15,7 +15,12 @@ pub enum Ending {
         /// The parser's record, or why the output did not parse.
         parsed: Result<CheckOutput, String>,
     },
-    /// The step passed its time limit and was killed, or never started before the deadline.
+    /// The tier ran out of time before the step could start.
+    DeadlineBeforeStart {
+        /// The time limit of the tier.
+        limit: Duration,
+    },
+    /// A step that started exceeded its time limit.
     TimedOut {
         /// The limit it passed.
         limit: Duration,

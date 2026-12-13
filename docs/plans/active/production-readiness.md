@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 41,130 words in 55 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 41,133 words in 55 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -143,6 +143,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [correction trial](2026-12-13-dream.md#can-a-reader-find-a-later-correction) found a cost for dense links. Next, test changes without links.
 - 2026-12-13. The [Dream reader](2026-12-13-dream.md#verdicts) locates evidence. Next, measure decisions with unseen questions.
 
 - 2026-12-13. The [handoff trial](../../research/measurement/results/2026-12-13-context.md) is complete. Next, test a read-only index on unseen questions.
@@ -270,6 +271,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Keep link search optional. See [R-179](../../rulings.md). | A correction can point back to the original. |
 | 2026-12-13 | **Proposed.** Check the selected documents again. See [R-178](../../rulings.md). | The same heading can have a new condition. |
 | 2026-12-13 | **Proposed.** Keep the originals. See [R-177](../../rulings.md). | The right extract depends on the question. |
 | 2026-12-13 | **Proposed.** Compare two settings files privately. See [R-176](../../rulings.md). | Entry counts can hide replacements and conflicts. |

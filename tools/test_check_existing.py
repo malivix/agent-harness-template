@@ -153,5 +153,106 @@ class ExistingSettings(unittest.TestCase):
         self.assertIn("settings-control", result.stdout)
 
 
+class UnitPaths(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name) / "existing project"
+        self.root.mkdir()
+
+    def mark(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("private-value")
+        return path
+
+    def invoke(self, expected, *options):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, "--unit-paths", *options, self.root],
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, expected, output)
+        self.assertNotIn("private", output)
+        return output
+
+    def test_find_both_split_paths_alongside_a_settings_error(self):
+        self.mark("private apps/cart/package.json")
+        self.mark("private api/orders/requirements.txt")
+        self.mark("harness/quality.toml")
+        before = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+        output = self.invoke(1)
+        self.assertEqual(output.count("(settings-unit-path)"), 2)
+        self.assertIn("unit 1", output)
+        self.assertIn("unit 2", output)
+        self.assertIn("settings-format", output)
+        self.assertEqual({path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}, before)
+
+    def test_invalid_leaf_stops_init(self):
+        self.mark("apps/private name/package.json")
+        self.assertIn("settings-unit-name", self.invoke(1))
+
+    def test_only_selected_units_with_a_folder_change_count(self):
+        self.mark("package.json")
+        self.mark("private apps/cart/package.json")
+        self.mark("private libs/core/Cargo.toml")
+        self.mark("api/orders/setup.cfg")
+        self.mark("vendor/private name/package.json")
+        self.assertIn("checked 2 units", self.invoke(0))
+
+    def test_no_markers(self):
+        self.assertIn("no pack markers", self.invoke(0))
+
+    def test_linked_inputs_stop_the_trial(self):
+        target = self.mark("private/package.json")
+        link = self.root / "other"
+        link.symlink_to(target.parent)
+        self.assertIn("settings-unit-input", self.invoke(2))
+        link.unlink()
+        (self.root / "package.json").symlink_to(target)
+        self.assertIn("settings-unit-input", self.invoke(2))
+
+    def test_literal_separator_inside_a_parent(self):
+        self.mark("private && apps/cart/package.json")
+        self.assertIn("settings-unit-path", self.invoke(1))
+
+    def test_changed_marker_cannot_publish_a_result(self):
+        marker = self.mark("private apps/cart/package.json")
+        runner = self.root.parent / "runner"
+        runner.write_text("#!/bin/sh\n" + shlex.join(["rm", str(marker)]) + "\nexec "
+                          + shlex.quote(str(ROOT / "runner/target/debug/harness")) + ' "$@"\n')
+        runner.chmod(0o700)
+        output = self.invoke(2, "--runner", runner)
+        self.assertIn("settings-changed", output)
+        self.assertNotIn("settings-unit-path", output)
+
+    def test_marker_limit(self):
+        for index in range(4097):
+            self.mark(f"apps/cart-{index}/package.json")
+        self.assertIn("settings-unit-size", self.invoke(2))
+
+    def test_limit_the_report_and_give_the_total(self):
+        for index in range(8):
+            self.mark(f"private apps/cart-{index}/package.json")
+        output = self.invoke(1)
+        self.assertIn("8 affected units", output)
+        self.assertLessEqual(len(output.splitlines()), 14)
+
+    def test_invalid_generated_data_stops_the_trial(self):
+        self.mark("apps/orders/setup.py")
+        runner = self.root.parent / "runner"
+        runner.write_text("#!/bin/sh\nmkdir harness\necho 'unit = {}' > harness/project.toml\n"
+                          "echo '[ci]' >> harness/project.toml\necho 'setup = []' >> harness/project.toml\n")
+        runner.chmod(0o700)
+        self.assertIn("settings-unit-output", self.invoke(2, "--runner", runner))
+
+    def test_no_project_from_the_selected_runner(self):
+        self.mark("apps/orders/setup.py")
+        runner = self.root.parent / "runner"
+        runner.write_text("#!/bin/sh\nexit 0\n")
+        runner.chmod(0o700)
+        self.assertIn("settings-unit-output", self.invoke(2, "--runner", runner))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -99,6 +99,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [unit trial](#can-installation-succeed-with-a-broken-ci-path) found two broken CI folder changes.
+  The optional check identified all 512 affected units. Next, test both hosted jobs after the owner reviews OQ-007.
+
 - 2026-12-13. The [inventory check](#can-one-inventory-gap-hide-another) reported eight types of gaps together.
   Next, review changed content behind names that still match.
 
@@ -413,6 +416,53 @@ I also installed the core from `25eea1a` into two folders. I edited one copy of 
 The upgrade preview reported `update` for the original and `skip-edited` for the local copy. It changed neither file.
 After two upgrades, the first folder had the new runbook. The second retained the local edit and the new `.harness-new` copy.
 Both folders passed `harness verify fast`.
+
+### Can installation succeed with a broken CI path?
+
+Yes. At `9d3c5ec` on macOS, I used a new Git repository for each case.
+I committed one marker and ran `harness init --from "$template" --name sample --owner example --yes`.
+I compared the generated setup in `harness/project.toml` with both jobs in `.github/workflows/ci.yml`.
+I ran only the first `cd` in Bash with these fixed names. I checked the result with `pwd -P`.
+
+| Marker path | Init exit | Both jobs used the same setup | Folder change |
+| --- | --- | --- | --- |
+| `package.json` | 0 | Yes | Correct |
+| `apps/web/package.json` | 0 | Yes | Correct |
+| `web apps/cart/package.json` | 0 | Yes | Exit 1 |
+| `api service/orders/requirements.txt` | 0 | Yes | Exit 1 |
+| `apps/web ui/package.json` | 3 | No workflow checked | Invalid step ID |
+
+The [pack merge](../../../runner/src/pack/merge.rs) uses [literal replacement](../../../runner/src/pack/render.rs).
+In the two failed folder changes, the parent contains a space. The generated step ID uses only the last folder name.
+[OQ-007](../../owner-queue.md) covers the protected repair. The [optional check](../../guide/README.md#check-unit-paths-before-installation)
+reports the problem before installation. It cannot repair an existing workflow.
+
+**Scale.** For each size, create empty files `apps/cart-N/package.json`. Start N at 0.
+Run the optional check. Rename `apps` to `web apps` and repeat.
+With 1, 32, 128 and 512 units, the release build returned 0 for each control.
+It returned 1 and counted every affected unit after each rename. At 512 units the two checks took 5.19 and 5.23 seconds.
+The debug build reached the ten-second limit on both 512-unit cases. Keep that result incomplete.
+
+**Pack controls.** I also ran the seven optional [pack cases](../../../runner/tests/packs_e2e.rs) at the same revision.
+Each ran alone in its test process. All seven passed. The first failing fast report included the indicated step.
+Times start at process launch. I polled for reports about every 90 ms. These are single local observations.
+
+| Case | First fast exit 0 (s) | First fast exit 1 (s) | Failed step | Total (s) |
+| --- | ---: | ---: | --- | ---: |
+| JavaScript | 0.88 | 1.36 | `ts-test` | 5.31 |
+| TypeScript | 6.95 | 8.39 | `ts-test` | 24.59 |
+| Python | 4.93 | 5.52 | `py-test` | 6.29 |
+| Python with dependencies | 6.13 | 6.71 | `py-types`, `py-test` | 11.82 |
+| Go | 12.34 | 13.12 | `go-test` | 15.72 |
+| Rust | 78.53 | 79.86 | `test` | 82.97 |
+| Rust in a subfolder | 71.08 | 72.07 | `test-backend` | 75.27 |
+
+Use the [pack procedure](../done/2026-12-12-pack-integration.md) with one exact test name per process.
+I used Node 24.13.1, Go 1.24.4, uv 0.11.32 and Rust 1.100.0. Two non-Rust cases could run alongside one Rust case.
+I used local caches and a fresh shared Cargo build folder for the two consecutive Rust cases.
+I set `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`, `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_BUILD_JOBS=6` for those cases.
+The times exclude compilation of the test program. An exit of 0 can include skipped steps.
+We still need default Rust installation times, hosted setup checks and a trial with an independent team.
 
 ### Can an installation fail after it writes the lock?
 

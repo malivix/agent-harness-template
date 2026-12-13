@@ -308,6 +308,11 @@ sys.addaudithook(change)
         self.assertIn("2 matches", self.review(*args))
 
     def test_refuse_temporary_in_place_correction_during_a_repeat(self):
+        import os
+
+        # Make status-change time the only differing version field.
+        os.utime(self.note, (1, 1))
+        before = self.note.stat()
         other = self.note.parent / "other.md"
         other.write_text("# Wave\nKeep this.\n")
         args = ("--siblings", "--anchor", "wave", "docs/source.md", "docs/other.md")
@@ -328,7 +333,11 @@ sys.addaudithook(change)
 """
         result = self.run_with_hook(trigger, *repeat)
         self.assertIn("One reviewer.", self.note.read_text())
-        self.assertEqual(self.note.stat().st_mtime, 1)
+        after = self.note.stat()
+        self.assertEqual(after.st_mtime, 1)
+        self.assertEqual(after.st_ino, before.st_ino)
+        self.assertEqual(after.st_size, before.st_size)
+        self.assertNotEqual(after.st_ctime_ns, before.st_ctime_ns)
         self.assertEqual(result.returncode, 2, result)
         self.assertEqual(result.stdout, "")
         self.assertIn("sources changed", result.stderr)

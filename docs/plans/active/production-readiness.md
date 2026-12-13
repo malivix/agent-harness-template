@@ -50,6 +50,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [x] Repeat the [two builds](../../research/measurement/2026-12-13-ci-builds.md#repeat-the-short-comparison) on Linux with a valid change and a fault.
 - [x] Compare [review histories](#can-two-matching-diffs-omit-a-change). Run `python3 -B -m unittest tools.test_probe_local_checks.ReviewHistoryTest`.
 - [x] Check [index changes during recovery](#can-the-index-change-during-recovery). Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`.
 - [x] Check [recovery before an upgrade](#can-an-upgrade-restore-the-wrong-content). Run the focused examples below.
@@ -108,11 +109,14 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. All four [review history tests](#can-two-matching-diffs-omit-a-change) passed.
   Independent review found a local graft that added two unrelated files. The revised diff matched all four intended files.
   Next, compare review quality on changes across files with the same inputs for both prompts.
+- 2026-12-13. The [build trial](../../research/measurement/2026-12-13-ci-builds.md) met the local predictions.
+  The example rejected a shared output folder. Next, compare both builds on a hosted runner with the Rust tests.
 
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Compare level 0 with level 3 on hosted CI. | Installation and the base build took more than half of most jobs. See [R-148](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Require one merge base and use the original Git objects. | A short history can hide a change. See [R-147](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check the index entry and the recovered file separately. | A change of permission can leave the content intact. A temporary change can leave both readings equal. |
 | 2026-12-13 | **Proposed.** Check the source of each missing file before an upgrade. | A template copy can pass the gate without a project requirement. |
@@ -155,6 +159,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
+| Compare saved results with both build reports | 3/7 → 7/7 changes detected for each outcome | confounded | I changed several checks together. The [replay](../../research/measurement/2026-12-13-ci-builds.md#can-a-damaged-record-pass-the-example) used reconstructed fields. |
 | Compare review histories | 0/4 → 4/4 bad inputs stopped or corrected | helped | The control and the retry passed. The trial tested the diff only. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
 | Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |
@@ -1247,7 +1252,7 @@ python3 -B tools/probe_template.py
 
 ## Next experiments
 
-1. Repeat the [build comparison](../../research/measurement/2026-12-12-build-cost.md) on a hosted Linux runner.
+1. Repeat the [build comparison](../../research/measurement/2026-12-13-ci-builds.md) on a hosted Linux runner.
    Measure both builds, the checks and the complete job. Keep the current settings until a separate decision.
 2. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.

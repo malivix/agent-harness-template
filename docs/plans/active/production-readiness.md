@@ -2845,3 +2845,33 @@ The runner allows one second for the signal helper and one second per child it m
 The [runner](../../../runner/src/verify/run_step.rs) uses a separate group only for CI on Linux and macOS.
 This does not cover local interruption, Windows, detached workers or cancellation of the verifier itself.
 Keep [isolated retries](#can-a-stopped-verifier-change-a-later-result). OQ-008 remains open.
+
+### How many Git commands does the test inventory need?
+
+At `4becbd5`, reading 24 files started 73 Git commands. Reading one started four.
+If a branch moved after the directory scan, the old reader could return the new text.
+The CI caller supplies a commit ID. The moving branch test exercises the reader directly.
+
+The [reader](../../../runner/src/git/blobs.rs) now resolves the commit once. It lists the tree and requests blobs by ID from one Git process.
+Each response must match the ID, type, byte count and separator. No source cache survives the check.
+The listing comparison uses the same package paths as the source comparison.
+
+| Local trial | Git commands before → after | Median step time before → after |
+| --- | ---: | ---: |
+| Linux, 120 modules, source only | 404 → 37 | 291 → 24 ms |
+| Linux, 1,200 modules, source only | 3,644 → 37 | 2,539 → 184 ms |
+| macOS, 120 modules, both nextest lists and source | 418 → 44 | 7.48 → 1.29 s |
+
+Use one crate with a distinct test in each module. Delete one test on a branch.
+Run `harness verify full --step test-integrity` with each debug runner.
+Compare the complete step records. Count Git command names with `GIT_TRACE2_EVENT`.
+The Linux ARM64 container ran each version twice per size. Each found the removed test.
+The macOS trial used `--ci` with a simulated push and nextest 0.9.152. Four runs per version alternated the order in pairs.
+All eight found the same removal twice, in the source and in the test list.
+Time each nextest process separately. Exclude its internal Git commands from the count.
+The new head listings took 0.11–0.13 s and the base listings took 0.79–1.20 s.
+Host load varied. The first run used a cold head build. These timings do not predict hosted build time.
+
+Repeat the [regression tests](../../../runner/src/git/tests.rs) in `runner/` with `cargo test --locked --offline --lib inventory_`.
+Check a moving ref, changes in six manifests and constant command counts. Unix also tests raw path bytes.
+The two nextest builds still need separate measurements on a large CI worker.

@@ -99,11 +99,14 @@ An upgrade preview can say `up to date` with invalid settings.
 For an optional local check on macOS or Linux, start in the project root.
 Use a trusted clone at the revision you plan to install.
 Set `runner` to the absolute path of the binary you checked in section 2.
+With Python 3.11 or later, include `--step-settings` to compare the retained steps with the tool pins.
+You can combine this option with `--unit-paths`. For an earlier Python version, omit both options.
+The basic check reads each file separately. It can miss a step that names an unknown tool.
 
 ```sh
 template=~/src/agent-harness-template
 runner=~/.cargo/bin/harness
-python3 -I -B "$template/tools/check_existing.py" --runner "$runner" "$PWD"
+python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --step-settings "$PWD"
 ```
 
 If you omit `--runner`, the [check](../../tools/check_existing.py) uses `runner/target/debug/harness` in the clone.
@@ -116,6 +119,28 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
   Compare that section with the runner's requirements. Keep protected changes in the owner queue.
 - Exit 2 means the trial could not confirm the result. Follow the help line.
   Use regular files of at most 1 MiB each. Review larger files separately.
+
+With `--step-settings`, exit 1 can also indicate a conflict with this template's [step rules](../../template/docs/standards/harness.md#5-harnessgatestoml).
+Count all steps from 1 within each tier, including built-in checks.
+For example, this result identifies a missing tool row for the first `[[scheduled]]` step.
+
+```text
+tier `scheduled` step `1` (settings-pin)
+```
+
+The report gives at most five positions per problem and the total for that problem.
+
+| Result | Action |
+| --- | --- |
+| `settings-pin` | Compare the step's `tool` with the keys under `[tool]` in `tools.toml`. |
+| `settings-ci-only` | Check that a step with a CI-only tool has `defer_to_ci = true`. |
+| `settings-step-timeout` | Review each `timeout_s` above 3,600 seconds with the owner. |
+| `settings-tool-keys` | Review the top-level keys outside `[tool]` with the owner. |
+
+If a file is absent, exit 0 can include `tool comparison unavailable`.
+Repeat the comparison in the disposable copy after installation. An upgrade preview can miss a conflict.
+If Python cannot parse a file that the runner accepts, the check returns 2.
+Resolve each conflict before installation in the working project. Repeat the check after each repair.
 
 The check stops if a runner command exceeds 10 seconds or sends more than 4,096 bytes to standard error.
 The check cannot prove that the settings work together, that a tool exists or that the project passes its checks.

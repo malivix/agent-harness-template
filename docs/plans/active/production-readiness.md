@@ -68,6 +68,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Compare the [retained steps](#can-valid-files-disagree-about-a-tool) with the tool pins.
+  Run `python3 -B -m unittest tools.test_check_existing` and repeat in a Linux container.
+
 - [x] Run `python3 -B tools/probe_cargo_paths.py -v`. Require ten passing checks.
   Compare a nested unit with a root package. Check each report before and after repair.
 
@@ -133,6 +136,10 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [step comparison](#can-valid-files-disagree-about-a-tool) found six missing pins.
+  Six of eight mixed installations also had missing pins after installation.
+  Next, try a project with a local tool row that uses the same key as a new pack.
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
   In [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports), 18 of 72 direct nextest runs used the wrong binary.
@@ -238,6 +245,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Compare steps with retained tool rows. See [R-171](../../rulings.md). | The runner can read the files separately and reject a reference during verification. |
 | 2026-12-13 | **Proposed.** Follow the test step's configuration during recovery. See [R-170](../../rulings.md). | The default search missed the project settings. |
 | 2026-12-13 | **Proposed.** Keep reports separate for every attempt. See [R-169](../../rulings.md). | The date and test ID can both match the wrong attempt. |
 | 2026-12-13 | **Proposed.** Check the loaded build for each test group. See [R-168](../../rulings.md). | A new process can inherit old code. |
@@ -273,6 +281,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Check retained pins | 0/6 → 6/6 missing pins found | helped | The optional check compares the actual tool keys in both files. |
 | Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 75 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
 | Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
@@ -823,6 +832,77 @@ I used local caches and a fresh shared Cargo build folder for the two consecutiv
 I set `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`, `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_BUILD_JOBS=6` for those cases.
 The times exclude compilation of the test program. An exit of 0 can include skipped steps.
 We still need default Rust installation times, hosted setup checks and a trial with an independent team.
+
+### Can valid files disagree about a tool?
+
+**Prediction.** The current check accepts a missing tool row and a local step that requires a CI-only tool.
+The extended check must identify both before installation. It must keep the matching pin and deferred step valid.
+Compare all three tiers. Check two reference snapshots, then try different faults in fresh projects.
+Reject a missed fault, a false warning on a valid control, a change to the input or a disclosure of a private value.
+
+**Result at `6eb09d3`.** Yes. The original check returned 0 for a step without a matching tool row.
+In a disposable core project, I ran `harness verify fast --step sample`.
+The [pin check](../../../runner/src/commands/verify/pins.rs) returned 3 for the missing row.
+With a matching row and no installed tool, it returned 4. A valid row cannot establish that the tool is installed.
+
+**Repeat the comparison.** Use the [guide](../../guide/README.md#check-existing-settings-before-installation) with Python 3.11 or later.
+Use this revision's script and the same runner for both commands. The earlier script lacks `--step-settings`.
+
+1. In a disposable project, run `harness init --from "$template" --name sample --owner example --packs core --vcs none --layout folder --yes`.
+2. Run the guide command with and without `--step-settings`. Expect exit 0 from both.
+3. In the copy, change `[tool.lychee]` to `[tool.spare]` in `harness/tools.toml`. Leave the step unchanged.
+4. Repeat both commands. Expect exit 0 without the option and exit 1 with it.
+   Expect this line.
+
+```text
+tier `scheduled` step `1` (settings-pin)
+```
+
+5. Restore the original key. Expect exit 0 from both commands.
+
+I tried core, Rust, Python, TypeScript, Go and an automatically detected monorepo with all four languages.
+In each project I renamed the key for the last step that specified a tool, in fast, full and scheduled order.
+The six controls contained 26 tool references. Both modes accepted each control.
+The extended check found all six changes. The basic check missed all six.
+I confirmed all six repairs with the extended check. These trials used generated settings without installing tools.
+
+The [tests](../../../tools/test_check_existing.py) also cover a tool marked `ci_only` with a step that lacks `defer_to_ci`.
+The [step rules](../../../template/docs/standards/harness.md#5-harnessgatestoml) require deferral.
+I changed a temporary checker to flag only an explicit false value. The original cases missed the change.
+The new case omits the field and verifies the repair. It caught the change.
+All 34 tests passed on macOS and Linux ARM64. The marker for a project command stayed absent.
+
+**Earlier Python versions.** During review, Python 3.8 failed to load a type annotation before it read the arguments.
+After the correction, the 11 basic cases passed on Python 3.8, 3.9 and 3.10 on macOS.
+On each version, `--step-settings` returned 2 and specified the minimum Python version.
+
+**One retained file.** For each language, I copied only the generated gates file into an empty project and installed core.
+Then I tried the reverse in another folder. I kept only the core tools file and installed the language pack.
+All eight checks before installation reported the unavailable comparison.
+All eight installations kept the retained bytes. All eight `upgrade --check` commands returned 0.
+
+After installation, the extended check found four missing references per Rust project and three per Go or Python project.
+Both TypeScript projects passed. Adding the corresponding pack with `upgrade --packs` resolved the six conflicts in these copies.
+I checked the references again. I did not test the installed programs.
+
+**Existing projects.** I repeated the [20-snapshot trial](#can-an-installation-fail-after-it-writes-the-lock).
+The basic check identified 26 rejected files in 16 snapshots. The extended check kept each rejection.
+It located 15 excessive timeouts and counted 25 unsupported top-level keys across those snapshots.
+These counts include repeated settings from the same history. They cannot establish 40 independent faults.
+The last snapshot had two excessive timeouts and two unsupported keys. The first runner errors identified one location per file.
+All 60 files retained their original bytes. I changed no timeout, tool or owner setting in the source.
+
+**Cost.** I used three workers on macOS ARM64 with Python 3.14 and the debug runner.
+I alternated the order of the two commands. I ran two comparisons, one before review and one after the corrections.
+The median times per snapshot were 1.19 and 1.26 seconds for the basic check.
+They were 1.16 and 1.27 seconds for the extended check. These results cannot establish a speed difference.
+In a separate project, 4,096 scheduled steps named the same tool. I renamed the key and restored it.
+The report counted all 4,096 conflicts and gave five positions.
+The three checks took 4.13 to 4.17 seconds each with the debug runner.
+With the release runner, the two series took 1.65 to 1.76 seconds per check.
+
+The optional check cannot prevent an installation write or replace a tool test.
+The [owner queue](../../owner-queue.md) tracks the installation change under OQ-006.
 
 ### Can an installation fail after it writes the lock?
 

@@ -31,28 +31,35 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
 
 ## Check restored Cargo inputs
 
-Check for an old test binary even if all units pass. Report the gate and this check separately.
+An old build can hide a failure even if all units pass. Report the gate and this check separately.
 
 1. Wait for the gate to finish. Move any existing test report to a unique archive path.
    Keep other test runs out of this checkout until you save the new report.
-2. Run the affected tests directly with new target and build folders. Keep the project settings and pinned tools.
-   For the standard Rust pack on macOS or Linux, start at the Cargo workspace root.
-   Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`. Without Git, use the project's copy.
-   Run this shell command. Look for the `Summary` line.
-   Check for a new `target/nextest/default/junit.xml` relative to the Cargo workspace root.
+2. Start at the Cargo workspace root. Use the project settings and pinned tools.
+   These commands apply to the standard Rust pack on macOS and Linux.
+   Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`.
+   Without Git, use the project's copy.
+   Set `targets=with-lib` if any workspace member has a library. Set `targets=no-lib` only if none has a library.
+   Run this command.
 
 ```sh
-fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") &&
-  test -n "$tools" &&
-  CARGO_TARGET_DIR="$fresh/target" CARGO_BUILD_BUILD_DIR="$fresh/build" \
-  "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace
+test -n "$tools" &&
+  { test "$targets" = with-lib || test "$targets" = no-lib; } &&
+  fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") && (
+    export CARGO_TARGET_DIR="$fresh/target" CARGO_BUILD_BUILD_DIR="$fresh/build" &&
+    "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace &&
+    { test "$targets" = no-lib || cargo test --locked --workspace --doc; } &&
+    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --workspace --all-targets
+  )
 ```
 
-3. Compare the test counts in the summary and the new report.
-   Require exit 0 and a pass for each affected test in the new report.
-   Stop delivery and report any failure, conflict or missing evidence.
-4. Archive the new report separately. Remove only the temporary folder that this command creates.
-5. After repair, repeat the gate and this check with new folders. Check both results again.
+3. Require exit 0. Match the nextest `Summary` count of tests run to the new `target/nextest/default/junit.xml`.
+   Confirm that each affected test passed. Report skips separately.
+   For libraries, examine each `Doc-tests` result. Require `test result: ok` and a pass for each expected example.
+   Confirm that Clippy finished without warnings.
+4. Stop delivery on failure, conflicting results or missing evidence. Report which commands did not run.
+   Archive the output and any new report. Remove only the temporary folder this command created.
+5. After repair, repeat the gate and this check with new folders. Examine both results again.
 
 ## Merge on GitHub
 

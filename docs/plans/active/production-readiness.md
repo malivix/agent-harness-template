@@ -44,8 +44,12 @@ The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbo
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
+The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
+
 ## Steps
 
+- [x] Compare [pull request links](#can-two-pull-requests-use-the-same-commits) with identical commits.
+  Run `python3 -B -m unittest tools.test_probe_merge tools.test_merge_record`.
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
@@ -112,10 +116,15 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [build trial](../../research/measurement/2026-12-13-ci-builds.md) met the local predictions.
   The example rejected a shared output folder. Next, compare both builds on a hosted runner with the Rust tests.
 
+- 2026-12-13. The [CI link comparison](#can-two-pull-requests-use-the-same-commits) rejected six conflicts.
+  Review found that the first change hid a late job and accepted an invalid number when both links disappeared.
+  The repeat tests cover both cases. Next, compare the live link with the saved record after a squash.
+
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Check one complete pull request link in each mode. | The same commits can occur on different branches. See [R-149](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Compare level 0 with level 3 on hosted CI. | Installation and the base build took more than half of most jobs. See [R-148](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Require one merge base and use the original Git objects. | A short history can hide a change. See [R-147](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check the index entry and the recovered file separately. | A change of permission can leave the content intact. A temporary change can leave both readings equal. |
@@ -159,6 +168,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
+| Compare one pull request link with both branches and repositories | 0/6 → 6/6 conflicts detected | helped | The [offline trial](#can-two-pull-requests-use-the-same-commits) used the same commits. It added no GitHub request. |
 | Compare saved results with both build reports | 3/7 → 7/7 changes detected for each outcome | confounded | I changed several checks together. The [replay](../../research/measurement/2026-12-13-ci-builds.md#can-a-damaged-record-pass-the-example) used reconstructed fields. |
 | Compare review histories | 0/4 → 4/4 bad inputs stopped or corrected | helped | The control and the retry passed. The trial tested the diff only. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
@@ -716,6 +726,27 @@ It cannot identify how a merge occurred. The three reads can span a change.
 Use the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) for a merge.
 Test enforcement separately on an authorized project. On 2026-12-12, the [branch protection record](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) had `enforce_admins.enabled = false`.
 That observation covers this rule only. The live record can change and can require additional access.
+
+### Can two pull requests use the same commits?
+
+At `a4545c9`, the default comparison accepted six conflicting responses in an offline trial.
+I kept both commit IDs. I changed one branch name or repository ID on each side in turn.
+I also put a second pull request before or after the correct link.
+The probe reported success for all six cases.
+
+I used the existing check from the saved record for the default comparison.
+The six cases now return 1 with `pr-link-conflict`. A valid fork with the same branch name on both sides returns 0.
+The default comparison still reads three responses.
+
+A separate test found that two incomplete records could agree.
+The probe now rejects an empty branch name, a missing repository ID and a Boolean ID.
+It requires positive integers for the pull request number and repository IDs.
+For `pr-link-number`, check the number in the pull request and the link.
+For `pr-link-branch`, check the repository ID and branch name on each side.
+The probe reports the selected job result and merge order before it reports a conflicting link.
+
+If the run lists more than one pull request, inspect the links. Select a run that identifies only the reviewed change.
+A conflict does not establish that the job failed. The trial used simulated links. It cannot establish forge enforcement.
 
 ### Can an agent compare the merged files with the preview?
 

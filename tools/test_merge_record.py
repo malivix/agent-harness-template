@@ -1,12 +1,12 @@
 """Exercise the optional local record across a simulated squash merge."""
 
+import json
+import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 if __package__:
     from . import probe_merge
@@ -146,6 +146,22 @@ class MergeRecordTest(unittest.TestCase):
                 self.invoke("--save", 1, "link")
                 link["repo"] = self.pr[side]["repo"]
         self.assertFalse(self.file.exists())
+
+    def test_a_saved_link_needs_complete_identifiers(self):
+        link = self.run["pull_requests"][0]
+        link["number"] = 7.0
+        self.invoke("--save", 1, "link")
+        link["number"] = 7
+        link["base"]["repo"]["id"] = 101.0
+        self.invoke("--save", 1, "link")
+        self.assertFalse(self.file.exists())
+
+    def test_missing_links_do_not_hide_an_invalid_live_pr_number(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        self.history["workflow_runs"][0]["pull_requests"] = []
+        self.pr["number"] = 7.0
+        self.invoke("--check", 1, "pr-link-number")
 
     def test_second_link_after_a_correct_link_prevents_save(self):
         self.run["pull_requests"].append(dict(self.pr, number=8))

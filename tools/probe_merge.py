@@ -1,12 +1,12 @@
 """Compare one selected GitHub CI attempt with one pull request. Read-only GitHub access."""
 
 import argparse
-from datetime import datetime
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from datetime import datetime
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 PR_EVENTS = ("pull_request", "pull_request_review")
@@ -62,7 +62,8 @@ def check_pr(args, pr):
     base, head = pr["base"], pr["head"]
     pair = [base["sha"], head["sha"]]
     valid = all(map(valid_sha, pair))
-    require(pr["number"] == args.pr and valid, "Invalid PR or commit. Get the PR again.")
+    number, _, _ = pr_identity(pr)
+    require(number == args.pr and valid, "Invalid PR or commit. Get the PR again.")
     merged = pr["merged_at"]
     if merged is None:
         require(pr["state"] == "open", "PR closed without a merge.")
@@ -87,8 +88,13 @@ def check_run(run_id, pr, run):
 
 def pr_identity(pr):
     def branch(side):
-        return side["repo"]["id"], side["ref"], side["sha"]
+        repo, ref = side["repo"]["id"], side["ref"]
+        require(type(repo) is int and repo > 0 and isinstance(ref, str) and ref.strip(),
+                "pr-link-branch invalid PR link. Check the repository ID and branch name")
+        return repo, ref, side["sha"]
 
+    require(type(pr["number"]) is int and pr["number"] > 0,
+            "pr-link-number invalid PR link. Check the pull request number")
     return pr["number"], branch(pr["base"]), branch(pr["head"])
 
 
@@ -97,7 +103,7 @@ def check_links(run, pr):
     if links == [] and pr["merged_at"] is not None:
         return
     require(len(links) == 1 and pr_identity(links[0]) == pr_identity(pr),
-            "Conflicting PR link. Compare both repositories, branches and commits.")
+            "pr-link-conflict conflicting PR link. Compare both repositories, branches and commits")
 
 
 def check_history(read, run, pr):
@@ -156,7 +162,6 @@ def verify_record(path, record):
 
 
 def save_or_verify_record(args, read, pr, run, job, pair):
-    check_links(run, pr)
     parents = pair if args.save else pair[:1]
     tree = merge_tree(read, pr["merge_commit_sha"], parents)
     require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
@@ -189,8 +194,7 @@ def compare(args, pr, run, jobs, read):
     merged = pr["merged_at"]
     require(not args.save or merged is None, "Save only while the PR is open.")
     require(not args.check or merged is not None, "The PR must be merged before comparison.")
-    linked = any(p["number"] == args.pr and [p["base"]["sha"], p["head"]["sha"]] == pair
-                 for p in run["pull_requests"])
+    linked = run["pull_requests"] != []
     result = outcome(job)
     details = [f"PR {args.pr}", f"run {args.run} attempt {run['run_attempt']} {outcome(run)}",
                f"required {result}"]
@@ -208,9 +212,11 @@ def compare(args, pr, run, jobs, read):
             else:
                 details.append("same second as merge")
     print(", ".join(details))
+    if linked:
+        check_links(run, pr)
     if not timely or result != "success" or outcome(run) != "success":
         return False
-    if not linked and not (args.check and run["pull_requests"] == []):
+    if not linked and not args.check:
         return False
     if args.save or args.check:
         save_or_verify_record(args, read, pr, run, job, pair)

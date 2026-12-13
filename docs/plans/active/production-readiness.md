@@ -924,7 +924,10 @@ from the comparison. Its integration tests looked for `../rg` in a location with
 | Fault | 1,354 passed in 19.393 s | `glob::tests::basename_class` failed in 11.361 s |
 | Repair | 1,354 passed in 19.589 s | 1,354 passed in 30.687 s |
 
-Times include the build. The failed run stopped after 12 tests. Each run excluded the upstream `candidate_lines` test.
+Times include the build. The failed run stopped after 12 tests.
+The [grep-regex test](https://github.com/BurntSushi/ripgrep/blob/669cb4c755db20b26c3af3d923c042ae224c7496/crates/regex/src/matcher.rs#L658-L662) has `#[ignore]`.
+The command `cargo nextest list --locked --workspace --run-ignored ignored-only` listed only `grep-regex matcher::tests::candidate_lines`.
+The test with the same name in `grep-pcre2` passed in the control.
 The three successful repeats had the same package and test names as the control.
 
 **Scheduling.** With the original sources, I removed the worker limit and added `--no-fail-fast` for six cached runs.
@@ -943,9 +946,12 @@ All six ran the same 1,354 tests. Without the group, three, five and four tests 
 Several failures reported missing temporary files. With the group, all three runs passed in 3.231 to 3.413 seconds.
 This comparison does not establish the cause of each failure.
 
-**Limit.** In a clean Git clone with the group, the new recovery command passed 1,354 tests and 23 documentation tests.
-It skipped one test and ignored two examples. Clippy reported nine warnings in `grep-matcher`.
-The command stopped with exit 101 after 18.862 seconds. The project did not pass the complete check.
+**Limit.** I ran the new recovery command twice in a Git clone with the group and unchanged sources.
+Each run passed 1,354 tests and 23 documentation tests.
+Each skipped the `grep-regex` test and ignored [two byte listings in grep-cli](https://github.com/BurntSushi/ripgrep/blob/669cb4c755db20b26c3af3d923c042ae224c7496/crates/cli/src/lib.rs#L51-L61).
+Clippy stopped both runs with nine warnings in `grep-matcher`.
+The first run took 18.862 seconds. The repeat took 18.402 seconds and returned 101.
+The project did not pass the complete check.
 These local trials give no result for a team installation, hosted CI or other machines.
 
 ### Selection in a large project

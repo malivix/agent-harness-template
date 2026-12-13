@@ -5,9 +5,14 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+if __package__:
+    from .ci_checkouts import read_job
+else:
+    from ci_checkouts import read_job
 
 PR_EVENTS = ("pull_request", "pull_request_review")
 
@@ -17,8 +22,13 @@ def valid_sha(sha):
 
 
 def github(path):
-    raw = subprocess.check_output(
-        ["gh", "api", "repos/{owner}/{repo}/" + path], timeout=20, stderr=subprocess.PIPE)
+    args = ["gh", "api", "repos/{owner}/{repo}/" + path]
+    log = path.endswith("/logs")
+    if log:
+        args.append("--allow-escape-sequences")
+    raw = subprocess.check_output(args, timeout=20, stderr=subprocess.PIPE)
+    if log:
+        return raw.decode("utf-8", errors="replace")
     return json.loads(raw)
 
 
@@ -30,7 +40,7 @@ def require(ok, message):
 def timestamp(value):
     require(isinstance(value, str), "Missing time. Inspect the job and merge records.")
     try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
         raise ValueError("Invalid time. Get the UTC records again.") from None
 
@@ -43,7 +53,7 @@ def required_job(jobs, run):
     matches = [row for row in rows if row["name"] == "required"]
     require(len(matches) == 1, "Expected one required job. Inspect the workflow.")
     job = matches[0]
-    require(job["run_id"] == run["id"] and job["head_sha"] == run["head_sha"]
+    require(type(job["run_id"]) is int and job["run_id"] == run["id"] and job["head_sha"] == run["head_sha"]
             and type(job["run_attempt"]) is int and job["run_attempt"] == attempt,
             "Different job or attempt. Read the run again.")
     return job
@@ -78,7 +88,8 @@ def check_pr(args, pr):
 
 def check_run(run_id, pr, run):
     base, head = pr["base"], pr["head"]
-    require(run["id"] == run_id and run["path"] == ".github/workflows/ci.yml"
+    require(type(run["id"]) is int and run["id"] == run_id and run_id > 0
+            and run["path"] == ".github/workflows/ci.yml"
             and run["event"] in PR_EVENTS
             and run["repository"]["full_name"] == base["repo"]["full_name"]
             and run["head_repository"]["full_name"] == head["repo"]["full_name"]
@@ -161,7 +172,46 @@ def verify_record(path, record):
             "The saved record differs. Compare the PR, job and attempt.")
 
 
-def save_or_verify_record(args, read, pr, run, job, pair):
+def tier_job(rows, tier, required):
+    matches = [job for job in rows if job["name"] == tier]
+    require(len(matches) == 1, f"Expected one {tier} job. Inspect the workflow.")
+    job = matches[0]
+    job_id = job["id"]
+    require(type(job_id) is int and job_id > 0 and sum(row["id"] == job_id for row in rows) == 1,
+            f"Invalid or repeated {tier} job ID. Inspect the run.")
+    require(type(job["run_attempt"]) is int and type(job["run_id"]) is int
+            and all(job[k] == required[k] for k in ("run_id", "head_sha", "run_attempt")),
+            f"Different {tier} job or attempt. Read the run again.")
+    require(outcome(job) == "success" and timestamp(job["completed_at"]) <= timestamp(required["completed_at"]),
+            f"Missing or late {tier} success. Compare with required.")
+    return job
+
+
+def compare_checkouts(read, jobs, pr, pair, tree, required):
+    reports = {}
+    for tier in ("fast", "full"):
+        job = tier_job(jobs["jobs"], tier, required)
+        try:
+            log = read(f"actions/jobs/{job['id']}/logs")
+        except (OSError, subprocess.SubprocessError, KeyError):
+            raise ValueError(f"Cannot read {tier} job {job['id']}. Check log access and retention.") from None
+        reports[tier] = read_job(log, tier, job["steps"], pair[0])
+    preview = reports["fast"][0]
+    require(reports["full"][0] == preview,
+            "The checkout logs lack a common commit. Compare both jobs.")
+    if pr["merged_at"] is None:
+        require(preview == pr["merge_commit_sha"], "Different checkout. Check the current preview.")
+    else:
+        require(merge_tree(read, preview, pair) == tree,
+                "The checkout tree differs from the squash. Compare both jobs.")
+    print(f"CI checkout for fast and full {preview}")
+    print("Printed passes include REPORT. Totals cannot identify individual steps.")
+    for tier, (_, base, branch) in reports.items():
+        print(f"{tier} base printed {base}")
+        print(f"{tier} branch printed {branch}")
+
+
+def save_or_verify_record(args, read, pr, run, job, pair, jobs):
     parents = pair if args.save else pair[:1]
     tree = merge_tree(read, pr["merge_commit_sha"], parents)
     require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
@@ -174,6 +224,8 @@ def save_or_verify_record(args, read, pr, run, job, pair):
     }
     if args.check:
         verify_record(args.check, record)
+    if args.checkouts:
+        compare_checkouts(read, jobs, pr, pair, tree, job)
     check_history(read, run, pr)
     if args.save:
         current = read(f"pulls/{args.pr}")
@@ -219,7 +271,7 @@ def compare(args, pr, run, jobs, read):
     if not linked and not args.check:
         return False
     if args.save or args.check:
-        save_or_verify_record(args, read, pr, run, job, pair)
+        save_or_verify_record(args, read, pr, run, job, pair, jobs)
     return True
 
 
@@ -229,12 +281,15 @@ def main(argv=None, read=github):
     parser.add_argument("run", type=int)
     parser.add_argument("--reviewed", nargs=2, metavar=("BASE", "HEAD"),
                         help="full commit IDs from the independent review, required for open PRs")
+    parser.add_argument("--checkouts", action="store_true",
+                        help="also check both CI checkout logs with --save or --check")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--save", type=Path, metavar="FILE", help="save the open PR link and preview tree")
     mode.add_argument("--check", type=Path, metavar="FILE", help="compare a squash with the saved record")
     args = parser.parse_args(argv)
     run_path = f"actions/runs/{args.run}"
     try:
+        require(not args.checkouts or args.save or args.check, "Use --checkouts with --save or --check.")
         run = read(run_path)
         jobs = read(run_path + "/jobs?per_page=100")
         pr = read(f"pulls/{args.pr}")

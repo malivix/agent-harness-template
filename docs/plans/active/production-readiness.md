@@ -41,7 +41,7 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
 `docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
-The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/test_probe_cargo_scope.py`,
+The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 ## Steps
@@ -542,6 +542,8 @@ The revised probe returned 2 for both. It requires a regular UTF-8 file and chec
 The probe at `e2d98bf` missed edits to both source files during a wider check.
 Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
 It compares the gate counts, log paths and findings with the Cargo output.
+The [output reader](../../../tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
+It requires the expected failure in the consumer, including the two values in the failed assertion for the data case.
 The trial expects the diagnostics from Rust 1.100.0. Other versions can give different messages.
 An earlier trial blocked on a named pipe. This small trial reads regular files of up to one MiB each.
 It checks at most 128 project entries and 128 run folders per scan. These limits apply only to the trial.

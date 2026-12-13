@@ -15,16 +15,19 @@ else:
 
 PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
 FAILED = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
-ROOT_OK = f"test check_shell ... ok\n{PASSED}\n"
-MEMBER_OK = f"test check_consumer ... ok\n{PASSED}\n"
+SHELL_RUN = "     Running unittests src/lib.rs (target/debug/deps/shell-aabbccdd)\n"
+MEMBER_RUN = "     Running unittests src/lib.rs (target/debug/deps/consumer-aabbccdd)\n"
+ROOT_OK = f"running 1 test\ntest check_shell ... ok\n{PASSED}\n{SHELL_RUN}"
+MEMBER_OK = f"running 1 test\ntest check_consumer ... ok\n{PASSED}\n{MEMBER_RUN}"
 LINT_FAILURE = (
     "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
     "error: could not compile `consumer` (lib test) due to 1 previous error"
 )
 DATA_FAILURE = (
-    "test check_consumer ... FAILED\n"
+    "running 1 test\ntest check_consumer ... FAILED\n"
     "assertion `left == right` failed: shared data changed\n"
-    f"{FAILED}\nerror: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:"
+    '  left: "bad"\n right: "ok"\n'
+    f"{FAILED}\n{MEMBER_RUN}error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:\n    `-p consumer --lib`"
 )
 
 
@@ -53,12 +56,18 @@ class Evidence(unittest.TestCase):
 
     def test_unrelated_pass_is_invalid(self):
         with self.assertRaises(ValueError):
-            probe.detected(0, "test check_unrelated ... ok", "data")
+            probe.detected(0, MEMBER_OK, "data")
+        with self.assertRaises(ValueError):
+            probe.detected(0, ROOT_OK.replace("check_shell", "check_unrelated"), "data")
 
     def test_control_checks_both_members_and_rejects_mixed_results(self):
         healthy = ROOT_OK + MEMBER_OK
         probe.check_control(0, healthy)
-        for log in (ROOT_OK, healthy + f"test check_shell ... FAILED\n{FAILED}"):
+        for log in (
+            ROOT_OK,
+            healthy
+            + f"running 1 test\ntest check_shell ... FAILED\n{FAILED}\n{SHELL_RUN}",
+        ):
             with self.assertRaises(ValueError):
                 probe.check_control(0, log)
 
@@ -466,3 +475,48 @@ class GateAgreement(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             probe.detected(1, log, "lint")
+
+    def test_running_an_unreported_member_invalidates_the_seed(self):
+        with self.assertRaisesRegex(ValueError, "targets"):
+            probe.detected(0, ROOT_OK + MEMBER_RUN, "data")
+
+    def test_data_failure_requires_the_actual_operands_and_target(self):
+        log = ROOT_OK + DATA_FAILURE
+        self.assertTrue(probe.detected(1, log, "data"))
+        for change in (
+            log.replace('left: "bad"', 'left: "ok"'),
+            log.replace("    `-p consumer --lib`", "    `-p shell --lib`"),
+        ):
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(ValueError, "planted data failure"),
+            ):
+                probe.detected(1, change, "data")
+
+    def test_bad_field_cannot_pass_as_a_real_gate(self):
+        with self.assertRaises(ValueError):
+            probe.check_gate(0, dict(self.gate, extra=[]), self.record, Path("run"))
+
+    def test_a_null_fix_is_invalid_even_if_the_message_agrees(self):
+        message = "the program exited with 101: error: unused variable: `trial_unused`"
+        lines = complete_gate(
+            1,
+            "FAIL quick: 1 failing findings",
+            f"quick: {message}; None",
+            "log: run/quick.log",
+            "0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+        )
+        record = dict(
+            self.record,
+            state="fail",
+            findings=[{"qm": "QM-38", "message": message, "fix": None}],
+        )
+        with self.assertRaises(ValueError):
+            probe.check_gate(1, lines, record, Path("run"))
+
+    def test_a_cargo_error_cannot_hide_behind_whitespace_or_a_code(self):
+        for error in ("error[E0308]: mismatched types", "  error: missing tool"):
+            with self.subTest(error=error), self.assertRaises(ValueError):
+                probe.check_control(0, ROOT_OK + MEMBER_OK + "\n" + error)
+            with self.subTest(error=error), self.assertRaises(ValueError):
+                probe.detected(1, LINT_FAILURE + "\n" + error, "lint")

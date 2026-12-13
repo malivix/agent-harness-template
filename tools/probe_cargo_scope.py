@@ -23,8 +23,10 @@ from pathlib import Path
 from time import monotonic
 
 if __package__:
+    from .cargo_scope_output import cargo_errors, check_control, detected
     from .probe_feedback import fixture
 else:
+    from cargo_scope_output import cargo_errors, check_control, detected
     from probe_feedback import fixture
 
 MANIFEST = """[workspace]
@@ -96,77 +98,6 @@ fn check_consumer() {
     )
 
 
-ROOT_PASS = ("check_shell", "ok")
-MEMBER_PASS = ("check_consumer", "ok")
-MEMBER_FAIL = ("check_consumer", "FAILED")
-
-
-def results(log):
-    tests = []
-    summaries = []
-    for line in log.splitlines():
-        if line.startswith("test result:"):
-            summaries.append(line.partition("; finished in ")[0])
-        elif line.startswith("test "):
-            name, sep, outcome = line[5:].partition(" ... ")
-            if not sep or outcome not in ("ok", "FAILED"):
-                raise ValueError("unexpected test output")
-            tests.append((name, outcome))
-    expected = [
-        f"test result: {outcome}. {int(outcome == 'ok')} passed; {int(outcome == 'FAILED')} failed; 0 ignored; 0 measured; 0 filtered out"
-        for _, outcome in tests
-    ]
-    if summaries != expected:
-        raise ValueError("test results disagree with the Cargo summaries")
-    return sorted(tests)
-
-
-def check_pass(log, expected):
-    if results(log) != expected or "error:" in log:
-        raise ValueError(f"Expected only these test results: {expected}")
-
-
-def detected(code, log, kind):
-    if code == 0:
-        check_pass(log, [ROOT_PASS])
-        return False
-    if code == 1:
-        lines = log.splitlines()
-        errors = [line for line in lines if line.startswith("error")]
-        if (
-            kind == "lint"
-            and not results(log)
-            and errors
-            == [
-                "error: unused variable: `trial_unused`",
-                "error: could not compile `consumer` (lib test) due to 1 previous error",
-            ]
-            and any(
-                line.strip().startswith("--> crates/consumer/src/lib.rs:")
-                for line in lines
-            )
-        ):
-            return True
-        if (
-            kind == "data"
-            and results(log) == [MEMBER_FAIL, ROOT_PASS]
-            and "assertion `left == right` failed: shared data changed" in lines
-            and errors
-            == [
-                "error: test failed, to rerun pass `-p consumer --lib`",
-                "error: 1 target failed:",
-            ]
-        ):
-            return True
-    raise ValueError(f"Expected the planted {kind} failure")
-
-
-def check_control(code, log):
-    if code != 0:
-        raise ValueError("Expected both tests to pass")
-    check_pass(log, [MEMBER_PASS, ROOT_PASS])
-
-
 class Mode(Enum):
     DEFAULT = "default"
     WIDE = "all units"
@@ -194,6 +125,11 @@ def check_findings(step, findings, lines):
         item = findings[0]
         if (
             item["qm"] == "QM-38"
+            and isinstance(item.get("fix"), str)
+            and item["fix"].strip()
+            and all(
+                item.get(field) is None for field in ("path", "line", "limit", "value")
+            )
             and isinstance(item["message"], str)
             and item["message"].startswith("the program exited with 101: error")
             and diagnostics == [f"quick: {item['message']}; {item['fix']}"]
@@ -228,7 +164,10 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
         raise ValueError("Expected a list of gate lines")
     step = Step(record["state"])
     if (
-        type(gate["code"]) is not int
+        set(gate)
+        != {"tier", "head", "clean", "code", "lines", "steps", "staged", "advisory"}
+        or set(record) != {"step", "examined", "state", "findings"}
+        or type(gate["code"]) is not int
         or gate["code"] != code
         or code != (1 if step is Step.FAIL else 0)
         or gate["tier"] != "fast"
@@ -313,14 +252,7 @@ def read_result(folder, code, mode):
     if log != stdout + (b"--- stderr ---\n" + stderr if stderr else b""):
         raise ValueError("the log differs from the program output")
     if step is Step.FAIL:
-        error = next(
-            (
-                line.strip()
-                for line in stderr.decode().splitlines()
-                if line.strip().lower().startswith("error")
-            ),
-            None,
-        )
+        error = next(iter(cargo_errors(stderr.decode())), None)
         if (
             not error
             or record["findings"][0]["message"]

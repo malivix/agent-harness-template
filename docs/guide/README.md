@@ -439,6 +439,29 @@ CI and code owner review depend on the forge settings in section 5.
 A `held:` line identifies a change that must merge before the runner uses it.
 Follow section 5 for the second pull request.
 
+### Report one Git check
+
+Use the [reader](../../tools/report_gate.py) in a trusted template clone on macOS or Linux.
+Use Python 3.11 or later. Give the expected tier and full commit ID.
+Copy the run folder from the original command. A later retry can check different steps.
+
+```sh
+python3 -B tools/report_gate.py fast "$(git rev-parse HEAD)" "$run_folder"
+```
+
+The first line gives the recorded gate exit. The next lines separate PASS from REPORT in the printed count.
+Give the original command with this report. Review the reasons and each skipped or deferred step.
+If the report gives a line index, read that item in the JSON array privately. The first index is zero.
+
+- Exit 0 means the reader found PASS rows and no issue that requires extra inspection. Check findings even on PASS rows.
+- Exit 1 calls for inspection. Look for failure, uncertainty, a changed gate, an advisory exception or no PASS rows.
+- Exit 2 means the reader could not use this record. Check the original file and scope.
+
+The reader expects a regular UTF-8 `gate.json` of at most 8 MiB in a timestamped run folder.
+Keep the folder name when you copy a record.
+Use the [delivery procedure](../../template/.agents/skills/ship-a-change/SKILL.md#reporting) for other formats and scopes.
+This local summary cannot authenticate a record, confirm the last command or prove CI coverage.
+
 ## 5. The owner's job
 
 For a GitHub project, complete these steps after `init`.

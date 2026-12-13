@@ -64,7 +64,7 @@ The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checko
 
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 
-The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
+The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `docs/guide/README.md`, `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
 
@@ -136,6 +136,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [local report](#can-a-short-report-name-the-omitted-checks) identified 28 skipped and ten deferred checks.
+  Next, compare each delivery claim with the actual records in the adopter trial.
 
 - 2026-12-13. The [measure notes trial](#can-an-excerpt-lose-an-exception) found ten omitted details.
   The comparison now flags edits to the notes. Next, check decisions on local exceptions with independent readers.
@@ -254,6 +257,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Give the reader an explicit run. See [R-175](../../rulings.md). | The same commit can have a failed tier and a successful retry. |
 | 2026-12-13 | **Proposed.** Show notes with measures. Exclude retired definitions. See [R-174](../../rulings.md). | The same row can apply to different items after an edit to the surrounding text. |
 | 2026-12-13 | **Proposed.** Compare ordered steps separately after validation. See [R-173](../../rulings.md). | The report needs five examples per problem and an exact count. |
 | 2026-12-13 | **Proposed.** Preview missing settings and report local overrides. See [R-172](../../rulings.md). | The runner can add steps that require different tools. |
@@ -293,6 +297,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Identify omissions in saved runs | 38/38 with step and reason | local result | This measures the reader. A person still has to use the result. |
 | Compare notes with measures | 1/11 → 11/11 edits detected | helped | The edits changed scope without changing a row. |
 | Show measure notes | 86 → 103 words per ID at the median with all packs | tradeoff | The longer output includes ten selected details. We have no measure of decision quality. |
 | Compare one step at a time | 7.70 → 1.03 MB at 400 units | helped | The comparison kept the input bytes. This measures Python allocations only. |
@@ -1699,6 +1704,29 @@ The new skill appeared in `.harness-new`. Without the local edit, both projects 
 **Limits.** Use the [repeat procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#repeat-a-disputed-check) for disputed inputs.
 Cloning copies history and can cost more than a focused test. It cannot stop a step from rewriting inputs in the copy.
 Check required external inputs and build outputs separately. The trial does not measure frequency in a team.
+
+### Can a short report name the omitted checks?
+
+I compared the descriptions of pull requests 73 through 82 with the saved CI references and the local fast and full records.
+I matched each final head before reading the records. Two sets of files also held results for older revisions.
+All ten descriptions identified the reviewed head. Nine contained the saved CI run number.
+None gave the local run folder names or listed each omitted step by ID. Some described the omissions in prose.
+This comparison covers the descriptions only. It cannot establish what the author told the owner elsewhere.
+
+The [reader](../../../tools/report_gate.py) reported all 28 SKIP and ten DEFER rows with their IDs and reasons.
+The median output had 40 words. A fresh process took about 61 ms at the median on macOS, including startup.
+I changed one field at a time in each record. The reader rejected all 100 copies.
+I selected a step, used a Boolean exit code, removed the first row, changed the head or marked the tree dirty.
+
+1. Build the runner as in the [delivery trial](#which-run-describes-the-commit).
+2. Run `python3 -B -m unittest tools.test_report_gate`. Eight cases passed on macOS and Linux ARM64.
+3. For a new sample, keep the command and its timestamped folder. Use the [guide](../../guide/README.md#report-one-git-check).
+   Compare the printed counts, step IDs and reasons with the original rows. Keep failure details private.
+
+Only the original producer knows the complete command. A report-only invocation can leave an earlier file intact.
+The reader checks internal consistency. A writer can replace both rows and totals.
+The format mixes failure details with headers. A detail that resembles a row can prevent a report.
+This sample comes from the template project. It gives no evidence about team adoption.
 
 ### Which run describes the commit?
 

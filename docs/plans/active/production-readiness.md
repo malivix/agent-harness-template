@@ -1397,6 +1397,8 @@ The retry tests the output and records both values. Each project uses local file
 | Separate output | 0/24 | 24/24 | All 72 found the defect. |
 
 The next checks used the whole fast tier, `--step quick` and `--all-units`, in that order.
+Each workspace retry also used `--all-repos` to select the child. This lets the trial observe step selection.
+Without that option, the workspace can skip the unchanged child before the program filter applies.
 After a false pass, the snapshot matched the broken input. The program had a `when_changed` filter.
 Each skip gave the reason `no changed path matches`. The output from a skipped program supplies no evidence.
 In all 48 trials, a new project with the same broken input failed. Each passed after repair.
@@ -1405,7 +1407,7 @@ In all 48 trials, a new project with the same broken input failed. Each passed a
 
 Use the debug runner from `b586f34` or the same runner sources in this change.
 We ran each command three times on macOS and Linux ARM64.
-Each command covers direct and workspace retries after both kinds of interruption.
+The commands in steps 3 and 4 cover direct and workspace retries after both kinds of interruption.
 
 1. In `runner/`, run `cargo build --locked --offline`. Return to the root.
 2. Run `python3 -B tools/probe_contention.py --burst`. Expect exit 0. This control releases the worker separately.

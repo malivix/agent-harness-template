@@ -71,6 +71,11 @@ class DeliveryInstructions(unittest.TestCase):
         self.assertTrue(retry)
         self.assertIn("../ship-a-change/SKILL.md#after-an-interruption", before)
         section = delivery.partition("## After an interruption\n")[2].partition("\n## ")[0]
+        isolate = "isolate the inputs, build files and reports"
+        repeat = "Repeat the affected checks"
+        self.assertIn(isolate, section)
+        self.assertIn(repeat, section)
+        self.assertLess(section.index(isolate), section.index(repeat))
         for term in ("snapshot", "when_changed", "SKIP", "--all-units", "--step"):
             with self.subTest(term=term):
                 self.assertIn(term, section)

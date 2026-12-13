@@ -16,6 +16,8 @@ use crate::real_path;
 use crate::record::Finding;
 use crate::verify::run_step::{Deadline, Listing, list_output};
 
+mod moves;
+
 /// One test a listing says runs.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Listed {
@@ -24,13 +26,18 @@ struct Listed {
     package: String,
 }
 
+impl Listed {
+    fn identity(&self) -> (&str, &str) {
+        (&self.package, &self.name)
+    }
+}
+
 /// The tests that run in a `cargo nextest list --message-format json` listing. A test runs
 /// when its `filter-match` status is `matches`.
 fn running(listing: &str) -> Result<BTreeSet<Listed>, HarnessError> {
     let invalid = |what: &str| HarnessError::Environment {
         what: format!("cargo nextest list printed JSON that {what}"),
-        install: "run cargo nextest list --locked --message-format json to see the output"
-            .to_owned(),
+        install: "run cargo nextest list --locked --workspace --message-format json".to_owned(),
     };
     let value: serde_json::Value = serde_json::from_str(listing)
         .map_err(|error| invalid(&format!("does not parse: {error}")))?;
@@ -80,15 +87,6 @@ pub fn running_names(listing: &str) -> Result<Vec<String>, HarnessError> {
     Ok(names.into_iter().collect())
 }
 
-/// True when the listed test name `listed` names the syntax name `name`: equal, or `name` is
-/// its last `::` parts.
-fn names(listed: &str, name: &str) -> bool {
-    listed == name
-        || listed
-            .strip_suffix(name)
-            .is_some_and(|rest| rest.ends_with("::"))
-}
-
 /// The findings of a test that runs in the merge-base listing and not in the head listing.
 /// `None` for the merge base means it has no workspace, so no test ran there.
 ///
@@ -97,7 +95,7 @@ fn names(listed: &str, name: &str) -> bool {
 ///
 /// A missing test is excused in two cases only. The same package still lists a test of that
 /// name in another binary. Or the syntax compare confirmed a move by body hash, in `moves`,
-/// and the head lists the moved name.
+/// and the listings have one unambiguous removal and addition in the expected packages.
 ///
 /// # Errors
 ///
@@ -113,15 +111,11 @@ pub fn no_longer_listed(
         return Ok(Vec::new());
     };
     let base = running(base)?;
+    let running: BTreeSet<_> = head.iter().map(Listed::identity).collect();
+    let confirmed = moves::confirmed(&base, &running, moves);
     let mut findings = Vec::new();
     for test in base.difference(&head) {
-        let same_package = head
-            .iter()
-            .any(|other| other.package == test.package && other.name == test.name);
-        let moved = moves.iter().any(|item| {
-            names(&test.name, &item.from) && head.iter().any(|other| names(&other.name, &item.to))
-        });
-        if same_package || moved {
+        if running.contains(&test.identity()) || confirmed.contains(&test.identity()) {
             continue;
         }
         findings.push(Finding {
@@ -184,8 +178,8 @@ pub(super) fn nextest_on(root: &Path, path: &OsStr) -> Result<Command, HarnessEr
     Ok(command)
 }
 
-/// Runs `cargo nextest list --locked --message-format json` in `dir`, with the pinned tools
-/// of the main checkout of `root`. Unit tests never call it, because it builds every test binary.
+/// Runs `cargo nextest list --locked --workspace --message-format json` in `dir`.
+/// Use the pinned tools of the main checkout of `root`.
 ///
 /// # Errors
 ///
@@ -199,7 +193,14 @@ pub(super) fn list_with_deadline(
     dir: &Path,
     deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
-    let args = ["list", "--locked", "--message-format", "json"];
+    // Match test-all and accept even when Cargo selects only a root package or default members.
+    let args = [
+        "list",
+        "--locked",
+        "--workspace",
+        "--message-format",
+        "json",
+    ];
     let output = match list_output(nextest(root)?.args(args).current_dir(dir), deadline)? {
         Listing::Output(output) => output,
         Listing::StartError(error) => {

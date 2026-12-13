@@ -20,6 +20,10 @@ pub use matched::Matched;
 /// A test that moved, by its name at the merge base and at the head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Move {
+    /// The package at the merge base.
+    pub from_package: String,
+    /// The package at the head.
+    pub to_package: String,
     /// The name at the merge base, as in `tests::adds`.
     pub from: String,
     /// The name at the head.
@@ -90,10 +94,14 @@ pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
         for old in olds.iter().skip(news.len()) {
             let moved = pool.take(old);
             if let Some(new) = moved {
-                matched.moves.push(Move {
-                    from: old.name.clone(),
-                    to: new.name.clone(),
-                });
+                if old.kind == ItemKind::Test {
+                    matched.moves.push(Move {
+                        from_package: old.package.clone(),
+                        to_package: new.package.clone(),
+                        from: old.name.clone(),
+                        to: new.name.clone(),
+                    });
+                }
                 matched.findings.extend(weakened(old, new));
             } else if old.kind == ItemKind::Test || old.assertions > 0 {
                 matched.findings.push(removed(old));

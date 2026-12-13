@@ -4,8 +4,8 @@
 //! It reads `harness/milestones.toml`. A test serves a feature ID when the last `::` part of
 //! its name starts with `accept_`, the ID in lower case without the dash, and `_`, as
 //! `accept_t01_kills_server_that_ignores_term` serves `T-01`. It lists the tests with
-//! `cargo nextest list --locked --message-format json`, the flags plan 3 read for the
-//! pinned nextest. An ID with no test exits 1 before any test runs. A range with no ID runs
+//! `cargo nextest list --locked --workspace --message-format json` to match the run.
+//! An ID with no test exits 1 before any test runs. A range with no ID runs
 //! no program at all, so `accept M0` exits 0 with zero tests.
 
 use std::path::Path;

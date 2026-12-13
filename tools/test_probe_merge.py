@@ -1,5 +1,6 @@
 """Replay the three GitHub responses without a network or a token."""
 
+import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -135,6 +136,25 @@ class MergeProbeTest(unittest.TestCase):
         pr = {"state": "closed", "merged_at": "2026-01-01T10:01:00Z"}
         report = self.replay(1, "link", pr=pr, run={"pull_requests": []})
         self.assertIn("before", report)
+
+
+class ResponseTest(unittest.TestCase):
+    def read(self, program):
+        if __package__:
+            from . import probe_merge
+        else:
+            import probe_merge
+        return probe_merge.read_response([sys.executable, "-c", program])
+
+    def test_duplicate_repository_id_is_incomplete_evidence(self):
+        with self.assertRaisesRegex(ValueError, "record-duplicate"):
+            self.read("""print('{"repo":{"id":101,"id":102}}')""")
+
+    def test_use_the_complete_github_response_or_reject_it(self):
+        prefix = "import sys; sys.stdout.write('{}'.ljust(8 * 1024 * 1024"
+        self.assertEqual(self.read(prefix + "))"), {})
+        with self.assertRaisesRegex(ValueError, "record-response"):
+            self.read(prefix + " + 1))")
 
 
 if __name__ == "__main__":

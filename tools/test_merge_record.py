@@ -1,6 +1,7 @@
 """Exercise the optional local record across a simulated squash merge."""
 
 import json
+import os
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -143,6 +144,40 @@ class MergeRecordTest(unittest.TestCase):
                         record[key] = dict(saved, id=value)
                         self.invoke("--check", 1, "Different run")
                 record[key] = saved
+
+    def test_conflicting_job_numbers_cannot_hide_behind_the_last_field(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        data = self.file.read_bytes()
+        self.file.write_bytes(data.replace(b"{", b'{"job": 150,', 1))
+        self.invoke("--check", 1, "(record-duplicate)")
+
+    def test_no_partial_success_on_deep_record(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        self.file.write_bytes(b"[" * 2000 + b"0" + b"]" * 2000)
+        self.invoke("--check", 1, "(record-json)")
+
+    def test_check_file_limit_includes_the_last_byte(self):
+        self.invoke("--save", 0, "saved")
+        self.merge()
+        data = self.file.read_bytes().ljust(64 * 1024)
+        self.file.write_bytes(data)
+        self.invoke("--check", 0, "tree matches")
+        self.file.write_bytes(data + b" ")
+        self.invoke("--check", 1, "(record-size)")
+
+    def test_invalid_file_type_does_not_block_the_reader(self):
+        self.merge()
+        self.file = Path(os.devnull)
+        self.invoke("--check", 1, "(record-file)")
+
+    def test_save_cannot_publish_a_record_too_large_to_verify(self):
+        name = "x" * (64 * 1024)
+        for obj in (self.pr, self.run["pull_requests"][0], self.history["workflow_runs"][0]["pull_requests"][0]):
+            obj["base"]["ref"] = name
+        self.invoke("--save", 1, "(record-size)")
+        self.assertFalse(self.file.exists())
 
     def test_squash_keeps_the_reviewed_result_when_the_run_loses_the_link(self):
         self.invoke("--save", 0, "saved")

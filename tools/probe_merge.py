@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -12,11 +13,48 @@ from tempfile import NamedTemporaryFile
 from typing import NamedTuple
 
 if __package__:
+    from .bounded_output import OutputTooLarge, read_output
     from .ci_checkouts import CheckoutError, download_log, read_job
 else:
+    from bounded_output import OutputTooLarge, read_output
     from ci_checkouts import CheckoutError, download_log, read_job
 
 PR_EVENTS = ("pull_request", "pull_request_review")
+RECORD_BYTES = 64 * 1024
+RESPONSE_BYTES = 8 * 1024 * 1024
+READ_SECONDS = 20
+
+
+class RecordError(ValueError):
+    def __init__(self, code, problem, remedy):
+        super().__init__(f"{problem} (record-{code})\nhelp: {remedy}")
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise RecordError("duplicate", "repeated JSON field", "get the original record or response")
+    return fields
+
+
+def decode_record(data):
+    try:
+        record = json.loads(data, object_pairs_hook=unique_fields)
+    except RecordError:
+        raise
+    except (ValueError, RecursionError):
+        record = None
+    if not isinstance(record, dict):
+        raise RecordError("json", "invalid JSON object", "check the original record or response")
+    return record
+
+
+def read_response(args):
+    try:
+        return decode_record(read_output(args, RESPONSE_BYTES, READ_SECONDS))
+    except OutputTooLarge:
+        raise RecordError("response", "GitHub response exceeds `8 MiB`",
+                          "inspect the complete response separately") from None
 
 
 def valid_sha(sha):
@@ -27,8 +65,7 @@ def github(path):
     args = ["gh", "api", "repos/{owner}/{repo}/" + path]
     if path.endswith("/logs"):
         return download_log([*args, "--allow-escape-sequences"])
-    raw = subprocess.check_output(args, timeout=20, stderr=subprocess.PIPE)
-    return json.loads(raw)
+    return read_response(args)
 
 
 def require(ok, message):
@@ -154,14 +191,15 @@ def merge_tree(read, sha, parents):
     return tree
 
 
-class RecordError(ValueError):
-    def __init__(self, code, problem, remedy):
-        super().__init__(f"{problem} (record-{code})\nhelp: {remedy}")
+def check_size(data):
+    if len(data) > RECORD_BYTES:
+        raise RecordError("size", "record exceeds `64 KiB`", "check the original record and branch names")
+    return data
 
 
 def record_bytes(record):
     """Preserve the exact JSON encoding used for existing records, including the final LF."""
-    return json.dumps(record, sort_keys=True).encode() + b"\n"
+    return check_size(json.dumps(record, sort_keys=True).encode() + b"\n")
 
 
 def save_record(path, record):
@@ -179,15 +217,23 @@ def save_record(path, record):
         raise ValueError("Cannot save the record. Check the directory and hard link support.") from None
 
 
+def open_input(path, flags):
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
 def verify_record(path, record):
     try:
-        saved = json.loads(path.read_bytes())
-    except (OSError, ValueError):
-        raise ValueError("Cannot read the record. Use the original file.") from None
-    require(isinstance(saved, dict) and saved.get("tree") == record["tree"],
+        with open(path, "rb", opener=open_input) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise RecordError("file", "invalid record type", "use the original regular file")
+            saved = decode_record(check_size(stream.read(RECORD_BYTES + 1)))
+    except OSError:
+        raise RecordError("read", "cannot read the record", "use the original file") from None
+    require(saved.get("tree") == record["tree"],
             "The merged tree differs from the saved tree. Compare the files.")
-    require(json.dumps(saved, sort_keys=True) == json.dumps(record, sort_keys=True),
-            "The saved record differs. Compare the PR, job and attempt.")
+    require(saved.keys() == record.keys() and all(
+        type(saved[key]) is type(value) and saved[key] == value for key, value in record.items()
+    ), "The saved record differs. Compare the PR, job and attempt.")
 
 
 class Attempt(NamedTuple):

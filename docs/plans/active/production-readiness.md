@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,035 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,091 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -93,6 +93,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [counter](#can-a-grade-change-sides) rejected all 500 changes to the assignments.
   The [historical trials](#which-historical-failures-can-we-use) identified a partial repair that changed the failing assertion.
   Next, select fresh cases by the failure they expose.
+- 2026-12-13. The [recovery command](#can-the-recovery-command-miss-a-library-defect) detected all six faults.
+  The [workspace trial](#what-does-a-fresh-build-cost-on-a-real-workspace) exposed failures outside the changed package.
+  Next, compare the cost and failures on a second host.
 
 ## Decision log
 
@@ -108,6 +111,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Check restored Cargo inputs with a separate build. See [R-140](../../rulings.md). | The selected tests can still run an old binary. |
 | 2026-12-13 | **Proposed.** Separate review inputs. See [R-141](../../rulings.md). | The second task can replace the first before the reviewer starts. |
 | 2026-12-13 | **Proposed.** Match grades by thread. See [R-142](../../rulings.md). | The same header can conceal an exchange of the prompt results. |
+| 2026-12-13 | **Proposed.** Repeat the library examples and Clippy after recovery. See [R-143](../../rulings.md). | The cached gate and a fresh nextest run both missed a broken example. |
 
 ## Not in scope
 
@@ -131,6 +135,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by eight words. |
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
+| Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
 | Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |
 | Check disagreement for both prompts and run the original command | 11/14 → 14/14 changes detected | helped | The first tests checked disagreement only for the comparison prompt. |
@@ -826,14 +831,14 @@ To repeat the comparison, use these changes to the trials above.
 2. Replace the temporary `quick` step with the installed Rust pack's fast `test` step.
    In the quality row, set `step = "test"` and `tool = "cargo-nextest"`.
    Check the gate row and both names in the JUnit report after each run.
-3. Use the direct command below for step 5 and the check after repair. Keep the reports separate.
+3. Use the [original command](https://github.com/malivix/agent-harness-template/blob/0d9a8c1/template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs) for this comparison and the repeat after repair. Keep the reports separate.
    Expect the failed assertion before repair and two passes after repair.
 
 | Command with the broken input | Default folders | Separate intermediate folder |
 | --- | ---: | ---: |
 | All units with the old build | 0/2 | 0/2 |
 | All units with a new target folder | 2/2 | 0/2 |
-| [Direct command in the delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs) | 2/2 | 2/2 |
+| Original direct command | 2/2 | 2/2 |
 
 Each ratio counts failures detected. The direct command gave exit 100 and `1 passed, 1 failed, 0 skipped`.
 All four repairs gave exit 0 and `2 passed, 0 skipped`. Each direct check took 0.574 to 0.601 seconds.
@@ -848,6 +853,100 @@ With new folders, the same test failed in 13.694 seconds.
 When I restored the original file, the second build still failed in 0.047 seconds.
 Another fresh build passed in 13.618 seconds. These single observations include local build time.
 Use new folders after repair, too.
+
+### Can the recovery command miss a library defect?
+
+**Yes.** At `0d9a8c1`, the [command](https://github.com/malivix/agent-harness-template/blob/0d9a8c1/template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs)
+rebuilt the nextest binaries. It missed a failure in a documentation test and a Clippy warning.
+Run the [three checks](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs) after a restore or a link change.
+Keep the normal gate. A pass in one command cannot clear a failure in another.
+
+**Repeat the trial.** Use Rust 1.100.0 and nextest 0.9.152 on macOS.
+
+1. Prepare the two packages from the [restore trial](#can-all-units-pass-with-an-old-test-binary).
+   Use the Rust pack control. Copy the fast steps `clippy`, `test` and `doctest` and their quality rows.
+   Keep the gate header and the quality file version. Omit the temporary `quick` step and its row.
+   Replace the member's `src/lib.rs` with this file.
+
+   ```rust
+   /// Return the cycle limit.
+   ///
+   /// ```
+   /// assert_eq!(consumer::limit(), 7);
+   /// ```
+   pub fn limit() -> u8 { 7 }
+
+   #[test]
+   fn positive() { assert!(limit()>0); }
+   ```
+
+2. Save two copies before the first build. In one copy, change only `{ 7 }` to `{ 8 }`.
+   Run `harness verify fast --all-units`. Expect a pass for all three steps.
+3. Move the faulty copy over the member file. Keep its original modification time.
+   Repeat the gate. Examine the result for `limit` in `doctest.log`.
+   Run the recovery command with `targets=with-lib`. Expect exit 101 with `left: 8` and `right: 7`.
+4. Restore the good copy. Repeat the gate and the recovery command. Expect exit 0 from both.
+5. Start again for the other two cases. For the Clippy case, use `{ 7+0 }` as the fault. Expect `identity_op`.
+   For the unit case, use `assert!(consumer::limit() < 10);` in the example throughout the trial.
+   Change the return value to zero in the faulty copy. Expect `positive` to fail.
+
+| Restored fault | Cached gate | New command | Checks after the failure |
+| --- | --- | --- | --- |
+| Library returns 8 instead of 7 | Pass | Exit 101 | Clippy did not run. |
+| Addition of zero | Pass | Exit 101 | Clippy ran last. |
+| Zero limit | Pass | Exit 100 | Documentation tests and Clippy did not run. |
+
+I used a temporary project without Git. The gate skipped generated drift because the fixture has no policy file.
+Each row gave the same result with the default folders in sh and a separate build folder in zsh.
+The command detected all six faults in 0.588 to 1.099 seconds each. All six repairs passed in 1.071 to 1.144 seconds each.
+The earlier file and link trials also detected all four faults and passed after repair.
+A binary package without a library passed with `targets=no-lib`.
+Ten shell cases with substitute tools passed in each of sh, Bash, dash and zsh on macOS.
+The Linux container on the same host covered sh, Bash and dash with substitute tools only.
+
+### What does a fresh build cost on a real workspace?
+
+**The cached build missed the defect in 1,354 tests.**
+I used an archive of [ripgrep 16.0.0](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496)
+with ten packages. I kept the original lock file and added the Rust pack's nextest settings.
+On macOS I used the same tool versions as above with cached dependencies and one nextest worker.
+I excluded [15.1.0](https://github.com/BurntSushi/ripgrep/blob/af60c2de9d85e7f3d81c78601669468cf02dabab/tests/util.rs#L176)
+from the comparison. Its integration tests looked for `../rg` in a location without that executable.
+
+1. Prepare an old copy of `crates/globset/src/lib.rs`. Replace `self.len == 0` with `self.len == 1` in the copy.
+2. Set `NEXTEST_TEST_THREADS=1` for the direct commands.
+   Run the nextest command from the recovery procedure with the default build folders. Expect `1354 passed, 1 skipped`.
+3. Restore the faulty copy with its old file time. Repeat nextest with the same folders and then with two new folders.
+   Compare the new reports and the output. Repeat both commands after repair.
+
+| Input | Cached nextest | Nextest with new folders |
+| --- | --- | --- |
+| Fault | 1,354 passed in 19.393 s | `glob::tests::basename_class` failed in 11.361 s |
+| Repair | 1,354 passed in 19.589 s | 1,354 passed in 30.687 s |
+
+Times include the build. The failed run stopped after 12 tests. Each run excluded the upstream `candidate_lines` test.
+The three successful repeats had the same package and test names as the control.
+
+**Scheduling.** With the original sources, I removed the worker limit and added `--no-fail-fast` for six cached runs.
+For runs 2, 3 and 6, I added this group to the temporary nextest settings.
+
+```toml
+[test-groups.temporary]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'package(=ignore)'
+test-group = 'temporary'
+```
+
+All six ran the same 1,354 tests. Without the group, three, five and four tests failed in `ignore`.
+Several failures reported missing temporary files. With the group, all three runs passed in 3.231 to 3.413 seconds.
+This comparison does not establish the cause of each failure.
+
+**Limit.** In a clean Git clone with the group, the new recovery command passed 1,354 tests and 23 documentation tests.
+It skipped one test and ignored two examples. Clippy reported nine warnings in `grep-matcher`.
+The command stopped with exit 101 after 18.862 seconds. The project did not pass the complete check.
+These local trials give no result for a team installation, hosted CI or other machines.
 
 ### Selection in a large project
 

@@ -305,8 +305,7 @@ def locate(number, lines, terms, anchor):
         yield read_range(number, start, last, parents)
 
 
-def read_document(name):
-    """Walk from the checkout without following links or waiting on pipes."""
+def document_path(name):
     parts = name.split("/")
     if (
         len(parts) < 2
@@ -315,15 +314,53 @@ def read_document(name):
         or any(not part or part.startswith(".") for part in parts)
     ):
         raise ValueError("invalid document path")
+    return tuple(parts[:-1]), parts[-1]
+
+
+def open_folder(parts, stack):
+    """Keep the walk under docs without following directory links."""
+    parent = None
+    for part in parts:
+        parent = os.open(
+            part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
+        )
+        stack.callback(os.close, parent)
+    return parent
+
+
+class SelectionChanged(ValueError):
+    """A direct Markdown entry differs from the explicit selection."""
+
+
+def check_siblings(files):
+    """Check names only. Never expand the set of files to open."""
+    expected = defaultdict(set)
+    for name in files:
+        folder, leaf = document_path(name)
+        expected[folder].add(leaf)
+    for folder, remaining in expected.items():
+        if len({name.casefold() for name in remaining}) != len(remaining):
+            raise SelectionChanged("ambiguous letter case")
+        with ExitStack() as stack:
+            parent = open_folder(folder, stack)
+            with os.scandir(parent) as entries:
+                for entry in entries:
+                    if not entry.name.casefold().endswith(".md"):
+                        continue
+                    if entry.name not in remaining:
+                        raise SelectionChanged
+                    remaining.remove(entry.name)
+            if remaining:
+                raise SelectionChanged
+
+
+def read_document(name):
+    """Walk from the checkout without following links or waiting on pipes."""
+    folder, leaf = document_path(name)
     with ExitStack() as stack:
-        parent = None
-        for part in parts[:-1]:
-            parent = os.open(
-                part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
-            )
-            stack.callback(os.close, parent)
+        parent = open_folder(folder, stack)
         fd = os.open(
-            parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
+            leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent
         )
         stack.callback(os.close, fd)
         info = os.fstat(fd)
@@ -368,7 +405,7 @@ class Once(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest) is not None:
             parser.error(f"repeated option\nhelp: specify {option_string} only once")
-        setattr(namespace, self.dest, values)
+        setattr(namespace, self.dest, True if self.nargs == 0 else values)
 
 
 def main():
@@ -390,6 +427,10 @@ def main():
         "--expect", action=Once, help="require the previous source snapshot"
     )
     parser.add_argument(
+        "--siblings", action=Once, nargs=0,
+        help="require all direct .md entries in each selected folder",
+    )
+    parser.add_argument(
         "--repeat",
         action=Once,
         metavar="start|RECEIPT",
@@ -397,7 +438,11 @@ def main():
     )
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
-    if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
+    if (
+        not hasattr(os, "O_NOFOLLOW")
+        or os.open not in os.supports_dir_fd
+        or (args.siblings and os.scandir not in os.supports_fd)
+    ):
         parser.error("unsupported file access\nhelp: read the sources directly")
     key = args.related if args.related is not None else args.anchor
     if key is not None and not re.fullmatch(r"[a-z0-9_-]+", key):
@@ -410,6 +455,8 @@ def main():
         )
 
     try:
+        if args.siblings:
+            check_siblings(args.files)
         if args.as_of is not None:
             notes = Notes(parse_date(args.as_of))
             snapshot = scan(args.files, notes.visit)
@@ -427,12 +474,22 @@ def main():
 
             snapshot = scan(args.files, search)
             reports = (matches,)
+        content = snapshot
+        if args.siblings:
+            # A receipt for selected files alone cannot prove folder coverage.
+            snapshot = hashlib.sha256(b"siblings-v1\0" + bytes.fromhex(snapshot)).hexdigest()
         if (args.expect is not None and snapshot != args.expect) or scan(
             args.files
-        ) != snapshot:
+        ) != content:
             parser.error(
                 "sources changed\nhelp: reopen the original files and repeat the review"
             )
+        if args.siblings:
+            check_siblings(args.files)
+    except SelectionChanged as error:
+        parser.error(
+            f"{str(error) or 'incomplete selection'}\nhelp: check the list or read shared originals directly"
+        )
     except OverflowError as error:
         parser.error(f"{error}\nhelp: read the sources directly")
     except (OSError, ValueError) as error:

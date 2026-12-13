@@ -38,6 +38,7 @@ For compiler errors, see the [installation guide](docs/guide/README.md#2-install
 ### 2. Add the harness to a project
 
 1. Record your existing checks and settings. For Git, identify the actual default branch.
+   If the project has a `harness/` folder, [check its settings](docs/guide/README.md#check-existing-settings-before-installation) first.
 2. At the project root, run the command below. Replace the sample name and owner login.
 
 ```sh

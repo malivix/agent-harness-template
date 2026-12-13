@@ -45,6 +45,8 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
 `docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
+The [settings trial](#can-an-installation-fail-after-it-writes-the-lock) adds `tools/check_existing.py` and `tools/test_check_existing.py` to the setup paths.
+
 The path dependency trial adds `tools/probe_cargo_paths.py` to the Cargo paths below.
 
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
@@ -58,6 +60,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [existing settings](#can-an-installation-fail-after-it-writes-the-lock). Run `python3 -B -m unittest tools.test_check_existing`.
 - [x] Compare [both CI checkouts](#did-both-jobs-check-out-the-preview). Run `python3 -B -m unittest tools.test_ci_checkouts`.
 - [x] Check [authority changes](#can-a-shorter-guide-lose-an-owner-decision). Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Compare independent standards. Run `python3 -B -m unittest tools.test_compare_standards`.
@@ -368,6 +371,66 @@ I also installed the core from `25eea1a` into two folders. I edited one copy of 
 The upgrade preview reported `update` for the original and `skip-edited` for the local copy. It changed neither file.
 After two upgrades, the first folder had the new runbook. The second retained the local edit and the new `.harness-new` copy.
 Both folders passed `harness verify fast`.
+
+### Can an installation fail after it writes the lock?
+
+Yes. At `2041cd1`, [init](../../../runner/src/commands/init.rs) writes the lock before it reads the tool settings.
+The [initial check](../../../runner/src/sync.rs) reads the project and policy files and selected agent settings.
+It does not check the three files in the [installation trial](../../guide/README.md#check-existing-settings-before-installation).
+
+I used a local copy of the original source at `51e408a` and a later copy after 235 first-parent commits.
+I used separate Git clones and selected the Rust pack by detection. I ran no project build or installation of pinned tools.
+The original had 647 tracked files. The later copy had 1,427.
+
+- Both installations kept the three settings files and left 45 copies with the suffix `.harness-new`.
+  Each changed eight tracked files. Both previews reported `up to date`. Both sync checks found four conflicts.
+- The original installation returned 0. The later one returned 3 for an unsupported table in the tools file.
+  It had already written the lock. The harness check also found a timeout of 4,500 seconds above the 3,600-second limit.
+
+The [reference tests](../../../runner/NOTES.md) measure a different property.
+All 34 passed at the original revision. The later copy failed six tests.
+One concerned dependency rules, three concerned workflows and two concerned provenance.
+Those failures alone cannot predict whether installation works.
+
+**Settings replay.** I took the two endpoints and the 18 intermediate revisions that changed at least one of the three files.
+I ran the optional check with three workers on macOS. I repeated the trial after a reporting change.
+Both runs gave the same results. All 60 inputs kept their original bytes.
+
+| Result | Snapshots |
+| --- | ---: |
+| All three files parsed | 4 |
+| The runner rejected the tools file | 6 |
+| The runner rejected the tools and gates files | 10 |
+
+The repeat took 1.1 to 2.2 seconds per snapshot, excluding the build.
+The snapshots come from one history. This trial gives no estimate of the failure rate in other projects.
+
+**Single faults.** I tested each file separately in a new core project with Git and again without Git.
+I ran the optional check before `init`. I continued in disposable folders to observe the later results.
+The table gives exit codes. The two layouts agreed. All six installations wrote the lock.
+
+| Fault | Optional check | `init` | `sync --check` | `check-harness` | `upgrade --check` | `verify fast --step agents-md` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unsupported table in tools | 1 | 3 | 0 | 0 | 0 | 0 |
+| Unknown key in quality | 1 | 0 | 0 | 0 | 0 | 3 |
+| Excessive timeout in gates | 1 | 0 | 0 | 3 | 0 | 3 |
+
+The focused verification needs no project tool. Its success cannot establish that tool settings are valid.
+
+**Repeat the checks.** From this repository, build the debug runner and run the [trial tests](../../../tools/test_check_existing.py).
+
+```sh
+(cd runner && cargo build --locked --offline --bin harness --target-dir target) &&
+    python3 -B -m unittest tools.test_check_existing
+```
+
+Each file has a separate temporary project. The tool check uses `init`.
+The gates check runs the built-in `check agents-md`. The quality check uses the core gates and a focused verification.
+For each success, the same command must reject a malformed file at the expected path.
+A silent command returned success before this control. A concurrent edit also left a success line before the final comparison.
+The reader now checks the three inputs again before printing any results. It cannot detect an edit that changes back.
+
+The optional check does not change `init`. See [OQ-006](../../owner-queue.md) for the proposed runner correction.
 
 ### Can an installation pass without its instructions?
 

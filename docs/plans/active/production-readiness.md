@@ -132,7 +132,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
-  Next, check whether two simultaneous units can resolve different report names to one file.
+  Two projects also shared one report through links. Next, check which report paths an installed workspace can share.
 
 - 2026-12-13. A [mixed pair](#can-a-complete-test-report-hide-an-old-worker) missed 15 faults and retained 15 failures after repair.
   Next, interrupt one worker. Check whether a late result can replace a retry for the same test.
@@ -375,7 +375,8 @@ Yes. Use [one empty report folder per attempt and group](../../../template/.agen
 Check the resolved path. The same absolute path can serve several checkouts.
 Keep the earlier failure. Compare the process exit, the gate and each expected test ID.
 
-At `90b242c`, I ran the [interruption probe](../../../tools/probe_interruption.py) with the generic `junit` parser.
+I used the runner from `90b242c` with the generic `junit` parser.
+Use the [interruption probe](../../../tools/probe_interruption.py) from this revision. The earlier probe lacks `--junit`.
 Build the debug runner with `(cd runner && cargo build --locked --offline)` after caching the locked sources.
 Run these commands separately on macOS or Linux.
 
@@ -397,7 +398,8 @@ It moves the reports aside before checking the repair.
 
 Exit 2 means the trial cannot establish the result. Four separate changes produced exit 2.
 I omitted the repair write, changed the expected test name, emptied the saved copy or suppressed the late write.
-Each command took 1.0 to 1.6 seconds on macOS and 0.25 to 0.34 seconds in a Linux container.
+The workers used named pipes to order the writes.
+Each command took 0.63 to 0.77 seconds on macOS and 0.16 to 0.22 seconds in a Linux container.
 I ran each command three times per system. Both systems used ARM64 and Rust 1.100.0.
 These were selected steps. They cannot establish a full tier result.
 
@@ -414,6 +416,23 @@ I ran 11 steps three times on each system. Each row below summarizes six results
 - Two copies of the tax test gave PASS with two examined. The total was absent.
   Running only the tax test or skipping the total gave PASS with one examined.
 - A passing report with exit 7 gave FAIL. The wrapper must preserve the test command's exit status.
+
+#### Two projects with the same test IDs
+
+I ran two verifiers on the tax and total reports. Each project used its own checkout.
+The earlier program waited. The second wrote and saved its report. The earlier program then wrote its report.
+I compared each saved copy and both gate records with the original pytest results.
+I exchanged the valid report and the failing report. I repeated each order three times per system.
+
+| Output of both programs | False passes | False failures |
+| --- | ---: | ---: |
+| Same file through a relative path | 6/6 | 6/6 |
+| Symbolic link to the report directory | 6/6 | 6/6 |
+| Two hard links to one report | 6/6 | 6/6 |
+| Separate files | 0/6 | 0/6 |
+
+Both programs wrote in place and exited zero. All earlier programs received their own verdicts.
+The table counts the second program. A hard link can share a file even if the absolute paths differ.
 
 These trials use local files and synthetic inputs. They do not measure other parsers or hosted report collection.
 The runner change needs an owner decision. See [OQ-010](../../owner-queue.md).

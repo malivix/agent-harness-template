@@ -10,6 +10,8 @@ every retry. Each trial uses its own temporary workspace without Git.
 import argparse
 import json
 import os
+import select
+import shlex
 import signal
 import subprocess
 import sys
@@ -29,7 +31,7 @@ VERIFY_SECONDS = 12
 
 # Hold a copy of the previous input until the new build has written its output.
 # The separate shell allows a step timeout to leave a worker behind.
-START_WORKER = """set -eu
+PROGRAM = """set -eu
 worker_limit=800
 retry_limit=50
 wait_for() {
@@ -54,20 +56,14 @@ fi
 output=.artifacts/product
 if test -f .artifacts/isolate; then output=.artifacts/fresh; fi
 cp src/value "$output"
-"""
-WAIT_FOR_WORKER = """if test -f .artifacts/ready && test ! -f .artifacts/done; then
+if test -f .artifacts/ready && test ! -f .artifacts/done; then
     touch .artifacts/built
     wait_for .artifacts/done "$retry_limit" || exit 2
 fi
-"""
-PROGRAM = (
-    START_WORKER
-    + WAIT_FOR_WORKER
-    + """value=$(cat "$output")
+value=$(cat "$output")
 echo "$(cat src/value) $value"
 test "$value" = valid
 """
-)
 
 
 class InvalidTrial(ValueError):
@@ -161,7 +157,7 @@ def prepare(base, cause):
     return root
 
 
-def interrupt(stack, binary, root, cause, previous="valid"):
+def interrupt(stack, binary, root, cause, previous="valid", ready_pipe=None):
     artifacts = root / ".artifacts"
     artifacts.mkdir(exist_ok=True)
     stack.callback((artifacts / "stop").touch)
@@ -170,7 +166,13 @@ def interrupt(stack, binary, root, cause, previous="valid"):
     (root / "src/value").write_text(previous)
     first = launch(stack, binary, root.parent, root, "first")
     ready = artifacts / "ready"
-    until_signal(first, ready.exists)
+    if ready_pipe is None:
+        until_signal(first, ready.exists)
+    elif (
+        not select.select([ready_pipe], [], [], VERIFY_SECONDS)[0]
+        or os.read(ready_pipe, 1) != b"1"
+    ):
+        raise InvalidTrial("missing JUnit worker signal")
     if not ready.exists() or read_evidence(artifacts / "old") != previous:
         raise InvalidTrial("the worker did not save its input")
     if cause is Cause.STOPPED:
@@ -265,20 +267,64 @@ def trial(binary, route, cause, mode):
         return Result.STALE if stale else Result.DETECTED
 
 
+# Each listener opens its pipe before it signals the next writer. A failed
+# peer cannot leave a surviving worker blocked on opening or reading a pipe.
+JUNIT_WORKER = """import os
+import select
+import shutil
+from pathlib import Path
+
+limit = 10
+folder = Path(".artifacts")
+
+
+def signal(name):
+    fd = os.open(folder / name, os.O_WRONLY | os.O_NONBLOCK)
+    try:
+        os.write(fd, b"1")
+    finally:
+        os.close(fd)
+
+
+def exchange(send, receive):
+    fd = os.open(folder / receive, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        signal(send)
+        if not select.select([fd], [], [], limit)[0] or os.read(fd, 1) != b"1":
+            raise TimeoutError(receive)
+    finally:
+        os.close(fd)
+
+
+if (folder / "hold").exists():
+    shutil.copyfile("src/value", folder / "old")
+    (folder / "ready").touch()
+    exchange("saved", "replace")
+    (folder / "old").replace(folder / "product")
+    (folder / "done").touch()
+    signal("replaced")
+else:
+    output = folder / ("fresh" if (folder / "isolate").exists() else "product")
+    shutil.copyfile("src/value", output)
+    shutil.copyfile(output, folder / "written")
+    if not (folder / "done").exists():
+        exchange("replace", "replaced")
+"""
+
+
 REPORT = '<testsuite><testcase classname="Order" name="price">{}</testcase></testsuite>'
 PASS_XML = REPORT.format("")
 FAIL_XML = REPORT.format("<failure/>")
 
 
-def check_junit(binary, root, route, report, expected):
-    gate, code = run_gate(binary, root, route, "--step", "quick")
+def read_junit(gate, code, report, expected):
     row = read_gate(gate, code, ("quick",))
     step = read_record(gate.parent / "quality/quick.json")
     if (
         step.get("step") != "quick"
         or type(step.get("examined")) is not int
         or step["examined"] != 1
-        or read_evidence(root / ".artifacts/written") != expected
+        or read_evidence(report.parent / "written") != expected
     ):
         raise InvalidTrial("missing test or incorrect report before the late write")
     actual = read_evidence(report)
@@ -306,6 +352,11 @@ def check_junit(binary, root, route, report, expected):
     raise InvalidTrial("JUnit report disagrees with the gate or test result")
 
 
+def check_junit(binary, root, route, report, expected):
+    gate, code = run_gate(binary, root, route, "--step", "quick")
+    return read_junit(gate, code, report, expected)
+
+
 def junit_trial(binary, route, mode):
     with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
         root = setup(Path(work).resolve(), False)
@@ -315,10 +366,16 @@ def junit_trial(binary, route, mode):
         parser = f'parser = "junit"\nreport = ".artifacts/{name}"'
         gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
         # The exporter exits successfully. The report carries the test verdict.
+        (root / "trial.py").write_text(JUNIT_WORKER)
         (root / "trial.sh").write_text(
-            START_WORKER + 'cp "$output" .artifacts/written\n' + WAIT_FOR_WORKER
+            f"exec {shlex.quote(sys.executable)} -I -B trial.py\n"
         )
-        interrupt(stack, binary, root, Cause.STOPPED, PASS_XML)
+        artifacts.mkdir()
+        for pipe in ("saved", "replace", "replaced"):
+            os.mkfifo(artifacts / pipe)
+        saved = os.open(artifacts / "saved", os.O_RDWR | os.O_NONBLOCK)
+        stack.callback(os.close, saved)
+        interrupt(stack, binary, root, Cause.STOPPED, PASS_XML, saved)
         if mode is OutputMode.ISOLATED:
             (artifacts / "isolate").touch()
         source = root / "src/value"

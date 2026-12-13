@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [quote lookup](../../research/measurement/results/2026-12-13-review-locations.md) brings the core to 40,250 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,259 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -65,6 +65,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [Python consumers](../../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer).
+  Run `python3 -B tools/probe_local_checks.py GuideExamples.test_python_consumer` and `python3 -B tools/probe_template.py`.
+
 - [x] Check [a squash from another checkout](#can-a-second-checkout-confirm-a-squash-without-the-original-file).
 
 - [x] Replay historical defects. Check disputed grades separately with `python3 -B -m unittest tools.test_score_reviews`.
@@ -106,6 +109,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [local comparison](../../research/measurement/results/2026-12-13-shared-python.md) kept the skills and checks constant.
+  Next, compare changes across several levels of dependencies. Define ambiguous input types before scoring.
 
 - 2026-12-13. The [handoff trial](#can-a-second-checkout-confirm-a-squash-without-the-original-file) verified ten squashes in a clean clone.
   Next, have a separate team retain the digest before merge and compare the result afterward.
@@ -191,6 +197,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Confirm the full test IDs for affected packages. See [R-165](../../rulings.md). | The fast check passed with a consumer outside the selected folders. |
 | 2026-12-13 | **Proposed.** Check affected packages outside Cargo membership separately. See [R-152](../../rulings.md). | The wider gate missed two independent defects. |
 | 2026-12-13 | **Proposed.** Read the installed files on demand. See [R-151](../../rulings.md). | The template lacks local edits. |
 | 2026-12-13 | **Proposed.** Cite the exact run and separate PASS from REPORT. | A retry printed one pass with no PASS row. See [R-150](../../rulings.md). |
@@ -220,6 +227,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Longer local instructions for shared code | 4/4 → 4/4 omitted tests run | no effect | Both versions found both failures. Keep the ten lines. |
+| Delivery skill for all languages | 40,250 → 40,259 core words | not measured | A fresh reader identified the omitted test and the repeat procedure. We lack a comparison with the previous skill. |
 | Quote lookup in the review skill | [Citation replay](../../research/measurement/results/2026-12-13-review-locations.md#how-we-checked-the-locations) | not measured | We measured the lookup. We have no comparison with manual checking under the earlier instructions. |
 | Layout guide | 1,029 → 897 words | helped | Same headings and root commands. The guide now explains how shared edits affect both copies. Reader outcomes remain unmeasured. |
 | Cargo delivery instructions | 0/5 → 5/5 specific actions | confounded | One reader per version. The wider gate alone caught one of three faults. |
@@ -1984,5 +1993,5 @@ python3 -B tools/probe_template.py
    Measure both builds, the checks and the complete job. Keep the current settings until a separate decision.
 2. Collect CI and team evidence in an authorized adopter. Record only counts and references that the team permits.
    Keep evaluation inputs separate from development fixtures.
-3. Repeat the local comparison on changes across units. Record which skills each agent reads.
-   Check the output independently. Count failures, retries, cost and needless questions.
+3. Compare direct and indirect consumers with separate environments.
+   Record actual test IDs and missing results. Keep the evaluation independent of the development fixtures.

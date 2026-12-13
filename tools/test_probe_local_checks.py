@@ -15,6 +15,31 @@ else:
     import probe_local_checks as probe
 
 
+class PythonConsumerTest(unittest.TestCase):
+    def test_one_passing_name_cannot_cover_two_packages(self):
+        report = '<testsuite><testcase classname="library.test_library" name="test_quantity"/></testsuite>'
+        with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
+            probe.check_quantity_results(report, ["library", "consumer"])
+
+    def test_skipped_consumer_is_not_a_pass(self):
+        report = (
+            '<testsuite><testcase classname="consumer.test_consumer" name="test_quantity">'
+            "<skipped/></testcase></testsuite>"
+        )
+        with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
+            probe.check_quantity_results(report, ["consumer"])
+
+    def test_guide_runs_the_affected_test_by_id(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        section = guide.partition("#### Tests for a shared Python change")[2]
+        commands = section.partition("\n#")[0].split("```sh\n")[1:]
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(
+            commands[0].partition("\n```")[0],
+            '.venv/bin/python -m pytest -v "$test_id"',
+        )
+
+
 class IndexRecoveryTest(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()

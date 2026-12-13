@@ -7,6 +7,7 @@ import shlex
 import stat
 import subprocess
 import unittest
+import xml.etree.ElementTree as ET
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -279,6 +280,70 @@ def check_python(root):
     print("uv sync --locked restored both checks. The test detected the fault.")
 
 
+def check_quantity_results(report, folders):
+    """Match the exact set of passes in the disposable project's JUnit report."""
+    expected = sorted(
+        (f"{folder}.test_{folder}", "test_quantity", []) for folder in folders
+    )
+    actual = sorted(
+        (case.get("classname", ""), case.get("name", ""), [child.tag for child in case])
+        for case in ET.fromstring(report).iter("testcase")
+    )
+    if actual != expected:
+        raise AssertionError(
+            f"expected {expected}, found {actual} (R-165)\nhelp: examine test discovery and skipped tests"
+        )
+
+
+def check_python_consumer(root):
+    """Compare default discovery with a test selected by its full ID."""
+    config = root / "pyproject.toml"
+    config.write_text(
+        '[project]\nname = "example"\nversion = "0.0.1"\nrequires-python = ">=3.11"\n'
+        '[dependency-groups]\ndev = ["mypy==2.4.1", "pytest==9.2.0"]\n'
+        "[tool.mypy]\nstrict = true\n"
+        '[tool.pytest.ini_options]\npythonpath = ["."]\ntestpaths = ["library"]\n'
+    )
+    for folder, number in (("library", 2), ("consumer", 0)):
+        (root / folder).mkdir()
+        (root / folder / f"test_{folder}.py").write_text(
+            "from shared import quantity\n\n\ndef test_quantity() -> None:\n"
+            f"    assert quantity({number}) == {number}\n"
+        )
+    source = root / "shared.py"
+    source.write_text("def quantity(value: int) -> int:\n    return value or 1\n")
+    run(root, "uv", "lock")
+    run(root, "uv", "sync", "--locked")
+    install(root, "core,python")
+    run(root, HARNESS, "tools", "install", "--tier", "fast")
+    verify(root, "PASS", "PASS")
+    report = root / ".harness/out/pytest.xml"
+    check_quantity_results(report.read_bytes(), ["library"])
+    test_id = "consumer/test_consumer.py::test_quantity"
+    command = (".venv/bin/python", "-m", "pytest", "-v", test_id)
+    failure = run(root, *command, expected=1)
+    if f"{test_id} FAILED" not in failure or "assert 1 == 0" not in failure:
+        raise AssertionError(
+            "missing consumer failure (R-165)\nhelp: examine the selected test and assertion"
+        )
+    config.write_text(
+        config.read_text().replace('["library"]', '["library", "consumer"]')
+    )
+    logs = verify(root, "PASS", "FAIL")
+    if f"FAILED {test_id}" not in (logs / "py-test.stdout").read_text():
+        raise AssertionError(
+            "wrong test failure (R-165)\nhelp: examine testpaths and the py-test output"
+        )
+    source.write_text("def quantity(value: int) -> int:\n    return value\n")
+    if f"{test_id} PASSED" not in run(root, *command):
+        raise AssertionError(
+            "missing consumer result (R-165)\nhelp: repeat the named test after repair"
+        )
+    verify(root, "PASS", "PASS")
+    check_quantity_results(report.read_bytes(), ["library", "consumer"])
+    print("The named test found a consumer failure that default discovery missed.")
+
+
 class FileMode(Enum):
     REGULAR = "100644"
     EXECUTABLE = "100755"
@@ -441,6 +506,9 @@ class GuideExamples(unittest.TestCase):
 
     def test_make(self):
         check_make(self.root)
+
+    def test_python_consumer(self):
+        check_python_consumer(self.root)
 
     def test_python(self):
         check_python(self.root)

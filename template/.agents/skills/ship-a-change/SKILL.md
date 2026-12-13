@@ -24,7 +24,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    - A direct or indirect path dependency changes in a package outside the workspace. Check `exclude` in the workspace manifest.
 
    In the last case, also run the project checks for each affected nonmember, including intermediate packages.
-   After a restore or link change, use fresh target and build folders for each affected nonmember.
+   After restores, link changes or shared builds, use fresh target and build folders for each affected nonmember.
+   Treat a shared target or build folder as a shared build.
    Set `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` for that command only. Repeat with new folders after repair.
    For a standalone package with cached dependencies and a lock file, set `manifest` to the package manifest path.
    Run `cargo test --offline --locked --manifest-path "$manifest"`.

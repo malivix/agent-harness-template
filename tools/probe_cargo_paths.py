@@ -247,6 +247,12 @@ class CargoPaths(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+        self.assertIn(
+            "After restores, link changes or shared builds, "
+            "use fresh target and build folders for each affected nonmember.",
+            " ".join(text.split()),
+        )
+
     def test_one_file_can_require_three_runs(self):
         with TemporaryDirectory() as work:
             home = Path(work).resolve()

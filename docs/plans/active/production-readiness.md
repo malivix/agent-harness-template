@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,846 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,858 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -136,7 +136,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
   The [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports) used the wrong binary 18 times.
-  Next, repeat through the verifier with two checkouts of the same project.
+  Next, repeat with linked Git worktrees on Linux.
 
 - 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
   Two projects also shared one report through links. Next, check which report paths an installed workspace can share.
@@ -272,7 +272,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
-| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 63 words. |
+| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 75 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
 | Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
@@ -436,7 +436,8 @@ I used the following procedure with the standard nextest settings from `8a7b5e6`
    Include the project letter and attempt number in the literal. Save earlier markers and reports elsewhere.
 3. In one project, assert that two plus two equals four. In the other, expect three.
    Write both source files before starting either build. Keep their new modification times.
-4. Start both copies of the pinned tool together. Use `nextest run --locked --profile default --retries 0 --no-tests=fail --workspace`.
+4. Set `tools` to the absolute folder with the pinned cargo-nextest executable. Start both copies together.
+   Run `"$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace`.
    Give each project its own report path. Compare the marker, exit code and XML for each copy.
 5. Exchange the expectations on each attempt. Use six pairs per arrangement and new folders between arrangements.
    Set `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` as shown. In the unset case, set only the target.
@@ -451,7 +452,18 @@ I used the following procedure with the standard nextest settings from `8a7b5e6`
 
 All 72 reports matched their process exit and named the expected test. The markers identified 18 runs of the other project's code.
 These counts depend on timing. The trial used different source trees with the same package identity.
-It cannot establish that sharing the target is safe for other builds. It did not use the verifier or remote workers.
+It cannot establish that sharing the target is safe for other builds. I ran two further local comparisons with the same markers, six pairs per case and the same tool versions.
+
+- **Selected gate.** I copied the two-unit project twice without its outputs. I changed the test in `app000` in each copy.
+  I ran `harness verify fast --all-units --step test-app000` with a shared `CARGO_TARGET_DIR` and no separate build setting.
+  The gate, XML and exit agreed in all 12 runs. The wrong binary caused two false passes and four false failures.
+  With separate targets, all 12 runs gave the expected result.
+- **Excluded libraries.** I excluded both copies of `same` in the parent workspace.
+  I set `manifest` to each library's absolute manifest path and ran `cargo test --offline --locked --manifest-path "$manifest"`.
+  With both folders shared, the wrong binary caused four false passes and two false failures.
+  With private target and build folders, all 12 runs gave the expected result.
+
+These copies had no Git metadata. The results do not cover remote workers or other platforms.
 
 ### Can a retry use another attempt's report?
 

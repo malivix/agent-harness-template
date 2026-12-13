@@ -402,7 +402,7 @@ Exit 2 means the trial cannot establish the result. Six separate changes produce
 I omitted the repair write, changed the expected test name, emptied the saved copy or suppressed the late write.
 I also removed the final signal in one copy and made the exporter exit 7 in another.
 The workers used named pipes to order the writes.
-Each command took 0.73 to 0.85 seconds on macOS and 0.18 to 0.22 seconds in a Linux container.
+Each command took 0.66 to 0.77 seconds on macOS and 0.16 to 0.23 seconds in a Linux container.
 I ran each command three times per system. Both systems used ARM64 and Rust 1.100.0.
 These were selected steps. They cannot establish a full tier result.
 
@@ -437,6 +437,20 @@ I exchanged the valid report and the failing report. I repeated each order three
 Both programs wrote in place and exited zero. All earlier programs received their own verdicts.
 The table counts the second program. A hard link can share a file even if the absolute paths differ.
 
+#### Can one unit inherit a different unit's pass?
+
+Yes. I used the [unit fixture](../../../tools/probe_units.py) with 64 units and two files per unit.
+Each project ran `harness verify fast` once with a single report path. I ran four projects concurrently per system.
+I used a new project for each case. Each unit logged its name and copied any report it found after its step.
+I checked the name in the XML and the state and count in every step record.
+
+- Control. All 512 units wrote their own result and passed.
+- Missing output. Every eighth unit from the second onward exited zero without writing a report.
+  All 64 omissions inherited a pass from another unit. The other 448 units passed with their own reports.
+- Archive. Before each unit ran, the step moved any previous report aside.
+  All 64 omissions gave UNKNOWN. The other 448 units passed with their own reports.
+
+Archiving alone cannot stop a late writer. Keep separate paths when workers overlap.
 These trials use local files and synthetic inputs. They do not measure other parsers or hosted report collection.
 The runner change needs an owner decision. See [OQ-010](../../owner-queue.md).
 

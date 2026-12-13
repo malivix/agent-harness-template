@@ -29,6 +29,7 @@ else:
 EVIDENCE_BYTES = 128 * 1024
 STOP_SECONDS = 5
 VERIFY_SECONDS = 12
+WORKER_SECONDS = 10
 
 # Hold a copy of the previous input until the new build has written its output.
 # The separate shell allows a step timeout to leave a worker behind.
@@ -170,11 +171,10 @@ def interrupt(stack, binary, root, cause, ready_pipe=None):
     ready = artifacts / "ready"
     if ready_pipe is None:
         until_signal(first, ready.exists)
-    elif (
-        not select.select([ready_pipe], [], [], VERIFY_SECONDS)[0]
-        or os.read(ready_pipe, 1) != b"1"
-    ):
-        raise InvalidTrial("missing JUnit worker signal")
+    elif not select.select([ready_pipe], [], [], VERIFY_SECONDS)[0]:
+        raise InvalidTrial(f"JUnit worker readiness exceeded {VERIFY_SECONDS} s")
+    elif os.read(ready_pipe, 1) != b"1":
+        raise InvalidTrial("unexpected JUnit worker signal")
     if not ready.exists() or read_evidence(artifacts / "old") != previous:
         raise InvalidTrial("the worker did not save its input")
     if cause is Cause.STOPPED:
@@ -276,7 +276,7 @@ import select
 import shutil
 from pathlib import Path
 
-limit = 10
+limit = WORKER_SECONDS
 folder = Path(".artifacts")
 
 
@@ -292,8 +292,12 @@ def exchange(send, receive):
     fd = os.open(folder / receive, os.O_RDWR | os.O_NONBLOCK)
     try:
         signal(send)
-        if not select.select([fd], [], [], limit)[0] or os.read(fd, 1) != b"1":
-            raise TimeoutError(receive)
+        if not select.select([fd], [], [], limit)[0]:
+            print(f"timeout {receive}")
+            raise TimeoutError(f"waiting for {receive} exceeded {limit} s")
+        if os.read(fd, 1) != b"1":
+            print(f"unexpected {receive}")
+            raise ValueError(f"unexpected signal for {receive}")
     finally:
         os.close(fd)
 
@@ -329,6 +333,10 @@ class JunitEvidence(NamedTuple):
 
 
 def classify_junit(evidence, expected):
+    if evidence.exporter == "timeout replaced\n":
+        raise InvalidTrial(f"JUnit report replacement exceeded {WORKER_SECONDS} s")
+    if evidence.exporter == "unexpected replaced\n":
+        raise InvalidTrial("unexpected JUnit replacement signal")
     if evidence.exporter != "exported\n":
         raise InvalidTrial("missing successful JUnit export")
     step = evidence.step
@@ -389,7 +397,9 @@ def junit_trial(binary, route, mode):
         parser = f'parser = "junit"\nreport = ".artifacts/{name}"'
         gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
         # The exporter exits successfully. The report carries the test verdict.
-        (root / "trial.py").write_text(JUNIT_WORKER)
+        (root / "trial.py").write_text(
+            f"WORKER_SECONDS = {WORKER_SECONDS}\n" + JUNIT_WORKER
+        )
         command = f"{shlex.quote(sys.executable)} -I -B trial.py"
         # A failing XML row alone cannot establish that the retry completed.
         (root / "trial.sh").write_text(

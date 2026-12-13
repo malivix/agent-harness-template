@@ -307,11 +307,34 @@ sys.addaudithook(change)
         self.assertIn("help:", result.stderr)
         self.assertIn("2 matches", self.review(*args))
 
+    def test_refuse_a_status_change_alone_during_the_second_scan(self):
+        # Supply two readings of the file clock. Keep all other fields.
+        trigger = """
+actual = os.fstat
+seen = 0
+def timed(fd):
+    global seen
+    info = actual(fd)
+    if os.path.samestat(info, os.stat('docs/source.md')):
+        seen += 1
+        if seen == 2:
+            class Changed:
+                st_ctime_ns = info.st_ctime_ns + 1
+                def __getattr__(self, field):
+                    return getattr(info, field)
+            return Changed()
+    return info
+os.fstat = timed
+"""
+        result = self.run_with_hook(trigger, "--anchor", "wave", "docs/source.md")
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("sources changed", result.stderr)
+
     def test_refuse_temporary_in_place_correction_during_a_repeat(self):
         import os
 
-        # Make status-change time the only differing version field.
-        os.utime(self.note, (1, 1))
+        os.utime(self.note, (2, 2))
         before = self.note.stat()
         other = self.note.parent / "other.md"
         other.write_text("# Wave\nKeep this.\n")
@@ -337,7 +360,7 @@ sys.addaudithook(change)
         self.assertEqual(after.st_mtime, 1)
         self.assertEqual(after.st_ino, before.st_ino)
         self.assertEqual(after.st_size, before.st_size)
-        self.assertNotEqual(after.st_ctime_ns, before.st_ctime_ns)
+        self.assertNotEqual(after.st_mtime_ns, before.st_mtime_ns)
         self.assertEqual(result.returncode, 2, result)
         self.assertEqual(result.stdout, "")
         self.assertIn("sources changed", result.stderr)

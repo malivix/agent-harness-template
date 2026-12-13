@@ -412,6 +412,29 @@ These **Proposed** changes need approval.
         self.assertIn("changed QM-30", report)
         self.assertIn("changed QM-31", report)
 
+    def test_exceptions_cannot_move_between_copies_of_the_same_measure(self):
+        heading = "## Counts\n"
+        table = "| ID | Measure | Tool | Step | Gate trigger |\n| --- | --- | --- | --- | --- |\n"
+        table += "| QM-30 | Size | tool | test | never |\n"
+        allow = "Include generated files.\n"
+        deny = "Exclude generated files.\n"
+        first = heading + table
+        for other in ("Status: **Retired**\n" + table, table.replace("Size", "Time"), table):
+            with self.subTest(other=other):
+                second = heading + other
+                source = first + allow + second + deny
+                (self.old / "quality-measures.md").write_text(source)
+                report = self.compare(first + deny + second + allow, 1)
+                self.assertEqual(report.count("changed notes"), 2)
+                self.compare(source, 0)
+
+    def test_new_paragraph_separates_a_note_from_another_measure(self):
+        bullet = "- QM-11: Skip third-party modules.\n"
+        source = TEXT + bullet + "  Include generated code.\n"
+        (self.old / "quality-measures.md").write_text(source)
+        report = self.compare(source.replace(bullet, bullet + "\n"), 1)
+        self.assertIn("changed notes", report)
+
 
 if __name__ == "__main__":
     unittest.main()

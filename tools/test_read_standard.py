@@ -265,3 +265,14 @@ class ReadStandardTest(unittest.TestCase):
         self.assertIn("no definition for `TEST-13`", output)
         self.assertNotIn("no definition for `TEST-12`", output)
         self.assertIn("Use new text.", output)
+
+    def test_do_not_label_an_active_peer_with_a_retired_status(self):
+        self.pack.write_text(
+            "# Pack\nStatus: **Decided**\n## Counts\nStatus: **Retired**\n"
+            "### TEST-11 Old\n- Rule: Use old text.\n"
+            "## Counts\n### TEST-12 New\n- Rule: Use new text.\n"
+        )
+        self.assertIn("Status: **Retired**", self.lookup(1, "TEST-11"))
+        output = self.lookup(0, "TEST-12")
+        self.assertIn("Status: **Decided**", output)
+        self.assertNotIn("Status: **Retired**", output)

@@ -55,10 +55,17 @@ RETIRED = re.compile(r"^Status:\s*(?:\*\*Retired\*\*|Retired)(?=$|[., \t])", re.
 class Section:
     """A heading occurrence. Two headings can have the same title."""
 
-    def __init__(self, title="", *, is_reference=False):
-        self.title = title
-        self.is_reference = is_reference
+    def __init__(self, heading="", parent=None):
+        self.headings = (*parent.headings, heading) if parent else ()
+        title = re.sub(r"[ \t]+#+[ \t]*$", "", heading.strip())
+        self.title = " ".join(title.split())
+        self.is_reference = bool(REFERENCE.fullmatch(self.title) or (parent and parent.is_reference))
+        self.retirements = parent.retirements if parent else ()
         self.notes = []
+
+    def add_note(self, number, line):
+        is_new_block = not self.notes or self.notes[-1][0] != number - 1
+        self.notes.append((number, line, is_new_block))
 
     def defines_measure(self, key, row, header):
         # The first table directly under the core catalogue lists retirements.
@@ -81,21 +88,16 @@ def index_sections(text):
         if heading:
             depth = len(heading[1])
             ancestors = {level: item for level, item in ancestors.items() if level < depth}
-            title = re.sub(r"[ \t]+#+[ \t]*$", "", line.strip())
-            title = " ".join(title.split())
-            current = Section(
-                title,
-                is_reference=any(item.is_reference for item in ancestors.values())
-                or bool(REFERENCE.fullmatch(title)),
-            )
+            current = Section(line.rstrip(), ancestors[max(ancestors)])
             ancestors[depth] = current
         sections[number] = current
         if RETIRED.match(line):
             current.is_reference = True
+            current.retirements += (number,)
         if heading or not line.strip():
             continue
         if not line.startswith(("|", "Status:", "Owner:", "Date:")):
-            current.notes.append((number, line))
+            current.add_note(number, line)
     return sections
 
 
@@ -104,11 +106,14 @@ def find_measure_notes(sections, records):
     groups = defaultdict(list)
     for key, line, headings, body in records:
         if body.startswith("|") and is_measure(body, headings[-1]):
-            groups[sections[line]].append((headings, key))
+            groups[sections[line]].append((headings, key, body))
+    seen = Counter()
     for section, measures in groups.items():
+        identity = (tuple(measures), section.is_reference)
+        seen[identity] += 1
         if section.notes:
-            lines = tuple(text for _, text in section.notes)
-            yield section.notes[0][0], (tuple(measures), lines)
+            lines = tuple((text, is_new_block) for _, text, is_new_block in section.notes)
+            yield section.notes[0][0], (identity, seen[identity], lines)
 
 
 def find_authority(text):
@@ -149,37 +154,35 @@ def find_authority(text):
         yield start, (key, occurrence), digest.digest()
 
 
-def entries(text):
+def entries(text, sections=None):
     """Keep the text of each occurrence. One ID can have several rows."""
     rule = None
     section = ()
     header = ""
-    headings = {}
+    if sections is None:
+        sections = index_sections(text)
     lines = text.splitlines()
     for i, line in enumerate(mask_examples(lines)):
         if not line.startswith("|"):
             header = ""
+        headings = sections[i + 1].headings
         heading = HEADING.match(line)
-        if heading:
-            depth = len(heading[1])
-            headings = {n: title for n, title in headings.items() if n < depth}
-            headings[depth] = line.rstrip()
-            if depth <= 3:
-                if rule:
-                    key, start = rule
-                    yield key, start + 1, section, "\n".join(lines[start:i]).rstrip()
-                section = tuple(headings.values())
-                match = RULE.match(line)
-                rule = (match[1], i) if match else None
+        if heading and len(heading[1]) <= 3:
+            if rule:
+                key, start = rule
+                yield key, start + 1, section, "\n".join(lines[start:i]).rstrip()
+            section = headings
+            match = RULE.match(line)
+            rule = (match[1], i) if match else None
         if line.startswith("Status:"):
-            yield "status", i + 1, tuple(headings.values()), line.rstrip()
+            yield "status", i + 1, headings, line.rstrip()
         elif line.startswith("Owner:"):
-            yield "owner", i + 1, tuple(headings.values()), line.rstrip()
+            yield "owner", i + 1, headings, line.rstrip()
         elif not rule and not line.startswith("|") and LABEL.search(line):
-            yield "label", i + 1, tuple(headings.values()), line.rstrip()
+            yield "label", i + 1, headings, line.rstrip()
         elif not rule and not line.startswith("|"):
             for literal in re.findall(r"(?<!`)`[^`]+`(?!`)", line):
-                yield "literal", i + 1, tuple(headings.values()), literal
+                yield "literal", i + 1, headings, literal
         if not line.startswith("|"):
             continue
         # A heading alone cannot distinguish two tables in one section.
@@ -191,7 +194,7 @@ def entries(text):
         row = ROW.match(line)
         if row or (header and not rule):
             key = row[1] if row else "table"
-            yield key, i + 1, (*headings.values(), header), line.rstrip()
+            yield key, i + 1, (*headings, header), line.rstrip()
     if rule:
         key, start = rule
         yield key, start + 1, section, "\n".join(lines[start:]).rstrip()
@@ -280,8 +283,8 @@ def read(root, *, baseline=False):
         for line, identity, fingerprint in find_authority(text):
             records[relative, "authority", identity].append((line, fingerprint))
             counts["authority section"] += 1
-        items = list(entries(text))
         sections = index_sections(text)
+        items = list(entries(text, sections))
         for line, notes in find_measure_notes(sections, items):
             records[relative, "notes", ()].append((line, notes))
             counts["measure note group"] += 1

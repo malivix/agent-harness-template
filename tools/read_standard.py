@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from compare_standards import ID, entries, index_sections
+from compare_standards import ID, RETIRED, entries, index_sections
 
 SPAN = re.compile(r"([A-Z]+-)([0-9]+) to \1([0-9]+)")
 
@@ -48,16 +48,14 @@ PART = re.compile(rf"^[-*+] +({ID})(?=:|, (?:in |outside ))")
 def read_section_notes(path, notes, ids):
     """Give each run of consecutive lines its original source position."""
     is_omitted = False
-    last_line = None
-    for number, text in notes:
-        is_new_block = is_omitted or last_line != number - 1
-        if last_line != number - 1 or not text.startswith((" ", "\t")):
+    for number, text, is_new_block in notes:
+        is_source_needed = is_omitted or is_new_block
+        if is_new_block or not text.startswith((" ", "\t")):
             part = PART.match(text)
             is_omitted = bool(part and part[1] not in ids)
-        last_line = number
         if is_omitted:
             continue
-        if is_new_block:
+        if is_source_needed:
             yield f"{path}:{number}  Section notes"
         yield text
 
@@ -67,14 +65,10 @@ def excerpts(path, ids, found):
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise ValueError(f"invalid UTF-8 in `{path}` at byte {error.start}") from error
-    records = list(entries(text))
     sections = index_sections(text)
+    records = list(entries(text, sections))
     shown = set()
-    context = []
-    for key, _, titles, body in records:
-        if key in ("status", "owner"):
-            context.extend(title for title in titles if title.lstrip().startswith("##"))
-            context.append(body)
+    declarations = [record for record in records if record[0] in ("status", "owner")]
     for key, line, headings, body in records:
         scope = sections[line]
         notes = []
@@ -105,6 +99,12 @@ def excerpts(path, ids, found):
             headings = headings[:-1]
         else:
             continue
+        context = []
+        for _, number, titles, declaration in declarations:
+            if RETIRED.match(declaration) and number not in scope.retirements:
+                continue
+            context.extend(title for title in titles if title.lstrip().startswith("##"))
+            context.append(declaration)
         yield "\n".join([f"{path}:{line}  {kind}", *context, *headings, body, *notes])
 
 

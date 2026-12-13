@@ -775,13 +775,16 @@ The original command asked readers to open the source. It still takes a separate
 | All packs | 407 | 86 | 103 | 132 |
 
 Each earlier output line still occurred in the corresponding report. The ten selected details appeared only in the new reports.
-The core guide example grew from 156 to 267 words. In seven runs per version the median changed from 53.5 to 55.0 ms.
+The core guide example grew from 156 to 267 words. In seven runs per version the median changed from 52.9 to 54.9 ms.
 The earlier comparison flagged one edit on a line with a proposal label. The new comparison flagged all eleven.
 Both comparisons accepted the original and restored files. A `changed notes` location identifies the first note in the section.
 Read the whole section to find the edit. The comparison can flag a change to formatting alone.
 
 Run `python3 -B -m unittest tools.test_read_standard tools.test_compare_standards`.
 The tests also move a retirement between repeated headings. Retired rows alone cannot supply the comparison baseline.
+In review, swapping the notes on identical active and retired rows passed the first comparison.
+A paragraph break also changed the visible text without a finding.
+Keep each occurrence, the complete row, its retirement status and the note boundaries in the comparison.
 A `Status: Retired` or `Status: **Retired**` declaration covers its heading and descendants.
 Use the template format. Check other headings, tables, links and exceptions outside the section separately.
 These trials measure retrieval and change detection. They do not measure agent speed or team performance.

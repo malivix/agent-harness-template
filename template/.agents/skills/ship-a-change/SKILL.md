@@ -60,12 +60,15 @@ Two different times in one second can have the same effect.
    Set `test_id` to the full test ID with a path relative to that folder.
 
 ```sh
-cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&
-  PYTHONPYCACHEPREFIX="$cache" .venv/bin/python -B -m pytest -v "$test_id"
+(
+  cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&
+    PYTHONPYCACHEPREFIX="$cache" .venv/bin/python -B -m pytest -v "$test_id"
+)
 ```
 
 3. Confirm that each worker uses the new cache. A Python worker with `-E` ignores this variable.
-   If unsure, repeat in a fresh copy without bytecode. Confirm each ID and result. Include indirect users.
+   If unsure, repeat in a fresh copy without bytecode. Include indirect users.
+   Expect `<test_id> PASSED` for each ID. Report missing or skipped results as unconfirmed.
 4. After repair, repeat with new caches. Report direct results separately.
    The default gate filters this variable. Keep disputed results unconfirmed.
 

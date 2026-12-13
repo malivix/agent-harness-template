@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,572 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,582 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -246,7 +246,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
 | Private Python cache | 0/45 → 45/45 module defects detected | helped | This excludes the separate worker with `-E`. That worker needed a fresh copy. |
-| Python delivery text | 40,395 → 40,572 core words | not measured | One reader identified both the cache and worker checks. We have no comparison with the previous text. |
+| Python delivery text | 40,395 → 40,582 core words | not measured | One reader identified both the cache and worker checks. We have no comparison with the previous text. |
 | Isolate the retry output | 0/24 → 24/24 defects detected | helped | The worker used the old output path in both trials. |
 | Delivery and debug skills | 40,264 → 40,395 core words | confounded | One reader per version. Only the second specified fresh build files, a new snapshot and the path filter. |
 | Longer local instructions for shared code | 4/4 → 4/4 omitted tests run | no effect | Both versions found both failures. Keep the ten lines. |
@@ -295,7 +295,9 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 ### Can Python run old code after a fast edit?
 
 Yes. At `3a80931`, the installed Python pack reported two passes on a broken module.
-The tests used the module directly and through a second module. Both IDs appeared in a new JUnit report.
+The tests used the module directly and through a second module.
+The IDs were `direct/test_direct.py::test_quantity` and `indirect/test_indirect.py::test_quantity`.
+Each new JUnit report included both class and method pairs.
 The [private cache procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) exposed both failures.
 
 [Python checks the size and time](https://docs.python.org/3/reference/import.html#cached-bytecode-invalidation) for timestamp caches.
@@ -311,7 +313,9 @@ python3 -B tools/probe_local_checks.py GuideExamples.test_python_restore
 
 The trial compares two results. Success means that the probe reproduced the false pass and the correction.
 It checks both IDs, the failed assertion and a new private folder for each retry.
-Three runs took 6.4 to 6.7 seconds each. All six retries caught 31 instead of 30. All six passed after repair.
+The ordinary commands missed both failures. The probe verifies the installed example and runs each program with separate arguments.
+I also ran the example in a shell. It preserved an exported `cache` on success, assertion failure and folder creation failure.
+Three probe runs took 6.6 to 6.9 seconds each. All six retries caught 31 instead of 30. All six passed after repair.
 A separate trial set the modification times 800 ms apart within one second. It gave the same results in three runs.
 
 #### Separate evaluation
@@ -319,7 +323,10 @@ A separate trial set the modification times 800 ms apart within one second. It g
 I changed a discount calculation. Each case used a separate environment. Each test expected 17 and the fault gave 16.
 I kept the file size and time. I ran each case three times per interpreter with pytest 9.2.0.
 The macOS interpreters were CPython 3.11.13, 3.12.12, 3.13.7 and 3.14.7. Linux used CPython 3.11.2 in a container.
-Both hosts used ARM64. These are counts of detected failures in the direct commands.
+Both hosts used ARM64. Each environment had its own `test_order.py::test_discount`.
+The four runs per case covered valid input, the fault with both commands and the repair.
+All 300 results included that ID and a status. No ID was missing.
+The table counts detected failures in direct commands.
 
 | Location of change or use | Ordinary pytest | Private cache |
 | --- | ---: | ---: |
@@ -331,10 +338,10 @@ Both hosts used ARM64. These are counts of detected failures in the direct comma
 
 All 75 valid controls passed. All 75 commands after repair returned success.
 The 15 results with `-E` cannot establish repair because the same commands missed the fault.
-For the 36 macOS imports and child runs without `-E`, median time rose from 0.13 to 0.50 seconds.
-The commands ran in a fixed order. The times include startup and failure reports.
+For the 36 macOS imports and child runs without `-E`, median time rose from 0.17 to 0.68 seconds.
+The commands ran in a fixed order. Other tests ran concurrently. The times include startup and failure reports.
 
-The child with `-E` ignored the variable. In a separate folder without bytecode, all 15 cases caught the failure.
+The child with `-E` ignored the variable. In separate folders without bytecode, all 15 cases caught the failure and passed after repair.
 A clean folder still requires the correct build. In six macOS trials I deliberately installed a previous wheel with the same version.
 All six passed on the old build and failed on the changed build. All six passed after repair.
 These trials exclude native extensions, Windows, remote workers and real team data.

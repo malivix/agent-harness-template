@@ -562,23 +562,25 @@ class GuideExamples(unittest.TestCase):
         run(self.root, "uv", "sync", "--locked")
         install_python_tools(self.root)
 
-    def installed_retry(self):
+    def read_retry_command(self):
         skill = (self.root / ".agents/skills/ship-a-change/SKILL.md").read_text()
         section = skill.partition("## Check restored Python inputs\n")[2].partition(
             "\n## "
         )[0]
         command = section.partition("```sh\n")[2].partition("\n```")[0]
+        retry = (".venv/bin/python", "-B", "-m", "pytest", "-v")
         self.assertEqual(
             command,
-            'cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&\n'
-            '  PYTHONPYCACHEPREFIX="$cache" .venv/bin/python -B -m pytest -v "$test_id"',
+            '(\n  cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&\n'
+            f'    PYTHONPYCACHEPREFIX="$cache" {" ".join(retry)} "$test_id"\n)',
         )
-        return command
+        return retry
 
     def test_python_restore(self):
         """Use the installed command after a restore that preserves size and time."""
         root = self.root
         consumers = ["direct", "indirect"]
+        test_ids = [f"{folder}/test_{folder}.py::test_quantity" for folder in consumers]
         module = root / "conversion.py"
 
         def restore(offset):
@@ -587,7 +589,7 @@ class GuideExamples(unittest.TestCase):
             )
             os.utime(module, (1700000000, 1700000000))
 
-        def passing_gate():
+        def verify_passing_gate():
             report = root / ".harness/out/pytest.xml"
             report.unlink(missing_ok=True)
             verify(root, "PASS", "PASS")
@@ -595,41 +597,42 @@ class GuideExamples(unittest.TestCase):
 
         restore(0)
         self.install_consumers()
-        command = self.installed_retry()
-        passing_gate()
+        retry = self.read_retry_command()
+        ordinary = parse_consumer_command((ROOT / "docs/guide/README.md").read_text())
+        verify_passing_gate()
         restore(1)
         # Reproduce OQ-009 with the unchanged pack as the control.
-        passing_gate()
-        print("The default gate missed both failures with the original cache.")
+        verify_passing_gate()
+        for test_id in test_ids:
+            prior = run(root, *ordinary[:-1], test_id)
+            self.assertIn(f"{test_id} PASSED", prior)
+        print("The default gate and ordinary commands missed both failures.")
         caches = root.resolve() / "private caches"
         caches.mkdir()
-        for broken in (True, False):
-            if not broken:
-                restore(0)
-            for folder in consumers:
-                test_id = f"{folder}/test_{folder}.py::test_quantity"
-                before = set(caches.iterdir())
-                result = run(
-                    root,
-                    "env",
-                    f"TMPDIR={caches}",
-                    f"test_id={test_id}",
-                    "sh",
-                    "-c",
-                    command,
-                    expected=int(broken),
-                )
-                added = set(caches.iterdir()) - before
-                self.assertEqual(len(added), 1)
-                (cache,) = added
-                self.assertTrue(cache.is_dir())
-                self.assertEqual(stat.S_IMODE(cache.stat().st_mode) & 0o077, 0)
-                if broken:
-                    self.assertIn(f"{test_id} FAILED", result)
-                    self.assertIn("assert 31 == 30", result)
-                else:
-                    self.assertIn(f"{test_id} PASSED", result)
-        passing_gate()
+
+        def run_retry(test_id, expected):
+            before = set(caches.iterdir())
+            cache = Path(run(root, "mktemp", "-d", caches / "pycache.XXXXXXXX").strip())
+            self.assertEqual(set(caches.iterdir()) - before, {cache})
+            self.assertTrue(cache.is_dir())
+            self.assertEqual(stat.S_IMODE(cache.stat().st_mode) & 0o077, 0)
+            return run(
+                root,
+                "env",
+                f"PYTHONPYCACHEPREFIX={cache}",
+                *retry,
+                test_id,
+                expected=expected,
+            )
+
+        for test_id in test_ids:
+            failure = run_retry(test_id, expected=1)
+            self.assertIn(f"{test_id} FAILED", failure)
+            self.assertIn("assert 31 == 30", failure)
+        restore(0)
+        for test_id in test_ids:
+            self.assertIn(f"{test_id} PASSED", run_retry(test_id, expected=0))
+        verify_passing_gate()
         print(
             "The private caches exposed both failures. Both tests passed after repair."
         )

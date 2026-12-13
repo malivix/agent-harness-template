@@ -11,10 +11,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 if __package__:
+    from .bounded_output import read_output
     from .probe_feedback import fixture
     from .probe_local_checks import GIT_INIT, HARNESS, install, run
     from .probe_units import setup as setup_units
 else:
+    from bounded_output import read_output
     from probe_feedback import fixture
     from probe_local_checks import GIT_INIT, HARNESS, install, run
     from probe_units import setup as setup_units
@@ -64,6 +66,8 @@ def prepare(root, *, style_options="report_only = true\n"):
     commit(root, "docs: add a note")
 
 
+PROBE_SECONDS = 90
+PROBE_BYTES = 4096
 WORKER_SECONDS = 10
 CALCULATION = """import unittest
 
@@ -204,7 +208,39 @@ class WorkerPool(unittest.TestCase):
                 self.check_assignment(previous, current, price_last, price_last_results)
 
 
+class RetryReports(unittest.TestCase):
+    def test_isolated_report_detects_failure_and_confirms_repair(self):
+        probe = Path(__file__).with_name("probe_interruption.py")
+        with TemporaryDirectory() as home:
+            output = read_output(
+                [
+                    sys.executable,
+                    "-B",
+                    probe,
+                    "--binary",
+                    HARNESS,
+                    "--junit",
+                    "--isolate",
+                ],
+                PROBE_BYTES,
+                PROBE_SECONDS,
+                environment={"PATH": os.defpath, "HOME": home},
+            )
+        self.assertCountEqual(
+            output.decode().splitlines(),
+            [
+                "direct junit DETECTED REPAIRED",
+                "workspace junit DETECTED REPAIRED",
+            ],
+        )
+
+
 class DeliveryInstructions(unittest.TestCase):
+    def assert_ordered(self, section, *actions):
+        for action in actions:
+            _, match, section = section.partition(action)
+            self.assertTrue(match, f"missing or out of order: {action}")
+
     def test_delivery_matches_results_to_loaded_builds(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -221,7 +257,8 @@ class DeliveryInstructions(unittest.TestCase):
         rebuild, start, after = section.partition("start new worker processes")
         self.assertIn("Rebuild affected native extensions", rebuild)
         self.assertTrue(start)
-        for term in (
+        self.assert_ordered(
+            after,
             "fresh interpreters",
             "fork",
             "Leave shared workers running",
@@ -229,9 +266,7 @@ class DeliveryInstructions(unittest.TestCase):
             "assigned group",
             "loaded build",
             "After repair, repeat from step 1",
-        ):
-            self.assertIn(term, after)
-            after = after.partition(term)[2]
+        )
 
     def test_interruption_guidance_precedes_the_retry(self):
         with TemporaryDirectory() as folder:
@@ -252,6 +287,24 @@ class DeliveryInstructions(unittest.TestCase):
         for term in ("snapshot", "when_changed", "SKIP", "--all-units", "--step"):
             with self.subTest(term=term):
                 self.assertIn(term, section)
+
+        link = "ship-a-change/SKILL.md#check-test-reports"
+        self.assertIn(link, before)
+        self.assertIn(
+            "](#check-test-reports)",
+            delivery.partition("## Check restored Python inputs")[0],
+        )
+        checks = delivery.partition("## Check test reports\n")[2].partition("\n## ")[0]
+        self.assert_ordered(
+            checks,
+            "before each attempt",
+            "empty report folder",
+            "other workers can still write",
+            "only this attempt",
+            "each expected test ID",
+            "missing, duplicate or skipped",
+            "nonzero exit",
+        )
 
     def test_installed_reporting_fields(self):
         with TemporaryDirectory() as folder:

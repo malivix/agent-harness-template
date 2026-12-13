@@ -1,6 +1,7 @@
 """Repeat a stopped local check with shared outputs and in a new project.
 
 Use --isolate to give the retry a separate output file.
+Use --junit to test a late report from a stopped verifier's worker.
 Use a debug build of the runner on a POSIX host. This optional probe returns
 1 for a false pass, 2 for an invalid trial and 0 for a detected defect in
 every retry. Each trial uses its own temporary workspace without Git.
@@ -9,6 +10,8 @@ every retry. Each trial uses its own temporary workspace without Git.
 import argparse
 import json
 import os
+import select
+import shlex
 import signal
 import subprocess
 import sys
@@ -16,6 +19,7 @@ import tempfile
 from contextlib import ExitStack
 from enum import Enum
 from pathlib import Path
+from typing import NamedTuple
 
 if __package__:
     from .probe_contention import launch, setup, until_signal
@@ -25,6 +29,7 @@ else:
 EVIDENCE_BYTES = 128 * 1024
 STOP_SECONDS = 5
 VERIFY_SECONDS = 12
+WORKER_SECONDS = 10
 
 # Hold a copy of the previous input until the new build has written its output.
 # The separate shell allows a step timeout to leave a worker behind.
@@ -154,17 +159,23 @@ def prepare(base, cause):
     return root
 
 
-def interrupt(stack, binary, root, cause):
+def interrupt(stack, binary, root, cause, ready_pipe=None):
+    previous = "valid" if ready_pipe is None else PASS_XML
     artifacts = root / ".artifacts"
     artifacts.mkdir(exist_ok=True)
     stack.callback((artifacts / "stop").touch)
     hold = artifacts / "hold"
     hold.touch()
-    (root / "src/value").write_text("valid")
+    (root / "src/value").write_text(previous)
     first = launch(stack, binary, root.parent, root, "first")
     ready = artifacts / "ready"
-    until_signal(first, ready.exists)
-    if not ready.exists() or read_evidence(artifacts / "old") != "valid":
+    if ready_pipe is None:
+        until_signal(first, ready.exists)
+    elif not select.select([ready_pipe], [], [], VERIFY_SECONDS)[0]:
+        raise InvalidTrial(f"JUnit worker readiness exceeded {VERIFY_SECONDS} s")
+    elif os.read(ready_pipe, 1) != b"1":
+        raise InvalidTrial("unexpected JUnit worker signal")
+    if not ready.exists() or read_evidence(artifacts / "old") != previous:
         raise InvalidTrial("the worker did not save its input")
     if cause is Cause.STOPPED:
         first.kill()
@@ -184,7 +195,7 @@ def interrupt(stack, binary, root, cause):
     hold.unlink()
 
 
-def verify(binary, root, route, *flags):
+def run_gate(binary, root, route, *flags):
     def records():
         return set(root.glob(".artifacts/verify/*/gate.json"))
 
@@ -212,8 +223,13 @@ def verify(binary, root, route, *flags):
     added = records() - before
     if len(added) != 1:
         raise InvalidTrial("expected one new gate")
+    return added.pop(), result.returncode
+
+
+def verify(binary, root, route, *flags):
+    gate, code = run_gate(binary, root, route, *flags)
     steps = ("quick",) if "--step" in flags else ()
-    return read_result(added.pop(), result.returncode, steps)
+    return read_result(gate, code, steps)
 
 
 def trial(binary, route, cause, mode):
@@ -253,6 +269,170 @@ def trial(binary, route, cause, mode):
         return Result.STALE if stale else Result.DETECTED
 
 
+# Each listener opens its pipe before it signals the next writer. A failed
+# peer cannot leave a surviving worker blocked on opening or reading a pipe.
+JUNIT_WORKER = """import os
+import select
+import shutil
+from pathlib import Path
+
+limit = WORKER_SECONDS
+folder = Path(".artifacts")
+
+
+def signal(name):
+    fd = os.open(folder / name, os.O_WRONLY | os.O_NONBLOCK)
+    try:
+        os.write(fd, b"1")
+    finally:
+        os.close(fd)
+
+
+def exchange(send, receive):
+    fd = os.open(folder / receive, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        signal(send)
+        if not select.select([fd], [], [], limit)[0]:
+            print(f"timeout {receive}")
+            raise TimeoutError(f"waiting for {receive} exceeded {limit} s")
+        if os.read(fd, 1) != b"1":
+            print(f"unexpected {receive}")
+            raise ValueError(f"unexpected signal for {receive}")
+    finally:
+        os.close(fd)
+
+
+if (folder / "hold").exists():
+    shutil.copyfile("src/value", folder / "old")
+    (folder / "ready").touch()
+    exchange("saved", "replace")
+    (folder / "old").replace(folder / "product")
+    (folder / "done").touch()
+    signal("replaced")
+else:
+    output = folder / ("fresh" if (folder / "isolate").exists() else "product")
+    shutil.copyfile("src/value", output)
+    shutil.copyfile(output, folder / "written")
+    if not (folder / "done").exists():
+        exchange("replace", "replaced")
+"""
+
+
+REPORT = '<testsuite><testcase classname="Order" name="price">{}</testcase></testsuite>'
+PASS_XML = REPORT.format("")
+FAIL_XML = REPORT.format("<failure/>")
+
+
+class JunitEvidence(NamedTuple):
+    code: int
+    row: str
+    step: dict
+    exporter: str
+    written: str
+    actual: str
+
+
+def classify_junit(evidence, expected):
+    if evidence.exporter == "timeout replaced\n":
+        raise InvalidTrial(f"JUnit report replacement exceeded {WORKER_SECONDS} s")
+    if evidence.exporter == "unexpected replaced\n":
+        raise InvalidTrial("unexpected JUnit replacement signal")
+    if evidence.exporter != "exported\n":
+        raise InvalidTrial("missing successful JUnit export")
+    step = evidence.step
+    if (
+        step.get("step") != "quick"
+        or type(step.get("examined")) is not int
+        or step["examined"] != 1
+        or evidence.written != expected
+    ):
+        raise InvalidTrial("missing test or incorrect report before the late write")
+    verdict = (evidence.code, step.get("state"))
+    if (
+        evidence.actual == PASS_XML
+        and verdict == (0, "ok")
+        and evidence.row.startswith("PASS      quick: 1 examined ")
+        and step.get("findings") == []
+    ):
+        return Result.REPAIRED if expected == PASS_XML else Result.STALE
+    if (
+        evidence.actual == expected == FAIL_XML
+        and verdict == (1, "fail")
+        and evidence.row == "FAIL      quick: 1 failing findings"
+    ):
+        findings = step.get("findings")
+        if (
+            isinstance(findings, list)
+            and len(findings) == 1
+            and isinstance(findings[0], dict)
+            and findings[0].get("message") == "test Order price failed"
+        ):
+            return Result.DETECTED
+    raise InvalidTrial("JUnit report disagrees with the gate or test result")
+
+
+def read_junit(gate, code, report, expected):
+    evidence = JunitEvidence(
+        code,
+        read_gate(gate, code, ("quick",)),
+        read_record(gate.parent / "quality/quick.json"),
+        read_evidence(gate.parent / "quick.stdout"),
+        read_evidence(report.parent / "written"),
+        read_evidence(report),
+    )
+    return classify_junit(evidence, expected)
+
+
+def check_junit(binary, root, route, report, expected):
+    gate, code = run_gate(binary, root, route, "--step", "quick")
+    return read_junit(gate, code, report, expected)
+
+
+def junit_trial(binary, route, mode):
+    with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
+        root = setup(Path(work).resolve(), False)
+        artifacts = root / ".artifacts"
+        name = "fresh" if mode is OutputMode.ISOLATED else "product"
+        gates = root / "harness/gates.toml"
+        parser = f'parser = "junit"\nreport = ".artifacts/{name}"'
+        gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
+        # The exporter exits successfully. The report carries the test verdict.
+        (root / "trial.py").write_text(
+            f"WORKER_SECONDS = {WORKER_SECONDS}\n" + JUNIT_WORKER
+        )
+        command = f"{shlex.quote(sys.executable)} -I -B trial.py"
+        # A failing XML row alone cannot establish that the retry completed.
+        (root / "trial.sh").write_text(
+            f"if test -f .artifacts/hold; then exec {command}; fi\n"
+            f"{command} && echo exported\n"
+        )
+        artifacts.mkdir()
+        for pipe in ("saved", "replace", "replaced"):
+            os.mkfifo(artifacts / pipe)
+        saved = os.open(artifacts / "saved", os.O_RDWR | os.O_NONBLOCK)
+        stack.callback(os.close, saved)
+        interrupt(stack, binary, root, Cause.STOPPED, saved)
+        if mode is OutputMode.ISOLATED:
+            (artifacts / "isolate").touch()
+        source = root / "src/value"
+        source.write_text(FAIL_XML)
+        retry = check_junit(binary, root, route, artifacts / name, FAIL_XML)
+        if (
+            not (artifacts / "done").exists()
+            or read_evidence(artifacts / "product") != PASS_XML
+        ):
+            raise InvalidTrial("missing late JUnit report")
+        # A repair must produce new evidence even if the late report also passed.
+        (artifacts / name).rename(artifacts / "retry.xml")
+        (artifacts / "written").rename(artifacts / "before-replacement.xml")
+        source.write_text(PASS_XML)
+        repair = check_junit(binary, root, route, artifacts / name, PASS_XML)
+        if repair is not Result.REPAIRED:
+            raise InvalidTrial("missing repair result")
+        print(f"{route.value} junit {retry.name} {repair.name}")
+        return retry
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -264,16 +444,20 @@ def main():
         const=OutputMode.ISOLATED,
         default=OutputMode.SHARED,
     )
+    parser.add_argument("--junit", action="store_true", help="test late JUnit reports")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("use a POSIX host")
     try:
         binary = options.binary.resolve()
-        outcomes = [
-            trial(binary, route, cause, options.isolate)
-            for cause in Cause
-            for route in Route
-        ]
+        if options.junit:
+            outcomes = [junit_trial(binary, route, options.isolate) for route in Route]
+        else:
+            outcomes = [
+                trial(binary, route, cause, options.isolate)
+                for cause in Cause
+                for route in Route
+            ]
     except (
         OSError,
         ValueError,

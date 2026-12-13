@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,667 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,783 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -67,6 +67,11 @@ The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `t
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
+
+- [x] Stop a verifier and let its worker write an earlier JUnit result after the retry writes a failure.
+  Run `python3 -B tools/probe_interruption.py --junit` directly and with `--isolate`. Repeat three times.
+  Expect a false pass with the shared path. Require failure with a separate path and a pass after repair.
+  Check direct and workspace runs. Reject incomplete evidence. Compare other inputs in a separate trial.
 
 - [x] Compare mixed and fresh Python workers with each assignment of two tests.
   Run `python3 -B tools/probe_gate_reports.py WorkerPool`.
@@ -125,6 +130,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
+  Two projects also shared one report through links. Next, check which report paths an installed workspace can share.
 
 - 2026-12-13. A [mixed pair](#can-a-complete-test-report-hide-an-old-worker) missed 15 faults and retained 15 failures after repair.
   Next, interrupt one worker. Check whether a late result can replace a retry for the same test.
@@ -222,6 +230,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Keep reports separate for every attempt. See [R-169](../../rulings.md). | The date and test ID can both match the wrong attempt. |
 | 2026-12-13 | **Proposed.** Check the loaded build for each test group. See [R-168](../../rulings.md). | A new process can inherit old code. |
 | 2026-12-13 | **Proposed.** Use a new Python cache after a restore or rapid edits. See [R-167](../../rulings.md). | The test IDs alone cannot identify stale bytecode. |
 | 2026-12-13 | **Proposed.** Isolate outputs after an interruption. See [R-166](../../rulings.md). | The checkout lock could not prevent a late write. |
@@ -255,6 +264,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
+| Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
 | Worker instructions | 40,582 → 40,667 core words | not measured | Review found missing triggers for native builds and workers that retain code. We lack a comparison of agent performance. |
 | Private Python cache | 0/45 → 45/45 module defects detected | helped | This excludes the separate worker with `-E`. That worker needed a fresh copy. |
@@ -357,6 +368,91 @@ The child with `-E` ignored the variable. In separate folders without bytecode, 
 A clean folder still requires the correct build. In six macOS trials I deliberately installed a previous wheel with the same version.
 All six passed on the old build and failed on the changed build. All six passed after repair.
 These trials exclude native extensions, Windows, remote workers and real team data.
+
+### Can a retry use another attempt's report?
+
+Yes. Use [one empty report folder per attempt and group](../../../template/.agents/skills/ship-a-change/SKILL.md#check-test-reports).
+Check the resolved path. The same absolute path can serve several checkouts.
+Keep the earlier failure. Compare the process exit, the gate and each expected test ID.
+
+I used the runner from `90b242c` with the generic `junit` parser.
+Use the [interruption probe](../../../tools/probe_interruption.py) from this revision. The earlier probe lacks `--junit`.
+Build the debug runner with `(cd runner && cargo build --locked --offline)` after caching the locked sources.
+Run these commands separately on macOS or Linux.
+
+```sh
+python3 -B tools/probe_interruption.py --junit
+python3 -B tools/probe_interruption.py --junit --isolate
+```
+
+The probe stops its own verifier after the worker saves a passing report for `Order.price`.
+The retry writes a failing report for that ID. It saves a copy before signaling the waiting worker.
+The worker then writes the old report to the original path. The exporter exits zero in both cases.
+The probe compares the reports with the command status, gate row and step record.
+The wrapper prints `exported` only after a successful export. The probe checks this marker for each retry and repair.
+A test failure in XML can mask an exporter error in the [findings](../../../runner/src/parsers/generic.rs).
+It moves the reports aside before checking the repair.
+
+| Probe | Direct and workspace rows | Exit | Faults detected |
+| --- | --- | ---: | ---: |
+| Shared path | `STALE REPAIRED` | 1 | 0/12 |
+| Separate path | `DETECTED REPAIRED` | 0 | 12/12 |
+
+Exit 2 means the trial cannot establish the result. Six separate changes produced exit 2.
+I omitted the repair write, changed the expected test name, emptied the saved copy or suppressed the late write.
+I also removed the final signal in one copy and made the exporter exit 7 in another.
+The workers used named pipes to order the writes.
+Each command took 0.66 to 0.77 seconds on macOS and 0.16 to 0.23 seconds in a Linux container.
+I ran each command three times per system. Both systems used ARM64 and Rust 1.100.0.
+These were selected steps. They cannot establish a full tier result.
+
+#### Other reports from pytest
+
+I used pytest 9.2.0 with CPython 3.12.12 on macOS and 3.11.2 on Linux.
+I generated reports for a tax and a total. A shell step copied a selected report or wrote nothing.
+I ran 11 steps three times on each system. Each row below summarizes six results unless stated otherwise.
+
+- Both valid tests passed before and after repair. A failed total gave FAIL.
+- With no new report, the gate repeated the earlier PASS or FAIL. After archiving the file, all 12 retries gave UNKNOWN.
+  The [file time check](../../../runner/src/parsers/test.rs) allows two seconds for coarse clocks.
+  The old files were under 0.1 seconds old at the end of these retries.
+- Two copies of the tax test gave PASS with two examined. The total was absent.
+  Running only the tax test or skipping the total gave PASS with one examined.
+- A passing report with exit 7 gave FAIL. The wrapper must preserve the test command's exit status.
+
+#### Two projects with the same test IDs
+
+I ran two verifiers on the tax and total reports. Each project used its own checkout.
+The earlier program waited. The second wrote and saved its report. The earlier program then wrote its report.
+I compared each saved copy and both gate records with the original pytest results.
+I exchanged the valid report and the failing report. I repeated each order three times per system.
+
+| Output of both programs | False passes | False failures |
+| --- | ---: | ---: |
+| Same file through a relative path | 6/6 | 6/6 |
+| Symbolic link to the report directory | 6/6 | 6/6 |
+| Two hard links to one report | 6/6 | 6/6 |
+| Separate files | 0/6 | 0/6 |
+
+Both programs wrote in place and exited zero. All earlier programs received their own verdicts.
+The table counts the second program. A hard link can share a file even if the absolute paths differ.
+
+#### Can one unit inherit a different unit's pass?
+
+Yes. I used the [unit fixture](../../../tools/probe_units.py) with 64 units and two files per unit.
+Each project ran `harness verify fast` once with a single report path. I ran four projects concurrently per system.
+I used a new project for each case. Each unit logged its name and copied any report it found after its step.
+I checked the name in the XML and the state and count in every step record.
+
+- Control. All 512 units wrote their own result and passed.
+- Missing output. Every eighth unit from the second onward exited zero without writing a report.
+  All 64 omissions inherited a pass from another unit. The other 448 units passed with their own reports.
+- Archive. Before each unit ran, the step moved any previous report aside.
+  All 64 omissions gave UNKNOWN. The other 448 units passed with their own reports.
+
+Archiving alone cannot stop a late writer. Keep separate paths when workers overlap.
+These trials use local files and synthetic inputs. They do not measure other parsers or hosted report collection.
+The runner change needs an owner decision. See [OQ-010](../../owner-queue.md).
 
 ### Can a complete test report hide an old worker?
 
@@ -1262,7 +1358,7 @@ Use the folder from the command output. A later successful run can cover a diffe
 The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
-2. Run `python3 -B tools/probe_gate_reports.py`. Expect 17 tests and `OK`.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect 18 tests and `OK`.
    The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.

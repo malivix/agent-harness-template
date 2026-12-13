@@ -309,6 +309,9 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
 3. Use the `write-test` skill. See the new test fail for the expected reason.
 4. Change one item. Repeat the test and check a similar valid case.
 5. After a timeout or cancellation, use the [interruption procedure](../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption) before a retry.
+   For tests, [separate the reports](../../template/.agents/skills/ship-a-change/SKILL.md#check-test-reports) before each attempt.
+   For example, collect `retry/unit.xml` alone. A pattern such as `*/unit.xml` can include the first result.
+   See the [JUnit trial](../plans/active/production-readiness.md#can-a-retry-use-another-attempts-report).
    For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
    If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
    The installed pre-commit hook runs `harness verify fast --staged`.

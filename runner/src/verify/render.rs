@@ -406,18 +406,23 @@ pub fn render(rows: &[Row], logs: &Path) -> (Vec<String>, ExitCode) {
 /// A focused retry can succeed without running the requested step. Put the reasons
 /// before its summary. Keep findings first and omit rows that already have details.
 pub(crate) fn show_selected_reasons(lines: &mut Vec<String>, rows: &[Row]) {
-    let room = PASS_MAX.saturating_sub(lines.len());
-    let Some(summary) = lines.pop() else {
-        return;
-    };
-    lines.extend(
+    before_totals(
+        lines,
         rows.iter()
             .filter(|row| {
                 matches!(row.kind, RowKind::Skip | RowKind::Defer) && row.lines.len() <= 1
             })
-            .take(room)
             .map(header),
     );
+}
+
+/// Keep findings and the last line. Add optional details only within the pass limit.
+pub(crate) fn before_totals(lines: &mut Vec<String>, details: impl Iterator<Item = String>) {
+    let room = PASS_MAX.saturating_sub(lines.len());
+    let Some(summary) = lines.pop() else {
+        return;
+    };
+    lines.extend(details.take(room));
     lines.push(summary);
 }
 

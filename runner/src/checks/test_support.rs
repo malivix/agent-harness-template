@@ -1,7 +1,9 @@
 //! Helpers for the tests of the structure checks: a workspace fixture and a check run.
 
-use crate::checks::{CheckContext, CheckFn, CheckOutput};
+use crate::checks::{CheckContext, CheckOutput};
 use crate::fixture::Fixture;
+
+type FixtureCheck = fn(&CheckContext<'_>) -> Result<CheckOutput, crate::exit::HarnessError>;
 
 /// One crate of a fixture workspace.
 pub(crate) struct Krate<'a> {
@@ -45,18 +47,18 @@ pub(crate) fn workspace(test: &str, architecture: &str, crates: &[Krate<'_>]) ->
 }
 
 /// Runs `check` on the fixture as a full run with no merge base.
-pub(crate) fn run(check: CheckFn, fixture: &Fixture) -> CheckOutput {
+pub(crate) fn run(check: FixtureCheck, fixture: &Fixture) -> CheckOutput {
     run_with(check, fixture, &crate::config::project::DEFAULTS)
 }
 
 /// As [`run`], with the project file of the fixture.
-pub(crate) fn run_project(check: CheckFn, fixture: &Fixture) -> CheckOutput {
+pub(crate) fn run_project(check: FixtureCheck, fixture: &Fixture) -> CheckOutput {
     let project = crate::config::project::Project::load(fixture.root()).unwrap();
     run_with(check, fixture, &project)
 }
 
 fn run_with(
-    check: CheckFn,
+    check: FixtureCheck,
     fixture: &Fixture,
     project: &crate::config::project::Project,
 ) -> CheckOutput {

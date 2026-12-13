@@ -6,6 +6,7 @@
 //! - `lines <n>` prints `line 1` to `line <n>`, then exits 0.
 //! - `exit <code>` prints its environment as `NAME=value` lines, then exits with `code`.
 //! - `empty` prints nothing and exits 0.
+//! - `nextest list --locked --message-format json` prints the checkout’s inventory fixture.
 //! - `worker` starts a lock holder and waits for it.
 //! - `next` acquires the same lock as the worker.
 //! - `lock` holds the build lock until the test releases the worker.
@@ -16,7 +17,7 @@ use std::time::Duration;
 use harness_runner::output;
 
 /// The usage line for a bad command line.
-const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next>";
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next|nextest list --locked --message-format json>";
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -48,6 +49,10 @@ fn main() -> std::io::Result<ExitCode> {
             }
             Err(_) => usage(),
         },
+        ["nextest", "list", "--locked", "--message-format", "json"] => {
+            output::line(&std::fs::read_to_string("probe-list.json")?)?;
+            Ok(ExitCode::SUCCESS)
+        }
         ["worker"] => {
             let status = std::process::Command::new(std::env::current_exe()?)
                 .env_clear()

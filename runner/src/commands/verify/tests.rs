@@ -287,7 +287,10 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
 }
 
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
-fn two_examined(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+fn two_examined(
+    _: &CheckContext<'_>,
+    _: &mut crate::checks::Phases,
+) -> Result<crate::checks::CheckOutput, HarnessError> {
     Ok(crate::checks::CheckOutput {
         examined: 2,
         findings: Vec::new(),
@@ -467,9 +470,12 @@ fn check_step_runs_in_process() {
     );
 }
 
-fn sleeping(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+fn sleeping(
+    _: &CheckContext<'_>,
+    phases: &mut checks::Phases,
+) -> Result<crate::checks::CheckOutput, HarnessError> {
     std::thread::sleep(Duration::from_millis(1300));
-    two_examined(&context(Path::new(".")))
+    two_examined(&context(Path::new(".")), phases)
 }
 
 #[test]
@@ -836,7 +842,10 @@ fn demoted(qm: &str) -> String {
 }
 
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
-fn qm_108_finding(_: &CheckContext<'_>) -> Result<crate::checks::CheckOutput, HarnessError> {
+fn qm_108_finding(
+    _: &CheckContext<'_>,
+    _: &mut crate::checks::Phases,
+) -> Result<crate::checks::CheckOutput, HarnessError> {
     Ok(one_finding("QM-108"))
 }
 

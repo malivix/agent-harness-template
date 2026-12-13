@@ -31,6 +31,9 @@ pub use approval::Approval;
 mod check_output;
 pub use check_output::CheckOutput;
 
+mod phases;
+pub use phases::Phases;
+
 mod check_entry;
 pub use check_entry::CheckEntry;
 
@@ -69,13 +72,13 @@ pub struct CheckContext<'a> {
 }
 
 /// An in-process check.
-pub type CheckFn = fn(&CheckContext<'_>) -> Result<CheckOutput, HarnessError>;
+pub type CheckFn = fn(&CheckContext<'_>, &mut Phases) -> Result<CheckOutput, HarnessError>;
 
 /// Every in-process check. Each check task adds its row.
 pub const CHECKS: &[CheckEntry] = &[
     CheckEntry {
         id: "unsafe-scope",
-        run: unsafe_scope::run,
+        run: |ctx, _| unsafe_scope::run(ctx),
         harness: false,
         needs_merge_base: false,
     },
@@ -87,49 +90,49 @@ pub const CHECKS: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "commits",
-        run: commits::run,
+        run: |ctx, _| commits::run(ctx),
         harness: false,
         needs_merge_base: true,
     },
     CheckEntry {
         id: "fails-first",
-        run: |_ctx| Ok(fails_first::run()),
+        run: |_ctx, _| Ok(fails_first::run()),
         harness: false,
         needs_merge_base: false,
     },
     CheckEntry {
         id: "agents-md",
-        run: agents_md::run,
+        run: |ctx, _| agents_md::run(ctx),
         harness: true,
         needs_merge_base: false,
     },
     CheckEntry {
         id: "links",
-        run: links::run,
+        run: |ctx, _| links::run(ctx),
         harness: true,
         needs_merge_base: false,
     },
     CheckEntry {
         id: "generated-drift",
-        run: generated_drift::run,
+        run: |ctx, _| generated_drift::run(ctx),
         harness: true,
         needs_merge_base: false,
     },
     CheckEntry {
         id: "test-lists",
-        run: test_lists::run,
+        run: |ctx, _| test_lists::run(ctx),
         harness: false,
         needs_merge_base: true,
     },
     CheckEntry {
         id: "protected-diff",
-        run: protected_diff::run,
+        run: |ctx, _| protected_diff::run(ctx),
         harness: false,
         needs_merge_base: true,
     },
     CheckEntry {
         id: "in-flight",
-        run: in_flight::run,
+        run: |ctx, _| in_flight::run(ctx),
         harness: false,
         needs_merge_base: true,
     },

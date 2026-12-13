@@ -143,6 +143,12 @@ The runner keeps the last ten log folders in `.artifacts/verify/<time>/`.
 A failed gate saves final FAIL and UNKNOWN rows in `failures.json`.
 Read the summary and notes. Failure output includes diagnostics, fixes and log path within 40 lines ([HAR-13](#har-13-gate-output-fits-the-agents-context)).
 
+For a Rust CI run with a merge base, read `steps[].phases_ms` in `timing.json` for `test-integrity`.
+The runner times both nextest calls (`head_list`, `base_list`), `base_checkout`, `base_cleanup` and `compare`.
+Comparison includes reading the lists and checking source. Only phases that ran have times. A time below 1 ms shows as zero.
+A successful gate prints times before the totals if space permits. On a check error, look for `failed_phases` in the step log.
+The log can contain partial times without a gate result.
+
 **Summary**
 
 `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`

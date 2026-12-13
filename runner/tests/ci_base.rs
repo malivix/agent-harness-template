@@ -299,6 +299,184 @@ mod tests {
         );
     }
 
+    fn inventory(name: &str, base_listing: Option<&str>) -> Repo {
+        let repo = workspace(
+            name,
+            &format!("{HEAD}[[full]]\nid='test-integrity'\ncheck='test-integrity'\n"),
+        );
+        repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
+        repo.write(
+            "harness/quality.toml",
+            "version=1
+[[row]]
+qm='QM-40'
+step='test-integrity'
+tier='full (CI)'
+mode='report'
+stage='report'
+threshold='0'
+direction='down'
+tool='syn'
+",
+        );
+        repo.write("xtask/src/main.rs", "#[test] fn kept() {}\nfn main() {}\n");
+        if let Some(text) = base_listing {
+            repo.write("probe-list.json", text);
+        }
+        let base = repo.commit("base inventory");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        repo.write("probe-list.json", r#"{"rust-suites":{}}"#);
+        repo.commit("remove a generated test");
+        let binary = harness_runner::config::tools::binary_path(&repo.root, "cargo-nextest");
+        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), binary).unwrap();
+        repo
+    }
+
+    fn inventory_run(repo: &Repo) -> (Output, PathBuf) {
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-integrity"],
+            &[("GITHUB_EVENT_NAME", "push")],
+        );
+        let dirs: Vec<_> = std::fs::read_dir(repo.root.join(".artifacts/verify"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(dirs.len(), 1, "{}", stdout(&output));
+        (output, dirs[0].clone())
+    }
+
+    #[test]
+    fn inventory_times_both_lists_without_hiding_a_removal() {
+        let repo = inventory(
+            "inventory-timed",
+            Some(
+                r#"{"rust-suites":{"xtask":{"testcases":{"generated":{"filter-match":{"status":"matches"}}}}}}"#,
+            ),
+        );
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert!(output.status.success(), "{text}");
+        assert!(
+            text.contains("generated") && text.contains("no longer listed"),
+            "{text}"
+        );
+        let timing: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("timing.json")).unwrap()).unwrap();
+        let step = &timing["steps"][0];
+        assert_eq!(step["step"], "test-integrity");
+        let phases = step["phases_ms"]
+            .as_object()
+            .expect("missing inventory times");
+        assert_eq!(phases.len(), 5);
+        let total: u64 = [
+            "head_list",
+            "base_checkout",
+            "base_list",
+            "base_cleanup",
+            "compare",
+        ]
+        .iter()
+        .map(|name| phases[*name].as_u64().unwrap())
+        .sum();
+        assert!(total <= step["wall_ms"].as_u64().unwrap());
+        let log = std::fs::read_to_string(dir.join("test-integrity.log")).unwrap();
+        assert!(
+            log.contains("\"phases_ms\""),
+            "missing completed times in log"
+        );
+        assert!(!log.contains("failed_phases"));
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("test-integrity ms "))
+            .expect("missing CI phase summary");
+        assert!(
+            line.contains("head_list=") && line.contains("base_list="),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn inventory_logs_a_failed_base_list_and_cleanup() {
+        let repo = inventory("inventory-broken-base", None);
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("cargo nextest list"), "{text}");
+        assert_eq!(
+            repo.git(&["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+        assert!(!dir.join("gate.json").exists());
+        let log = std::fs::read(dir.join("test-integrity.log")).expect("missing failed phase log");
+        let report: serde_json::Value = serde_json::from_slice(&log).unwrap();
+        assert_eq!(report["failed_phases"], serde_json::json!(["base_list"]));
+        let phases = report["phases_ms"].as_object().unwrap();
+        assert_eq!(phases.len(), 4);
+        for name in ["head_list", "base_checkout", "base_list", "base_cleanup"] {
+            assert!(phases[name].is_u64(), "{name}");
+        }
+    }
+
+    #[test]
+    fn inventory_head_error_stops_before_a_base_checkout() {
+        let repo = inventory("inventory-broken-head", None);
+        std::fs::remove_file(repo.root.join("probe-list.json")).unwrap();
+        let (output, dir) = inventory_run(&repo);
+        assert_eq!(output.status.code(), Some(4), "{}", stdout(&output));
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("test-integrity.log")).unwrap())
+                .unwrap();
+        assert_eq!(report["failed_phases"], serde_json::json!(["head_list"]));
+        assert_eq!(report["phases_ms"].as_object().unwrap().len(), 1);
+        assert!(report["phases_ms"]["head_list"].is_u64());
+        assert!(!dir.join("gate.json").exists());
+    }
+
+    #[test]
+    fn inventory_reports_no_base_list_when_the_workspace_is_new() {
+        let repo = inventory("inventory-new-workspace", None);
+        // Use a base without a root workspace.
+        repo.git(&["rm", "--quiet", "Cargo.toml"]);
+        let base = repo.commit("base without a workspace");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write(
+            "Cargo.toml",
+            "[workspace]\nresolver = '2'\nmembers = ['xtask']\n",
+        );
+        repo.commit("introduce Cargo");
+        let (output, dir) = inventory_run(&repo);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{text}");
+        let timing: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("timing.json")).unwrap()).unwrap();
+        let phases = timing["steps"][0]["phases_ms"].as_object().unwrap();
+        assert_eq!(phases.len(), 4);
+        assert!(!phases.contains_key("base_list"));
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("test-integrity ms "))
+            .expect("missing CI phase summary");
+        assert!(
+            line.contains("head_list=")
+                && line.contains("base_cleanup=")
+                && !line.contains("base_list="),
+            "{line}"
+        );
+        assert!(
+            text.lines().last().unwrap().contains(" skipped. Logs: "),
+            "{text}"
+        );
+    }
+
     /// As with cargo-clippy, the program that holds the lock is a child of the step.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]

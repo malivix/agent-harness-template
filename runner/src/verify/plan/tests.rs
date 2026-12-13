@@ -26,7 +26,7 @@ const COMMITS: &str = "[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n";
 const AGENTS_EXTRA: &str = "[[fast]]\nid = \"agents-extra\"\ncheck = \"agents-md\"\n";
 
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
-fn pass(_: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+fn pass(_: &CheckContext<'_>, _: &mut crate::checks::Phases) -> Result<CheckOutput, HarnessError> {
     Ok(CheckOutput::default())
 }
 

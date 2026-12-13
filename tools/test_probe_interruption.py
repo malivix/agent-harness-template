@@ -2,9 +2,11 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -127,13 +129,21 @@ echo "broken valid" > "$root/quick.stdout"
 """
         )
         runner.chmod(0o700)
-        result = subprocess.run(
+        with subprocess.Popen(
             [sys.executable, "-B", probe.__file__, "--binary", runner],
-            check=False,
-            capture_output=True,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=15,
-        )
+        ) as result:
+            try:
+                stdout, stderr = result.communicate(timeout=15)
+            finally:
+                if result.returncode is None:
+                    # The controller can time out with the substitute still stopped.
+                    with suppress(ProcessLookupError):
+                        os.killpg(result.pid, signal.SIGKILL)
+                    result.wait(timeout=5)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("inconsistent gate", result.stderr)
-        self.assertNotIn("STALE", result.stdout)
+        self.assertIn("inconsistent gate", stderr)
+        self.assertNotIn("STALE", stdout)

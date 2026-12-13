@@ -46,6 +46,8 @@ pub const ALLOWED: &[&str] = &[
     "RUSTUP_HOME",
     "RUSTUP_TOOLCHAIN",
     "CARGO_TARGET_DIR",
+    "CARGO_BUILD_TARGET_DIR",
+    "CARGO_BUILD_BUILD_DIR",
     "TMPDIR",
     "TEMP",
     "USERPROFILE",
@@ -148,21 +150,27 @@ fn passes_through(name: &OsStr, passthrough: &[String]) -> bool {
 
 /// The name the parent variable `name` passes into a step under, or `None` when it stays out.
 fn passes(name: &OsStr, place: Place) -> Option<OsString> {
-    let system = if cfg!(windows) {
-        System::Windows
-    } else {
-        System::Other
-    };
-    passes_on(name, place, system)
+    passes_on(name, place, System::current())
 }
 
-/// The system a step runs on, for [`passes_on`].
+/// Environment variable naming rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum System {
+pub(crate) enum System {
     /// Windows: names ignore case, and [`WINDOWS_ALLOWED`] passes too.
     Windows,
     /// Any other system.
     Other,
+}
+
+impl System {
+    /// The system running the verifier.
+    pub(crate) const fn current() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Other
+        }
+    }
 }
 
 /// [`passes`] on `system`. Windows names ignore case, so an allowed name passes in its

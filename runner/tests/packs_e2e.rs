@@ -68,7 +68,14 @@ mod tests {
 
         fn run(&self, program: impl AsRef<Path>, args: &[&str]) -> Output {
             let mut command = Command::new(program.as_ref());
-            for name in ["CI", "GITHUB_ACTIONS", "CARGO_TARGET_DIR", "VIRTUAL_ENV"] {
+            for name in [
+                "CI",
+                "GITHUB_ACTIONS",
+                "CARGO_TARGET_DIR",
+                "CARGO_BUILD_TARGET_DIR",
+                "CARGO_BUILD_BUILD_DIR",
+                "VIRTUAL_ENV",
+            ] {
                 command.env_remove(name);
             }
             // Other copies of the project's tools: a step that runs one of them fails.
@@ -252,7 +259,10 @@ mod tests {
         demo.write("backend/src/main.rs", main);
         let in_backend = || {
             let mut command = Command::new("cargo");
-            command.env_remove("CARGO_TARGET_DIR");
+            command
+                .env_remove("CARGO_TARGET_DIR")
+                .env_remove("CARGO_BUILD_TARGET_DIR")
+                .env_remove("CARGO_BUILD_BUILD_DIR");
             own_repo(&mut command)
                 .args(["test", "--quiet"])
                 .current_dir(demo.path("backend"))

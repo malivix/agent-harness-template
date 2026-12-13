@@ -61,6 +61,9 @@ The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbo
 
 The [settings trial](#can-an-installation-fail-after-it-writes-the-lock) adds `tools/check_existing.py` and `tools/test_check_existing.py` to the setup paths.
 
+The [restore trial](#can-a-fresh-target-still-run-the-old-test) adds `docs/design.md`, `runner/src/verify/run_step.rs`,
+`runner/src/commands/verify/base_run.rs`, `runner/src/sync/ci.rs` and the `verify_runner`, `lints` and `packs_e2e` tests in `runner/tests/`.
+
 The path dependency trial adds `tools/probe_cargo_paths.py` to the Cargo paths below.
 
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
@@ -85,7 +88,7 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 - [x] Compare the [retained steps](#can-valid-files-disagree-about-a-tool) with the tool pins.
   Run `python3 -B -m unittest tools.test_check_existing` and repeat in a Linux container.
 
-- [x] Run `python3 -B tools/probe_cargo_paths.py -v`. Require ten passing checks.
+- [x] Run `python3 -B tools/probe_cargo_paths.py -v`. Require all eleven checks to pass.
   Compare a nested unit with a root package. Check each report before and after repair.
 
 - [x] Stop a verifier and let its worker write an earlier JUnit result after the retry writes a failure.
@@ -2238,7 +2241,7 @@ This proposal needs independent review and an [owner decision](../../owner-queue
 **Repeat the delivery check**
 
 1. Build the runner in `runner/` with `cargo build --locked --offline`.
-2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect ten tests and `OK`.
+2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect eleven tests and `OK`.
 
 The [trial](../../../tools/probe_cargo_paths.py) asserts the outcomes below. Each case changes only `support/src/lib.rs`.
 It verifies the test name, result and exit code. For failures, it also compares the assertion text.
@@ -2510,7 +2513,8 @@ Direct Cargo tests also missed the failure. A new build found it.
    Confirm that both tests pass with new folders. Repeat with the other folder setting.
 
 The [Cargo configuration reference](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir) describes the two folders.
-The runner's [default environment](../../../runner/src/verify/run_step.rs) keeps `CARGO_TARGET_DIR` and filters `CARGO_BUILD_BUILD_DIR`.
+At `2994db7`, the runner kept `CARGO_TARGET_DIR` and filtered `CARGO_BUILD_BUILD_DIR`.
+The [restore trial](#can-a-fresh-target-still-run-the-old-test) checks the fix.
 A project can change the environment. A direct test gives separate evidence. It cannot certify the other gate steps.
 
 **Rust pack control.** On macOS, I used the pack's test step, report settings and pinned nextest 0.9.152.
@@ -3065,3 +3069,23 @@ Count rustc calls with `--emit` for the three crates. Run default, workspace, wo
 Both tests passed in every pair. Times include a Python compiler wrapper. They exclude the base checkout and build.
 A wider base list can take longer. A member that fails to build now surfaces during discovery.
 Ambiguous moves can produce extra reports. Review them. The check still treats the same name in another binary of one package as present.
+
+### Can a fresh target still run the old test?
+
+Yes. Cargo can keep intermediate files in a separate folder.
+On Linux and macOS ARM64 with Rust 1.100.0, I changed an assertion and restored the file time.
+The file size stayed the same. I ran `harness verify fast --all-units` after each change.
+
+| Folders on the broken revision | At `2994db7` | With R-199 |
+| --- | --- | --- |
+| New target only | Missed | Missed |
+| New target and intermediate folders | Missed | Detected |
+| Direct Cargo test with both new folders | Detected | Detected |
+
+Build the debug runner. Run `python3 -B tools/probe_cargo_paths.py -k restored_edit` with Rust 1.100.0.
+The trial checks the original pass, the failed assertion and both tests after repair.
+It sets `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` to new paths for the edit and again for the repair.
+The manual repeat with `CARGO_BUILD_TARGET_DIR` in place of `CARGO_TARGET_DIR` gave the same verdicts.
+
+These settings affect program steps. Check project overrides. Use separate folders per checkout and job.
+The runner cannot tell whether an existing build is fresh. Keep the independent Cargo check after a restore.

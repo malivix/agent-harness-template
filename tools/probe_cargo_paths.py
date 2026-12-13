@@ -253,23 +253,66 @@ class CargoPaths(unittest.TestCase):
             " ".join(text.split()),
         )
 
+    @staticmethod
+    def cargo_environment(home):
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(home),
+            "CARGO_HOME": str(home / "cargo"),
+            "RUSTUP_HOME": os.environ.get(
+                "RUSTUP_HOME", str(Path.home() / ".rustup")
+            ),
+            "CARGO_NET_OFFLINE": "true",
+            "GIT_CEILING_DIRECTORIES": str(home),
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        if "RUSTUP_TOOLCHAIN" in os.environ:
+            env["RUSTUP_TOOLCHAIN"] = os.environ["RUSTUP_TOOLCHAIN"]
+        return env
+
+    def test_restored_edit_with_separate_build_folder(self):
+        with TemporaryDirectory() as work:
+            home = Path(work).resolve()
+            root = home / "app"
+            env = self.cargo_environment(home)
+            setup(root, env)
+            (root / ".cargo").mkdir()
+            (root / ".cargo/config.toml").write_text(
+                '[build]\nbuild-dir = "../intermediate"\n'
+            )
+            code, log, _ = Runner(HARNESS, root, env).verify(Mode.WIDE)
+            self.assertEqual(code, 0, log)
+            self.assertIn("check_consumer ... ok", log)
+            self.assertTrue((home / "intermediate").is_dir())
+            source = root / "crates/consumer/src/lib.rs"
+            stamp = source.stat()
+            original = source.read_bytes()
+            fault = original.replace(b'"ok"', b'"no"')
+            self.assertNotEqual(original, fault)
+            for label, data, expected in (("edit", fault, 1), ("repair", original, 0)):
+                source.write_bytes(data)
+                os.utime(source, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                build = home / label / "build"
+                fresh = dict(
+                    env,
+                    CARGO_TARGET_DIR=str(home / label / "target"),
+                    CARGO_BUILD_BUILD_DIR=str(build),
+                )
+                code, log, _ = Runner(HARNESS, root, fresh).verify(Mode.WIDE)
+                self.assertEqual(code, expected, log)
+                self.assertTrue(build.is_dir())
+                self.assertIn("check_shell ... ok", log)
+                if expected:
+                    self.assertIn("check_consumer ... FAILED", log)
+                    self.assertIn("shared data changed", log)
+                else:
+                    self.assertIn("check_consumer ... ok", log)
+
     def test_one_file_can_require_three_runs(self):
         with TemporaryDirectory() as work:
             home = Path(work).resolve()
             root = home / "app"
-            env = {
-                "PATH": os.environ["PATH"],
-                "HOME": str(home),
-                "CARGO_HOME": str(home / "cargo"),
-                "RUSTUP_HOME": os.environ.get(
-                    "RUSTUP_HOME", str(Path.home() / ".rustup")
-                ),
-                "CARGO_NET_OFFLINE": "true",
-                "GIT_CEILING_DIRECTORIES": str(home),
-                "GIT_CONFIG_NOSYSTEM": "1",
-            }
-            if "RUSTUP_TOOLCHAIN" in os.environ:
-                env["RUSTUP_TOOLCHAIN"] = os.environ["RUSTUP_TOOLCHAIN"]
+            env = self.cargo_environment(home)
             prepare(root, env)
             runner = Runner(HARNESS, root, env)
             source = root / "support/src/lib.rs"

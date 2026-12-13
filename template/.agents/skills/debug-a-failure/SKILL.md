@@ -9,7 +9,8 @@ For a timeout or cancellation, start with [After an interruption](../ship-a-chan
 
 1. Read the step log and the row in `.artifacts/verify/<time>/gate.json`. Report a missing record. Find the first unexpected result.
 2. Select the failed tier and the step ID from `harness/gates.toml`. For `lint@api`, use `lint`.
-3. Run `harness verify <tier> --step <id>`. For one failed test, use the package's test command.
+3. For tests, [separate the reports](../ship-a-change/SKILL.md#check-test-reports) before each retry.
+   Run `harness verify <tier> --step <id>`. For one failed test, use the package's test command.
 4. Check the input and result. SKIP and DEFER give no result for that step.
    If no unit changed, try `--all-units`. For a `when_changed` skip, run the missing check directly.
    For DEFER, identify the necessary CI check.

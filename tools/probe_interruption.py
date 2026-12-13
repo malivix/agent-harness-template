@@ -1,6 +1,7 @@
 """Repeat a stopped local check with shared outputs and in a new project.
 
 Use --isolate to give the retry a separate output file.
+Use --junit to test a late report from a stopped verifier's worker.
 Use a debug build of the runner on a POSIX host. This optional probe returns
 1 for a false pass, 2 for an invalid trial and 0 for a detected defect in
 every retry. Each trial uses its own temporary workspace without Git.
@@ -28,7 +29,7 @@ VERIFY_SECONDS = 12
 
 # Hold a copy of the previous input until the new build has written its output.
 # The separate shell allows a step timeout to leave a worker behind.
-PROGRAM = """set -eu
+START_WORKER = """set -eu
 worker_limit=800
 retry_limit=50
 wait_for() {
@@ -53,14 +54,20 @@ fi
 output=.artifacts/product
 if test -f .artifacts/isolate; then output=.artifacts/fresh; fi
 cp src/value "$output"
-if test -f .artifacts/ready && test ! -f .artifacts/done; then
+"""
+WAIT_FOR_WORKER = """if test -f .artifacts/ready && test ! -f .artifacts/done; then
     touch .artifacts/built
     wait_for .artifacts/done "$retry_limit" || exit 2
 fi
-value=$(cat "$output")
+"""
+PROGRAM = (
+    START_WORKER
+    + WAIT_FOR_WORKER
+    + """value=$(cat "$output")
 echo "$(cat src/value) $value"
 test "$value" = valid
 """
+)
 
 
 class InvalidTrial(ValueError):
@@ -154,17 +161,17 @@ def prepare(base, cause):
     return root
 
 
-def interrupt(stack, binary, root, cause):
+def interrupt(stack, binary, root, cause, previous="valid"):
     artifacts = root / ".artifacts"
     artifacts.mkdir(exist_ok=True)
     stack.callback((artifacts / "stop").touch)
     hold = artifacts / "hold"
     hold.touch()
-    (root / "src/value").write_text("valid")
+    (root / "src/value").write_text(previous)
     first = launch(stack, binary, root.parent, root, "first")
     ready = artifacts / "ready"
     until_signal(first, ready.exists)
-    if not ready.exists() or read_evidence(artifacts / "old") != "valid":
+    if not ready.exists() or read_evidence(artifacts / "old") != previous:
         raise InvalidTrial("the worker did not save its input")
     if cause is Cause.STOPPED:
         first.kill()
@@ -184,7 +191,7 @@ def interrupt(stack, binary, root, cause):
     hold.unlink()
 
 
-def verify(binary, root, route, *flags):
+def run_gate(binary, root, route, *flags):
     def records():
         return set(root.glob(".artifacts/verify/*/gate.json"))
 
@@ -212,8 +219,13 @@ def verify(binary, root, route, *flags):
     added = records() - before
     if len(added) != 1:
         raise InvalidTrial("expected one new gate")
+    return added.pop(), result.returncode
+
+
+def verify(binary, root, route, *flags):
+    gate, code = run_gate(binary, root, route, *flags)
     steps = ("quick",) if "--step" in flags else ()
-    return read_result(added.pop(), result.returncode, steps)
+    return read_result(gate, code, steps)
 
 
 def trial(binary, route, cause, mode):
@@ -253,6 +265,81 @@ def trial(binary, route, cause, mode):
         return Result.STALE if stale else Result.DETECTED
 
 
+REPORT = '<testsuite><testcase classname="Order" name="price">{}</testcase></testsuite>'
+PASS_XML = REPORT.format("")
+FAIL_XML = REPORT.format("<failure/>")
+
+
+def check_junit(binary, root, route, report, expected):
+    gate, code = run_gate(binary, root, route, "--step", "quick")
+    row = read_gate(gate, code, ("quick",))
+    step = read_record(gate.parent / "quality/quick.json")
+    if (
+        step.get("step") != "quick"
+        or type(step.get("examined")) is not int
+        or step["examined"] != 1
+        or read_evidence(root / ".artifacts/written") != expected
+    ):
+        raise InvalidTrial("missing test or incorrect report before the late write")
+    actual = read_evidence(report)
+    verdict = (code, step.get("state"))
+    if (
+        actual == PASS_XML
+        and verdict == (0, "ok")
+        and row.startswith("PASS      quick: 1 examined ")
+        and step.get("findings") == []
+    ):
+        return Result.REPAIRED if expected == PASS_XML else Result.STALE
+    if (
+        actual == expected == FAIL_XML
+        and verdict == (1, "fail")
+        and row.startswith("FAIL      quick: 1 failing findings")
+    ):
+        findings = step.get("findings")
+        if (
+            isinstance(findings, list)
+            and len(findings) == 1
+            and isinstance(findings[0], dict)
+            and findings[0].get("message") == "test Order price failed"
+        ):
+            return Result.DETECTED
+    raise InvalidTrial("JUnit report disagrees with the gate or test result")
+
+
+def junit_trial(binary, route, mode):
+    with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
+        root = setup(Path(work).resolve(), False)
+        artifacts = root / ".artifacts"
+        name = "fresh" if mode is OutputMode.ISOLATED else "product"
+        gates = root / "harness/gates.toml"
+        parser = f'parser = "junit"\nreport = ".artifacts/{name}"'
+        gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
+        # The exporter exits successfully. The report carries the test verdict.
+        (root / "trial.sh").write_text(
+            START_WORKER + 'cp "$output" .artifacts/written\n' + WAIT_FOR_WORKER
+        )
+        interrupt(stack, binary, root, Cause.STOPPED, PASS_XML)
+        if mode is OutputMode.ISOLATED:
+            (artifacts / "isolate").touch()
+        source = root / "src/value"
+        source.write_text(FAIL_XML)
+        retry = check_junit(binary, root, route, artifacts / name, FAIL_XML)
+        if (
+            not (artifacts / "done").exists()
+            or read_evidence(artifacts / "product") != PASS_XML
+        ):
+            raise InvalidTrial("missing late JUnit report")
+        # A repair must produce new evidence even if the late report also passed.
+        (artifacts / name).rename(artifacts / "retry.xml")
+        (artifacts / "written").rename(artifacts / "before-replacement.xml")
+        source.write_text(PASS_XML)
+        repair = check_junit(binary, root, route, artifacts / name, PASS_XML)
+        if repair is not Result.REPAIRED:
+            raise InvalidTrial("missing repair result")
+        print(f"{route.value} junit {retry.name} {repair.name}")
+        return retry
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -264,16 +351,20 @@ def main():
         const=OutputMode.ISOLATED,
         default=OutputMode.SHARED,
     )
+    parser.add_argument("--junit", action="store_true", help="test late JUnit reports")
     options = parser.parse_args()
     if os.name != "posix":
         parser.error("use a POSIX host")
     try:
         binary = options.binary.resolve()
-        outcomes = [
-            trial(binary, route, cause, options.isolate)
-            for cause in Cause
-            for route in Route
-        ]
+        if options.junit:
+            outcomes = [junit_trial(binary, route, options.isolate) for route in Route]
+        else:
+            outcomes = [
+                trial(binary, route, cause, options.isolate)
+                for cause in Cause
+                for route in Route
+            ]
     except (
         OSError,
         ValueError,

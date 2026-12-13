@@ -3,6 +3,7 @@
 import json
 import multiprocessing
 import os
+import subprocess
 import sys
 import unittest
 from contextlib import ExitStack
@@ -64,6 +65,7 @@ def prepare(root, *, style_options="report_only = true\n"):
     commit(root, "docs: add a note")
 
 
+PROBE_SECONDS = 60
 WORKER_SECONDS = 10
 CALCULATION = """import unittest
 
@@ -204,6 +206,26 @@ class WorkerPool(unittest.TestCase):
                 self.check_assignment(previous, current, price_last, price_last_results)
 
 
+class RetryReports(unittest.TestCase):
+    def test_isolated_report_detects_failure_and_confirms_repair(self):
+        probe = Path(__file__).with_name("probe_interruption.py")
+        result = subprocess.run(
+            [sys.executable, "-B", probe, "--binary", HARNESS, "--junit", "--isolate"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=PROBE_SECONDS,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(
+            result.stdout.splitlines(),
+            [
+                "direct junit DETECTED REPAIRED",
+                "workspace junit DETECTED REPAIRED",
+            ],
+        )
+
+
 class DeliveryInstructions(unittest.TestCase):
     def test_delivery_matches_results_to_loaded_builds(self):
         with TemporaryDirectory() as folder:
@@ -252,6 +274,25 @@ class DeliveryInstructions(unittest.TestCase):
         for term in ("snapshot", "when_changed", "SKIP", "--all-units", "--step"):
             with self.subTest(term=term):
                 self.assertIn(term, section)
+
+        link = "ship-a-change/SKILL.md#check-test-reports"
+        self.assertIn(link, before)
+        self.assertIn(
+            "](#check-test-reports)",
+            delivery.partition("## Check restored Python inputs")[0],
+        )
+        checks = delivery.partition("## Check test reports\n")[2].partition("\n## ")[0]
+        for action in (
+            "before each attempt",
+            "empty report folder",
+            "other workers can still write",
+            "only this attempt",
+            "each expected test ID",
+            "missing, duplicate or skipped",
+            "nonzero exit",
+        ):
+            self.assertIn(action, checks)
+            checks = checks.partition(action)[2]
 
     def test_installed_reporting_fields(self):
         with TemporaryDirectory() as folder:

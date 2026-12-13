@@ -33,7 +33,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 
    For Python, [check the code that ran](#check-restored-python-inputs) if workers can reuse code.
    Also check after a restore, rapid edits or a native rebuild.
-   For all languages, compare the full test IDs with the expected set for each affected package.
+   For all languages, [check test reports](#check-test-reports) before and after each run.
    Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
@@ -49,6 +49,17 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
+
+## Check test reports
+
+1. Save earlier results before each attempt. Use an empty report folder for each test group.
+   Check the actual path. A private checkout can still share an absolute path.
+   If other workers can still write there, use a separate environment or wait for exclusive access.
+2. Collect results from only this attempt. Exclude earlier files from search patterns.
+   A recent file time cannot identify the writer.
+3. Match each expected test ID to one result per assigned group. Include the full ID and package.
+   Treat missing, duplicate or skipped results as unconfirmed. Keep all failures.
+   A nonzero exit still fails the check. Report conflicting results and repeat in isolation.
 
 ## Check restored Python inputs
 

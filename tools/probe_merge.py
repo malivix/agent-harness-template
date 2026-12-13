@@ -8,11 +8,12 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import NamedTuple
 
 if __package__:
-    from .ci_checkouts import read_job
+    from .ci_checkouts import CheckoutError, download_log, read_job
 else:
-    from ci_checkouts import read_job
+    from ci_checkouts import CheckoutError, download_log, read_job
 
 PR_EVENTS = ("pull_request", "pull_request_review")
 
@@ -23,12 +24,9 @@ def valid_sha(sha):
 
 def github(path):
     args = ["gh", "api", "repos/{owner}/{repo}/" + path]
-    log = path.endswith("/logs")
-    if log:
-        args.append("--allow-escape-sequences")
+    if path.endswith("/logs"):
+        return download_log([*args, "--allow-escape-sequences"])
     raw = subprocess.check_output(args, timeout=20, stderr=subprocess.PIPE)
-    if log:
-        return raw.decode("utf-8", errors="replace")
     return json.loads(raw)
 
 
@@ -125,6 +123,7 @@ def check_history(read, run, pr):
     require(len(rows) == page["total_count"], "Run list incomplete. Inspect all pages.")
     selected = [r for r in rows if r["id"] == run["id"]]
     require(len(selected) == 1 and outcome(selected[0]) == "success"
+            and type(selected[0]["run_attempt"]) is int
             and all(selected[0][key] == run[key] for key in
                     ("head_sha", "run_attempt", "run_number", "run_started_at", "event")),
             "The selected attempt changed. Read CI again.")
@@ -172,38 +171,46 @@ def verify_record(path, record):
             "The saved record differs. Compare the PR, job and attempt.")
 
 
-def tier_job(rows, tier, required):
-    matches = [job for job in rows if job["name"] == tier]
-    require(len(matches) == 1, f"Expected one {tier} job. Inspect the workflow.")
+class Attempt(NamedTuple):
+    run: dict
+    jobs: list
+    required: dict
+
+
+def tier_job(attempt, tier):
+    matches = [job for job in attempt.jobs if job["name"] == tier]
+    if len(matches) != 1:
+        raise CheckoutError("job", f"expected one `{tier}` job", "inspect the jobs for this attempt")
     job = matches[0]
     job_id = job["id"]
-    require(type(job_id) is int and job_id > 0 and sum(row["id"] == job_id for row in rows) == 1,
-            f"Invalid or repeated {tier} job ID. Inspect the run.")
-    require(type(job["run_attempt"]) is int and type(job["run_id"]) is int
-            and all(job[k] == required[k] for k in ("run_id", "head_sha", "run_attempt")),
-            f"Different {tier} job or attempt. Read the run again.")
-    require(outcome(job) == "success" and timestamp(job["completed_at"]) <= timestamp(required["completed_at"]),
-            f"Missing or late {tier} success. Compare with required.")
+    if type(job_id) is not int or job_id <= 0 or sum(row["id"] == job_id for row in attempt.jobs) != 1:
+        raise CheckoutError("job-id", f"invalid or repeated `{tier}` job ID", "read the run again")
+    if (type(job["run_attempt"]) is not int or type(job["run_id"]) is not int
+            or any(job[k] != attempt.required[k] for k in ("run_id", "head_sha", "run_attempt"))):
+        raise CheckoutError("attempt", f"different `{tier}` job or attempt", "read the run again")
+    if outcome(job) != "success" or timestamp(job["completed_at"]) > timestamp(attempt.required["completed_at"]):
+        raise CheckoutError("late", f"missing or late `{tier}` success", "compare the job with `required`")
     return job
 
 
-def compare_checkouts(read, jobs, pr, pair, tree, required):
+def compare_checkouts(read, attempt, pr, pair, tree):
     reports = {}
     for tier in ("fast", "full"):
-        job = tier_job(jobs["jobs"], tier, required)
+        job = tier_job(attempt, tier)
         try:
             log = read(f"actions/jobs/{job['id']}/logs")
         except (OSError, subprocess.SubprocessError, KeyError):
-            raise ValueError(f"Cannot read {tier} job {job['id']}. Check log access and retention.") from None
+            raise CheckoutError("read", f"cannot read `{tier}` job `{job['id']}`",
+                                "check log access and retention") from None
         reports[tier] = read_job(log, tier, job["steps"], pair[0])
     preview = reports["fast"][0]
-    require(reports["full"][0] == preview,
-            "The checkout logs lack a common commit. Compare both jobs.")
+    if reports["full"][0] != preview:
+        raise CheckoutError("mismatch", "different checkout commits", "compare both job logs")
     if pr["merged_at"] is None:
-        require(preview == pr["merge_commit_sha"], "Different checkout. Check the current preview.")
-    else:
-        require(merge_tree(read, preview, pair) == tree,
-                "The checkout tree differs from the squash. Compare both jobs.")
+        if preview != pr["merge_commit_sha"]:
+            raise CheckoutError("preview", "different checkout", "check the current preview")
+    elif merge_tree(read, preview, pair) != tree:
+        raise CheckoutError("tree", "the checkout tree differs from the squash", "compare both trees")
     print(f"CI checkout for fast and full {preview}")
     print("Printed passes include REPORT. Totals cannot identify individual steps.")
     for tier, (_, base, branch) in reports.items():
@@ -211,7 +218,8 @@ def compare_checkouts(read, jobs, pr, pair, tree, required):
         print(f"{tier} branch printed {branch}")
 
 
-def save_or_verify_record(args, read, pr, run, job, pair, jobs):
+def save_or_verify_record(args, read, pr, attempt, pair):
+    run, job = attempt.run, attempt.required
     parents = pair if args.save else pair[:1]
     tree = merge_tree(read, pr["merge_commit_sha"], parents)
     require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
@@ -225,7 +233,7 @@ def save_or_verify_record(args, read, pr, run, job, pair, jobs):
     if args.check:
         verify_record(args.check, record)
     if args.checkouts:
-        compare_checkouts(read, jobs, pr, pair, tree, job)
+        compare_checkouts(read, attempt, pr, pair, tree)
     check_history(read, run, pr)
     if args.save:
         current = read(f"pulls/{args.pr}")
@@ -271,7 +279,7 @@ def compare(args, pr, run, jobs, read):
     if not linked and not args.check:
         return False
     if args.save or args.check:
-        save_or_verify_record(args, read, pr, run, job, pair, jobs)
+        save_or_verify_record(args, read, pr, Attempt(run, jobs["jobs"], job), pair)
     return True
 
 
@@ -289,7 +297,8 @@ def main(argv=None, read=github):
     args = parser.parse_args(argv)
     run_path = f"actions/runs/{args.run}"
     try:
-        require(not args.checkouts or args.save or args.check, "Use --checkouts with --save or --check.")
+        if args.checkouts and not (args.save or args.check):
+            raise CheckoutError("mode", "missing record option", "use `--checkouts` with `--save` or `--check`")
         run = read(run_path)
         jobs = read(run_path + "/jobs?per_page=100")
         pr = read(f"pulls/{args.pr}")

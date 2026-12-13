@@ -988,7 +988,8 @@ Both IDs must match the open preview. After the merge, the common commit must ha
 The reader compares the merge base with the reviewed base. It separates the base summary from the branch summary.
 
 If the command returns 1, check the attempt, the log format and access to the logs.
-A missing log prevents confirmation. It gives no result for the tests.
+The optional reader allows 20 seconds and 8 MiB for each job log. A larger log returns `checkout-size`.
+Read the complete log separately. A missing log prevents confirmation. It gives no result for the tests.
 The comparison cannot detect changes to the files after checkout or authenticate log text.
 Check the workflow and the review separately. Keep the existing merge rules.
 

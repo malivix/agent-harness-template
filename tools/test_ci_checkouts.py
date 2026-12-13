@@ -1,12 +1,15 @@
 """Replay the two CI jobs through the optional squash comparison."""
 
 import json
+import os
+import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 if __package__:
     from . import probe_merge
@@ -169,7 +172,7 @@ class Checkouts(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
         self.assertFalse(self.file.exists())
 
-    def test_job_identifiers_must_not_use_boolean_or_fractional_values(self):
+    def test_job_identifiers_must_not_use_fractional_values(self):
         for row in [self.run, self.jobs[0]]:
             key = "id" if row is self.run else "run_id"
             row[key] = 42.0
@@ -192,6 +195,49 @@ class Checkouts(unittest.TestCase):
                 "merge-base run:", f"merge-base build: {commit} built in 1.0 s\n{STAMP}merge-base run:"
             )
             self.invoke("--save", code, "fast")
+
+    def test_conflicting_step_numbers_and_missing_action_revision(self):
+        for first, last in ((20, 2), (2, 2), (2, None), (True, 7)):
+            with self.subTest(first=first, last=last):
+                self.jobs[2]["steps"][0]["number"] = first
+                self.jobs[2]["steps"][1]["number"] = last
+                self.invoke("--save", 1, "full")
+        self.jobs[2]["steps"] = [step("Run actions/checkout@"), step("Run harness verify full --ci")]
+        self.api["actions/jobs/97/logs"] = log("full").replace(CHECKOUT, "Run actions/checkout@")
+        self.invoke("--save", 1, "full")
+
+    def test_history_attempt_must_be_an_integer(self):
+        self.api[HISTORY]["workflow_runs"][0]["run_attempt"] = 2.0
+        self.invoke("--save", 1, "attempt")
+
+    def test_limit_downloads_and_discard_partial_output_on_failure(self):
+        gh = self.file.parent / "gh"
+        command = "#!" + sys.executable + "\n"
+        for script, code in (
+            ("print('x' * (8 * 1024 * 1024))", "checkout-size"),
+            ("print('private detail')\nraise SystemExit(1)", "checkout-read"),
+        ):
+            with self.subTest(code=code):
+                gh.write_text(command + script + "\n")
+                gh.chmod(0o700)
+
+                def read(path):
+                    return probe_merge.github(path) if path.endswith("/logs") else self.api[path]
+
+                output = StringIO()
+                with patch.dict(os.environ, PATH=str(gh.parent)), redirect_stdout(output):
+                    value = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--checkouts",
+                                              "--save", str(self.file)], read)
+                self.assertEqual(value, 1)
+                self.assertIn(code, output.getvalue())
+                self.assertIn("\nhelp: ", output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+                self.assertFalse(self.file.exists())
+
+    def test_help_names_the_problem_and_next_action(self):
+        self.api["actions/jobs/96/logs"] = log("fast").replace(BASE, HEAD)
+        output = self.invoke("--save", 1, "fast")
+        self.assertIn("(checkout-report)\nhelp: ", output)
 
 
 if __name__ == "__main__":

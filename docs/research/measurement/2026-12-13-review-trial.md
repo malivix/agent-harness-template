@@ -95,6 +95,51 @@ Use lowercase hex for all digests. The counter cannot authenticate the records o
 Keep inputs, assignments, responses and grades in a private folder outside every repository.
 Publish only totals. Use fresh cases for another trial.
 
+## Score a new trial with separate grade files
+
+**Proposed.** Keep the prompt assignment separate from the grades.
+Use the combined table above only to replay earlier results.
+In a [local trial](../../plans/active/production-readiness.md#can-a-grade-change-sides), swapping the data under an unchanged header reversed the result.
+
+1. Before the sessions, save the case digests, case types and prompt assignments.
+   Record the model, CLI and runner revision. Keep all records outside every repository.
+2. After the sessions, add the digest of each thread ID to the correct case and prompt.
+   Compare the result with the assignment and session records.
+   Save 24 rows in a UTF-8 file. Set `ASSIGNMENTS` to its path. Use tabs and this header.
+
+   ```text
+   case	kind	reviewer_thread	comparison_thread
+   ```
+
+3. Before grading, run the command below. Expect 64 lowercase hexadecimal digits.
+   Record that value separately. Set `DIGEST` to the recorded value when you score the trial.
+   Never calculate a replacement value from the file at scoring time.
+
+   ```sh
+   python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$ASSIGNMENTS"
+   ```
+
+4. Give each grader the cases, reference answers, responses and corresponding thread digests.
+   Withhold prompt assignments and the other grader's answers. Shuffle the responses separately for each grader.
+   Use the [grades above](#results). Require one row per response in each file.
+   Set `A` and `B` to the paths of the two UTF-8 files. Use tabs and this header.
+
+   ```text
+   thread	grade
+   ```
+
+5. Run the command below. Expect four lines, starting with `reviewer:`, `comparison:`, `hits:` and `alarms:`.
+   Investigate a difference between graders before reporting a score. Keep the original grades.
+
+   ```sh
+   python3 -B tools/score_reviews.py --blind "$DIGEST" "$ASSIGNMENTS" "$A" "$B"
+   ```
+
+The counter joins the grades by thread digest. It rejects a change to the assignment bytes, including line endings.
+A line number for a disagreement refers to the assignment file.
+The counter cannot verify the initial assignments, independent authorship, or a grade attached to the wrong response by both graders.
+A writer can replace both the file and its recorded digest. This procedure gives no authority to merge.
+
 ## A separate check on reports
 
 [V: two readers, Low] One response in each group cited the line before the quoted statement.

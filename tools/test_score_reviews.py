@@ -1,6 +1,11 @@
 """Check the evidence needed to compare two sets of independent reviews."""
 
+import subprocess
+import sys
 import unittest
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 if __package__:
     from . import score_reviews
@@ -32,6 +37,15 @@ class ScoreTest(unittest.TestCase):
         self.assertIn("comparison: 12/16 hits, 0/8 alarms", result)
         self.assertIn("hits: both 9, reviewer only 4, comparison only 3, neither 0", result)
         self.assertIn("alarms: both 0, reviewer only 1, comparison only 0, neither 7", result)
+
+    def test_original_command_reads_the_combined_table(self):
+        with TemporaryDirectory() as folder:
+            grades = Path(folder) / "grades.tsv"
+            grades.write_text("\n".join(self.records()), encoding="utf-8")
+            cmd = [sys.executable, "-B", score_reviews.__file__, grades]
+            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.stdout, self.score() + "\n")
+        self.assertEqual(result.stderr, "")
 
     def test_partial_overlap_on_faults_and_controls(self):
         self.rows[0][3:5] = ["miss", "miss"]
@@ -120,3 +134,119 @@ class ScoreTest(unittest.TestCase):
         row[3:5] = row[6:8] = ["hit", "hit"]
         with self.assertRaises(ValueError):
             self.score()
+
+
+class BlindScoreTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        self.assignment = root / "assignments"
+        self.first = root / "first"
+        self.second = root / "second"
+        self.pairs = ["case\tkind\treviewer_thread\tcomparison_thread"]
+        grades = []
+        for i in range(24):
+            kind = "fault" if i < 16 else "clean"
+            left, right = f"{100+i:064x}", f"{200+i:064x}"
+            self.pairs.append(f"{i:064x}\t{kind}\t{left}\t{right}")
+            if kind == "fault":
+                a = "hit" if i < 13 else "miss"
+                b = "hit" if i >= 4 else "cause"
+            else:
+                a = "alarm" if i == 16 else "clear"
+                b = "clear"
+            grades.extend([f"{left}\t{a}", f"{right}\t{b}"])
+        self.save_pairs()
+        self.grades = ["thread\tgrade", *grades]
+        self.write(self.first, self.grades)
+        self.write(self.second, ["thread\tgrade", *reversed(grades)])
+
+    @staticmethod
+    def write(path, lines):
+        path.write_bytes(("\n".join(lines) + "\n").encode())
+
+    def save_pairs(self):
+        self.write(self.assignment, self.pairs)
+        self.digest = sha256(self.assignment.read_bytes()).hexdigest()
+
+    def invoke(self, error=None):
+        cmd = [sys.executable, "-B", score_reviews.__file__, "--blind", self.digest,
+               self.assignment, self.first, self.second]
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
+        if error is None:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            return result.stdout
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(error, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("private", result.stderr)
+
+    def test_blind_grades_follow_threads_even_when_orders_differ(self):
+        self.assertEqual(self.invoke().splitlines(), [
+            "reviewer: 13/16 hits, 1/8 alarms",
+            "comparison: 12/16 hits, 0/8 alarms",
+            "hits: both 9, reviewer only 4, comparison only 3, neither 0",
+            "alarms: both 0, reviewer only 1, comparison only 0, neither 7",
+        ])
+
+    def test_reversing_the_prompt_assignments_invalidates_the_digest(self):
+        lines = [self.pairs[0]]
+        for row in self.pairs[1:]:
+            case, kind, left, right = row.split("\t")
+            lines.append(f"{case}\t{kind}\t{right}\t{left}")
+        self.write(self.assignment, lines)
+        self.invoke("digest")
+
+    def test_do_not_count_the_same_file_twice(self):
+        self.second.unlink()
+        self.second.hardlink_to(self.first)
+        self.invoke("different files")
+
+    def test_missing_extra_duplicate_or_disputed_grade_cannot_count(self):
+        for path in (self.first, self.second):
+            for rows, reason in [
+                    (self.grades[:-1], "missing"),
+                    (self.grades + [f"{800:064x}\thit"], "extra"),
+                    (self.grades + [self.grades[1]], "repeated"),
+                    (self.grades[:-1] + [self.grades[1]], "repeated"),
+                    (self.grades[:-1] + [f"{223:064x}\talarm"], "inconsistent"),
+                    ([self.grades[0], f"{100:064x}\tmiss", *self.grades[2:]], "inconsistent"),
+                    (self.grades + ["private"], "fields")]:
+                with self.subTest(path=path.name, reason=reason):
+                    self.write(path, rows)
+                    self.invoke(reason)
+            self.write(path, self.grades)
+
+    def test_assignments_still_require_valid_independent_pairs(self):
+        self.pairs[2] = self.pairs[1]
+        self.save_pairs()
+        self.invoke("repeated")
+
+    def test_require_the_exact_bytes_including_line_endings(self):
+        old = self.assignment.read_bytes()
+        self.assignment.write_bytes(old.replace(b"\n", b"\r\n"))
+        self.invoke("digest")
+        self.digest = sha256(self.assignment.read_bytes()).hexdigest()
+        self.assertIn("reviewer: 13/16", self.invoke())
+
+    def test_wrong_headers_cannot_exchange_roles_or_grades(self):
+        self.pairs[0] = "case\tkind\tcomparison_thread\treviewer_thread"
+        self.save_pairs()
+        self.invoke("columns")
+        self.pairs[0] = "case\tkind\treviewer_thread\tcomparison_thread"
+        self.save_pairs()
+        self.write(self.first, ["grade\tthread", *self.grades[1:]])
+        self.invoke("columns")
+
+    def test_bad_grade_cannot_pass_even_when_both_graders_agree(self):
+        self.grades[1] = f"{100:064x}\tclear"
+        for path in (self.first, self.second):
+            self.write(path, self.grades)
+        self.invoke("inconsistent")
+
+    def test_missing_sheet_never_discloses_its_path(self):
+        self.first = self.first.with_name("private-grader")
+        self.invoke("Cannot read")

@@ -22,7 +22,10 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
    In Cargo workspaces with a root package, use `harness verify fast --all-units` for shared changes, including the root manifest.
    Also use it for linked members or different spellings of a member path. Repeat it after repair.
    After you restore Cargo inputs or change a link target, also [check the build](#check-restored-cargo-inputs).
-2. Read the rows in the run record `.artifacts/verify/<time>/gate.json`. Use `debug-a-failure` for FAIL or UNKNOWN.
+2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
+   Match the tier and result for that pass. Separate the merge base from the branch.
+   A `--report-only` run writes no gate record. Cite its output as a report.
+   Treat FAIL and UNKNOWN as failures. Use `debug-a-failure`.
 3. For Git, stage only the intended paths. Use a Conventional Commits header within the project limit. Explain why in the body.
 4. Add the trailers in GIT-02. Include `Test-change:` for removed tests, changed assertions or skips. Include `Harness-change:` for harness paths.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
@@ -84,5 +87,12 @@ A push changes the head. Finish the fixes before the owner reviews it.
 ## Reporting
 
 Give the result, branch, commits, pull request, tier and queue ID if applicable.
-Quote the check summary. List failures and checks that did not run. Give each reason.
-If a check finished after the merge, give its result and completion time. Report default branch CI separately.
+
+1. Cite the run folder name. For a Git commit, require a matching `head` and `clean: true`.
+   Identify older heads, local edits, staged runs and selected `steps` separately.
+   Only an empty `steps` list and `staged: false` can support a whole tier.
+2. Quote the command and summary. Count PASS rows separately. The printed pass count includes REPORT.
+   Summarize findings on PASS and REPORT rows by step. Flag advisory results and failures on other sessions’ paths.
+   Name each FAIL, UNKNOWN, SKIP and DEFER by step ID and reason.
+   If a record is missing, state what you cannot verify. Totals alone cannot identify steps.
+3. Give the result and completion time of each check that finished after merge. Report default branch CI separately.

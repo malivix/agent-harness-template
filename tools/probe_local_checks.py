@@ -430,8 +430,9 @@ class GuideExamples(unittest.TestCase):
             ("6", 'ls -ld -- "$file"'),
         ]
         commands = [LIST_DELETED, LIST_ENTRY, OBJECT_SIZE, RESTORE_FILE, LIST_ENTRY]
-        for (_, line), command in zip(expected[:5], commands, strict=True):
-            self.assertEqual(shlex.split(line)[:-1], list(command))
+        self.assertEqual(
+            [tuple(shlex.split(line)[:-1]) for _, line in expected[:5]], commands
+        )
         self.assertEqual(
             examples,
             expected,

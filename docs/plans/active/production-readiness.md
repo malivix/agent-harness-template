@@ -320,6 +320,8 @@ On one host, we tried 14 cases with each Git object format, SHA-1 and SHA-256.
 We ran them on macOS with Git 2.56.1 and in a Linux ARM64 container with Git 2.39.5.
 The first command for the object size used `git ls-files` with `%(objectsize)`. Git 2.39.5 rejected it.
 The revised example uses `git cat-file -s` with the full object ID.
+On macOS, the first check of the probe arguments failed on Python 3.9.6 because `zip` rejected `strict=True`.
+After we compared the complete lists, all nine guide examples passed on Python 3.9.6 and 3.14.7.
 
 | Expected result per format and system | Cases | Count |
 | --- | --- | --- |

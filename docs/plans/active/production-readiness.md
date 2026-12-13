@@ -141,7 +141,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
-- 2026-12-13. Both readers recovered 15 missing answers with the earlier records. Next, test a read-only index on unseen questions.
+- 2026-12-13. The [handoff trial](../../research/measurement/results/2026-12-13-context.md) is complete. Next, test a read-only index on unseen questions.
 
 - 2026-12-13. The [permission trial](#can-an-installation-change-project-permissions) found four missing prompts.
   Two restored entries also matched deny entries. Next, check effective decisions in both clients.
@@ -308,7 +308,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
-| Keep only the latest record | 16/16 → 1/16 on a historical question per client | rejected | The [results](../../research/measurement/results/2026-12-13-context.md) show that both clients abstained. |
+| Keep only the latest record | Current → historical question | rejected | The [results](../../research/measurement/results/2026-12-13-context.md) show where the record lacks evidence. |
 | Compare existing permission entries | 4 missing prompts, 2 exact conflicts after restoration | helped | The report identifies positions without printing commands. |
 | Identify omissions in saved runs | 38/38 with step and reason | local result | This measures the reader. A person still has to use the result. |
 | Compare notes with measures | 1/11 → 11/11 edits detected | helped | The edits changed scope without changing a row. |

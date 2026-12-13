@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,516 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,603 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -43,6 +43,8 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
 `docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
+The path dependency trial adds `tools/probe_cargo_paths.py` to the Cargo paths below.
+
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
@@ -52,6 +54,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [excluded packages](#can-an-excluded-package-break-a-workspace). Run `python3 -B tools/probe_cargo_paths.py -v`.
 - [x] Check [local rule excerpts](#can-an-agent-find-a-local-rule-offline). Run `python3 -B -m unittest tools.test_read_standard`.
 - [x] Compare [run scope and counts](#which-run-describes-the-commit). Run `python3 -B tools/probe_gate_reports.py`.
 - [x] Compare [pull request links](#can-two-pull-requests-use-the-same-commits) with identical commits.
@@ -132,10 +135,14 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 - 2026-12-13. Both installations returned every rule and measure. Next, compare reader decisions on exceptions outside the excerpts.
 
+- 2026-12-13. The [path trial](#can-an-excluded-package-break-a-workspace) caught three faults in different packages.
+  Next, review the private selector and measure extra work in a larger workspace with excluded packages.
+
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Check affected packages outside Cargo membership separately. See [R-152](../../rulings.md). | The wider gate missed two independent defects. |
 | 2026-12-13 | **Proposed.** Read the installed files on demand. See [R-151](../../rulings.md). | The template lacks local edits. |
 | 2026-12-13 | **Proposed.** Cite the exact run and separate PASS from REPORT. | A retry printed one pass with no PASS row. See [R-150](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check one complete pull request link in each mode. | The same commits can occur on different branches. See [R-149](../../rulings.md). |
@@ -164,6 +171,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Cargo delivery instructions | 0/5 → 5/5 specific actions | confounded | One reader per version. The wider gate alone caught one of three faults. |
 | Rule lookup | 9,158 → 156 words | helped | Less text for the first lookup. The reader still needs the surrounding requirements. |
 | Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
 | Include the plan in the task file | No comparison | not measured | The sessions started after the review. |
@@ -897,6 +905,61 @@ The runner must detect the change, run the program and keep the last successful 
 
 The reader now uses a buffer for 64 KiB of input at a time (R-124).
 The file list and digest map still grow with the number of paths.
+
+### Can an excluded package break a workspace?
+
+Yes. Use the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#check-and-deliver).
+Run the wider gate for the workspace. Run each affected nonmember's own tests separately.
+
+**Prediction.** Changing a local path dependency outside the member list can break a member without selecting it.
+Cargo can [exclude a local package](https://doc.rust-lang.org/cargo/reference/workspaces.html#the-members-and-exclude-fields).
+The [selector](../../../runner/src/verify/crates.rs) reads the members and keeps path dependencies with a member name.
+It cannot follow an indirect dependency through an excluded package.
+
+**Selection trial at `85969c2`.** I used Rust 1.100.0 on macOS with a single Cargo test step and no registry packages.
+Each project had a consumer and another member. A local package named `support` returned 42.
+Only the consumer tested that value. I changed it to 41.
+I varied three conditions independently.
+
+- Include or omit the root package.
+- Use Git or a folder with a successful snapshot.
+- Depend on `support` directly or through an excluded `middle` package.
+
+The default fast command missed all eight failures. Four runs tested only the root. Four skipped the test step.
+The wider command found the consumer failure in all eight projects. The default retry missed all eight again.
+After repair all eight wider checks passed.
+
+**Private runner trial.** The previous shared-input candidate also missed all eight.
+I added workspace consumers of unresolved local paths and their dependents to the selection for any edit.
+The candidate detected all eight failures on edit and retry. It also detected all four old false passes without Git.
+It kept each old snapshot after failure. Four unrelated edits each ran one extra consumer test.
+The next unchanged check skipped the test in all four projects.
+This proposal needs independent review and an owner decision. It does not run a nonmember's own tests.
+
+**Repeat the delivery check**
+
+1. Build the runner in `runner/` with `cargo build --locked --offline`.
+2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect two tests and `OK`.
+3. Compare the three cases below. Each changes only `support/src/lib.rs`.
+   The [trial](../../../tools/probe_cargo_paths.py) verifies the named test result and exit code for each command.
+   It uses a workspace without a root package. The consumer depends on `middle`, which depends on `support`.
+
+| Edit | All workspace units | Separate middle test | Separate support test |
+| --- | --- | --- | --- |
+| Change the return value | Fail | Pass | Pass |
+| Change the readiness flag | Pass | Fail | Pass |
+| Reverse the package assertion | Pass | Pass | Fail |
+
+All three commands passed before the edits and after repair. This trial uses one test per package.
+It checks the response to the failure. It does not require the default selection to keep missing a test.
+
+**Reader comparison.** I gave each reader the same case with no tests selected.
+I checked for the wider gate, separate tests of both nonmembers, evidence for affected tests and a repeat after repair.
+The first reader identified none of the five actions specifically. The next readers identified all five.
+One requested a fallback for uncached dependencies. Another asked when to run the full tier.
+I added both conditions. A core installation rejected the literal manifest path in a project without Rust.
+I corrected the wording and repeated the installation. The final reader identified all five actions.
+The skill grew by 87 words. Each version had one reader. The result cannot predict team performance.
 
 ### Can a shared input hide a Cargo failure?
 

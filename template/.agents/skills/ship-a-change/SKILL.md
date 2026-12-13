@@ -13,15 +13,24 @@ Read `[workspace]` and `[forge]` in `harness/project.toml`. Find the tier in `ha
 2. For a Git project, use `harness workon <type>/<name>`. At a workspace root, add the repository name before the branch.
 3. Use the worktree that the command prints. If you already have that worktree, continue there.
 
-Without Git, each tier has its own snapshot. A successful fast check gives no result for a full check.
-Examine the rows for both tiers. If a necessary check did not run, run it directly and report the gap.
+Without Git, each tier has its own snapshot. A fast check gives no full result.
 
 ## Check and deliver
 
-1. After each edit, do the smallest test that can show the defect. Before handover, use `harness verify fast`.
-   In Cargo workspaces with a root package, use `harness verify fast --all-units` for shared changes, including the root manifest.
-   Also use it for linked members or different spellings of a member path. Repeat it after repair.
-   After you restore Cargo inputs or change a link target, also [check the build](#check-restored-cargo-inputs).
+1. After each edit, run the smallest test that can expose the defect. Before handover, run `harness verify fast`.
+   For Cargo, use `harness verify fast --all-units` if any condition applies.
+   - A shared input changes in a workspace with a root package. This includes the root manifest.
+   - A member uses a link or its path has different spellings.
+   - A direct or indirect path dependency changes in a package outside the workspace. Check `exclude` in the workspace manifest.
+
+   In the last case, also run the project checks for each affected nonmember, including intermediate packages.
+   For a standalone package with cached dependencies and a lock file, set `manifest` to the package manifest path.
+   Run `cargo test --offline --locked --manifest-path "$manifest"`.
+   Otherwise, use the package's documented test command.
+   Confirm that the affected tests ran and passed in each package. Repeat all affected checks after repair.
+   After a restore or link change, also [check the build](#check-restored-cargo-inputs).
+   Run `harness verify full` for risky changes, CI failures or when the project requires it.
+   Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
    Match the tier and result for that pass. Separate the merge base from the branch.
    With `--report-only`, cite the branch output as a report. That pass writes no gate record.

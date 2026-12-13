@@ -307,6 +307,8 @@ An unresolved workflow or hook conflict fails `generated-drift`.
 The command `harness tools install` installs pinned tools in `.harness/tools/bin/`.
 The `install` field in `harness/tools.toml` selects `cargo`, `npm`, `pypi`, `go` or a binary download with a SHA-256 check.
 Python tools use `uv` or `pipx`. Toolchain programs such as `go`, `gofmt` and `npm` have no separate pin.
+To reuse verified executables on isolated CI workers, see [Rust tool setup](ci-tools.md).
+
 For an early result, install the tools for the fast tier.
 
 ```sh

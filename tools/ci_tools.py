@@ -6,36 +6,57 @@ import json
 import os
 import platform
 import re
-import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import tomllib
 
+# Isolated mode omits the trusted script directory. Load its pipe reader.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bounded_output import CHUNK_BYTES, read_output
+
+MAX_PINS = 1024 * 1024
+MAX_EXECUTABLE = 128 * 1024 * 1024
+MAX_COMPILER_REPORT = 16 * 1024
+COMPILER_SECONDS = 10
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
+
+
+def chunks(source, limit):
+    """Refuse special files and growth past the limit after opening."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(source, flags), "rb") as src:
+        info = os.fstat(src.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError(f"expected a regular file up to {limit} bytes")
+        left = limit
+        while part := src.read(min(left + 1, CHUNK_BYTES)):
+            left -= len(part)
+            if left < 0:
+                raise ValueError(f"file grew past {limit} bytes")
+            yield part
 
 
 def copy_tool(source, dest):
     """Hash the private copy and make a fresh installer record for it."""
-    with os.fdopen(
-        os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb"
-    ) as src:
-        if not stat.S_ISREG(os.fstat(src.fileno()).st_mode):
-            raise ValueError("expected a regular file")
-        target = dest / "bin" / source.name
-        with target.open("xb") as out:
-            shutil.copyfileobj(src, out)
-    with target.open("rb") as saved:
-        digest = hashlib.file_digest(saved, "sha256").hexdigest()
-    (dest / "sha256" / source.name).write_text(digest + "\n")
+    target = dest / "bin" / source.name
+    with target.open("xb") as out:
+        for part in chunks(source, MAX_EXECUTABLE):
+            out.write(part)
+    digest = hashlib.sha256()
+    for part in chunks(target, MAX_EXECUTABLE):
+        digest.update(part)
+    value = digest.hexdigest()
+    (dest / "sha256" / source.name).write_text(value + "\n")
     target.chmod(0o755)
-    return digest
+    return value
 
 
 def stage(folder, dest):
-    pins = Path("harness/tools.toml").read_bytes()
+    pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
     rows = tomllib.loads(pins.decode())["tool"]
     for key in TOOLS:
         row = rows.get(key) if isinstance(rows, dict) else None
@@ -43,7 +64,11 @@ def stage(folder, dest):
             raise TypeError("missing Rust pack tool table")
         if row.get("install", "cargo") != "cargo" or "url" in row:
             raise ValueError("expected the Rust pack Cargo pins")
-    compiler = subprocess.check_output(["rustc", "-vV"], text=True, timeout=10)
+    allowed = ("HOME", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN")
+    environment = {name: os.environ[name] for name in allowed if name in os.environ}
+    compiler = read_output(
+        ["rustc", "-vV"], MAX_COMPILER_REPORT, COMPILER_SECONDS, environment
+    ).decode()
     (dest / "bin").mkdir()
     (dest / "sha256").mkdir()
     identity = [
@@ -91,7 +116,7 @@ def main():
         ) as error:
             if args.fingerprint:
                 raise SystemExit(
-                    f"cannot fingerprint the Rust pack tools: {error}. Check the pins, compiler and files."
+                    f"cannot fingerprint the Rust pack tools ({error}). Check the pins, compiler and files."
                 ) from None
             print(
                 f"tool cache miss ({type(error).__name__}). Run the normal installer."

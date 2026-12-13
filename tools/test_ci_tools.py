@@ -1,11 +1,13 @@
 """Exercise the image restore without installing anything."""
 
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).with_name("ci_tools.py").resolve()
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
@@ -41,6 +43,7 @@ class Restore(unittest.TestCase):
             [
                 sys.executable,
                 "-I",
+                "-B",
                 SCRIPT,
                 self.cache,
                 *([arg] if arg == "--fingerprint" else ["--expect", arg]),
@@ -126,3 +129,45 @@ class Restore(unittest.TestCase):
         self.target.parent.symlink_to(self.cache, target_is_directory=True)
         self.run_tool(self.pin, status=1)
         self.assertFalse((self.cache / "tools").exists())
+
+    def test_linked_pin_file_is_a_miss(self):
+        real = self.pins.rename(self.root / "other")
+        self.pins.symlink_to(real)
+        self.miss()
+
+    def test_large_pin_file_is_a_miss_before_toml_parse(self):
+        with self.pins.open("ab") as pins:
+            pins.write(b" " * (1024 * 1024))
+        self.run_tool("--fingerprint", status=1)
+        self.miss()
+
+    def test_large_binary_is_a_miss(self):
+        with (self.cache / TOOLS[0]).open("ab") as cached:
+            cached.truncate(128 * 1024 * 1024 + 1)
+        self.run_tool("--fingerprint", status=1)
+        self.miss()
+
+    def compiler(self, body):
+        rustc = self.root / "rustc"
+        rustc.write_text("#!/bin/sh\n" + body + "\n")
+        rustc.chmod(0o755)
+        return mock.patch.dict(
+            os.environ,
+            PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+            UNRELATED_TOKEN="marker",
+        )
+
+    def test_compiler_identity_and_environment(self):
+        with self.compiler('test -z "$UNRELATED_TOKEN" || exit 1\necho compiler-a'):
+            self.pin = self.run_tool("--fingerprint").strip()
+        with self.compiler("echo compiler-b"):
+            self.miss()
+
+    def test_compiler_identity_changed(self):
+        with self.compiler("echo another-version"):
+            self.miss()
+
+    def test_oversize_compiler_report(self):
+        with self.compiler("printf '%17000s' x"):
+            self.run_tool("--fingerprint", status=1)
+            self.miss()

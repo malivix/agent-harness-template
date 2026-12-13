@@ -416,3 +416,152 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         output = self.review("--related", "wave", "docs/source.md", "docs/news.md")
         self.assertIn("1 unresolved (0 omitted)", output)
         self.assertIn("unresolved 2:4", output)
+
+    def test_repeat_request_rejects_a_changed_lookup_even_with_the_same_range(self):
+        path = "docs/source.md"
+        original = self.review("--repeat", "start", "--find", "Wave", path)
+        same_place = self.review("--repeat", "start", "--find", "rebase", path)
+        self.assertEqual(original.splitlines()[1:], same_place.splitlines()[1:])
+        for query in (
+            ("--find", "rebase"),
+            ("--find", "Mainland"),
+            ("--anchor", "wave"),
+            ("--related", "wave"),
+            ("--find", "Wave", "--find", "rebase"),
+        ):
+            with self.subTest(query=query):
+                error = self.review(
+                    "--repeat", original.split()[1], *query, path, error=True
+                )
+                self.assertIn("request", error)
+
+    def test_repeat_request_rejects_a_different_review_date(self):
+        self.note.write_text("# Plans\nRecheck: 2026-03-01\n")
+        path = "docs/source.md"
+        earlier = self.review("--repeat", "start", "--as-of", "2026-02-28", path)
+        self.assertIn("0 due", earlier)
+        self.assertIn("1 due", self.review("--as-of", "2026-03-01", path))
+        self.review(
+            "--repeat", earlier.split()[1], "--as-of", "2026-03-01", path, error=True
+        )
+
+    def test_repeat_request_preserves_term_boundaries_and_file_identity(self):
+        path = "docs/source.md"
+        first = self.review("--repeat", "start", "--find", "ab", "--find", "c", path)
+        self.review(
+            "--repeat",
+            first.split()[1],
+            "--find",
+            "a",
+            "--find",
+            "bc",
+            path,
+            error=True,
+        )
+        other = self.note.parent / "other.md"
+        other.write_bytes(self.note.read_bytes())
+        self.review(
+            "--repeat",
+            first.split()[1],
+            "--find",
+            "ab",
+            "--find",
+            "c",
+            "docs/other.md",
+            error=True,
+        )
+
+    def test_repeat_request_rejects_a_source_only_snapshot(self):
+        args = ("--anchor", "wave", "docs/source.md")
+        first = self.review(*args)
+        snapshot = first.split()[1]
+        self.assertEqual(self.review("--expect", snapshot, *args), first)
+        self.review("--repeat", snapshot, *args, error=True)
+
+    def test_repeat_request_replays_each_request_exactly(self):
+        path = "docs/source.md"
+        for query in (
+            ("--anchor", "wave"),
+            ("--related", "wave"),
+            ("--find", "Wave", "--find", "rebase"),
+            ("--as-of", "2026-03-01"),
+        ):
+            with self.subTest(query=query):
+                original = self.review("--repeat", "start", *query, path)
+                repeated = self.review(*query, path, "--repeat", original.split()[1])
+                self.assertEqual("same lookup\n", repeated)
+
+    def test_repeat_request_rejects_a_changed_source_even_with_identical_rows(self):
+        path = "docs/source.md"
+        args = ("--related", "wave", path)
+        first = self.review("--repeat", "start", *args)
+        self.assertRegex(first, r"^receipt [a-f0-9]{64}\n")
+        self.assertEqual(first.split("\n", 1)[1], self.review(*args))
+        self.note.write_text(self.note.read_text().replace("One", "Two"))
+        self.review("--repeat", first.split()[1], *args, error=True)
+
+    def test_a_source_snapshot_still_allows_a_different_lookup(self):
+        path = "docs/source.md"
+        first = self.review("--find", "Wave", path)
+        other = self.review("--expect", first.split()[1], "--anchor", "mainland", path)
+        self.assertEqual(first.split()[1], other.split()[1])
+        self.assertIn("read 1:7-8", other)
+
+    def test_repeat_request_keeps_warnings_and_omissions_in_view(self):
+        self.note.write_text("# Notice\n[Hold](#missing)\n" + "## Entry\n" * 7)
+        for query, warning in (
+            (("--related", "notice"), "unresolved 1:2"),
+            (("--find", "Entry"), "7 matches (3 omitted)"),
+            (("--anchor", "absent"), "0 matches"),
+        ):
+            with self.subTest(query=query):
+                args = (*query, "docs/source.md")
+                first = self.review("--repeat", "start", *args)
+                result = self.review("--repeat", first.split()[1], *args)
+                self.assertIn(warning, result)
+                self.assertNotIn("same lookup", result)
+
+    def test_repeat_request_rejects_an_overridden_receipt(self):
+        args = ("--find", "Wave", "docs/source.md")
+        first = self.review("--repeat", "start", *args)
+        self.note.write_text("# Wave\nReplaced.\n")
+        error = self.review(
+            "--repeat", first.split()[1], "--repeat", "start", *args, error=True
+        )
+        self.assertIn("only once", error)
+
+    def test_repeat_request_rejects_overridden_single_values(self):
+        path = "docs/source.md"
+        self.note.write_text("# Plans\nRecheck: 2026-03-01\n## Wave\nYes.\n")
+        for flag, old, override in (
+            ("--as-of", "2026-02-28", "2026-03-01"),
+            ("--anchor", "wave", "plans"),
+            ("--related", "wave", "plans"),
+        ):
+            with self.subTest(flag=flag):
+                first = self.review("--repeat", "start", flag, old, path)
+                repeat = ("--repeat", first.split()[1])
+                for extra in (
+                    (flag, override),
+                    ("--expect", "wrong", "--expect", first.split()[3]),
+                ):
+                    error = self.review(*repeat, *extra, flag, old, path, error=True)
+                    self.assertIn("only once", error)
+
+    def test_repeat_receipt_depends_on_counts_and_rows(self):
+        import hashlib
+
+        args = ("--anchor", "wave", "docs/source.md")
+        first = self.review("--repeat", "start", *args)
+        # Reconstruct the v1 envelope independently. Vary only the report.
+        snapshot = first.split()[3]
+        for count, last in ((1, 6), (2, 6), (1, 7)):
+            case = (
+                f'["dream-v1","{snapshot}",[null,"wave",null,null],'
+                f'[["matches",{count},["read 1:5-{last} scope 1-2,3-4"]]]]'
+            )
+            token = hashlib.sha256(case.encode("ascii")).hexdigest()
+            if (count, last) == (1, 6):
+                self.assertEqual(first.split()[1], token)
+            else:
+                self.review("--repeat", token, *args, error=True)

@@ -143,6 +143,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [repeat trial](2026-12-13-dream.md#does-the-same-lookup-still-apply) checked date changes. Next, measure decisions after new sources arrive.
 - 2026-12-13. The [correction trial](2026-12-13-dream.md#can-a-reader-find-a-later-correction) found a cost for dense links. Next, test changes without links.
 - 2026-12-13. The [Dream reader](2026-12-13-dream.md#verdicts) locates evidence. Next, measure decisions with unseen questions.
 
@@ -271,6 +272,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Verify repeated queries separately. See [R-180](../../rulings.md). | A new source can change the answer. |
 | 2026-12-13 | **Proposed.** Keep link search optional. See [R-179](../../rulings.md). | A correction can point back to the original. |
 | 2026-12-13 | **Proposed.** Check the selected documents again. See [R-178](../../rulings.md). | The same heading can have a new condition. |
 | 2026-12-13 | **Proposed.** Keep the originals. See [R-177](../../rulings.md). | The right extract depends on the question. |

@@ -74,6 +74,14 @@ class Report:
         if self.count <= 4:
             self.rows.append(row)
 
+    def needs_display(self):
+        """Keep gaps visible even on a verified repeat."""
+        return (
+            self.count != len(self.rows)
+            or (self.label == "unresolved" and self.count > 0)
+            or (self.label == "matches" and self.count == 0)
+        )
+
     def show(self):
         omitted = self.count - len(self.rows)
         print(self.count, self.label, f"({omitted} omitted)")
@@ -344,16 +352,49 @@ def scan(files, visit=None, issues=None):
     return digest.hexdigest()
 
 
+def receipt(args, snapshot, reports):
+    """Bind the lookup and visible results to the ordered source snapshot."""
+    import json
+
+    query = [args.find, args.anchor, args.related, args.as_of]
+    results = [(r.label, r.count, r.rows) for r in reports]
+    data = json.dumps(["dream-v1", snapshot, query, results], separators=(",", ":"))
+    return hashlib.sha256(data.encode("ascii")).hexdigest()
+
+
+class Once(argparse.Action):
+    """Do not let a later value silently replace part of the request."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"repeated option\nhelp: specify {option_string} only once")
+        setattr(namespace, self.dest, values)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--find", action="append", help="match every phrase in one section"
     )
-    mode.add_argument("--related", help="find a heading and its local references")
-    mode.add_argument("--anchor", help="find a simple heading key without the #")
-    mode.add_argument("--as-of", help="find repeats and dates due by YYYY-MM-DD")
-    parser.add_argument("--expect", help="require the previous snapshot")
+    mode.add_argument(
+        "--related", action=Once, help="find a heading and its local references"
+    )
+    mode.add_argument(
+        "--anchor", action=Once, help="find a simple heading key without the #"
+    )
+    mode.add_argument(
+        "--as-of", action=Once, help="find repeats and dates due by YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--expect", action=Once, help="require the previous source snapshot"
+    )
+    parser.add_argument(
+        "--repeat",
+        action=Once,
+        metavar="start|RECEIPT",
+        help="issue a receipt or verify the same lookup",
+    )
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
     if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
@@ -399,6 +440,17 @@ def main():
         parser.error(
             f"{cause}\nhelp: check distinct UTF-8 files under docs/ up to 1 MiB each"
         )
+    if args.repeat is not None:
+        token = receipt(args, snapshot, reports)
+        if args.repeat == "start":
+            print("receipt", token)
+        elif args.repeat != token:
+            parser.error(
+                "request, sources or result changed\nhelp: read the originals and start a new review"
+            )
+        elif not any(report.needs_display() for report in reports):
+            print("same lookup")
+            return
     print("snapshot", snapshot)
     for result in reports:
         result.show()

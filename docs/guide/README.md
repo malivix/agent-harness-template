@@ -390,6 +390,40 @@ Run `harness trust` at a terminal to pin their digests in your configuration fol
 While the files match, verification reports `no VCS, policy pinned`.
 Without a matching pin, the result is advisory. Pinning cannot supply Git history.
 
+### Inspect GitHub merge settings
+
+Use this optional report before a team trial on GitHub.com. It changes no settings.
+Use a trusted copy of this template repository on macOS or Linux.
+Use Python 3.11 or later and [GitHub CLI](https://cli.github.com/manual/gh_api) with read access.
+
+1. Set `repository` to the exact `OWNER/REPO` name. Set `branch` to its default branch.
+   Use a branch name that starts with an ASCII letter, digit or underscore.
+   Other permitted characters include a slash, period and hyphen. The limit is 255 characters.
+2. Set `tip` to the full lowercase commit ID you expect on that branch.
+3. From the template root, run the [report](../../tools/probe_protection.py).
+
+   ```sh
+   python3 -B tools/probe_protection.py "$repository" "$branch" "$tip"
+   ```
+
+4. Compare the first three settings with step 2 of section 5.
+   Each line names the source, such as `required check: classic`.
+   [Active rulesets](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) can add requirements to classic branch protection.
+   The report shows strict status checks and the classic `isAdminEnforced` flag separately.
+
+| Exit | Meaning | Next action |
+| --- | --- | --- |
+| 0 | The responses show all three settings. | Verify actual enforcement in the team trial. |
+| 1 | At least one setting is missing. | Show the gaps to the owner. |
+| 2 | Evidence is incomplete. | Follow the help line. Confirm the target and access before another attempt. |
+
+If GitHub returns no classic rule, only positive results from rulesets count. Other settings remain unknown.
+The report compares two reads of each source. A change in the response order can also give exit 2.
+Matching reads cannot exclude changes between them.
+
+Before you rely on the controls, verify the check provider, owner coverage for workflow files and exceptions for specific accounts.
+Confirm that an unapproved protected change stops the merge. The report gives no merge authority.
+
 ## 6. The harness improves itself
 
 Start with a short experiment. Record a prediction, a failure and the closest valid case.

@@ -245,6 +245,9 @@ CI and code owner review depend on the forge settings in section 5.
 - With a local runner crate, the branch build can start a separate build at the merge base.
   That build covers the configured `commits`, `test-integrity` and `protected-diff` steps.
   The branch pass handles `test-lists`. Review changes to the runner itself.
+  For a clean build comparison, keep separate Cargo target and build folders for each checkout.
+  A fixed `build.build-dir` in `$CARGO_HOME/config.toml` can put intermediate files in one folder.
+  See the [two-build trial](../research/measurement/2026-12-13-ci-builds.md#controls-for-misleading-times).
 - The protected path check uses the policy at the merge base. CI requires approval for protected and core changes.
   The test list check reads `[[test_list]]` from the project file at the merge base.
 

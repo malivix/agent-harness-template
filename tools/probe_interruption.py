@@ -19,6 +19,7 @@ import tempfile
 from contextlib import ExitStack
 from enum import Enum
 from pathlib import Path
+from typing import NamedTuple
 
 if __package__:
     from .probe_contention import launch, setup, until_signal
@@ -157,7 +158,8 @@ def prepare(base, cause):
     return root
 
 
-def interrupt(stack, binary, root, cause, previous="valid", ready_pipe=None):
+def interrupt(stack, binary, root, cause, ready_pipe=None):
+    previous = "valid" if ready_pipe is None else PASS_XML
     artifacts = root / ".artifacts"
     artifacts.mkdir(exist_ok=True)
     stack.callback((artifacts / "stop").touch)
@@ -317,29 +319,38 @@ PASS_XML = REPORT.format("")
 FAIL_XML = REPORT.format("<failure/>")
 
 
-def read_junit(gate, code, report, expected):
-    row = read_gate(gate, code, ("quick",))
-    step = read_record(gate.parent / "quality/quick.json")
+class JunitEvidence(NamedTuple):
+    code: int
+    row: str
+    step: dict
+    exporter: str
+    written: str
+    actual: str
+
+
+def classify_junit(evidence, expected):
+    if evidence.exporter != "exported\n":
+        raise InvalidTrial("missing successful JUnit export")
+    step = evidence.step
     if (
         step.get("step") != "quick"
         or type(step.get("examined")) is not int
         or step["examined"] != 1
-        or read_evidence(report.parent / "written") != expected
+        or evidence.written != expected
     ):
         raise InvalidTrial("missing test or incorrect report before the late write")
-    actual = read_evidence(report)
-    verdict = (code, step.get("state"))
+    verdict = (evidence.code, step.get("state"))
     if (
-        actual == PASS_XML
+        evidence.actual == PASS_XML
         and verdict == (0, "ok")
-        and row.startswith("PASS      quick: 1 examined ")
+        and evidence.row.startswith("PASS      quick: 1 examined ")
         and step.get("findings") == []
     ):
         return Result.REPAIRED if expected == PASS_XML else Result.STALE
     if (
-        actual == expected == FAIL_XML
+        evidence.actual == expected == FAIL_XML
         and verdict == (1, "fail")
-        and row.startswith("FAIL      quick: 1 failing findings")
+        and evidence.row == "FAIL      quick: 1 failing findings"
     ):
         findings = step.get("findings")
         if (
@@ -350,6 +361,18 @@ def read_junit(gate, code, report, expected):
         ):
             return Result.DETECTED
     raise InvalidTrial("JUnit report disagrees with the gate or test result")
+
+
+def read_junit(gate, code, report, expected):
+    evidence = JunitEvidence(
+        code,
+        read_gate(gate, code, ("quick",)),
+        read_record(gate.parent / "quality/quick.json"),
+        read_evidence(gate.parent / "quick.stdout"),
+        read_evidence(report.parent / "written"),
+        read_evidence(report),
+    )
+    return classify_junit(evidence, expected)
 
 
 def check_junit(binary, root, route, report, expected):
@@ -367,15 +390,18 @@ def junit_trial(binary, route, mode):
         gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
         # The exporter exits successfully. The report carries the test verdict.
         (root / "trial.py").write_text(JUNIT_WORKER)
+        command = f"{shlex.quote(sys.executable)} -I -B trial.py"
+        # A failing XML row alone cannot establish that the retry completed.
         (root / "trial.sh").write_text(
-            f"exec {shlex.quote(sys.executable)} -I -B trial.py\n"
+            f"if test -f .artifacts/hold; then exec {command}; fi\n"
+            f"{command} && echo exported\n"
         )
         artifacts.mkdir()
         for pipe in ("saved", "replace", "replaced"):
             os.mkfifo(artifacts / pipe)
         saved = os.open(artifacts / "saved", os.O_RDWR | os.O_NONBLOCK)
         stack.callback(os.close, saved)
-        interrupt(stack, binary, root, Cause.STOPPED, PASS_XML, saved)
+        interrupt(stack, binary, root, Cause.STOPPED, saved)
         if mode is OutputMode.ISOLATED:
             (artifacts / "isolate").touch()
         source = root / "src/value"

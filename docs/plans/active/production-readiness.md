@@ -389,6 +389,8 @@ The probe stops its own verifier after the worker saves a passing report for `Or
 The retry writes a failing report for that ID. It saves a copy before signaling the waiting worker.
 The worker then writes the old report to the original path. The exporter exits zero in both cases.
 The probe compares the reports with the command status, gate row and step record.
+The wrapper prints `exported` only after a successful export. The probe checks this marker for each retry and repair.
+A test failure in XML can mask an exporter error in the [findings](../../../runner/src/parsers/generic.rs).
 It moves the reports aside before checking the repair.
 
 | Probe | Direct and workspace rows | Exit | Faults detected |
@@ -396,10 +398,11 @@ It moves the reports aside before checking the repair.
 | Shared path | `STALE REPAIRED` | 1 | 0/12 |
 | Separate path | `DETECTED REPAIRED` | 0 | 12/12 |
 
-Exit 2 means the trial cannot establish the result. Four separate changes produced exit 2.
+Exit 2 means the trial cannot establish the result. Six separate changes produced exit 2.
 I omitted the repair write, changed the expected test name, emptied the saved copy or suppressed the late write.
+I also removed the final signal in one copy and made the exporter exit 7 in another.
 The workers used named pipes to order the writes.
-Each command took 0.63 to 0.77 seconds on macOS and 0.16 to 0.22 seconds in a Linux container.
+Each command took 0.73 to 0.85 seconds on macOS and 0.18 to 0.22 seconds in a Linux container.
 I ran each command three times per system. Both systems used ARM64 and Rust 1.100.0.
 These were selected steps. They cannot establish a full tier result.
 

@@ -53,6 +53,7 @@ class RecoveryEvidence(unittest.TestCase):
         self.change_record(self.step, findings=[])
         report = self.run_dir / "product"
         report.write_text(probe.PASS_XML)
+        self.output.write_text("exported\n")
         saved = self.run_dir / "written"
         saved.write_text(probe.FAIL_XML)
         self.assertEqual(
@@ -61,6 +62,28 @@ class RecoveryEvidence(unittest.TestCase):
         saved.write_text(probe.PASS_XML)
         with self.assertRaises(probe.InvalidTrial):
             probe.read_junit(self.gate, 0, report, probe.FAIL_XML)
+
+    def test_failing_report_cannot_hide_a_failed_exporter(self):
+        self.change_record(
+            self.gate,
+            steps=["quick"],
+            code=1,
+            lines=["FAIL      quick: 1 failing findings"],
+        )
+        self.change_record(
+            self.step, state="fail", findings=[{"message": "test Order price failed"}]
+        )
+        report = self.run_dir / "fresh"
+        report.write_text(probe.FAIL_XML)
+        (self.run_dir / "written").write_text(probe.FAIL_XML)
+        self.output.write_text("")
+        with self.assertRaises(probe.InvalidTrial):
+            probe.read_junit(self.gate, 1, report, probe.FAIL_XML)
+        self.output.write_text("exported\n")
+        self.assertEqual(
+            probe.read_junit(self.gate, 1, report, probe.FAIL_XML),
+            probe.Result.DETECTED,
+        )
 
     def test_passing_gate_with_the_earlier_build_is_a_finding(self):
         self.assertEqual(probe.read_result(self.gate, 0), probe.Result.STALE)

@@ -6,6 +6,9 @@
 //! - `lines <n>` prints `line 1` to `line <n>`, then exits 0.
 //! - `exit <code>` prints its environment as `NAME=value` lines, then exits with `code`.
 //! - `empty` prints nothing and exits 0.
+//! - `worker` starts a lock holder and waits for it.
+//! - `next` acquires the same lock as the worker.
+//! - `lock` holds the build lock until the test releases the worker.
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -13,7 +16,7 @@ use std::time::Duration;
 use harness_runner::output;
 
 /// The usage line for a bad command line.
-const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty>";
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next>";
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,6 +48,29 @@ fn main() -> std::io::Result<ExitCode> {
             }
             Err(_) => usage(),
         },
+        ["worker"] => {
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .env_clear()
+                .arg("lock")
+                .status()?;
+            Ok(if status.success() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        ["next"] => {
+            std::fs::File::open("build.lock")?.lock()?;
+            std::fs::write("acquired", b"ready")?;
+            Ok(ExitCode::SUCCESS)
+        }
+        ["lock"] => {
+            let build = std::fs::File::open("build.lock")?;
+            build.lock()?;
+            std::fs::write("held", b"ready")?;
+            std::fs::File::open("release.lock")?.lock()?;
+            Ok(ExitCode::SUCCESS)
+        }
         ["empty"] => Ok(ExitCode::SUCCESS),
         _ => usage(),
     }

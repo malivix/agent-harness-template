@@ -2,9 +2,9 @@
 //!
 //! The step's stdout and stderr go to files through [`Stdio::from`], never through a pipe, so
 //! a stuck child of the step cannot block the runner. The runner polls the child with
-//! [`Child::try_wait`] and calls [`Child::kill`] at the timeout. That kills the step's own
-//! process only: a process group needs `unsafe`, which the harness crates forbid, so a
-//! grandchild may outlive the kill. The log says so.
+//! [`Child::try_wait`]. On Linux and macOS a CI step has its own process group. At timeout,
+//! signal that group before reaping the child. Local steps stay in the foreground group
+//! so that a terminal interrupt still reaches them.
 //!
 //! Each stream has its own file, `<step>.stdout` and `<step>.stderr`, so a parser reads stdout
 //! alone. After the run, the step log `<step>.log` holds stdout, then stderr, then the
@@ -294,6 +294,11 @@ pub fn with_program_settings(mut env: Env, program: &str) -> Env {
 /// leave the exit code in the log. Only the original streams reach the parser.
 #[must_use]
 pub fn run_program(spec: &ProgramSpec) -> ProgramRun {
+    run_program_at(spec, Place::Local)
+}
+
+/// Run a planned program with the cancellation rules of the verifier, not the step environment.
+pub(crate) fn run_program_at(spec: &ProgramSpec, place: Place) -> ProgramRun {
     let out_path = spec.log.with_extension("stdout");
     let err_path = spec.log.with_extension("stderr");
     let start = Instant::now();
@@ -308,7 +313,9 @@ pub fn run_program(spec: &ProgramSpec) -> ProgramRun {
             return faulted(text, start.elapsed());
         }
     };
-    let child = Command::new(&spec.program)
+    let mut command = Command::new(&spec.program);
+    let stop_group = prepare_group(&mut command, place);
+    let child = command
         .args(&spec.args)
         .env_clear()
         .envs(&spec.env)
@@ -317,11 +324,11 @@ pub fn run_program(spec: &ProgramSpec) -> ProgramRun {
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(err))
         .spawn();
-    let mut run = match child {
-        Ok(child) => wait(child, spec.timeout, start),
+    let (mut run, group_error) = match child {
+        Ok(child) => wait(child, spec.timeout, start, stop_group),
         Err(error) => {
             let text = format!("could not start {}: {error}", spec.program.display());
-            faulted(text, start.elapsed())
+            (faulted(text, start.elapsed()), None)
         }
     };
     for (path, stream) in [
@@ -335,7 +342,7 @@ pub fn run_program(spec: &ProgramSpec) -> ProgramRun {
             }
         }
     }
-    if let Err(error) = write_log(spec, &run) {
+    if let Err(error) = write_log(spec, &run, group_error.as_ref()) {
         let text = format!("could not write the log {}: {error}", spec.log.display());
         run.fault.get_or_insert(text);
     }
@@ -356,21 +363,69 @@ fn faulted(text: String, wall: Duration) -> ProgramRun {
     }
 }
 
-/// Polls `child` until it ends or `timeout` passes, then kills it.
-fn wait(mut child: Child, timeout: Duration, start: Instant) -> ProgramRun {
+/// A group signal is available only when spawn creates a new group.
+type StopGroup = fn(&Child) -> std::io::Result<()>;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn prepare_group(command: &mut Command, place: Place) -> Option<StopGroup> {
+    use std::os::unix::process::CommandExt;
+    if place == Place::Local {
+        return None;
+    }
+    command.process_group(0);
+    Some(signal_group)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn prepare_group(_: &mut Command, _: Place) -> Option<StopGroup> {
+    None
+}
+
+/// A failed group signal is a timeout diagnostic. Keep it separate from a start failure.
+fn wait(
+    mut child: Child,
+    timeout: Duration,
+    start: Instant,
+    stop_group: Option<StopGroup>,
+) -> (ProgramRun, Option<std::io::Error>) {
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return ended(status, start),
-            Ok(None) if start.elapsed() >= timeout => return kill(&mut child, start),
+            Ok(Some(status)) => return (ended(status, start), None),
+            Ok(None) if start.elapsed() >= timeout => {
+                // Signal only after a live-child poll. The unreaped leader reserves its ID.
+                // Always stop and reap the direct child, even if the group signal failed.
+                let error = stop_group.and_then(|stop| stop(&child).err());
+                return (kill(&mut child, start), error);
+            }
             Ok(None) => std::thread::sleep(POLL),
             Err(error) => {
                 let mut run = kill(&mut child, start);
                 run.timed_out = false;
                 run.fault = Some(format!("could not wait for the step: {error}"));
-                return run;
+                return (run, None);
             }
         }
     }
+}
+
+/// Bypass the step's PATH and shell. A negative group ID must never be -1 or 0.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn signal_group(child: &Child) -> std::io::Result<()> {
+    let id = child.id();
+    if id <= 1 {
+        return Err(std::io::Error::other("invalid group ID"));
+    }
+    let status = Command::new("/bin/kill")
+        .env_clear()
+        .args(["-KILL", "--", &format!("-{id}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(std::io::Error::other(status.to_string()));
+    }
+    Ok(())
 }
 
 fn ended(status: ExitStatus, start: Instant) -> ProgramRun {
@@ -402,7 +457,11 @@ fn kill(child: &mut Child, start: Instant) -> ProgramRun {
 }
 
 /// Writes the step log: stdout, stderr, then the runner's note.
-fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
+fn write_log(
+    spec: &ProgramSpec,
+    run: &ProgramRun,
+    group_error: Option<&std::io::Error>,
+) -> std::io::Result<()> {
     let mut log = File::create(&spec.log)?;
     log.write_all(&run.output.stdout)?;
     if !run.output.stderr.is_empty() {
@@ -427,9 +486,15 @@ fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
     if run.timed_out {
         writeln!(
             log,
-            "--- xtask: killed the step after {} s, at its timeout. xtask kills the step's own \
-             process only, so a process the step started may still run. ---",
+            "--- harness: timeout after {} s. Workers outside the stopped process or group \
+             may still run. ---",
             spec.timeout.as_secs()
+        )?;
+    }
+    if let Some(error) = group_error {
+        writeln!(
+            log,
+            "--- harness: /bin/kill could not stop the CI group: {error}. Check the worker image and isolate the retry. ---"
         )?;
     }
     if let Some(fault) = &run.fault {
@@ -441,6 +506,32 @@ fn write_log(spec: &ProgramSpec, run: &ProgramRun) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_error_names_the_helper_and_keeps_the_timeout() {
+        let fixture = crate::fixture::Fixture::new("group_cleanup");
+        let spec = ProgramSpec {
+            program: PathBuf::from("sample"),
+            args: Vec::new(),
+            env: Env::new(),
+            cwd: fixture.root().to_path_buf(),
+            timeout: Duration::from_secs(2),
+            log: fixture.root().join("sample.log"),
+        };
+        let run = ProgramRun {
+            timed_out: true,
+            ..ProgramRun::default()
+        };
+        let error = std::io::Error::other("fixture denial");
+        write_log(&spec, &run, Some(&error)).unwrap();
+        let log = std::fs::read_to_string(&spec.log).unwrap();
+        assert!(log.contains("timeout after 2 s"), "{log}");
+        assert!(
+            log.contains("/bin/kill could not stop the CI group: fixture denial"),
+            "{log}"
+        );
+        assert!(log.contains("isolate the retry"), "{log}");
+    }
 
     #[test]
     fn only_blank_streams_get_a_silent_exit_note() {
@@ -456,13 +547,13 @@ mod tests {
         let mut run = ProgramRun::default();
         run.output.status = Some(7);
         run.output.stderr = "\u{a0}\u{2003}".as_bytes().to_vec();
-        write_log(&spec, &run).unwrap();
+        write_log(&spec, &run, None).unwrap();
         let log = std::fs::read_to_string(&spec.log).unwrap();
         assert!(log.contains("exit code 7"), "{log:?}");
         run.output.stderr.clear();
         for bytes in ["界".as_bytes(), &[0xff]] {
             run.output.stdout = bytes.to_vec();
-            write_log(&spec, &run).unwrap();
+            write_log(&spec, &run, None).unwrap();
             assert_eq!(std::fs::read(&spec.log).unwrap(), bytes);
         }
     }

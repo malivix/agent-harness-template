@@ -2809,3 +2809,36 @@ python3 -B tools/probe_template.py
    Keep evaluation inputs separate from development fixtures.
 3. Compare local and remote workers with separate environments.
    Record actual test IDs and missing results. Keep the evaluation independent of the development fixtures.
+
+### Can one CI timeout block the next check?
+
+**Yes.** At `1bf086f`, the runner waited for one program at a time.
+It stopped the direct child at timeout. A worker kept the build lock.
+The next check spent its entire allowance waiting.
+
+| Trial | First step | Next step |
+| --- | --- | --- |
+| macOS, two Clippy checks, no delay | Pass | Pass |
+| Old runner, delay, shared target | Timeout | Timeout waiting for the build lock |
+| Old runner, delay, separate targets | Timeout | Pass |
+| New runner, delay, shared target | Timeout | Pass |
+| Linux, denied execution of /bin/kill, lock fixture | Timeout and cleanup error | Timeout |
+
+Each Clippy check selected one package with all targets in a new two-package workspace.
+The first build script waited for a release file beyond its two-second limit. The second package was independent.
+The totals include both checks. No change to scheduling, crate selection or deadlines was necessary.
+
+To repeat the [lock test](../../../runner/tests/ci_base.rs) on Linux or macOS, run this command in `runner/`.
+
+```sh
+cargo test --locked --offline --test ci_base ci_timeout_releases_a_worker_build_lock
+```
+
+Check for one passing test. A worker locks a file and signals readiness. Only the test can release it normally.
+The first step must time out. The next step must acquire the same lock before the test releases the worker.
+On Linux, the old code failed this test. The changed code passed on both hosts.
+A separate Linux container denied execution of `/bin/kill`. The log kept the timeout and named the cleanup error.
+
+The [runner](../../../runner/src/verify/run_step.rs) uses a separate group only for CI on Linux and macOS.
+This does not cover local interruption, Windows, detached workers or cancellation of the verifier itself.
+Keep [isolated retries](#can-a-stopped-verifier-change-a-later-result). OQ-008 remains open.

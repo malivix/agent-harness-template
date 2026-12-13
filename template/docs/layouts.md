@@ -19,7 +19,7 @@ See `[workspace]` in `harness/project.toml`. [Select a layout](runbooks/install-
 
 1. Current owner instructions
 2. Owner decisions in rulings or the [Answered table](owner-queue.md#answered)
-3. Accepted ADRs in `docs/decisions/`
+3. Accepted architecture decision records in `docs/decisions/`
 4. Standards in `docs/standards/`
 5. Plans in `docs/plans/`
 6. Research in `docs/research/`

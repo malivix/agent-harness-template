@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [layout edit](#can-a-workspace-share-one-standards-folder) brings the current core to 39,495 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [layout edit](#can-a-workspace-share-one-standards-folder) brings the current core to 39,497 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -176,7 +176,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
-| Layout guide | 1,029 → 891 words | helped | Same headings and root commands. The guide now explains how shared edits affect both copies. Reader outcomes remain unmeasured. |
+| Layout guide | 1,029 → 893 words | helped | Same headings and root commands. The guide now explains how shared edits affect both copies. Reader outcomes remain unmeasured. |
 | Cargo delivery instructions | 0/5 → 5/5 specific actions | confounded | One reader per version. The wider gate alone caught one of three faults. |
 | Rule lookup | 9,158 → 156 words | helped | Less text for the first lookup. The reader still needs the surrounding requirements. |
 | Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
@@ -228,13 +228,13 @@ The [layout guide](../../../template/docs/layouts.md#inheritance) explains what 
 
 I predicted that sharing the root folder would break local links or lose a local rule.
 I used a core workspace and one child without Git. The control at `4cf2fce` had 39,633 words.
-With the shorter guide, the child had 39,495 words. The 19 standards contained 28,841 words.
+With the shorter guide, the child had 39,497 words. The 19 standards contained 28,841 words.
 The size target remains open.
 
 | Child folder | Source from `harness workspace list` | Result |
 | --- | --- | --- |
 | Complete independent copy | repo | Both the links check and the workspace gate passed. |
-| Absent | root | 10,654 words. The gate reported 18 link failures. |
+| Absent | root | 10,656 words. The gate reported 18 link failures. |
 | Empty | repo | The gate reported 18 link failures. |
 | Only a local README with a title | repo | The gate reported 16 link failures. |
 | Symbolic link to the root standards | repo | The upgrade preview reported no change. The gate reported 18 link failures. |
@@ -254,7 +254,9 @@ The layout guide also survived two upgrades with and without Git. An edited guid
 3. Run `python3 -B -m unittest tools.test_compare_standards`. Expect `OK`.
    The [tests](../../../tools/test_compare_standards.py) include a renamed hard link and an independent file with identical text.
 
-The old comparison gave exit 0 after a shared edit. The new comparison rejects matching file identities across inputs.
+The old comparison gave exit 0 after a shared edit. The new comparison rejects a Markdown file that shares its identity with any file in the other folder.
+This includes an upgrade copy with the suffix `.harness-new`.
+The tool compares at most 128 identities at a time. Each batch requires another scan of the opposite folder.
 It examines the named folders and their contents. It does not inspect ancestor links or detect concurrent changes.
 A separate copy made after the shared edit still gave exit 0. Only the earlier copy exposed the added rule.
 Review [meaning and exceptions](../../research/measurement/2026-12-12-reference-integrity.md#what-the-comparison-can-miss) separately.

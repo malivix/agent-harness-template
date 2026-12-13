@@ -53,7 +53,7 @@ class StandardsTest(unittest.TestCase):
         result = self.run_comparison(self.old, self.new, code)
         return result.stdout + result.stderr
 
-    def invalid_pair(self, before, after, cause, *paths):
+    def assert_invalid_pair(self, before, after, cause, *paths):
         result = self.run_comparison(before, after, 2)
         self.assertIn(cause, result.stderr)
         self.assertIn("independent copies", result.stderr)
@@ -68,10 +68,49 @@ class StandardsTest(unittest.TestCase):
     def test_a_named_pipe_cannot_replace_a_document(self):
         pipe = self.new / "testing.md"
         os.mkfifo(pipe)
-        self.invalid_pair(self.old, self.new, "regular Markdown file", pipe)
+        self.assert_invalid_pair(self.old, self.new, "regular Markdown file", pipe)
+
+    def test_an_upgrade_copy_can_share_a_rule_in_either_direction(self):
+        for source, other in [(self.old, self.new), (self.new, self.old)]:
+            with self.subTest(source=source):
+                rule = source / "quality-measures.md"
+                sidecar = other / "quality-measures.md.harness-new"
+                os.link(rule, sidecar)
+                self.assert_invalid_pair(self.old, self.new, "same file", rule, sidecar)
+                sidecar.unlink()
+                sidecar.write_bytes(rule.read_bytes())
+                self.compare(TEXT, 0)
+                sidecar.unlink()
+
+    def test_large_folders_compare_all_rules_and_ignore_independent_notes(self):
+        for index in range(260):
+            for folder in (self.old, self.new):
+                (folder / f"{index}.md").write_text("# Standards\n")
+        note = self.old / "notes.txt"
+        note.write_text("Shared note.\n")
+        os.link(note, self.new / note.name)
+        self.compare(TEXT, 0)
+        files = [entry for entry in self.old.iterdir() if entry.match("*.md")]
+        sidecar = self.new / "archived"
+        os.link(files[-1], sidecar)
+        self.assert_invalid_pair(self.old, self.new, "same file", files[-1], sidecar)
+
+    def test_invalid_text_names_the_file_and_byte(self):
+        broken = self.new / "testing.md"
+        broken.write_bytes(b"test\xff")
+        result = self.run_comparison(self.old, self.new, 2)
+        self.assertIn(f"invalid UTF-8 in `{broken}` at byte `4` (comparison-text)", result.stderr)
+        self.assertIn("help: save the file as UTF-8", result.stderr)
+
+    def test_missing_folder_gives_the_path_and_remedy(self):
+        missing = self.old / "absent"
+        result = self.run_comparison(missing, self.new, 2)
+        self.assertIn(f"`{missing}`", result.stderr)
+        self.assertIn("(comparison-read)", result.stderr)
+        self.assertIn("help: check the path and read permissions", result.stderr)
 
     def test_same_folder_cannot_confirm_its_own_rules(self):
-        self.invalid_pair(self.old, self.old, "same folder", self.old)
+        self.assert_invalid_pair(self.old, self.old, "same folder", self.old)
 
     def test_a_shared_rule_can_change_both_versions_even_after_a_move(self):
         original = self.old / "testing.md"
@@ -81,7 +120,7 @@ class StandardsTest(unittest.TestCase):
         os.link(original, moved)
         moved.write_text("### TEST-01 Example\n\n- Rule: Change the test.\n")
         self.assertIn("Change the test", original.read_text())
-        self.invalid_pair(self.old, self.new, "same file", original, moved)
+        self.assert_invalid_pair(self.old, self.new, "same file", original, moved)
         moved.unlink()
         moved.write_bytes(original.read_bytes())
         self.assertIn("removed TEST-01", self.compare(TEXT, 1))
@@ -92,7 +131,7 @@ class StandardsTest(unittest.TestCase):
         copy.unlink()
         os.link(original, copy)
         copy.write_text(TEXT.replace("Check the result.", "Change the result."))
-        self.invalid_pair(self.old, self.new, "same file", original, copy)
+        self.assert_invalid_pair(self.old, self.new, "same file", original, copy)
         copy.unlink()
         self.assertIn("0 removed", self.compare(original.read_text(), 0))
 
@@ -101,12 +140,12 @@ class StandardsTest(unittest.TestCase):
         alias.symlink_to(self.old, target_is_directory=True)
         for before, after in [(alias, self.new), (self.new, alias)]:
             with self.subTest(before=before):
-                self.invalid_pair(before, after, "symbolic link", alias)
+                self.assert_invalid_pair(before, after, "symbolic link", alias)
         for name, target in [("pack", self.old), ("missing.md", self.new / "absent")]:
             with self.subTest(name=name):
                 link = self.new / name
                 link.symlink_to(target)
-                self.invalid_pair(self.old, self.new, "symbolic link", link)
+                self.assert_invalid_pair(self.old, self.new, "symbolic link", link)
                 link.unlink()
 
     def test_prose_can_change_and_examples_are_not_definitions(self):

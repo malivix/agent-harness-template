@@ -1213,3 +1213,28 @@ fn worktree_nextest_runs_the_main_checkout_copy() {
         "{error}"
     );
 }
+
+#[test]
+fn expired_inventory_does_not_time_a_phase_that_never_started() {
+    let (fixture, base) = branch("expired-inventory", KEEP);
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    let mut check = crate::checks::CheckRun {
+        deadline: Some(crate::verify::run_step::Deadline {
+            start: std::time::Instant::now(),
+            limit: Duration::ZERO,
+            place: crate::verify::plan::Place::Ci,
+        }),
+        ..Default::default()
+    };
+    for error in [
+        run(&ctx, &mut check).unwrap_err(),
+        listing::merge_base_listing(ctx.root, &base, &mut check).unwrap_err(),
+    ] {
+        assert!(
+            error.to_string().contains("check deadline reached"),
+            "{error}"
+        );
+    }
+    assert_eq!(serde_json::json!(check.phases), serde_json::json!({}));
+}

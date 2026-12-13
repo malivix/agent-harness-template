@@ -252,26 +252,20 @@ pub fn merge_base_listing(
     let dir = crate::config::project::scratch_of(root)
         .join("xtask-merge-base")
         .join(base);
-    check.phases.measure(Phase::BaseCheckout, || {
-        if let Some(deadline) = check.deadline {
-            deadline.check()?;
-        }
+    check.measure(Phase::BaseCheckout, |_| {
         prepare_scratch(root, &dir)?;
         git::worktree_add(root, &dir, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
         check
-            .phases
-            .measure(Phase::BaseList, || {
-                list_with_deadline(root, &dir, check.deadline)
+            .measure(Phase::BaseList, |deadline| {
+                list_with_deadline(root, &dir, deadline)
             })
             .map(Some)
     } else {
         Ok(None)
     };
-    let removed = check
-        .phases
-        .measure(Phase::BaseCleanup, || git::worktree_remove(root, &dir));
+    let removed = check.measure(Phase::BaseCleanup, |_| git::worktree_remove(root, &dir));
     let listing = listing?;
     removed?;
     Ok(listing)

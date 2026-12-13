@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 
 use crate::checks::ProgramOutput;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use crate::child::CLEANUP_LIMIT;
-use crate::child::{poll, stop_child};
+use crate::child::{CLEANUP_LIMIT, poll};
+use crate::child::{poll_before_reap, stop_child};
 use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::verify::plan::Place;
@@ -393,7 +393,7 @@ fn wait(
     start: Instant,
     stop_group: Option<StopGroup>,
 ) -> (ProgramRun, Option<String>) {
-    match poll(&mut child, start, timeout) {
+    match poll_before_reap(&mut child, start, timeout) {
         Ok(Some(status)) => (ended(status, start), None),
         Ok(None) => stop_unreaped(&mut child, start, stop_group),
         Err(error) => {
@@ -551,6 +551,39 @@ mod tests {
         let error = wait_for_signal(&mut reader, Duration::ZERO).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         assert!(reader.try_wait().unwrap().is_some());
+    }
+
+    // Linux exposes the exited, unreaped state without consuming the leader's ID.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn expired_group_is_signalled_before_reaping_an_exited_leader() {
+        let mut command = Command::new("/bin/true");
+        assert!(prepare_group(&mut command, Place::Ci).is_some());
+        let mut child = command.spawn().unwrap();
+        let status = format!("/proc/{}/status", child.id());
+        let start = Instant::now();
+        while !std::fs::read_to_string(&status)
+            .unwrap()
+            .contains("State:\tZ")
+        {
+            if start.elapsed() >= CLEANUP_LIMIT {
+                stop_child(&mut child).unwrap();
+                panic!("leader did not exit");
+            }
+            std::thread::yield_now();
+        }
+        let (run, note) = wait(
+            child,
+            Duration::ZERO,
+            start,
+            Some(|leader| {
+                assert!(std::path::Path::new(&format!("/proc/{}", leader.id())).exists());
+                Err(std::io::Error::other("signal before reap"))
+            }),
+        );
+        assert!(run.timed_out);
+        assert!(note.unwrap().contains("signal before reap"));
+        assert!(!std::path::Path::new(&status).exists());
     }
 
     #[test]

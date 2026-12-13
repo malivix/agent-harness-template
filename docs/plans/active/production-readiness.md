@@ -2943,3 +2943,10 @@ Each pair used a cold head first and a warm head second. These times measure dea
 
 Other built-in work can still block until it returns. A full-tier check without a configured limit has no step deadline.
 See [OQ-012](../../owner-queue.md#open) before changing defaults.
+
+**Late exit.** In an isolated Linux container, have the lister close both pipes.
+Leave a worker in its group holding a lock. Pause the verifier until after the deadline and the lister's exit.
+At `5076905` the timeout left the lock held. Checking expiry before reaping the leader released the lock.
+A separate checkout hook held the checkout past one second. The first report blamed a base list that never started.
+Checking the deadline before timing a phase left only head, checkout and cleanup times.
+Run `cargo test --locked --offline --lib expired_` on Linux to check both conditions.

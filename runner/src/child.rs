@@ -9,19 +9,32 @@ const POLL: Duration = Duration::from_millis(10);
 /// Maximum time for the OS helper to signal a group or for a killed child to exit.
 pub(crate) const CLEANUP_LIMIT: Duration = Duration::from_secs(1);
 
-/// None means the deadline passed while the process was still alive.
+/// Cleanup can still reap at the deadline. No group signal follows this poll.
 pub(crate) fn poll(
     child: &mut Child,
     start: Instant,
     limit: Duration,
 ) -> std::io::Result<Option<ExitStatus>> {
+    match poll_before_reap(child, start, limit)? {
+        None => child.try_wait(),
+        status => Ok(status),
+    }
+}
+
+/// Check the clock before each attempt to reap. At expiry the caller still owns
+/// the leader's ID and can signal its group, even if the leader exited first.
+pub(crate) fn poll_before_reap(
+    child: &mut Child,
+    start: Instant,
+    limit: Duration,
+) -> std::io::Result<Option<ExitStatus>> {
     loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(Some(status));
-        }
         let left = limit.saturating_sub(start.elapsed());
         if left.is_zero() {
             return Ok(None);
+        }
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
         }
         std::thread::sleep(POLL.min(left));
     }

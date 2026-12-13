@@ -80,13 +80,9 @@ pub(super) fn run(
     let facts = facts(root, options, vars)?;
     match base::plan(&facts) {
         BasePlan::BranchOnly { reason } => {
-            let report = super::run_in(root, options, vars, started)?;
-            let mut lines = vec![reason.to_owned()];
-            lines.extend(report.lines);
-            Ok(Report {
-                lines,
-                code: report.code,
-            })
+            let mut report = super::run_in(root, options, vars, started)?;
+            super::prepend_notes(&mut report, vec![reason.to_owned()]);
+            Ok(report)
         }
         BasePlan::BaseCore { sha, steps } => {
             let core = Options {
@@ -108,22 +104,106 @@ pub(super) fn run(
 /// The merge-base run's report, then the branch pass under [`BRANCH_HEADER`]. The code is the
 /// worse of the two ([`worse`]). A pass that stops with an error prints the error.
 fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Report {
+    let branch = branch.unwrap_or_else(|error| Report {
+        lines: error.to_string().lines().map(str::to_owned).collect(),
+        code: error.exit_code(),
+    });
+    let code = worse(gate.code, branch.code);
     let mut lines = gate.lines;
-    lines.push(BRANCH_HEADER.to_owned());
-    let branch_code = match branch {
-        Ok(branch) => {
-            lines.extend(branch.lines);
-            branch.code
-        }
-        Err(error) => {
-            lines.extend(error.to_string().lines().map(str::to_owned));
-            error.exit_code()
-        }
-    };
-    Report {
-        lines,
-        code: worse(gate.code, branch_code),
+    let mut details = branch.lines;
+    let room = super::render::RUN_MAX - 1;
+    if code != ExitCode::Success && lines.len() + details.len() > room {
+        // Reserve the branch header. Either pass can use the other's spare lines.
+        let base_room = lines
+            .len()
+            .min((room / 2).max(room.saturating_sub(details.len())));
+        lines = fit_pass(lines, base_room);
+        details = fit_pass(details, room - base_room);
     }
+    lines.push(BRANCH_HEADER.to_owned());
+    lines.extend(details);
+    Report { lines, code }
+}
+
+/// Keep complete failure rows when possible. If the first row alone is too
+/// long, keep its header, fix and log. Reserve one line each for the cut
+/// count and the original verdict. Only the displayed copy changes.
+fn fit_pass(mut lines: Vec<String>, room: usize) -> Vec<String> {
+    if lines.len() <= room {
+        return lines;
+    }
+    let summary = lines.pop();
+    let original = lines.len();
+    let space = room.saturating_sub(2);
+    match last_complete_row(&lines, summary.as_deref(), space) {
+        Some(last) if last < space => lines.truncate(last + 1),
+        Some(first) => {
+            lines.truncate(first + 1);
+            let log = lines.pop();
+            lines.truncate(space.saturating_sub(1));
+            lines.extend(log);
+        }
+        None => lines.truncate(space),
+    }
+    let hidden = original - lines.len();
+    lines.push(format!("... {hidden} lines cut from this pass"));
+    lines.extend(summary);
+    lines
+}
+
+/// A previous runner can print unmarked tool text. Match its log to the
+/// active step and run folder. If no row fits, return the first log.
+fn last_complete_row(lines: &[String], summary: Option<&str>, space: usize) -> Option<usize> {
+    let folder = summary
+        .and_then(|line| line.split_once(" skipped. Logs: "))
+        .map(|(_, path)| path);
+    let mut expected = None;
+    let mut last = None;
+    for (index, line) in lines.iter().enumerate() {
+        if expected.is_none() {
+            // A lost input produces a single UNKNOWN line without a log.
+            // After a row's details start, tool text cannot change its ID.
+            if let Some(id) = failure_id(line)
+                && lines
+                    .get(index + 1)
+                    .is_none_or(|next| failure_id(next).is_none())
+            {
+                expected = Some(format!("{id}.log"));
+            }
+            continue;
+        }
+        let Some(path) = line.strip_prefix("log: ").map(Path::new) else {
+            continue;
+        };
+        if !matches_log(path, expected.as_deref(), folder) {
+            continue;
+        }
+        if index >= space {
+            return last.or(Some(index));
+        }
+        last = Some(index);
+        expected = None;
+    }
+    last
+}
+
+fn failure_id(line: &str) -> Option<&str> {
+    let row = line
+        .strip_prefix("FAIL      ")
+        .or_else(|| line.strip_prefix("UNKNOWN   "))?;
+    row.split_once(": ").map(|(id, _)| id)
+}
+
+fn matches_log(path: &Path, expected: Option<&str>, folder: Option<&str>) -> bool {
+    if path.file_name().and_then(|name| name.to_str()) != expected || expected.is_none() {
+        return false;
+    }
+    let Some(folder) = folder else { return true };
+    path.parent().and_then(Path::to_str).is_some_and(|parent| {
+        folder
+            .strip_prefix(parent)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("; "))
+    })
 }
 
 /// The worse of two exit codes: any failure beats success, and between two failures the
@@ -293,8 +373,11 @@ fn build_then_run(
         .args(base_args(options));
     let ran = output_of(&mut gate, "the merge-base xtask")?;
     lines.push(format!("merge-base run: {sha}"));
-    lines.extend(text_lines(&ran.stdout));
+    let mut output = text_lines(&ran.stdout);
+    let summary = output.pop();
+    lines.extend(output);
     lines.extend(text_lines(&ran.stderr));
+    lines.extend(summary);
     Ok(Report {
         lines,
         code: exit_code(ran.status.code()),
@@ -362,6 +445,116 @@ mod tests {
     use super::*;
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
+
+    #[test]
+    fn two_full_reports_keep_both_summaries_and_fixes() {
+        let failed = |id| {
+            let mut lines = vec![
+                format!("FAIL      {id}: timeout"),
+                format!("fix: retry {id}"),
+            ];
+            lines.extend(vec!["detail".to_owned(); 36]);
+            lines.push(format!("log: {id}.log"));
+            lines.push(format!("1 failed. Logs: {id}"));
+            Report {
+                lines,
+                code: ExitCode::Failed,
+            }
+        };
+        let report = with_branch_pass(failed("base"), Ok(failed("branch")));
+        assert_eq!(report.code, ExitCode::Failed);
+        for id in ["base", "branch"] {
+            assert!(report.lines.contains(&format!("fix: retry {id}")));
+            assert!(report.lines.contains(&format!("log: {id}.log")));
+            assert!(report.lines.contains(&format!("1 failed. Logs: {id}")));
+        }
+        assert!(report.lines.contains(&BRANCH_HEADER.to_owned()));
+        assert!(report.lines.len() <= 40, "{:?}", report.lines);
+    }
+
+    #[test]
+    fn two_dense_reports_keep_the_pass_headers_and_results() {
+        let failed = |id| {
+            let mut lines = vec![format!("budget: {id}")];
+            for index in 0..9 {
+                lines.extend([
+                    format!("FAIL      {id}-{index}: timeout"),
+                    "fix: retry".to_owned(),
+                    "detail".to_owned(),
+                    format!("log: {id}-{index}.log"),
+                ]);
+            }
+            lines.push(format!("9 failed. Logs: {id}"));
+            Report {
+                lines,
+                code: ExitCode::Failed,
+            }
+        };
+        let mut gate = failed("base");
+        let mut lines = vec![
+            "merge-base build: sha".to_owned(),
+            "merge-base run: sha".to_owned(),
+        ];
+        lines.extend(gate.lines);
+        gate.lines = lines;
+        let report = with_branch_pass(gate, Ok(failed("branch")));
+        assert!(report.lines.len() <= 40);
+        let text = report.lines.join("\n");
+        for expected in [
+            "merge-base run: sha",
+            "budget: base",
+            "budget: branch",
+            "FAIL      base-0:",
+            "FAIL      branch-0:",
+            "9 failed. Logs: base",
+            "9 failed. Logs: branch",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+    }
+
+    #[test]
+    fn old_runner_tail_cannot_replace_the_actual_log_path() {
+        let mut lines = vec![
+            "FAIL      lint: timeout".to_owned(),
+            "fix: retry lint".to_owned(),
+            "log: retrying".to_owned(),
+            "log: other/lint.log".to_owned(),
+            "log: run/other.log".to_owned(),
+        ];
+        lines.extend(vec!["detail".to_owned(); 17]);
+        lines.push("log: run/lint.log".to_owned());
+        lines.push("0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run".to_owned());
+        let shown = fit_pass(lines, 19);
+        assert!(shown.contains(&"log: run/lint.log".to_owned()), "{shown:?}");
+        assert!(shown.contains(&"fix: retry lint".to_owned()));
+    }
+
+    #[test]
+    fn lost_inputs_do_not_hide_the_next_steps_log() {
+        let mut lines = vec![
+            "UNKNOWN   first: not checked: missing input".to_owned(),
+            "UNKNOWN   second: not checked: missing tool".to_owned(),
+            "FAIL      build: timeout".to_owned(),
+            "fix: retry build".to_owned(),
+            "FAIL      decoy: raw tool text".to_owned(),
+            "log: run/decoy.log".to_owned(),
+        ];
+        lines.extend(vec!["detail".to_owned(); 18]);
+        lines.push("log: run/build.log".to_owned());
+        lines.push("0 passed, 1 failed, 2 unknown, 0 deferred, 0 skipped. Logs: run".to_owned());
+        let shown = fit_pass(lines, 19);
+        assert!(
+            shown.contains(&"log: run/build.log".to_owned()),
+            "{shown:?}"
+        );
+        assert!(shown.contains(&"fix: retry build".to_owned()));
+        assert!(
+            shown
+                .iter()
+                .any(|line| line.starts_with("UNKNOWN   first:"))
+        );
+    }
 
     #[test]
     fn base_args_forward_the_run() {

@@ -563,7 +563,9 @@ fn run_in(
         report_only: options.rows == Rows::ReportOnly,
         report_steps: &options.core_reports,
     };
-    let result = run_steps_in(&run, &records)?;
+    let expanded = per_unit::split(&run);
+    let over = over_budget(options.tier, &expanded);
+    let result = run_steps_in(&run, &records, &expanded)?;
     write_timing(&run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
@@ -580,8 +582,7 @@ fn run_in(
         (&run_dir, inputs.snapshot.as_ref()),
         measured,
     )?;
-    let over = over_budget(options.tier, &planned);
-    let report = notes(report, inputs.first_run.as_deref(), over);
+    let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     Ok(step_time::with_phases(report, options, &result.walls))
 }
 
@@ -593,9 +594,10 @@ fn with_key_notes(root: &Path, mut report: Report, planned: &[PlannedStep]) -> R
         drift && entry.verdict == Verdict::Run
     });
     if compared {
-        let mut lines = crate::sync::key_notes(root).unwrap_or_default();
-        lines.append(&mut report.lines);
-        report.lines = lines;
+        prepend_notes(
+            &mut report,
+            crate::sync::key_notes(root).unwrap_or_default(),
+        );
     }
     report
 }
@@ -621,41 +623,71 @@ fn unchecked_row(
     }
 }
 
-/// `report` with the first-run note on its verdict line and the budget note first.
-fn notes(report: Report, first_run: Option<&str>, over_budget: Option<u32>) -> Report {
-    let report = first_run_note(report, first_run);
-    let Some(total) = over_budget else {
+/// Keep the final log path intact. At the failure line limit, share the first header.
+fn notes(
+    report: Report,
+    first_run: Option<&str>,
+    over_budget: Option<u64>,
+    steps: &[StepTime],
+) -> Report {
+    let mut report = first_run_note(report, first_run);
+    let mut notes = Vec::new();
+    if let Some(total) = over_budget {
+        notes.push(budget_note(total));
+    }
+    let waiting = steps
+        .iter()
+        .filter(|step| step.deadline_before_start)
+        .count();
+    if waiting != 0 {
+        notes.push(format!("tier deadline: {waiting} did not start."));
+    }
+    if notes.is_empty() {
         return report;
-    };
-    let mut lines = vec![budget_note(total)];
-    lines.extend(report.lines);
-    Report { lines, ..report }
+    }
+    prepend_notes(&mut report, vec![notes.join(" ")]);
+    report
+}
+
+/// Leave room for the original diagnostics, fixes and log paths.
+fn prepend_notes(report: &mut Report, mut notes: Vec<String>) {
+    if notes.is_empty() {
+        return;
+    }
+    if report.code == ExitCode::Failed
+        && report.lines.len() + notes.len() > render::RUN_MAX
+        && let Some(first) = report.lines.first_mut()
+    {
+        first.push(' ');
+        first.push_str(&notes.join(" "));
+    } else {
+        notes.append(&mut report.lines);
+        report.lines = notes;
+    }
 }
 
 /// The planned budget of a fast run when it passes the deadline (ruling R-19).
-fn over_budget(tier: Tier, planned: &[PlannedStep]) -> Option<u32> {
+fn over_budget(tier: Tier, planned: &[PlannedStep]) -> Option<u64> {
     (tier == Tier::Fast)
         .then(|| planned_budget(planned))
-        .filter(|total| *total > FAST_DEADLINE_S)
+        .filter(|total| *total > u64::from(FAST_DEADLINE_S))
 }
 
 /// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
-fn planned_budget(planned: &[PlannedStep]) -> u32 {
-    crate::config::gates::budget(
-        planned
-            .iter()
-            .filter(|entry| entry.verdict == Verdict::Run)
-            .map(|entry| &entry.step),
-    )
+fn planned_budget(planned: &[PlannedStep]) -> u64 {
+    planned
+        .iter()
+        .filter(|entry| entry.verdict == Verdict::Run)
+        .filter_map(|entry| entry.step.timeout_s)
+        .map(u64::from)
+        .sum()
 }
 
-/// The line of a fast run whose planned steps may not fit the deadline (ruling R-19): the
-/// deadline holds, so a step still running at it is killed and fails as a timeout.
-fn budget_note(total: u32) -> String {
+/// The sum of the limits can exceed the deadline even on a short run (R-19).
+fn budget_note(total: u64) -> String {
     format!(
-        "budget: the planned fast steps allow {total} s, over the {FAST_DEADLINE_S} s deadline; \
-         a step still running at the deadline FAILs as a timeout. Fix: lower `timeout_s` in \
-         harness/gates.toml, or move a step to the full tier"
+        "budget: the planned fast steps allow {total} s, over the {FAST_DEADLINE_S} s deadline. \
+         Check actual step times in timing.json."
     )
 }
 
@@ -1055,7 +1087,7 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
 
 /// Runs each planned step in order and builds its rows. Each step's record goes to
 /// `target/quality/<step>.json`. At the deadline the running step is killed, and each step
-/// not yet done fails with `timeout`.
+/// still waiting fails with `not started`.
 ///
 /// # Errors
 ///
@@ -1064,17 +1096,18 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
 pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
     let scratch = crate::config::project::scratch_of(input.root);
     let records = RecordPaths::from_scratch(input.root, &scratch);
-    run_steps_in(input, &records)
+    run_steps_in(input, &records, &per_unit::split(input))
 }
 
 fn run_steps_in(
     input: &RunInput<'_>,
     records: &RecordPaths<'_>,
+    expanded: &[PlannedStep],
 ) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
-    for planned in &per_unit::split(input) {
+    for planned in expanded {
         let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
             &records.report
         } else {
@@ -1136,7 +1169,7 @@ fn run_one(
                 &log,
                 "xtask: the tier deadline passed before this step started\n",
             )?;
-            Ending::TimedOut {
+            Ending::DeadlineBeforeStart {
                 limit: input.deadline.unwrap_or_default(),
             }
         }
@@ -1153,7 +1186,12 @@ fn run_one(
         }
     };
     let ending = past_deadline(input, ending, &log)?;
-    let wall = begun.elapsed();
+    let deadline_before_start = matches!(ending, Ending::DeadlineBeforeStart { .. });
+    let wall = if deadline_before_start {
+        Duration::ZERO
+    } else {
+        begun.elapsed()
+    };
     let tail = match (&step.action, &ending) {
         (Action::Program { .. }, _) | (_, Ending::TimedOut { .. }) => {
             logs::read_tail(&log, TAIL_LINES)
@@ -1169,7 +1207,8 @@ fn run_one(
         tail: &tail,
     });
     logs::write_record_in(folder, &record)?;
-    if row.kind.fails()
+    if !deadline_before_start
+        && row.kind.fails()
         && let Some(note) = fallback_note(input, step)?
     {
         row.lines.splice(1..1, [note]);
@@ -1182,6 +1221,7 @@ fn run_one(
         StepTime {
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
+            deadline_before_start,
             phases: check.phases,
         },
     ))
@@ -1243,7 +1283,11 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
     let Some(deadline) = input.deadline else {
         return Ok(ending);
     };
-    if matches!(ending, Ending::TimedOut { .. }) || input.started.elapsed() <= deadline {
+    if matches!(
+        ending,
+        Ending::TimedOut { .. } | Ending::DeadlineBeforeStart { .. }
+    ) || input.started.elapsed() <= deadline
+    {
         return Ok(ending);
     }
     let text = format!(

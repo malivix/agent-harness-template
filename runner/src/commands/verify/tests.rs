@@ -1370,3 +1370,108 @@ fn late_builtin_success_becomes_a_timeout_without_a_tier_limit() {
     assert!(matches!(result, Ending::TimedOut{limit} if limit==Duration::from_secs(1)));
     assert!(std::fs::read_to_string(log).unwrap().contains("timeout"));
 }
+
+#[test]
+fn deadline_before_start_reports_no_tool_run_and_keeps_failures() {
+    let fixture = Fixture::new("deadline_before_start_reports_no_tool_run");
+    let root = fixture.root();
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let mut program = check_step("lint", Verdict::Run);
+    program.step.action = Action::Program {
+        program: "never".to_owned(),
+        args: Vec::new(),
+    };
+    let planned = [program, check_step("inventory", Verdict::Run)];
+    let context = context(root);
+    let mut run = input(root, &planned, &context, &quality, &[]);
+    run.started = Instant::now().checked_sub(Duration::from_secs(2)).unwrap();
+    run.deadline = Some(Duration::from_secs(1));
+    let result = run_steps(&run).unwrap();
+    assert_eq!(result.rows.len(), 2);
+    for row in &result.rows {
+        assert_eq!(row.kind, RowKind::Fail);
+        assert!(row.lines[0].contains("not started"), "{:?}", row.lines);
+        assert!(!row.lines.join(" ").contains("timeout after"));
+        let path = root.join(format!("target/quality/{}.json", row.id));
+        let record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(record["state"], "fail");
+        assert_eq!(record["examined"], 0);
+    }
+    write_timing(root, Tier::Fast, &result).unwrap();
+    let timing: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("timing.json")).unwrap()).unwrap();
+    let steps = timing["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 2);
+    for step in steps {
+        assert_eq!(step["deadline_before_start"], true);
+        assert_eq!(step["wall_ms"], 0);
+    }
+}
+
+fn waiting_step() -> StepTime {
+    StepTime {
+        step: "lint".to_owned(),
+        wall_ms: 0,
+        deadline_before_start: true,
+        phases: crate::checks::Phases::default(),
+    }
+}
+
+#[test]
+fn budget_note_fits_a_full_failure_report_and_keeps_the_log_path() {
+    let mut lines = vec!["FAIL      lint: timeout".to_owned(); render::RUN_MAX - 1];
+    let last = "0 passed, 46 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run";
+    lines.push(last.to_owned());
+    let report = Report {
+        lines,
+        code: ExitCode::Failed,
+    };
+    let report = notes(report, None, Some(600), &vec![waiting_step(); 45]);
+    assert_eq!(report.lines.len(), render::RUN_MAX);
+    assert!(report.lines[0].contains("600 s"));
+    assert!(report.lines[0].starts_with("FAIL      lint: timeout"));
+    assert!(report.lines[0].contains("45 did not start"));
+    assert_eq!(report.lines.last().unwrap(), last);
+}
+
+#[test]
+fn an_expired_tier_can_have_no_configured_overrun() {
+    let report = Report {
+        lines: args(&["failed"]),
+        code: ExitCode::Failed,
+    };
+    let report = notes(report, None, None, &[waiting_step()]);
+    assert!(report.lines[0].contains("1 did not start"));
+    assert!(!report.lines[0].contains("budget:"));
+}
+
+#[test]
+fn full_failure_keeps_the_codex_note_and_unit_budget() {
+    let fixture = Fixture::new("full_failure_keeps_the_codex_note_and_unit_budget");
+    fixture.write(
+        "harness/project.toml",
+        "version = 1\n[agents]\ntools = [\"codex\"]\n",
+    );
+    fixture.write(
+        "harness/policy.toml",
+        include_str!("../../../../template/harness/policy.toml"),
+    );
+    fixture.write(".codex/config.toml", "sandbox_mode = \"read-only\"\n");
+    let planned = [check_step("generated-drift", Verdict::Run)];
+    let mut lines = vec!["FAIL      lint: timeout".to_owned(); render::RUN_MAX - 2];
+    lines.extend(args(&["fix: run lint", "log: run/lint.log"]));
+    let report = Report {
+        lines,
+        code: ExitCode::Failed,
+    };
+    let report = with_key_notes(fixture.root(), report, &planned);
+    let report = notes(report, None, Some(600), &[]);
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains("sandbox_mode") && text.contains("600 s"),
+        "{text}"
+    );
+    assert!(text.ends_with("fix: run lint\nlog: run/lint.log"));
+    assert_eq!(report.lines.len(), render::RUN_MAX);
+}

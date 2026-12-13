@@ -310,6 +310,26 @@ fn record_lines_cut_a_long_failure_to_200_lines() {
 }
 
 #[test]
+fn raw_tail_cannot_supply_a_fix_or_log_line() {
+    let ending = Ending::TimedOut {
+        limit: Duration::from_secs(1),
+    };
+    let tail = vec!["log: retrying".to_owned(), "fix: custom message".to_owned()];
+    let failed = row_for(&step("demo"), &ending, &quality("gate"), &tail);
+    for marker in ["fix: ", "log: "] {
+        assert_eq!(
+            failed
+                .lines
+                .iter()
+                .filter(|l| l.starts_with(marker))
+                .count(),
+            1
+        );
+    }
+    assert!(failed.lines.join("\n").contains("log: retrying"));
+}
+
+#[test]
 fn fail_without_diagnostics_prints_log_tail() {
     let text = (1..=50)
         .map(|index| format!("log line {index}"))

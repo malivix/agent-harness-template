@@ -276,6 +276,80 @@ mod tests {
         assert!(branch.is_some() && branch < fail, "{text}");
     }
 
+    fn budget_repo(name: &str, core: &str, count: usize) -> Repo {
+        let gate = r#"[[fast]]
+id = "lint"
+program = "git"
+args = ["show", "HEAD:faults.txt"]
+parser = "lines"
+pattern = "^(?P<msg>fault)"
+measure = "QM-01"
+timeout_s = 600
+"#;
+        let repo = workspace(name, &format!("{HEAD}{core}{gate}"));
+        repo.write(
+            "harness/quality.toml",
+            r#"version = 1
+[[row]]
+qm = "QM-01"
+step = "lint"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "git"
+"#,
+        );
+        repo.write("faults.txt", &"fault\n".repeat(count));
+        repo.commit("add faults");
+        repo
+    }
+
+    #[test]
+    fn two_pass_budget_keeps_the_base_result_and_branch_fixes() {
+        let repo = budget_repo("ci-two-pass-budget", CORE, 32);
+        let output = repo.xtask(
+            &[
+                "verify", "fast", "--ci", "--step", "commits", "--step", "lint",
+            ],
+            PULL,
+        );
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        for expected in [
+            "PASS      planted: clean",
+            "branch run:",
+            "600 s",
+            "32 failing findings",
+            "lint: fault; fix",
+            "lint.log",
+            "1 failed",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+        assert!(text.lines().count() <= 40, "{text}");
+    }
+
+    #[test]
+    fn branch_reason_and_budget_fit_the_failing_ci_report() {
+        let repo = budget_repo("ci-branch-budget", "", 36);
+        let output = repo.xtask(&["verify", "fast", "--ci", "--step", "lint"], PULL);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains("36 failing findings"), "{text}");
+        assert!(
+            text.contains("600 s") && text.contains("branch build"),
+            "{text}"
+        );
+        assert!(
+            text.contains("lint.log") && text.contains("1 failed"),
+            "{text}"
+        );
+        assert_eq!(text.matches("lint: fault; fix").count(), 36, "{text}");
+        assert_eq!(text.lines().count(), 40, "{text}");
+    }
+
     /// A tier whose merge-base gates file holds no core step builds no merge base.
     #[test]
     fn no_core_step_builds_no_merge_base() {

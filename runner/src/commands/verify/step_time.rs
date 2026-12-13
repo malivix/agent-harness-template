@@ -9,6 +9,8 @@ pub struct StepTime {
     pub step: String,
     /// Elapsed time, including the measured phases.
     pub wall_ms: u128,
+    /// True only when the tier deadline prevented the step from starting.
+    pub deadline_before_start: bool,
     /// Partial times for a check. They never affect the verdict.
     #[serde(flatten)]
     pub phases: Phases,

@@ -2950,3 +2950,38 @@ At `5076905` the timeout left the lock held. Checking expiry before reaping the 
 A separate checkout hook held the checkout past one second. The first report blamed a base list that never started.
 Checking the deadline before timing a phase left only head, checkout and cleanup times.
 Run `cargo test --locked --offline --lib expired_` on Linux to check both conditions.
+
+### Which units used the fast tier?
+
+The runner at `b36ec06` counted one limit per definition. It printed a timeout for each waiting step.
+Use `timing.json` for elapsed time. The sum of configured limits can exceed the deadline even on a short run.
+
+| Trial | Before | After |
+| --- | --- | --- |
+| Two units at 300 s each | No warning | 600 s warning |
+| Edit one unit | No warning | No warning |
+| 50 units at 30 s each | No warning | 1,500 s warning |
+| Tier expired before a program and a built-in check | Two timeouts | Two failures marked `not started` |
+| Add the warning to a full failure report | 41 lines | 40 lines |
+
+On macOS, expand the monorepo test project to 50 units. Use one folder per unit with its own source file.
+Run `harness verify fast` with no snapshot. Repeat in a new copy with a file named `broken` in each unit.
+Both runners recorded 50 distinct unit times per run and all 50 failures in `failures.json` on the second run.
+This tests selection and reporting. It does not measure compiler speed.
+
+In `runner/`, use `cargo test --locked --offline --test monorepo --test fast_budget`.
+Run `cargo test --locked --offline --lib commands::verify::tests` for the expired tier and output limits.
+
+Two more trials at `f364149` printed 41 lines. A Codex setting added a note before the warning.
+A branch-only CI run added its reason after the warning. Each now fits 40 lines.
+The CI case keeps all 36 fixes and the log path. Run `cargo test --locked --offline --test ci_base branch_reason_and_budget`.
+
+At `08aa2a3`, a passing base and 32 branch findings took 41 lines together.
+Two full failure reports took 81 lines. Reserve the branch header and share space between passes.
+Keep the verdict lines and log paths. A trial with nine failures per pass exposed a missing base heading
+when individual fixes took priority. Keep complete rows where possible. The saved records stay intact.
+Run `cargo test --locked --offline --test ci_base budget` and `cargo test --locked --offline --lib two_dense_reports`.
+
+At `d309fa5`, a tool line that began with `log:` displaced the real path.
+The runner now indents tool lines that resemble a fix or log marker. When combining older output,
+it checks the step name and the run folder in the summary. Run `cargo test --locked --offline --lib tail_cannot`.

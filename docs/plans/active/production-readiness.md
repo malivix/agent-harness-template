@@ -21,8 +21,8 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
-| Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [recovery procedure](#can-recovery-checks-share-temporary-files) brings the current core to 39,987 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Review | Both prompts found 15 of 16 planted faults in the [two-file trial](../../research/measurement/results/2026-12-13-review-locations.md). Neither flagged a control. | Repeat with historical defects and a separate team. Check locations separately. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [quote lookup](../../research/measurement/results/2026-12-13-review-locations.md) brings the core to 40,250 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -74,7 +74,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
   Run `python3 -B -m unittest tools.test_probe_merge tools.test_merge_record`.
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
-- [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
+- [x] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
 - [x] Repeat the [two builds](../../research/measurement/2026-12-13-ci-builds.md#repeat-the-short-comparison) on Linux with a valid change and a fault.
 - [x] Compare [review histories](#can-two-matching-diffs-omit-a-change). Run `python3 -B -m unittest tools.test_probe_local_checks.ReviewHistoryTest`.
@@ -98,6 +98,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [paired reviews](../../research/measurement/results/2026-12-13-review-locations.md) produced 13 incorrect line numbers.
+  All 13 quotes had one match. Next, test historical failures and compare the time to verify a finding.
 
 - 2026-12-13. The [unit trial](#can-installation-succeed-with-a-broken-ci-path) found two broken CI folder changes.
   The optional check identified all 512 affected units. Next, test both hosted jobs after the owner reviews OQ-007.
@@ -200,6 +203,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Quote lookup in the review skill | 21/34 original citations matched. The lookup located 32 and refused two. | not measured | We measured the lookup. We have no comparison with manual checking under the earlier instructions. |
 | Layout guide | 1,029 → 897 words | helped | Same headings and root commands. The guide now explains how shared edits affect both copies. Reader outcomes remain unmeasured. |
 | Cargo delivery instructions | 0/5 → 5/5 specific actions | confounded | One reader per version. The wider gate alone caught one of three faults. |
 | Rule lookup | 9,158 → 156 words | helped | Less text for the first lookup. The reader still needs the surrounding requirements. |
@@ -232,7 +236,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 ## Lessons
 
 **Hypothesis.** When a reviewer gives a wrong location, use the source check in `review-change/SKILL.md`.
-The first verdict covers one comparison. In the next trial, vary which source contains the quote.
+The lookup can find a unique line in a committed file. In the next trial, compare the lookup with manual checking.
 Count corrected locations and any valid blocker that the agent drops.
 
 **Local comparison (hypothesis).** If a project has its own check command, confirm that it detects a seeded fault.

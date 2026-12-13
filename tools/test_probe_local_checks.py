@@ -211,6 +211,107 @@ class LocalChecksTest(unittest.TestCase):
             self.assertEqual(env["UV_NO_CONFIG"], "1")
 
 
+class ReviewQuoteTest(unittest.TestCase):
+    """Use the installed procedure's shell example without invoking an agent."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.repository = self.root / "source"
+        self.repository.mkdir()
+        probe.run(self.repository, *probe.GIT_INIT)
+        self.file = "rule [1].md"
+        self.commit("first", "private text\nremove this\n")
+        self.git("branch", "topic")
+        self.base = self.commit("later", "remove this\n")
+        self.git("switch", "-q", "topic")
+        self.head = self.commit("proposed", "same\nprivate text\nsame\nnew [1]\\name\n")
+        (self.repository / self.file).write_text("new [1]\\name\n")
+
+    def git(self, *arguments):
+        return probe.run(self.repository, "git", *arguments).strip()
+
+    def commit(self, title, content):
+        (self.repository / self.file).write_text(content)
+        (self.repository / "rule 1.md").write_text("remove this\nnew [1]\\name\n")
+        self.git("--literal-pathspecs", "add", "--", self.file, "rule 1.md")
+        self.git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            title,
+        )
+        return self.git("rev-parse", "HEAD")
+
+    def locate(self, quote, side="head", **values):
+        skill = probe.ROOT / "template/.agents/skills/review-change/SKILL.md"
+        text = skill.read_text().partition("## Locate a quote")[2]
+        script = text.partition("```sh\n")[2].partition("\n```")[0]
+        self.assertTrue(script, "missing quote lookup in the review procedure")
+        inputs = {
+            "base": self.base,
+            "head": self.head,
+            "review": str(self.root),
+            "file": self.file,
+            "quote": quote,
+            "side": side,
+        }
+        result = subprocess.run(
+            ["/bin/sh", "-c", script],
+            cwd=self.repository,
+            check=False,
+            env={
+                "PATH": os.defpath,
+                "HOME": str(self.root),
+                "LC_ALL": "C",
+                **inputs,
+                **values,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertNotIn("private text", result.stdout + result.stderr)
+        self.assertEqual(list(self.root.glob("quote.*")), [])
+        return result.returncode, result.stdout
+
+    def test_find_the_committed_line_after_the_working_copy_changed(self):
+        self.assertEqual(self.locate("new [1]\\name"), (0, "line 4\n"))
+        self.assertEqual(self.locate("remove this", "deleted"), (0, "line 2\n"))
+
+    def test_require_a_single_matching_line_and_an_explicit_side(self):
+        for quote in ("same", "unknown", "", "  ", "private text\nsame"):
+            with self.subTest(quote=quote):
+                self.assertEqual(self.locate(quote), (1, ""))
+        self.assertEqual(self.locate("private text", "other"), (1, ""))
+        self.assertEqual(self.locate("private text"), (0, "line 2\n"))
+
+    def test_never_identify_a_link_as_a_source_file(self):
+        (self.repository / "link").symlink_to(self.file)
+        self.git("add", "link")
+        self.head = self.commit("add link", "only line\n")
+        self.assertEqual(self.locate("", file=self.file), (1, ""))
+        self.assertEqual(self.locate(self.file, file="link"), (1, ""))
+
+    def test_incomplete_ids_and_paths_cannot_confirm_a_quote(self):
+        for inputs in ({"base": ""}, {"file": "missing"}, {"file": "./rule [1].md"}):
+            with self.subTest(inputs=inputs):
+                self.assertNotEqual(self.locate("private text", **inputs)[0], 0)
+
+    def test_use_original_commits_and_require_the_full_ids(self):
+        self.git("replace", self.head, self.base)
+        self.assertEqual(self.locate("private text"), (0, "line 2\n"))
+        self.assertEqual(
+            self.locate("remove this", "deleted", base=self.base[:12]), (1, "")
+        )
+        self.assertEqual(self.locate("private text", head=self.base), (1, ""))
+
+
 class ReviewHistoryTest(unittest.TestCase):
     """Run the preparation example only. Never start a review client."""
 

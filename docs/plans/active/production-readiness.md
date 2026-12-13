@@ -1609,11 +1609,19 @@ I made the example write its own file. It passed. Changing a return value from `
    Compare `.as_deref().ok()` with `Some("ready")`. In the writer only, write `ready` before the read.
    After the assertion, let the writer create `read` in its package folder and wait up to 16 seconds for `go`.
 3. Run `(cd reader && sh "$check")` alone. Expect `left: None` and exit 100.
-4. Save the following commands as `overlap.sh` beside both packages. Run `sh overlap.sh` once per fresh pair.
+4. Save the following commands as `overlap.sh` beside both packages. Run `sh overlap.sh`.
+   Expect `Use a fresh pair.` because step 3 left a report. Keep both packages for comparison.
+5. Prepare a second pair as in steps 1 and 2. Run `sh overlap.sh` beside the new packages.
    Expect `writer 0 reader 100`. The old command gave `writer 0 reader 0`.
    Confirm the missing value in `reader.log` and the test failure in `reader/target/nextest/default/junit.xml`.
 
 ```sh
+for item in reader/target/nextest/default/junit.xml writer/target/nextest/default/junit.xml writer/read writer/go; do
+  if test -e "$item" || test -L "$item"; then
+    echo "Use a fresh pair." >&2
+    exit 1
+  fi
+done
 (cd writer && sh "$check") > writer.log 2>&1 &
 writer=$!
 for second in 1 2 3 4 5 6 7 8 9 10; do

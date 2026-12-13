@@ -39,6 +39,7 @@ pub mod merge_base;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::checks::phases::{Phase, Phases};
 use crate::checks::{CheckContext, CheckOutput, members, protected_diff, tree};
 use crate::exit::HarnessError;
 use crate::git::{self, Changes};
@@ -73,12 +74,16 @@ pub const FIX: &str = "restore the test, or add a Test-change: trailer that says
 ///
 /// Returns the error of `cargo metadata`, of git, of reading a file, or with `--ci` of
 /// `cargo nextest list`.
-pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+pub fn run(ctx: &CheckContext<'_>, phases: &mut Phases) -> Result<CheckOutput, HarnessError> {
     match (ctx.ci, ctx.merge_base) {
         (true, Some(base)) => {
-            let head = listing::nextest_list(ctx.root, ctx.root)?;
-            let base_listing = listing::merge_base_listing(ctx.root, base)?;
-            with_listings(ctx, &head, base_listing.as_deref())
+            let head = phases.measure(Phase::HeadList, || {
+                listing::nextest_list(ctx.root, ctx.root)
+            })?;
+            let base_listing = listing::merge_base_listing(ctx.root, base, phases)?;
+            phases.measure(Phase::Compare, || {
+                with_listings(ctx, &head, base_listing.as_deref())
+            })
         }
         _ => compare(ctx),
     }

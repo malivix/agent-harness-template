@@ -8,6 +8,7 @@ use std::process::Command;
 
 use super::matching::Move;
 use super::{FIX, QM};
+use crate::checks::phases::{Phase, Phases};
 use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::git;
@@ -233,18 +234,26 @@ pub(super) fn prepare_scratch(root: &Path, dir: &Path) -> Result<(), HarnessErro
 /// # Errors
 ///
 /// Returns the error of git, of removing a stale folder, or of `cargo nextest list`.
-pub fn merge_base_listing(root: &Path, base: &str) -> Result<Option<String>, HarnessError> {
+pub fn merge_base_listing(
+    root: &Path,
+    base: &str,
+    phases: &mut Phases,
+) -> Result<Option<String>, HarnessError> {
     let dir = crate::config::project::scratch_of(root)
         .join("xtask-merge-base")
         .join(base);
-    prepare_scratch(root, &dir)?;
-    git::worktree_add(root, &dir, base)?;
+    phases.measure(Phase::BaseCheckout, || {
+        prepare_scratch(root, &dir)?;
+        git::worktree_add(root, &dir, base)
+    })?;
     let listing = if dir.join("Cargo.toml").is_file() {
-        nextest_list(root, &dir).map(Some)
+        phases
+            .measure(Phase::BaseList, || nextest_list(root, &dir))
+            .map(Some)
     } else {
         Ok(None)
     };
-    let removed = git::worktree_remove(root, &dir);
+    let removed = phases.measure(Phase::BaseCleanup, || git::worktree_remove(root, &dir));
     let listing = listing?;
     removed?;
     Ok(listing)

@@ -2886,3 +2886,27 @@ The two nextest builds still need separate measurements on a large CI worker.
 **Cleanup control.** Remove the call to `stop_child` in a disposable clone.
 The original timeout test still passed. The new test failed because Git kept its output open.
 With cleanup present, the test observed EOF while it still held the input pipe open.
+
+### Where does test discovery spend time?
+
+Use the 120-module macOS trial above. Add serde_json 1.0.154 to the sample crate. Remove one test.
+Use nextest 0.9.152 with Cargo offline. Start with empty build folders and keep the head folder.
+Use the normal checkout for each fresh base. For reuse, set `CARGO_TARGET_DIR` only for the base process.
+Give it a separate folder outside the temporary checkout. Keep that folder between runs.
+
+| Run in order | Head list | Base list | Compare | Whole step |
+| --- | ---: | ---: | ---: | ---: |
+| Original runner at `5ae1579` | — | — | — | 6,501 ms |
+| Fresh base | 316 ms | 3,831 ms | 200 ms | 4,558 ms |
+| Fill separate folder | 307 ms | 3,155 ms | 197 ms | 3,827 ms |
+| Reuse | 343 ms | 910 ms | 258 ms | 1,624 ms |
+| Fresh base | 323 ms | 3,320 ms | 312 ms | 4,159 ms |
+| Reuse | 378 ms | 930 ms | 311 ms | 1,772 ms |
+
+Compare the complete `test-integrity.json` records. All six matched. Each found the removal in source and in the test list.
+An external timer around each nextest process fit within the reported phase. The step also includes checkout, cleanup and other work.
+The runner still builds both lists. The experiment used one machine and unchanged build inputs. It did not test a shared cache.
+
+Run `cargo test --locked --offline --test ci_base inventory_` in `runner/`.
+Check the removal, both failed lists and a base without Cargo. A failed base list must still leave a cleanup time.
+Next, measure both builds on a large Linux worker. Test a change to generated tests before enabling reuse.

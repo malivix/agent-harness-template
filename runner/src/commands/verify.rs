@@ -68,6 +68,9 @@ mod run_lock;
 
 mod runner_pin;
 
+mod step_time;
+pub use step_time::StepTime;
+
 mod run_result;
 pub use run_result::RunResult;
 
@@ -576,7 +579,8 @@ fn run_in(
         measured,
     )?;
     let over = over_budget(options.tier, &planned);
-    Ok(notes(report, inputs.first_run.as_deref(), over))
+    let report = notes(report, inputs.first_run.as_deref(), over);
+    Ok(step_time::with_phases(report, options, &result.walls))
 }
 
 /// `report` with the Codex keys the project sets itself first, when the run compared the
@@ -1084,7 +1088,7 @@ fn run_steps_in(
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
             let (row, wall) = run_one(input, &planned.step, left, folder)?;
-            walls.push((planned.step.id.clone(), wall));
+            walls.push(wall);
             rows.push(row);
         }
         if planned.gate_diff {
@@ -1120,9 +1124,10 @@ fn run_one(
     step: &Step,
     left: Option<Duration>,
     folder: &Path,
-) -> Result<(Row, Duration), HarnessError> {
+) -> Result<(Row, StepTime), HarnessError> {
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
+    let mut phases = checks::Phases::default();
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => {
             write_log(
@@ -1133,7 +1138,7 @@ fn run_one(
                 limit: input.deadline.unwrap_or_default(),
             }
         }
-        (Action::Check(id), _) => run_check(input, id, &log)?,
+        (Action::Check(id), _) => run_check(input, id, &log, &mut phases)?,
         (Action::Program { program, args }, _) => {
             run_program_step(input, step, (program, args), left, &log)?
         }
@@ -1163,7 +1168,14 @@ fn run_one(
     if let (Some(note), Some(summary)) = (input.unpinned.get(&step.id), row.lines.first_mut()) {
         *summary = format!("{note}; {summary}");
     }
-    Ok((row, wall))
+    Ok((
+        row,
+        StepTime {
+            step: step.id.clone(),
+            wall_ms: wall.as_millis(),
+            phases,
+        },
+    ))
 }
 
 /// The note on a failing step that names no pinned `tool` and ran the copy under
@@ -1235,14 +1247,29 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
 }
 
 /// Runs an in-process check and writes its finding lines to the log.
-fn run_check(input: &RunInput<'_>, id: &str, log: &Path) -> Result<Ending, HarnessError> {
+fn run_check(
+    input: &RunInput<'_>,
+    id: &str,
+    log: &Path,
+    phases: &mut checks::Phases,
+) -> Result<Ending, HarnessError> {
     let entry = checks::find(input.registry, id).ok_or_else(|| {
         config(format!(
             "step {id} names no xtask check; name an entry of CHECKS"
         ))
     })?;
-    let output = (entry.run)(input.context)?;
+    let output = (entry.run)(input.context, phases).inspect_err(|_error| {
+        if !phases.is_empty() {
+            // The tier exits before timing.json. Preserve the check error even if the log fails.
+            drop(write_log(log, &format!("{}\n", serde_json::json!(phases))));
+        }
+    })?;
     let mut text = format!("xtask check {id}: {} examined\n", output.examined);
+    if !phases.is_empty() {
+        // Keep the times even if a later check fails before the tier writes timing.json.
+        text.push_str(&serde_json::json!(phases).to_string());
+        text.push('\n');
+    }
     for finding in &output.findings {
         text.push_str(&crate::commands::problem_line(id, finding));
         text.push('\n');
@@ -1355,15 +1382,10 @@ fn gate_record(
 
 /// Writes the wall time of the tier and of each step to `timing.json` (QM-103).
 fn write_timing(run_dir: &Path, tier: Tier, result: &RunResult) -> Result<(), HarnessError> {
-    let steps: Vec<serde_json::Value> = result
-        .walls
-        .iter()
-        .map(|(step, wall)| serde_json::json!({ "step": step, "wall_ms": wall.as_millis() }))
-        .collect();
     let value = serde_json::json!({
         "tier": tier.name(),
         "wall_ms": result.wall.as_millis(),
-        "steps": steps,
+        "steps": result.walls,
     });
     write_log(&run_dir.join("timing.json"), &format!("{value:#}\n"))
 }

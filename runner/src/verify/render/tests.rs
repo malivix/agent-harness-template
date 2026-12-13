@@ -583,3 +583,17 @@ fn a_fault_fix_names_the_program_of_an_unpinned_step() {
     pinned.tool = Some("eslint".to_owned());
     assert!(fault_fix(&pinned).contains("cargo xtask tools install"));
 }
+
+#[test]
+fn optional_details_use_only_the_space_before_the_totals() {
+    let mut printed = vec!["finding".to_owned(); PASS_MAX - 2];
+    printed.push("totals".to_owned());
+    before_totals(
+        &mut printed,
+        ["first", "second"].into_iter().map(str::to_owned),
+    );
+    before_totals(&mut printed, std::iter::once("extra".to_owned()));
+    assert_eq!(printed.len(), PASS_MAX);
+    assert!(printed[..PASS_MAX - 2].iter().all(|line| line == "finding"));
+    assert_eq!(printed[PASS_MAX - 2..], ["first", "totals"]);
+}

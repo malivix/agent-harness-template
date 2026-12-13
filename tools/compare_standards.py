@@ -44,7 +44,7 @@ def find_authority(text):
     digest = None
     start = occurrence = 0
     key = ""
-    new_block = True
+    is_new_block = True
     seen = Counter()
     for number, line in enumerate(mask_examples(text.splitlines()), start=1):
         heading = SECTION.match(line)
@@ -64,11 +64,11 @@ def find_authority(text):
         # A soft wrap separates words. A new list item or code indent can change
         # what the reader sees. The newline marker cannot occur within a line.
         if not line.strip():
-            new_block = True
+            is_new_block = True
             continue
-        code_indent = new_block and line.startswith(("    ", "\t"))
-        new_block = bool(heading)
-        if LIST_MARKER.match(line) or code_indent:
+        has_code_indent = is_new_block and line.startswith(("    ", "\t"))
+        is_new_block = bool(heading)
+        if LIST_MARKER.match(line) or has_code_indent:
             digest.update(b"\n")
         else:
             line = line.lstrip()

@@ -252,6 +252,12 @@ It ignores blank lines and fenced examples for this comparison. A simple line wr
 Other records, such as a complete rule, still use their original comparison.
 The section titles must match. Review other headings, Markdown rendering and meaning separately.
 
+**History trial.** I compared each of the last ten changes to the template standards at `7c3e2ce` with its parent.
+The new tool retained all 458 earlier differences. It reported five additional sections in `9ec6e20`, `924c6d0` and `e114a13`.
+For example, `924c6d0` changed how an agent handles commands without a matching rule.
+The [lookup](../../../tools/read_standard.py) gave identical output with both parsers on each revision for TEST-04, QM-41, AGT-07, AGT-10 and STD-01.
+These are changes in this template. The trial gives no evidence about team adoption.
+
 **Repeat one case**
 
 1. Follow the [copy procedure](#can-a-workspace-share-one-standards-folder) with two independent copies of the core standards.

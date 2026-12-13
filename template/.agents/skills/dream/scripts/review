@@ -13,13 +13,13 @@ from datetime import date
 HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]|$)")
 
 
-def prose(data):
+def prose(data, number=None, issues=None):
     """Mask examples without moving the remaining lines."""
     fence = None
     text = data.decode("utf-8-sig").replace("\r\n", "\n")
     if "\r" in text:
         raise ValueError("use LF or CRLF line endings")
-    for line in text.removesuffix("\n").split("\n"):
+    for i, line in enumerate(text.removesuffix("\n").split("\n"), 1):
         mark = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
         if fence:
             if mark and mark[1].startswith(fence) and not line[mark.end() :].strip():
@@ -29,6 +29,9 @@ def prose(data):
         elif not re.match(r"^(    | {0,3}\t)", line):
             yield line
             continue
+        elif issues is not None and "](" in line:
+            # Nested list items can look like indented code.
+            issues.add(f"unresolved {number}:{i} indented link")
         yield ""
     if fence:
         raise ValueError("unclosed example")
@@ -168,12 +171,17 @@ def references(line, name):
             yield posixpath.normpath(target), fragment
 
 
+def read_range(number, start, last, parents):
+    return f"read {number}:{start + 1}-{last} scope {scope(parents)}"
+
+
 class References:
     """Connect citations both ways. A later correction can cite an old rule."""
 
     def __init__(self, files):
         self.files = files
         self.entries = 0
+        self.issues = Report("unresolved")
         self.rows = {}
         self.ancestors = {}
         self.children = defaultdict(list)
@@ -203,7 +211,13 @@ class References:
             if key:
                 self.headings[name, key].append(node)
                 self.keys[node] = name, key
-            self.rows[node] = section_end(lines, start, end), parents
+            # A selected preamble covers all top-level sections.
+            last = (
+                section_end(lines, start, end)
+                if HEADING.match(lines[start])
+                else len(lines)
+            )
+            self.rows[node] = last, parents
             for i in range(start, end):
                 for target in references(lines[i], name):
                     self.reserve()
@@ -211,7 +225,7 @@ class References:
                     if target is not None:
                         self.incoming[target].add(node)
 
-    def connected(self, roots, issues):
+    def connected(self, roots):
         """Inspect the introductions of parents without adding all their children."""
         selected, inspected = set(), set()
         pending = list(roots)
@@ -236,7 +250,7 @@ class References:
                         reason = (
                             "ambiguous" if destinations else "missing or unsupported"
                         )
-                        issues.add(f"unresolved {context[0]}:{line} {reason}")
+                        self.issues.add(f"unresolved {context[0]}:{line} {reason}")
                     if target not in followed:
                         followed.add(target)
                         pending.extend(destinations)
@@ -249,10 +263,9 @@ class References:
             for node in self.headings.get((name, anchor), ())
         ]
         matches = Report("matches")
-        issues = Report("unresolved")
         if len(roots) > 1:
-            issues.add("ambiguous starting heading")
-        selected = self.connected(roots, issues)
+            self.issues.add("ambiguous starting heading")
+        selected = self.connected(roots)
         # Keep the requested heading visible when its scope covers the
         # complete citing section. A sibling requires the wider range.
         display = {}
@@ -267,8 +280,8 @@ class References:
             node = display.get(node, node)
             number, start = node
             last, parents = self.rows[node]
-            matches.add(f"read {number}:{start + 1}-{last} scope {scope(parents)}")
-        return matches, issues
+            matches.add(read_range(number, start, last, parents))
+        return matches, self.issues
 
 
 def locate(number, lines, terms, anchor):
@@ -281,7 +294,7 @@ def locate(number, lines, terms, anchor):
             if not all(term.casefold() in body for term in terms):
                 continue
         last = section_end(lines, start, end)
-        yield f"read {number}:{start + 1}-{last} scope {scope(parents)}"
+        yield read_range(number, start, last, parents)
 
 
 def read_document(name):
@@ -315,7 +328,7 @@ def read_document(name):
         return (info.st_dev, info.st_ino), data
 
 
-def scan(files, visit=None):
+def scan(files, visit=None, issues=None):
     seen = set()
     digest = hashlib.sha256()
     for number, name in enumerate(files, 1):
@@ -327,7 +340,7 @@ def scan(files, visit=None):
             digest.update(len(value).to_bytes(8, "big"))
             digest.update(value)
         if visit:
-            visit(number, list(prose(data)))
+            visit(number, list(prose(data, number, issues)))
     return digest.hexdigest()
 
 
@@ -362,7 +375,7 @@ def main():
             reports = (notes.due, notes.repeats)
         elif args.related:
             references_index = References(args.files)
-            snapshot = scan(args.files, references_index.visit)
+            snapshot = scan(args.files, references_index.visit, references_index.issues)
             reports = references_index.reports(args.related)
         else:
             matches = Report("matches")

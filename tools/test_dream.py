@@ -398,3 +398,21 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         error = self.review("--related", "a", first, "docs/other.md", error=True)
         self.assertIn("index full", error)
         self.assertIn("read the sources directly", error)
+
+    def test_related_preamble_cannot_hide_a_cited_heading(self):
+        self.note.write_text(
+            "[See](#wave)\n# Wave\nOne review.\n# Exception\nTwo reviews.\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md")
+        self.assertIn("read 1:1-5 scope -", output)
+
+    def test_related_warns_about_a_withdrawal_in_a_nested_list(self):
+        other = self.note.parent / "news.md"
+        other.write_text(
+            "# News\n## Withdrawal\n1. Stop releases.\n"
+            "    - Revokes [Wave](source.md#wave).\n"
+            "~~~\n    - [Example](source.md#wave)\n~~~\n"
+        )
+        output = self.review("--related", "wave", "docs/source.md", "docs/news.md")
+        self.assertIn("1 unresolved (0 omitted)", output)
+        self.assertIn("unresolved 2:4", output)

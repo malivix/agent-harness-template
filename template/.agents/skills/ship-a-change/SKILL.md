@@ -50,8 +50,9 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 Git can report a clean tree before and after a temporary edit.
 Keep the first report. Mark the result unconfirmed. Identify the writer.
 A build step can change an input even in a fresh clone. Stop if you cannot keep inputs stable.
-Save the original command. Keep all options, including `--step` and `--all-units`. Check which units ran.
-The gate record alone cannot identify all options.
+Save the original command. Keep all options, including `--step` and `--all-units`.
+Compare unit rows such as `PASS      quick@api:` in both gate.json files.
+For grouped checks, verify unit coverage in the program logs. Report missing evidence.
 
 - For local edits, secure exclusive access. Verify the intended files against an independent copy. Repeat the check locally.
 - For `--staged`, also compare the index with the working files. Programs can read unstaged edits.

@@ -156,8 +156,8 @@ class IsolatedRepeat(unittest.TestCase):
                 self.assertIn("FAIL      quick@web: 1 failing findings", web)
             else:
                 self.assertEqual(web, [])
-        for flag in ("--step", "--all-units"):
-            self.assertIn(flag, self.guidance)
+        for term in ("--step", "--all-units", "gate.json", "quick@api"):
+            self.assertIn(term, self.guidance)
 
     def test_repeat_uses_the_commit_during_a_local_repair(self):
         marker = self.source / "broken"
@@ -263,8 +263,7 @@ class PassingFinding(unittest.TestCase):
         self.assertIn("1 findings on rows that do not gate", output)
         self.assertIn("style: notice", output)
         self.assertIn("1 passed, 0 failed", output)
-        log = Path(output.split(" skipped. Logs: ")[1].splitlines()[0])
-        gate = json.loads((log / "gate.json").read_bytes())
+        gate = gate_for(output)
         self.assertTrue(gate["lines"][0].startswith("PASS      style:"))
         self.assertIn("1 findings on rows that do not gate", gate["lines"][0])
         self.assertEqual(gate["steps"], ["style"])

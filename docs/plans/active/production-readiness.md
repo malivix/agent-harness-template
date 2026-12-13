@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,512 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,539 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -39,7 +39,7 @@ The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guid
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
-`docs/design.md`, `docs/rulings.md` and this plan.
+`docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
 ## Steps
 
@@ -100,7 +100,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
-| Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 12 words. |
+| Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 
 ## Lessons
@@ -115,7 +115,8 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 ## Local engineering trials
 
 **Proposed.** Test the following additional risks before using the harness with a large team.
-The results below use disposable projects and debug builds on one macOS host.
+The trials used disposable projects on one macOS host. The installation trials used release builds.
+The other local runner trials used debug builds unless specified.
 Each trial checks an observable outcome. Elapsed times depend on host load.
 
 ### Can a new user build the runner?
@@ -133,10 +134,14 @@ Check the commands in both `sh` and `bash`. Include a space in the home folder n
 **Result.** I put three small programs first on PATH in a temporary folder.
 Each recorded its call. The Git substitute created the destination folder even on failure.
 Each program returned 1 for its selected failure and 0 otherwise.
-I compared the examples from `25eea1a` with the revised examples in the [README](../../../README.md) and [guide](../../guide/README.md).
+I compared the examples from `25eea1a` with the two examples at `b62b9a1`.
 In both shells, both old examples returned 0 after a clone or build failure.
 The new examples stopped at the failed command. The successful cases ran all three commands.
-This tests the shell sequence. It cannot establish which binary comes first on a user's PATH.
+After the trial, the [guide](../../guide/README.md) linked to the [README](../../../README.md) to keep one example.
+
+I put a different program called `harness` first on PATH. It returned 0.
+The path check distinguished it from the installed binary. The runbook now requires this check before the version check.
+The protected agent instructions still use the old build command. See [OQ-004](../../owner-queue.md).
 
 I also installed the core from `25eea1a` into two folders. I edited one copy of the installation runbook.
 The upgrade preview reported `update` for the original and `skip-edited` for the local copy. It changed neither file.

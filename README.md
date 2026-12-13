@@ -30,7 +30,7 @@ git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harn
     harness doctor
 ```
 
-Check that `command -v harness` shows the file that Cargo installed.
+Continue only if all three commands succeed and `command -v harness` shows the file that Cargo installed.
 For compiler errors, see the [installation guide](docs/guide/README.md#2-install-the-runner).
 
 ### 2. Add the harness to a project

@@ -35,7 +35,8 @@ Continue independent work while you wait for a decision.
    (cd ~/src/agent-harness-template/runner && cargo install --locked --path .)
    ```
 
-   Outside a project, `harness doctor` shows the runner version.
+   Stop if the build fails. Check that `command -v harness` gives the installation path that Cargo reported.
+   Resolve any difference before you continue. Run `harness doctor` outside a project. Check the runner version and `doctor: ok`.
 3. At the project root, run the command below with the applicable layout options. Check the reported layout and packs.
 
    ```sh

@@ -53,19 +53,11 @@ The project owns **local** files. An upgrade keeps them.
 
 ## 2. Install the runner
 
-Use rustup to build the runner once per machine. The target project can use another language.
-Start Cargo in `runner/`. The `--path` option alone does not select the toolchain.
-
-```bash
-git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
-    (cd ~/src/agent-harness-template/runner && cargo install --locked --path .) &&
-    harness doctor
-```
-
-Compare `command -v harness` with the installation path in the Cargo output.
-If the paths differ, check the order of the folders on PATH.
+Follow the [runner installation steps](../../README.md#1-install-the-runner-once-per-machine).
+If the binary paths differ, check the order of the folders on PATH.
 
 If Cargo reports an old compiler, run `rustup show active-toolchain` in the clone's `runner/` folder.
+The `--path` option alone does not select the toolchain.
 Compare the result with [rust-toolchain.toml](../../runner/rust-toolchain.toml).
 Check for [rustup overrides](https://rust-lang.github.io/rustup/overrides.html), including `RUSTUP_TOOLCHAIN`.
 

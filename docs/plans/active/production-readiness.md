@@ -1728,7 +1728,7 @@ A separate synthetic hook only printed an example. The [matcher](../../../runner
 See [OQ-011](../../owner-queue.md). The reader detects the change. The installer still makes it.
 
 Build the debug runner. Run `python3 -B -m unittest tools.test_compare_permissions`.
-Ten cases passed on macOS and Linux ARM64. The [guide](../../guide/README.md#compare-project-permissions-before-adoption) explains the output.
+Eleven cases passed on macOS and Linux ARM64. The [guide](../../guide/README.md#compare-project-permissions-before-adoption) explains the output.
 The comparison covers shared Claude settings only. It cannot prove what a client permits.
 
 ### Can a short report name the omitted checks?

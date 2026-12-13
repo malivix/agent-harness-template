@@ -10,8 +10,10 @@ from tempfile import TemporaryDirectory
 
 if __package__:
     from .check_existing import FILE_BYTES, INIT, RUNNER, run
+    from .compare_permissions import compare_rules
 else:
     from check_existing import FILE_BYTES, INIT, RUNNER, run
+    from compare_permissions import compare_rules
 
 TOOL = Path(__file__).with_name("compare_permissions.py")
 PRIVATE = "private-test-value"
@@ -29,7 +31,7 @@ class PermissionComparison(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text('{"permissions":{}}')
 
-    def compare(self, expected):
+    def compare(self, expected, error=None):
         result = subprocess.run(
             [sys.executable, "-B", TOOL, self.before, self.after],
             capture_output=True, check=False, text=True, timeout=5,
@@ -39,6 +41,8 @@ class PermissionComparison(unittest.TestCase):
         if expected == 2:
             self.assertEqual(result.stdout, "")
             self.assertIn("help:", result.stderr)
+            if error:
+                self.assertIn(error, result.stderr)
         return result.stdout
 
     def test_equal_counts_hide_replacements(self):
@@ -87,18 +91,28 @@ class PermissionComparison(unittest.TestCase):
                 self.original.write_bytes(data)
                 self.compare(2)
 
+    def test_reorder_with_replacements(self):
+        for old, new in ((["a", "b"], ["b", "a"]), (["a", "b", "c"], ["b", "a", "d"])):
+            changes = list(compare_rules("ask", {"ask": old}, {"ask": new}))
+            self.assertIn("ask order changed 2 at 1, 2", changes)
+        inserted = list(compare_rules("ask", {"ask": ["a", "b"]}, {"ask": ["c", "a", "b"]}))
+        self.assertEqual(inserted, ["ask added 1 at 1"])
+
     def test_refuse_missing_linked_and_special_files(self):
+        separate = self.before.parent / "third/settings.json"
+        separate.parent.mkdir()
+        separate.write_text('{"permissions":{"ask":["x"]}}')
         self.candidate.unlink()
         self.compare(2)
-        self.candidate.symlink_to(self.original)
-        self.compare(2)
+        self.candidate.symlink_to(separate)
+        self.compare(2, "settings-read")
         self.candidate.unlink()
         os.mkfifo(self.candidate)
         self.compare(2)
         self.candidate.unlink()
         self.candidate.parent.rmdir()
-        self.candidate.parent.symlink_to(self.original.parent)
-        self.compare(2)
+        self.candidate.parent.symlink_to(separate.parent)
+        self.compare(2, "settings-read")
 
     def test_same_checkout_is_no_baseline(self):
         self.after = self.before

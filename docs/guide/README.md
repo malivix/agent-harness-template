@@ -94,9 +94,9 @@ If CI has no installation source, the install step fails and gives the fix.
 
 ### Compare project permissions before adoption
 
-Keep the original project unchanged. Run installation or upgrade in a private copy first.
-Use two stable project roots with regular `.claude/settings.json` files. Keep logs private.
-Use Python 3.11 or later on macOS or Linux. Run from the trusted template clone.
+1. Set `original` to the unchanged project root. Set `candidate` to a separate private copy.
+2. Install or upgrade in the copy. Keep both `.claude/settings.json` files stable. Keep logs private.
+3. Run this command from the trusted template clone with Python 3.11 or later on macOS or Linux.
 
 ```sh
 python3 -B tools/compare_permissions.py "$original" "$candidate"
@@ -104,14 +104,15 @@ python3 -B tools/compare_permissions.py "$original" "$candidate"
 
 | Exit | Result | Action |
 | --- | --- | --- |
-| 0 | Same settings after JSON parsing | Check actual agent behavior separately. |
+| 0 | `project settings match` after JSON parsing | Check actual agent behavior separately. |
 | 1 | Settings differ | Inspect the listed positions privately. Resolve team rules with the owner before adoption. |
 | 2 | Comparison unavailable | Check inputs, permissions and the 1 MiB file limit. |
 
-Positions start at one. Use the original for removals and the candidate for additions or new overlaps.
-The reader compares exact strings. A deny can override an ask. Different patterns can also match the same command.
+Each count includes all occurrences. The report lists the first five positions, starting at one.
+Use the original for removals and the candidate for additions, changes in retained order and new overlaps.
+The reader compares exact strings. The [runner model](../../runner/src/policy/claude.rs) checks denials first.
 Check hooks, broad grants and local overrides separately. Repeat after sync and upgrade.
-Keep team restrictions in shared configuration. A private settings file applies to one user.
+Keep team restrictions in shared configuration.
 
 ### Check existing settings before installation
 

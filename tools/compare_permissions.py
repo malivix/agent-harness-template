@@ -51,17 +51,18 @@ def parse_settings(data):
     return settings
 
 
-def report_difference(label, source, target):
-    """Pair repeated entries in order and give one-based positions in the source list."""
+def pair_rules(source, target):
+    """Match repeated entries in order. Retain the original one-based positions."""
     available = Counter(target)
-    def unmatched():
-        for index, rule in enumerate(source, 1):
-            if available[rule]:
-                available[rule] -= 1
-            else:
-                yield index
-
-    yield from report_positions(label, unmatched())
+    retained = []
+    unmatched = []
+    for index, rule in enumerate(source, 1):
+        if available[rule]:
+            available[rule] -= 1
+            retained.append((index, rule))
+        else:
+            unmatched.append(index)
+    return retained, unmatched
 
 
 def report_positions(label, indices):
@@ -86,11 +87,13 @@ def compare_rules(name, before, after):
     new = after.get(name, [])
     if old == new:
         return
-    if Counter(old) == Counter(new):
-        yield f"{name} order changed"
-        return
-    yield from report_difference(f"{name} removed", old, new)
-    yield from report_difference(f"{name} added", new, old)
+    original, removed = pair_rules(old, new)
+    candidate, added = pair_rules(new, old)
+    yield from report_positions(f"{name} removed", removed)
+    yield from report_positions(f"{name} added", added)
+    pairs = zip(original, candidate, strict=True)
+    moved = (index for (_, prior), (index, current) in pairs if prior != current)
+    yield from report_positions(f"{name} order changed", moved)
 
 
 def exclude(mapping, names):

@@ -115,7 +115,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
 | Cargo trial with an old snapshot | 1/2 → 2/2 incomplete changes detected | helped | The original trial missed a change that corrected only selection. The new trial also checked the retry. |
-| Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by five words. |
+| Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by eight words. |
 
 ## Lessons
 
@@ -545,7 +545,7 @@ It compares the gate counts, log paths and findings with the Cargo output.
 The final failure record must agree with the gate. Each error must identify the expected source location.
 The [output reader](../../../tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
 It requires the expected failure in the consumer, including the two values in the failed assertion for the data case.
-The trial compares each output stream in order. It expects the diagnostics from Rust 1.100.0.
+The trial checks the package folders. It compares each output stream in order. It expects the diagnostics from Rust 1.100.0.
 Other versions can give different messages. A pending marker invalidates the trial, even if the marker is a broken link.
 An earlier trial blocked on a named pipe. This small trial reads regular files of up to one MiB each.
 It checks at most 128 project entries and 128 run folders per scan. These limits apply only to the trial.

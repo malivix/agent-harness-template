@@ -3,6 +3,7 @@
 import json
 import unittest
 from contextlib import redirect_stderr
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +14,8 @@ else:
     import probe_cargo_scope as probe
 
 
+fault_verdict = partial(probe.fault_verdict, root=Path("/project"))
+check_control = partial(probe.check_control, root=Path("/project"))
 PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
 FAILED = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
 SHELL_RUN = "     Running unittests src/lib.rs (target/debug/deps/shell-aabbccdd)\n"
@@ -65,24 +68,24 @@ class Evidence(unittest.TestCase):
             MEMBER_TEST.replace("check_consumer", "check_other") + DATA_FAILURE,
         ):
             with self.subTest(log=log), self.assertRaises(ValueError):
-                probe.detected(1, log, "data")
+                fault_verdict(1, log, "data")
 
     def test_unrelated_pass_is_invalid(self):
         with self.assertRaises(ValueError):
-            probe.detected(0, MEMBER_OK, "data")
+            fault_verdict(0, MEMBER_OK, "data")
         with self.assertRaises(ValueError):
-            probe.detected(0, ROOT_OK.replace("check_shell", "check_unrelated"), "data")
+            fault_verdict(0, ROOT_OK.replace("check_shell", "check_unrelated"), "data")
 
     def test_control_checks_both_members_and_rejects_mixed_results(self):
         healthy = HEALTHY
-        probe.check_control(0, healthy)
+        check_control(0, healthy)
         for log in (
             ROOT_OK,
             healthy
             + f"running 1 test\ntest check_shell ... FAILED\n{FAILED}\n{SHELL_RUN}",
         ):
             with self.assertRaises(ValueError):
-                probe.check_control(0, log)
+                check_control(0, log)
 
     def test_rejects_unrelated_or_duplicate_gate_results(self):
         gate = complete_gate(
@@ -104,24 +107,37 @@ class Evidence(unittest.TestCase):
             probe.check_gate(0, gate, dict(record, state="fail"), Path("run"))
 
     def test_partial_success_is_a_finding(self):
-        self.assertFalse(probe.detected(0, ROOT_OK, "lint"))
+        self.assertIs(fault_verdict(0, ROOT_OK, "lint"), probe.Verdict.MISSED)
 
     def test_wrong_failure_invalidates_the_trial(self):
-        for log in ["error: missing tool", "test check_shell ... FAILED"]:
-            with self.assertRaises(ValueError):
-                probe.detected(1, log, "data")
+        for log in (
+            DATA_FAILURE.replace(
+                "error: test failed, to rerun pass `-p consumer --lib`",
+                "error: missing tool",
+            ),
+            DATA_FAILURE.replace(
+                "test check_shell ... ok", "test check_shell ... FAILED"
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "planted data failure"):
+                fault_verdict(1, log, "data")
 
     def test_a_pass_must_have_a_test(self):
-        for log in ["running 0 tests", "test check_consumer ... FAILED"]:
-            with self.assertRaises(ValueError):
-                probe.detected(0, log, "data")
+        for log in (
+            ROOT_OK.replace(ROOT_TEST, "running 0 tests\n"),
+            ROOT_OK.replace(
+                "test check_shell ... ok", "test check_consumer ... FAILED"
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "summaries"):
+                fault_verdict(0, log, "data")
 
     def test_lint_and_assertion_are_distinct(self):
         cases = {"lint": LINT_FAILURE, "data": DATA_FAILURE}
         for kind, log in cases.items():
-            self.assertTrue(probe.detected(1, log, kind))
+            self.assertIs(fault_verdict(1, log, kind), probe.Verdict.DETECTED)
             with self.assertRaises(ValueError):
-                probe.detected(1, log, "lint" if kind == "data" else "data")
+                fault_verdict(1, log, "lint" if kind == "data" else "data")
 
 
 class UpgradeEvidence(unittest.TestCase):
@@ -410,9 +426,9 @@ class GateAgreement(unittest.TestCase):
 
     def test_mix_unrelated_cargo_error_with_expected_text(self):
         for kind, body in (("lint", LINT_FAILURE), ("data", DATA_FAILURE)):
-            self.assertTrue(probe.detected(1, body, kind))
+            self.assertIs(fault_verdict(1, body, kind), probe.Verdict.DETECTED)
             with self.subTest(kind=kind), self.assertRaises(ValueError):
-                probe.detected(1, "error: missing tool\n" + body, kind)
+                fault_verdict(1, body + "\nerror: missing tool\n", kind)
 
     def test_pass_requires_correct_totals_and_run_folder(self):
         with TemporaryDirectory() as folder:
@@ -496,7 +512,7 @@ class GateAgreement(unittest.TestCase):
     def test_contradictory_test_summaries_do_not_prove_a_repair(self):
         log = (HEALTHY).replace(PASSED, FAILED, 1)
         with self.assertRaisesRegex(ValueError, "summaries"):
-            probe.check_control(0, log)
+            check_control(0, log)
 
     def test_many_small_inputs_do_not_exhaust_the_trial(self):
         with TemporaryDirectory() as folder:
@@ -515,15 +531,15 @@ class GateAgreement(unittest.TestCase):
     def test_compiler_failure_cannot_include_a_test_summary(self):
         log = LINT_FAILURE + "\n" + PASSED
         with self.assertRaisesRegex(ValueError, "summaries"):
-            probe.detected(1, log, "lint")
+            fault_verdict(1, log, "lint")
 
     def test_running_an_unreported_member_invalidates_the_seed(self):
         with self.assertRaisesRegex(ValueError, "targets"):
-            probe.detected(0, ROOT_OK + MEMBER_RUN, "data")
+            fault_verdict(0, ROOT_OK + MEMBER_RUN, "data")
 
     def test_data_failure_requires_the_actual_operands_and_target(self):
         log = DATA_FAILURE
-        self.assertTrue(probe.detected(1, log, "data"))
+        self.assertIs(fault_verdict(1, log, "data"), probe.Verdict.DETECTED)
         for change in (
             log.replace('left: "bad"', 'left: "ok"'),
             log.replace("    `-p consumer --lib`", "    `-p shell --lib`"),
@@ -532,7 +548,7 @@ class GateAgreement(unittest.TestCase):
                 self.subTest(change=change),
                 self.assertRaisesRegex(ValueError, "planted data failure"),
             ):
-                probe.detected(1, change, "data")
+                fault_verdict(1, change, "data")
 
     def test_bad_field_cannot_pass_as_a_real_gate(self):
         with self.assertRaises(ValueError):
@@ -568,9 +584,9 @@ class GateAgreement(unittest.TestCase):
     def test_a_cargo_error_cannot_hide_behind_whitespace_or_a_code(self):
         for error in ("error[E0308]: mismatched types", "  error: missing tool"):
             with self.subTest(error=error), self.assertRaises(ValueError):
-                probe.check_control(0, HEALTHY + "\n" + error)
+                check_control(0, HEALTHY + "\n" + error)
             with self.subTest(error=error), self.assertRaises(ValueError):
-                probe.detected(1, LINT_FAILURE + "\n" + error, "lint")
+                fault_verdict(1, LINT_FAILURE + "\n" + error, "lint")
 
     def test_panic_must_name_the_consumer_assertion(self):
         for location in (
@@ -579,15 +595,15 @@ class GateAgreement(unittest.TestCase):
         ):
             log = DATA_FAILURE.replace(PANIC, location)
             with self.subTest(location=location), self.assertRaises(ValueError):
-                probe.detected(1, log, "data")
+                fault_verdict(1, log, "data")
 
     def test_lint_must_name_the_declared_variable_location(self):
         with self.assertRaises(ValueError):
-            probe.detected(1, LINT_FAILURE.replace("3:9", "88:99"), "lint")
+            fault_verdict(1, LINT_FAILURE.replace("3:9", "88:99"), "lint")
 
     def test_panic_cannot_accompany_a_passing_repair(self):
         with self.assertRaises(ValueError):
-            probe.check_control(
+            check_control(
                 0,
                 HEALTHY
                 + "thread 'check_consumer' (8) panicked at crates/consumer/src/lib.rs:4:5:\n",
@@ -595,7 +611,7 @@ class GateAgreement(unittest.TestCase):
 
     def test_build_failure_warning_cannot_accompany_a_repair(self):
         with self.assertRaises(ValueError):
-            probe.check_control(
+            check_control(
                 0,
                 HEALTHY
                 + "warning: build failed, waiting for other jobs to finish...\n",
@@ -603,13 +619,13 @@ class GateAgreement(unittest.TestCase):
 
     def test_build_success_after_failed_compilation_is_invalid(self):
         with self.assertRaises(ValueError):
-            probe.detected(1, LINT_FAILURE + "\n" + FINISHED, "lint")
+            fault_verdict(1, LINT_FAILURE + "\n" + FINISHED, "lint")
 
     def test_member_error_before_its_test_is_invalid(self):
         error = "error: test failed, to rerun pass `-p consumer --lib`\n"
         log = DATA_FAILURE.replace(MEMBER_RUN + error, error + MEMBER_RUN)
         with self.assertRaises(ValueError):
-            probe.detected(1, log, "data")
+            fault_verdict(1, log, "data")
 
     def test_reject_extra_gate_lines(self):
         for extra in (
@@ -641,11 +657,9 @@ class GateAgreement(unittest.TestCase):
             HEALTHY.replace("; finished in 0.00s", ""),
         ):
             with self.subTest(log=log), self.assertRaises(ValueError):
-                probe.check_control(0, log)
+                check_control(0, log)
         with self.assertRaises(ValueError):
-            probe.detected(
-                1, DATA_FAILURE.replace(" (9) panicked", " panicked"), "data"
-            )
+            fault_verdict(1, DATA_FAILURE.replace(" (9) panicked", " panicked"), "data")
 
     def test_a_finding_must_have_exactly_the_runner_fields(self):
         with TemporaryDirectory() as folder:
@@ -673,3 +687,25 @@ class GateAgreement(unittest.TestCase):
             (root / "quick.log").write_text(HEALTHY)
             with self.assertRaisesRegex(ValueError, "program output"):
                 probe.read_result(root, 0, probe.Mode.DEFAULT)
+
+    def test_build_paths_must_identify_the_fixture_packages(self):
+        clean = "Compiling consumer v0.1.0 (/project/crates/consumer)\nCompiling shell v0.1.0 (/project)\n"
+        log = DATA_FAILURE.replace(FINISHED, clean + FINISHED)
+        self.assertIs(fault_verdict(1, log, "data"), probe.Verdict.DETECTED)
+        for bad in (
+            log.replace("/project/crates/consumer", "/project"),
+            log.replace("/project)", "/other)"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fault_verdict(1, bad, "data")
+
+    def test_never_echo_untrusted_cargo_output(self):
+        with self.assertRaises(ValueError) as error:
+            check_control(0, HEALTHY.replace(SHELL_RUN, "Running unexpected\x1b[2J\n"))
+        self.assertNotIn("unexpected\x1b", str(error.exception))
+
+    def test_diagnostics_do_not_repeat_terminal_controls(self):
+        with TemporaryDirectory() as folder, redirect_stderr(StringIO()) as errors:
+            missing = Path(folder) / "missing\x1b[2J"
+            self.assertEqual(probe.main(["--binary", str(missing)]), 2)
+        self.assertNotIn("\x1b", errors.getvalue())

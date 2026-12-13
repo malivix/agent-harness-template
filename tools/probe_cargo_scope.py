@@ -22,10 +22,22 @@ from pathlib import Path
 from time import monotonic
 
 if __package__:
-    from .cargo_scope_output import cargo_errors, check_control, detected
+    from .cargo_scope_output import (
+        TrialError,
+        Verdict,
+        cargo_errors,
+        check_control,
+        fault_verdict,
+    )
     from .probe_feedback import fixture
 else:
-    from cargo_scope_output import cargo_errors, check_control, detected
+    from cargo_scope_output import (
+        TrialError,
+        Verdict,
+        cargo_errors,
+        check_control,
+        fault_verdict,
+    )
     from probe_feedback import fixture
 
 MANIFEST = """[workspace]
@@ -93,6 +105,8 @@ fn check_consumer() {
         cwd=root,
         env=env,
         check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         timeout=30,
     )
 
@@ -109,11 +123,6 @@ class Step(Enum):
     PASS = "ok"
     FAIL = "fail"
     SKIP = "skipped"
-
-
-class Verdict(Enum):
-    DETECTED = 0
-    MISSED = 1
 
 
 def check_findings(step, findings, lines):
@@ -136,14 +145,14 @@ def check_findings(step, findings, lines):
             and diagnostics == [f"quick: {item['message']}; {item['fix']}"]
         ):
             return
-    raise ValueError("the findings disagree with the Cargo exit")
+    raise TrialError("the findings disagree with the Cargo exit")
 
 
 def check_rows(gate, folder, step):
     """Compare every gate line with this project's four steps in execution order."""
     advisory = "advisory: no VCS, policy not pinned"
     if gate["advisory"] != advisory:
-        raise ValueError("expected the advisory for this project without Git")
+        raise TrialError("expected the advisory for this project without Git")
     passed, failed, skipped = {
         Step.PASS: (3, 0, 1),
         Step.FAIL: (2, 1, 1),
@@ -178,11 +187,11 @@ def check_rows(gate, folder, step):
         if line.startswith("PASS "):
             match = re.fullmatch(r"(PASS .+ examined) in [0-9]+[.][0-9] s", line)
             if not match:
-                raise ValueError("the gate and step results do not agree")
+                raise TrialError("the gate and step results do not agree")
             line = match[1]
         actual.append(line)
     if actual != expected:
-        raise ValueError("the gate and step results do not agree")
+        raise TrialError("the gate and step results do not agree")
 
 
 def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
@@ -190,7 +199,7 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
     if not isinstance(lines, list) or not all(
         isinstance(line, str) and line.splitlines() == [line] for line in lines
     ):
-        raise ValueError("Expected a list of gate lines")
+        raise TrialError("Expected a list of gate lines")
     step = Step(record["state"])
     if (
         set(gate)
@@ -208,11 +217,11 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
         or type(record["examined"]) is not int
         or record["examined"] != (0 if step is Step.SKIP else 1)
     ):
-        raise ValueError("expected a complete fast check without Git")
+        raise TrialError("expected a complete fast check without Git")
     if mode is Mode.IDLE and step is not Step.SKIP:
-        raise ValueError("the candidate could not reuse its own snapshot")
+        raise TrialError("the candidate could not reuse its own snapshot")
     if step is Step.SKIP and mode not in (Mode.UPGRADE, Mode.RETRY, Mode.IDLE):
-        raise ValueError("unexpected skip outside replay")
+        raise TrialError("unexpected skip outside replay")
     check_findings(step, record["findings"], lines)
     check_rows(gate, folder, step)
     return step
@@ -221,7 +230,7 @@ def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
 def unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("duplicate field in verification evidence")
+        raise TrialError("duplicate field in verification evidence")
     return fields
 
 
@@ -237,11 +246,11 @@ def read_file(path):
         or meta.st_nlink != 1
         or path.resolve(strict=True) != path.absolute()
     ):
-        raise ValueError(f"expected a regular trial file at `{path}`")
+        raise TrialError("expected a regular trial file")
     with path.open("rb") as stream:
         raw = stream.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
-        raise ValueError(f"trial file exceeds one MiB at `{path}`")
+        raise TrialError("trial file exceeds one MiB")
     return raw
 
 
@@ -261,21 +270,21 @@ def read_result(folder, code, mode):
             read_file(failure_path).decode(), object_pairs_hook=unique_fields
         )
         if failures != [{"step": "quick", "state": "fail", "detail": detail}]:
-            raise ValueError("the final failure record differs from the gate")
+            raise TrialError("the final failure record differs from the gate")
     elif os.path.lexists(failure_path):
-        raise ValueError("unexpected failure record for a successful run")
+        raise TrialError("unexpected failure record for a successful run")
     if step is Step.SKIP:
         if any(
             os.path.lexists(folder / name)
             for name in ("quick.log", "quick.stdout", "quick.stderr")
         ):
-            raise ValueError("a skipped step has program output")
+            raise TrialError("a skipped step has program output")
         return None
     stdout = read_file(folder / "quick.stdout")
     stderr = read_file(folder / "quick.stderr")
     log = read_file(folder / "quick.log")
     if not stderr or log != stdout + b"--- stderr ---\n" + stderr:
-        raise ValueError("the log differs from the program output")
+        raise TrialError("the log differs from the program output")
     if step is Step.FAIL:
         error = next(iter(cargo_errors(stderr.decode())), None)
         if (
@@ -283,7 +292,7 @@ def read_result(folder, code, mode):
             or record["findings"][0]["message"]
             != f"the program exited with 101: {error}"
         ):
-            raise ValueError("the finding differs from the first Cargo error")
+            raise TrialError("the finding differs from the first Cargo error")
     return log.decode()
 
 
@@ -311,7 +320,7 @@ class Runner:
         )
         elapsed = monotonic() - start
         if project_files(self.root) != inputs:
-            raise ValueError("verification changed the trial inputs")
+            raise TrialError("verification changed the trial inputs")
         (folder,) = set(entries(archive)) - before
         log = read_result(folder, run.returncode, mode)
         return run.returncode, log, elapsed
@@ -330,7 +339,7 @@ def entries(folder):
     with os.scandir(folder) as listing:
         for index, entry in enumerate(listing):
             if index >= MAX_ENTRIES:
-                raise ValueError("too many entries for this trial")
+                raise TrialError("too many entries for this trial")
             yield Path(entry.path)
 
 
@@ -342,9 +351,9 @@ def project_files(root):
         for file in entries(pending.pop()):
             budget -= 1
             if budget < 0:
-                raise ValueError("too many project inputs for this trial")
+                raise TrialError("too many project inputs for this trial")
             if file.is_symlink():
-                raise ValueError("unexpected symlink in the trial inputs")
+                raise TrialError("unexpected symlink in the trial inputs")
             if file.parent == root and file.name in (
                 ".harness",
                 ".artifacts",
@@ -365,7 +374,7 @@ def snapshot(root, *, version=None, unchanged=None):
     path = root / ".harness/state/snapshot.json"
     meta = path.lstat()
     if not stat.S_ISREG(meta.st_mode):
-        raise ValueError("expected a regular snapshot file")
+        raise TrialError("expected a regular snapshot file")
     current = Snapshot(
         read_file(path), meta.st_dev, meta.st_ino, meta.st_mtime_ns, meta.st_ctime_ns
     )
@@ -374,11 +383,11 @@ def snapshot(root, *, version=None, unchanged=None):
     except FileNotFoundError:
         pass
     else:
-        raise ValueError("verification left a pending snapshot")
+        raise TrialError("verification left a pending snapshot")
     if unchanged is not None:
         # A failed check must preserve the previous project, even after an edit.
         if current != unchanged:
-            raise ValueError("a failed check changed the snapshot")
+            raise TrialError("a failed check changed the snapshot")
         return current
     saved = json.loads(current.raw.decode("utf-8"), object_pairs_hook=unique_fields)
     if (
@@ -388,7 +397,7 @@ def snapshot(root, *, version=None, unchanged=None):
         or (version is not None and saved["version"] != version)
         or saved["files"] != project_files(root)
     ):
-        raise ValueError("expected a complete snapshot matching the project")
+        raise TrialError("expected a complete snapshot matching the project")
     return current
 
 
@@ -397,23 +406,27 @@ def check_fault(runner, kind, before, modes):
     verdict = Verdict.DETECTED
     for mode in modes:
         code, log, elapsed = runner.verify(mode)
-        found = log is not None and detected(code, log, kind)
-        if mode is Mode.WIDE and not found:
-            raise ValueError(f"All units missed the {kind} fault")
+        result = (
+            Verdict.MISSED
+            if log is None
+            else fault_verdict(code, log, kind, root=runner.root)
+        )
+        if mode is Mode.WIDE and result is Verdict.MISSED:
+            raise TrialError(f"All units missed the {kind} fault")
         before = snapshot(runner.root, unchanged=before if code else None)
-        result = "detected"
-        if not found:
+        description = "detected"
+        if result is Verdict.MISSED:
             verdict = Verdict.MISSED
-            result = (
+            description = (
                 "missed, skipped" if log is None else "missed, only check_shell passed"
             )
-        print(f"{kind}, {mode.value}: {result} in {elapsed:.2f} s")
+        print(f"{kind}, {mode.value}: {description} in {elapsed:.2f} s")
     return verdict
 
 
 def healthy(runner, label, *, version=None):
     code, log, elapsed = runner.verify(Mode.WIDE)
-    check_control(code, log)
+    check_control(code, log, root=runner.root)
     print(f"{label}: both tests passed in {elapsed:.2f} s")
     current = snapshot(runner.root, version=version)
     if version is not None:
@@ -421,14 +434,14 @@ def healthy(runner, label, *, version=None):
     runner.verify(Mode.IDLE)
     idle = snapshot(runner.root)
     if idle.raw != current.raw:
-        raise ValueError("the unchanged check saved different snapshot data")
+        raise TrialError("the unchanged check saved different snapshot data")
     return idle
 
 
 def plant(previous, kind):
     code, log, _ = previous.verify(Mode.DEFAULT)
-    if detected(code, log, kind):
-        raise ValueError(
+    if fault_verdict(code, log, kind, root=previous.root) is Verdict.DETECTED:
+        raise TrialError(
             f"previous runner detected {kind}. Use a runner that missed it"
         )
     return snapshot(previous.root, version=3)
@@ -494,7 +507,7 @@ def main(argv=None):
     try:
         for path in (args.binary, args.previous):
             if path is not None and not path.is_file():
-                raise ValueError(f"No runner file at `{path}`")
+                raise TrialError("No runner file")
         previous = args.previous.resolve() if args.previous else None
         with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
             return trial(
@@ -508,7 +521,8 @@ def main(argv=None):
         KeyError,
         subprocess.SubprocessError,
     ) as error:
-        print(f"Invalid trial: {error}", file=sys.stderr)
+        reason = str(error) if isinstance(error, TrialError) else type(error).__name__
+        print(f"Invalid trial: {reason}", file=sys.stderr)
         print(
             "help: check the runner paths and verify the old build saved the missed faults in version 3"
             if args.previous

@@ -667,16 +667,17 @@ fn prepend_notes(report: &mut Report, mut notes: Vec<String>) {
 }
 
 /// The planned budget of a fast run when it passes the deadline (ruling R-19).
-fn over_budget(tier: Tier, planned: &[PlannedStep]) -> Option<u64> {
+fn over_budget(tier: Tier, planned: &[per_unit::Invocation<'_>]) -> Option<u64> {
     (tier == Tier::Fast)
         .then(|| planned_budget(planned))
         .filter(|total| *total > u64::from(FAST_DEADLINE_S))
 }
 
 /// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
-fn planned_budget(planned: &[PlannedStep]) -> u64 {
+fn planned_budget(planned: &[per_unit::Invocation<'_>]) -> u64 {
     planned
         .iter()
+        .map(|invocation| &invocation.planned)
         .filter(|entry| entry.verdict == Verdict::Run)
         .filter_map(|entry| entry.step.timeout_s)
         .map(u64::from)
@@ -1102,12 +1103,14 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
 fn run_steps_in(
     input: &RunInput<'_>,
     records: &RecordPaths<'_>,
-    expanded: &[PlannedStep],
+    expanded: &[per_unit::Invocation<'_>],
 ) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
-    for planned in expanded {
+    let folders = input.expansion.folders();
+    for invocation in expanded {
+        let planned = &invocation.planned;
         let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
             &records.report
         } else {
@@ -1122,7 +1125,7 @@ fn run_steps_in(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let (row, wall) = run_one(input, &planned.step, left, folder)?;
+            let (row, wall) = run_one(input, invocation, &folders, left, folder)?;
             walls.push(wall);
             rows.push(row);
         }
@@ -1156,10 +1159,12 @@ fn skipped_record(planned: &PlannedStep) -> StepRecord {
 /// Runs one step with `left` time before the deadline, and writes its record.
 fn run_one(
     input: &RunInput<'_>,
-    step: &Step,
+    invocation: &per_unit::Invocation<'_>,
+    folders: &expansion::Folders<'_>,
     left: Option<Duration>,
     folder: &Path,
 ) -> Result<(Row, StepTime), HarnessError> {
+    let step = &invocation.planned.step;
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
@@ -1182,7 +1187,8 @@ fn run_one(
             builtin::run_check(input, id, &log, &mut check)?
         }
         (Action::Program { program, args }, _) => {
-            run_program_step(input, step, (program, args), left, &log)?
+            let argv = invocation.arguments(input, folders, program, args)?;
+            run_program_step(input, step, (program, argv), left, &log)?
         }
     };
     let ending = past_deadline(input, ending, &log)?;
@@ -1303,7 +1309,7 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
 fn run_program_step(
     input: &RunInput<'_>,
     step: &Step,
-    (program, args): (&str, &[String]),
+    (program, args): (&str, Vec<String>),
     left: Option<Duration>,
     log: &Path,
 ) -> Result<Ending, HarnessError> {
@@ -1315,12 +1321,7 @@ fn run_program_step(
     });
     let spec = ProgramSpec {
         program: run_step::resolve_program(program, &env),
-        args: locked(
-            (input.root, step.dir.as_deref()),
-            input.context.merge_base,
-            program,
-            expand(args, &step_expansion(input.expansion, step.packages)),
-        )?,
+        args,
         env,
         cwd: step_folder(input, step),
         timeout: left.map_or(own, |left| own.min(left)),
@@ -1355,10 +1356,18 @@ fn locked(
         Some(dir) => format!("{dir}/Cargo.lock"),
     };
     if program.starts_with("cargo")
+        && args
+            .iter()
+            .take_while(|arg| *arg != "--")
+            .any(|arg| arg == "--locked")
         && !root.join(&lock).is_file()
         && !merge_base.map_or(Ok(false), |base| git::has_path(root, base, &lock))?
     {
-        args.retain(|arg| arg != "--locked");
+        let mut options = true;
+        args.retain(|arg| {
+            options &= arg != "--";
+            !options || arg != "--locked"
+        });
     }
     Ok(args)
 }

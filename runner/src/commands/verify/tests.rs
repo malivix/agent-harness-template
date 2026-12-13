@@ -1475,3 +1475,84 @@ fn full_failure_keeps_the_codex_note_and_unit_budget() {
     assert!(text.ends_with("fix: run lint\nlog: run/lint.log"));
     assert_eq!(report.lines.len(), render::RUN_MAX);
 }
+
+#[test]
+fn package_templates_do_not_expand_text_supplied_by_a_unit() {
+    let expansion = Expansion {
+        packages: args(&["{path}"]),
+        package_arg: args(&["--unit={name}:{path}:{name}"]),
+        package_dirs: vec![("{path}".to_owned(), "lib/{name}".to_owned())],
+        ..Expansion::default()
+    };
+    assert_eq!(
+        expand(&args(&["{packages}"]), &expansion),
+        ["--unit={path}:lib/{name}:{path}"]
+    );
+}
+
+#[test]
+fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
+    use crate::config::project::Layout;
+
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let mut entry = check_step("lint", Verdict::Run);
+    entry.step.scope = crate::config::gates::Scope::ChangedCrates;
+    entry.step.packages = PackageFilter::Lib;
+    entry.step.action = Action::Program {
+        program: "lint".to_owned(),
+        args: args(&["{packages}", "{core_packages}", "{diff_file}"]),
+    };
+    entry.gate_diff = true;
+    let planned = [entry];
+    let expansion = Expansion {
+        packages: args(&["app", "left", "right"]),
+        lib_packages: args(&["left", "right"]),
+        core_packages: args(&["app"]),
+        package_arg: args(&["{path}"]),
+        package_dirs: vec![
+            ("left".to_owned(), "lib path".to_owned()),
+            ("right".to_owned(), "{diff_file}".to_owned()),
+        ],
+        diff_file: Some("changes.patch".into()),
+    };
+    let root = Path::new(".");
+    let folders = expansion.folders();
+    let plan = |layout| {
+        let mut project = Project::default();
+        project.workspace.layout = layout;
+        let mut ctx = context(root);
+        ctx.project = &project;
+        let mut run = input(root, &planned, &ctx, &quality, &[]);
+        run.expansion = &expansion;
+        per_unit::split(&run)
+            .into_iter()
+            .map(|invocation| {
+                let Action::Program { program, args } = &invocation.planned.step.action else {
+                    panic!("expected a lint program");
+                };
+                let words = invocation.arguments(&run, &folders, program, args).unwrap();
+                (
+                    invocation.planned.step.id,
+                    words,
+                    invocation.planned.gate_diff,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let row = |id: &str, words: &[&str], mark| (id.to_owned(), args(words), mark);
+    assert_eq!(
+        plan(Layout::Repo),
+        [row(
+            "lint",
+            &["lib path", "{diff_file}", "app", "changes.patch"],
+            true
+        )]
+    );
+    assert_eq!(
+        plan(Layout::Monorepo),
+        [
+            row("lint@left", &["lib path", "app", "changes.patch"], false),
+            row("lint@right", &["{diff_file}", "app", "changes.patch"], true),
+        ]
+    );
+}

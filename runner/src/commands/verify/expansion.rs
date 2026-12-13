@@ -96,31 +96,62 @@ pub(super) fn expansion(
     })
 }
 
+/// One directory lookup table for all runs in the plan.
+pub(super) type Folders<'a> = std::collections::BTreeMap<&'a str, &'a str>;
+
+impl Expansion {
+    /// Borrow the selected names. A per-unit run needs only one of them.
+    pub(super) fn selected(&self, filter: PackageFilter) -> &[String] {
+        match filter {
+            PackageFilter::All => &self.packages,
+            PackageFilter::Lib => &self.lib_packages,
+        }
+    }
+
+    /// Keep the first directory of each package, as in the direct lookup.
+    pub(super) fn folders(&self) -> Folders<'_> {
+        self.package_dirs
+            .iter()
+            .rev()
+            .map(|(name, dir)| (name.as_str(), dir.as_str()))
+            .collect()
+    }
+}
+
 /// The placeholder values of a step with the package filter `filter`: under
 /// [`PackageFilter::Lib`], `{packages}` names only the library crates.
 #[must_use]
 pub fn step_expansion(expansion: &Expansion, filter: PackageFilter) -> Expansion {
-    match filter {
-        PackageFilter::All => expansion.clone(),
-        PackageFilter::Lib => Expansion {
-            packages: expansion.lib_packages.clone(),
-            ..expansion.clone()
-        },
+    let mut scoped = expansion.clone();
+    if filter == PackageFilter::Lib {
+        scoped.packages = expansion.selected(filter).to_vec();
     }
+    scoped
 }
 
 /// Expands each whole-argument placeholder of `args`.
 #[must_use]
 pub fn expand(args: &[String], expansion: &Expansion) -> Vec<String> {
+    expand_for(args, expansion, &expansion.packages, &expansion.folders())
+}
+
+/// Interpret placeholders in the configured arguments once. Values supplied
+/// by a unit are literal data, even when they look like another placeholder.
+pub(super) fn expand_for(
+    args: &[String],
+    expansion: &Expansion,
+    packages: &[String],
+    folders: &Folders<'_>,
+) -> Vec<String> {
     let flags = |names: &[String]| -> Vec<String> {
         names
             .iter()
-            .flat_map(|name| package_words(expansion, name))
+            .flat_map(|name| package_words(expansion, name, folders))
             .collect()
     };
     args.iter()
         .flat_map(|arg| match arg.as_str() {
-            "{packages}" => flags(&expansion.packages),
+            "{packages}" => flags(packages),
             "{core_packages}" => flags(&expansion.core_packages),
             "{diff_file}" => expansion
                 .diff_file
@@ -134,18 +165,19 @@ pub fn expand(args: &[String], expansion: &Expansion) -> Vec<String> {
 
 /// The words of the package `name` in `{packages}`: `-p <name>`, or `[repo] package_arg` with
 /// `{name}` and `{path}` replaced.
-fn package_words(expansion: &Expansion, name: &str) -> Vec<String> {
+fn package_words(expansion: &Expansion, name: &str, folders: &Folders<'_>) -> Vec<String> {
     if expansion.package_arg.is_empty() {
         return vec!["-p".to_owned(), name.to_owned()];
     }
-    let path = expansion
-        .package_dirs
-        .iter()
-        .find(|(known, _)| known == name)
-        .map_or(name, |(_, dir)| dir.as_str());
+    let path = folders.get(name).copied().unwrap_or(name);
     expansion
         .package_arg
         .iter()
-        .map(|word| word.replace("{name}", name).replace("{path}", path))
+        .map(|word| {
+            word.split("{path}")
+                .map(|part| part.replace("{name}", name))
+                .collect::<Vec<_>>()
+                .join(path)
+        })
         .collect()
 }

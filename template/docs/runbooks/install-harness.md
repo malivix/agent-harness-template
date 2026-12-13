@@ -98,6 +98,7 @@ An owner comment with `/approve` can satisfy the runner. A separate review requi
 | Skills | [Ship a change](../../.agents/skills/ship-a-change/SKILL.md), [write a test](../../.agents/skills/write-test/SKILL.md), [write docs](../../.agents/skills/write-docs/SKILL.md), [debug a failure](../../.agents/skills/debug-a-failure/SKILL.md) |
 | Pull requests | [Review](../../.agents/skills/review-change/SKILL.md), [address comments](../../.agents/skills/address-pr-comments/SKILL.md) |
 | Harness | [Improve](../../.agents/skills/improve-harness/SKILL.md), [upgrade](../../.agents/skills/upgrade-harness/SKILL.md) |
+| Project notes | [Dream](../../.agents/skills/dream/SKILL.md), [optional reader](../../.agents/skills/dream/scripts/review.py) |
 | Agents | [Reviewer](../../.agents/agents/reviewer.md), [fresh reader](../../.agents/agents/fresh-reader.md) |
 | Claude rules | [Dependencies](../../.claude/rules/dependencies.md), [docs](../../.claude/rules/docs.md), [harness](../../.claude/rules/harness.md), [tests](../../.claude/rules/tests.md) |
 

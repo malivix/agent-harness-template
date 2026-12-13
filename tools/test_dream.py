@@ -1,0 +1,261 @@
+"""Exercise the optional Dream reader in a disposable project."""
+
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+SKILL = Path(".agents/skills/dream")
+SCRIPT = SKILL / "scripts/review.py"
+TEMPLATE = Path(__file__).resolve().parents[1] / "template"
+
+
+class DreamReview(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        (self.root / "docs").mkdir()
+        self.note = self.root / "docs/source.md"
+        self.note.write_text(
+            "# Plans\nPrivate example\n## Island\nOne reviewer.\n"
+            "### Wave\nRecheck after rebase.\n## Mainland\nTwo reviewers.\n"
+        )
+        self.script = TEMPLATE / SCRIPT
+
+    def review(self, *args, error=False):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", self.script, *args],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        self.assertNotIn("Private", result.stdout + result.stderr)
+        if error:
+            self.assertEqual(result.returncode, 2, result)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("help:", result.stderr)
+            return result.stderr
+        self.assertEqual(result.returncode, 0, result)
+        return result.stdout
+
+    def test_find_the_source_and_parent_conditions_without_copying_text(self):
+        before = self.note.read_bytes()
+        args = ("--find", "wave", "--find", "rebase", "docs/source.md")
+        report = self.review(*args)
+        self.assertIn("read 1:5-6 scope 1-2,3-4", report)
+        self.assertNotIn("Mainland", report)
+        self.assertEqual(self.review(*args), report)
+        self.assertEqual(self.note.read_bytes(), before)
+        self.assertIn("0 matches", self.review("--find", "absent", "docs/source.md"))
+
+    def test_require_the_same_sources_in_the_same_order(self):
+        other = self.root / "docs/other.md"
+        other.write_text("# Other\nPrivate example\n")
+        args = ("--find", "Wave", "docs/source.md", "docs/other.md")
+        first = self.review(*args)
+        self.assertRegex(first, r"^snapshot [a-f0-9]{64}\n")
+        check = ("--expect", first.split()[1])
+        self.assertEqual(self.review(*check, *args), first)
+        self.review(*check, *args[:-1], error=True)
+        self.review(*check, *args[:2], *args[2:][::-1], error=True)
+        other.write_text("# Other\nPrivate correction\n")
+        self.assertIn("changed", self.review(*check, *args, error=True))
+        self.note.write_text(self.note.read_text().replace("One", "Two"))
+        self.assertNotEqual(first, self.review(*args))
+
+    def test_refuse_an_incomplete_scan(self):
+        import os
+
+        (self.root / "link").symlink_to(self.note.parent)
+        (self.note.parent / "copy.md").symlink_to(self.note)
+        os.mkfifo(self.note.parent / "pipe.md")
+        for path in (
+            "docs/pipe.md",
+            "../outside.md",
+            "link/source.md",
+            ".env",
+            "docs/source.md",
+            "docs/missing.md",
+            ".codex/private.md",
+            "docs/copy.md",
+            "docs/../docs/source.md",
+        ):
+            with self.subTest(path=path):
+                self.review("--find", "wave", "docs/source.md", path, error=True)
+        for data in (b"\x00", b"\xff", b"x" * 1048577):
+            self.note.write_bytes(data)
+            self.review("--find", "wave", "docs/source.md", error=True)
+
+    def test_examples_are_not_claims(self):
+        self.note.write_text(
+            "# Rules\n~~~text\n## Example\nrecheck after rebase\n~~~\n"
+            "## Actual\n    recheck after rebase\n\n````\n```\n## False\n````\n"
+            "Recheck after rebase.\n"
+        )
+        result = self.review("--find", "rebase", "docs/source.md")
+        self.assertIn("1 matches", result)
+        self.assertIn("read 1:6-13 scope 1-5", result)
+
+    def test_due_dates_and_exact_repeats_are_only_candidates(self):
+        a = self.root / "docs/source.md"
+        b = self.root / "docs/other.md"
+        a.write_text("# First\nRecheck: 2026-03-01\n\n## Mainland\nPrivate example\n")
+        b.write_text("# Second\nRecheck: 2026-03-02\n\n## Island\nPrivate example\n")
+        args = ("--as-of", "2026-03-01", "docs/source.md", "docs/other.md")
+        before = [p.read_bytes() for p in (a, b)]
+        report = self.review(*args)
+        self.assertIn("due 1:2", report)
+        self.assertNotIn("due 2:", report)
+        self.assertIn("repeat 1:5-5 2:5-5", report)
+        self.assertEqual([p.read_bytes() for p in (a, b)], before)
+        for text in (
+            "Private example except after review.",
+            "```\nPrivate example\n```",
+            "Private example\nOnly with an independent reviewer.",
+        ):
+            b.write_text("# Second\n" + text)
+            self.assertIn("0 repeats", self.review(*args))
+        b.write_text("# Second\nRecheck: 2026-02-31\n")
+        self.assertIn("date", self.review(*args, error=True))
+
+    def test_show_omissions_without_losing_counts(self):
+        self.note.write_text("## Repeated\nPrivate example\n" * 501)
+        for options, label in (
+            (("--as-of", "2026-02-28"), "500 repeats"),
+            (("--find", "repeated"), "501 matches"),
+        ):
+            report = self.review(*options, "docs/source.md")
+            self.assertIn(label, report)
+            self.assertIn("omitted", report)
+            self.assertLessEqual(len(report.splitlines()), 12)
+
+    def test_both_clients_use_the_installed_reader(self):
+        if __package__:
+            from .check_existing import INIT, RUNNER, run
+        else:
+            from check_existing import INIT, RUNNER, run
+
+        status, _ = run(RUNNER, self.root, INIT)
+        self.assertEqual(status, 0)
+        installed = self.root / SKILL / "SKILL.md"
+        self.assertTrue(installed.is_file())
+        self.assertTrue(installed.samefile(self.root / ".claude/skills/dream/SKILL.md"))
+        self.assertEqual(
+            installed.read_bytes(), (TEMPLATE / SKILL / "SKILL.md").read_bytes()
+        )
+        self.script = self.root / SCRIPT
+        self.assertIn("read 1:5-6", self.review("--find", "Wave", "docs/source.md"))
+        self.script = self.root / ".claude/skills/dream/scripts/review.py"
+        self.assertIn("read 1:5-6", self.review("--find", "Wave", "docs/source.md"))
+
+    def test_repeat_and_due_rows_keep_both_contexts(self):
+        self.note.write_text(
+            "# Plans\nRecheck: 2026-03-01\n\n## Island\nPermit.\n"
+            "### One\nPrivate example\n## Mainland\nDeny.\n"
+            "### Two\nPrivate example\n"
+        )
+        output = self.review("--as-of", "2026-04-01", "docs/source.md")
+        self.assertIn("due 1:2 scope 1-3", output)
+        self.assertIn("repeat 1:7-7 1:11-11 scope 1-3,4-5,6-7 / 1-3,8-9,10-11", output)
+
+    def test_show_all_dates_but_bound_each_list(self):
+        files = []
+        for i in range(9):
+            files.append(f"docs/record{i}.md")
+            (self.root / files[-1]).write_text(
+                "# File\nRecheck: 2026-01-01\n\nPrivate example\n"
+            )
+        report = self.review("--as-of", "2026-01-01", *files)
+        self.assertIn("9 due", report)
+        self.assertIn("16 repeats", report)
+        self.assertLessEqual(len(report.splitlines()), 12)
+
+    def test_reject_ambiguous_line_numbers_or_unclosed_examples(self):
+        for text in ("# Two\rPrivate example", "~~~\nPrivate example\n"):
+            self.note.write_text(text)
+            self.review("--find", "example", "docs/source.md", error=True)
+
+    def test_find_keeps_the_exception_in_a_subsection(self):
+        self.note.write_text(
+            "# Plans\n## Wave\nOne review.\n### Exception\nTwo reviews.\n"
+            "#### Evidence\nLine.\n### Withdrawal\nPending.\n## Next\nUnrelated.\n"
+        )
+        self.assertIn(
+            "read 1:2-9 scope 1-1", self.review("--find", "Wave", "docs/source.md")
+        )
+        self.assertIn(
+            "read 1:4-7 scope 1-1,2-3",
+            self.review("--find", "Exception", "docs/source.md"),
+        )
+
+    def test_follow_the_heading_instead_of_the_label(self):
+        self.note.write_text(
+            "# Plans\n## Other\nRead the worker trial.\n## Who runs a test?\n"
+            "Mainland.\n### Exception\nIsland.\n## Ending\nDone.\n"
+        )
+        self.assertIn(
+            "read 1:4-7 scope 1-1",
+            self.review("--anchor", "who-runs-a-test", "docs/source.md"),
+        )
+        self.assertIn(
+            "0 matches", self.review("--anchor", "worker-trial", "docs/source.md")
+        )
+        self.note.write_text(self.note.read_text() + "## Who runs a test?\n")
+        self.assertIn(
+            "2 matches", self.review("--anchor", "who-runs-a-test", "docs/source.md")
+        )
+
+    def test_refuse_linked_directory_within_docs_and_duplicate_inodes(self):
+        import os
+
+        inside = self.note.parent / "notes"
+        inside.mkdir()
+        (inside / "source.md").write_text("Private example")
+        (self.note.parent / "alias").symlink_to(inside)
+        os.link(self.note, self.note.parent / "other.md")
+        self.review("--find", "example", "docs/alias/source.md", error=True)
+        self.review("--find", "example", "docs/source.md", "docs/other.md", error=True)
+        self.assertIn(
+            "1 matches", self.review("--find", "example", "docs/notes/source.md")
+        )
+
+    def test_reject_an_intervening_edit_before_display(self):
+        # Swap the first document while the reader opens the second.
+        (self.note.parent / "other.md").write_text("Private example")
+        (self.root / "replacement").write_text("Private correction")
+        trigger = """
+import os, runpy, sys
+def edit(event, args):
+    if event == 'open' and args[0] == 'other.md' and os.path.exists('replacement'):
+        os.replace('replacement', 'docs/source.md')
+sys.addaudithook(edit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                "-c",
+                trigger,
+                self.script,
+                "--find",
+                "Wave",
+                "docs/source.md",
+                "docs/other.md",
+            ],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        self.assertEqual(self.note.read_text(), "Private correction")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("sources changed", result.stderr)

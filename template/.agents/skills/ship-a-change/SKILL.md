@@ -29,7 +29,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    For a standalone package with cached dependencies and a lock file, set `manifest` to the package manifest path.
    Run `cargo test --offline --locked --manifest-path "$manifest"`.
    Otherwise, use the package's documented test command.
-   After a restore or link change, also [check the build](#check-restored-cargo-inputs).
+   If checkouts share a target or build folder, [check the build](#check-restored-cargo-inputs).
+   Always check the build after a restore or link change.
 
    For Python, [check the code that ran](#check-restored-python-inputs) if workers can reuse code.
    Also check after a restore, rapid edits or a native rebuild.

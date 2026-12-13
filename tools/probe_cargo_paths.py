@@ -231,6 +231,7 @@ class CargoPaths(unittest.TestCase):
             "## Check restored Cargo inputs"
         )[0]
         for phrase in (
+            "If checkouts share a target or build folder, [check the build](#check-restored-cargo-inputs)",
             "path dependency",
             "outside the workspace",
             "indirect",

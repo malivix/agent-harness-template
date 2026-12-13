@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,835 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,846 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -135,7 +135,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
-  Next, compare concurrent checkouts with a shared build directory and separate report paths.
+  The [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports) used the wrong binary 18 times.
+  Next, repeat through the verifier with two checkouts of the same project.
 
 - 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
   Two projects also shared one report through links. Next, check which report paths an installed workspace can share.
@@ -271,7 +272,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
-| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 52 words. |
+| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 63 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
 | Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
@@ -383,7 +384,7 @@ Yes. With the standard Rust pack, use the [recovery command](../../../template/.
 from the test step's folder. Keep its explicit nextest configuration.
 The unit's report stays under its own `target` folder when the build moves.
 
-**Prediction.** With the step path, both shells produce a report for each unit.
+**Prediction.** With the step path, `sh` and `zsh` each produce a report for each unit.
 Reject the change if any fault passes, a repair fails or an expected report has the wrong package, test or result.
 
 **Selection and builds.** At `8a7b5e6`, I created Rust packages under `apps/` and used `init --layout monorepo` without Git.
@@ -422,6 +423,35 @@ After clarification, the reader identified the unit folder. This trial covers lo
 
 The quick check uses a substitute in `apps/shop`. It reads the configuration from a relative path with a space.
 It checks the selected bytes and the instructions to enter each unit. Use the direct checks above for real reports.
+
+#### Can two projects run the same binary with separate reports?
+
+Yes. Use private target and build folders for a disputed result.
+In the same macOS environment, I ran the pinned nextest tool directly in two project folders.
+I used the following procedure with the standard nextest settings from `8a7b5e6`.
+
+1. Give each library the package name `same`, version `0.1.0`, edition 2021 and one test called `check`.
+   Use no dependencies. Generate each lock file.
+2. In each test, write a different literal to `observed` before the assertion.
+   Include the project letter and attempt number in the literal. Save earlier markers and reports elsewhere.
+3. In one project, assert that two plus two equals four. In the other, expect three.
+   Write both source files before starting either build. Keep their new modification times.
+4. Start both copies of the pinned tool together. Use `nextest run --locked --profile default --retries 0 --no-tests=fail --workspace`.
+   Give each project its own report path. Compare the marker, exit code and XML for each copy.
+5. Exchange the expectations on each attempt. Use six pairs per arrangement and new folders between arrangements.
+   Set `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` as shown. In the unset case, set only the target.
+
+| Target | Build | Wrong marker | False pass | False failure |
+| --- | --- | ---: | ---: | ---: |
+| Shared | Shared | 6/12 | 4 | 2 |
+| Private | Shared | 6/12 | 3 | 3 |
+| Shared | Unset | 6/12 | 4 | 2 |
+| Shared | Private | 0/12 | 0 | 0 |
+| Private | Private, two series | 0/24 | 0 | 0 |
+
+All 72 reports matched their process exit and named the expected test. The markers identified 18 runs of the other project's code.
+These counts depend on timing. The trial used different source trees with the same package identity.
+It cannot establish that sharing the target is safe for other builds. It did not use the verifier or remote workers.
 
 ### Can a retry use another attempt's report?
 

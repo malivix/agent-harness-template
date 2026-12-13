@@ -177,10 +177,11 @@ class RetainedSteps(unittest.TestCase):
             f'defer_to_ci = {str(is_deferred).lower()}\nparser = "exit-code"\nmeasure = "QM-38"\n'
         )
 
-    def invoke(self, expected, *options):
+    def invoke(self, expected, *options, is_step_settings_enabled=True):
         before = {path: path.read_bytes() for path in self.settings.iterdir()}
+        flags = ["--step-settings"] if is_step_settings_enabled else []
         result = subprocess.run(
-            [sys.executable, "-I", "-B", SCRIPT, "--step-settings", *options, self.root],
+            [sys.executable, "-I", "-B", SCRIPT, *flags, *options, self.root],
             text=True, capture_output=True, timeout=15, check=False,
         )
         output = result.stdout + result.stderr
@@ -190,6 +191,140 @@ class RetainedSteps(unittest.TestCase):
         self.assertEqual(before, {path: path.read_bytes() for path in self.settings.iterdir()})
         self.assertFalse((self.root / "executed").exists())
         return output
+
+    def test_preview_fills_only_missing_files_and_keeps_local_overrides(self):
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://private-value.invalid"\n')
+        output = self.invoke(0, "--preview-packs", "core")
+        self.assertIn("preview supplies `gates.toml`", output)
+        self.assertNotIn("preview supplies `tools.toml`", output)
+        self.assertIn("checked 1 tool reference", output)
+        self.assertIn("tool row `1` differs in `source`, `version` (settings-override)", output)
+        self.assertNotIn("0.0.1", output)
+        self.assertNotIn("unavailable", output)
+
+    def test_preview_ignores_explicit_defaults_and_counts_only_shared_keys(self):
+        import tomllib
+
+        pack = tomllib.loads((ROOT / "packs/python/pack.toml").read_text())
+        ruff = next(tool for tool in pack["tools"] if tool["name"] == "ruff")
+        self.tools.write_text(
+            self.tools.read_text()
+            + f'[tool.ruff]\nversion = "{ruff["version"]}"\nsource = "{ruff["source"]}"\n'
+            + 'install = "pypi"\npackage = "ruff"\nci_only = false\nversion_args = ["--version"]\n'
+        )
+        output = self.invoke(1, "--preview-packs", "go,python")
+        self.assertIn("compared 1 shared tool row", output)
+        self.assertNotIn("settings-override", output)
+        self.assertIn("settings-pin", output)
+        self.tools.write_text(self.tools.read_text().replace('package = "ruff"', 'package = "private-value"'))
+        self.assertIn("tool row `2` differs in `package` (settings-override)", self.invoke(1, "--preview-packs", "python"))
+
+    def test_preview_requires_all_pack_names_and_all_three_generated_files(self):
+        for names in ("", "go,,rust", "unknown-pack"):
+            with self.subTest(names=names):
+                self.assertIn("settings-preview", self.invoke(2, "--preview-packs", names))
+
+        runner = self.root / "empty-runner"
+        runner.write_text("#!/bin/sh\nexit 0\n")
+        runner.chmod(0o700)
+        self.assertIn("settings-preview", self.invoke(2, "--preview-packs", "go", "--runner", runner))
+
+    def test_preview_standalone_checks_retained_gates_and_generated_pins(self):
+        self.tools.unlink()
+        self.gates.write_text(self.header + self.make_step("fast", 1, key="pip-audit"))
+        output = self.invoke(1, "--preview-packs", "python", is_step_settings_enabled=False)
+        self.assertIn("tier `fast` step `1` (settings-ci-only)", output)
+        self.assertIn("preview supplies `tools.toml`", output)
+
+    def test_preview_refuses_unrecognized_tool_fields_without_disclosing_them(self):
+        runner = self.root / "different-reader"
+        binary = shlex.quote(str(ROOT / "runner/target/debug/harness"))
+        runner.write_text(
+            "#!/bin/sh\n"
+            f'{binary} "$@" || exit $?\n'
+            'if test "$5" = go; then\n'
+            "  echo '[tool.private-value]' >> harness/tools.toml\n"
+            "  echo 'version = \"1.2.3\"' >> harness/tools.toml\n"
+            "  echo 'source = \"https://private-value.invalid\"' >> harness/tools.toml\n"
+            "  echo 'private-value = true' >> harness/tools.toml\n"
+            "fi\n"
+        )
+        runner.chmod(0o700)
+        self.assertIn("settings-preview", self.invoke(2, "--preview-packs", "go", "--runner", runner))
+
+    def test_preview_counts_steps_for_existing_python_code_in_the_correct_unit(self):
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        source = self.root / "private-value.py"
+        source.write_text("raise SystemExit(7)")
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("tier `fast` step `3` (settings-pin)", output)
+        self.assertIn("(`4` total)", output)
+
+        for unit in ("api", "ui"):
+            (self.root / unit).mkdir()
+            (self.root / unit / "requirements.txt").touch()
+        source.rename(self.root / "api" / source.name)
+        cache = self.root / "ui" / "build"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").touch()
+        (cache / "cached.py").touch()
+        self.assertIn("(`7` total)", self.invoke(1, "--preview-packs", "python"))
+
+    def test_preview_requires_each_generated_file_even_with_a_local_copy(self):
+        runner = self.root / "partial"
+        for name in ("gates.toml", "tools.toml", "quality.toml"):
+            with self.subTest(name=name):
+                runner.write_text(
+                    "#!/bin/sh\nmkdir harness\ntouch harness/gates.toml harness/tools.toml harness/quality.toml\n"
+                    f"rm harness/{name}\n"
+                )
+                runner.chmod(0o700)
+                output = self.invoke(2, "--preview-packs", "go", "--runner", runner)
+                self.assertIn("incomplete pack settings (settings-preview)", output)
+
+    def test_preview_keeps_retained_quality_and_ignores_unused_generated_gates(self):
+        self.gates.write_text(self.header)
+        quality = self.settings / "quality.toml"
+        quality.write_text("version = 1\n")
+        runner = self.root / "other-reader"
+        binary = shlex.quote(str(ROOT / "runner/target/debug/harness"))
+        runner.write_text(
+            "#!/bin/sh\n"
+            f'{binary} "$@" || exit $?\n'
+            'if test "$5" = go; then echo "[invalid" > harness/gates.toml; fi\n'
+        )
+        runner.chmod(0o700)
+        output = self.invoke(0, "--preview-packs", "go", "--runner", runner)
+        self.assertNotIn("preview supplies", output)
+        quality.unlink()
+        self.assertIn("preview supplies `quality.toml`", self.invoke(0, "--preview-packs", "go"))
+
+    def test_preview_keeps_the_case_of_a_marker_that_can_also_be_code(self):
+        (self.root / "SETUP.PY").touch()
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("(`3` total)", output)
+        self.assertNotIn("tier `fast` step `3` (settings-pin)", output)
+
+    def test_preview_keeps_excluded_setup_files_out_of_the_source_count(self):
+        (self.root / "requirements.txt").touch()
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        cache = self.root / "build"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").touch()
+        (cache / "setup.py").touch()
+        nested = self.root / "other"
+        (nested / "harness").mkdir(parents=True)
+        (nested / "harness/project.toml").touch()
+        (nested / "setup.py").touch()
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("(`3` total)", output)
+
+        conflict = self.root / "sample.py"
+        conflict.mkdir()
+        (conflict / "go.mod").touch()
+        (self.root / "app.py").touch()
+        self.assertIn("(`4` total)", self.invoke(1, "--preview-packs", "python"))
 
     def test_check_pins_in_each_tier_and_repeat_after_repair(self):
         tiers = ("fast", "full", "scheduled")

@@ -100,7 +100,7 @@ For an optional local check on macOS or Linux, start in the project root.
 Use a trusted clone at the revision you plan to install.
 Set `runner` to the absolute path of the binary you checked in section 2.
 With Python 3.11 or later, include `--step-settings` to compare the retained steps with the tool pins.
-You can combine this option with `--unit-paths`. For an earlier Python version, omit both options.
+You can combine this option with `--unit-paths`. For an earlier Python version, use the basic check without options for steps, units or packs.
 The basic check reads each file separately. It can miss a step that names an unknown tool.
 
 ```sh
@@ -144,6 +144,40 @@ Resolve each conflict before installation in the working project. Repeat the che
 
 The check stops if a runner command exceeds 10 seconds or sends more than 4,096 bytes to standard error.
 The check cannot prove that the settings work together, that a tool exists or that the project passes its checks.
+
+### Preview a folder installation
+
+Use Python 3.11 or later. Give the same pack list that you plan to use with `init --layout folder`.
+For example, to check a folder with Go and Python, run this command from the project root.
+
+```sh
+python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --preview-packs go,python "$PWD"
+```
+
+The runner generates settings in a private temporary folder. The preview keeps each local settings file in full.
+If `gates.toml` is missing, the preview uses empty files to represent pack markers.
+For the Python pack, it also checks which units contain Python code.
+It records the presence of code with an empty file. It does not read the source or manifest contents.
+The marker and Python scans each have a limit of 100,000 entries. The marker limit is 4,096.
+If a scan stops, check the installation in a private disposable copy.
+It uses generated files only for missing files. It includes the checks from `--step-settings`.
+Check each `preview supplies` line. The command leaves the project unchanged.
+
+The preview also compares tools that have the same key in both files.
+For example, if the first local tool has a different version, expect this line.
+
+```text
+tool row `1` differs in `version` (settings-override)
+```
+
+Count from 1 in the order of the local keys under `[tool]`.
+The report shows up to five rows and the total with differences.
+An override alone keeps exit 0. Check whether each difference is intentional.
+A missing tool reference or a CI-only conflict gives exit 1. An incomplete preview gives exit 2.
+
+This preview checks settings for explicit packs. It cannot confirm unit placement or predict the result of `upgrade --packs`.
+For an upgrade, use a disposable copy. Repeat the check after you add the pack.
+The upgrade can add steps that use a local tool. Test those steps with the installed version.
 
 ### Check unit paths before installation
 

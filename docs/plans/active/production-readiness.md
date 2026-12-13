@@ -137,9 +137,12 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations in three series.
+  It also identified nine local tool changes. The mixed trial reached the file limit. Next, test how to compare large files with bounded memory.
+
 - 2026-12-13. The [step comparison](#can-valid-files-disagree-about-a-tool) found six missing pins.
   Six of eight mixed installations also had missing pins after installation.
-  Next, try a project with a local tool row that uses the same key as a new pack.
+  The [upgrade trial](#can-a-preview-find-conflicts-before-installation) checks shared keys.
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
   In [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports), 18 of 72 direct nextest runs used the wrong binary.
@@ -245,6 +248,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Preview missing settings and report local overrides. See [R-172](../../rulings.md). | The runner can add steps that require different tools. |
 | 2026-12-13 | **Proposed.** Compare steps with retained tool rows. See [R-171](../../rulings.md). | The runner can read the files separately and reject a reference during verification. |
 | 2026-12-13 | **Proposed.** Follow the test step's configuration during recovery. See [R-170](../../rulings.md). | The default search missed the project settings. |
 | 2026-12-13 | **Proposed.** Keep reports separate for every attempt. See [R-169](../../rulings.md). | The date and test ID can both match the wrong attempt. |
@@ -281,6 +285,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Preview folder settings | 50/50 predictions matched in three series | agreement only | These comparisons measure agreement with installation. We have no measure of team performance. |
 | Check retained pins | 0/6 → 6/6 missing pins found | helped | The optional check compares the actual tool keys in both files. |
 | Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 75 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
@@ -832,6 +837,82 @@ I used local caches and a fresh shared Cargo build folder for the two consecutiv
 I set `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`, `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_BUILD_JOBS=6` for those cases.
 The times exclude compilation of the test program. An exit of 0 can include skipped steps.
 We still need default Rust installation times, hosted setup checks and a trial with an independent team.
+
+### Can a preview find conflicts before installation?
+
+**Prediction.** Supply the missing settings from a temporary folder with the requested packs.
+Keep each local file in full. Reject a missed reference, a false warning or a write to the project.
+Compare exit codes and the complete settings report after removing the preview labels and the shared row count.
+Check for differences in local tool rows separately. A difference alone must keep exit 0.
+
+**Folder trial.** I used the runner from `79e3551` on macOS ARM64 with Python 3.14.
+Repeat the [guide command](../../guide/README.md#preview-a-folder-installation) with the release runner.
+
+1. For each of core, Rust, Go, Python and TypeScript, run `init` in an empty folder.
+   Use `--layout folder --vcs none --name sample --owner example --yes` with the template and pack.
+2. Copy only `harness/gates.toml` from that folder to an empty project.
+3. Preview each of the five packs in turn. Use a new copy for each pack.
+4. Check that the retained file has the same bytes and remains the only settings file.
+5. Install the selected pack in the copy. Compare all three files with the retained file and the two expected defaults.
+6. Run `--step-settings`. Compare its report with the prediction. Count missing references directly in the files.
+7. Repeat with only `harness/tools.toml` in step 2.
+
+I ran the 50 cases three times with three workers. The files, reports and exit codes matched in every case.
+In each series, 24 installations had 80 missing references. The other 26 passed.
+The median times per preview were 2.10, 1.76 and 1.68 seconds. The longest times were 14.06, 2.43 and 2.55 seconds.
+The times include the runner commands. They exclude the installation and the check after installation.
+The first and third series overlapped development. The third included marker detection. These times cannot establish a speed change.
+
+**Existing code.** At `244bf30`, a preview with only the core tools file and `app.py` predicted three missing pins.
+Installation with the Python pack produced four. The extra step was `fast` step 3.
+Two folders with `requirements.txt` and only one with Python code gave seven missing pins. The preview predicted three.
+The exit code was 1 in every case. The step positions and totals exposed both errors.
+
+The corrected preview uses empty markers and records which Python units contain code.
+I repeated the comparison in 12 layouts. These included nested projects, caches, a virtual environment and two units.
+The 12 reports matched. A second trial found two differences in four layouts on a case-insensitive volume.
+The preview changed `SETUP.PY` to `setup.py`. The first spelling selects the pack without matching the `*.py` glob.
+After the preview kept the spelling, all four reports matched.
+
+**Excluded code.** At `f919864`, a copied `setup.py` from a cache or nested project could add a step.
+I tested four layouts. Three had a Python marker above the excluded file. Each preview reported four missing references instead of three.
+The fourth selected the pack inside the folder with the cache tag. It needed the step.
+After the correction, all four reports matched. The preview keeps a `.py` marker only for a unit with Python code.
+A separate scan trial used a test limit of seven entries and 5,000 files below four folders.
+I counted entries read by the Python source scan. It stopped at entry eight after the correction. It had read all 5,004.
+
+**Mixed projects.** At `af795b9`, I created folders `units/team-0000`, `units/team-0001` and so on.
+I cycled through empty `requirements.txt`, `go.mod`, `package.json` and `Cargo.toml` files, one per folder.
+Starting at zero, I added `main.py` to every eighth folder. I retained only the core tools file.
+I selected `python,go,typescript,rust` and repeated steps 3 to 6 above.
+
+At 4, 16, 64, 128 and 256 units, the reports matched. They counted 11, 42, 168, 336 and 672 missing references.
+At 512 units, the preview reached the 10-second limit during concurrent builds. Installation completed separately.
+The generated gates file had 1,296,175 bytes. The local check stopped at the 1 MiB file limit.
+I counted 1,344 missing references directly in the files. Exit 2 leaves this layout unverified.
+
+When I repeated the 512-unit trial, the preview stopped at the file limit in 4.34 seconds.
+At 400 units, the file had 1,012,843 bytes. The preview counted all 1,050 missing references.
+At 416 units, the file had 1,053,319 bytes. Both checks stopped at the file limit.
+These results apply to this mix of steps and folder names. They cannot establish a general limit on units.
+
+**Upgrade trial.** With the runner from `79e3551`, I added a local tool row to a core project.
+For Rust, Go and Python I used `cargo-nextest`, `gotestsum` and `ruff`, respectively.
+I used four copies per tool. The first row matched the pack. In the others I changed one field each.
+I set `version` to `0.0.1`, set `source` to `https://example.invalid/tools/sample` or set `ci_only` to true.
+I previewed each pack, ran `upgrade --packs` in the copy and repeated the preview and `upgrade --check`.
+
+All 12 upgrades kept the local row. All 12 upgrade checks returned 0.
+The previews identified the nine changed fields before and after the upgrade. The three matching rows produced no warning.
+The six version and source changes passed the step check. A source text difference does not establish a different binary.
+After upgrade, new steps used the local tools. The three CI-only conflicts then gave exit 1.
+
+The [tests](../../../tools/test_check_existing.py) also use explicit defaults for the package, version arguments and CI setting.
+The first comparison reported three differences. Applying the [runner defaults](../../../runner/src/config/tools.rs) removed them.
+Another test gave the checker an unfamiliar field. It printed the field name. The corrected check gives exit 2 without the name.
+
+These cases test settings in disposable folders. They do not measure conflict rates on teams.
+I did not install the tools or run the project steps in these trials. A preview cannot prevent an installation write.
 
 ### Can valid files disagree about a tool?
 

@@ -1,0 +1,239 @@
+"""Replay the two CI jobs through the optional squash comparison."""
+
+import json
+import sys
+import unittest
+from contextlib import redirect_stdout
+from copy import deepcopy
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+if __package__:
+    from . import probe_merge
+    from .test_merge_record import HISTORY, MERGE, PREVIEW, TREE, commit
+    from .test_probe_merge import BASE, HEAD, JOB, PR, RUN
+else:
+    import probe_merge
+    from test_merge_record import HISTORY, MERGE, PREVIEW, TREE, commit
+    from test_probe_merge import BASE, HEAD, JOB, PR, RUN
+
+CHECKOUT = "Run actions/checkout@" + "3" * 40
+STAMP = "2026-01-01T09:59:30.1234567Z "
+COMMAND = "[command]/usr/bin/git log -1 --format=%H"
+COUNT = "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: "
+
+
+def step(name):
+    return {"name": name, "status": "completed", "conclusion": "success"}
+
+
+def log(tier):
+    lines = [
+        "##[group]" + CHECKOUT, COMMAND, PREVIEW, "##[group]Run cargo install",
+        f"##[group]Run harness verify {tier} --ci", "##[endgroup]",
+        "merge-base run: " + BASE, COUNT + "/private/base",
+        "branch run: the branch's own steps gate; core steps report",
+        COUNT.replace("0 skipped", "3 skipped") + "/private/branch", "Post job cleanup.",
+    ]
+    return "".join(STAMP + line + "\n" for line in lines)
+
+
+class Checkouts(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "link.json"
+        self.pr = deepcopy(dict(PR, merge_commit_sha=PREVIEW))
+        self.run = deepcopy(dict(RUN, run_number=12, run_started_at="2026-01-01T09:50:00Z",
+                                 pull_requests=[self.pr]))
+        self.jobs = [dict(JOB, id=95)]
+        self.api = {"pulls/7": self.pr, "actions/runs/42": self.run,
+                    HISTORY: {"total_count": 1, "workflow_runs": [deepcopy(self.run)]},
+                    "actions/runs/42/jobs?per_page=100": {"total_count": 3, "jobs": self.jobs},
+                    "git/commits/" + PREVIEW: commit(PREVIEW, BASE, HEAD),
+                    "git/commits/" + MERGE: commit(MERGE, BASE)}
+        for number, name in enumerate(("fast", "full"), 96):
+            steps = [step(CHECKOUT), step(f"Run harness verify {name} --ci")]
+            self.jobs.append(dict(JOB, name=name, id=number, steps=steps))
+            self.api[f"actions/jobs/{number}/logs"] = log(name)
+
+    def invoke(self, mode, code, message):
+        args = ["7", "42", "--reviewed", BASE, HEAD, mode, str(self.file), "--checkouts"]
+        output = StringIO()
+        with redirect_stdout(output):
+            value = probe_merge.main(args, self.api.__getitem__)
+        self.assertEqual(value, code, output.getvalue())
+        self.assertIn(message, output.getvalue())
+        self.assertNotIn("/private", output.getvalue())
+        if mode == "--save" and code:
+            self.assertFalse(self.file.exists())
+        return output.getvalue()
+
+    def test_one_job_checked_out_the_branch_instead_of_the_preview(self):
+        key = "actions/jobs/97/logs"
+        self.api[key] = log("full").replace(PREVIEW, HEAD)
+        self.invoke("--save", 1, "checkout")
+        self.api[key] = log("full")
+        self.invoke("--save", 0, PREVIEW)
+        self.assertEqual(json.loads(self.file.read_bytes())["tree"], TREE)
+
+    def test_require_the_same_successful_attempt_for_both_jobs_and_steps(self):
+        for change in ({"run_attempt": 1}, {"head_sha": BASE}, {"run_id": 41},
+                       {"id": 95}, {"status": "in_progress"}, {"conclusion": "skipped"},
+                       {"completed_at": "2026-01-01T10:00:01Z"}, {"steps": []}):
+            with self.subTest(change=change):
+                original = self.jobs[1]
+                self.jobs[1] = dict(original, **change)
+                self.invoke("--save", 1, "fast")
+                self.jobs[1] = original
+
+    def test_skipped_and_duplicate_verify_steps_do_not_count(self):
+        steps = self.jobs[2]["steps"]
+        steps[1]["conclusion"] = "skipped"
+        self.invoke("--save", 1, "full")
+        steps[1]["conclusion"] = "success"
+        steps.append(steps[1])
+        self.invoke("--save", 1, "full")
+
+    def test_require_the_checkout_command_inside_the_corresponding_step(self):
+        for old, new in ((CHECKOUT, "Run unrelated"), (COMMAND, "unrelated"),
+                         (COMMAND, COMMAND + "\n" + STAMP + COMMAND),
+                         (COMMAND, "##[group]Run something\n" + STAMP + COMMAND),
+                         ("Run harness verify full", "Run harness verify fast"),
+                         (STAMP + PREVIEW, PREVIEW)):
+            with self.subTest(change=new):
+                self.api["actions/jobs/97/logs"] = log("full").replace(old, new)
+                self.invoke("--save", 1, "full")
+
+    def test_one_summary_for_each_scope_in_the_verify_step(self):
+        branch = "branch run: the branch's own steps gate; core steps report"
+        for old, new in ((BASE, HEAD), (branch, "missing"), (COUNT, "absent"),
+                         ("0 failed", "1 failed"), ("0 unknown", "1 unknown"),
+                         (branch, COUNT + "/other\n" + STAMP + branch),
+                         (branch, "##[group]Run unrelated\n" + STAMP + branch),
+                         (branch, "Post job cleanup.\n" + STAMP + branch),
+                         ("Post job cleanup.", ""), ("/private/branch", "/private/base")):
+            with self.subTest(change=new):
+                self.api["actions/jobs/96/logs"] = log("fast").replace(old, new)
+                self.invoke("--save", 1, "fast")
+        self.api["actions/jobs/96/logs"] = log("fast")
+        output = self.invoke("--save", 0, "fast base printed 1 passed")
+        self.assertIn("full branch printed 1 passed, 0 failed, 0 unknown, 0 deferred, 3 skipped", output)
+        self.assertIn("REPORT", output)
+
+    def test_incomplete_records_identify_the_job_and_do_not_leak_content(self):
+        for change in (None, "/private/omitted", "", 0):
+            with self.subTest(change=change):
+                self.api["actions/jobs/97/logs"] = change
+                self.invoke("--save", 1, "full")
+        self.api["actions/jobs/97/logs"] = log("full")
+        self.jobs[2]["steps"][0]["name"] = None
+        self.invoke("--save", 1, "full")
+
+    def test_valid_and_invalid_checkout_after_squash(self):
+        self.invoke("--save", 0, "saved")
+        self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
+        self.run["pull_requests"] = []
+        self.invoke("--check", 0, PREVIEW)
+        self.api["git/commits/" + PREVIEW] = commit(PREVIEW, HEAD, BASE)
+        self.invoke("--check", 1, "parents")
+        self.api["git/commits/" + PREVIEW] = dict(commit(PREVIEW, BASE, HEAD), tree={"sha": HEAD})
+        self.invoke("--check", 1, "tree")
+
+    def test_two_jobs_on_a_different_preview_do_not_confirm_the_open_pr(self):
+        for job, tier in ((96, "fast"), (97, "full")):
+            self.api[f"actions/jobs/{job}/logs"] = log(tier).replace(PREVIEW, HEAD)
+        self.invoke("--save", 1, "preview")
+
+    def test_checkout_mode_cannot_silently_run_a_basic_comparison(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            value = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--checkouts"],
+                                     self.api.__getitem__)
+        self.assertEqual(value, 1)
+        self.assertIn("--save", output.getvalue())
+
+    def test_expired_logs_tell_the_reader_which_result_is_missing(self):
+        def read(path):
+            if path == "actions/jobs/97/logs":
+                raise OSError("private detail")
+            return self.api[path]
+
+        output = StringIO()
+        with redirect_stdout(output):
+            value = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--checkouts",
+                                      "--save", str(self.file)], read)
+        self.assertEqual(value, 1)
+        self.assertIn("full", output.getvalue())
+        self.assertIn("97", output.getvalue())
+        self.assertNotIn("private", output.getvalue())
+        self.assertFalse(self.file.exists())
+
+    def test_job_identifiers_must_not_use_fractional_values(self):
+        for row in [self.run, self.jobs[0]]:
+            key = "id" if row is self.run else "run_id"
+            row[key] = 42.0
+            self.invoke("--save", 1, "run")
+            row[key] = 42
+
+    def test_two_checkout_actions_do_not_identify_one_commit(self):
+        self.api["actions/jobs/97/logs"] = log("full").replace(
+            COMMAND, "##[group]Run actions/checkout@" + "2" * 40 + "\n" + STAMP + COMMAND
+        )
+        self.invoke("--save", 1, "full")
+        self.api["actions/jobs/97/logs"] = log("full").replace(
+            "Run cargo install", "Run actions/checkout@" + "2" * 40
+        )
+        self.invoke("--save", 1, "full")
+
+    def test_conflicting_build_and_run_bases_do_not_identify_a_single_revision(self):
+        for commit, code in ((HEAD, 1), (BASE, 0)):
+            self.api["actions/jobs/96/logs"] = log("fast").replace(
+                "merge-base run:", f"merge-base build: {commit} built in 1.0 s\n{STAMP}merge-base run:"
+            )
+            self.invoke("--save", code, "fast")
+
+    def test_conflicting_step_numbers_and_missing_action_revision(self):
+        for first, last in ((20, 2), (2, 2), (2, None), (True, 7)):
+            with self.subTest(first=first, last=last):
+                self.jobs[2]["steps"][0]["number"] = first
+                self.jobs[2]["steps"][1]["number"] = last
+                self.invoke("--save", 1, "full")
+        self.jobs[2]["steps"] = [step("Run actions/checkout@"), step("Run harness verify full --ci")]
+        self.api["actions/jobs/97/logs"] = log("full").replace(CHECKOUT, "Run actions/checkout@")
+        self.invoke("--save", 1, "full")
+
+    def test_history_attempt_must_be_an_integer(self):
+        self.api[HISTORY]["workflow_runs"][0]["run_attempt"] = 2.0
+        self.invoke("--save", 1, "attempt")
+
+    def test_limit_downloads_and_discard_partial_output_on_failure(self):
+        for script, code in (
+            ("print('x' * (8 * 1024 * 1024))", "checkout-size"),
+            ("print('private detail')\nraise SystemExit(1)", "checkout-read"),
+        ):
+            with self.subTest(code=code):
+                def read(path, program=script):
+                    if path.endswith("/logs"):
+                        return probe_merge.download_log([sys.executable, "-c", program])
+                    return self.api[path]
+
+                output = StringIO()
+                with redirect_stdout(output):
+                    value = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--checkouts",
+                                              "--save", str(self.file)], read)
+                self.assertEqual(value, 1)
+                self.assertIn(code, output.getvalue())
+                self.assertIn("\nhelp: ", output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+                self.assertFalse(self.file.exists())
+
+    def test_help_names_the_problem_and_next_action(self):
+        self.api["actions/jobs/96/logs"] = log("fast").replace(BASE, HEAD)
+        output = self.invoke("--save", 1, "fast")
+        self.assertIn("(checkout-report)\nhelp: ", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

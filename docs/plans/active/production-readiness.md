@@ -50,12 +50,15 @@ The path dependency trial adds `tools/probe_cargo_paths.py` to the Cargo paths b
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
+The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checkouts.py` and `tools/test_ci_checkouts.py` to the CI link trial.
+
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
 
+- [x] Compare [both CI checkouts](#did-both-jobs-check-out-the-preview). Run `python3 -B -m unittest tools.test_ci_checkouts`.
 - [x] Check [authority changes](#can-a-shorter-guide-lose-an-owner-decision). Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Compare independent standards. Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Check [excluded packages](#can-an-excluded-package-break-a-workspace). Run `python3 -B tools/probe_cargo_paths.py -v`.
@@ -968,6 +971,51 @@ A simulated push during the first trial left a stale record. The probe now reads
 The local record contains branch and repository names. Keep it private.
 Anyone with write access can replace it. The reads cannot prevent another change after collection.
 A match gives no authority to merge. The probe cannot verify an independent review, owner approval or merge queue results.
+
+### Did both jobs check out the preview?
+
+Use the [squash comparison](#can-an-agent-compare-the-merged-files-with-the-preview) with `--checkouts` on both commands.
+The option applies to this project's hosted Linux workflow. It requires read access to both job logs.
+
+1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`. Expect `OK`.
+2. Run the comparison before the merge. Check the commit ID and the four printed summaries.
+3. After the squash, repeat the comparison with the saved record. Keep the two results separate.
+   The record stores the preview tree. It does not store job logs or the checkout ID.
+
+The [probe](../../../tools/probe_merge.py) checks one successful `fast` job and one successful `full` job from the same attempt as `required`.
+The [log reader](../../../tools/ci_checkouts.py) checks the commit that Git printed during checkout.
+Both IDs must match the open preview. After the merge, the common commit must have the reviewed parents and the squash tree.
+The reader compares the merge base with the reviewed base. It separates the base summary from the branch summary.
+
+If the command returns 1, check the attempt, the log format and access to the logs.
+The optional reader allows 20 seconds and 8 MiB for each job log. A larger log returns `checkout-size`.
+Read the complete log separately. A missing log prevents confirmation. It gives no result for the tests.
+The comparison cannot detect changes to the files after checkout or authenticate log text.
+Check the workflow and the review separately. Keep the existing merge rules.
+
+**Replay on 2026-12-13.** I used the last ten squash records at `eb41dc8` and the GitHub responses for each run.
+The run responses had lost all ten PR links. The saved records supplied them.
+
+| Pull request and run | Fast branch totals in each run |
+| --- | --- |
+| [53](https://github.com/malivix/agent-harness-template/actions/runs/49070596855), [55](https://github.com/malivix/agent-harness-template/actions/runs/49073715491), [58](https://github.com/malivix/agent-harness-template/actions/runs/49077756092), [60](https://github.com/malivix/agent-harness-template/actions/runs/49081440148), [61](https://github.com/malivix/agent-harness-template/actions/runs/49083309896) | 6 passed, 1 skipped |
+| [54](https://github.com/malivix/agent-harness-template/actions/runs/49072170078), [56](https://github.com/malivix/agent-harness-template/actions/runs/49075470985), [57](https://github.com/malivix/agent-harness-template/actions/runs/49076069348), [59](https://github.com/malivix/agent-harness-template/actions/runs/49079420187), [62](https://github.com/malivix/agent-harness-template/actions/runs/49084322116) | 4 passed, 3 skipped |
+
+Each full branch summary showed four passes and one skip. Each base summary showed one pass.
+All 40 summaries showed zero failures, unknowns and deferrals.
+The totals include REPORT in the pass count. They cannot identify the 30 skipped steps.
+
+I changed only the local copy of each full job log. I kept the successful job results and saved record.
+The first change replaced the checkout ID with the PR head. The second used an empty log with the original metadata.
+
+| Input | Earlier comparison at `eb41dc8` | With `--checkouts` |
+| --- | --- | --- |
+| Original responses | 10 matches | 10 matches |
+| Different checkout | 10 matches | 10 refusals |
+| Missing log text | 10 matches | 10 refusals |
+
+The earlier comparison never read the logs. The changes simulate missing or conflicting evidence.
+This sample covers this repository only. It cannot establish adoption or the accuracy of reports in another team.
 
 ### Concurrent verification and recovery
 

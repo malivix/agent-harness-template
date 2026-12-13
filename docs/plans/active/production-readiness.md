@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains [41,013 words](#how-much-of-the-delivery-skill-does-a-reader-need) in 55 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains [41,021 words](#how-much-of-the-delivery-skill-does-a-reader-need) in 55 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -145,6 +145,9 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [delivery trial](#how-much-of-the-delivery-skill-does-a-reader-need) compared both section orders.
+  Next, measure which sections each client reads on a repeat visit.
 
 - 2026-12-13. The [repeat trial](2026-12-13-dream.md#does-the-same-lookup-still-apply) checked date changes. Next, measure decisions after new sources arrive.
 - 2026-12-13. The [correction trial](2026-12-13-dream.md#can-a-reader-find-a-later-correction) found a cost for dense links. Next, test changes without links.
@@ -322,7 +325,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
 | Move recovery after reporting | 2,203 → 1,058 words through reporting | helped | Same text. The reader can stop earlier for routine delivery. |
-| Revise the delivery skill | 2,203 → 2,083 words overall | helped | The revised text includes evidence for folders without Git. Routine reading grew by seven words after the move. |
+| Revise the delivery skill | 2,203 → 2,091 words overall | helped | The revised text includes evidence for folders without Git. Routine reading grew by 14 words after the move. |
 | Delivery decisions | One reader, revised questions | confounded | No matched speed or accuracy comparison. |
 | Keep only the latest record | Current → historical question | rejected | The [results](../../research/measurement/results/2026-12-13-context.md) show where the record lacks evidence. |
 | Compare existing permission entries | 4 missing prompts, 2 exact conflicts after restoration | helped | The report identifies positions without printing commands. |
@@ -395,13 +398,18 @@ Include Start, Check and deliver, Check test reports, Merge on GitHub and Report
 
 | Additional sections | Original | Move only | Revise only | Both |
 | --- | ---: | ---: | ---: | ---: |
-| None | 2,203 | 1,058 | 2,083 | 1,065 |
-| Python | 2,203 | 1,307 | 2,083 | 1,279 |
-| Interruption and disputed check | 2,203 | 1,827 | 2,083 | 1,754 |
-| Disputed check alone | 2,203 | 1,827 | 2,083 | 1,754 |
-| Cargo or whole file | 2,203 | 2,203 | 2,083 | 2,083 |
+| None | 2,203 | 1,058 | 2,091 | 1,072 |
+| Python | 2,203 | 1,307 | 2,091 | 1,286 |
+| Interruption and disputed check | 2,203 | 1,827 | 2,091 | 1,762 |
+| Disputed check alone | 2,203 | 1,827 | 2,091 | 1,762 |
+| Cargo or whole file | 2,203 | 2,203 | 2,091 | 2,091 |
 
-The whole file fell from 14,540 to 14,209 bytes. A client that loads it all saves only 120 words.
+I also compared all 24 orders of the four recovery sections. I counted each row above once.
+Putting disputed checks before interruptions gave the smallest sum, 7,888 words.
+I kept the isolation warning before the retry command. Of the 12 orders with that constraint, the current order gave the smallest sum, 7,973.
+These equal weights describe the experiment. We have no team frequencies.
+
+The whole file fell from 14,540 to 14,269 bytes. A client that loads it all saves only 112 words.
 The three shell blocks match byte for byte. All original headings, inline commands and link targets remain.
 Five damaged copies lost a flag, merge guard, link, heading or build variable. The comparison detected all five.
 
@@ -409,7 +417,11 @@ A reader identified the late writer and skipped retry. The same reader found no 
 The new case changed one five-byte file between fast and full. Both passed with different SHA-256 values.
 Keep both snapshots. Compare reviewed inputs with each isolated run. Equal final hashes can miss a temporary edit.
 
-The two procedure probes passed 19 and 10 cases on macOS. Linux ARM64 passed 12 selected cases.
+The first review found two lost conditions. A second invocation must reuse the worktree.
+A retry without Git must preserve options and unit coverage. New cases failed on both omissions.
+A separate copy without the instruction to repeat review also failed the new check.
+
+The two procedure probes passed 21 and 10 cases on macOS. Linux ARM64 passed 14 selected cases.
 No Windows run, team trial or timing comparison. The 15,000-word goal remains open.
 
 ### Can Python run old code after a fast edit?

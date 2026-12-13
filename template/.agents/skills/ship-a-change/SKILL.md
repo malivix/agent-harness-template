@@ -10,8 +10,8 @@ description: Use before the first edit and again for delivery. Select the steps 
 1. Read `[workspace]` and `[forge]` in `harness/project.toml`. Find the tier in `harness/policy.toml`.
    Use `docs/owner-queue.md` before any T3 action. Continue independent work. Leave T4 to the owner.
 2. Use the project folder for `vcs = "none"`. Do not use Git or the forge. Preserve the original inputs privately. Each tier has its own snapshot.
-3. Run `harness workon <type>/<name>` for Git. At a workspace root, insert the repository name before the branch.
-   Stay in the printed worktree.
+3. Reuse the existing worktree for this Git change. Otherwise, run `harness workon <type>/<name>`.
+   At a workspace root, insert the repository name before the branch. Stay in the printed worktree.
 
 ## Check and deliver
 
@@ -126,8 +126,8 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 1. Keep logs. A surviving process can replace later output. Mark exposed results unconfirmed, including later passes.
 2. Before retry, isolate the inputs, build files and reports.
-   For Git, [repeat in isolation](#repeat-a-disputed-check).
    Without Git, restore verified inputs in a new folder. Use a fresh environment without the old snapshot.
+   For all layouts, [repeat in isolation](#repeat-a-disputed-check).
 3. Repeat the affected checks. Confirm test IDs and results. Run the required tier before handover.
    With `--step` or `--all-units`, `when_changed` can still give `SKIP`. Run missing checks directly. Report gaps.
 

@@ -1,21 +1,11 @@
 """Replay GitHub settings at the command boundary. No network or token."""
 
 import json
-import os
-import selectors
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
-
-if __package__:
-    from . import probe_protection as probe
-else:
-    import probe_protection as probe
 
 TIP = "a" * 64
 TARGET = ["team/example", "release/main", TIP]
@@ -65,25 +55,45 @@ def branch(rule=CLASSIC, **changes):
 
 
 # The output belongs to the next call. Record the command before each response.
-GITHUB_CLI = r"""#!/bin/sh
-set -eu
-cd "$HOME"
-test -f response1 || exit 1
-for i in 1 2 3 4 5; do
-    test -f "call$i" && continue
-    printf '%s\0' gh "$@" > "call$i"
-    if test -n "${UNRELATED_MARKER:-}"; then
-        printf 'unexpected environment' > leak
-    fi
-    if test -f "failure$i"; then
-        printf 'private failure' >&2
-        /bin/cat "response$i"
-        exit 1
-    fi
-    exec /bin/cat "response$i"
-done
-exit 1
+GITHUB_CLI = r"""#!/usr/bin/env python3
+import os
+import sys
+
+os.chdir(os.environ["HOME"])
+for i in range(1, 6):
+    if os.path.exists(f"call{i}"):
+        continue
+    with open(f"call{i}", "x") as log:
+        log.write("\0".join(["gh", *sys.argv[1:], ""]))
+    if "UNRELATED_MARKER" in os.environ:
+        open("leak", "x").close()
+    with open(f"response{i}", "rb") as packet:
+        sys.stdout.buffer.write(packet.read())
+    if os.path.exists(f"failure{i}"):
+        print("private failure", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
+sys.exit(1)
 """
+
+# Simulate a deadline inside a separate interpreter. No wait or network.
+DEADLINE = """
+import selectors
+import sys
+from tools import probe_protection
+
+def unavailable(selector, timeout):
+    assert 0 < timeout <= 10
+    print("deadline observed")
+    return []
+
+assert probe_protection.READ_SECONDS == 10
+selectors.DefaultSelector.select = unavailable
+sys.exit(probe_protection.main(sys.argv[1:]))
+"""
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMAND = ("python3", "-B", "tools/probe_protection.py")
 
 
 class ProtectionTest(unittest.TestCase):
@@ -91,6 +101,7 @@ class ProtectionTest(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
+        (self.home / "python3").symlink_to(sys.executable)
         self.executable = self.home / "gh"
         self.executable.write_text(GITHUB_CLI)
         self.executable.chmod(0o700)
@@ -100,24 +111,28 @@ class ProtectionTest(unittest.TestCase):
             "UNRELATED_MARKER": "private",
         }
 
-    def prepare(self, records):
-        for path in self.home.glob("call*"):
-            path.unlink()
+    def invoke(self, command, records):
+        for pattern in ("call*", "response*"):
+            for path in self.home.glob(pattern):
+                path.unlink()
         for index, record in enumerate(records, start=1):
             (self.home / f"response{index}").write_bytes(record)
+        return subprocess.run(
+            command,
+            cwd=ROOT,
+            check=False,
+            env=self.environment,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            capture_output=True,
+            timeout=12,
+        )
 
     def replay(self, expected, *records, target=TARGET):
-        self.prepare(records)
-        output = StringIO()
-        with (
-            patch.dict(os.environ, self.environment, clear=True),
-            redirect_stdout(output),
-            redirect_stderr(output),
-        ):
-            result = probe.main(target)
-        text = output.getvalue()
-        self.assertEqual(result, expected, text)
+        result = self.invoke([*COMMAND, *target], records)
+        text = result.stdout + result.stderr
         self.assertNotIn("private", text)
+        self.assertEqual(result.returncode, expected, text)
         commands = [
             path.read_text().split("\0")[:-1]
             for path in sorted(self.home.glob("call*"))
@@ -143,8 +158,7 @@ class ProtectionTest(unittest.TestCase):
         self.assertIn("help:", text)
 
     def test_run_the_documented_command(self):
-        root = Path(__file__).resolve().parents[1]
-        guide = (root / "docs/guide/README.md").read_text()
+        guide = (ROOT / "docs/guide/README.md").read_text()
         section = guide.split("### Inspect GitHub merge settings", 1)[1]
         command = section.split("```sh\n", 1)[1].split("\n   ```", 1)[0].strip()
         self.assertEqual(
@@ -152,21 +166,7 @@ class ProtectionTest(unittest.TestCase):
             'python3 -B tools/probe_protection.py "$repository" "$branch" "$tip"',
         )
         info = json.dumps(branch()).encode()
-        self.prepare((info, b"[[]]", b"[[]]", info))
-        (self.home / "python3").symlink_to(sys.executable)
-        environment = dict(
-            self.environment, repository=TARGET[0], branch=TARGET[1], tip=TIP
-        )
-        result = subprocess.run(
-            ["/bin/sh", "-c", command],
-            cwd=root,
-            check=False,
-            env=environment,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            capture_output=True,
-            timeout=12,
-        )
+        result = self.invoke([*COMMAND, *TARGET], (info, b"[[]]", b"[[]]", info))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertEqual(
@@ -385,20 +385,11 @@ class ProtectionTest(unittest.TestCase):
         self.assertIn("help:", text)
 
     def test_limit_the_wait_for_a_response(self):
-        waits = []
-
-        def unavailable(_selector, timeout):
-            waits.append(timeout)
-            return []
-
-        with patch.object(selectors.DefaultSelector, "select", unavailable):
-            text, _ = self.replay(2, b"")
-        self.assertEqual(probe.READ_SECONDS, 10)
-        self.assertEqual(len(waits), 1)
-        self.assertGreater(waits[0], 0)
-        self.assertLessEqual(waits[0], 10)
-        self.assertIn("(protection-time)", text)
-        self.assertIn("help:", text)
+        result = self.invoke(["python3", "-B", "-c", DEADLINE, *TARGET], (b"",))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "deadline observed\n")
+        self.assertIn("(protection-time)", result.stderr)
+        self.assertIn("help:", result.stderr)
 
     def test_ignore_unrelated_rules_and_context_names(self):
         status = status_rule("private-required")

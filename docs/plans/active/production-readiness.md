@@ -150,6 +150,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. Dream rejected [mixed file versions](2026-12-13-dream.md#can-two-scans-miss-edits-inside-one-folder).
+  Next, verify CI results at merge time for the first adopter.
+
 - 2026-12-13. Dream rejected [mixed reads](2026-12-13-dream.md#can-two-scans-agree-on-a-pair-that-never-existed) across two folders.
   Next, test file changes within one folder.
 

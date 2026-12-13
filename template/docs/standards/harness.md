@@ -132,6 +132,10 @@ Use separate checkouts for CI jobs. `--ci` takes no lock.
 
 A step that exceeds `timeout_s` fails with `timeout`.
 The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
+On Linux and macOS, `--ci` uses `/bin/kill` to stop the timed-out program's process group.
+Other hosts and local runs stop only the direct child. Detached workers can survive.
+After `ci-group-timeout`, `step-reap-timeout` or an interrupted verifier, retry in a fresh checkout.
+Use separate build and report folders.
 
 Find step results in `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).
 A scratch setting change applies on the next run.

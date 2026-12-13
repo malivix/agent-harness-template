@@ -299,6 +299,51 @@ mod tests {
         );
     }
 
+    /// As with cargo-clippy, the program that holds the lock is a child of the step.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn ci_timeout_releases_a_worker_build_lock() {
+        let gate = |id| {
+            format!(
+                r#"[[fast]]
+id = "{id}"
+program = "step-probe"
+args = ["{id}"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 1
+"#
+            )
+        };
+        let repo = workspace(
+            &format!("ci-worker-lock-{}", std::process::id()),
+            &format!("{HEAD}{}{}", gate("worker"), gate("next")),
+        );
+        repo.write("README.md", "change\n");
+        repo.commit("change");
+        let bin = repo.root.join(".harness/tools/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
+        repo.write("build.lock", "");
+        let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let output = repo.xtask(
+            &[
+                "verify", "fast", "--ci", "--step", "worker", "--step", "next",
+            ],
+            PULL,
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains("FAIL      worker: timeout"), "{text}");
+        assert!(repo.root.join("held").is_file(), "{text}");
+        assert!(
+            repo.root.join("acquired").is_file(),
+            "worker still holds the lock: {text}"
+        );
+        assert!(text.contains("1 passed, 1 failed, 0 unknown"), "{text}");
+    }
+
     #[test]
     fn from_base_does_not_recurse() {
         let repo = workspace("from_base_does_not_recurse", &format!("{HEAD}{FAILING}"));

@@ -1286,7 +1286,7 @@ fn run_program_step(
         merge_base: input.context.merge_base,
     };
     Ok(render::program_ending(
-        &run_step::run_program(&spec),
+        &run_step::run_program_at(&spec, input.place),
         limit,
         parser,
         &context,

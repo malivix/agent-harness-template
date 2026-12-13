@@ -237,3 +237,186 @@ fn an_upgrade_keeps_comments_in_the_root_and_seed_arrays() {
     add();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), updated);
 }
+
+fn revised_defaults(fixture: &Fixture) -> (PathBuf, Source) {
+    let (root, _) = v1_project_and_v2(fixture);
+    let source = source::open(&fixture.root().join("v1")).unwrap();
+    let path = source.packs().join("core/pack.toml");
+    let core = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        path,
+        format!("{core}\n[[gates.fast]]\nid = \"second-links\"\ncheck = \"links\"\n"),
+    )
+    .unwrap();
+    (root, source)
+}
+
+#[test]
+fn preview_detects_only_the_pack_defaults_changed() {
+    let fixture = Fixture::new("upgrade_pack_only");
+    let (root, source) = revised_defaults(&fixture);
+    let gates = read(&fixture, "harness/gates.toml");
+    let lock = read(&fixture, "harness/harness.lock");
+    let copy = "harness/gates.toml.harness-new";
+    let check = run_in(&root, &source, Mode::Check).unwrap();
+    assert_eq!(check.code, ExitCode::Failed, "{:?}", check.lines);
+    assert!(check.lines.join("\n").contains(copy), "{:?}", check.lines);
+    assert!(!root.join(copy).exists());
+    assert_eq!(read(&fixture, "harness/harness.lock"), lock);
+    run_in(&root, &source, Mode::Apply).unwrap();
+    assert!(read(&fixture, copy).contains("second-links"));
+    assert_eq!(read(&fixture, "harness/gates.toml"), gates);
+    assert_eq!(
+        run_in(&root, &source, Mode::Check).unwrap().code,
+        ExitCode::Success
+    );
+}
+
+#[test]
+fn a_new_pack_default_preserves_an_unresolved_copy() {
+    let fixture = Fixture::new("upgrade_pack_edited_copy");
+    let (root, source) = revised_defaults(&fixture);
+    let copy = "harness/gates.toml.harness-new";
+    fixture.write(&format!("app/{copy}"), "# proposed local changes\n");
+    let lock = read(&fixture, "harness/harness.lock");
+    let applied = run_in(&root, &source, Mode::Apply);
+    assert_eq!(read(&fixture, copy), "# proposed local changes\n");
+    assert_eq!(read(&fixture, "harness/harness.lock"), lock);
+    assert!(applied.unwrap_err().to_string().contains(copy));
+}
+
+#[test]
+fn preview_reports_a_lock_only_pack_update_without_a_copy() {
+    let fixture = Fixture::new("upgrade_pack_digest");
+    let (root, source) = revised_defaults(&fixture);
+    let lock = Lock::load(&root).unwrap().unwrap();
+    let next = seeds(&root, &source, &lock, None).unwrap();
+    fixture.write("app/harness/gates.toml", &next.gates);
+    let preview = run_in(&root, &source, Mode::Check).unwrap();
+    assert_eq!(preview.code, ExitCode::Failed, "{:?}", preview.lines);
+    let lines = preview.lines.join("\n");
+    assert!(lines.contains("harness/gates.toml"), "{lines}");
+    assert!(!lines.contains("gates.toml.harness-new"));
+    run_in(&root, &source, Mode::Apply).unwrap();
+    assert!(!root.join("harness/gates.toml.harness-new").exists());
+    assert_eq!(
+        run_in(&root, &source, Mode::Check).unwrap().code,
+        ExitCode::Success
+    );
+}
+
+#[test]
+fn another_upgrade_keeps_edits_to_a_template_copy() {
+    let fixture = Fixture::new("upgrade_template_copy_conflict");
+    let (root, source) = v1_project_and_v2(&fixture);
+    fixture.write("app/docs/b.md.harness-new", "in review\n");
+    let applied = run_in(&root, &source, Mode::Apply);
+    assert_eq!(read(&fixture, "docs/b.md.harness-new"), "in review\n");
+    assert_eq!(read(&fixture, "docs/b.md"), "b local\n");
+    assert!(
+        applied
+            .unwrap_err()
+            .to_string()
+            .contains("docs/b.md.harness-new")
+    );
+}
+
+#[test]
+fn repeated_install_keeps_an_edited_template_copy() {
+    let fixture = Fixture::new("install_copy_conflict");
+    let (root, source) = v1_project_and_v2(&fixture);
+    let mut lock = Lock::load(&root).unwrap().unwrap();
+    let items = files::desired(&root, &source, &lock.packs).unwrap();
+    fixture.write("app/docs/b.md.harness-new", "review edits\n");
+    let result = crate::scaffold::install::install_all(&root, &items, &[], &mut lock);
+    assert_eq!(read(&fixture, "docs/b.md.harness-new"), "review edits\n");
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("docs/b.md.harness-new")
+    );
+}
+
+#[test]
+fn repeated_sync_keeps_an_edited_workflow_copy() {
+    use crate::sync::{Output, Prior, write_guarded};
+    let fixture = Fixture::new("sync_copy_conflict");
+    let root = fixture.root();
+    let path = ".github/workflows/ci.yml";
+    let copy = ".github/workflows/ci.yml.harness-new";
+    fixture.write(path, "name: ours\n");
+    let outputs = [Output {
+        path: path.to_owned(),
+        text: "name: generated\n".to_owned(),
+        executable: false,
+        whole: true,
+    }];
+    let sync = || write_guarded(root, &outputs, Prior::KeepExisting);
+    sync().unwrap();
+    sync().unwrap();
+    fixture.write(copy, "name: review\n");
+    let result = sync();
+    assert_eq!(
+        std::fs::read_to_string(root.join(copy)).unwrap(),
+        "name: review\n"
+    );
+    assert!(result.unwrap_err().to_string().contains(copy));
+}
+
+#[test]
+fn an_occupied_pack_copy_is_detected_before_template_writes() {
+    let fixture = Fixture::new("upgrade_pack_conflict_before_template");
+    let (root, source) = revised_defaults(&fixture);
+    fixture.write("v1/template/docs/a.md", "updated template\n");
+    fixture.write("app/harness/gates.toml.harness-new", "proposal\n");
+    let before = read(&fixture, "docs/a.md");
+    let result = run_in(&root, &source, Mode::Apply);
+    assert_eq!(read(&fixture, "docs/a.md"), before);
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("gates.toml.harness-new")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_matching_bytes_cannot_stand_in_for_a_pack_copy() {
+    let fixture = Fixture::new("upgrade_pack_copy_link");
+    let (root, source) = revised_defaults(&fixture);
+    let lock = Lock::load(&root).unwrap().unwrap();
+    let next = seeds(&root, &source, &lock, None).unwrap();
+    fixture.write("app/elsewhere", &next.gates);
+    let copy = root.join("harness/gates.toml.harness-new");
+    std::os::unix::fs::symlink("../elsewhere", &copy).unwrap();
+    let check = run_in(&root, &source, Mode::Check).unwrap();
+    assert!(
+        check.lines.join("\n").contains("move it aside"),
+        "{:?}",
+        check.lines
+    );
+    let error = run_in(&root, &source, Mode::Apply).unwrap_err();
+    assert!(error.to_string().contains("gates.toml.harness-new"));
+    assert!(copy.is_symlink());
+    assert_eq!(read(&fixture, "elsewhere"), next.gates);
+}
+
+#[test]
+fn preview_warns_before_a_template_copy_blocks_the_next_update() {
+    let fixture = Fixture::new("upgrade_preview_edited_copy");
+    let (root, source) = revised_defaults(&fixture);
+    fixture.write("v1/template/docs/b.md", "updated template\n");
+    fixture.write("v1/template/docs/a.md", "other change\n");
+    fixture.write("app/docs/b.md.harness-new", "proposal\n");
+    let preview = run_in(&root, &source, Mode::Check).unwrap();
+    assert_eq!(preview.code, ExitCode::Failed);
+    let text = preview.lines.join("\n");
+    assert!(text.contains("move it aside"), "{text}");
+    assert!(!text.contains("run harness upgrade"), "{text}");
+    let error = run_in(&root, &source, Mode::Apply).unwrap_err();
+    assert!(error.to_string().contains("docs/b.md.harness-new"));
+    assert_eq!(read(&fixture, "docs/a.md"), "a1\n");
+    assert!(!root.join("harness/gates.toml.harness-new").exists());
+}

@@ -21,7 +21,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::pack::merge::{Application, Merged, NEW, is_new, merge_for};
 use crate::pack::render::Unit;
 use crate::pack::{self, Pack};
-use crate::scaffold::install::NEW_SUFFIX;
+use crate::scaffold::install::{self, CopyKind, NEW_SUFFIX};
 use crate::scaffold::lock::{Class, Entry, Lock, digest, disk_digest};
 use crate::scaffold::source::{self, Source};
 use crate::scaffold::upgrade::{self, Action, Planned};
@@ -119,14 +119,16 @@ fn run_with(
     };
     let plan = upgrade::plan(root, &items, &lock)?;
     lines.extend(plan_lines(&plan));
+    let merged = seeds(root, source, &lock, projected.as_deref())?;
+    let defaults = seed_changes(root, &lock, &merged);
+    let copies = check_copies(root, &plan, &defaults);
     let due = plan.iter().any(|step| step.action.is_drift())
         || source.version != lock.template_version
-        || packs_due;
-    let notice = if let Some(text) = projected {
-        let project = crate::config::project::Project::parse(
-            &text,
-            &root.join(crate::config::project::FILE),
-        )?;
+        || packs_due
+        || !defaults.is_empty();
+    let notice = if let Some(text) = &projected {
+        let project =
+            crate::config::project::Project::parse(text, &root.join(crate::config::project::FILE))?;
         let pin = pin_for_project(&project, source);
         let mut notices = policy_notice::with_project(root, source, Ok(project));
         notices.extend(pin);
@@ -137,9 +139,12 @@ fn run_with(
         notices
     };
     if mode == Mode::Check {
+        lines.extend(defaults.iter().map(SeedChange::preview));
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(notice);
-        lines.push(if due {
+        lines.push(if let Err(error) = copies {
+            format!("upgrade: {error}")
+        } else if due {
             "upgrade: an upgrade is due; run harness upgrade".to_owned()
         } else {
             "upgrade: up to date".to_owned()
@@ -151,9 +156,26 @@ fn run_with(
         };
         return Ok(Report { lines, code });
     }
+    copies?;
     lines.extend(upgrade::apply(root, &plan, &mut lock)?);
-    lines.extend(seed_changes(root, source, &mut lock)?);
+    for change in defaults {
+        lines.extend(change.apply(root, &mut lock)?);
+    }
     lock.template_version.clone_from(&source.version);
+    sync_upgrade(root, &mut lock, &mut lines)?;
+    lines.extend(notice);
+    lines.push(format!(
+        "upgrade: done; lock at template {}",
+        source.version
+    ));
+    Ok(Report {
+        lines,
+        code: ExitCode::Success,
+    })
+}
+
+/// Keep project workflows, record the generated digests and write the lock last.
+fn sync_upgrade(root: &Path, lock: &mut Lock, lines: &mut Vec<String>) -> Result<(), HarnessError> {
     let outputs = crate::sync::render(root)?;
     let notes = crate::sync::notes(root, &outputs, "upgrade")?;
     // A CI workflow or git hook that no longer holds what sync last wrote is the project's:
@@ -174,15 +196,7 @@ fn run_with(
     }
     lock.write(root)?;
     lines.extend(notes);
-    lines.extend(notice);
-    lines.push(format!(
-        "upgrade: done; lock at template {}",
-        source.version
-    ));
-    Ok(Report {
-        lines,
-        code: ExitCode::Success,
-    })
+    Ok(())
 }
 
 struct Preparation {
@@ -414,8 +428,17 @@ fn is_strict(root: &Path, gates: Option<&GatesFile>, pack: &Pack, unit: &Unit) -
 }
 
 /// The seed files the packs of the lock give.
-fn seeds(root: &Path, source: &Source, lock: &Lock) -> Result<Merged, HarnessError> {
-    let project = crate::config::project::Project::load(root)?;
+fn seeds(
+    root: &Path,
+    source: &Source,
+    lock: &Lock,
+    projected: Option<&str>,
+) -> Result<Merged, HarnessError> {
+    use crate::config::project::{FILE, Project};
+    let project = match projected {
+        Some(text) => Project::parse(text, &root.join(FILE))?,
+        None => Project::load(root)?,
+    };
     let packs: Vec<Pack> = lock
         .packs
         .iter()
@@ -444,31 +467,76 @@ fn seed_entry(path: &str, sha256: String) -> Entry {
     }
 }
 
-/// Writes a `.harness-new` copy of each seed file the packs now give differently from the
-/// text the lock recorded, and records the new text's digest.
-fn seed_changes(
+/// A change to a recorded default can require a copy or just a lock update.
+struct SeedChange<'a> {
+    entry: Entry,
+    copy: Option<(String, &'a str)>,
+}
+
+/// Check the first conflict before applying the file plan. Each writer checks again.
+fn check_copies(
     root: &Path,
-    source: &Source,
-    lock: &mut Lock,
-) -> Result<Vec<String>, HarnessError> {
-    let merged = seeds(root, source, lock)?;
-    let mut lines = Vec::new();
-    for (path, text) in seed_files(&merged) {
+    plan: &[Planned],
+    defaults: &[SeedChange<'_>],
+) -> Result<(), HarnessError> {
+    for step in plan.iter().filter(|step| step.action == Action::SkipEdited) {
+        if let Some(item) = &step.item
+            && let files::Body::Bytes(bytes) = &item.body
+        {
+            let name = format!("{}{NEW_SUFFIX}", item.path);
+            install::needs_copy(root, &name, bytes, CopyKind::Document)?;
+        }
+    }
+    for change in defaults {
+        if let Some((name, text)) = &change.copy {
+            install::needs_copy(root, name, text.as_bytes(), CopyKind::Document)?;
+        }
+    }
+    Ok(())
+}
+
+impl SeedChange<'_> {
+    fn preview(&self) -> String {
+        match &self.copy {
+            Some((name, _)) => format!("upgrade: new pack defaults for {name}"),
+            None => format!(
+                "upgrade: update the lock for {}. The local file already matches",
+                self.entry.path
+            ),
+        }
+    }
+
+    fn apply(self, root: &Path, lock: &mut Lock) -> Result<Option<String>, HarnessError> {
+        let line = if let Some((name, text)) = self.copy {
+            install::write_copy(root, &name, text.as_bytes(), CopyKind::Document)?;
+            Some(format!(
+                "upgrade: the packs now give {name}; merge what you want into {}",
+                self.entry.path
+            ))
+        } else {
+            None
+        };
+        lock.set(self.entry);
+        Ok(line)
+    }
+}
+
+/// Compare pack defaults with the lock, including updates at the same version.
+fn seed_changes<'a>(root: &Path, lock: &Lock, merged: &'a Merged) -> Vec<SeedChange<'a>> {
+    let mut changes = Vec::new();
+    for (path, text) in seed_files(merged) {
         let sha256 = digest(text.as_bytes());
         if lock.entry(path).is_some_and(|entry| entry.sha256 == sha256) {
             continue;
         }
-        let held = disk_digest(root, path);
-        if held.as_deref() != Some(sha256.as_str()) {
-            let copy = format!("{path}{NEW_SUFFIX}");
-            crate::sync::write_file(&root.join(&copy), text)?;
-            lines.push(format!(
-                "upgrade: the packs now give {copy}; merge what you want into {path}"
-            ));
-        }
-        lock.set(seed_entry(path, sha256));
+        let copy = (disk_digest(root, path).as_deref() != Some(&sha256))
+            .then(|| (format!("{path}{NEW_SUFFIX}"), text));
+        changes.push(SeedChange {
+            entry: seed_entry(path, sha256),
+            copy,
+        });
     }
-    Ok(lines)
+    changes
 }
 
 #[cfg(test)]

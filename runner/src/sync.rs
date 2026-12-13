@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use crate::config::project::{FILE as PROJECT_FILE, Project, trusted};
 use crate::exit::HarnessError;
 use crate::policy::Policy;
+use crate::scaffold::install::CopyKind;
 
 pub mod agents_md;
 pub mod ci;
@@ -427,12 +428,13 @@ pub fn write_guarded(
         let path = root.join(&output.path);
         if !has_text(&path, output) {
             if is_projects_own(&path, output, prior) {
-                let copy = root.join(format!("{}{NEW_SUFFIX}", output.path));
-                replace_file(&copy, &output.text)?;
-                // So the copy still runs once it is moved into place.
-                if output.executable {
-                    make_executable(&copy)?;
-                }
+                let copy = format!("{}{NEW_SUFFIX}", output.path);
+                let kind = if output.executable {
+                    CopyKind::Hook
+                } else {
+                    CopyKind::Document
+                };
+                crate::scaffold::install::write_copy(root, &copy, output.text.as_bytes(), kind)?;
                 done.kept.push(output.path.clone());
                 continue;
             }
@@ -504,14 +506,6 @@ fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
             digests.get(&output.path) != Some(&crate::scaffold::lock::digest(&bytes))
         }),
     }
-}
-
-/// Writes `text` to `path` as a real file: a link there is removed first, never followed.
-fn replace_file(path: &Path, text: &str) -> Result<(), HarnessError> {
-    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        std::fs::remove_file(path).map_err(|error| unwritable(path, &error))?;
-    }
-    write_file(path, text)
 }
 
 /// Writes `text` to `path`, making its folder first. A link at `path` is refused: harness

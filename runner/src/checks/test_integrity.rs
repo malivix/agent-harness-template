@@ -148,6 +148,7 @@ fn compare_with_moves(
         output
             .findings
             .extend(manifest_findings(ctx.root, &revision, &all, &changed)?);
+        revision.finish()?;
         let disclosed = !output.findings.is_empty() && trailer_on_branch(ctx, base)?;
         if !ctx.ci && disclosed {
             for found in &mut output.findings {

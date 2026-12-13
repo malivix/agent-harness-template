@@ -17,6 +17,7 @@ use crate::checks::members::Member;
 use crate::checks::tree::Source;
 use crate::exit::HarnessError;
 use crate::git;
+use crate::git::blobs::ObjectId;
 use crate::syntax::{self, Parsed};
 
 /// The tree of one commit.
@@ -24,7 +25,7 @@ use crate::syntax::{self, Parsed};
 pub struct Revision<'a> {
     blobs: git::blobs::Blobs,
     rev: &'a str,
-    files: BTreeMap<PathBuf, String>,
+    files: BTreeMap<PathBuf, ObjectId>,
 }
 
 impl<'a> Revision<'a> {
@@ -39,6 +40,11 @@ impl<'a> Revision<'a> {
             files: git::blobs::objects(root, rev)?,
             blobs: git::blobs::Blobs::open(root)?,
         })
+    }
+
+    /// Confirm the reader ended without extra data or a Git error.
+    pub(super) fn finish(self) -> Result<(), HarnessError> {
+        self.blobs.finish()
     }
 
     /// The text of `path` at the commit, or `None` when it has no such file.
@@ -137,7 +143,7 @@ fn manifest(revision: &Revision<'_>, dir: &Path) -> Result<Option<toml::Table>, 
 }
 
 /// Every folder that holds a file, the root left out.
-fn folders(files: &BTreeMap<PathBuf, String>) -> BTreeSet<PathBuf> {
+fn folders(files: &BTreeMap<PathBuf, ObjectId>) -> BTreeSet<PathBuf> {
     files
         .keys()
         .flat_map(|file| file.ancestors().skip(1))
@@ -179,7 +185,7 @@ fn wildcard(pattern: &[u8], name: &[u8]) -> bool {
 
 /// The root files of every target of the package in `dir`.
 fn targets(
-    files: &BTreeMap<PathBuf, String>,
+    files: &BTreeMap<PathBuf, ObjectId>,
     dir: &Path,
     table: &toml::Table,
     name: &str,
@@ -257,7 +263,7 @@ fn listed(table: &toml::Table, key: &str, folder: &Path, package: &str) -> Vec<P
 }
 
 /// The files cargo finds on its own in `folder`: `*.rs` and `*/main.rs`.
-fn discovered(files: &BTreeMap<PathBuf, String>, folder: &Path) -> Vec<PathBuf> {
+fn discovered(files: &BTreeMap<PathBuf, ObjectId>, folder: &Path) -> Vec<PathBuf> {
     files
         .keys()
         .filter(|path| {
@@ -286,7 +292,7 @@ mod tests {
 
     #[test]
     fn finds_targets_as_cargo_does() {
-        let files: BTreeMap<PathBuf, String> = [
+        let files: BTreeMap<PathBuf, ObjectId> = [
             "a/Cargo.toml",
             "a/src/lib.rs",
             "a/src/main.rs",
@@ -298,7 +304,12 @@ mod tests {
             "a/extra/t.rs",
         ]
         .into_iter()
-        .map(|path| (PathBuf::from(path), String::new()))
+        .map(|path| {
+            (
+                PathBuf::from(path),
+                ObjectId::parse(&"1".repeat(40)).unwrap(),
+            )
+        })
         .collect();
         let table: toml::Table =
             "[package]\nname = \"a\"\n[[test]]\nname = \"x\"\npath = \"extra/t.rs\"\n"

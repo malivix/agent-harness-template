@@ -2856,21 +2856,28 @@ The [reader](../../../runner/src/git/blobs.rs) now resolves the commit once. It 
 Each response must match the ID, type, byte count and separator. No source cache survives the check.
 The listing comparison uses the same package paths as the source comparison.
 
-| Local trial | Git commands before → after | Median step time before → after |
-| --- | ---: | ---: |
-| Linux, 120 modules, source only | 404 → 37 | 291 → 24 ms |
-| Linux, 1,200 modules, source only | 3,644 → 37 | 2,539 → 184 ms |
-| macOS, 120 modules, both nextest lists and source | 418 → 44 | 7.48 → 1.29 s |
+| Trial | Git commands before → after | Step times before | Step times after |
+| --- | ---: | ---: | ---: |
+| Linux, source, 120 modules | 404 → 36 | 636, 290 ms | 38, 49 ms |
+| Linux, source, 1,200 modules | 3,644 → 36 | 4,099, 2,533 ms | 333, 210 ms |
+| macOS, both lists and source, 120 modules | 418 → 43 | 13.78, 7.43 s | 3.56, 3.50 s |
 
 Use one crate with a distinct test in each module. Delete one test on a branch.
 Run `harness verify full --step test-integrity` with each debug runner.
 Compare the complete step records. Count Git command names with `GIT_TRACE2_EVENT`.
 The Linux ARM64 container ran each version twice per size. Each found the removed test.
-The macOS trial used `--ci` with a simulated push and nextest 0.9.152. Four runs per version alternated the order in pairs.
-All eight found the same removal twice, in the source and in the test list.
+The macOS trial used `--ci` with a simulated push and nextest 0.9.152. After one warmup, run the old, new, new and old versions in sequence.
+All four found the same removal twice, in the source and in the test list.
 Time each nextest process separately. Exclude its internal Git commands from the count.
-The new head listings took 0.11–0.13 s and the base listings took 0.79–1.20 s.
-Host load varied. The first run used a cold head build. These timings do not predict hosted build time.
+The new head listings took 0.27 and 0.29 s. The base listings took 2.13 and 2.48 s.
+Host load varied. These timings do not predict hosted build time.
+
+**Reader failures.** A substitute Git process added bytes after a valid response, exited with code 42 after valid responses or stopped responding.
+At `0cfc573`, the first two trials passed and the third reached the five-second outer limit.
+The revised reader checks the final EOF and exit status. It reports `git-inventory` on failure.
+A Git response or idle request can take up to 60 s. The reader allows one second for exit and one for cleanup.
+A tree listing can use 256 MiB, a blob 128 MiB and its header 128 bytes.
+These are per-input limits. A large tree still needs memory for the index and parsed syntax.
 
 Repeat the [regression tests](../../../runner/src/git/tests.rs) in `runner/` with `cargo test --locked --offline --lib inventory_`.
 Check a moving ref, changes in six manifests and constant command counts. Unix also tests raw path bytes.

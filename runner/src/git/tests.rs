@@ -538,7 +538,9 @@ fn inventory_reads_many_sources_with_constant_git_calls() {
         assert!(revision.text(Path::new("absent.rs")).unwrap().is_none());
         CALLS.get()
     };
-    assert_eq!(calls(24), calls(1));
+    // One ls-tree and one cat-file.
+    assert_eq!(calls(1), 2);
+    assert_eq!(calls(24), 2);
 }
 
 #[test]
@@ -629,5 +631,7 @@ fn inventory_reuses_the_reader_for_changed_manifests() {
         assert_eq!(checked.findings.len(), count, "{checked:?}");
         CALLS.get()
     };
-    assert_eq!(calls(1), calls(6));
+    // The reader plus diff, ls-files and the trailer log.
+    assert_eq!(calls(1), 5);
+    assert_eq!(calls(6), 5);
 }

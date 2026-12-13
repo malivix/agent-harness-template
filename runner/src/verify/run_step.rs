@@ -22,6 +22,9 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::checks::ProgramOutput;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use crate::child::CLEANUP_LIMIT;
+use crate::child::{poll, stop_child};
 use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::verify::plan::Place;
@@ -51,9 +54,6 @@ pub const WINDOWS_ALLOWED: &[&str] = &["ProgramData", "ProgramFiles", "ProgramFi
 
 /// The prefix of the variables a CI run passes.
 const CI_PREFIX: &str = "GITHUB_";
-
-/// How often the runner asks whether the step has ended.
-const POLL: Duration = Duration::from_millis(10);
 
 /// The environment of a step, after the clear.
 pub type Env = BTreeMap<OsString, OsString>;
@@ -381,23 +381,6 @@ fn prepare_group(_: &mut Command, _: Place) -> Option<StopGroup> {
     None
 }
 
-/// Maximum time for the OS helper to signal a group or for a killed child to exit.
-const CLEANUP_LIMIT: Duration = Duration::from_secs(1);
-
-/// None means the deadline passed while the process was still alive.
-fn poll(child: &mut Child, start: Instant, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(Some(status));
-        }
-        let left = limit.saturating_sub(start.elapsed());
-        if left.is_zero() {
-            return Ok(None);
-        }
-        std::thread::sleep(POLL.min(left));
-    }
-}
-
 /// A failed group signal is a timeout diagnostic. Keep it separate from a start failure.
 fn wait(
     mut child: Child,
@@ -490,24 +473,6 @@ fn ended(status: ExitStatus, start: Instant) -> ProgramRun {
         },
         wall: start.elapsed(),
         ..ProgramRun::default()
-    }
-}
-
-/// Signal and reap the program without an unbounded wait.
-fn stop_child(child: &mut Child) -> std::io::Result<()> {
-    let killed = child.kill();
-    match poll(child, Instant::now(), CLEANUP_LIMIT) {
-        Ok(Some(_)) => Ok(()),
-        Ok(None) => {
-            killed?;
-            Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "could not reap the killed child",
-            ))
-        }
-        Err(error) => Err(std::io::Error::other(format!(
-            "could not reap the child: {error}"
-        ))),
     }
 }
 

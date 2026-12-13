@@ -161,11 +161,16 @@ fn last_complete_row(lines: &[String], summary: Option<&str>, space: usize) -> O
     let mut last = None;
     for (index, line) in lines.iter().enumerate() {
         if expected.is_none() {
-            expected = line
-                .strip_prefix("FAIL      ")
-                .or_else(|| line.strip_prefix("UNKNOWN   "))
-                .and_then(|row| row.split_once(": "))
-                .map(|(id, _)| format!("{id}.log"));
+            // A lost input produces a single UNKNOWN line without a log.
+            // After a row's details start, tool text cannot change its ID.
+            if let Some(id) = failure_id(line)
+                && lines
+                    .get(index + 1)
+                    .is_none_or(|next| failure_id(next).is_none())
+            {
+                expected = Some(format!("{id}.log"));
+            }
+            continue;
         }
         let Some(path) = line.strip_prefix("log: ").map(Path::new) else {
             continue;
@@ -180,6 +185,13 @@ fn last_complete_row(lines: &[String], summary: Option<&str>, space: usize) -> O
         expected = None;
     }
     last
+}
+
+fn failure_id(line: &str) -> Option<&str> {
+    let row = line
+        .strip_prefix("FAIL      ")
+        .or_else(|| line.strip_prefix("UNKNOWN   "))?;
+    row.split_once(": ").map(|(id, _)| id)
 }
 
 fn matches_log(path: &Path, expected: Option<&str>, folder: Option<&str>) -> bool {
@@ -516,6 +528,32 @@ mod tests {
         let shown = fit_pass(lines, 19);
         assert!(shown.contains(&"log: run/lint.log".to_owned()), "{shown:?}");
         assert!(shown.contains(&"fix: retry lint".to_owned()));
+    }
+
+    #[test]
+    fn lost_inputs_do_not_hide_the_next_steps_log() {
+        let mut lines = vec![
+            "UNKNOWN   first: not checked: missing input".to_owned(),
+            "UNKNOWN   second: not checked: missing tool".to_owned(),
+            "FAIL      build: timeout".to_owned(),
+            "fix: retry build".to_owned(),
+            "FAIL      decoy: raw tool text".to_owned(),
+            "log: run/decoy.log".to_owned(),
+        ];
+        lines.extend(vec!["detail".to_owned(); 18]);
+        lines.push("log: run/build.log".to_owned());
+        lines.push("0 passed, 1 failed, 2 unknown, 0 deferred, 0 skipped. Logs: run".to_owned());
+        let shown = fit_pass(lines, 19);
+        assert!(
+            shown.contains(&"log: run/build.log".to_owned()),
+            "{shown:?}"
+        );
+        assert!(shown.contains(&"fix: retry build".to_owned()));
+        assert!(
+            shown
+                .iter()
+                .any(|line| line.starts_with("UNKNOWN   first:"))
+        );
     }
 
     #[test]

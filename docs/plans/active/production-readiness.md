@@ -21,7 +21,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
-| Review | Both prompts met the targets in the [two-file trial](../../research/measurement/results/2026-12-13-review-locations.md) with planted faults. | Repeat with historical defects and a separate team. Check locations separately. |
+| Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
 | Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [quote lookup](../../research/measurement/results/2026-12-13-review-locations.md) brings the core to 40,250 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
@@ -65,6 +65,8 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Replay historical defects. Check disputed grades separately with `python3 -B -m unittest tools.test_score_reviews`.
+
 - [x] Compare [merge settings](#can-a-successful-job-establish-the-review-settings). Run `python3 -B -m unittest tools.test_probe_protection`.
 
 - [x] Check [existing settings](#can-an-installation-fail-after-it-writes-the-lock). Run `python3 -B -m unittest tools.test_check_existing`.
@@ -103,11 +105,14 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) confirmed a shared false alarm.
+  Next, compare reviews of complete changes. Keep the tests and grader decisions separate.
+
 - 2026-12-13. The [settings trial](#can-a-successful-job-establish-the-review-settings) confirmed the review gap.
   Next, compare a real team’s settings with a protected change.
 
 - 2026-12-13. The [paired reviews](../../research/measurement/results/2026-12-13-review-locations.md) showed that a correct finding can cite the wrong line.
-  Next, test historical failures and compare the time to verify a finding.
+  The historical trial timed the quote lookup. The time to assess a finding remains unknown.
 
 - 2026-12-13. The [unit trial](#can-installation-succeed-with-a-broken-ci-path) found two broken CI folder changes.
   The optional check identified all 512 affected units. Next, test both hosted jobs after the owner reviews OQ-007.

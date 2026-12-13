@@ -81,42 +81,84 @@ def read_grades(source, label):
     return grades
 
 
-def score_blind(digest, assignment, first, second):
+def read_sheets(files):
+    """Check each identity and digest on the same open file used for grading."""
+    sheets = []
+    identities = set()
+    for label, path, digest in files:
+        with open(path, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            identity = (info.st_dev, info.st_ino)
+            if identity in identities:
+                raise ValueError("use different files for all graders")
+            identities.add(identity)
+            data = stream.read()
+        if digest is not None and sha256(data).hexdigest() != digest:
+            raise ValueError(f"{label} digest differs from the saved value. Check the original file.")
+        sheets.append(read_grades(StringIO(data.decode("utf-8"), newline=None), label))
+    return sheets
+
+
+def apply_decisions(kinds, originals, decisions):
+    """Only a disagreement between valid grades can go to two more readers."""
+    first, second = originals
+    for thread, kind in kinds.items():
+        if not {first[thread], second[thread]} <= GRADES.get(kind, set()):
+            raise ValueError("unknown grade. Check the original grades and case types.")
+    disputed = {thread for thread in kinds if first[thread] != second[thread]}
+    if not disputed:
+        raise ValueError("no disputed threads. Use --blind.")
+    for sheet in decisions:
+        if sheet.keys() != disputed:
+            raise ValueError("supply exactly the disputed threads in each decision file")
+    return [{**original, **sheet} for original, sheet in zip(originals, decisions)]
+
+
+def score_blind(digest, assignment, first, second, *, resolution=None):
     """Join independently ordered grades using the original assignment bytes."""
     data = Path(assignment).read_bytes()
     if sha256(data).hexdigest() != digest:
         raise ValueError("assignment digest differs from the saved value")
-    with open(first, encoding="utf-8") as a, open(second, encoding="utf-8") as b:
-        if os.path.samestat(os.fstat(a.fileno()), os.fstat(b.fileno())):
-            raise ValueError("use different files for the two graders")
-        grades_a = read_grades(a, "grader A")
-        grades_b = read_grades(b, "grader B")
-
+    files = [("grader A", first, None), ("grader B", second, None)]
+    if resolution is not None:
+        digest_a, digest_b, third, fourth = resolution
+        files = [("grader A", first, digest_a), ("grader B", second, digest_b),
+                 ("grader C", third, None), ("grader D", fourth, None)]
+    grades_a, grades_b, *decisions = read_sheets(files)
     source = StringIO(data.decode("utf-8"), newline=None)
-    rows = []
-    assigned = set()
-    for number, (case, kind, reviewer, comparison) in enumerate(
-            read_table(source, "assignments", ASSIGNMENTS), 2):
+    assignments = list(read_table(source, "assignments", ASSIGNMENTS))
+    kinds = {}
+    for number, (_, kind, reviewer, comparison) in enumerate(assignments, 2):
         for thread in (reviewer, comparison):
             if thread not in grades_a or thread not in grades_b:
                 raise ValueError(f"assignment line {number} has a missing grade")
-            assigned.add(thread)
-        rows.append((case, kind, reviewer, grades_a[reviewer], grades_b[reviewer],
-                     comparison, grades_a[comparison], grades_b[comparison]))
-    result = score_rows(rows)
-    if assigned != grades_a.keys() or assigned != grades_b.keys():
+            kinds[thread] = kind
+    if decisions:
+        grades_a, grades_b = apply_decisions(kinds, (grades_a, grades_b), decisions)
+    result = score_rows(
+        (case, kind, reviewer, grades_a[reviewer], grades_b[reviewer],
+         comparison, grades_a[comparison], grades_b[comparison])
+        for case, kind, reviewer, comparison in assignments
+    )
+    if kinds.keys() != grades_a.keys() or kinds.keys() != grades_b.keys():
         raise ValueError("extra thread in the grades")
     return result
 
 
 def main(args):
+    if len(args) == 9 and args[0] == "--resolved":
+        _, digest, assignment, digest_a, first, digest_b, second, third, fourth = args
+        return score_blind(digest, assignment, first, second,
+                           resolution=(digest_a, digest_b, third, fourth))
     if len(args) == 5 and args[0] == "--blind":
         return score_blind(*args[1:])
-    if len(args) == 1 and args[0] != "--blind":
+    if len(args) == 1 and args[0] not in ("--blind", "--resolved"):
         with open(args[0], encoding="utf-8") as source:
             return score(source)
     sys.exit("Usage: python3 tools/score_reviews.py GRADES.tsv\n"
-             "   or: python3 tools/score_reviews.py --blind SHA256 ASSIGNMENTS.tsv A.tsv B.tsv")
+             "   or: python3 tools/score_reviews.py --blind SHA256 ASSIGNMENTS.tsv A.tsv B.tsv\n"
+             "   or: python3 tools/score_reviews.py --resolved SHA256 ASSIGNMENTS.tsv "
+             "SHA_A A.tsv SHA_B B.tsv C.tsv D.tsv")
 
 
 if __name__ == "__main__":

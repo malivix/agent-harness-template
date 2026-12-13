@@ -179,6 +179,9 @@ class BlindScoreTest(unittest.TestCase):
     def invoke(self, error=None):
         cmd = [sys.executable, "-B", score_reviews.__file__, "--blind", self.digest,
                self.assignment, self.first, self.second]
+        return self.check_output(cmd, error)
+
+    def check_output(self, cmd, error):
         result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
         if error is None:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -256,3 +259,84 @@ class BlindScoreTest(unittest.TestCase):
     def test_missing_sheet_never_discloses_its_path(self):
         self.first = self.first.with_name("private-grader")
         self.invoke("Cannot read")
+
+    def resolution_files(self):
+        self.third = self.first.with_name("private-third")
+        self.fourth = self.first.with_name("private-fourth")
+        # A and B disagree on the first fault and the last clean response.
+        self.write(self.first, [*self.grades[:-1], f"{223:064x}\talarm"])
+        self.write(self.second, [self.grades[0], f"{100:064x}\tmiss", *self.grades[2:]])
+        self.decisions = [f"{100:064x}\tmiss", f"{223:064x}\tclear"]
+        self.write(self.third, [self.grades[0], *self.decisions])
+        self.write(self.fourth, [self.grades[0], *reversed(self.decisions)])
+        self.originals = [self.digest, self.assignment,
+                          sha256(self.first.read_bytes()).hexdigest(), self.first,
+                          sha256(self.second.read_bytes()).hexdigest(), self.second]
+
+    def resolve(self, error=None):
+        cmd = [sys.executable, "-B", score_reviews.__file__, "--resolved",
+               *self.originals, self.third, self.fourth]
+        return self.check_output(cmd, error)
+
+    def test_only_disputed_responses_can_change(self):
+        self.resolution_files()
+        self.assertEqual(self.resolve().splitlines(), [
+            "reviewer: 12/16 hits, 1/8 alarms",
+            "comparison: 12/16 hits, 0/8 alarms",
+            "hits: both 9, reviewer only 3, comparison only 3, neither 1",
+            "alarms: both 0, reviewer only 1, comparison only 0, neither 7",
+        ])
+        self.invoke("inconsistent")
+        for digest, path in zip(self.originals[::2], self.originals[1::2]):
+            self.assertEqual(sha256(path.read_bytes()).hexdigest(), digest)
+
+    def test_require_the_original_assignment_and_both_original_grades(self):
+        self.resolution_files()
+        for path in self.originals[1::2]:
+            data = path.read_bytes()
+            path.write_bytes(data.replace(b"\n", b"\r\n"))
+            self.resolve("digest")
+            path.write_bytes(data)
+
+    def test_two_independent_decisions_must_cover_exactly_the_disputes(self):
+        self.resolution_files()
+        for path in (self.third, self.fourth):
+            for rows, reason in [
+                    (self.decisions[:-1], "disputed threads"),
+                    ([*self.decisions, f"{101:064x}\thit"], "disputed threads"),
+                    ([*self.decisions, self.decisions[0]], "repeated thread"),
+                    ([f"{100:064x}\thit", self.decisions[1]], "inconsistent")]:
+                with self.subTest(path=path.name, reason=reason):
+                    self.write(path, [self.grades[0], *rows])
+                    self.resolve(reason)
+            self.write(path, [self.grades[0], *self.decisions])
+        self.fourth.unlink()
+        os.link(self.third, self.fourth)
+        self.resolve("different files")
+
+    def test_an_invalid_original_grade_is_not_a_dispute(self):
+        self.resolution_files()
+        self.write(self.first, [self.grades[0], f"{100:064x}\tclear", *self.grades[2:-1],
+                                f"{223:064x}\talarm"])
+        self.originals[2] = sha256(self.first.read_bytes()).hexdigest()
+        self.resolve("unknown grade")
+
+    def test_invalid_decisions_cannot_pass_even_when_both_readers_agree(self):
+        self.resolution_files()
+        for path in (self.third, self.fourth):
+            self.write(path, [self.grades[0], f"{100:064x}\talarm", self.decisions[1]])
+        self.resolve("unknown grade")
+
+    def test_decisions_cannot_reuse_an_original_sheet(self):
+        self.resolution_files()
+        self.third = self.first
+        self.resolve("different files")
+
+    def test_resolution_requires_a_disagreement(self):
+        self.resolution_files()
+        for path in (self.first, self.second):
+            self.write(path, self.grades)
+        for path in (self.third, self.fourth):
+            self.write(path, [self.grades[0]])
+        self.originals[2] = self.originals[4] = sha256(self.first.read_bytes()).hexdigest()
+        self.resolve("no disputed threads")

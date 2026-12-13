@@ -47,6 +47,7 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [ ] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 - [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
+- [x] Repeat the probe on four candidate helpers. Compare the results with the [original probe](#can-a-repair-change-the-project-name).
 
 ## Gates
 
@@ -61,7 +62,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   `python3 -B tools/probe_template.py` checked the installed core. `SHORT_INPUT` names the private copy of the short file.
   Next, test changes that cross units. Distinguish the effect of the map from the effect of available skills.
 - 2026-12-13. The [fixture probe](#repeat-the-collision-without-running-the-suites) reported loss in 5/5 pairs.
-  Next, review [OQ-003](../../owner-queue.md) before changing the runner.
+  The new checks rejected three incomplete repairs. Review [OQ-003](../../owner-queue.md) before changing the runner.
 
 ## Decision log
 
@@ -70,6 +71,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
 | 2026-12-13 | **Proposed.** For a local folder with good checks, try the native command first. | The short and full setups used more tokens on these tasks. |
 | 2026-12-13 | **Proposed.** Give each fixture its own folder. See [R-135](../../rulings.md). | The second process can replace the first process’s files. |
+| 2026-12-13 | **Proposed.** Reserve the parent folder. See [R-136](../../rulings.md). | The project name affects generated files. |
 
 ## Not in scope
 
@@ -83,6 +85,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Include the plan in the task file | No comparison | not measured | The sessions started after the review. |
 | Full setup → short example | Same acceptance on the local tasks, lower token count | confounded | Skills and checks also changed. Native used 18,019 fewer tokens than short. See the [totals](../../research/measurement/results/2026-12-13-short-map.md#result). |
 | Python setup guidance | Fallback fails → shared environment passes | not measured | We tested the commands. We did not compare readers of the two guides. |
+| Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
+| Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
 
 ## Lessons
 
@@ -134,6 +138,7 @@ All five pairs passed. This experiment covers one helper. Other fixed paths stil
 ### Repeat the collision without running the suites
 
 Run `python3 -B tools/probe_fixtures.py` with rustc and Git on PATH.
+The table gives the results for the original probe at `5bb9e34`.
 The [probe](../../../tools/probe_fixtures.py) compiles a private copy of the helper.
 The first process checks its marker before and after the second process commits and exits.
 The second process also checks its marker before it exits. No timing delay controls the order.
@@ -149,6 +154,56 @@ Other Git errors invalidate the observation.
 
 This diagnostic runs on request. The current helper still loses data.
 An exit of 2 also covers an invalid control, a driver error or a timeout.
+
+### Can a repair change the project name?
+
+**Prediction.** A unique parent keeps the project name and the marker of each live fixture.
+Check two fixtures with one name in one process. Check five pairs across processes.
+Reject a repair if the project name or either marker changes. Discard the trial if a control fails.
+Use a suffix on the project name as a counterexample.
+Run the default suite and check independent paths with one process and five pairs each.
+Keep changes to the runner in disposable copies for [OQ-003](../../owner-queue.md).
+
+**Result.** Adding a suffix stopped the collision. It also changed the title in
+[`AGENTS.md`](../../../runner/src/commands/init/tests.rs) and the [export file name](../../../runner/src/commands/upstream.rs).
+A third failure came from running a Git test outside a repository. It passed after `git init`.
+
+The new probe checks both project folder names. It reads both markers while both fixtures exist.
+It then closes one fixture and checks the other marker. It repeats the check in reverse order.
+The five pairs across processes still check Git content. All five versions passed the different-name and deletion controls.
+
+| Helper in a copy of `5bb9e34` | Original exit | New exit | Observation with the new probe |
+| --- | ---: | ---: | --- |
+| Original | 1 | 1 | Lost content in one process and in 5/5 pairs across processes |
+| Add the process ID and a counter to the project name | 0 | 1 | Name changed |
+| Use the process ID alone for the parent | 0 | 1 | Lost content in one process |
+| Let the first fixture remove the second parent on exit | 0 | 1 | Lost content when the first fixture closed first |
+| Reserve a new parent for each fixture | 0 | 0 | Names and content stayed intact |
+
+### Can other test folders collide?
+
+Use a disposable Git checkout. Run `cargo test --locked --offline --no-run --message-format json` in `runner/`.
+Find each test executable in the output. Run it with `--exact` and the full test name.
+Add `--ignored` for the one hook test below. Check that one test ran and passed.
+Then start two copies together. Wait for both. Repeat five times per test.
+Count a pair as failed if either copy fails.
+
+After the shared helper reserved a unique parent, all 13 tests passed alone.
+These five tests still failed in all five pairs each. They used separate code to create their folders.
+
+| Target | Test |
+| --- | --- |
+| `harness_runner` | `hash::tests::hashes_a_fixture_file` |
+| `harness_runner` | `commands::tools_install::tests::a_matching_hash_keeps_the_file` |
+| `workon_cli` | `tests::falls_back_to_local_default` |
+| `ci_base` | `tests::not_a_pull_request_runs_branch_build` |
+| `nexo_roundtrip_hook_files` | `tests::form_moves_to_the_main_checkout` |
+
+The eight other cases covered commit checks, tool lookup, installation and the step runner.
+The next private prototype also reserved separate folders for the other paths.
+All 13 tests passed alone and all 65 pairs passed. Two overlapping default suites each passed 1,141 tests and ignored 41.
+These local results do not cover every test schedule, forced exits or other operating systems.
+The runner in this repository still needs separate checkouts or one suite at a time.
 
 ### Did the required job finish before the merge?
 

@@ -3,10 +3,12 @@
 import argparse
 import os
 import re
+import selectors
 import stat
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner/target/debug/harness"
@@ -29,28 +31,48 @@ class TrialError(ValueError):
         super().__init__(f"{problem} (settings-{code})\nhelp: {remedy}")
 
 
-def run(folder, command):
-    with (folder / "diagnostic").open("w+b") as output:
-        result = subprocess.run(
-            [RUNNER, *command], cwd=folder, stdin=subprocess.DEVNULL, check=False,
-            stdout=subprocess.DEVNULL, stderr=output, timeout=SECONDS,
-            env={"PATH": os.defpath, "HOME": str(folder)},
-        )
-        output.seek(0)
-        return result.returncode, output.read(DIAGNOSTIC_BYTES)
+def run(runner, folder, command):
+    """Stop the runner if its diagnostic exceeds the buffer or the deadline."""
+    args = [runner, *command]
+    deadline = monotonic() + SECONDS
+    error = bytearray()
+    with selectors.DefaultSelector() as selector, subprocess.Popen(
+        args, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE, env={"PATH": os.defpath, "HOME": str(folder)},
+    ) as process:
+        try:
+            selector.register(process.stderr, selectors.EVENT_READ)
+            while True:
+                left = deadline - monotonic()
+                if left <= 0 or not selector.select(left):
+                    raise subprocess.TimeoutExpired(args, SECONDS)
+                part = os.read(process.stderr.fileno(), DIAGNOSTIC_BYTES + 1 - len(error))
+                if not part:
+                    break
+                error.extend(part)
+                if len(error) > DIAGNOSTIC_BYTES:
+                    raise TrialError("diagnostic", "runner diagnostic too long",
+                                     "inspect the settings in a private disposable copy")
+            return process.wait(timeout=deadline - monotonic()), error
+        finally:
+            if process.poll() is None:
+                process.kill()
 
 
-def rejection(name, data):
-    """Only init sees the tool settings. No verification loads a project gate."""
+def rejection(runner, name, data):
+    """Return None on acceptance, or a location suffix (empty if no line is available).
+
+    Only init sees tool settings. No verification loads a project gate.
+    """
     with TemporaryDirectory(dir="/tmp") as work:
         folder = Path(work).resolve()
         target = folder / "harness" / name
         if name == "tools.toml":
             target.parent.mkdir()
-        elif run(folder, INIT)[0]:
+        elif run(runner, folder, INIT)[0]:
             raise TrialError("setup", "cannot install the control", "check the runner and template")
         target.write_bytes(data)
-        code, error = run(folder, PROBES[name])
+        code, error = run(runner, folder, PROBES[name])
         if code == 0:
             return None
         match = re.match(re.escape(os.fsencode(target)) + rb"(:[0-9]+)?: ", error)
@@ -59,9 +81,9 @@ def rejection(name, data):
         return (match[1] or b"").decode("ascii")
 
 
-def check(name, data):
-    line = rejection(name, data)
-    if line is None and rejection(name, b"[invalid\n") is None:
+def check(runner, name, data):
+    line = rejection(runner, name, data)
+    if line is None and rejection(runner, name, b"[invalid\n") is None:
         raise TrialError("control", f"runner accepted a broken `{name}`", "check the runner build and command")
     return line
 
@@ -113,13 +135,17 @@ def snapshot(project):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
-    project = parser.parse_args().project
+    parser.add_argument("--runner", type=Path, default=RUNNER, help="absolute path to the trusted runner")
+    args = parser.parse_args()
+    project = args.project
     try:
+        if not args.runner.is_absolute():
+            raise TrialError("runner", "relative runner path", "use the absolute path to the trusted runner")
         inputs = snapshot(project)
         if not inputs:
             print("no retained settings in scope")
             return 0
-        results = {name: check(name, data) for name, data in inputs.items()}
+        results = {name: check(args.runner, name, data) for name, data in inputs.items()}
         if snapshot(project) != inputs:
             raise TrialError("changed", "settings changed during the trial", "repeat with a stable copy")
     except TrialError as error:

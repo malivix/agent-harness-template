@@ -96,16 +96,16 @@ The runner keeps these files. It can write the lock and change permissions befor
 An upgrade preview can say `up to date` with invalid settings.
 
 For an optional local check on macOS or Linux, start in the project root.
-Use a trusted template clone and the same revision you plan to install.
-With the locked sources in the Cargo cache, run these commands.
+Use a trusted clone at the revision you plan to install.
+Set `runner` to the absolute path of the binary you checked in section 2.
 
 ```sh
 template=~/src/agent-harness-template
-(cd "$template/runner" && cargo build --locked --offline --bin harness --target-dir target) &&
-    python3 -I -B "$template/tools/check_existing.py" "$PWD"
+runner=~/.cargo/bin/harness
+python3 -I -B "$template/tools/check_existing.py" --runner "$runner" "$PWD"
 ```
 
-The [check](../../tools/check_existing.py) uses the debug runner in the template clone.
+If you omit `--runner`, the [check](../../tools/check_existing.py) uses `runner/target/debug/harness` in the clone.
 It copies each of the three files separately into a private temporary folder.
 It does not run project commands. Keep the inputs stable. Do not supply files that contain secrets.
 
@@ -116,7 +116,7 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
 - Exit 2 means the trial could not confirm the result. Follow the help line.
   Use regular files of at most 1 MiB each. Review larger files separately.
 
-These codes apply to the Python command. If the build fails, resolve that error first.
+The check stops if a runner command exceeds 10 seconds or sends more than 4,096 bytes to standard error.
 The check cannot prove that the settings work together, that a tool exists or that the project passes its checks.
 
 ### Install the files

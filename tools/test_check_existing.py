@@ -1,5 +1,6 @@
 """Check the read-only adoption trial against the built runner."""
 
+import json
 import shlex
 import shutil
 import subprocess
@@ -97,20 +98,23 @@ class ExistingSettings(unittest.TestCase):
         self.assertIn("settings-control", output)
         self.assertNotIn("parsed", output)
 
-    def test_invalid_quality_and_valid_program_named_like_the_builtin(self):
+    def test_invalid_quality_and_repair(self):
+        (self.settings / "quality.toml").write_text("version = 1\nprivate-value = 2\n")
+        self.assertIn("harness/quality.toml:2", self.invoke(1))
+        (self.settings / "quality.toml").write_text("version = 1\n")
+        self.assertIn("parsed harness/quality.toml", self.invoke(0))
+
+    def test_project_program_named_like_the_builtin_does_not_run(self):
         marker = self.root / "program ran"
         (self.settings / "gates.toml").write_text(
             'version = 1\n[repo]\ndefault_branch = "main"\n[[fast]]\nid = "agents-md"\n'
-            f'program = "touch"\nargs = ["{marker}"]\ntimeout_s = 5\n'
+            f'program = "touch"\nargs = [{json.dumps(str(marker), ensure_ascii=False)}]\ntimeout_s = 5\n'
             'parser = "exit-code"\nmeasure = "QM-38"\n'
         )
-        (self.settings / "quality.toml").write_text("version = 1\nprivate-value = 2\n")
-        output = self.invoke(1)
-        self.assertIn("parsed harness/gates.toml", output)
-        self.assertIn("harness/quality.toml:2", output)
-        self.assertFalse(marker.exists())
         (self.settings / "quality.toml").write_text("version = 1\n")
-        self.assertIn("parsed harness/quality.toml", self.invoke(0))
+        output = self.invoke(0)
+        self.assertIn("parsed harness/gates.toml", output)
+        self.assertIn("parsed harness/quality.toml", output)
         self.assertFalse(marker.exists())
 
     def test_change_during_read_cannot_publish_a_success(self):
@@ -123,6 +127,24 @@ class ExistingSettings(unittest.TestCase):
         output = self.substitute(f'echo "[other]" > {shlex.quote(str(target))}\nexec {command}\n')
         self.assertIn("settings-changed", output)
         self.assertNotIn("parsed", output)
+
+    def test_limit_noisy_diagnostics_during_execution(self):
+        (self.settings / "tools.toml").write_text("[tool]\n")
+        output = self.substitute("dd if=/dev/zero bs=4097 count=1 >&2\nexit 0\n")
+        self.assertIn("settings-diagnostic", output)
+        self.assertNotIn("parsed", output)
+
+    def test_trial_uses_the_selected_runner(self):
+        (self.settings / "tools.toml").write_text("[tool]\n")
+        runner = self.root.parent / "runner path"
+        runner.write_text("#!/bin/sh\nexit 0\n")
+        runner.chmod(0o700)
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, "--runner", runner, self.root],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("settings-control", result.stdout)
 
 
 if __name__ == "__main__":

@@ -424,6 +424,10 @@ The focused verification needs no project tool. Its success cannot establish tha
     python3 -B -m unittest tools.test_check_existing
 ```
 
+The tests expect the native build at `runner/target/debug/harness`. Check the path if you use a custom target.
+The guide selects the installed runner by its absolute path. A test checks that this selection takes effect.
+A test with 4,097 bytes of diagnostic output checks the 4,096-byte limit during execution.
+
 Each file has a separate temporary project. The tool check uses `init`.
 The gates check runs the built-in `check agents-md`. The quality check uses the core gates and a focused verification.
 For each success, the same command must reject a malformed file at the expected path.

@@ -146,7 +146,7 @@ def marker_names():
     try:
         import tomllib
     except ImportError:
-        raise TrialError("python", "missing tomllib", "use Python 3.11 or later for --unit-paths") from None
+        raise TrialError("python", "missing `tomllib`", "use Python `3.11` or later for `--unit-paths`") from None
     names = {}
     try:
         for path in (ROOT / "packs").glob("*/pack.toml"):
@@ -222,7 +222,7 @@ def split_units(folder):
         with (folder / "harness/project.toml").open("rb") as stream:
             data = stream.read(FILE_BYTES + 1)
         if len(data) > FILE_BYTES:
-            raise TrialError("unit-size", "generated project exceeds 1 MiB", "review the complete layout separately")
+            raise TrialError("unit-size", "generated project exceeds `1 MiB`", "review the complete layout separately")
         project = tomllib.loads(data.decode())
         units = project.get("unit", [])
         setup = project["ci"]["setup"]
@@ -231,26 +231,36 @@ def split_units(folder):
         if not all(isinstance(line, str) for line in setup):
             raise TypeError
         paths = [unit["path"] for unit in units]
-        split = [index for index, path in enumerate(paths, 1)
-                 if re.search(r"[ \t]", path) and any(line.startswith(f"cd {path} && ") for line in setup)]
-        return len(paths), split
+        return len(paths), affected_units(paths, setup)
     except (OSError, KeyError, TypeError, RecursionError, tomllib.TOMLDecodeError, UnicodeError):
         raise TrialError("unit-output", "cannot read generated units", "check the runner and template") from None
 
 
-def check_units(runner, markers):
+def affected_units(paths, setup):
+    return [index for index, path in enumerate(paths, 1)
+            if re.search(r"[ \t]", path) and any(line.startswith(f"cd {path} && ") for line in setup)]
+
+
+def check_units(runner, markers, names):
     with TemporaryDirectory(dir="/tmp") as work:
         folder = Path(work).resolve()
-        for marker in markers:
-            path = folder / marker
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch(exist_ok=False)
+        try:
+            for marker in markers:
+                path = folder / marker
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(exist_ok=False)
+            # Two distinct parents on the source volume can become one in /tmp.
+            if scan_markers(folder, names) != markers:
+                raise FileExistsError
+        except (FileExistsError, NotADirectoryError):
+            raise TrialError("unit-copy", "temporary layout differs from the source",
+                             "use a system that preserves all folder names") from None
         code, error = run(runner, folder, UNIT_INIT)
         if code == 3 and error.startswith(b"harness/gates.toml:") and b"must be kebab case" in error:
             return TrialError("unit-name", "runner rejected a generated step ID",
                               "check unit names in a disposable copy before installation")
         if code:
-            raise TrialError("unit-init", "cannot install the layout", "check init in a disposable copy")
+            raise TrialError("unit-init", "cannot install the layout", "check `init` in a disposable copy")
         return split_units(folder)
 
 
@@ -262,8 +272,8 @@ def report_units(result):
     if len(split) > REPORT_LIMIT:
         print(f"{len(split)} affected units. Showing the first {REPORT_LIMIT}.")
     for index in split[:REPORT_LIMIT]:
-        print(TrialError("unit-path", f"unquoted space or tab in CI setup for unit {index}",
-                         "check the corresponding [[unit]] in a disposable install before using CI"))
+        print(TrialError("unit-path", f"unquoted space or tab in CI setup for unit `{index}`",
+                         "check the corresponding `[[unit]]` in a disposable install before using CI"))
     if not split:
         noun = "unit" if count == 1 else "units"
         print(f"checked {count} {noun} for unquoted spaces and tabs in CI folder changes")
@@ -284,7 +294,7 @@ def main():
         names = marker_names() if args.unit_paths else {}
         markers = scan_markers(project, names) if names else set()
         results = {name: check(args.runner, name, data) for name, data in inputs.items()}
-        units = check_units(args.runner, markers) if markers else None
+        units = check_units(args.runner, markers, names) if markers else None
         if names and scan_markers(project, names) != markers:
             raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")
         if snapshot(project) != inputs:
@@ -293,7 +303,7 @@ def main():
         print(error)
         return 2
     except subprocess.TimeoutExpired:
-        print(f"runner exceeded {SECONDS} seconds (settings-timeout)\nhelp: retry with a release build in a private copy")
+        print(f"runner exceeded `{SECONDS}` seconds (settings-timeout)\nhelp: retry with a release build in a private copy")
         return 2
     except (OSError, subprocess.SubprocessError):
         print("cannot complete the trial (settings-runner)\nhelp: build the runner and check temporary storage")

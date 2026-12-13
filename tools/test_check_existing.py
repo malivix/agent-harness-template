@@ -1,6 +1,7 @@
 """Check the read-only adoption trial against the built runner."""
 
 import json
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -183,8 +184,8 @@ class UnitPaths(unittest.TestCase):
         before = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
         output = self.invoke(1)
         self.assertEqual(output.count("(settings-unit-path)"), 2)
-        self.assertIn("unit 1", output)
-        self.assertIn("unit 2", output)
+        self.assertIn("unit `1`", output)
+        self.assertIn("unit `2`", output)
         self.assertIn("settings-format", output)
         self.assertEqual({path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}, before)
 
@@ -212,16 +213,24 @@ class UnitPaths(unittest.TestCase):
         (self.root / "package.json").symlink_to(target)
         self.assertIn("settings-unit-input", self.invoke(2))
 
+    def test_tab_inside_a_parent(self):
+        self.mark("private\tapps/cart/package.json")
+        self.assertIn("unit `1` (settings-unit-path)", self.invoke(1))
+
     def test_literal_separator_inside_a_parent(self):
         self.mark("private && apps/cart/package.json")
         self.assertIn("settings-unit-path", self.invoke(1))
 
+    def write_runner(self, program):
+        runner = self.root.parent / "runner"
+        runner.write_text("#!/bin/sh\n" + program)
+        runner.chmod(0o700)
+        return runner
+
     def test_changed_marker_cannot_publish_a_result(self):
         marker = self.mark("private apps/cart/package.json")
-        runner = self.root.parent / "runner"
-        runner.write_text("#!/bin/sh\n" + shlex.join(["rm", str(marker)]) + "\nexec "
-                          + shlex.quote(str(ROOT / "runner/target/debug/harness")) + ' "$@"\n')
-        runner.chmod(0o700)
+        command = shlex.quote(str(ROOT / "runner/target/debug/harness"))
+        runner = self.write_runner(shlex.join(["rm", str(marker)]) + f'\nexec {command} "$@"\n')
         output = self.invoke(2, "--runner", runner)
         self.assertIn("settings-changed", output)
         self.assertNotIn("settings-unit-path", output)
@@ -237,20 +246,35 @@ class UnitPaths(unittest.TestCase):
         output = self.invoke(1)
         self.assertIn("8 affected units", output)
         self.assertLessEqual(len(output.splitlines()), 14)
+        self.assertEqual(output.count("(settings-unit-path)"), 5)
+        for index in range(1, 6):
+            self.assertIn(f"unit `{index}` (settings-unit-path)", output)
+        self.assertNotIn("unit `6`", output)
 
     def test_invalid_generated_data_stops_the_trial(self):
         self.mark("apps/orders/setup.py")
-        runner = self.root.parent / "runner"
-        runner.write_text("#!/bin/sh\nmkdir harness\necho 'unit = {}' > harness/project.toml\n"
-                          "echo '[ci]' >> harness/project.toml\necho 'setup = []' >> harness/project.toml\n")
-        runner.chmod(0o700)
+        runner = self.write_runner(
+            "mkdir harness\necho 'unit = {}' > harness/project.toml\n"
+            "echo '[ci]' >> harness/project.toml\necho 'setup = []' >> harness/project.toml\n"
+        )
         self.assertIn("settings-unit-output", self.invoke(2, "--runner", runner))
+
+    def test_trial_must_preserve_different_parent_names(self):
+        # Supply distinct paths even when the host cannot store both source folders.
+        trial = runpy.run_path(str(SCRIPT))
+        markers = {Path("apps/cart/requirements.txt"), Path("Apps/cart/package.json")}
+        with TemporaryDirectory(dir="/tmp") as work:
+            (Path(work) / "Apps").mkdir()
+            if (Path(work) / "apps").exists():
+                with self.assertRaisesRegex(trial["TrialError"], "settings-unit-copy"):
+                    trial["check_units"](trial["RUNNER"], markers, trial["marker_names"]())
+            else:
+                result = trial["check_units"](trial["RUNNER"], markers, trial["marker_names"]())
+                self.assertIn("settings-unit-name", str(result))
 
     def test_no_project_from_the_selected_runner(self):
         self.mark("apps/orders/setup.py")
-        runner = self.root.parent / "runner"
-        runner.write_text("#!/bin/sh\nexit 0\n")
-        runner.chmod(0o700)
+        runner = self.write_runner("exit 0\n")
         self.assertIn("settings-unit-output", self.invoke(2, "--runner", runner))
 
 

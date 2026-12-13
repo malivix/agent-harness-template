@@ -778,6 +778,241 @@ sys.addaudithook(create)
         self.assertNotIn("Private", result.stderr)
         self.assertIn("selection", result.stderr)
 
+    def test_watch_detects_a_nested_change_without_opening_the_document(self):
+        nested = self.note.parent / "team"
+        nested.mkdir()
+        correction = nested / "Private.md"
+        correction.write_bytes(b"\x00")
+        args = ("--watch", "docs/team", "--anchor", "wave", "docs/source.md")
+        first = self.review("--repeat", "start", *args)
+        self.assertIn("read 1:5-6", first)
+        token, digest = first.split()[1], first.split()[3]
+        repeat = ("--repeat", token, *args)
+        self.assertIn("same lookup", self.review(*repeat))
+        correction.write_text("A new rule.")
+        self.assertIn("changed", self.review(*repeat, error=True))
+        self.review("--expect", digest, *args, error=True)
+
+    def test_watch_requires_each_subfolder_before_reading_any_document(self):
+        nested = self.note.parent / "team"
+        nested.mkdir()
+        args = ("--watch", "docs", "--anchor", "wave", "docs/source.md")
+        first = self.review("--repeat", "start", "--watch", "docs/team", *args)
+        token = first.split()[1]
+        repeat = ("--repeat", token, *args)
+        self.review(*repeat, error=True)
+        self.review("--repeat", token, *args[2:], error=True)
+        self.review("--expect", first.split()[3], *args[2:], error=True)
+        self.assertIn("subfolder", self.review(*args, error=True))
+        (nested / "Private").mkdir()
+        self.note.write_bytes(b"\x00")
+        self.assertIn("subfolder", self.review("--watch", "docs/team", *args, error=True))
+
+    def test_watch_rejects_an_ambiguous_folder(self):
+        import os
+
+        folder = self.note.parent / "team"
+        folder.mkdir()
+        args = ("--anchor", "wave", "docs/source.md", "--watch", "docs/team")
+        for extra in ("../docs", "docs//team", "docs/team/..", "docs/team"):
+            with self.subTest(extra=extra):
+                self.review(*args, "--watch", extra, error=True)
+        for name in (".Private.md", "Private.MD", "Private.md", "Private.txt"):
+            with self.subTest(name=name):
+                other = folder / name
+                if name.endswith(".txt"):
+                    other.symlink_to(self.note.parent)
+                elif name == "Private.md":
+                    os.mkfifo(other)
+                else:
+                    other.write_text("Private note")
+                try:
+                    self.review(*args, error=True)
+                finally:
+                    other.unlink()
+        (folder / "ab.md").touch()
+        other = folder / "AB.md"
+        if not other.exists():
+            other.touch()
+            self.review(*args, error=True)
+
+    def test_watch_checks_large_folders_during_the_read(self):
+        for i in range(128):
+            (self.note.parent / f"Private{i}.md").write_bytes(b"\0")
+        args = ("--watch", "docs", "--anchor", "wave", "docs/source.md")
+        first = self.review("--repeat", "start", *args)
+        (self.note.parent / "index.txt").touch()
+        result = self.review("--repeat", first.split()[1], *args)
+        self.assertIn("metadata only", result)
+        trigger = """
+count = 0
+def check(event, args):
+    global count
+    if event != 'open':
+        return
+    if str(args[0]).startswith('Private'):
+        raise AssertionError('unexpected read')
+    if args[0] == 'source.md':
+        count += 1
+        if count == 2:
+            os.unlink('docs/Private3.md')
+sys.addaudithook(check)
+"""
+        result = self.run_with_hook(trigger, *args)
+        self.assertFalse((self.note.parent / "Private3.md").exists())
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("watched files changed", result.stderr)
+        self.assertNotIn("Private", result.stderr)
+
+    def test_watch_checks_folder_identity_and_timestamps(self):
+        from os import utime
+
+        nested = self.note.parent / "team"
+        nested.mkdir()
+        args = ("--watch", "docs/team", "--anchor", "wave", "docs/source.md")
+        token = self.review("--repeat", "start", *args).split()[1]
+        nested.rename(self.root / "old")
+        nested.mkdir()
+        self.review("--repeat", token, *args, error=True)
+        other = nested / "Private.md"
+        other.write_text("First")
+        token = self.review("--repeat", "start", *args).split()[1]
+        utime(other, (1000000000, 1000000000))
+        self.review("--repeat", token, *args, error=True)
+        current = self.review("--repeat", "start", *args).split()[1]
+        other.rename(nested / "different.md")
+        self.review("--repeat", current, *args, error=True)
+
+    def test_watch_detects_a_name_change_even_if_the_file_version_matches(self):
+        import os
+
+        # Model a rename on a coarse clock. Expose one hard link at a time.
+        nested = self.note.parent / "team"
+        nested.mkdir()
+        (nested / "first.md").touch()
+        os.link(nested / "first.md", nested / "second.md")
+        trigger = """
+from contextlib import contextmanager
+listing = os.scandir
+@contextmanager
+def view(folder):
+    with listing(folder) as entries:
+        yield (entry for entry in entries if entry.name != hidden)
+os.scandir = view
+os.supports_fd = os.supports_fd | {view}
+"""
+        args = ("--watch", "docs/team", "--anchor", "wave", "docs/source.md")
+        first = self.run_with_hook(
+            trigger + "hidden = 'second.md'", "--repeat", "start", *args
+        )
+        self.assertEqual(first.returncode, 0, first)
+        token = first.stdout.split()[1]
+        second = self.run_with_hook(
+            trigger + "hidden = 'first.md'", "--repeat", token, *args
+        )
+        self.assertEqual(second.returncode, 2, second)
+        self.assertEqual(second.stdout, "")
+        self.assertIn("changed", second.stderr)
+
+    def test_watch_errors_hide_names_and_full_reports_explain_coverage(self):
+        args = ("--anchor", "wave", "docs/source.md", "--watch", "docs")
+        self.review(*args, "docs/Private.md", error=True)
+        for extra in ((), ("--repeat", "start")):
+            with self.subTest(extra=extra):
+                self.assertIn("metadata only", self.review(*extra, *args))
+
+    def test_watch_stops_on_a_file_that_becomes_a_directory(self):
+        # Replace an entry between listing its parent and opening the child.
+        trigger = """
+def change(event, args):
+    if event == 'open' and args[0] == 'team.md':
+        os.unlink('docs/team.md')
+        os.mkdir('docs/team.md')
+sys.addaudithook(change)
+"""
+        (self.note.parent / "team.md").touch()
+        result = self.run_with_hook(
+            trigger, "--watch", "docs", "--watch", "docs/team.md",
+            "--anchor", "wave", "docs/source.md"
+        )
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("help:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_watch_rejects_directory_and_document_name_conflicts(self):
+        folder = self.note.parent / "Team.md"
+        folder.mkdir()
+        # Two case variants can coexist on Linux. A .md folder alone is ambiguous too.
+        other = self.note.parent / "team.md"
+        if not other.exists():
+            other.touch()
+        self.review("--watch", "docs", "--watch", "docs/Team.md",
+                    "--anchor", "wave", "docs/source.md", error=True)
+
+    def test_watch_bounds_work_across_folders_including_ignored_names(self):
+        for i in range(17):
+            (self.note.parent / f"notes{i}").mkdir()
+        args = ("--anchor", "wave", "docs/source.md")
+        paths = [arg for i in range(17) for arg in ("--watch", f"docs/notes{i}")]
+        self.assertIn("watch limit", self.review(*paths, *args, error=True))
+        trigger = """
+from contextlib import contextmanager
+listing = os.scandir
+@contextmanager
+def view(folder):
+    with listing(folder) as entries:
+        item = next(entries)
+        yield (item for i in range(count))
+os.scandir = view
+os.supports_fd = os.supports_fd | {view}
+"""
+        for size, count in ((5, 4097), (150, 3600)):
+            with self.subTest(size=size):
+                files = [self.note.parent / f"notes{i}" / ("x" * size) for i in range(2)]
+                for file in files:
+                    file.touch()
+                result = self.run_with_hook(
+                    trigger + f"count = {count}", *paths[:4], *args
+                )
+                for file in files:
+                    file.unlink()
+                self.assertEqual(result.returncode, 2, result)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("watch limit", result.stderr)
+
+    def test_watch_detects_mode_changes_when_timestamps_match(self):
+        # Expose two permission modes for the same stable directory entry.
+        trigger = """
+from contextlib import contextmanager
+from types import SimpleNamespace
+listing = os.scandir
+def item(entry):
+    info = entry.stat(follow_symlinks=False)
+    def version(*, follow_symlinks):
+        assert not follow_symlinks
+        return SimpleNamespace(
+            st_mode=mode, st_dev=info.st_dev, st_ino=info.st_ino, st_size=info.st_size,
+            st_mtime_ns=info.st_mtime_ns, st_ctime_ns=info.st_ctime_ns,
+        )
+    return SimpleNamespace(name=entry.name, stat=version)
+@contextmanager
+def view(folder):
+    with listing(folder) as entries:
+        yield (item(entry) for entry in entries)
+os.scandir = view
+os.supports_fd = os.supports_fd | {view}
+"""
+        args = ("--watch", "docs", "--anchor", "wave", "docs/source.md")
+        first = self.run_with_hook(trigger + "mode = 0o100644", "--repeat", "start", *args)
+        self.assertEqual(first.returncode, 0, first)
+        token = first.stdout.split()[1]
+        second = self.run_with_hook(trigger + "mode = 0o100600", "--repeat", token, *args)
+        self.assertEqual(second.returncode, 2, second)
+        self.assertIn("changed", second.stderr)
+        self.assertEqual(second.stdout, "")
+
     def test_repeat_receipt_depends_on_counts_and_rows(self):
         import hashlib
 

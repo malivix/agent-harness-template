@@ -48,7 +48,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
-- [ ] Repeat review with fresh changes across files and matching controls. Score the private grades with `python3 -B tools/score_reviews.py "$GRADES"`.
+- [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
@@ -90,6 +90,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   The direct command found all four faults. Next, measure its cost on a real workspace with a restored build.
 - 2026-12-13. The [review replay](#can-two-reviews-share-a-checkout) kept 10/10 pairs separate.
   Next, grade fresh changes. Keep the input comparison separate from the grades.
+- 2026-12-13. The [counter](#can-a-grade-change-sides) rejected all 500 changes to the assignments.
+  The [historical trials](#which-historical-failures-can-we-use) identified a partial repair that changed the failing assertion.
+  Next, select fresh cases by the failure they expose.
 
 ## Decision log
 
@@ -104,6 +107,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Test an old false pass and a new edit after repair. See [R-139](../../rulings.md). | The snapshot can hide the first failure. A check of all files on upgrade can hide the next selection error. |
 | 2026-12-13 | **Proposed.** Check restored Cargo inputs with a separate build. See [R-140](../../rulings.md). | The selected tests can still run an old binary. |
 | 2026-12-13 | **Proposed.** Separate review inputs. See [R-141](../../rulings.md). | The second task can replace the first before the reviewer starts. |
+| 2026-12-13 | **Proposed.** Match grades by thread. See [R-142](../../rulings.md). | The same header can conceal an exchange of the prompt results. |
 
 ## Not in scope
 
@@ -129,6 +133,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Review folder per shell | 0/10 → 10/10 pairs intact | helped | Different paths kept both tasks. We compared the bytes before any model read them. |
 | Show the submodule ID in the diff | 1/2 → 2/2 changes visible | helped | Comparing the diff with a second copy missed the same change twice. |
+| Check disagreement for both prompts and run the original command | 11/14 → 14/14 changes detected | helped | The first tests checked disagreement only for the comparison prompt. |
 
 ## Lessons
 
@@ -341,6 +346,47 @@ The next private prototype also reserved separate folders for the other paths.
 All 13 tests passed alone and all 65 pairs passed. Two overlapping default suites each passed 1,141 tests and ignored 41.
 These local results do not cover every test schedule, forced exits or other operating systems.
 The runner in this repository still needs separate checkouts or one suite at a time.
+
+### Can a grade change sides?
+
+**Yes.** At `b5d1805`, I exchanged the two groups of three fields in all 24 test rows.
+I kept the header. The reviewer result changed from 13 hits and one alarm to 12 hits and no alarms.
+The comparison changed in the opposite direction. These are artificial grades. This trial did not check the original grades.
+
+For new trials, [match the two grade files by thread](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
+Run `python3 -B -m unittest tools.test_score_reviews`. Expect `OK`.
+The tests reverse the order of one grader's rows, then check both totals and the overlap.
+Separate tests change the assignments, omit grades and submit one file twice.
+
+On macOS, 500 generated tables gave the same totals with both commands and the previous counter.
+Each trial used 16 faults and eight controls. Each grade file had a separate shuffle.
+Swapping the two thread digests in one assignment after recording the digest caused 500 rejections.
+These are checks of the calculation. They provide no additional reviewer observations.
+
+I changed one operation at a time in 14 temporary copies.
+The first tests missed three changes. Two ignored one grader for the reviewer prompt.
+One returned an empty result from the original command. The new tests caught all 14.
+Independent review found a missing check of the final newline and a test that failed on Python 3.9.
+The revised tests caught an extra newline. All 20 passed on macOS with Python 3.9.6 and 3.14.7.
+They also passed on Python 3.11.2 in an offline Linux container on the same host. Each suite took less than two seconds.
+
+### Which historical failures can we use?
+
+At `b5d1805`, 36 commits outside merges had a subject that started with `fix(`.
+Of those, 22 changed at least two Rust paths under `runner/src` and added a `#[test]` line in the runner.
+The source count excludes paths with a tests folder and files with the names tests.rs or fixture.rs. Inline tests can inflate the count.
+It does not establish 22 independent defects.
+
+I kept the original test in each of three private experiments. I tried both changes together, each alone and neither.
+Each build used new target and build folders with Rust 1.100.0 on macOS.
+The first test passed with one change. The second needed both changes to correct the same failure.
+One partial repair in the third experiment fixed the target failure but failed a later assertion.
+A narrower edit restored the intended failure in both incomplete cases that I repeated.
+The initial comparisons used 12 builds. The repeat used two. Each took less than 15 seconds.
+
+Exclude these development cases from the score. For each new case, record the expected failure and its cause before testing.
+Compare the failing assertion and the observed result after each partial repair.
+Reject a case if an unrelated failure supplies the only evidence. Keep the solutions and grades private.
 
 ### Can two reviews share a checkout?
 

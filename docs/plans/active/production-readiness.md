@@ -36,6 +36,8 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
+The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
+
 ## Steps
 
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
@@ -44,6 +46,7 @@ The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guid
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [ ] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
+- [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 
 ## Gates
 
@@ -57,6 +60,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) finished.
   `python3 -B tools/probe_template.py` checked the installed core. `SHORT_INPUT` names the private copy of the short file.
   Next, test changes that cross units. Distinguish the effect of the map from the effect of available skills.
+- 2026-12-13. The [fixture probe](#repeat-the-collision-without-running-the-suites) reported loss in 5/5 pairs.
+  Next, review [OQ-003](../../owner-queue.md) before changing the runner.
 
 ## Decision log
 
@@ -64,6 +69,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | --- | --- | --- |
 | 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
 | 2026-12-13 | **Proposed.** For a local folder with good checks, try the native command first. | The short and full setups used more tokens on these tasks. |
+| 2026-12-13 | **Proposed.** Give each fixture its own folder. See [R-135](../../rulings.md). | The second process can replace the first process’s files. |
 
 ## Not in scope
 
@@ -92,6 +98,57 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 **Proposed.** Test the following additional risks before using the harness with a large team.
 The results below use disposable projects and debug builds on one macOS host.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can two runner test processes share a checkout?
+
+**Open issue [OQ-003](../../owner-queue.md).** Use separate checkouts or run one suite at a time.
+The verification lock does not cover an independent `cargo test`.
+A different Cargo target folder alone cannot isolate [the test fixture](../../../runner/src/fixture.rs).
+The helper uses the manifest directory and deletes the previous folder with the same test name.
+
+At `dbb086f`, I ran `harness verify fast` from the root and `cargo test --locked --offline` from `runner/` at the same time.
+The checkout had local guide edits. The gate recorded `clean: false`. No tracked runner files changed.
+Both suites reported missing Git files. The `runner-test` step reported seven failed tests. The direct suite reported eleven.
+The runner removed the first log during normal rotation. I read it before rotation.
+The direct log remains in `.artifacts/short-comparison/overlap`.
+The two suites passed when I ran them separately.
+
+I repeated both commands in a clean local clone of the merge base `dc70659`.
+I removed the clone’s remote to run the full fast list on the default branch. The commit check skipped without a merge base.
+The first pair passed. The runner compiled dependencies before it ran the tests.
+For the next pair, I started Cargo when the runner created its test output file.
+The `runner-test` step reported 16 failed tests. The direct suite reported eight.
+Both failed in `accepts_breaking_mark`. One process tried to remove the folder while Git initialized it.
+The timing and failure counts can vary.
+
+I kept the local records under `.artifacts/short-comparison/`.
+Use `clean41/` for the first pair and `warm41/` for the second.
+Each folder contains `gate.json`, `runner-test.stdout` and `direct`.
+
+In a temporary copy, I started two processes. Each created a fixture and committed its own marker.
+The first process waited for the second commit. Both then checked their own file and Git content.
+Different names passed. The first process lost its marker in all five pairs that used the same name.
+A private prototype reserved a new folder for each process and removed only that folder on exit.
+All five pairs passed. This experiment covers one helper. Other fixed paths still need review.
+
+### Repeat the collision without running the suites
+
+Run `python3 -B tools/probe_fixtures.py` with rustc and Git on PATH.
+The [probe](../../../tools/probe_fixtures.py) compiles a private copy of the helper.
+The first process checks its marker before and after the second process commits and exits.
+The second process also checks its marker before it exits. No timing delay controls the order.
+The probe must detect a planted file deletion before it runs five pairs with identical names.
+A missing marker file, a missing Git HEAD file or a marker absent from the commit counts as loss.
+Other Git errors invalidate the observation.
+
+| Input | Observation | Exit |
+| --- | --- | ---: |
+| Current helper from `dbb086f` | Different names passed. Same names lost content in 5/5 pairs. | 1 |
+| Private prototype | Different names passed. Same names lost content in 0/5 pairs. | 0 |
+| No rustc on PATH | No valid evidence | 2 |
+
+This diagnostic runs on request. The current helper still loses data.
+An exit of 2 also covers an invalid control, a driver error or a timeout.
 
 ### Did the required job finish before the merge?
 

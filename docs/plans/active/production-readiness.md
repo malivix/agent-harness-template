@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,091 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,200 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -50,7 +50,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
-- [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
+- [x] Check the [installed instructions](#can-an-installation-pass-without-its-instructions), the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 - [x] Compare Cargo selections with `python3 -B tools/probe_cargo_scope.py`. Check the [expected exit codes](#can-a-shared-input-hide-a-cargo-failure).
 - [x] Repeat the [restore trial](#can-all-units-pass-with-an-old-test-binary) with default and separate build folders.
@@ -96,11 +96,14 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [recovery command](#can-the-recovery-command-miss-a-library-defect) detected all six faults.
   The [workspace trial](#what-does-a-fresh-build-cost-on-a-real-workspace) exposed failures outside the changed package.
   Next, compare the cost and failures on a second host.
+- 2026-12-13. The [installation trial](#can-an-installation-pass-without-its-instructions) found all 14 missing files in a clone.
+  Next, check which instructions agents use in a real project with local edits.
 
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Link the core instructions from the installation guide. Check the Git listing after staging. | The links check can see files that a clone will lack. |
 | 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
 | 2026-12-13 | **Proposed.** For a local folder with good checks, try the native command first. | The short and full setups used more tokens on these tasks. |
 | 2026-12-13 | **Proposed.** Give each fixture its own folder. See [R-135](../../rulings.md). | The second process can replace the first process’s files. |
@@ -128,6 +131,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
+| Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 109 words. The check still accepts empty files. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
@@ -187,6 +191,49 @@ I also installed the core from `25eea1a` into two folders. I edited one copy of 
 The upgrade preview reported `update` for the original and `skip-edited` for the local copy. It changed neither file.
 After two upgrades, the first folder had the new runbook. The second retained the local edit and the new `.harness-new` copy.
 Both folders passed `harness verify fast`.
+
+### Can an installation pass without its instructions?
+
+Yes. Use the [core list](../../../template/docs/runbooks/install-harness.md#core-instructions) in the installation guide.
+Each link lets the existing links check identify a missing file.
+
+We compared the template at `c6b5c13` with the revised guide on macOS with the same debug runner.
+We repeated the revised checks in a Linux ARM64 container on the same host.
+
+1. Run `python3 -B tools/probe_local_checks.py` with the debug runner and cached Python tools.
+   The first trial installs the core in a temporary folder. It checks the files and the two Claude links.
+   It removes all 14 files together. Expect a finding for each path in the guide.
+   The upgrade preview must list all 14 additions and leave the files absent.
+   The upgrade must restore the source bytes. The links check must then pass.
+2. Repeat in a Git repository. Remove each file separately. Stage each deletion, check links and restore the file.
+   Then commit all 14 deletions. Run `harness check links`, `harness check-harness` and `harness verify fast`.
+   Clone the repository. Check links again.
+3. Keep the files on disk and ignore the delivery skill and the four Claude rules before staging.
+   Compare the Git listing in the guide with the findings in a new clone.
+
+| Case | Original | Revised |
+| --- | --- | --- |
+| Separate omissions in a folder or after staging | 1/14 per layout | 14/14 per layout |
+| All files absent from the folder, commit or clone | 0/14 per case | 14/14 per case |
+| Each deletion before staging | Links found 0/14 | Links still found 0/14. The Git listing found all 14 and both Claude links. |
+
+The old review skill linked to the reviewer. Removing both hid the only finding.
+The revised checks failed on the incomplete folder and commit. Complete installations passed.
+The comparison of the folder, Git repository and clone took 7.0 seconds on macOS and 1.8 seconds on Linux with the revision.
+We also checked links before and after the group removal in all four layouts and in folders with each of the four language packs.
+Each complete case passed. Each removal produced all 14 paths.
+
+The Git listing also identified all 16 ignored paths when we tested each separately.
+With five ignored files on disk, the fast gate and upgrade preview passed. The clone lacked all five.
+The first probe missed an empty rule and an incorrect target for the skills link. The revised probe detected both.
+The gate and preview can still pass with 14 empty files. Compare content with the source.
+These checks cannot show which instructions an agent loads.
+
+On macOS, we edited the delivery skill and removed the other 13 files. We upgraded twice with and without Git.
+We repeated both cases with a local edit to the installation guide.
+All four cases kept the edits and restored the 13 files.
+The old local guide missed a later deletion until we merged the links from the new copy.
+The preview identified the deletion in both cases.
 
 ### Can a project reach a useful check in five minutes?
 

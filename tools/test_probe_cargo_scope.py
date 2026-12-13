@@ -342,8 +342,13 @@ def write_output(root, log):
     (root / "quick.log").write_bytes(log.encode())
 
 
-def write_failure(root, message, count=1, *, log=LINT_FAILURE):
+def write_records(root, gate, record):
     (root / "quality").mkdir(exist_ok=True)
+    (root / "gate.json").write_text(json.dumps(gate))
+    (root / "quality/quick.json").write_text(json.dumps(record))
+
+
+def write_failure(root, message, count=1, *, log=LINT_FAILURE):
     write_output(root, log)
     item = {
         "qm": "QM-38",
@@ -363,15 +368,13 @@ def write_failure(root, message, count=1, *, log=LINT_FAILURE):
         f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
     )
     record = {"step": "quick", "state": "fail", "examined": 1, "findings": [item]}
-    (root / "gate.json").write_text(json.dumps(gate))
-    (root / "quality/quick.json").write_text(json.dumps(record))
+    write_records(root, gate, record)
     (root / "failures.json").write_text(
         json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
     )
 
 
 def write_success(root, log):
-    (root / "quality").mkdir()
     if log is None:
         gate = complete_gate(
             0,
@@ -387,8 +390,7 @@ def write_success(root, log):
             f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
         )
         record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
-    (root / "gate.json").write_text(json.dumps(gate))
-    (root / "quality/quick.json").write_text(json.dumps(record))
+    write_records(root, gate, record)
 
 
 class GateAgreement(unittest.TestCase):
@@ -891,6 +893,9 @@ class EvidenceComparisons(unittest.TestCase):
         self.assertEqual(probe.check_output(probe.Step.PASS, output), HEALTHY)
         for change in (
             {"stderr": b""},
+            {"stderr": b"", "log": stdout + SEPARATOR.encode()},
+            {"stderr": None},
+            {"log": None},
             {"stdout": b""},
             {"stdout": None},
             {"log": b"other"},

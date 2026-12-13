@@ -569,7 +569,7 @@ The portable trial uses matching names. The runner changes still need [OQ-005](.
 ### Can the tests detect a missing retry?
 
 [Issue 46](https://github.com/malivix/agent-harness-template/issues/46) covers the order of the checks and the evidence reader.
-**Prediction.** The tests at `b298d9e` will pass if the retry is removed.
+**Prediction.** The tests at `b298d9e` pass when the trial omits the retry.
 In a temporary copy, remove only the retry. Compare the tests before and after the change.
 Use a fake runner with two projects. Miss only one retry and require exit 1. Detect every fault and require exit 0.
 Reject the change if the tests accept the missing retry or if any of the four builds changes its result.

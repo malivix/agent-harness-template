@@ -1,5 +1,6 @@
 """Compare fast summaries with the gate records in a temporary Git repository."""
 
+import hashlib
 import json
 import multiprocessing
 import os
@@ -240,6 +241,28 @@ class DeliveryInstructions(unittest.TestCase):
         for action in actions:
             _, match, section = section.partition(action)
             self.assertTrue(match, f"missing or out of order: {action}")
+
+    def test_folder_review_identifies_the_input_without_commits(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            install(root, "core")
+            text = (root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+            review = text.partition("## Check and deliver\n")[2].partition("\n## ")[0]
+            self.assert_ordered(review, "Without Git", "SHA-256", "independent review")
+            report = text.partition("## Reporting\n")[2].partition("\n## ")[0]
+            self.assert_ordered(
+                report, "Without Git", "before and after each run", "reviewed",
+                ".harness/state/snapshot.json", ".harness/state/snapshot-full.json",
+                "excluded inputs", "unconfirmed",
+            )
+            source = root / "example.txt"
+            source.write_bytes(b"first")
+            run(root, HARNESS, "verify", "fast")
+            source.write_bytes(b"later")
+            run(root, HARNESS, "verify", "full")
+            for name, data in (("snapshot.json", b"first"), ("snapshot-full.json", b"later")):
+                snapshot = json.loads((root / ".harness/state" / name).read_bytes())
+                self.assertEqual(snapshot["files"][source.name], hashlib.sha256(data).hexdigest())
 
     def test_delivery_matches_results_to_loaded_builds(self):
         with TemporaryDirectory() as folder:

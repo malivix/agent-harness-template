@@ -396,7 +396,7 @@ Compare the records with actual questions and pull requests before you draw conc
 
 ### Recover a missing working copy from the Git index
 
-Use a checkout with no other writers. Follow the [autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) for protected files.
+Use a checkout with no other writers. Stop on any command error. Follow the [autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) for protected files.
 For a staged deletion, use a verified earlier revision or backup. Without Git, use the project backup.
 
 1. Set `file` to one missing regular file, such as `file=docs/product/vision.md`. Run this command at the project root.
@@ -405,15 +405,48 @@ For a staged deletion, use a verified earlier revision or backup. Without Git, u
 git --literal-pathspecs ls-files --deleted -- "$file"
 ```
 
-2. Check for exactly one line with that path. Confirm that the index contains the intended version.
-   Stop if either check fails or the path now exists. Otherwise, copy the file from the index.
+2. Check for one line with that exact path. Stop if the result differs.
+   Read the [index entry](https://git-scm.com/docs/git-ls-files) for this file.
+
+```bash
+git --literal-pathspecs ls-files --stage -- "$file"
+```
+
+3. Save the single output line. Stop for multiple entries or an unexpected field.
+   Expect mode `100644` or `100755`, an object ID, stage `0` and the exact path.
+   Set `oid` to that full object ID. Read the [object size](https://git-scm.com/docs/git-cat-file) in bytes.
+
+```bash
+git cat-file -s "$oid"
+```
+
+4. Check for a positive size. Use a verified backup for an empty file.
+   Verify the intended version and mode. Stop if a check fails or the path now exists.
 
 ```bash
 git --literal-pathspecs checkout-index -- "$file"
 ```
 
-3. Expect exit 0. If the command fails, keep both versions and inspect the cause. Never force the copy.
-   Compare the contents with the saved version. An edit that you never staged can be missing.
+5. Expect exit 0. If the command fails, keep both versions and inspect the cause. Never force the copy.
+   Read the index entry again.
+
+```bash
+git --literal-pathspecs ls-files --stage -- "$file"
+```
+
+6. Compare the entire line with the saved line. Stop if the entry changed.
+   Inspect the file type and permissions without following a symbolic link.
+
+```bash
+ls -ld -- "$file"
+```
+
+7. Expect `-` at the start of the line for a regular file.
+   Check the fourth character. Expect `x` for mode `100755` and `-` for mode `100644`.
+   Compare the file with the verified working copy. Stop if the type, permission or content differs.
+
+The [index trial](../plans/active/production-readiness.md#can-the-index-change-during-recovery) found a wrong copy between two identical readings.
+An edit that you never staged can be missing. The staged size can differ after [line ending conversion](https://git-scm.com/docs/gitattributes).
 
 In the [recovery trial](../plans/active/production-readiness.md#can-an-upgrade-restore-the-wrong-content),
 the copy stopped when another writer created the file. See [Git checkout-index](https://git-scm.com/docs/git-checkout-index).

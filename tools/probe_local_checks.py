@@ -3,16 +3,22 @@
 import json
 import os
 import re
+import shlex
+import stat
 import subprocess
 import unittest
+from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
 GIT_INIT = ("git", "init", "--quiet", "--template=", "-b", "main")
 GIT_LITERAL = ("git", "--literal-pathspecs")
 LIST_DELETED = (*GIT_LITERAL, "ls-files", "--deleted", "--")
+LIST_ENTRY = (*GIT_LITERAL, "ls-files", "--stage", "--")
+OBJECT_SIZE = ("git", "cat-file", "-s")
 RESTORE_FILE = (*GIT_LITERAL, "checkout-index", "--")
 
 
@@ -273,6 +279,68 @@ def check_python(root):
     print("uv sync --locked restored both checks. The test detected the fault.")
 
 
+class FileMode(Enum):
+    REGULAR = "100644"
+    EXECUTABLE = "100755"
+
+
+class RecoveryEntry(NamedTuple):
+    line: str
+    mode: FileMode
+
+
+def reject_empty_entry(root, file):
+    """Distinguish intent to add from a staged empty file in the test repository."""
+    diff = (*GIT_LITERAL, "diff", "--cached", "--no-ext-diff", "--name-status")
+    visible = run(root, *diff, "--ita-visible-in-index", "--", file)
+    hidden = run(root, *diff, "--ita-invisible-in-index", "--", file)
+    reason = "intent to add" if visible != hidden else "empty staged file"
+    raise AssertionError(
+        f"{reason} for `{file}` (R-146)\nhelp: verify a project backup before recovery"
+    )
+
+
+def read_recovery_entry(root, file):
+    """Read the identity of one nonempty, unconflicted regular file."""
+    entry = run(root, *LIST_ENTRY, file)
+    if re.search(r" [123]\t", entry):
+        raise AssertionError(
+            f"unresolved conflict for `{file}` (R-146)\nhelp: resolve the index conflict first"
+        )
+    if entry.startswith("120000 "):
+        raise AssertionError(
+            f"staged link at `{file}` (R-146)\nhelp: check the link target separately"
+        )
+    pattern = r"(100644|100755) ([0-9a-f]{40}(?:[0-9a-f]{24})?) 0\t"
+    match = re.fullmatch(pattern + re.escape(file) + r"\n", entry)
+    if not match:
+        raise AssertionError(
+            f"unexpected index entry for `{file}` (R-146)\nhelp: verify the staged version before recovery"
+        )
+    if int(run(root, *OBJECT_SIZE, match[2])) <= 0:
+        reject_empty_entry(root, file)
+    return RecoveryEntry(entry, FileMode(match[1]))
+
+
+def check_recovered(root, file, before, content):
+    """Check the recovered file against evidence from before the copy."""
+    if run(root, *LIST_ENTRY, file) != before.line:
+        raise AssertionError(
+            f"index changed for `{file}` (R-146)\nhelp: retain both versions and compare the staged changes"
+        )
+    path = root / file
+    mode = path.lstat().st_mode
+    is_executable = bool(mode & stat.S_IXUSR)
+    if not stat.S_ISREG(mode) or is_executable != (before.mode is FileMode.EXECUTABLE):
+        raise AssertionError(
+            f"file type or mode differs for `{file}` (R-146)\nhelp: check the project file and its execute permission"
+        )
+    if path.read_bytes() != content:
+        raise AssertionError(
+            f"content differs for `{file}` (R-146)\nhelp: compare the working copy with the saved project version"
+        )
+
+
 class GuideExamples(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
@@ -304,14 +372,15 @@ class GuideExamples(unittest.TestCase):
         self.assertIn([action, file], [row.split() for row in preview.splitlines()])
         self.assertFalse(path.exists())
         self.assertEqual(run(self.root, *LIST_DELETED, file).splitlines(), [file])
+        before = read_recovery_entry(self.root, file)
         run(self.root, *RESTORE_FILE, file)
-        self.assertEqual(path.read_bytes(), content)
+        check_recovered(self.root, file, before, content)
         plan = run(self.root, *upgrade, "--check")
         self.assertIn("upgrade: up to date", plan)
         for _ in range(2):
             run(self.root, *upgrade)
             run(self.root, HARNESS, "verify", "fast")
-            self.assertEqual(path.read_bytes(), content)
+            check_recovered(self.root, file, before, content)
             run(self.root, *GIT_LITERAL, "diff", "--exit-code", "--", file)
 
     def test_literal_restore_leaves_the_other_edit_alone(self):
@@ -353,9 +422,17 @@ class GuideExamples(unittest.TestCase):
             re.MULTILINE,
         )
         expected = [
-            (str(step), " ".join(command) + ' "$file"')
-            for step, command in enumerate((LIST_DELETED, RESTORE_FILE), 1)
+            ("1", 'git --literal-pathspecs ls-files --deleted -- "$file"'),
+            ("2", 'git --literal-pathspecs ls-files --stage -- "$file"'),
+            ("3", 'git cat-file -s "$oid"'),
+            ("4", 'git --literal-pathspecs checkout-index -- "$file"'),
+            ("5", 'git --literal-pathspecs ls-files --stage -- "$file"'),
+            ("6", 'ls -ld -- "$file"'),
         ]
+        commands = [LIST_DELETED, LIST_ENTRY, OBJECT_SIZE, RESTORE_FILE, LIST_ENTRY]
+        self.assertEqual(
+            [tuple(shlex.split(line)[:-1]) for _, line in expected[:5]], commands
+        )
         self.assertEqual(
             examples,
             expected,

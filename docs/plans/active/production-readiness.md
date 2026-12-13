@@ -578,15 +578,21 @@ Check the record comparisons in memory. Keep the tests for files and links. Keep
 **Result.** All 56 original tests passed without the retry.
 The new tests detected its removal in the control and in both cases with a missed retry.
 A separate test checks the command arguments. Only the wider check uses `--all-units`.
-The 66 focused tests passed on macOS with Python 3.9 and 3.14.
+The 67 focused tests passed on macOS with Python 3.9 and 3.14.
 The four builds gave the same results as in the [upgrade trial](#can-an-upgrade-keep-a-false-pass) on macOS and Linux arm64.
 Both systems used the same host. The private builds still need independent validation.
 
-Run `python3 -B -m unittest tools.test_probe_cargo_scope` at the repository root.
-To repeat the negative control, copy `tools/` to a temporary directory.
-In that copy of `probe_cargo_scope.py`, remove `, Mode.RETRY` from the tuple that starts with `Mode.UPGRADE`.
-Run the same command from the parent of the copied `tools/` directory.
-Expect three failures in `ReplaySequence`. Keep the original file unchanged.
+The first 66 tests still passed when the adapter discarded the log.
+The revised tests run the adapter. A fake external command writes the records that the adapter reads.
+The command test checks the returned log. It detected the missing log in three cases.
+
+**Repeat the negative control**
+
+1. Run `python3 -B -m unittest tools.test_probe_cargo_scope` at the repository root. Expect `OK`.
+2. Copy `tools/` to a temporary directory. Keep the original files unchanged.
+3. Edit the copy of `probe_cargo_scope.py`. Remove `, Mode.RETRY` from the tuple that starts with `Mode.UPGRADE`.
+4. Run `python3 -B -m unittest tools.test_probe_cargo_scope` from the parent of the copied `tools/` directory.
+   Expect `FAILED (failures=3)`. Check that all three failures name `ReplaySequence`.
 
 ### Selection in a large project
 

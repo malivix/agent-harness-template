@@ -342,6 +342,55 @@ def write_output(root, log):
     (root / "quick.log").write_bytes(log.encode())
 
 
+def write_failure(root, message, count=1, *, log=LINT_FAILURE):
+    (root / "quality").mkdir(exist_ok=True)
+    write_output(root, log)
+    item = {
+        "qm": "QM-38",
+        "message": "the program exited with 101: " + message,
+        "fix": "inspect the log",
+        "path": None,
+        "line": None,
+        "value": None,
+        "limit": None,
+    }
+    detail = f"quick: {item['message']}; inspect the log"
+    gate = complete_gate(
+        1,
+        f"FAIL quick: {count} failing findings",
+        detail,
+        f"log: {root / 'quick.log'}",
+        f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
+    )
+    record = {"step": "quick", "state": "fail", "examined": 1, "findings": [item]}
+    (root / "gate.json").write_text(json.dumps(gate))
+    (root / "quality/quick.json").write_text(json.dumps(record))
+    (root / "failures.json").write_text(
+        json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
+    )
+
+
+def write_success(root, log):
+    (root / "quality").mkdir()
+    if log is None:
+        gate = complete_gate(
+            0,
+            "SKIP quick: no unit selected",
+            f"2 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: {root}",
+        )
+        record = {"step": "quick", "state": "skipped", "examined": 0, "findings": []}
+    else:
+        write_output(root, log)
+        gate = complete_gate(
+            0,
+            "PASS quick: 1 examined in 0.1 s",
+            f"3 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
+        )
+        record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
+    (root / "gate.json").write_text(json.dumps(gate))
+    (root / "quality/quick.json").write_text(json.dumps(record))
+
+
 class GateAgreement(unittest.TestCase):
     def setUp(self):
         self.gate = complete_gate(
@@ -375,47 +424,20 @@ class GateAgreement(unittest.TestCase):
                     Path("run"),
                 )
 
-    def write_failure(self, root, message, count=1):
-        (root / "quality").mkdir(exist_ok=True)
-        write_output(root, LINT_FAILURE)
-        item = {
-            "qm": "QM-38",
-            "message": "the program exited with 101: " + message,
-            "fix": "inspect the log",
-            "path": None,
-            "line": None,
-            "value": None,
-            "limit": None,
-        }
-        detail = f"quick: {item['message']}; inspect the log"
-        gate = complete_gate(
-            1,
-            f"FAIL quick: {count} failing findings",
-            detail,
-            f"log: {root / 'quick.log'}",
-            f"2 passed, 1 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {root}",
-        )
-        record = dict(self.record, state="fail", findings=[item])
-        (root / "gate.json").write_text(json.dumps(gate))
-        (root / "quality/quick.json").write_text(json.dumps(record))
-        (root / "failures.json").write_text(
-            json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
-        )
-
     def test_diagnostic_must_come_from_the_program_log(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             error = "error: unused variable: `trial_unused`"
-            self.write_failure(root, error)
+            write_failure(root, error)
             self.assertIn(error, probe.read_result(root, 1, probe.Mode.DEFAULT))
             for message, count in [("error: missing tool", 1), ("", 1), (error, 0)]:
-                self.write_failure(root, message, count)
+                write_failure(root, message, count)
                 with (
                     self.subTest(message=message, count=count),
                     self.assertRaises(ValueError),
                 ):
                     probe.read_result(root, 1, probe.Mode.DEFAULT)
-            self.write_failure(root, error)
+            write_failure(root, error)
             (root / "quick.stdout").write_text("extra output")
             with self.assertRaisesRegex(ValueError, "log differs"):
                 probe.read_result(root, 1, probe.Mode.DEFAULT)
@@ -423,7 +445,7 @@ class GateAgreement(unittest.TestCase):
     def test_gate_requires_matching_final_failures(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             final = root / "failures.json"
             final.unlink()
             with self.assertRaises(FileNotFoundError):
@@ -666,7 +688,7 @@ class GateAgreement(unittest.TestCase):
     def test_a_finding_must_have_exactly_the_runner_fields(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             path = root / "quality/quick.json"
             record = json.loads(path.read_text())
             record["findings"][0]["state"] = "ok"
@@ -730,7 +752,7 @@ class GateAgreement(unittest.TestCase):
     def test_missing_failure_file_identifies_the_check(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            self.write_failure(root, "error: unused variable: `trial_unused`")
+            write_failure(root, "error: unused variable: `trial_unused`")
             (root / "failures.json").unlink()
             with self.assertRaisesRegex(
                 FileNotFoundError, "failures[.]json"
@@ -747,66 +769,69 @@ class GateAgreement(unittest.TestCase):
 class ReplaySequence(unittest.TestCase):
     def run_replay(self, skipped_retry):
         previous, candidate = Path("old"), Path("new")
-        mode = probe.Mode
-        calls = []
+        wide = ("--all-units",)
         expected = []
         for kind in ("lint", "data"):
+            failure = LINT_FAILURE if kind == "lint" else DATA_FAILURE
+            retry = None if skipped_retry == kind else failure
             expected.extend(
                 [
-                    (kind, previous, mode.WIDE, "clean"),
-                    (kind, previous, mode.DEFAULT, kind),
-                    (kind, candidate, mode.UPGRADE, kind),
-                    (kind, candidate, mode.WIDE, kind),
-                    (kind, candidate, mode.RETRY, kind),
-                    (kind, candidate, mode.WIDE, "clean"),
-                    (kind, candidate, mode.IDLE, "clean"),
-                    (kind, candidate, mode.DEFAULT, kind),
-                    (kind, candidate, mode.WIDE, kind),
-                    (kind, candidate, mode.WIDE, "clean"),
-                    (kind, candidate, mode.IDLE, "clean"),
+                    (kind, previous, wide, "clean", HEALTHY),
+                    (kind, previous, (), kind, ROOT_OK),
+                    (kind, candidate, (), kind, failure),
+                    (kind, candidate, wide, kind, failure),
+                    (kind, candidate, (), kind, retry),
+                    (kind, candidate, wide, "clean", HEALTHY),
+                    (kind, candidate, (), "clean", None),
+                    (kind, candidate, (), kind, failure),
+                    (kind, candidate, wide, kind, failure),
+                    (kind, candidate, wide, "clean", HEALTHY),
+                    (kind, candidate, (), "clean", None),
                 ]
             )
 
-        def setup(root, environment):
-            root.mkdir(parents=True)
-            (root / "Cargo.toml").write_text(probe.MANIFEST)
-            (root / "shared.txt").write_text("ok")
-
-        def verify(runner, mode):
-            project = runner.root
-            fault = "clean"
-            if 'unused_variables = "deny"' in (project / "Cargo.toml").read_text():
-                fault = "lint"
-            if (project / "shared.txt").read_text() == "bad":
-                self.assertEqual(fault, "clean")
-                fault = "data"
-            calls.append((project.name, runner.binary, mode, fault))
-            if mode is probe.Mode.IDLE:
-                return 0, None, 0
-            if runner.binary == previous or fault == "clean":
-                snapshot = project / ".harness/state/snapshot.json"
+        def run(command, *, cwd, **options):
+            if command == ["cargo", "generate-lockfile", "--offline"]:
+                (cwd / "Cargo.lock").write_text("version = 4\n")
+                return CompletedProcess(command, 0)
+            self.assertTrue(expected, "unexpected verification")
+            name, binary, flags, fault, log = expected.pop(0)
+            self.assertEqual(command, [binary, "verify", "fast", *flags])
+            self.assertEqual(cwd, project / name)
+            setting = "deny" if fault == "lint" else "allow"
+            self.assertIn(
+                f'unused_variables = "{setting}"', (cwd / "Cargo.toml").read_text()
+            )
+            self.assertEqual(
+                (cwd / "shared.txt").read_text(), "bad" if fault == "data" else "ok"
+            )
+            folder = cwd / ".artifacts/verify" / str(len(expected))
+            folder.mkdir(parents=True)
+            if log in (LINT_FAILURE, DATA_FAILURE):
+                error = (
+                    "error: unused variable: `trial_unused`"
+                    if fault == "lint"
+                    else "error: test failed, to rerun pass `-p consumer --lib`"
+                )
+                write_failure(folder, error, log=log.replace("/project", str(cwd)))
+                return CompletedProcess(command, 1)
+            write_success(folder, log)
+            if log is not None:
+                snapshot = cwd / ".harness/state/snapshot.json"
                 snapshot.parent.mkdir(parents=True, exist_ok=True)
                 snapshot.write_text(
-                    json.dumps({"version": 3, "files": probe.project_files(project)})
+                    json.dumps({"version": 3, "files": probe.project_files(cwd)})
                 )
-                return 0, HEALTHY if fault == "clean" else ROOT_OK, 0
-            if mode is probe.Mode.RETRY and fault == skipped_retry:
-                return 0, None, 0
-            log = (
-                LINT_FAILURE.replace("/project", str(project))
-                if fault == "lint"
-                else DATA_FAILURE
-            )
-            return 1, log, 0
+            return CompletedProcess(command, 0)
 
         with (
             TemporaryDirectory() as home,
-            patch.object(probe, "setup", setup),
-            patch.object(probe.Runner, "verify", verify),
+            patch.object(probe.subprocess, "run", run),
             redirect_stdout(StringIO()) as output,
         ):
-            result = probe.trial(candidate, Path(home).resolve() / "project", previous)
-        self.assertEqual(calls, expected)
+            project = Path(home).resolve() / "project"
+            result = probe.trial(candidate, project, previous)
+        self.assertEqual(expected, [])
         return result, output.getvalue()
 
     def test_only_a_missed_retry_changes_the_exit_after_repair(self):
@@ -822,36 +847,41 @@ class ReplaySequence(unittest.TestCase):
         self.assertEqual(output.count("retry: detected"), 2)
         self.assertEqual(result, 0)
 
-    def test_only_the_wider_command_selects_all_units(self):
+    def verify_command(self, mode, flags, log):
         with TemporaryDirectory() as folder:
-            root = Path(folder).resolve()
-            runner = probe.Runner(Path("candidate"), root, {})
-            for mode in (
-                probe.Mode.UPGRADE,
-                probe.Mode.WIDE,
-                probe.Mode.RETRY,
-                probe.Mode.DEFAULT,
-                probe.Mode.IDLE,
-            ):
-                with (
-                    self.subTest(mode=mode),
-                    patch.object(probe.subprocess, "run") as run,
-                ):
+            runner = probe.Runner(Path("candidate"), Path(folder).resolve(), {})
 
-                    def respond(command, name=mode.name, **options):
-                        (root / ".artifacts/verify" / name).mkdir(parents=True)
-                        return CompletedProcess(command, 0)
+            def respond(command, *, cwd, **options):
+                self.assertEqual(command, [runner.binary, "verify", "fast", *flags])
+                directory = cwd / ".artifacts/verify" / mode.name
+                directory.mkdir(parents=True)
+                write_success(directory, log)
+                return CompletedProcess(command, 0)
 
-                    run.side_effect = respond
-                    with patch.object(probe, "read_result") as read:
-                        runner.verify(mode)
-                    flags = ["--all-units"] if mode is probe.Mode.WIDE else []
-                    self.assertEqual(
-                        run.call_args.args[0], [runner.binary, "verify", "fast", *flags]
-                    )
-                    read.assert_called_once_with(
-                        root / ".artifacts/verify" / mode.name, 0, mode
-                    )
+            with patch.object(probe.subprocess, "run", respond):
+                return runner.verify(mode)
+
+    def test_only_the_wider_command_selects_all_units(self):
+        for mode, flags, log in (
+            (probe.Mode.UPGRADE, [], HEALTHY),
+            (probe.Mode.WIDE, ["--all-units"], HEALTHY),
+            (probe.Mode.RETRY, [], None),
+            (probe.Mode.DEFAULT, [], ROOT_OK),
+            (probe.Mode.IDLE, [], None),
+        ):
+            with self.subTest(mode=mode):
+                code, actual, _ = self.verify_command(mode, flags, log)
+                self.assertEqual((code, actual), (0, log))
+
+    def test_the_adapter_checks_the_requested_mode(self):
+        with self.assertRaisesRegex(probe.TrialError, "unexpected skip"):
+            self.verify_command(probe.Mode.DEFAULT, [], None)
+        with self.assertRaisesRegex(probe.TrialError, "unexpected skip"):
+            self.verify_command(probe.Mode.WIDE, ["--all-units"], None)
+        with self.assertRaisesRegex(probe.TrialError, "reuse its own snapshot"):
+            self.verify_command(probe.Mode.IDLE, [], HEALTHY)
+        code, log, _ = self.verify_command(probe.Mode.UPGRADE, [], None)
+        self.assertEqual((code, log), (0, None))
 
 
 class EvidenceComparisons(unittest.TestCase):
@@ -921,24 +951,25 @@ class EvidenceComparisons(unittest.TestCase):
     def test_compare_snapshot_to_the_expected_inputs_in_memory(self):
         current = probe.Snapshot(b'{"version":3,"files":{}}', 1, 2, 3, 4)
         self.assertEqual(
-            probe.check_snapshot(current, {}, pending=False, version=3), current
+            probe.check_snapshot(current, {}, is_pending=False, version=3), current
         )
         with self.assertRaisesRegex(probe.TrialError, "matching the project"):
-            probe.check_snapshot(current, {"file": "0" * 64}, pending=False)
+            probe.check_snapshot(current, {"file": "0" * 64}, is_pending=False)
         with self.assertRaisesRegex(probe.TrialError, "pending"):
-            probe.check_snapshot(current, {}, pending=True)
+            probe.check_snapshot(current, {}, is_pending=True)
         with self.assertRaisesRegex(probe.TrialError, "matching the project"):
-            probe.check_snapshot(current, {}, pending=False, version=4)
+            probe.check_snapshot(current, {}, is_pending=False, version=4)
 
     def test_missing_manifest_cannot_match_missing_snapshot_entries(self):
         missing = probe.Snapshot(b'{"version":3,"files":null}', 1, 2, 3, 4)
         with self.assertRaisesRegex(probe.TrialError, "matching the project"):
-            probe.check_snapshot(missing, None, pending=False)
+            probe.check_snapshot(missing, None, is_pending=False)
 
     def test_compare_failed_snapshot_bytes_and_metadata_in_memory(self):
         before = probe.Snapshot(b'{"version":3,"files":{}}', 1, 2, 3, 4)
         self.assertEqual(
-            probe.check_snapshot(before, None, pending=False, unchanged=before), before
+            probe.check_snapshot(before, None, is_pending=False, unchanged=before),
+            before,
         )
         for field in ("raw", "device", "inode", "modified_ns", "changed_ns"):
             after = replace(before, **{field: b"" if field == "raw" else 0})
@@ -946,6 +977,6 @@ class EvidenceComparisons(unittest.TestCase):
                 self.subTest(field=field),
                 self.assertRaisesRegex(probe.TrialError, "changed the snapshot"),
             ):
-                probe.check_snapshot(after, None, pending=False, unchanged=before)
+                probe.check_snapshot(after, None, is_pending=False, unchanged=before)
         with self.assertRaisesRegex(probe.TrialError, "pending"):
-            probe.check_snapshot(before, None, pending=True, unchanged=before)
+            probe.check_snapshot(before, None, is_pending=True, unchanged=before)

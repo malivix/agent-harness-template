@@ -409,17 +409,17 @@ def snapshot(root, *, version=None, unchanged=None):
     try:
         path.with_suffix(".pending").lstat()
     except FileNotFoundError:
-        pending = False
+        is_pending = False
     else:
-        pending = True
+        is_pending = True
     inputs = project_files(root) if unchanged is None else None
     return check_snapshot(
-        current, inputs, pending=pending, version=version, unchanged=unchanged
+        current, inputs, is_pending=is_pending, version=version, unchanged=unchanged
     )
 
 
-def check_snapshot(current, inputs, *, pending, version=None, unchanged=None):
-    if pending:
+def check_snapshot(current, inputs, *, is_pending, version=None, unchanged=None):
+    if is_pending:
         raise TrialError("verification left a pending snapshot")
     if unchanged is not None:
         # A failed check must preserve the previous project, even after an edit.

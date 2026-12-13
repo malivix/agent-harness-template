@@ -11,7 +11,11 @@ from pathlib import Path
 from time import monotonic
 
 if sys.version_info < (3, 11):
-    sys.exit("Use Python 3.11 or later to read TOML files.")
+    print(
+        "unsupported Python version (inventory-python)\nhelp: use Python `3.11` or later",
+        file=sys.stderr,
+    )
+    sys.exit(2)
 
 import tomllib
 
@@ -88,6 +92,16 @@ def find_names(paths, folder):
     }
 
 
+def require_rows(rows, group):
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise InventoryError(
+            "rows",
+            f"invalid rows in `{group}`",
+            "check the TOML array of tables",
+        )
+    return rows
+
+
 def observed_names(paths, contents):
     # Keep the extraction rules in step with runner/tests/provenance.rs.
     standards = [text for path, text in contents.items() if path.startswith(STANDARDS)]
@@ -103,7 +117,7 @@ def observed_names(paths, contents):
         "step": {
             step["id"]
             for tier in ("fast", "full", "scheduled")
-            for step in gates.get(tier, [])
+            for step in require_rows(gates.get(tier, []), tier)
         },
         "skill": find_names(paths, ".agents/skills/"),
         "agent": find_names(paths, ".agents/agents/"),
@@ -147,7 +161,7 @@ def read_inventory(data):
     }
     for kind in ("file", "rule", "measure", "item"):
         seen = set()
-        for row in inventory[kind]:
+        for row in require_rows(inventory[kind], kind):
             if row.get("action") not in actions:
                 raise InventoryError(
                     "action",

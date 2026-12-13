@@ -244,3 +244,22 @@ class ReferenceInventory(unittest.TestCase):
             "Inventory SHA-256 b7aa0c47962fc16c2938ba94e181a031638532e5afde8c5047805ac761a3ecb0",
             lines,
         )
+
+    def test_require_arrays_of_tables_even_when_another_group_has_names(self):
+        for value in ('""', "{}", '["step"]', "false"):
+            with self.subTest(value=value):
+                self.candidate.write_text(
+                    f"file={value}\nrule=[]\nmeasure=[]\nitem=[]\n", encoding="utf-8"
+                )
+                lines, error = self.check(
+                    self.original, 2, "--inventory", self.candidate
+                )
+                self.assertEqual(lines, [])
+                self.assertIn("(inventory-rows)", error)
+                self.candidate.unlink()
+                self.write(
+                    "harness/gates.toml", f'fast={value}\n[[full]]\nid="links"\n'
+                )
+                lines, error = self.check(self.commit(), 2)
+                self.assertEqual(lines, [])
+                self.assertIn("(inventory-rows)", error)

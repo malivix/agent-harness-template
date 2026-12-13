@@ -1,16 +1,16 @@
 """Replay the three GitHub responses without a network or a token."""
 
+import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
-import unittest
 
 HEAD = "a" * 64
 BASE = "b" * 64
-REPO = {"full_name": "org/project"}
+REPO = {"id": 101, "full_name": "org/project"}
 PR = {"number": 7, "state": "open", "draft": False, "merged_at": None,
       "head": {"sha": HEAD, "ref": "topic", "repo": REPO},
-      "base": {"sha": BASE, "repo": REPO}}
+      "base": {"sha": BASE, "ref": "main", "repo": REPO}}
 RUN = {"id": 42, "run_attempt": 2, "path": ".github/workflows/ci.yml",
        "head_sha": HEAD, "head_branch": "topic", "head_repository": REPO,
        "repository": REPO, "event": "pull_request", "status": "completed",
@@ -47,6 +47,41 @@ class MergeProbeTest(unittest.TestCase):
                 link = deepcopy(PR)
                 link[side]["sha"] = "c" * 64
                 self.replay(1, "link", run={"pull_requests": [link]})
+
+    def test_same_commits_do_not_identify_a_pull_request(self):
+        for side in ("base", "head"):
+            for field, value in (("ref", "release"), ("repo", {"id": 102})):
+                with self.subTest(side=side, field=field):
+                    link = deepcopy(PR)
+                    link[side][field] = value
+                    self.replay(1, "link", run={"pull_requests": [link]})
+
+    def test_an_extra_link_conflicts_in_either_order(self):
+        other = dict(PR, number=8)
+        for links in ([PR, other], [other, PR]):
+            with self.subTest(first=links[0]["number"]):
+                self.replay(1, "link", run={"pull_requests": links})
+
+    def test_a_fork_can_use_the_same_branch_name(self):
+        fork = {"id": 102, "full_name": "fork/project"}
+        pr = dict(PR, head=dict(PR["head"], repo=fork, ref="main"))
+        run = dict(RUN, head_repository=fork, head_branch="main", pull_requests=[pr])
+        self.replay(0, "required success", pr=pr, run=run)
+
+    def test_two_incomplete_identities_cannot_confirm_a_match(self):
+        cases = (("ref", ""), ("repo", dict(REPO, id=None)), ("repo", dict(REPO, id=True)))
+        for field, value in cases:
+            with self.subTest(field=field, value=value):
+                pr = deepcopy(PR)
+                pr["base"][field] = value
+                self.replay(1, "link", pr=pr, run={"pull_requests": [pr]})
+
+    def test_conflict_keeps_the_failed_job_and_merge_order(self):
+        pr = {"state": "closed", "merged_at": "2026-01-01T09:59:59Z"}
+        run = {"conclusion": "failure", "pull_requests": [dict(PR, number=8)]}
+        report = self.replay(1, "link", pr=pr, run=run, job={"conclusion": "failure"})
+        self.assertIn("required failure", report)
+        self.assertIn("1 s after merge", report)
 
     def test_never_substitute_a_different_run_or_job(self):
         for change in ({"event": "push"}, {"path": "other.yml"}, {"id": 43},

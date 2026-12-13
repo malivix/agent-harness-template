@@ -3,7 +3,8 @@
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
-from unittest.mock import patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 if __package__:
     from . import probe_cargo_scope as probe
@@ -14,19 +15,14 @@ else:
 class Evidence(unittest.TestCase):
     def test_bad_gate_line_is_invalid_evidence(self):
         broken = {"tier": "fast", "code": 0, "lines": [None, "PASS quick:"]}
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Expected a list of gate lines"):
             probe.check_gate(0, broken, {})
 
-    def test_invalid_evidence_uses_exit_two(self):
-        def malformed_trial(_binary, _root):
-            probe.check_gate(0, {"lines": [None]}, {})
-
-        with (
-            patch.object(probe, "trial", side_effect=malformed_trial),
-            redirect_stderr(StringIO()) as errors,
-        ):
-            self.assertEqual(probe.main(["--binary", "unused"]), 2)
-        self.assertIn("Expected a list of gate lines", errors.getvalue())
+    def test_missing_binary_uses_exit_two_before_building(self):
+        with TemporaryDirectory() as folder, redirect_stderr(StringIO()) as errors:
+            missing = Path(folder) / "missing-runner"
+            self.assertEqual(probe.main(["--binary", str(missing)]), 2)
+        self.assertIn("Invalid trial: No runner file", errors.getvalue())
 
     def test_partial_or_mixed_data_failure_is_invalid(self):
         failure = "test check_consumer ... FAILED\nshared data changed"

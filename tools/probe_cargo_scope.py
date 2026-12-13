@@ -225,6 +225,8 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     try:
+        if not args.binary.is_file():
+            raise ValueError(f"No runner file at {args.binary}")
         with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
             return trial(args.binary.resolve(), Path(folder).resolve() / "project")
     except (

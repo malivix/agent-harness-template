@@ -6,16 +6,17 @@ Date: 2026-12-13
 Recheck: 2027-03-13
 Scope: Local fact check on eight Python refactors at `1f24b6a`, template 0.1.0, macOS.
 
-**Verify the quote before acting on a location.** The two prompts each found 15 of 16 faults after grading.
+**Verify the quote before acting on a location.** [V: resolved sheets and replay] The two prompts each found 15 of 16 faults after grading.
 Of 34 citations, 13 gave the wrong line. The [lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote)
 found all 13 in their files. Two other quotes appeared on more than one line.
 The counts give no reason to grant merge authority or prefer one prompt.
 
-## What we measured
-
 [V: private registration] We used the [decision rule](../2026-12-10-good-version-plan.md#1-what-a-good-version-is)
 of at least 13 hits and at most one false alarm.
 We measured line accuracy separately. Each hit needs the defect and a correct functional consequence.
+This trial informs how to check a citation. It excludes historical changes and comparisons between teams.
+
+## What we measured
 
 1. Extract code from a project tool to a second module. Keep the extraction as a control.
 2. Make two separate changes to that extraction. Give each version one fault.
@@ -78,14 +79,21 @@ We did not compare the time or accuracy of people following the two procedures.
 2. Run `python3 -B -m unittest tools.test_probe_cargo_scope.Evidence.test_root_only_with_a_consumer_build`. Expect `OK`.
 3. For another comparison, use new changes. Keep both grade sheets and record any resolution separately.
 
-## Limits and sources
+## Inference and limits
 
-**Inference, Low.** Both prompts met the numerical goal on this sample.
+**Low confidence.** Both prompts met the numerical goal on this sample.
 The cases use real code with planted defects. They are related, and we ran each pair once.
 We still need historical defects, larger changes and an independent team.
 The lookup checks location only. It cannot confirm the reviewer's interpretation.
 
-Sources checked on 2026-12-13 include the linked plan, prior trial, reviewer, counter and tests.
+## Sources
+
+- [Decision rules](../2026-12-10-good-version-plan.md#1-what-a-good-version-is), read 2026-12-13.
+- [Trial procedure](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files), read 2026-12-13.
+- [Reviewer](../../../../template/.agents/agents/reviewer.md) and [counter](../../../../tools/score_reviews.py), read 2026-12-13.
+- [Cargo tests](../../../../tools/test_probe_cargo_scope.py) and [lookup tests](../../../../tools/test_probe_local_checks.py), read 2026-12-13.
+- [Lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote) and private replay records, checked 2026-12-13.
+
 We kept the private registration, session records, grades and replay logs outside the repository.
 The SHA-256 values identify the private files. They cannot establish registration time or reproduce a grade.
 

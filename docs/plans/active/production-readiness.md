@@ -137,9 +137,12 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations twice.
+  It also identified nine local tool changes. Next, try a mixed workspace with local steps and several units.
+
 - 2026-12-13. The [step comparison](#can-valid-files-disagree-about-a-tool) found six missing pins.
   Six of eight mixed installations also had missing pins after installation.
-  Next, try a project with a local tool row that uses the same key as a new pack.
+  The [upgrade trial](#can-a-preview-find-conflicts-before-installation) checks shared keys.
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
   In [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports), 18 of 72 direct nextest runs used the wrong binary.
@@ -832,6 +835,49 @@ I used local caches and a fresh shared Cargo build folder for the two consecutiv
 I set `CARGO_PROFILE_RELEASE_OPT_LEVEL=0`, `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_BUILD_JOBS=6` for those cases.
 The times exclude compilation of the test program. An exit of 0 can include skipped steps.
 We still need default Rust installation times, hosted setup checks and a trial with an independent team.
+
+### Can a preview find conflicts before installation?
+
+**Prediction.** Supply the missing settings from an empty folder with the requested packs.
+Keep each local file in full. Reject a missed reference, a false warning or a write to the project.
+Compare exit codes and the complete settings report after removing the preview labels and the shared row count.
+Check for differences in local tool rows separately. A difference alone must keep exit 0.
+
+**Folder trial.** I used the runner from `79e3551` on macOS ARM64 with Python 3.14.
+Repeat the [guide command](../../guide/README.md#preview-a-folder-installation) with the release runner.
+
+1. For each of core, Rust, Go, Python and TypeScript, run `init` in an empty folder.
+   Use `--layout folder --vcs none --name sample --owner example --yes` with the template and pack.
+2. Copy only `harness/gates.toml` from that folder to an empty project.
+3. Preview each of the five packs in turn. Use a new copy for each pack.
+4. Check that the retained file has the same bytes and remains the only settings file.
+5. Install the selected pack in the copy. Compare all three files with the retained file and the two expected defaults.
+6. Run `--step-settings`. Compare its report with the prediction. Count missing references directly in the files.
+7. Repeat with only `harness/tools.toml` in step 2.
+
+I ran the 50 cases twice with three workers. The files, reports and exit codes matched in every case.
+In each series, 24 installations had 80 missing references. The other 26 passed.
+The median times per preview were 2.10 and 1.76 seconds. The longest times were 14.06 and 2.43 seconds.
+The times include the runner commands. They exclude the installation and the check after installation.
+The first series overlapped development. The second used the corrected comparison. These times cannot establish a speed change.
+
+**Upgrade trial.** At the same base, I added a local tool row to a core project.
+For Rust, Go and Python I used `cargo-nextest`, `gotestsum` and `ruff`, respectively.
+I used four copies per tool. The first row matched the pack. In the others I changed one field each.
+I set `version` to `0.0.1`, set `source` to `https://example.invalid/tools/sample` or set `ci_only` to true.
+I previewed each pack, ran `upgrade --packs` in the copy and repeated the preview and `upgrade --check`.
+
+All 12 upgrades kept the local row. All 12 upgrade checks returned 0.
+The previews identified the nine changed fields before and after the upgrade. The three matching rows produced no warning.
+The six version and source changes passed the step check. A source text difference does not establish a different binary.
+After upgrade, new steps used the local tools. The three CI-only conflicts then gave exit 1.
+
+The [tests](../../../tools/test_check_existing.py) also use explicit defaults for the package, version arguments and CI setting.
+The first comparison reported three differences. Applying the [runner defaults](../../../runner/src/config/tools.rs) removed them.
+Another test gave the checker an unfamiliar field. It printed the field name. The corrected check gives exit 2 without the name.
+
+These cases test settings in disposable folders. They do not measure conflict rates on teams.
+I did not install the tools or run the project steps in these trials. A preview cannot prevent an installation write.
 
 ### Can valid files disagree about a tool?
 

@@ -13,8 +13,14 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner/target/debug/harness"
-INIT = ("init", "--from", ROOT, "--packs", "core", "--vcs", "none", "--layout", "folder",
-        "--name", "sample", "--owner", "example", "--yes")
+
+
+def folder_init(packs):
+    return ("init", "--from", ROOT, "--packs", packs, "--vcs", "none", "--layout", "folder",
+            "--name", "sample", "--owner", "example", "--yes")
+
+
+INIT = folder_init("core")
 PROBES = {
     "gates.toml": ("check", "agents-md"),
     "quality.toml": ("verify", "fast", "--step", "agents-md"),
@@ -153,12 +159,17 @@ STEP_HELP = {
 }
 
 
-def read_retained_tables(inputs, results):
-    """Keep the other file available when the runner and Python reject one file."""
+def toml_reader(option):
     try:
         import tomllib
     except ImportError:
-        raise TrialError("python", "missing `tomllib`", "use Python `3.11` or later for `--step-settings`") from None
+        raise TrialError("python", "missing `tomllib`", f"use Python `3.11` or later for `{option}`") from None
+    return tomllib
+
+
+def read_retained_tables(inputs, results):
+    """Keep the other file available when the runner and Python reject one file."""
+    tomllib = toml_reader("--step-settings")
     tables = {}
     for name in STEP_FILES:
         if name not in inputs:
@@ -170,6 +181,74 @@ def read_retained_tables(inputs, results):
                 raise TrialError("step-input", f"cannot read accepted `{name}`",
                                  "compare the runner and Python TOML versions") from None
     return tables
+
+
+def preview_settings(runner, packs):
+    """Generate the selected defaults without copying any project files."""
+    toml_reader("--preview-packs")
+    if any(not re.fullmatch(r"[a-z0-9_-]+", name) for name in packs.split(",")):
+        raise TrialError("preview", "invalid pack list", "use pack names separated by commas without spaces")
+    with TemporaryDirectory(dir="/tmp") as work:
+        folder = Path(work).resolve()
+        if run(runner, folder, folder_init(packs))[0]:
+            raise TrialError("preview", "cannot generate pack settings", "check the pack names, runner and template")
+        defaults = snapshot(folder)
+        if defaults.keys() != PROBES.keys():
+            raise TrialError("preview", "incomplete pack settings", "check the runner and template")
+        return defaults
+
+
+def effective_pin(key, row):
+    """Apply the defaults from check_row and install_of in runner/src/config/tools.rs."""
+    pin = dict(row)
+    pin.setdefault("ci_only", False)
+    pin.setdefault("version_args", ["--version"])
+    pin.setdefault("install", "binary" if "url" in row else "cargo")
+    if pin["install"] in ("npm", "pypi", "go"):
+        pin.setdefault("package", key)
+    return pin
+
+
+def pin_differences(local, pins):
+    for index, (key, row) in enumerate(local.items(), 1):
+        if key in pins:
+            left = effective_pin(key, row)
+            right = effective_pin(key, pins[key])
+            fields = sorted(field for field in left.keys() | right.keys() if left.get(field) != right.get(field))
+            if fields:
+                yield index, fields
+
+
+PIN_FIELDS = {"version", "source", "ci_only", "install", "package", "sha256", "url", "version_args"}
+
+
+def tool_rows(tables):
+    """Only known field names may appear in the report."""
+    pins = tables["tools.toml"].get("tool")
+    if not isinstance(pins, dict) or not all(
+        isinstance(row, dict) and {"version", "source"} <= row.keys() <= PIN_FIELDS for row in pins.values()
+    ):
+        raise TrialError("preview", "cannot compare tool rows", "check the runner and template")
+    return pins
+
+
+def report_preview(defaults, inputs, tables, results):
+    pins = tool_rows(defaults)
+    for name in results:
+        if name not in inputs:
+            print(f"preview supplies `{name}`")
+    if "tools.toml" not in inputs or results["tools.toml"] is not None:
+        return
+    local = tool_rows(tables)
+    shared = len(local.keys() & pins.keys())
+    noun = "row" if shared == 1 else "rows"
+    print(f"compared {shared} shared tool {noun}")
+    changes = list(pin_differences(local, pins))
+    for index, fields in changes[:REPORT_LIMIT]:
+        names = ", ".join(f"`{field}`" for field in fields)
+        print(f"tool row `{index}` differs in {names} (settings-override)")
+    if changes:
+        print(f"help: compare the local rows with the pack defaults (`{len(changes)}` total)")
 
 
 def enumerate_steps(gates):
@@ -234,10 +313,7 @@ def report_steps(tables, results):
 
 
 def marker_names():
-    try:
-        import tomllib
-    except ImportError:
-        raise TrialError("python", "missing `tomllib`", "use Python `3.11` or later for `--unit-paths`") from None
+    tomllib = toml_reader("--unit-paths")
     names = {}
     try:
         for path in (ROOT / "packs").glob("*/pack.toml"):
@@ -377,6 +453,7 @@ def main():
     parser.add_argument("--runner", type=Path, default=RUNNER, help="absolute path to the trusted runner")
     parser.add_argument("--unit-paths", action="store_true", help="also try pack detection with empty markers")
     parser.add_argument("--step-settings", action="store_true", help="compare step limits and tool pins (Python 3.11+)")
+    parser.add_argument("--preview-packs", help="preview a folder installation with comma-separated packs (Python 3.11+)")
     args = parser.parse_args()
     project = args.project
     try:
@@ -385,13 +462,18 @@ def main():
         inputs = snapshot(project)
         names = marker_names() if args.unit_paths else {}
         markers = scan_markers(project, names) if names else set()
-        results = {name: check(args.runner, name, data) for name, data in inputs.items()}
-        tables = read_retained_tables(inputs, results) if args.step_settings else None
+        defaults = preview_settings(args.runner, args.preview_packs) if args.preview_packs is not None else {}
+        combined = {**defaults, **inputs}
+        results = {name: check(args.runner, name, data) for name, data in combined.items()}
+        tables = read_retained_tables(combined, results) if args.step_settings or defaults else None
+        generated = read_retained_tables(defaults, dict.fromkeys(defaults)) if defaults else None
         units = check_units(args.runner, markers, names) if markers else None
         if names and scan_markers(project, names) != markers:
             raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")
         if snapshot(project) != inputs:
             raise TrialError("changed", "settings changed during the trial", "repeat with a stable copy")
+        if generated is not None:
+            report_preview(generated, inputs, tables, results)
     except TrialError as error:
         print(error)
         return 2

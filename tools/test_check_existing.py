@@ -191,6 +191,73 @@ class RetainedSteps(unittest.TestCase):
         self.assertFalse((self.root / "executed").exists())
         return output
 
+    def test_preview_fills_only_missing_files_and_keeps_local_overrides(self):
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://private-value.invalid"\n')
+        output = self.invoke(0, "--preview-packs", "core")
+        self.assertIn("preview supplies `gates.toml`", output)
+        self.assertNotIn("preview supplies `tools.toml`", output)
+        self.assertIn("checked 1 tool reference", output)
+        self.assertIn("tool row `1` differs in `source`, `version` (settings-override)", output)
+        self.assertNotIn("0.0.1", output)
+        self.assertNotIn("unavailable", output)
+
+    def test_preview_ignores_explicit_defaults_and_counts_only_shared_keys(self):
+        import tomllib
+
+        pack = tomllib.loads((ROOT / "packs/python/pack.toml").read_text())
+        ruff = next(tool for tool in pack["tools"] if tool["name"] == "ruff")
+        self.tools.write_text(
+            self.tools.read_text()
+            + f'[tool.ruff]\nversion = "{ruff["version"]}"\nsource = "{ruff["source"]}"\n'
+            + 'install = "pypi"\npackage = "ruff"\nci_only = false\nversion_args = ["--version"]\n'
+        )
+        output = self.invoke(1, "--preview-packs", "go,python")
+        self.assertIn("compared 1 shared tool row", output)
+        self.assertNotIn("settings-override", output)
+        self.assertIn("settings-pin", output)
+        self.tools.write_text(self.tools.read_text().replace('package = "ruff"', 'package = "private-value"'))
+        self.assertIn("tool row `2` differs in `package` (settings-override)", self.invoke(1, "--preview-packs", "python"))
+
+    def test_preview_requires_all_pack_names_and_all_three_generated_files(self):
+        for names in ("", "go,,rust", "unknown-pack"):
+            with self.subTest(names=names):
+                self.assertIn("settings-preview", self.invoke(2, "--preview-packs", names))
+
+        runner = self.root / "empty-runner"
+        runner.write_text("#!/bin/sh\nexit 0\n")
+        runner.chmod(0o700)
+        self.assertIn("settings-preview", self.invoke(2, "--preview-packs", "go", "--runner", runner))
+
+    def test_preview_standalone_checks_retained_gates_and_generated_pins(self):
+        self.tools.unlink()
+        self.gates.write_text(self.header + self.make_step("fast", 1, key="pip-audit"))
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, "--preview-packs", "python", self.root],
+            text=True, capture_output=True, timeout=15, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("tier `fast` step `1` (settings-ci-only)", result.stdout)
+        self.assertIn("preview supplies `tools.toml`", result.stdout)
+        self.assertNotIn("private-value", result.stdout + result.stderr)
+        self.assertFalse(self.tools.exists())
+        self.assertFalse((self.root / "executed").exists())
+
+    def test_preview_refuses_unrecognized_tool_fields_without_disclosing_them(self):
+        runner = self.root / "different-reader"
+        binary = shlex.quote(str(ROOT / "runner/target/debug/harness"))
+        runner.write_text(
+            "#!/bin/sh\n"
+            f'{binary} "$@" || exit $?\n'
+            'if test "$5" = go; then\n'
+            "  echo '[tool.private-value]' >> harness/tools.toml\n"
+            "  echo 'version = \"1.2.3\"' >> harness/tools.toml\n"
+            "  echo 'source = \"https://private-value.invalid\"' >> harness/tools.toml\n"
+            "  echo 'private-value = true' >> harness/tools.toml\n"
+            "fi\n"
+        )
+        runner.chmod(0o700)
+        self.assertIn("settings-preview", self.invoke(2, "--preview-packs", "go", "--runner", runner))
+
     def test_check_pins_in_each_tier_and_repeat_after_repair(self):
         tiers = ("fast", "full", "scheduled")
         self.gates.write_text(self.header + "".join(

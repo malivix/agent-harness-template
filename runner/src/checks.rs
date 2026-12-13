@@ -31,6 +31,9 @@ pub use approval::Approval;
 mod check_output;
 pub use check_output::CheckOutput;
 
+mod check_run;
+pub use check_run::CheckRun;
+
 mod phases;
 pub use phases::Phases;
 
@@ -72,7 +75,7 @@ pub struct CheckContext<'a> {
 }
 
 /// An in-process check.
-pub type CheckFn = fn(&CheckContext<'_>, &mut Phases) -> Result<CheckOutput, HarnessError>;
+pub type CheckFn = fn(&CheckContext<'_>, &mut CheckRun) -> Result<CheckOutput, HarnessError>;
 
 /// Every in-process check. Each check task adds its row.
 pub const CHECKS: &[CheckEntry] = &[
@@ -120,7 +123,7 @@ pub const CHECKS: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "test-lists",
-        run: |ctx, _| test_lists::run(ctx),
+        run: test_lists::run,
         harness: false,
         needs_merge_base: true,
     },

@@ -29,6 +29,11 @@ use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::verify::plan::Place;
 
+mod deadline;
+pub(crate) use deadline::Deadline;
+mod listing;
+pub(crate) use listing::{Listing, list_output};
+
 mod program_run;
 pub use program_run::ProgramRun;
 
@@ -390,13 +395,7 @@ fn wait(
 ) -> (ProgramRun, Option<String>) {
     match poll(&mut child, start, timeout) {
         Ok(Some(status)) => (ended(status, start), None),
-        Ok(None) => {
-            // Signal only after a live-child poll. The unreaped leader reserves its ID.
-            // Always stop and reap the direct child, even if the group signal failed.
-            let group_error = stop_group.and_then(|stop| stop(&child).err());
-            let child_error = stop_child(&mut child).err();
-            timeout_result(start.elapsed(), group_error, child_error)
-        }
+        Ok(None) => stop_unreaped(&mut child, start, stop_group),
         Err(error) => {
             let text = match stop_child(&mut child) {
                 Ok(()) => format!("could not wait for the step: {error}"),
@@ -407,6 +406,17 @@ fn wait(
             (faulted(text, start.elapsed()), None)
         }
     }
+}
+
+/// The unreaped leader reserves its group ID. Always stop and reap the direct child.
+fn stop_unreaped(
+    child: &mut Child,
+    start: Instant,
+    group: Option<StopGroup>,
+) -> (ProgramRun, Option<String>) {
+    let group_error = group.and_then(|stop| stop(child).err());
+    let child_error = stop_child(child).err();
+    timeout_result(start.elapsed(), group_error, child_error)
 }
 
 /// Keep both cleanup causes in the log. A program fault would override the timeout verdict.

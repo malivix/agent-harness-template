@@ -339,8 +339,12 @@ tool='syn'
     }
 
     fn inventory_run(repo: &Repo) -> (Output, PathBuf) {
+        run_inventory_step(repo, "test-integrity")
+    }
+
+    fn run_inventory_step(repo: &Repo, step: &str) -> (Output, PathBuf) {
         let output = repo.xtask(
-            &["verify", "full", "--ci", "--step", "test-integrity"],
+            &["verify", "full", "--ci", "--step", step],
             &[("GITHUB_EVENT_NAME", "push")],
         );
         let dirs: Vec<_> = std::fs::read_dir(repo.root.join(".artifacts/verify"))
@@ -475,6 +479,114 @@ tool='syn'
             text.lines().last().unwrap().contains(" skipped. Logs: "),
             "{text}"
         );
+    }
+
+    // Exercise the real child process and a grandchild that holds the simulated Cargo lock.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn blocked_inventory(name: &str, step: &str, mode: &str) {
+        use std::sync::mpsc;
+        let phase = if mode == "open_pipe" {
+            "head_list"
+        } else {
+            mode
+        };
+        let repo = inventory(name, None);
+        repo.write(
+            "harness/gates.toml",
+            &format!("{HEAD}[[full]]\nid='{step}'\ncheck='{step}'\ntimeout_s=1\n"),
+        );
+        repo.write(
+            "harness/project.toml",
+            "version=1
+[[test_list]]
+unit='sample'
+argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
+",
+        );
+        if phase == "base_list" {
+            repo.write("probe-block", mode);
+        }
+        let base = repo.commit("base for a limited check");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        if phase == "base_list" {
+            repo.git(&["rm", "--quiet", "probe-block"]);
+        } else {
+            repo.write("probe-block", mode);
+        }
+        repo.commit("change which listing blocks");
+        let lock = repo.runner_temp.join("build.lock");
+        std::fs::write(&lock, "").unwrap();
+        let release = std::fs::File::create(repo.runner_temp.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let (done, guard) = mpsc::sync_channel(1);
+        let (output, dir) = std::thread::scope(|scope| {
+            // Release a stranded worker even on a broken runner.
+            let watchdog = scope.spawn(move || {
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                drop(release);
+                signal
+            });
+            let result = run_inventory_step(&repo, step);
+            assert!(
+                repo.runner_temp.join("held").is_file(),
+                "{}",
+                stdout(&result.0)
+            );
+            assert_eq!(result.0.status.code(), Some(1), "{}", stdout(&result.0));
+            std::fs::File::open(lock)
+                .unwrap()
+                .try_lock()
+                .expect("surviving worker");
+            done.send(()).expect("the guard had to release the worker");
+            watchdog.join().unwrap().unwrap();
+            result
+        });
+        let text = stdout(&output);
+        assert!(
+            text.contains(&format!("FAIL      {step}: timeout after 1 s")),
+            "{text}"
+        );
+        assert_eq!(
+            repo.git(&["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+        let timing: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("timing.json")).unwrap()).unwrap();
+        let row = &timing["steps"][0];
+        assert_eq!(row["step"], step);
+        if step == "test-integrity" {
+            assert_eq!(row["failed_phases"], serde_json::json!([phase]));
+            let times = row["phases_ms"].as_object().unwrap();
+            assert!(times.contains_key(phase));
+            assert_eq!(times.contains_key("base_cleanup"), phase == "base_list");
+            assert!(!times.contains_key("compare"));
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_stops_the_head_worker() {
+        blocked_inventory("limit-head", "test-integrity", "head_list");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_cleans_up_the_base() {
+        blocked_inventory("limit-base", "test-integrity", "base_list");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_is_not_a_skipped_language_list() {
+        blocked_inventory("limit-neutral", "test-lists", "base_list");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_waits_for_eof_after_the_lister_exits() {
+        blocked_inventory("limit-pipe", "test-integrity", "open_pipe");
     }
 
     /// As with cargo-clippy, the program that holds the lock is a child of the step.

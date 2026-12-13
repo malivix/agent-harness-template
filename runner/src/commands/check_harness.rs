@@ -101,7 +101,7 @@ pub(crate) fn run_entries(
             lines.push(format!("skip {}: no merge base", entry.id));
             continue;
         }
-        let output = (entry.run)(context, &mut checks::Phases::default())?;
+        let output = (entry.run)(context, &mut checks::CheckRun::default())?;
         for finding in &output.findings {
             lines.push(problem_line(entry.id, finding));
             problems += 1;
@@ -151,7 +151,7 @@ mod tests {
     #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
     fn passing(
         _: &CheckContext<'_>,
-        _: &mut crate::checks::Phases,
+        _: &mut crate::checks::CheckRun,
     ) -> Result<CheckOutput, HarnessError> {
         Ok(CheckOutput {
             examined: 1,
@@ -163,7 +163,7 @@ mod tests {
     #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
     fn failing(
         _: &CheckContext<'_>,
-        _: &mut crate::checks::Phases,
+        _: &mut crate::checks::CheckRun,
     ) -> Result<CheckOutput, HarnessError> {
         Ok(CheckOutput {
             examined: 2,
@@ -174,7 +174,7 @@ mod tests {
 
     fn broken(
         _: &CheckContext<'_>,
-        _: &mut crate::checks::Phases,
+        _: &mut crate::checks::CheckRun,
     ) -> Result<CheckOutput, HarnessError> {
         Err(HarnessError::Config {
             path: PathBuf::from("harness/gates.toml"),

@@ -8,12 +8,13 @@ use std::process::Command;
 
 use super::matching::Move;
 use super::{FIX, QM};
-use crate::checks::phases::{Phase, Phases};
+use crate::checks::phases::Phase;
 use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::real_path;
 use crate::record::Finding;
+use crate::verify::run_step::{Deadline, Listing, list_output};
 
 /// One test a listing says runs.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -190,16 +191,25 @@ pub(super) fn nextest_on(root: &Path, path: &OsStr) -> Result<Command, HarnessEr
 ///
 /// Returns [`HarnessError::Environment`] when cargo-nextest cannot run or fails.
 pub fn nextest_list(root: &Path, dir: &Path) -> Result<String, HarnessError> {
+    list_with_deadline(root, dir, None)
+}
+
+pub(super) fn list_with_deadline(
+    root: &Path,
+    dir: &Path,
+    deadline: Option<Deadline>,
+) -> Result<String, HarnessError> {
     let args = ["list", "--locked", "--message-format", "json"];
-    let output = nextest(root)?
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .map_err(|error| HarnessError::Environment {
-            what: format!("cargo nextest did not run: {error}"),
-            install: "run cargo xtask tools install to install cargo-nextest".to_owned(),
-        })?;
-    if !output.status.success() {
+    let output = match list_output(nextest(root)?.args(args).current_dir(dir), deadline)? {
+        Listing::Output(output) => output,
+        Listing::StartError(error) => {
+            return Err(HarnessError::Environment {
+                what: format!("cargo nextest did not run: {error}"),
+                install: "run cargo xtask tools install to install cargo-nextest".to_owned(),
+            });
+        }
+    };
+    if output.status != Some(0) {
         return Err(HarnessError::Environment {
             what: format!(
                 "cargo nextest {} failed in {}: {}",
@@ -237,23 +247,31 @@ pub(super) fn prepare_scratch(root: &Path, dir: &Path) -> Result<(), HarnessErro
 pub fn merge_base_listing(
     root: &Path,
     base: &str,
-    phases: &mut Phases,
+    check: &mut crate::checks::CheckRun,
 ) -> Result<Option<String>, HarnessError> {
     let dir = crate::config::project::scratch_of(root)
         .join("xtask-merge-base")
         .join(base);
-    phases.measure(Phase::BaseCheckout, || {
+    check.phases.measure(Phase::BaseCheckout, || {
+        if let Some(deadline) = check.deadline {
+            deadline.check()?;
+        }
         prepare_scratch(root, &dir)?;
         git::worktree_add(root, &dir, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
-        phases
-            .measure(Phase::BaseList, || nextest_list(root, &dir))
+        check
+            .phases
+            .measure(Phase::BaseList, || {
+                list_with_deadline(root, &dir, check.deadline)
+            })
             .map(Some)
     } else {
         Ok(None)
     };
-    let removed = phases.measure(Phase::BaseCleanup, || git::worktree_remove(root, &dir));
+    let removed = check
+        .phases
+        .measure(Phase::BaseCleanup, || git::worktree_remove(root, &dir));
     let listing = listing?;
     removed?;
     Ok(listing)

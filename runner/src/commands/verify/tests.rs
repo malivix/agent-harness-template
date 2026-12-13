@@ -1,5 +1,6 @@
 //! The tests of the `verify` command, in their own file.
 
+use super::builtin::{check_deadline, finish_check};
 use super::default_branch::{SCAFFOLD_REASON, first_run_reason};
 use super::*;
 use crate::checks::CheckEntry;
@@ -289,7 +290,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
 fn two_examined(
     _: &CheckContext<'_>,
-    _: &mut crate::checks::Phases,
+    _: &mut crate::checks::CheckRun,
 ) -> Result<crate::checks::CheckOutput, HarnessError> {
     Ok(crate::checks::CheckOutput {
         examined: 2,
@@ -472,7 +473,7 @@ fn check_step_runs_in_process() {
 
 fn sleeping(
     _: &CheckContext<'_>,
-    phases: &mut checks::Phases,
+    phases: &mut checks::CheckRun,
 ) -> Result<crate::checks::CheckOutput, HarnessError> {
     std::thread::sleep(Duration::from_millis(1300));
     two_examined(&context(Path::new(".")), phases)
@@ -844,7 +845,7 @@ fn demoted(qm: &str) -> String {
 #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
 fn qm_108_finding(
     _: &CheckContext<'_>,
-    _: &mut crate::checks::Phases,
+    _: &mut crate::checks::CheckRun,
 ) -> Result<crate::checks::CheckOutput, HarnessError> {
     Ok(one_finding("QM-108"))
 }
@@ -1339,4 +1340,33 @@ fn a_deleted_cargo_lock_keeps_locked() {
         locked(place, None, "cargo", args()).unwrap(),
         ["test", "--locked"]
     );
+}
+
+#[test]
+fn check_uses_the_first_deadline_without_resetting_it() {
+    let start = Instant::now();
+    let later = start + Duration::from_secs(8);
+    let tier = Some(Duration::from_secs(10));
+    let deadline = |own| check_deadline((start, tier), (later, own), Place::Ci).unwrap();
+    assert_eq!(deadline(Some(5)).start, start);
+    assert_eq!(deadline(Some(5)).limit, Duration::from_secs(10));
+    assert_eq!(deadline(None).start, start);
+    assert_eq!(deadline(Some(1)).start, later);
+    assert_eq!(deadline(Some(1)).limit, Duration::from_secs(1));
+}
+
+#[test]
+fn late_builtin_success_becomes_a_timeout_without_a_tier_limit() {
+    let fixture = Fixture::new("late-builtin");
+    let start = Instant::now();
+    let log = fixture.root().join("demo.log");
+    let mut check = checks::CheckRun {
+        deadline: check_deadline((start, None), (start, Some(1)), Place::Local),
+        ..Default::default()
+    };
+    let output = two_examined(&context(fixture.root()), &mut check);
+    let result =
+        finish_check(&log, "demo", &check, output, start + Duration::from_secs(2)).unwrap();
+    assert!(matches!(result, Ending::TimedOut{limit} if limit==Duration::from_secs(1)));
+    assert!(std::fs::read_to_string(log).unwrap().contains("timeout"));
 }

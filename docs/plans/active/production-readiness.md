@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,783 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,842 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -67,6 +67,9 @@ The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `t
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
+
+- [x] Run `python3 -B tools/probe_cargo_paths.py -v`. Require ten passing checks.
+  Compare a nested unit with a root package. Check each report before and after repair.
 
 - [x] Stop a verifier and let its worker write an earlier JUnit result after the retry writes a failure.
   Run `python3 -B tools/probe_interruption.py --junit` directly and with `--isolate`. Repeat three times.
@@ -130,6 +133,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
+  Next, compare concurrent checkouts with a shared build directory and separate report paths.
 
 - 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
   Two projects also shared one report through links. Next, check which report paths an installed workspace can share.
@@ -230,6 +236,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Follow the test step's configuration during recovery. See [R-170](../../rulings.md). | The default search missed the project settings. |
 | 2026-12-13 | **Proposed.** Keep reports separate for every attempt. See [R-169](../../rulings.md). | The date and test ID can both match the wrong attempt. |
 | 2026-12-13 | **Proposed.** Check the loaded build for each test group. See [R-168](../../rulings.md). | A new process can inherit old code. |
 | 2026-12-13 | **Proposed.** Use a new Python cache after a restore or rapid edits. See [R-167](../../rulings.md). | The test IDs alone cannot identify stale bytecode. |
@@ -264,6 +271,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 59 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
 | Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
@@ -368,6 +376,49 @@ The child with `-E` ignored the variable. In separate folders without bytecode, 
 A clean folder still requires the correct build. In six macOS trials I deliberately installed a previous wheel with the same version.
 All six passed on the old build and failed on the changed build. All six passed after repair.
 These trials exclude native extensions, Windows, remote workers and real team data.
+
+### Can a nested Rust test pass without its report?
+
+Yes. With the standard Rust pack, use the [recovery command](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs)
+from the test step's folder. Keep its explicit nextest configuration.
+The unit's report stays under its own `target` folder when the build moves.
+
+**Prediction.** The configuration path should restore the report for both units in sh and zsh.
+Reject the change if any fault passes, a repair fails or an expected report has the wrong package, test or result.
+
+**Selection and builds.** At `8a7b5e6`, I created Rust packages under `apps/` and used `init --layout monorepo` without Git.
+I checked 2, 8, 32 and 64 units on macOS and Linux ARM64. Each of the 212 steps had a distinct writable report path within its project.
+This checked paths only. The next trials used macOS ARM64, Rust 1.100.0 and cargo-nextest 0.9.152.
+
+1. Give each of two libraries a test called `check`. Assert that two plus two equals four.
+   Generate both lock files. Install the fast tools. Save each previous report before the next check.
+2. Run `harness verify fast --all-units --step test-app000 --step test-app001` for packages named `app000` and `app001`.
+   Change four to three in one package. Repeat, repair and exchange the packages.
+3. Compare the command exit, each step and both test IDs in the XML. Repeat with a shared `CARGO_TARGET_DIR`.
+   Both arrangements caught both faults on the first attempt and on retry. Both passed after repair.
+4. Repeat with a cached build. Give the faulty source an earlier modification time than the build.
+   Both faults passed with fresh XML. A new target folder exposed both faults in this fixture.
+   A [separate build folder](#can-an-excluded-package-break-a-workspace) can also retain an old build.
+
+**Direct checks.** I used the installed command with `targets=with-lib` and fresh folders for each case.
+The gate step had `--config-file ../../.config/nextest.toml`. I tested both units in each shell.
+
+| Input | Exit | Matching reports |
+| --- | ---: | ---: |
+| Valid source, no explicit path | 0 | 0/4 |
+| Fault, step path | 100 | 4/4 |
+| Repair, step path | 0 | 4/4 |
+| Repair, nonexistent path | 96 | 0/4 |
+
+The fault and repair checks each took under one second. A failed nextest command stopped the later checks.
+The repairs ran Clippy and the documentation test command. These two packages had no examples.
+I repeated the fault and repair with a library that had one example.
+I used automatic configuration at the project root and an explicit path with a space in a nested project.
+Both shells detected the fault in each layout. All four repairs passed with one example and one unit test each.
+
+The [probe](../../../tools/probe_cargo_paths.py) also found a missing instruction to confirm each package after a shared change.
+The revised map restores that instruction. One reader asked which target folder held the XML.
+After clarification, the reader identified the unit folder. This trial covers local builds only.
 
 ### Can a retry use another attempt's report?
 
@@ -1697,7 +1748,7 @@ This proposal needs independent review and an [owner decision](../../owner-queue
 **Repeat the delivery check**
 
 1. Build the runner in `runner/` with `cargo build --locked --offline`.
-2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect three tests and `OK`.
+2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect ten tests and `OK`.
 
 The [trial](../../../tools/probe_cargo_paths.py) asserts the outcomes below. Each case changes only `support/src/lib.rs`.
 It verifies the test name, result and exit code. For failures, it also compares the assertion text.
@@ -2117,8 +2168,9 @@ With two workers in one nextest step, a reader still passed after a second test 
 Separate names exposed the missing write. Both tests passed after each wrote its own file.
 
 For a quick repeat after building the runner, run `python3 -B -m unittest tools.probe_cargo_paths.CargoRecovery`.
-Expect `OK`. The five tests use substitute tools. They check the command arguments, warning policy, paths, binary packages and early exits.
-All five passed on macOS and Linux ARM64. The real nextest trial ran only on macOS.
+Expect `OK`. The seven checks use the installed text and substitute tools.
+They cover command arguments, warning policy, report location, binary packages and early exits.
+All seven passed on macOS and Linux ARM64. The real nextest trial ran only on macOS.
 
 Each step now sets `TMPDIR`, `TEMP` and `TMP` to its own absolute path. Tests in one step still share that path.
 This cannot isolate a fixed path or repair a test. Keep conflicting results open until you find the cause.

@@ -85,7 +85,8 @@ class CargoRecovery(unittest.TestCase):
         install(self.root, "core")
         skill = self.root / ".agents/skills/ship-a-change/SKILL.md"
         section = skill.read_text().split("## Check restored Cargo inputs\n")[1]
-        self.command = section.split("```sh\n")[1].split("\n```")[0]
+        self.section = section.partition("\n## ")[0]
+        self.command = self.section.split("```sh\n")[1].split("\n```")[0]
         self.tools = self.root / "tools"
         self.tools.mkdir()
         for name in ("cargo-nextest", "cargo"):
@@ -107,7 +108,9 @@ if test "$1" = "$fail"; then exit 42; fi
         record = (self.root / f"{name}.args").read_text().splitlines()
         return CargoCall(*map(Path, record[:5]), record[5], record[6:])
 
-    def invoke(self, *, fail="", targets="with-lib", expected=0, temporary_parent=None):
+    def invoke(
+        self, *, fail="", targets="with-lib", expected=0, temporary_parent=None, config=""
+    ):
         result = subprocess.run(
             ["sh", "-c", self.command],
             cwd=self.root,
@@ -119,6 +122,7 @@ if test "$1" = "$fail"; then exit 42; fi
                 "TMP": str(self.root),
                 "tools": str(self.tools),
                 "targets": targets,
+                **({"nextest_config": config} if config else {}),
                 "fail": fail,
             },
             capture_output=True,
@@ -170,6 +174,24 @@ if test "$1" = "$fail"; then exit 42; fi
             call = self.read_call(name)
             self.assertEqual(call.warnings, warnings)
             self.assertEqual(call.command, command.split())
+
+    def test_locate_the_report_from_the_unit_directory(self):
+        self.assertIn("nextest_config", self.section.partition("```sh")[0])
+        self.assertIn(
+            "`target/nextest/default/junit.xml` relative to the unit root",
+            self.section.partition("\n```\n")[2],
+        )
+
+    def test_pass_the_unit_config_only_to_nextest(self):
+        config = "../../shared settings/nextest.toml"
+        self.assertEqual(self.invoke(config=config), ["nextest", "test", "clippy"])
+        self.assertEqual(
+            self.read_call("nextest").command,
+            ["nextest", "run", "--config-file", config]
+            + "--locked --profile default --retries 0 --no-tests=fail --workspace".split(),
+        )
+        for name in ("test", "clippy"):
+            self.assertNotIn("--config-file", self.read_call(name).command)
 
     def test_binary_only_skips_documentation_tests(self):
         self.assertEqual(self.invoke(targets="no-lib"), ["nextest", "clippy"])

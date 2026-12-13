@@ -34,7 +34,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    For Python, [check the code that ran](#check-restored-python-inputs) if workers can reuse code.
    Also check after a restore, rapid edits or a native rebuild.
    For all languages, [check test reports](#check-test-reports) before and after each run.
-   Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
+   Include indirect users of shared code. Confirm that the affected tests ran and passed in each package.
+   Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
@@ -153,8 +154,9 @@ Investigate any shared test files. Report defects even if the isolated run passe
 
 1. Wait for the gate to finish. Move any existing test report to a unique archive path.
    Keep other test runs out of this checkout until you save the new report.
-2. Start at the Cargo workspace root. Use the project settings and pinned tools.
-   These commands apply to the standard Rust pack on macOS and Linux.
+2. For the standard Rust pack on macOS or Linux, find the fast test step in the project's `harness/gates.toml`.
+   From the project root, enter the unit's `dir` if specified. Stay there for this check.
+   If it uses `--config-file`, set `nextest_config` to that path. Otherwise, run `unset nextest_config`.
    Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`.
    Without Git, use the project's copy.
    Set `targets=with-lib` if any workspace member has a library. Set `targets=no-lib` only if none has a library.
@@ -171,14 +173,17 @@ test -n "$tools" &&
       export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" &&
       "$@"
     )
+    set --
+    if test -n "${nextest_config-}"; then set -- --config-file "$nextest_config"; fi
     export CARGO_TARGET_DIR="$fresh/target" CARGO_BUILD_BUILD_DIR="$fresh/build" &&
-    run_cargo_check unit "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace &&
+    run_cargo_check unit "$tools/cargo-nextest" nextest run "$@" --locked --profile default --retries 0 --no-tests=fail --workspace &&
     { test "$targets" = no-lib || run_cargo_check doc cargo test --locked --workspace --doc; } &&
     CARGO_BUILD_WARNINGS=deny run_cargo_check lint cargo clippy --locked --workspace --all-targets
   )
 ```
 
-3. Require exit 0. Match the nextest `Summary` count of tests run to the new `target/nextest/default/junit.xml`.
+3. Require exit 0. Read the new `target/nextest/default/junit.xml` relative to the unit root.
+   The report stays there when the build moves. Match its test count to the nextest `Summary` count of tests run.
    Confirm that each affected test passed. Report skips separately.
    For libraries, examine each `Doc-tests` result. Require `test result: ok` and a pass for each expected example.
    Confirm that Clippy finished without warnings.

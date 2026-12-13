@@ -136,6 +136,9 @@ def check_pass(log, root, selection):
 
 
 def fault_verdict(code, log, kind, *, root):
+    """Only a verified replay skip has no program log."""
+    if code == 0 and log is None:
+        return Verdict.MISSED
     if code == 0:
         check_pass(log, root, Selection.ROOT)
         return Verdict.MISSED

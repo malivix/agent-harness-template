@@ -68,7 +68,7 @@ timeout_s = 30
 """
 
 
-def setup(root, env):
+def setup(root, environment):
     fixture(root)
     (root / "src/broken").unlink()
     (root / "harness/project.toml").write_text(
@@ -103,7 +103,7 @@ fn check_consumer() {
     subprocess.run(
         ["cargo", "generate-lockfile", "--offline"],
         cwd=root,
-        env=env,
+        env=environment,
         check=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -240,10 +240,10 @@ MAX_ENTRIES = 128
 
 
 def read_file(path):
-    meta = path.lstat()
+    metadata = path.lstat()
     if (
-        not stat.S_ISREG(meta.st_mode)
-        or meta.st_nlink != 1
+        not stat.S_ISREG(metadata.st_mode)
+        or metadata.st_nlink != 1
         or path.resolve(strict=True) != path.absolute()
     ):
         raise TrialError("expected a regular trial file")
@@ -254,21 +254,18 @@ def read_file(path):
     return raw
 
 
+def decode_record(raw):
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+
+
 def read_result(folder, code, mode):
-    gate = json.loads(
-        read_file(folder / "gate.json").decode(), object_pairs_hook=unique_fields
-    )
-    record = json.loads(
-        read_file(folder / "quality/quick.json").decode(),
-        object_pairs_hook=unique_fields,
-    )
+    gate = decode_record(read_file(folder / "gate.json"))
+    record = decode_record(read_file(folder / "quality/quick.json"))
     step = check_gate(code, gate, record, folder, mode)
     failure_path = folder / "failures.json"
     if step is Step.FAIL:
         detail = next(line for line in gate["lines"] if line.startswith("quick:"))
-        failures = json.loads(
-            read_file(failure_path).decode(), object_pairs_hook=unique_fields
-        )
+        failures = decode_record(read_file(failure_path))
         if failures != [{"step": "quick", "state": "fail", "detail": detail}]:
             raise TrialError("the final failure record differs from the gate")
     elif os.path.lexists(failure_path):
@@ -300,7 +297,7 @@ def read_result(folder, code, mode):
 class Runner:
     binary: Path
     root: Path
-    env: dict
+    environment: dict
 
     def verify(self, mode):
         flags = ["--all-units"] if mode is Mode.WIDE else []
@@ -312,7 +309,7 @@ class Runner:
             [self.binary, "verify", "fast", *flags],
             check=False,
             cwd=self.root,
-            env=self.env,
+            env=self.environment,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -372,11 +369,15 @@ def project_files(root):
 def snapshot(root, *, version=None, unchanged=None):
     """Check the complete fast snapshot against the small project on disk."""
     path = root / ".harness/state/snapshot.json"
-    meta = path.lstat()
-    if not stat.S_ISREG(meta.st_mode):
+    metadata = path.lstat()
+    if not stat.S_ISREG(metadata.st_mode):
         raise TrialError("expected a regular snapshot file")
     current = Snapshot(
-        read_file(path), meta.st_dev, meta.st_ino, meta.st_mtime_ns, meta.st_ctime_ns
+        read_file(path),
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
     )
     try:
         path.with_suffix(".pending").lstat()
@@ -389,7 +390,7 @@ def snapshot(root, *, version=None, unchanged=None):
         if current != unchanged:
             raise TrialError("a failed check changed the snapshot")
         return current
-    saved = json.loads(current.raw.decode("utf-8"), object_pairs_hook=unique_fields)
+    saved = decode_record(current.raw)
     if (
         set(saved) != {"version", "files"}
         or type(saved["version"]) is not int
@@ -406,11 +407,7 @@ def check_fault(runner, kind, before, modes):
     verdict = Verdict.DETECTED
     for mode in modes:
         code, log, elapsed = runner.verify(mode)
-        result = (
-            Verdict.MISSED
-            if log is None
-            else fault_verdict(code, log, kind, root=runner.root)
-        )
+        result = fault_verdict(code, log, kind, root=runner.root)
         if mode is Mode.WIDE and result is Verdict.MISSED:
             raise TrialError(f"All units missed the {kind} fault")
         before = snapshot(runner.root, unchanged=before if code else None)
@@ -448,7 +445,7 @@ def plant(previous, kind):
 
 
 def trial(binary, root, previous=None):
-    env = {
+    environment = {
         "HOME": str(root.parent),
         "PATH": os.environ["PATH"],
         "CARGO_HOME": str(root.parent / "cargo"),
@@ -459,22 +456,22 @@ def trial(binary, root, previous=None):
     }
     for key in ("RUSTUP_TOOLCHAIN", "SystemRoot", "TEMP", "TMPDIR"):
         if key in os.environ:
-            env[key] = os.environ[key]
+            environment[key] = os.environ[key]
 
     if previous is None:
-        setup(root, env)
-        before = healthy(Runner(binary, root, env), "Baseline")
+        setup(root, environment)
+        before = healthy(Runner(binary, root, environment), "Baseline")
     verdicts = set()
     for kind, file, fault in (
         ("lint", "Cargo.toml", MANIFEST.replace('"allow"', '"deny"')),
         ("data", "shared.txt", "bad"),
     ):
         project = root if previous is None else root / kind
-        candidate = Runner(binary, project, env)
+        candidate = Runner(binary, project, environment)
         phases = [(Mode.DEFAULT, Mode.WIDE)]
         if previous is not None:
-            setup(project, env)
-            old = Runner(previous, project, env)
+            setup(project, environment)
+            old = Runner(previous, project, environment)
             before = healthy(old, f"{kind} baseline", version=3)
             phases.insert(0, (Mode.UPGRADE, Mode.WIDE, Mode.RETRY))
         path = project / file
@@ -488,9 +485,52 @@ def trial(binary, root, previous=None):
             verdicts.add(check_fault(candidate, kind, before, modes))
             path.write_bytes(original)
             before = healthy(candidate, label)
-    return (
-        Verdict.MISSED.value if Verdict.MISSED in verdicts else Verdict.DETECTED.value
-    )
+    return trial_verdict(verdicts).value
+
+
+def trial_verdict(verdicts):
+    """One missed check invalidates a claim of complete detection."""
+    if not verdicts:
+        raise TrialError("no selection results")
+    return Verdict.MISSED if Verdict.MISSED in verdicts else Verdict.DETECTED
+
+
+def report_invalid(error):
+    """Report the existing exit code. Keep untrusted paths and tool output private."""
+    reason = "invalid verification evidence"
+    remedy = "check the saved records and use the Rust version in the trial"
+    if isinstance(error, TrialError):
+        reason = str(error)
+        remedy = (
+            "check the runner paths, the old snapshot and the expected trial output"
+        )
+    elif isinstance(error, FileNotFoundError):
+        name = Path(error.filename).name if error.filename else ""
+        if name in {
+            "failures.json",
+            "gate.json",
+            "quick.json",
+            "quick.stdout",
+            "quick.stderr",
+            "quick.log",
+            "snapshot.json",
+        }:
+            reason = f"missing trial record `{name}`"
+            remedy = "check that the runner saves the complete verification records"
+        else:
+            reason = "missing program or project file"
+            remedy = "check the runner path, Cargo installation and project inputs"
+    elif isinstance(error, subprocess.TimeoutExpired):
+        reason = "the trial command timed out"
+        remedy = "check the build time and repeat the trial on an idle host"
+    elif isinstance(error, subprocess.CalledProcessError):
+        reason = "Cargo could not create the lock file"
+        remedy = "check the offline Cargo installation and pinned Rust toolchain"
+    elif isinstance(error, OSError):
+        reason = "cannot run the command or read the trial files"
+        remedy = "check executable permissions and access to the temporary folder"
+    print(f"error [2] Invalid trial: {reason}", file=sys.stderr)
+    print(f"help: {remedy}", file=sys.stderr)
 
 
 def main(argv=None):
@@ -521,14 +561,7 @@ def main(argv=None):
         KeyError,
         subprocess.SubprocessError,
     ) as error:
-        reason = str(error) if isinstance(error, TrialError) else type(error).__name__
-        print(f"Invalid trial: {reason}", file=sys.stderr)
-        print(
-            "help: check the runner paths and verify the old build saved the missed faults in version 3"
-            if args.previous
-            else "help: check the runner path, Cargo installation and fast gate records",
-            file=sys.stderr,
-        )
+        report_invalid(error)
         return 2
 
 

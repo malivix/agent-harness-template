@@ -517,8 +517,8 @@ class GateAgreement(unittest.TestCase):
     def test_many_small_inputs_do_not_exhaust_the_trial(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            for n in range(129):
-                (root / str(n)).touch()
+            for index in range(129):
+                (root / str(index)).touch()
             with self.assertRaisesRegex(ValueError, "too many"):
                 probe.project_files(root)
 
@@ -709,3 +709,34 @@ class GateAgreement(unittest.TestCase):
             missing = Path(folder) / "missing\x1b[2J"
             self.assertEqual(probe.main(["--binary", str(missing)]), 2)
         self.assertNotIn("\x1b", errors.getvalue())
+
+    def test_compiler_failure_cannot_have_a_passing_test_on_stdout(self):
+        with self.assertRaisesRegex(ValueError, "planted lint failure"):
+            fault_verdict(1, ROOT_TEST + LINT_FAILURE, "lint")
+
+    def test_skip_on_retry_survives_successful_controls(self):
+        results = [
+            fault_verdict(1, DATA_FAILURE, "data"),
+            fault_verdict(1, DATA_FAILURE, "data"),
+            fault_verdict(0, None, "data"),
+            fault_verdict(1, DATA_FAILURE, "data"),
+        ]
+        self.assertIs(results[2], probe.Verdict.MISSED)
+        self.assertEqual(probe.trial_verdict(results).value, 1)
+        self.assertEqual(probe.trial_verdict(results[:2]).value, 0)
+
+    def test_missing_failure_file_identifies_the_check(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.write_failure(root, "error: unused variable: `trial_unused`")
+            (root / "failures.json").unlink()
+            with self.assertRaisesRegex(
+                FileNotFoundError, "failures[.]json"
+            ) as failure:
+                probe.read_result(root, 1, probe.Mode.DEFAULT)
+            with redirect_stderr(StringIO()) as errors:
+                probe.report_invalid(failure.exception)
+            self.assertIn("error [2]", errors.getvalue())
+            self.assertIn("failures.json", errors.getvalue())
+            self.assertIn("help:", errors.getvalue())
+            self.assertNotIn(str(root), errors.getvalue())

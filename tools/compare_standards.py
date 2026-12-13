@@ -5,8 +5,11 @@ The tool recognizes the template's Markdown format. Review the meaning separatel
 """
 
 import argparse
+import os
 import re
+import stat
 from collections import Counter, defaultdict
+from itertools import islice
 from pathlib import Path
 
 ID = r"[A-Z]+-[0-9]+(?:\.[A-Za-z0-9_-]+)*"
@@ -87,16 +90,70 @@ def is_measure(row, header):
     )
 
 
+# Working set for identity checks. Larger folders use more batches.
+BATCH_SIZE = 128
+
+
+class ComparisonError(ValueError):
+    """Report the cause and the recovery step for an invalid comparison."""
+
+    def __init__(self, problem, code="comparison-input", help_text=None):
+        remedy = help_text or "use independent copies of both standards folders without links"
+        super().__init__(f"{problem} ({code})\nhelp: {remedy}")
+
+
+def walk_files(path):
+    """Stream regular files. Never omit links or unreadable directories silently."""
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        raise ComparisonError(f"symbolic link `{path}`")
+    if stat.S_ISDIR(info.st_mode):
+        with os.scandir(path) as folder:
+            for entry in folder:
+                yield from walk_files(Path(entry.path))
+    elif stat.S_ISREG(info.st_mode):
+        yield path, (info.st_dev, info.st_ino)
+    elif path.match("*.md"):
+        raise ComparisonError(f"expected a regular Markdown file at `{path}`")
+
+
+def check_shared_files(source, other):
+    """A rule can share its identity with any file, including an upgrade copy."""
+    documents = ((identity, path) for path, identity in walk_files(source) if path.match("*.md"))
+    while batch := dict(islice(documents, BATCH_SIZE)):
+        for path, identity in walk_files(other):
+            if identity in batch:
+                raise ComparisonError(f"same file `{batch[identity]}` and `{path}`")
+
+
+def validate_inputs(before, after):
+    for root in (before, after):
+        mode = root.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            raise ComparisonError(f"symbolic link `{root}`")
+        if not stat.S_ISDIR(mode):
+            raise ComparisonError(f"expected a standards folder at `{root}`")
+    if before.samefile(after):
+        raise ComparisonError(f"same folder `{before}` and `{after}`")
+    check_shared_files(before, after)
+    check_shared_files(after, before)
+
+
 def read(root, *, baseline=False):
-    """Inspect regular Markdown files. Skip links to other copies."""
-    if not root.is_dir():
-        raise ValueError(f"Cannot find the standards folder {root}.")
+    """Read the Markdown files in one tree."""
     records = defaultdict(list)
     counts = Counter()
-    for path in sorted(root.rglob("*.md")):
-        if path.is_symlink() or not path.is_file():
+    for path, _ in walk_files(root):
+        if not path.match("*.md"):
             continue
-        text = path.read_text(encoding="utf-8")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            raise ComparisonError(
+                f"invalid UTF-8 in `{path}` at byte `{error.start}`",
+                "comparison-text",
+                "save the file as UTF-8",
+            ) from error
         counts["word"] += len(text.split())
         for key, line, section, body in entries(text):
             records[path.relative_to(root), key].append((line, (section, body)))
@@ -112,7 +169,11 @@ def read(root, *, baseline=False):
                 name = "rule"
             counts[name] += 1
     if baseline and not counts["measure row"]:
-        raise ValueError(f"No measure rows in {root}. Select a docs/standards folder.")
+        raise ComparisonError(
+            f"invalid baseline `{root}`: No measure rows",
+            "comparison-baseline",
+            "select a docs/standards folder with measure definitions",
+        )
 
     def count(label):
         n = counts[label]
@@ -160,9 +221,20 @@ def main():
     parser.add_argument("--all", action="store_true", help="Show every difference.")
     args = parser.parse_args()
     try:
+        validate_inputs(args.before, args.after)
         changes = list(compare(read(args.before, baseline=True), read(args.after)))
-    except (OSError, ValueError) as error:
+    except ComparisonError as error:
         parser.error(str(error))
+    except OSError as error:
+        parser.error(
+            f"cannot read `{error.filename}`: {error.strerror} (comparison-read)\n"
+            "help: check the path and read permissions"
+        )
+    except RecursionError:
+        parser.error(
+            "folder depth exceeds the Python recursion limit (comparison-depth)\n"
+            "help: use shallower standards folders"
+        )
     for action, key, path, line in changes if args.all else changes[:8]:
         print(f"{action} {key}  {path}:{line}")
     if not args.all and len(changes) > 8:

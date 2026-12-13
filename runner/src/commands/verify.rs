@@ -594,9 +594,10 @@ fn with_key_notes(root: &Path, mut report: Report, planned: &[PlannedStep]) -> R
         drift && entry.verdict == Verdict::Run
     });
     if compared {
-        let mut lines = crate::sync::key_notes(root).unwrap_or_default();
-        lines.append(&mut report.lines);
-        report.lines = lines;
+        prepend_notes(
+            &mut report,
+            crate::sync::key_notes(root).unwrap_or_default(),
+        );
     }
     report
 }
@@ -644,16 +645,25 @@ fn notes(
     if notes.is_empty() {
         return report;
     }
-    let text = notes.join(" ");
-    if report.code == ExitCode::Failed && report.lines.len() >= render::RUN_MAX {
-        report.lines[0].push(' ');
-        report.lines[0].push_str(&text);
-    } else {
-        let mut lines = vec![text];
-        lines.append(&mut report.lines);
-        report.lines = lines;
-    }
+    prepend_notes(&mut report, vec![notes.join(" ")]);
     report
+}
+
+/// Leave room for the original diagnostics, fixes and log paths.
+fn prepend_notes(report: &mut Report, mut notes: Vec<String>) {
+    if notes.is_empty() {
+        return;
+    }
+    if report.code == ExitCode::Failed
+        && report.lines.len() + notes.len() > render::RUN_MAX
+        && let Some(first) = report.lines.first_mut()
+    {
+        first.push(' ');
+        first.push_str(&notes.join(" "));
+    } else {
+        notes.append(&mut report.lines);
+        report.lines = notes;
+    }
 }
 
 /// The planned budget of a fast run when it passes the deadline (ruling R-19).

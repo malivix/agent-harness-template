@@ -2971,3 +2971,7 @@ This tests selection and reporting. It does not measure compiler speed.
 
 In `runner/`, use `cargo test --locked --offline --test monorepo --test fast_budget`.
 Run `cargo test --locked --offline --lib commands::verify::tests` for the expired tier and output limits.
+
+Two more trials at `f364149` printed 41 lines. A Codex setting added a note before the warning.
+A branch-only CI run added its reason after the warning. Each now fits 40 lines.
+The CI case keeps all 36 fixes and the log path. Run `cargo test --locked --offline --test ci_base branch_reason_and_budget`.

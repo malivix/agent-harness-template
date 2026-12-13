@@ -115,10 +115,7 @@ pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
             (RowKind::Fail, fail_lines(text, &fix, end), 0, Vec::new())
         }
         Ending::DeadlineBeforeStart { limit } => {
-            let summary = format!(
-                "not started: tier deadline of {} s reached",
-                limit.as_secs()
-            );
+            let summary = format!("not started: tier timeout ({} s limit)", limit.as_secs());
             let fix = "fix: check earlier steps in timing.json and rerun the tier";
             (RowKind::Fail, fail_lines(&summary, fix, end), 0, Vec::new())
         }

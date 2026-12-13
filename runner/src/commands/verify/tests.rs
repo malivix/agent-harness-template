@@ -1445,3 +1445,33 @@ fn an_expired_tier_can_have_no_configured_overrun() {
     assert!(report.lines[0].contains("1 did not start"));
     assert!(!report.lines[0].contains("budget:"));
 }
+
+#[test]
+fn full_failure_keeps_the_codex_note_and_unit_budget() {
+    let fixture = Fixture::new("full_failure_keeps_the_codex_note_and_unit_budget");
+    fixture.write(
+        "harness/project.toml",
+        "version = 1\n[agents]\ntools = [\"codex\"]\n",
+    );
+    fixture.write(
+        "harness/policy.toml",
+        include_str!("../../../../template/harness/policy.toml"),
+    );
+    fixture.write(".codex/config.toml", "sandbox_mode = \"read-only\"\n");
+    let planned = [check_step("generated-drift", Verdict::Run)];
+    let mut lines = vec!["FAIL      lint: timeout".to_owned(); render::RUN_MAX - 2];
+    lines.extend(args(&["fix: run lint", "log: run/lint.log"]));
+    let report = Report {
+        lines,
+        code: ExitCode::Failed,
+    };
+    let report = with_key_notes(fixture.root(), report, &planned);
+    let report = notes(report, None, Some(600), &[]);
+    let text = report.lines.join("\n");
+    assert!(
+        text.contains("sandbox_mode") && text.contains("600 s"),
+        "{text}"
+    );
+    assert!(text.ends_with("fix: run lint\nlog: run/lint.log"));
+    assert_eq!(report.lines.len(), render::RUN_MAX);
+}

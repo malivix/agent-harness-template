@@ -80,13 +80,9 @@ pub(super) fn run(
     let facts = facts(root, options, vars)?;
     match base::plan(&facts) {
         BasePlan::BranchOnly { reason } => {
-            let report = super::run_in(root, options, vars, started)?;
-            let mut lines = vec![reason.to_owned()];
-            lines.extend(report.lines);
-            Ok(Report {
-                lines,
-                code: report.code,
-            })
+            let mut report = super::run_in(root, options, vars, started)?;
+            super::prepend_notes(&mut report, vec![reason.to_owned()]);
+            Ok(report)
         }
         BasePlan::BaseCore { sha, steps } => {
             let core = Options {

@@ -1,14 +1,14 @@
 """Read the checkout and printed totals from this project's hosted Linux CI jobs."""
 
-import os
 import re
-import selectors
-import subprocess
-from time import monotonic
+
+if __package__:
+    from .bounded_output import OutputTooLarge, read_output
+else:
+    from bounded_output import OutputTooLarge, read_output
 
 # Local resource limits for this optional reader. Never infer a pass from a prefix.
 LOG_BYTES = 8 * 1024 * 1024
-CHUNK_BYTES = 64 * 1024
 READ_SECONDS = 20
 
 
@@ -20,30 +20,11 @@ class CheckoutError(ValueError):
 
 
 def download_log(args):
-    """Read a bounded pipe. The same deadline covers silence, output and process exit."""
-    end = monotonic() + READ_SECONDS
-    data = bytearray()
-    with selectors.DefaultSelector() as selector, subprocess.Popen(
-        args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    ) as process:
-        try:
-            selector.register(process.stdout, selectors.EVENT_READ)
-            while True:
-                left = end - monotonic()
-                if left <= 0 or not selector.select(left):
-                    raise subprocess.TimeoutExpired(args, READ_SECONDS)
-                part = os.read(process.stdout.fileno(), min(CHUNK_BYTES, LOG_BYTES + 1 - len(data)))
-                if not part:
-                    break
-                data.extend(part)
-                if len(data) > LOG_BYTES:
-                    raise CheckoutError("size", f"job log exceeds `{LOG_BYTES}` bytes",
-                                        "inspect the complete job separately")
-            if process.wait(timeout=end - monotonic()):
-                raise subprocess.CalledProcessError(process.returncode, args)
-        finally:
-            if process.poll() is None:
-                process.kill()
+    try:
+        data = read_output(args, LOG_BYTES, READ_SECONDS)
+    except OutputTooLarge:
+        raise CheckoutError("size", f"job log exceeds `{LOG_BYTES}` bytes",
+                            "inspect the complete job separately") from None
     return data.decode("utf-8", errors="replace")
 
 

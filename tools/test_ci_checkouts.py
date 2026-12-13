@@ -40,6 +40,15 @@ def log(tier):
     return "".join(STAMP + line + "\n" for line in lines)
 
 
+def path_report(count, *, branch=False):
+    lines = [f"PASS      protected-diff: 44 examined in 0.0 s, {count} findings on rows that do not gate"]
+    lines.extend(f"file{i}: protected-diff: a core path changed; review it" for i in range(min(count, 10)))
+    if count > 10:
+        lines.append("log: /private/base/protected-diff.log")
+    before = COUNT.replace("0 skipped", "3 skipped") if branch else COUNT
+    return log("full").replace(before, "".join(line + "\n" + STAMP for line in lines) + before)
+
+
 class Checkouts(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
@@ -123,6 +132,42 @@ class Checkouts(unittest.TestCase):
         output = self.invoke("--save", 0, "fast base printed 1 passed")
         self.assertIn("full branch printed 1 passed, 0 failed, 0 unknown, 0 deferred, 3 skipped", output)
         self.assertIn("REPORT", output)
+
+    def test_full_base_prints_protected_paths_before_the_totals(self):
+        for count in (1, 10, 11, 27):
+            with self.subTest(count=count):
+                self.api["actions/jobs/97/logs"] = path_report(count)
+                self.invoke("--save", 0, "full base printed 1 passed")
+                self.file.unlink()
+
+    def test_path_report_cannot_hide_or_replace_a_result(self):
+        header = "PASS      protected-diff:"
+        for old, new in (
+            (header, "FAIL      protected-diff:"),
+            (header, "PASS      other:"),
+            ("44 examined", "0 examined"),
+            ("27 findings", "10 findings"),
+            ("27 findings", "0 findings"),
+            ("27 findings", "9" * 5000 + " findings"),
+            ("file9: protected-diff:", "file9: another:"),
+            ("file9:", "FAIL      another:"),
+            ("file9:", "SKIP      another:"),
+            ("file9:", "DEFER     another:"),
+            ("file9:", "GATE-DIFF another:"),
+            ("file9:", "##[group]Run other"),
+            ("file9:", COUNT + "/private/other"),
+            ("log: /private/base", "log: /private/other"),
+            (COUNT + "/private/base", COUNT.replace("0 failed", "1 failed") + "/private/base"),
+            (COUNT + "/private/base", COUNT.replace("1 passed", "0 passed") + "/private/base"),
+        ):
+            with self.subTest(change=old):
+                self.api["actions/jobs/97/logs"] = path_report(27).replace(old, new)
+                self.invoke("--save", 1, "full")
+        self.api["actions/jobs/97/logs"] = path_report(1, branch=True)
+        self.invoke("--save", 1, "full")
+        self.api["actions/jobs/97/logs"] = log("full")
+        self.api["actions/jobs/96/logs"] = path_report(1).replace("verify full", "verify fast")
+        self.invoke("--save", 1, "fast")
 
     def test_incomplete_records_identify_the_job_and_do_not_leak_content(self):
         for change in (None, "/private/omitted", "", 0):

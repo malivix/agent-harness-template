@@ -20,9 +20,9 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Installation | The [first trial](../done/2026-12-12-short-setup.md) used local caches. The [repeat](#can-a-project-reach-a-useful-check-in-five-minutes) included the clone and build. All six totals were under five minutes. | Repeat with other operating systems and a real adopter. |
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
-| Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
+| Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,370 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,516 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -46,8 +46,11 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 
+The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
+
 ## Steps
 
+- [x] Compare [run scope and counts](#which-run-describes-the-commit). Run `python3 -B tools/probe_gate_reports.py`.
 - [x] Compare [pull request links](#can-two-pull-requests-use-the-same-commits) with identical commits.
   Run `python3 -B -m unittest tools.test_probe_merge tools.test_merge_record`.
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
@@ -120,10 +123,15 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Review found that the first change hid a late job and accepted an invalid number when both links disappeared.
   The repeat tests cover both cases. Next, compare the live link with the saved record after a squash.
 
+- 2026-12-13. All five local readers identified the failed commit. The final reader also gave the run ID and distinguished REPORT from PASS.
+  The five tests passed on macOS with Python 3.9 and 3.14 and on Linux ARM64 with Python 3.11.
+  Next, compare reports with incomplete CI logs from a real project.
+
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Cite the exact run and separate PASS from REPORT. | A retry printed one pass with no PASS row. See [R-150](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check one complete pull request link in each mode. | The same commits can occur on different branches. See [R-149](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Compare level 0 with level 3 on hosted CI. | Installation and the base build took more than half of most jobs. See [R-148](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Require one merge base and use the original Git objects. | A short history can hide a change. See [R-147](../../rulings.md). |
@@ -168,6 +176,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
 | Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 | Documentation tests and Clippy in the recovery command | 0/2 → 2/2 additional faults detected | helped | The delivery skill adds 56 words. Ordinary changes keep the same checks. |
+| [Report the run scope](#which-run-describes-the-commit) | 4/8 → 6/8 details | confounded | One reader per version. All five identified the failed commit. The delivery skill grew by 146 words. |
 | Compare one pull request link with both branches and repositories | 0/6 → 6/6 conflicts detected | helped | The [offline trial](#can-two-pull-requests-use-the-same-commits) used the same commits. It added no GitHub request. |
 | Compare saved results with both build reports | 3/7 → 7/7 changes detected for each outcome | confounded | I changed several checks together. The [replay](../../research/measurement/2026-12-13-ci-builds.md#can-a-damaged-record-pass-the-example) used reconstructed fields. |
 | Compare review histories | 0/4 → 4/4 bad inputs stopped or corrected | helped | The control and the retry passed. The trial tested the diff only. |
@@ -689,6 +698,49 @@ The [branch record](https://api.github.com/repos/malivix/agent-harness-template/
 It had no review requirement and did not enforce the rule for administrators.
 The [active rules query](https://api.github.com/repos/malivix/agent-harness-template/rules/branches/main) returned an empty list.
 These observations can change. They do not prove enforcement. See [R-88](../../rulings.md).
+
+### Which run describes the commit?
+
+Use the folder from the command output. A later successful run can cover a different checkout or one step.
+The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
+
+1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect five tests and `OK`.
+   The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
+
+The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.
+With the old template, 12 checks failed. The new template passed.
+In the Git tests, `unit` and `style` each print `1 passed` when selected. Only `unit` has a PASS row.
+Another configuration gives a PASS row with a finding. A `--report-only` command leaves the earlier gate intact.
+The staged fault fails again after commit. A successful retry selects only `style`.
+A local repair passes with `clean: false`. After commit, the repair passes with a new head.
+
+At `a3a6af0`, I saved five command results on macOS, through the local repair. I replaced the temporary root with `/project`.
+I gave each fresh reader the same results, the current head and one version of the delivery skill.
+I asked for a short report for the owner. I set eight criteria before the first read.
+
+- The first and final readers identified the failed unit and the local repair.
+  Both named the skipped and deferred steps with reasons.
+- The final reader also gave the run ID and command and distinguished the two older runs.
+  I did not count the retry detail. The reader gave zero PASS rows and one REPORT but omitted the finding count for that run.
+- Neither of these readers gave both the printed total and the PASS count for the last local run.
+  The three intermediate readers gave eight, seven and seven details. The installation check found a broken link in the first draft.
+
+In a separate Linux ARM64 trial, I used the [two builds](../../research/measurement/2026-12-13-ci-builds.md) at `a3a6af0`.
+I ran `harness verify fast --ci --report-only` for a valid commit and an invalid summary.
+Each run saved only the merge-base gate. The valid case returned 0.
+The fault returned 1 while the branch printed `7 passed`. A separate reader reported the failed gate and seven REPORT rows.
+This local simulation did not run on GitHub.
+
+I changed one field or row at a time in ten local copies during the replay.
+The first test version rejected a different head. The revision also rejected a Boolean exit code, a missing failure,
+a missing pass, a hidden finding, a wrong clean flag, a wrong step, a wrong staged flag, a false total and an extra pass.
+Review found two more omissions. The final replay rejected a missing skip reason and a missing failure explanation.
+These cases test the replay itself. They do not authenticate a run.
+
+The upgrade preview and two upgrades preserved a local edit with and without Git. The new skill appeared beside it in `.harness-new`.
+Without the edit, both projects received the new instructions directly.
+This trial cannot establish how often a team will omit a result or how well a reader handles missing CI records.
 
 ### Did the required job finish before the merge?
 

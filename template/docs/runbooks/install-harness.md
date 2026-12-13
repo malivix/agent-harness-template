@@ -118,7 +118,9 @@ An owner comment with `/approve` can satisfy the runner. A separate review requi
    Check the Git index even for a new path. Compare the old lock, planned moves, history and backups.
 2. Check the template copy for a new file. Recover accidental deletions from verified project copies before the upgrade.
    Resolve intentional removals separately. Stop if you cannot verify lost edits.
-3. Repeat the preview after a repair. Expect no `add` row for the restored path. Review any remaining updates.
+3. Compare each restored file with its last verified project copy. Stop on any difference.
+4. Repeat the preview. Expect no `add` row for the restored path. Review any remaining updates.
+   After the upgrade, confirm that all local edits remain.
 
 ## If a step fails
 

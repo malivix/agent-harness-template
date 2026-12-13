@@ -91,7 +91,7 @@ Versioned migrations in `migrations/<version>.toml` handle renames and changes t
 | Action | Result |
 | --- | --- |
 | `add` | Install the template copy at an absent path. A previous project copy can have different content. |
-| `update` | Update a file that still matches its recorded digest. For a merged path, combine the template lines with any existing text. A missing merged file also gets this action. |
+| `update` | Update a file that still matches its recorded digest. For a [merged path](packs.md), add missing TOML tables and keys or missing lines in other files. This action also applies to absent merged files. |
 | `keep` | Leave the file unchanged. |
 | `skip-edited` | Keep the local edit. Write the new template file beside it with the suffix `.harness-new`. |
 | `skip-local` | Keep a file that belongs to the project. |

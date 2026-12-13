@@ -389,8 +389,10 @@ Compare the records with actual questions and pull requests before you draw conc
 4. Recover accidental deletions from the latest verified project copy. An upgrade cannot recover lost edits.
    Resolve intentional deletions separately before you proceed.
    If you cannot verify the missing content, stop the upgrade and report the gap.
-5. Repeat the preview after a repair. Expect no `add` row for a restored path. Review any remaining updates.
-   Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
+5. Compare each restored file with its last verified project copy. Stop if the contents differ.
+   Repeat the preview. Expect no `add` row for a restored path. Review any remaining updates.
+6. Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
+   Confirm that the result retains the local edits and includes only the planned changes.
 
 ### Recover a missing working copy from the Git index
 

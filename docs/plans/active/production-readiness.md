@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,299 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,320 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -135,7 +135,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
-| Recovery before upgrade | 0/20 → 20/20 matching copies per system | helped | The commands recovered known versions. The installation guide grew by 88 words. |
+| Recovery before upgrade | 0/20 → 20/20 matching copies per system | helped | The commands recovered known versions. The installation guide grew by 109 words. |
 | Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 120 words. The check still accepts empty files. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
@@ -286,7 +286,11 @@ In a separate macOS control, a new rule absent from the old lock and history nee
 The preview listed the same path for a committed deletion. We recovered that copy from the preceding commit.
 On macOS, we staged a project rule at the new path before its first commit. We removed its working copy.
 The preview still listed `add`. It listed `update` for two absent files, `.gitignore` and `.gitattributes`.
-Both upgrades preserved all three edits when we recovered them first. Without recovery both gates passed with all three edits missing.
+Both upgrades preserved all three edits when we recovered them first. Without recovery the fast gate passed twice with all three edits missing.
+
+We also removed the final 13 bytes from a recovered product vision file on macOS.
+With and without Git, the preview reported `upgrade: up to date`. The fast gate passed twice.
+Only the comparison with the saved project copy detected the loss. Both complete copies matched.
 
 We also created a file between the Git listing and the copy. On each system, `git restore --worktree` replaced all ten new edits.
 The [checkout-index command](https://git-scm.com/docs/git-checkout-index) returned 1 and preserved all ten.

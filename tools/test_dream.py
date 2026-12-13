@@ -472,14 +472,11 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         )
 
     def test_repeat_request_rejects_a_source_only_snapshot(self):
-        import hashlib
-
-        path = "docs/source.md"
-        old = hashlib.sha256()
-        for value in (path.encode(), self.note.read_bytes()):
-            old.update(len(value).to_bytes(8, "big"))
-            old.update(value)
-        self.review("--repeat", old.hexdigest(), "--anchor", "wave", path, error=True)
+        args = ("--anchor", "wave", "docs/source.md")
+        first = self.review(*args)
+        snapshot = first.split()[1]
+        self.assertEqual(self.review("--expect", snapshot, *args), first)
+        self.review("--repeat", snapshot, *args, error=True)
 
     def test_repeat_request_replays_each_request_exactly(self):
         path = "docs/source.md"
@@ -532,3 +529,39 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             "--repeat", first.split()[1], "--repeat", "start", *args, error=True
         )
         self.assertIn("only once", error)
+
+    def test_repeat_request_rejects_overridden_single_values(self):
+        path = "docs/source.md"
+        self.note.write_text("# Plans\nRecheck: 2026-03-01\n## Wave\nYes.\n")
+        for flag, old, override in (
+            ("--as-of", "2026-02-28", "2026-03-01"),
+            ("--anchor", "wave", "plans"),
+            ("--related", "wave", "plans"),
+        ):
+            with self.subTest(flag=flag):
+                first = self.review("--repeat", "start", flag, old, path)
+                repeat = ("--repeat", first.split()[1])
+                for extra in (
+                    (flag, override),
+                    ("--expect", "wrong", "--expect", first.split()[3]),
+                ):
+                    error = self.review(*repeat, *extra, flag, old, path, error=True)
+                    self.assertIn("only once", error)
+
+    def test_repeat_receipt_depends_on_counts_and_rows(self):
+        import hashlib
+
+        args = ("--anchor", "wave", "docs/source.md")
+        first = self.review("--repeat", "start", *args)
+        # Reconstruct the v1 envelope independently. Vary only the report.
+        snapshot = first.split()[3]
+        for count, last in ((1, 6), (2, 6), (1, 7)):
+            case = (
+                f'["dream-v1","{snapshot}",[null,"wave",null,null],'
+                f'[["matches",{count},["read 1:5-{last} scope 1-2,3-4"]]]]'
+            )
+            token = hashlib.sha256(case.encode("ascii")).hexdigest()
+            if (count, last) == (1, 6):
+                self.assertEqual(first.split()[1], token)
+            else:
+                self.review("--repeat", token, *args, error=True)

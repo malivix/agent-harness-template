@@ -362,26 +362,41 @@ def receipt(args, snapshot, reports):
     return hashlib.sha256(data.encode("ascii")).hexdigest()
 
 
+class Once(argparse.Action):
+    """Do not let a later value silently replace part of the request."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"repeated option\nhelp: specify {option_string} only once")
+        setattr(namespace, self.dest, values)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--find", action="append", help="match every phrase in one section"
     )
-    mode.add_argument("--related", help="find a heading and its local references")
-    mode.add_argument("--anchor", help="find a simple heading key without the #")
-    mode.add_argument("--as-of", help="find repeats and dates due by YYYY-MM-DD")
-    parser.add_argument("--expect", help="require the previous source snapshot")
+    mode.add_argument(
+        "--related", action=Once, help="find a heading and its local references"
+    )
+    mode.add_argument(
+        "--anchor", action=Once, help="find a simple heading key without the #"
+    )
+    mode.add_argument(
+        "--as-of", action=Once, help="find repeats and dates due by YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--expect", action=Once, help="require the previous source snapshot"
+    )
     parser.add_argument(
         "--repeat",
-        action="append",
+        action=Once,
         metavar="start|RECEIPT",
         help="issue a receipt or verify the same lookup",
     )
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
-    if args.repeat and len(args.repeat) > 1:
-        parser.error("repeated option\nhelp: specify --repeat only once")
     if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
         parser.error("unsupported file access\nhelp: read the sources directly")
     key = args.related if args.related is not None else args.anchor
@@ -427,9 +442,9 @@ def main():
         )
     if args.repeat is not None:
         token = receipt(args, snapshot, reports)
-        if args.repeat[0] == "start":
+        if args.repeat == "start":
             print("receipt", token)
-        elif args.repeat[0] != token:
+        elif args.repeat != token:
             parser.error(
                 "request, sources or result changed\nhelp: read the originals and start a new review"
             )

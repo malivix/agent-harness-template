@@ -36,15 +36,19 @@ pub(super) fn confirmed<'a>(
         return BTreeSet::new();
     }
     let base: BTreeSet<_> = base.iter().map(Listed::identity).collect();
-    let removed = unique_suffixes(base.difference(head).copied());
-    let added = unique_suffixes(head.difference(&base).copied());
+    // A generated test can keep the old name after the original test moved.
+    // Check suffix uniqueness before excluding names that run on both revisions.
+    let before = unique_suffixes(base.iter().copied());
+    let after = unique_suffixes(head.iter().copied());
     let mut claims = BTreeMap::new();
     let mut destinations = BTreeMap::new();
     for item in moves {
         let old = (item.from_package.as_str(), item.from.as_str());
         let new = (item.to_package.as_str(), item.to.as_str());
-        if let (Some(Some(from)), Some(Some(to))) =
-            (removed.get(&old).copied(), added.get(&new).copied())
+        if let Some(&Some(from)) = before.get(&old)
+            && !head.contains(&from)
+            && let Some(&Some(to)) = after.get(&new)
+            && !base.contains(&to)
         {
             *claims.entry(to).or_insert(0_usize) += 1;
             destinations

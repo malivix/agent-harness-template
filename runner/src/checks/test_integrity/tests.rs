@@ -724,7 +724,26 @@ fn one_move_cannot_cover_two_missing_tests_with_the_same_suffix() {
     let both = ["left::old", "right::old"];
     let result = compare(&both, &["left::new"]);
     assert_eq!(result.len(), 2, "{result:?}");
-    assert_eq!(compare(&both, &["left::new", "right::old"]), []);
+    let after = ["left::new", "right::old"];
+    let ambiguous = compare(&both, &after);
+    assert_eq!(ambiguous.len(), 1, "{ambiguous:?}");
+    assert!(ambiguous[0].message.contains("left::old"));
+    // The full module name resolves the ambiguity. Keep the positive control.
+    let qualified = [Move {
+        from: "left::old".to_owned(),
+        to: "left::new".to_owned(),
+        ..moves[0].clone()
+    }];
+    assert_eq!(
+        no_longer_listed(
+            Some(&listing(&both)),
+            &listing(&after),
+            &qualified,
+            &BTreeMap::new()
+        )
+        .unwrap(),
+        []
+    );
 }
 
 #[test]
@@ -857,6 +876,40 @@ fn the_first_matching_body_is_not_proof_of_a_move() {
                 "{name}: {output:?}"
             );
         }
+    }
+}
+
+#[test]
+fn a_retained_test_can_make_either_side_of_a_rename_ambiguous() {
+    let (fixture, base) = branch("retained", "#[test] fn old() { assert!(true); }");
+    fixture.write(LIB, "#[test] fn new() { assert!(true); }");
+    fixture.commit("rename a test and change a generated test");
+    for (before, after, lost) in [
+        (["old", "generated::old"], ["old", "new"], "generated::old"),
+        (["new", "old"], ["new", "generated::new"], "old"),
+        (
+            ["tools::old", "generated::old"],
+            ["tools::old", "new"],
+            "generated::old",
+        ),
+        (
+            ["tools::new", "old"],
+            ["tools::new", "generated::new"],
+            "old",
+        ),
+    ] {
+        let output = with_listings(
+            &context(&fixture, &base),
+            &listing(&after),
+            Some(&listing(&before)),
+        )
+        .unwrap();
+        assert_eq!(
+            output.findings.len(),
+            1,
+            "{before:?} -> {after:?}: {output:?}"
+        );
+        assert!(output.findings[0].message.contains(lost));
     }
 }
 

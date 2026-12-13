@@ -211,8 +211,8 @@ class LocalChecksTest(unittest.TestCase):
             self.assertEqual(env["UV_NO_CONFIG"], "1")
 
 
-class ReviewHistoryTest(unittest.TestCase):
-    """Run the preparation example only. Never start a review client."""
+class ReviewRepository(unittest.TestCase):
+    """Create a disposable repository for a review example."""
 
     def setUp(self):
         folder = TemporaryDirectory()
@@ -221,14 +221,136 @@ class ReviewHistoryTest(unittest.TestCase):
         self.repository = self.root / "source"
         self.repository.mkdir()
         probe.run(self.repository, *probe.GIT_INIT)
+
+    def run_git(self, *arguments):
+        return probe.run(self.repository, "git", *arguments).strip()
+
+
+class ReviewQuoteTest(ReviewRepository):
+    """Use the installed procedure's shell example without invoking an agent."""
+
+    def setUp(self):
+        super().setUp()
+        self.file = "rule [1].md"
+        self.commit("first", "private text\nremove this\n")
+        self.run_git("branch", "topic")
+        self.base = self.commit("later", "remove this\n")
+        self.run_git("switch", "-q", "topic")
+        self.head = self.commit("proposed", "same\nprivate text\nsame\nnew [1]\\name\n")
+        (self.repository / self.file).write_text("new [1]\\name\n")
+
+    def commit(self, title, content):
+        (self.repository / self.file).write_text(content)
+        (self.repository / "rule 1.md").write_text("remove this\nnew [1]\\name\n")
+        self.run_git("--literal-pathspecs", "add", "--", self.file, "rule 1.md")
+        self.run_git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            title,
+        )
+        return self.run_git("rev-parse", "HEAD")
+
+    def locate(self, quote, side="head", **values):
+        skill = probe.ROOT / "template/.agents/skills/review-change/SKILL.md"
+        text = skill.read_text().partition("## Locate a quote")[2]
+        script = text.partition("```sh\n")[2].partition("\n```")[0]
+        self.assertTrue(script, "missing quote lookup in the review procedure")
+        inputs = {
+            "base": self.base,
+            "head": self.head,
+            "review": str(self.root),
+            "file": self.file,
+            "quote": quote,
+            "side": side,
+        }
+        result = subprocess.run(
+            ["/bin/sh", "-c", script],
+            cwd=self.repository,
+            check=False,
+            env={
+                "PATH": os.defpath,
+                "HOME": str(self.root),
+                "LC_ALL": "C",
+                **inputs,
+                **values,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertNotIn("private text", result.stdout + result.stderr)
+        self.assertEqual(list(self.root.glob("quote.*")), [])
+        return result.returncode, result.stdout
+
+    def test_find_the_committed_line_after_the_working_copy_changed(self):
+        self.assertEqual(self.locate("new [1]\\name"), (0, "line 4\n"))
+
+    def test_use_the_merge_base_for_deletions(self):
+        self.assertEqual(self.locate("remove this", "deleted"), (0, "line 2\n"))
+
+    def test_require_a_single_matching_line(self):
+        for quote in ("same", "unknown", "private text\nsame"):
+            with self.subTest(quote=quote):
+                self.assertEqual(self.locate(quote), (1, ""))
+        self.assertEqual(self.locate("private text"), (0, "line 2\n"))
+
+    def test_reject_blank_quotes_even_with_one_line(self):
+        self.head = self.commit("one line", "only  line\n")
+        for quote in ("", "  "):
+            with self.subTest(quote=quote):
+                self.assertEqual(self.locate(quote), (1, ""))
+
+    def test_reject_an_unknown_side(self):
+        self.assertEqual(self.locate("private text", "other"), (1, ""))
+
+    def test_never_identify_a_link_as_a_source_file(self):
+        (self.repository / "link").symlink_to(self.file)
+        self.run_git("add", "link")
+        self.head = self.commit("add link", "only line\n")
+        self.assertEqual(self.locate(self.file, file="link"), (1, ""))
+
+    def test_require_an_exact_repository_path(self):
+        for path in ("missing", "./rule [1].md"):
+            with self.subTest(path=path):
+                self.assertNotEqual(self.locate("private text", file=path)[0], 0)
+
+    def test_ignore_local_replacements(self):
+        self.run_git("replace", self.head, self.base)
+        self.assertEqual(self.locate("private text"), (0, "line 2\n"))
+
+    def test_require_the_full_base_id(self):
+        self.assertNotEqual(self.locate("private text", base="")[0], 0)
+        self.assertEqual(
+            self.locate("remove this", "deleted", base=self.base[:12]), (1, "")
+        )
+
+    def test_stop_if_head_changed(self):
+        self.assertEqual(self.locate("remove this", head=self.base), (1, ""))
+
+    def test_check_files_up_to_one_mibibyte(self):
+        prefix = "match\n"
+        limit = 1024 * 1024
+        for size, expected in ((limit, (0, "line 1\n")), (limit + 1, (1, ""))):
+            with self.subTest(size=size):
+                self.head = self.commit(str(size), prefix + "x" * (size - len(prefix)))
+                self.assertEqual(self.locate("match"), expected)
+
+
+class ReviewHistoryTest(ReviewRepository):
+    """Run the preparation example only. Never start a review client."""
+
+    def setUp(self):
+        super().setUp()
         skill = probe.ROOT / "template/.agents/skills/review-change/SKILL.md"
         self.prepare = skill.read_text().split("```sh\n", 1)[1].split("\n```", 1)[0]
         for tool in ("git", "mktemp"):
             (self.root / tool).symlink_to(shutil.which(tool))
         self.start = self.commit("old")
-
-    def run_git(self, *arguments):
-        return probe.run(self.repository, "git", *arguments).strip()
 
     def commit(self, rule, *parents):
         (self.repository / "rule").write_text(rule + "\n")

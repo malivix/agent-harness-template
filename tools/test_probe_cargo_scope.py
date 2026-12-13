@@ -73,6 +73,13 @@ class Evidence(unittest.TestCase):
             with self.subTest(log=log), self.assertRaises(ValueError):
                 fault_verdict(1, log, "data")
 
+    def test_root_only_with_a_consumer_build(self):
+        compile_line = "Compiling consumer v0.1.0 (/project/crates/consumer)\n"
+        log = ROOT_OK.replace(FINISHED, compile_line + FINISHED)
+        with self.assertRaisesRegex(ValueError, "unexpected Cargo targets"):
+            fault_verdict(0, log, "lint")
+        self.assertIs(fault_verdict(0, ROOT_OK, "lint"), probe.Verdict.MISSED)
+
     def test_unrelated_pass_is_invalid(self):
         with self.assertRaises(ValueError):
             fault_verdict(0, MEMBER_OK, "data")

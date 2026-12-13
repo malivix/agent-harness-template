@@ -7,7 +7,7 @@ description: Get an independent review before merge. Repeat after a fix.
 
 1. Read the default branch in `harness/project.toml`. Verify the pull request base and head.
 2. Set `base` and `head` to their full commit IDs. Start at the worktree root.
-3. Keep one shell open per review. Stop on failure. Restart if any input or commit changes.
+3. Keep one shell open per review. Stop if preparation or startup fails. Restart if any input or commit changes.
 
 ## Prepare the review
 
@@ -66,7 +66,45 @@ test -n "$review" && test -s .agents/agents/reviewer.md &&
    Codex starts automatically. Expect findings or `No findings.`
 4. Stop delivery for an incomplete review. After review, compare `HEAD` with `head` and both IDs with the pull request.
    Compare the inputs with their sources again. Use `ship-a-change` before merge for the final comparison.
-5. Remove only this review's temporary folder.
+
+## Locate a quote
+
+1. For a disputed line, use the same shell before cleanup. Set `side=head` for additions or `side=deleted` for deletions.
+2. Set `file` to the path from the root. Omit the leading dot and slash. Set `quote` to literal text from one line. Treat both as data.
+3. Run this lookup from the root for a regular text file of at most 1 MiB. For a unique match on line 4, expect `line 4`.
+
+```sh
+(
+  export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE="$review/no-grafts"
+  test -n "$review" && test ! -e "$GIT_GRAFT_FILE" &&
+    test -n "$base" && test -n "$head" &&
+    test "$(git rev-parse --verify "$base^{commit}")" = "$base" &&
+    test "$(git rev-parse HEAD)" = "$head" || exit 1
+  case "$side" in
+    head) revision=$head ;;
+    deleted) revision=$(git merge-base --all "$base" "$head") || exit 1 ;;
+    *) exit 1 ;;
+  esac
+  case "$revision" in ''|*[!0-9a-f]*) exit 1 ;; esac
+  case "/$file/" in *//*|*/./*|*/../*) exit 1 ;; esac
+  case "$(git --literal-pathspecs ls-tree "$revision" -- "$file")" in
+    100644\ *|100755\ *) ;;
+    *) exit 1 ;;
+  esac
+  size=$(git cat-file -s "$revision:$file") && test "$size" -le 1048576 &&
+    source=$(mktemp "$review/quote.XXXXXXXX") || exit 1
+  trap 'rm -f -- "$source"' EXIT
+  git cat-file blob "$revision:$file" > "$source" &&
+    LC_ALL=C NEEDLE="$quote" awk '
+      BEGIN { if (ENVIRON["NEEDLE"] !~ /[^[:space:]]/) exit 1 }
+      index($0, ENVIRON["NEEDLE"]) { line = NR; count++ }
+      END { if (count != 1) exit 1; print "line", line }
+    ' "$source"
+)
+```
+
+4. On failure, mark the location unverified and continue the assessment. Check the surrounding code before you correct a location.
+5. Remove only this review's temporary folder after you check the findings.
 
 ## Act on the review
 

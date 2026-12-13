@@ -344,7 +344,7 @@ def read_ordered_steps(data):
         block = tomllib.loads(data[start:stop].decode())
         if block.keys() != {tier} or len(block[tier]) != 1:
             raise ValueError
-        yield f"tier `{tier}` step `{number}`", block[tier][0]
+        yield tier, number, block[tier][0]
 
 
 def inspect_settings(inputs, results):
@@ -355,7 +355,7 @@ def inspect_settings(inputs, results):
     data = inputs.get("gates.toml")
     if data is not None and results["gates.toml"] is None:
         try:
-            comparison = compare_steps(data, settings)
+            comparison = compare_steps(data, settings, read_ordered_steps)
             return tools, set(tools) | {"gates.toml"}, comparison
         except (ValueError, RecursionError, OverflowError):
             pass
@@ -370,7 +370,7 @@ def enumerate_steps(gates):
         if isinstance(rows, list):
             for number, row in enumerate(rows, 1):
                 if isinstance(row, dict):
-                    yield f"tier `{tier}` step `{number}`", row
+                    yield tier, number, row
 
 
 class StepComparison(NamedTuple):
@@ -380,7 +380,7 @@ class StepComparison(NamedTuple):
     totals: "dict[str, int]"
 
 
-def compare_steps(gates, settings):
+def compare_steps(gates, settings, read_steps=enumerate_steps):
     pins = settings.get("tool")
     findings = {kind: [] for kind in STEP_HELP}
     totals = dict.fromkeys(STEP_HELP, 0)
@@ -391,8 +391,8 @@ def compare_steps(gates, settings):
         if totals[kind] <= REPORT_LIMIT:
             findings[kind].append(location)
 
-    steps = read_ordered_steps(gates) if isinstance(gates, bytes) else enumerate_steps(gates)
-    for location, row in steps:
+    for tier, number, row in read_steps(gates):
+        location = f"tier `{tier}` step `{number}`"
         timeout = row.get("timeout_s")
         if type(timeout) is int and timeout > STEP_TIMEOUT_S:
             record("step-timeout", location)

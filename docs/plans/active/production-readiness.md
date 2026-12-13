@@ -138,7 +138,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. The [ordered comparison](#can-the-checker-compare-one-step-at-a-time) kept all 1,050 findings in the count.
-  Peak Python allocations fell by 87% at 400 units. The file limit still applies.
+  Peak Python allocations fell by 87% at 400 units. Next, measure the runner and the complete command near the file limit.
 
 - 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations in three series.
   It also identified nine local tool changes. The mixed trial reached the file limit. Next, test how to compare large files with bounded memory.
@@ -863,9 +863,9 @@ A runner rejection still appears in the report. An unreadable file cannot supply
 
 | Units | Gate bytes | Missing references | Earlier peak in bytes | New peak in bytes |
 | ---: | ---: | ---: | ---: | ---: |
-| 64 | 162,847 | 168 | 1,245,255 | 180,896 |
-| 256 | 648,559 | 672 | 4,934,183 | 666,640 |
-| 400 | 1,012,843 | 1,050 | 7,701,977 | 1,030,989 |
+| 64 | 162,847 | 168 | 1,245,255 | 180,941 |
+| 256 | 648,559 | 672 | 4,934,183 | 666,717 |
+| 400 | 1,012,843 | 1,050 | 7,701,977 | 1,031,066 |
 
 All results matched. Three runs at 400 units gave the same peaks. These figures exclude the runner and installation.
 The separate command trial found all 1,050 missing references before and after installation.
@@ -873,6 +873,8 @@ At 416 and 512 units both commands exited 2 at the 1 MiB limit. These layouts re
 
 **Check the fallback.** Run `python3 -B -m unittest tools.test_check_existing.RetainedSteps`.
 The cases include a duplicate ID, a broken last step, a header inside a multiline argument and a late change in tier order.
+In a copy I collected all steps in a list before the first comparison. The first six new tests missed the change.
+The added test detected it. The comparison must check the first pin before it reaches the broken last step.
 On 8,192 missing references the earlier comparison kept all 8,192 positions. The new comparison kept five.
 In a separate local trial I varied headings, order, line endings, byte order marks, tool keys and syntax errors in 1,500 inputs.
 I supplied success and rejection for each gates file. All 3,000 Python reports and exit codes matched the base.

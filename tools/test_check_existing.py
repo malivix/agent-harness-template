@@ -430,13 +430,27 @@ class RetainedSteps(unittest.TestCase):
         self.assertEqual(comparison.references, 2)
         self.assertEqual(comparison.findings["ci-only"], ["tier `fast` step `1`", "tier `scheduled` step `1`"])
 
+    def test_compare_a_pin_before_decoding_the_last_block(self):
+        lookups = []
+
+        class Pins(dict):
+            def get(self, key, default=None):
+                lookups.append(key)
+                return super().get(key, default)
+
+        checker = runpy.run_path(str(SCRIPT))
+        steps = self.make_step("fast", 1, key="first") + "[[full]]\ninvalid = [\n"
+        with self.assertRaises(ValueError):
+            checker["compare_steps"]((self.header + steps).encode(), {"tool": Pins()}, checker["read_ordered_steps"])
+        self.assertEqual(lookups, ["first"])
+
     def test_compare_ordered_steps_before_reading_the_tail(self):
         checker = runpy.run_path(str(SCRIPT))
         steps = self.make_step("fast", 1) + self.make_step("fast", 2) + self.make_step("full", 3)
         data = (self.header + steps + "[[scheduled]]\ninvalid = [\n").encode()
         reader = checker["read_ordered_steps"](data)
-        for expected in ("tier `fast` step `1`", "tier `fast` step `2`", "tier `full` step `1`"):
-            self.assertEqual(next(reader)[0], expected)
+        for expected in (("fast", 1), ("fast", 2), ("full", 1)):
+            self.assertEqual(next(reader)[:2], expected)
         with self.assertRaises(ValueError):
             next(reader)
         with self.assertRaisesRegex(checker["TrialError"], "settings-step-input"):

@@ -872,6 +872,10 @@ I changed a temporary checker to flag only an explicit false value. The original
 The new case omits the field and verifies the repair. It caught the change.
 All 34 tests passed on macOS and Linux ARM64. The marker for a project command stayed absent.
 
+**Earlier Python versions.** During review, Python 3.8 failed to load a type annotation before it read the arguments.
+After the correction, the 11 basic cases passed on Python 3.8, 3.9 and 3.10 on macOS.
+On each version, `--step-settings` returned 2 and specified the minimum Python version.
+
 **One retained file.** For each language, I copied only the generated gates file into an empty project and installed core.
 Then I tried the reverse in another folder. I kept only the core tools file and installed the language pack.
 All eight checks before installation reported the unavailable comparison.

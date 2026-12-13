@@ -184,7 +184,7 @@ def enumerate_steps(gates):
 class StepComparison(NamedTuple):
     references: int
     unsupported_keys: int
-    findings: dict[str, list[str]]
+    findings: "dict[str, list[str]]"
 
 
 def compare_steps(gates, settings):

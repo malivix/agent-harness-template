@@ -420,3 +420,49 @@ fn preview_warns_before_a_template_copy_blocks_the_next_update() {
     assert_eq!(read(&fixture, "docs/a.md"), "a1\n");
     assert!(!root.join("harness/gates.toml.harness-new").exists());
 }
+
+#[test]
+fn preview_and_apply_identify_the_pending_copy_and_give_the_same_help() {
+    let fixture = Fixture::new("upgrade_copy_help");
+    let (root, source) = revised_defaults(&fixture);
+    fixture.write("app/harness/gates.toml.harness-new", "proposal\n");
+    let preview = run_in(&root, &source, Mode::Check).unwrap();
+    let error = run_in(&root, &source, Mode::Apply).unwrap_err();
+    let message = "pending-copy: kept `harness/gates.toml.harness-new`\nhelp: review the copy and move it aside before retrying";
+    assert_eq!(error.to_string(), message);
+    assert_eq!(error.exit_code(), ExitCode::Environment);
+    assert!(preview.lines.join("\n").contains(message));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_identical_non_executable_hook_copy_keeps_its_mode() {
+    use crate::sync::{Output, Prior, write_guarded};
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new("sync_hook_mode");
+    let root = fixture.root();
+    let path = ".githooks/pre-commit";
+    let copy = ".githooks/pre-commit.harness-new";
+    fixture.write(path, "ours\n");
+    let outputs = [Output {
+        path: path.to_owned(),
+        text: "#!/bin/sh\nexit 0\n".to_owned(),
+        executable: true,
+        whole: true,
+    }];
+    let sync = || write_guarded(root, &outputs, Prior::KeepExisting);
+    sync().unwrap();
+    let mode = || {
+        std::fs::metadata(root.join(copy))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    assert_eq!(mode(), 0o755);
+    sync().unwrap();
+    std::fs::set_permissions(root.join(copy), std::fs::Permissions::from_mode(0o600)).unwrap();
+    let error = sync().unwrap_err();
+    assert_eq!(mode(), 0o600);
+    assert!(error.to_string().contains("pending-copy"));
+}

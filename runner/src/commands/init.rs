@@ -228,7 +228,9 @@ fn before_writing(error: HarnessError) -> HarnessError {
                 "{message}. init wrote nothing; once the file is right, run `harness init` again"
             ),
         },
-        other @ (HarnessError::Usage(_) | HarnessError::Environment { .. }) => other,
+        other @ (HarnessError::Usage(_)
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Environment { .. }) => other,
     }
 }
 

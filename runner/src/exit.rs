@@ -19,6 +19,8 @@ pub enum HarnessError {
         /// What is wrong.
         message: String,
     },
+    /// An existing proposal must be reviewed before another copy can be created.
+    PendingCopy(String),
     /// A required tool or setting is missing.
     Environment {
         /// What is missing.
@@ -40,6 +42,10 @@ impl std::fmt::Display for HarnessError {
                 Some(line) => write!(f, "{}:{line}: {message}", path.display()),
                 None => write!(f, "{}: {message}", path.display()),
             },
+            Self::PendingCopy(path) => write!(
+                f,
+                "pending-copy: kept `{path}`\nhelp: review the copy and move it aside before retrying"
+            ),
             Self::Environment { what, install } => write!(f, "{what}; fix: {install}"),
         }
     }
@@ -52,7 +58,7 @@ impl HarnessError {
         match self {
             Self::Usage(_) => ExitCode::Usage,
             Self::Config { .. } => ExitCode::Config,
-            Self::Environment { .. } => ExitCode::Environment,
+            Self::PendingCopy(_) | Self::Environment { .. } => ExitCode::Environment,
         }
     }
 }

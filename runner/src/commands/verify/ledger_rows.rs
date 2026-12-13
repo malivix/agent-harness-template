@@ -64,7 +64,7 @@ pub(super) fn record_error(
     let class = match error {
         HarnessError::Config { .. } => Class::ConfigError,
         HarnessError::Environment { .. } => Class::ToolMissing,
-        HarnessError::Usage(_) => return,
+        HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
     entry.repo = ledger::repo_name(root);

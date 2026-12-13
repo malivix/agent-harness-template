@@ -42,10 +42,7 @@ pub(crate) fn needs_copy(
     {
         return Ok(false);
     }
-    Err(HarnessError::Environment {
-        what: format!("kept the existing {name}"),
-        install: "review the pending copy and move it aside before retrying".to_owned(),
-    })
+    Err(HarnessError::PendingCopy(name.to_owned()))
 }
 
 #[cfg(unix)]

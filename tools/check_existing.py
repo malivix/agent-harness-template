@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner/target/debug/harness"
 
 
-def folder_init(packs):
+def build_folder_command(packs):
     return ("init", "--from", ROOT, "--packs", packs, "--vcs", "none", "--layout", "folder",
             "--name", "sample", "--owner", "example", "--yes")
 
 
-INIT = folder_init("core")
+INIT = build_folder_command("core")
 PROBES = {
     "gates.toml": ("check", "agents-md"),
     "quality.toml": ("verify", "fast", "--step", "agents-md"),
@@ -159,7 +159,7 @@ STEP_HELP = {
 }
 
 
-def toml_reader(option):
+def load_toml_reader(option):
     try:
         import tomllib
     except ImportError:
@@ -169,7 +169,7 @@ def toml_reader(option):
 
 def read_retained_tables(inputs, results):
     """Keep the other file available when the runner and Python reject one file."""
-    tomllib = toml_reader("--step-settings")
+    tomllib = load_toml_reader("--step-settings")
     tables = {}
     for name in STEP_FILES:
         if name not in inputs:
@@ -183,14 +183,58 @@ def read_retained_tables(inputs, results):
     return tables
 
 
-def preview_settings(runner, packs):
+# Match runner/src/walk.rs. Only the Python pack uses !new to omit a whole step.
+ROOT_SKIPS = {"target", ".git", ".harness", ".artifacts", ".worktrees", ".claude/worktrees"}
+CACHE_NAMES = {"node_modules", ".venv", "__pycache__"}
+
+
+def find_python_units(markers):
+    names = marker_names("python")
+    hits = {path.parent for path in markers if path.name.casefold() in names} or {Path()}
+    return {path for path in hits if not hits.intersection(path.parents)}
+
+
+def scan_python_code(project, markers):
+    """Retain one bit per Python unit. Read names and file types only."""
+    found = set()
+    count = 0
+
+    def fail(error):
+        raise error
+
+    try:
+        for unit in find_python_units(markers):
+            root = project / unit
+            for folder, dirs, files, fd in os.fwalk(root, onerror=fail, follow_symlinks=False):
+                count += len(dirs) + len(files)
+                if count > ENTRY_LIMIT:
+                    raise TrialError("preview", "source scan limit reached", "check a disposable installation")
+                path = Path(folder)
+                if path != root and ((path / "CACHEDIR.TAG").is_file() or (path / "harness/project.toml").is_file()):
+                    dirs.clear()
+                    continue
+                here = path.relative_to(root)
+                dirs[:] = [d for d in dirs if d not in CACHE_NAMES and str(here / d) not in ROOT_SKIPS]
+                if any(name.endswith(".py") and stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode)
+                       for name in files):
+                    found.add(unit)
+                    break
+    except (OSError, RecursionError):
+        raise TrialError("preview", "cannot scan Python files", "use a stable readable copy") from None
+    return found
+
+
+def preview_settings(runner, packs, markers, names, code):
     """Generate the selected defaults without copying any project files."""
-    toml_reader("--preview-packs")
     if any(not re.fullmatch(r"[a-z0-9_-]+", name) for name in packs.split(",")):
         raise TrialError("preview", "invalid pack list", "use pack names separated by commas without spaces")
     with TemporaryDirectory(dir="/tmp") as work:
         folder = Path(work).resolve()
-        if run(runner, folder, folder_init(packs))[0]:
+        if markers:
+            copy_markers(folder, markers, names)
+        for unit in code:
+            (folder / unit / "sample.py").touch(exist_ok=False)
+        if run(runner, folder, build_folder_command(packs))[0]:
             raise TrialError("preview", "cannot generate pack settings", "check the pack names, runner and template")
         defaults = snapshot(folder)
         if defaults.keys() != PROBES.keys():
@@ -198,7 +242,7 @@ def preview_settings(runner, packs):
         return defaults
 
 
-def effective_pin(key, row):
+def apply_pin_defaults(key, row):
     """Apply the defaults from check_row and install_of in runner/src/config/tools.rs."""
     pin = dict(row)
     pin.setdefault("ci_only", False)
@@ -209,11 +253,11 @@ def effective_pin(key, row):
     return pin
 
 
-def pin_differences(local, pins):
+def compare_pins(local, pins):
     for index, (key, row) in enumerate(local.items(), 1):
         if key in pins:
-            left = effective_pin(key, row)
-            right = effective_pin(key, pins[key])
+            left = apply_pin_defaults(key, row)
+            right = apply_pin_defaults(key, pins[key])
             fields = sorted(field for field in left.keys() | right.keys() if left.get(field) != right.get(field))
             if fields:
                 yield index, fields
@@ -222,7 +266,7 @@ def pin_differences(local, pins):
 PIN_FIELDS = {"version", "source", "ci_only", "install", "package", "sha256", "url", "version_args"}
 
 
-def tool_rows(tables):
+def validate_tool_rows(tables):
     """Only known field names may appear in the report."""
     pins = tables["tools.toml"].get("tool")
     if not isinstance(pins, dict) or not all(
@@ -233,17 +277,18 @@ def tool_rows(tables):
 
 
 def report_preview(defaults, inputs, tables, results):
-    pins = tool_rows(defaults)
     for name in results:
         if name not in inputs:
             print(f"preview supplies `{name}`")
     if "tools.toml" not in inputs or results["tools.toml"] is not None:
         return
-    local = tool_rows(tables)
+    shadowed = {"tools.toml": defaults["tools.toml"]}
+    pins = validate_tool_rows(read_retained_tables(shadowed, {"tools.toml": None}))
+    local = validate_tool_rows(tables)
     shared = len(local.keys() & pins.keys())
     noun = "row" if shared == 1 else "rows"
     print(f"compared {shared} shared tool {noun}")
-    changes = list(pin_differences(local, pins))
+    changes = list(compare_pins(local, pins))
     for index, fields in changes[:REPORT_LIMIT]:
         names = ", ".join(f"`{field}`" for field in fields)
         print(f"tool row `{index}` differs in {names} (settings-override)")
@@ -312,11 +357,11 @@ def report_steps(tables, results):
     return 0
 
 
-def marker_names():
-    tomllib = toml_reader("--unit-paths")
+def marker_names(pack="*"):
+    tomllib = load_toml_reader("--unit-paths")
     names = {}
     try:
-        for path in (ROOT / "packs").glob("*/pack.toml"):
+        for path in (ROOT / "packs").glob(f"{pack}/pack.toml"):
             with path.open("rb") as stream:
                 data = stream.read(FILE_BYTES + 1)
             if len(data) > FILE_BYTES:
@@ -364,7 +409,8 @@ def scan_markers(project, names):
             return
         if stat.S_ISREG(status.st_mode):
             str(path).encode("utf-8")
-            paths.add(path.parent / name)
+            # SETUP.PY can select the pack without matching the runner's *.py glob.
+            paths.add(path)
         if len(paths) > MARKER_LIMIT:
             raise TrialError("unit-size", "too many pack markers", "review the complete layout separately")
 
@@ -408,20 +454,24 @@ def affected_units(paths, setup):
             if re.search(r"[ \t]", path) and any(line.startswith(f"cd {path} && ") for line in setup)]
 
 
+def copy_markers(folder, markers, names):
+    try:
+        for marker in markers:
+            path = folder / marker
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch(exist_ok=False)
+        # Two distinct parents on the source volume can become one in /tmp.
+        if scan_markers(folder, names) != markers:
+            raise FileExistsError
+    except (FileExistsError, NotADirectoryError):
+        raise TrialError("unit-copy", "temporary layout differs from the source",
+                         "use a system that preserves all folder names") from None
+
+
 def check_units(runner, markers, names):
     with TemporaryDirectory(dir="/tmp") as work:
         folder = Path(work).resolve()
-        try:
-            for marker in markers:
-                path = folder / marker
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch(exist_ok=False)
-            # Two distinct parents on the source volume can become one in /tmp.
-            if scan_markers(folder, names) != markers:
-                raise FileExistsError
-        except (FileExistsError, NotADirectoryError):
-            raise TrialError("unit-copy", "temporary layout differs from the source",
-                             "use a system that preserves all folder names") from None
+        copy_markers(folder, markers, names)
         code, error = run(runner, folder, UNIT_INIT)
         if code == 3 and error.startswith(b"harness/gates.toml:") and b"must be kebab case" in error:
             return TrialError("unit-name", "runner rejected a generated step ID",
@@ -460,20 +510,29 @@ def main():
         if not args.runner.is_absolute():
             raise TrialError("runner", "relative runner path", "use the absolute path to the trusted runner")
         inputs = snapshot(project)
-        names = marker_names() if args.unit_paths else {}
+        packs = args.preview_packs
+        if packs is not None:
+            load_toml_reader("--preview-packs")
+        need_layout = packs is not None and "gates.toml" not in inputs
+        need_python = need_layout and "python" in packs.split(",")
+        names = marker_names() if args.unit_paths or need_layout else {}
         markers = scan_markers(project, names) if names else set()
-        defaults = preview_settings(args.runner, args.preview_packs) if args.preview_packs is not None else {}
+        code = scan_python_code(project, markers) if need_python else set()
+        defaults = {}
+        if packs is not None:
+            defaults = preview_settings(args.runner, packs, markers if need_layout else set(), names, code)
         combined = {**defaults, **inputs}
         results = {name: check(args.runner, name, data) for name, data in combined.items()}
         tables = read_retained_tables(combined, results) if args.step_settings or defaults else None
-        generated = read_retained_tables(defaults, dict.fromkeys(defaults)) if defaults else None
-        units = check_units(args.runner, markers, names) if markers else None
+        units = check_units(args.runner, markers, names) if args.unit_paths and markers else None
+        if need_python and scan_python_code(project, markers) != code:
+            raise TrialError("changed", "Python source presence changed", "repeat with a stable copy")
         if names and scan_markers(project, names) != markers:
             raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")
         if snapshot(project) != inputs:
             raise TrialError("changed", "settings changed during the trial", "repeat with a stable copy")
-        if generated is not None:
-            report_preview(generated, inputs, tables, results)
+        if defaults:
+            report_preview(defaults, inputs, tables, results)
     except TrialError as error:
         print(error)
         return 2

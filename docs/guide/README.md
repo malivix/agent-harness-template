@@ -154,7 +154,12 @@ For example, to check a folder with Go and Python, run this command from the pro
 python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --preview-packs go,python "$PWD"
 ```
 
-The runner generates settings in an empty temporary folder. The preview keeps each local file in full.
+The runner generates settings in a private temporary folder. The preview keeps each local settings file in full.
+If `gates.toml` is missing, the preview uses empty files to represent pack markers.
+For the Python pack, it also checks which units contain Python code.
+It records the presence of code with an empty file. It does not read the source or manifest contents.
+The marker and Python scans each have a limit of 100,000 entries. The marker limit is 4,096.
+If a scan stops, check the installation in a private disposable copy.
 It uses generated files only for missing files. It includes the checks from `--step-settings`.
 Check each `preview supplies` line. The command leaves the project unchanged.
 
@@ -170,7 +175,7 @@ The report shows up to five rows and the total with differences.
 An override alone keeps exit 0. Check whether each difference is intentional.
 A missing tool reference or a CI-only conflict gives exit 1. An incomplete preview gives exit 2.
 
-This preview assumes a folder with explicit packs. It cannot predict unit detection or the result of `upgrade --packs`.
+This preview checks settings for explicit packs. It cannot confirm unit placement or predict the result of `upgrade --packs`.
 For an upgrade, use a disposable copy. Repeat the check after you add the pack.
 The upgrade can add steps that use a local tool. Test those steps with the installed version.
 

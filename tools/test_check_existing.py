@@ -177,10 +177,11 @@ class RetainedSteps(unittest.TestCase):
             f'defer_to_ci = {str(is_deferred).lower()}\nparser = "exit-code"\nmeasure = "QM-38"\n'
         )
 
-    def invoke(self, expected, *options):
+    def invoke(self, expected, *options, step_settings=True):
         before = {path: path.read_bytes() for path in self.settings.iterdir()}
+        flags = ["--step-settings"] if step_settings else []
         result = subprocess.run(
-            [sys.executable, "-I", "-B", SCRIPT, "--step-settings", *options, self.root],
+            [sys.executable, "-I", "-B", SCRIPT, *flags, *options, self.root],
             text=True, capture_output=True, timeout=15, check=False,
         )
         output = result.stdout + result.stderr
@@ -231,16 +232,9 @@ class RetainedSteps(unittest.TestCase):
     def test_preview_standalone_checks_retained_gates_and_generated_pins(self):
         self.tools.unlink()
         self.gates.write_text(self.header + self.make_step("fast", 1, key="pip-audit"))
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", SCRIPT, "--preview-packs", "python", self.root],
-            text=True, capture_output=True, timeout=15, check=False,
-        )
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("tier `fast` step `1` (settings-ci-only)", result.stdout)
-        self.assertIn("preview supplies `tools.toml`", result.stdout)
-        self.assertNotIn("private-value", result.stdout + result.stderr)
-        self.assertFalse(self.tools.exists())
-        self.assertFalse((self.root / "executed").exists())
+        output = self.invoke(1, "--preview-packs", "python", step_settings=False)
+        self.assertIn("tier `fast` step `1` (settings-ci-only)", output)
+        self.assertIn("preview supplies `tools.toml`", output)
 
     def test_preview_refuses_unrecognized_tool_fields_without_disclosing_them(self):
         runner = self.root / "different-reader"
@@ -257,6 +251,60 @@ class RetainedSteps(unittest.TestCase):
         )
         runner.chmod(0o700)
         self.assertIn("settings-preview", self.invoke(2, "--preview-packs", "go", "--runner", runner))
+
+    def test_preview_counts_steps_for_existing_python_code_in_the_correct_unit(self):
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        source = self.root / "private-value.py"
+        source.write_text("raise SystemExit(7)")
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("tier `fast` step `3` (settings-pin)", output)
+        self.assertIn("(`4` total)", output)
+
+        for unit in ("api", "ui"):
+            (self.root / unit).mkdir()
+            (self.root / unit / "requirements.txt").touch()
+        source.rename(self.root / "api" / source.name)
+        cache = self.root / "ui" / "build"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").touch()
+        (cache / "cached.py").touch()
+        self.assertIn("(`7` total)", self.invoke(1, "--preview-packs", "python"))
+
+    def test_preview_requires_each_generated_file_even_with_a_local_copy(self):
+        runner = self.root / "partial"
+        for name in ("gates.toml", "tools.toml", "quality.toml"):
+            with self.subTest(name=name):
+                runner.write_text(
+                    "#!/bin/sh\nmkdir harness\ntouch harness/gates.toml harness/tools.toml harness/quality.toml\n"
+                    f"rm harness/{name}\n"
+                )
+                runner.chmod(0o700)
+                output = self.invoke(2, "--preview-packs", "go", "--runner", runner)
+                self.assertIn("incomplete pack settings (settings-preview)", output)
+
+    def test_preview_keeps_retained_quality_and_ignores_unused_generated_gates(self):
+        self.gates.write_text(self.header)
+        quality = self.settings / "quality.toml"
+        quality.write_text("version = 1\n")
+        runner = self.root / "other-reader"
+        binary = shlex.quote(str(ROOT / "runner/target/debug/harness"))
+        runner.write_text(
+            "#!/bin/sh\n"
+            f'{binary} "$@" || exit $?\n'
+            'if test "$5" = go; then echo "[invalid" > harness/gates.toml; fi\n'
+        )
+        runner.chmod(0o700)
+        output = self.invoke(0, "--preview-packs", "go", "--runner", runner)
+        self.assertNotIn("preview supplies", output)
+        quality.unlink()
+        self.assertIn("preview supplies `quality.toml`", self.invoke(0, "--preview-packs", "go"))
+
+    def test_preview_keeps_the_case_of_a_marker_that_can_also_be_code(self):
+        (self.root / "SETUP.PY").touch()
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("(`3` total)", output)
+        self.assertNotIn("tier `fast` step `3` (settings-pin)", output)
 
     def test_check_pins_in_each_tier_and_repeat_after_repair(self):
         tiers = ("fast", "full", "scheduled")

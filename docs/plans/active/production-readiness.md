@@ -137,8 +137,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
-- 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations twice.
-  It also identified nine local tool changes. Next, try a mixed workspace with local steps and several units.
+- 2026-12-13. The [folder preview](#can-a-preview-find-conflicts-before-installation) matched 50 installations in three series.
+  It also identified nine local tool changes. Next, test many units with local steps and different languages.
 
 - 2026-12-13. The [step comparison](#can-valid-files-disagree-about-a-tool) found six missing pins.
   Six of eight mixed installations also had missing pins after installation.
@@ -248,6 +248,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Preview missing settings and report local overrides. See [R-172](../../rulings.md). | The runner can add steps that require different tools. |
 | 2026-12-13 | **Proposed.** Compare steps with retained tool rows. See [R-171](../../rulings.md). | The runner can read the files separately and reject a reference during verification. |
 | 2026-12-13 | **Proposed.** Follow the test step's configuration during recovery. See [R-170](../../rulings.md). | The default search missed the project settings. |
 | 2026-12-13 | **Proposed.** Keep reports separate for every attempt. See [R-169](../../rulings.md). | The date and test ID can both match the wrong attempt. |
@@ -284,6 +285,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Preview folder settings | 50/50 predictions matched in three series | agreement only | These comparisons measure agreement with installation. We have no measure of team performance. |
 | Check retained pins | 0/6 → 6/6 missing pins found | helped | The optional check compares the actual tool keys in both files. |
 | Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 75 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
@@ -838,7 +840,7 @@ We still need default Rust installation times, hosted setup checks and a trial w
 
 ### Can a preview find conflicts before installation?
 
-**Prediction.** Supply the missing settings from an empty folder with the requested packs.
+**Prediction.** Supply the missing settings from a temporary folder with the requested packs.
 Keep each local file in full. Reject a missed reference, a false warning or a write to the project.
 Compare exit codes and the complete settings report after removing the preview labels and the shared row count.
 Check for differences in local tool rows separately. A difference alone must keep exit 0.
@@ -855,11 +857,22 @@ Repeat the [guide command](../../guide/README.md#preview-a-folder-installation) 
 6. Run `--step-settings`. Compare its report with the prediction. Count missing references directly in the files.
 7. Repeat with only `harness/tools.toml` in step 2.
 
-I ran the 50 cases twice with three workers. The files, reports and exit codes matched in every case.
+I ran the 50 cases three times with three workers. The files, reports and exit codes matched in every case.
 In each series, 24 installations had 80 missing references. The other 26 passed.
-The median times per preview were 2.10 and 1.76 seconds. The longest times were 14.06 and 2.43 seconds.
+The median times per preview were 2.10, 1.76 and 1.68 seconds. The longest times were 14.06, 2.43 and 2.55 seconds.
 The times include the runner commands. They exclude the installation and the check after installation.
-The first series overlapped development. The second used the corrected comparison. These times cannot establish a speed change.
+The first and third series overlapped development. The third included marker detection. These times cannot establish a speed change.
+
+**Existing code.** At `244bf30`, a preview with only the core tools file and `app.py` predicted three missing pins.
+Installation with the Python pack produced four. The extra step was `fast` step 3.
+Two folders with `requirements.txt` and only one with Python code gave seven missing pins. The preview predicted three.
+The exit code was 1 in every case. The step positions and totals exposed both errors.
+
+The corrected preview uses empty markers and records which Python units contain code.
+I repeated the comparison in 12 layouts. These included nested projects, caches, a virtual environment and two units.
+The 12 reports matched. A second trial found two differences in four layouts on a case-insensitive volume.
+The preview changed `SETUP.PY` to `setup.py`. The first spelling selects the pack without matching the `*.py` glob.
+After the preview kept the spelling, all four reports matched. Repeat with the [preview tests](../../../tools/test_check_existing.py).
 
 **Upgrade trial.** At the same base, I added a local tool row to a core project.
 For Rust, Go and Python I used `cargo-nextest`, `gotestsum` and `ruff`, respectively.

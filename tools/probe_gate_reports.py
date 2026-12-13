@@ -1,7 +1,12 @@
 """Compare fast summaries with the gate records in a temporary Git repository."""
 
 import json
+import multiprocessing
+import os
+import sys
 import unittest
+from contextlib import ExitStack
+from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -59,7 +64,175 @@ def prepare(root, *, style_options="report_only = true\n"):
     commit(root, "docs: add a note")
 
 
+WORKER_SECONDS = 10
+CALCULATION = """import unittest
+
+BUILD = "{build}"
+
+
+def price():
+    return {amount}
+
+
+class Order(unittest.TestCase):
+    def test_price(self):
+        self.assertEqual(price(), 12)
+
+    def test_positive(self):
+        self.assertGreater(price(), 0)
+"""
+
+
+class Outcome(Enum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+
+
+class Build(Enum):
+    VALID = "valid"
+    FAULT = "fault"
+    REPAIR = "repair"
+
+    def source(self):
+        return CALCULATION.format(
+            build=self.value, amount=13 if self is Build.FAULT else 12
+        )
+
+
+def worker_timeout(phase):
+    return TimeoutError(
+        f"worker {phase} exceeded `{WORKER_SECONDS} s` (R-168)\n"
+        "help: check the worker traceback and available resources before retrying"
+    )
+
+
+def serve_test(folder, method, ready, start):
+    """Import once, then wait for the coordinator to assign the run."""
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(folder))
+    import order_trial
+
+    ready.set()
+    if not start.wait(WORKER_SECONDS):
+        raise worker_timeout("assignment")
+    test = order_trial.Order(method)
+    result = test.run()
+    if (
+        result.errors
+        or result.skipped
+        or result.expectedFailures
+        or result.unexpectedSuccesses
+        or result.testsRun != 1
+    ):
+        raise RuntimeError(
+            "invalid test result (R-168)\nhelp: examine the worker fixture"
+        )
+    status = Outcome.PASS
+    if result.failures:
+        if "13 != 12" not in result.failures[0][1]:
+            raise RuntimeError(
+                "unexpected failure (R-168)\nhelp: examine the price test"
+            )
+        status = Outcome.FAIL
+    row = [os.getpid(), order_trial.BUILD, test.id(), status.value]
+    (folder / f"{os.getpid()}.json").write_text(json.dumps(row))
+
+
+def stop_worker(process):
+    if process.is_alive():
+        process.kill()
+    process.join(WORKER_SECONDS)
+    if process.is_alive():
+        raise worker_timeout("cleanup")
+    process.close()
+
+
+class WorkerPool(unittest.TestCase):
+    """Give the same two tests to a mixed pool and to fresh processes."""
+
+    def check_assignment(self, previous, current, methods, expected):
+        context = multiprocessing.get_context("spawn")
+        with TemporaryDirectory() as work, ExitStack() as stack:
+            folder = Path(work)
+            module = folder / "order_trial.py"
+            start = context.Event()
+            workers = []
+            for build, method in zip((previous, current), methods):
+                if not workers or previous is not current:
+                    module.write_text(build.source())
+                ready = context.Event()
+                process = context.Process(
+                    target=serve_test, args=(folder, method, ready, start)
+                )
+                process.start()
+                stack.callback(stop_worker, process)
+                workers.append(process)
+                if not ready.wait(WORKER_SECONDS):
+                    raise worker_timeout("import")
+            self.assertNotEqual(workers[0].pid, workers[1].pid)
+            start.set()
+            for process in workers:
+                process.join(WORKER_SECONDS)
+                if process.is_alive():
+                    raise worker_timeout("test")
+                self.assertEqual(process.exitcode, 0)
+            self.assertEqual(module.read_text(), current.source())
+            rows = [json.loads(path.read_text()) for path in folder.glob("*.json")]
+            assignments = zip(workers, (previous, current), methods, expected)
+            self.assertCountEqual(
+                rows,
+                [
+                    [worker.pid, build.value, f"order_trial.Order.{method}", outcome]
+                    for worker, build, method, outcome in assignments
+                ],
+            )
+
+    def test_mixed_workers(self):
+        price_first = ("test_price", "test_positive")
+        price_last = ("test_positive", "test_price")
+        for previous, current, price_first_results, price_last_results in (
+            (Build.VALID, Build.VALID, ("PASS", "PASS"), ("PASS", "PASS")),
+            (Build.VALID, Build.FAULT, ("PASS", "PASS"), ("PASS", "FAIL")),
+            (Build.FAULT, Build.FAULT, ("FAIL", "PASS"), ("PASS", "FAIL")),
+            (Build.FAULT, Build.REPAIR, ("FAIL", "PASS"), ("PASS", "PASS")),
+            (Build.REPAIR, Build.REPAIR, ("PASS", "PASS"), ("PASS", "PASS")),
+        ):
+            with self.subTest(previous=previous, current=current):
+                self.check_assignment(
+                    previous, current, price_first, price_first_results
+                )
+                self.check_assignment(previous, current, price_last, price_last_results)
+
+
 class DeliveryInstructions(unittest.TestCase):
+    def test_delivery_matches_results_to_loaded_builds(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            install(root, "core")
+            text = (root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+        caller = text.partition("## Check and deliver")[2].partition("\n## ")[0]
+        self.assertIn(
+            "(#check-restored-python-inputs) if workers can reuse code", caller
+        )
+        self.assertIn("after a restore, rapid edits or a native rebuild", caller)
+        section = text.partition("## Check restored Python inputs\n")[2].partition(
+            "\n## "
+        )[0]
+        rebuild, start, after = section.partition("start new worker processes")
+        self.assertIn("Rebuild affected native extensions", rebuild)
+        self.assertTrue(start)
+        for term in (
+            "fresh interpreters",
+            "fork",
+            "Leave shared workers running",
+            "test ID and result",
+            "assigned group",
+            "loaded build",
+            "After repair, repeat from step 1",
+        ):
+            self.assertIn(term, after)
+            after = after.partition(term)[2]
+
     def test_interruption_guidance_precedes_the_retry(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

@@ -542,6 +542,101 @@ class GuideExamples(unittest.TestCase):
     def test_python_consumer(self):
         check_python_consumer(self.root)
 
+    def install_consumers(self):
+        write_python_project(
+            self.root, '[tool.pytest.ini_options]\npythonpath = ["."]\n'
+        )
+        (self.root / "adapter.py").write_text(
+            "from conversion import convert\n\n\n"
+            "def measure(value: int) -> int:\n    return convert(value)\n"
+        )
+        for folder, source in (
+            ("direct", "from conversion import convert"),
+            ("indirect", "from adapter import measure as convert"),
+        ):
+            (self.root / folder).mkdir()
+            (self.root / folder / f"test_{folder}.py").write_text(
+                f"{source}\n\n\ndef test_quantity() -> None:\n    assert convert(3) == 30\n"
+            )
+        run(self.root, "uv", "lock")
+        run(self.root, "uv", "sync", "--locked")
+        install_python_tools(self.root)
+
+    def read_retry_command(self):
+        skill = (self.root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+        section = skill.partition("## Check restored Python inputs\n")[2].partition(
+            "\n## "
+        )[0]
+        command = section.partition("```sh\n")[2].partition("\n```")[0]
+        retry = (".venv/bin/python", "-B", "-m", "pytest", "-v")
+        self.assertEqual(
+            command,
+            '(\n  cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&\n'
+            f'    PYTHONPYCACHEPREFIX="$cache" {" ".join(retry)} "$test_id"\n)',
+        )
+        return retry
+
+    def test_python_restore(self):
+        """Use the installed command after a restore that preserves size and time."""
+        root = self.root
+        consumers = ["direct", "indirect"]
+        test_ids = [f"{folder}/test_{folder}.py::test_quantity" for folder in consumers]
+        module = root / "conversion.py"
+
+        def restore(offset):
+            module.write_text(
+                f"def convert(value: int) -> int:\n    return value * 10 + {offset}\n"
+            )
+            os.utime(module, (1700000000, 1700000000))
+
+        def verify_passing_gate():
+            report = root / ".harness/out/pytest.xml"
+            report.unlink(missing_ok=True)
+            verify(root, "PASS", "PASS")
+            check_quantity_results(report.read_bytes(), consumers)
+
+        restore(0)
+        self.install_consumers()
+        retry = self.read_retry_command()
+        ordinary = parse_consumer_command((ROOT / "docs/guide/README.md").read_text())
+        verify_passing_gate()
+        restore(1)
+        # Reproduce OQ-009 with the unchanged pack as the control.
+        verify_passing_gate()
+        for test_id in test_ids:
+            prior = run(root, *ordinary[:-1], test_id)
+            self.assertIn(f"{test_id} PASSED", prior)
+        print("The default gate and ordinary commands missed both failures.")
+        caches = root.resolve() / "private caches"
+        caches.mkdir()
+
+        def run_retry(test_id, expected):
+            before = set(caches.iterdir())
+            cache = Path(run(root, "mktemp", "-d", caches / "pycache.XXXXXXXX").strip())
+            self.assertEqual(set(caches.iterdir()) - before, {cache})
+            self.assertTrue(cache.is_dir())
+            self.assertEqual(stat.S_IMODE(cache.stat().st_mode) & 0o077, 0)
+            return run(
+                root,
+                "env",
+                f"PYTHONPYCACHEPREFIX={cache}",
+                *retry,
+                test_id,
+                expected=expected,
+            )
+
+        for test_id in test_ids:
+            failure = run_retry(test_id, expected=1)
+            self.assertIn(f"{test_id} FAILED", failure)
+            self.assertIn("assert 31 == 30", failure)
+        restore(0)
+        for test_id in test_ids:
+            self.assertIn(f"{test_id} PASSED", run_retry(test_id, expected=0))
+        verify_passing_gate()
+        print(
+            "The private caches exposed both failures. Both tests passed after repair."
+        )
+
     def test_python(self):
         check_python(self.root)
 

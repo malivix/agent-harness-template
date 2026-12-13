@@ -255,6 +255,11 @@ The fallback tools have separate environments. The test runner can find a module
 
 #### Tests for a shared Python change
 
+After a restore or rapid edits, use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) for all affected tests.
+This includes missing tests in step 3. The ordinary command below can reuse old bytecode.
+If the project installs a wheel, compare it with the intended build. Two builds can have the same version.
+See the [Python cache trial](../plans/active/production-readiness.md#can-python-run-old-code-after-a-fast-edit).
+
 The [Python trial](../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer) shows how `py-test` can pass when pytest omits a package.
 Two packages can also have tests with the same name.
 
@@ -262,7 +267,8 @@ Two packages can also have tests with the same name.
 2. Compare the expected tests with the results for this run. Include the file path in each test ID.
 3. If a result is missing, use the test command for that package.
    For pytest in a local `.venv`, set `test_id` to the full ID, for example `consumer/test_consumer.py::test_quantity`.
-   Run this command from the project root.
+   Use the folder where the project runs pytest. Make the path in the ID relative to that folder.
+   Only use this command if the cache is reliable.
 
 ```sh
 .venv/bin/python -m pytest -v "$test_id"

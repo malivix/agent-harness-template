@@ -8,7 +8,7 @@ use std::time::Duration;
 pub struct ProgramRun {
     /// The exit status and the two output streams, read back from their files.
     pub output: ProgramOutput,
-    /// True when the runner killed the step at its timeout.
+    /// True when the step reached its timeout, even if cleanup failed.
     pub timed_out: bool,
     /// The wall time from start to end.
     pub wall: Duration,

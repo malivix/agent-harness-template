@@ -324,7 +324,7 @@ pub(crate) fn run_program_at(spec: &ProgramSpec, place: Place) -> ProgramRun {
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(err))
         .spawn();
-    let (mut run, group_error) = match child {
+    let (mut run, cleanup_note) = match child {
         Ok(child) => wait(child, spec.timeout, start, stop_group),
         Err(error) => {
             let text = format!("could not start {}: {error}", spec.program.display());
@@ -342,7 +342,7 @@ pub(crate) fn run_program_at(spec: &ProgramSpec, place: Place) -> ProgramRun {
             }
         }
     }
-    if let Err(error) = write_log(spec, &run, group_error.as_ref()) {
+    if let Err(error) = write_log(spec, &run, cleanup_note.as_deref()) {
         let text = format!("could not write the log {}: {error}", spec.log.display());
         run.fault.get_or_insert(text);
     }
@@ -404,21 +404,15 @@ fn wait(
     timeout: Duration,
     start: Instant,
     stop_group: Option<StopGroup>,
-) -> (ProgramRun, Option<std::io::Error>) {
+) -> (ProgramRun, Option<String>) {
     match poll(&mut child, start, timeout) {
         Ok(Some(status)) => (ended(status, start), None),
         Ok(None) => {
             // Signal only after a live-child poll. The unreaped leader reserves its ID.
             // Always stop and reap the direct child, even if the group signal failed.
             let group_error = stop_group.and_then(|stop| stop(&child).err());
-            let fault = stop_child(&mut child).err().map(|error| error.to_string());
-            let run = ProgramRun {
-                timed_out: true,
-                wall: start.elapsed(),
-                fault,
-                ..ProgramRun::default()
-            };
-            (run, group_error)
+            let child_error = stop_child(&mut child).err();
+            timeout_result(start.elapsed(), group_error, child_error)
         }
         Err(error) => {
             let text = match stop_child(&mut child) {
@@ -430,6 +424,32 @@ fn wait(
             (faulted(text, start.elapsed()), None)
         }
     }
+}
+
+/// Keep both cleanup causes in the log. A program fault would override the timeout verdict.
+fn timeout_result(
+    wall: Duration,
+    group_error: Option<std::io::Error>,
+    child_error: Option<std::io::Error>,
+) -> (ProgramRun, Option<String>) {
+    let run = ProgramRun {
+        timed_out: true,
+        wall,
+        ..ProgramRun::default()
+    };
+    let mut notes = Vec::new();
+    if let Some(error) = group_error {
+        notes.push(format!(
+            "ci-group-timeout: `/bin/kill` could not stop the CI group: {error}"
+        ));
+    }
+    if let Some(error) = child_error {
+        notes.push(format!(
+            "step-reap-timeout: could not stop and reap the program: {error}"
+        ));
+    }
+    let note = (!notes.is_empty()).then(|| notes.join("\n"));
+    (run, note)
 }
 
 /// A stopped or blocked helper must not stall the next check.
@@ -495,7 +515,7 @@ fn stop_child(child: &mut Child) -> std::io::Result<()> {
 fn write_log(
     spec: &ProgramSpec,
     run: &ProgramRun,
-    group_error: Option<&std::io::Error>,
+    cleanup_note: Option<&str>,
 ) -> std::io::Result<()> {
     let mut log = File::create(&spec.log)?;
     log.write_all(&run.output.stdout)?;
@@ -526,11 +546,10 @@ fn write_log(
             spec.timeout.as_secs()
         )?;
     }
-    if let Some(error) = group_error {
+    if let Some(note) = cleanup_note {
         writeln!(
             log,
-            "ci-group-timeout: `/bin/kill` could not stop the CI group: {error}\n\
-             help: check the worker image and isolate the retry"
+            "{note}\nhelp: check the worker image and isolate the retry"
         )?;
     }
     if let Some(fault) = &run.fault {
@@ -560,6 +579,20 @@ mod tests {
     }
 
     #[test]
+    fn slow_reaping_keeps_the_timeout_and_both_causes() {
+        let (run, note) = timeout_result(
+            Duration::from_secs(3),
+            Some(std::io::Error::other("fixture denial")),
+            Some(std::io::Error::other("fixture reap failure")),
+        );
+        assert!(run.timed_out);
+        assert!(run.fault.is_none(), "cleanup hid the timeout: {run:?}");
+        let text = note.unwrap();
+        assert!(text.contains("fixture denial"), "{text}");
+        assert!(text.contains("fixture reap failure"), "{text}");
+    }
+
+    #[test]
     fn group_error_names_the_helper_and_keeps_the_timeout() {
         let fixture = crate::fixture::Fixture::new("group_cleanup");
         let spec = ProgramSpec {
@@ -570,12 +603,9 @@ mod tests {
             timeout: Duration::from_secs(2),
             log: fixture.root().join("sample.log"),
         };
-        let run = ProgramRun {
-            timed_out: true,
-            ..ProgramRun::default()
-        };
         let error = std::io::Error::other("fixture denial");
-        write_log(&spec, &run, Some(&error)).unwrap();
+        let (run, note) = timeout_result(spec.timeout, Some(error), None);
+        write_log(&spec, &run, note.as_deref()).unwrap();
         let log = std::fs::read_to_string(&spec.log).unwrap();
         assert!(log.contains("timeout after 2 s"), "{log}");
         assert!(log.contains("ci-group-timeout: `/bin/kill`"), "{log}");

@@ -644,6 +644,10 @@ I repeated the four cases with SHA-1 and SHA-256 on macOS and Linux on one host.
 Git 2.56.1 and 2.39.5 gave the same results. Six partial changes each failed at least one test.
 One used the old three-dot comparison. Two permitted or rejected all shallow clones.
 Two used replacements or grafts. One compared the tips directly.
+A second reader asked whether two identical results could omit the same file.
+At `3fab693`, I limited the diff to `rule`. The test for diverged branches passed with `count` missing.
+It now requires both paths and their changes before and after the graft. The same omission failed the test.
+
 All 20 inputs in the [paired replay](#can-two-reviews-share-a-checkout) still matched.
 The replay used local substitutes for the review clients. It did not measure review quality.
 The skill grew from 493 to 543 words. No hook or permission changed.

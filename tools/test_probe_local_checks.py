@@ -325,18 +325,26 @@ class ReviewHistoryTest(unittest.TestCase):
         self.assertIn("-required\n+old\n", diff)
         self.assertIn("-1\n+2\n", diff)
 
+    def assert_head_changes(self, diff):
+        self.assertIn("diff --git a/count b/count\n", diff)
+        self.assertIn("-0\n+1\n", diff)
+        self.assertIn("diff --git a/rule b/rule\n", diff)
+        self.assertIn("-old\n+new\n", diff)
+        self.assertNotIn("other", diff)
+
     def test_diverged_branches_show_only_the_head_change(self):
         base = self.commit("other", self.start)
         head = self.commit("new", self.start)
         diff = self.read_diff(base, head)
-        self.assertIn("-old\n+new\n", diff)
-        self.assertNotIn("other", diff)
+        self.assert_head_changes(diff)
 
         # A local graft makes the other branch appear to be the parent.
         grafts = self.repository / ".git/info/grafts"
         grafts.parent.mkdir(exist_ok=True)
         grafts.write_text(f"{head} {base}\n")
-        self.assertEqual(self.read_diff(base, head), diff)
+        repeated = self.read_diff(base, head)
+        self.assert_head_changes(repeated)
+        self.assertEqual(repeated, diff)
         self.assertEqual(grafts.read_text(), f"{head} {base}\n")
 
     def test_local_replacement_cannot_change_the_reviewed_commit(self):

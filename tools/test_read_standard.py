@@ -61,6 +61,7 @@ class ReadStandardTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-B", TOOL, self.root, *ids],
             check=False,
+            timeout=10,
             capture_output=True,
             text=True,
             cwd=self.root,
@@ -104,7 +105,7 @@ class ReadStandardTest(unittest.TestCase):
         self.assertIn("## Retired", out)
         self.assertNotIn("Fiction", out)
         for key in ("TEST-03", "QM-156", "QM-160"):
-            self.assertIn(f"No definition for {key}.", out)
+            self.assertIn(f"no definition for `{key}` (lookup-missing)", out)
         self.assertNotIn("Retired together", self.lookup(1, "QM-160"))
 
     def test_link_does_not_restore_deleted_pack_definition(self):
@@ -136,5 +137,41 @@ class ReadStandardTest(unittest.TestCase):
             "### TEST-11 Missing rule\nSee TEST-02.\n### QM-99 Reference\n"
         )
         out = self.lookup(1, "TEST-11", "QM-99")
-        self.assertIn("No definition for TEST-11.", out)
-        self.assertIn("No definition for QM-99.", out)
+        self.assertIn("no definition for `TEST-11` (lookup-missing)", out)
+        self.assertIn("no definition for `QM-99` (lookup-missing)", out)
+
+    def test_partial_rule_and_group_row_do_not_define_the_base_id(self):
+        (self.root / "core.md").write_text(
+            CORE.replace("TEST-02 Local", "TEST-02.part Local").replace(
+                "QM-10 (**Proposed**)", "QM-10 to QM-19"
+            )
+        )
+        self.pack.unlink()
+        out = self.lookup(1, "TEST-02", "QM-10")
+        self.assertIn("no definition for `TEST-02` (lookup-missing)", out)
+        self.assertIn("no definition for `QM-10` (lookup-missing)", out)
+        self.assertNotIn("Local title", out)
+        self.assertIn("Local title", self.lookup(0, "TEST-02.part"))
+
+    def test_indented_fence_cannot_end_an_example(self):
+        self.pack.write_text(
+            "~~~md\n    ~~~\n### TEST-11 Example\n- Rule: Ignore.\n~~~\n"
+            "### TEST-12 After\n- Rule: Read this.\n"
+        )
+        out = self.lookup(1, "TEST-11", "TEST-12")
+        self.assertNotIn("Ignore.", out)
+        self.assertIn("Read this.", out)
+
+    def test_assignment_and_exclusion_in_standard_columns(self):
+        (self.root / "core.md").unlink()
+        for cell in ("QM-10, QM-11", "QM-10 excluded"):
+            self.pack.write_text(PACK.replace("QM-10", cell))
+            self.assertIn("Related row", self.lookup(1, "QM-10"))
+
+    def test_exact_suffix_with_a_final_hyphen(self):
+        self.pack.write_text(PACK.replace("QM-10", "QM-10.local-"))
+        self.assertIn("Local count", self.lookup(0, "QM-10.local-"))
+
+    def test_read_error_identifies_the_file(self):
+        self.pack.write_bytes(b"\xff")
+        self.assertIn("pack/checks.md", self.lookup(2, "TEST-02"))

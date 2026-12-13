@@ -9,8 +9,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import re
 
-RULE = re.compile(r"^### ([A-Z]+-[0-9]+)\b")
-ROW = re.compile(r"^\|\s*([A-Z]+-[0-9]+(?:\.[A-Za-z0-9_-]+)*|T[0-9]+)\b")
+ID = r"[A-Z]+-[0-9]+(?:\.[A-Za-z0-9_-]+)*"
+RULE = re.compile(rf"^### ({ID})(?=\b|\s|$)")
+ROW = re.compile(rf"^\|\s*({ID}|T[0-9]+)(?=\b|\s|\||$)")
 LABEL = re.compile(r"\*\*(?:Proposed|Decided|Retired|unverified)\*\*")
 DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -27,7 +28,7 @@ def entries(text):
         if not line.startswith("|"):
             header = ""
         if fence:
-            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+            if re.fullmatch(rf" {{0,3}}{fence}{fence[0]}*[ \t]*", line):
                 fence = None
             continue
         opening = FENCE.match(line)

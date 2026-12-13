@@ -6,9 +6,8 @@ import re
 import sys
 from pathlib import Path
 
-from compare_standards import entries, is_measure
+from compare_standards import ID, entries, is_measure
 
-ID = re.compile(r"([A-Z]+-)([0-9]+)((?:\.[A-Za-z0-9_-]+)*)")
 SPAN = re.compile(r"([A-Z]+-)([0-9]+) to \1([0-9]+)")
 
 
@@ -31,36 +30,39 @@ def mentions(cell, ids):
         if span:
             prefix, low, high = span.groups()
             for key in ids:
-                family, number, suffix = ID.fullmatch(key).groups()
+                number = key.removeprefix(prefix)
                 if (
-                    family == prefix
-                    and not suffix
+                    number.isdecimal()
                     and number == str(int(number)).zfill(len(low))
                     and int(low) <= int(number) <= int(high)
                 ):
                     return True
-        else:
-            match = ID.match(item)
-            if match and match[0] in ids:
-                return True
+        elif item.partition(" ")[0] in ids:
+            return True
     return False
 
 
 def excerpts(path, ids, found):
-    records = list(entries(path.read_text(encoding="utf-8")))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"invalid UTF-8 in `{path}` at byte {error.start}") from error
+    records = list(entries(text))
     context = [body for key, _, _, body in records if key in ("status", "owner")]
     for key, line, headings, body in records:
         if body.startswith("|"):
-            if not mentions(body.split("|", 2)[1], ids):
+            cell = body.split("|", 2)[1].strip()
+            if not mentions(cell, ids):
                 continue
             header = headings[-1]
             kind = "Related row"
-            if key in ids and header and is_measure(body, header):
+            single = cell in (key, f"{key} (**Proposed**)")
+            if key in ids and single and header and is_measure(body, header):
                 found.add(key)
                 kind = (
                     "Planned measure" if "Gate trigger" in header else "Staged measure"
                 )
-        elif key in ids:
+        elif key in ids and body.split(maxsplit=2)[1] == key:
             kind = "Related heading"
             content = body.partition("\n")[2].lstrip()
             if not key.startswith("QM-") and re.match(
@@ -83,12 +85,14 @@ def main():
     args = parser.parse_args()
     ids = set(args.ids)
     for key in ids:
-        if not ID.fullmatch(key):
+        if not re.fullmatch(ID, key):
             parser.error(
-                f"Invalid ID {key}. Use an ID such as TEST-02 or QM-40.approved."
+                f"invalid ID `{key}` (lookup-id)\nhelp: use `TEST-02` or `QM-40.approved` as a model"
             )
     if args.folder.is_symlink():
-        parser.error("The folder is a symbolic link. Use the original folder.")
+        parser.error(
+            "folder is a symbolic link (lookup-folder)\nhelp: use the original folder"
+        )
     found = set()
     try:
         results = [
@@ -97,14 +101,16 @@ def main():
             for part in excerpts(path, ids, found)
         ]
     except (OSError, ValueError) as error:
-        parser.error(f"{error} Check the folder and its UTF-8 files.")
+        parser.error(
+            f"cannot read standards (lookup-read)\n{error}\nhelp: check the folder and its UTF-8 files"
+        )
     print("Excerpts only. Read the surrounding text for exceptions and related rules.")
     for part in results:
         print("\n" + part)
     for key in sorted(ids - found):
-        print(f"No definition for {key}.", file=sys.stderr)
+        print(f"no definition for `{key}` (lookup-missing)", file=sys.stderr)
     if ids != found:
-        print("Check the IDs, installed packs and local text.", file=sys.stderr)
+        print("help: check the IDs, installed packs and local text", file=sys.stderr)
         return 1
     return 0
 

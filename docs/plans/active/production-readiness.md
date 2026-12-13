@@ -36,7 +36,7 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
-The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, the guide, the rulings and this plan.
+The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, `tools/compare_standards.py`, the guide, the rulings and this plan.
 
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
@@ -83,7 +83,6 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
-- 2026-12-13. Both installations returned every rule and measure. Next, compare reader decisions on exceptions outside the excerpts.
 - 2026-12-13. The [paired trial](../../research/measurement/2026-12-13-review-trial.md) finished.
   `python3 -B -m unittest tools.test_score_reviews` reported `OK`.
   Next, select fresh changes for step 3. Record the model and runner revision before the trial.
@@ -130,6 +129,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. All five local readers identified the failed commit. The final reader also gave the run ID and distinguished REPORT from PASS.
   The five tests passed on macOS with Python 3.9 and 3.14 and on Linux ARM64 with Python 3.11.
   Next, compare reports with incomplete CI logs from a real project.
+
+- 2026-12-13. Both installations returned every rule and measure. Next, compare reader decisions on exceptions outside the excerpts.
 
 ## Decision log
 
@@ -216,11 +217,11 @@ It includes related rows with IDs, lists or ranges in the first cell. It omits r
 1. Install `core` in a disposable folder. Repeat with `core,rust,go,python,typescript`.
 2. List the rule headings and the measure rows. Compare each location and text with the output for all IDs.
    The core returned 191 rules and 122 measures. All packs together returned 233 rules and 174 measures.
-3. Run the guide example seven times. Count words at whitespace. The core returned 156 words in 45 ms at the median.
+3. Run the guide example seven times. Count words at whitespace. The core returned 156 words with a median time of 44 ms.
    The two source files had 9,158 words. With all packs, `TEST-02 TEST-15 QM-05` returned 382 words from four files with 11,925 words.
 4. Edit the `TEST-02` title. Upgrade from a template copy with a different change to that title.
    Both projects returned the local title. The new title appeared only in the `.harness-new` copy.
-5. Remove the local rule heading. Expect `No definition for TEST-02.` and exit 1, even with the Rust supplement.
+5. Remove the local rule heading. Expect ``no definition for `TEST-02` (lookup-missing)`` and exit 1, even with the Rust supplement.
 
 These counts measure output size on macOS. They cannot establish reading cost or decision quality.
 The installed core still has 39,516 words.

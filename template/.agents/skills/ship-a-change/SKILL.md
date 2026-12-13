@@ -24,7 +24,8 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
    After you restore Cargo inputs or change a link target, also [check the build](#check-restored-cargo-inputs).
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
    Match the tier and result for that pass. Separate the merge base from the branch.
-   A `--report-only` run writes no gate record. Cite its output as a report.
+   With `--report-only`, cite the branch output as a report. That pass writes no gate record.
+   In CI, retain any separate merge-base gate. Its failure still fails the command.
    Treat FAIL and UNKNOWN as failures. Use `debug-a-failure`.
 3. For Git, stage only the intended paths. Use a Conventional Commits header within the project limit. Explain why in the body.
 4. Add the trailers in GIT-02. Include `Test-change:` for removed tests, changed assertions or skips. Include `Harness-change:` for harness paths.
@@ -92,7 +93,8 @@ Give the result, branch, commits, pull request, tier and queue ID if applicable.
    Identify older heads, local edits, staged runs and selected `steps` separately.
    Only an empty `steps` list and `staged: false` can support a whole tier.
 2. Quote the command and summary. Count PASS rows separately. The printed pass count includes REPORT.
-   Summarize findings on PASS and REPORT rows by step. Flag advisory results and failures on other sessions’ paths.
+   Summarize findings on PASS and REPORT rows by step. Include the original status in each REPORT that gives one.
+   Flag advisory results and failures on other sessions’ paths.
    Name each FAIL, UNKNOWN, SKIP and DEFER by step ID and reason.
    If a record is missing, state what you cannot verify. Totals alone cannot identify steps.
 3. Give the result and completion time of each check that finished after merge. Report default branch CI separately.

@@ -89,7 +89,7 @@ def get_instruction_paths(template):
                 "write-test",
             )
         ),
-        Path(".agents/skills/dream/scripts/review.py"),
+        Path(".agents/skills/dream/scripts/review"),
         Path(".agents/agents/fresh-reader.md"),
         Path(".agents/agents/reviewer.md"),
         Path(".claude/rules/dependencies.md"),
@@ -100,7 +100,7 @@ def get_instruction_paths(template):
     sources = {
         file.relative_to(template)
         for group in (".agents/skills", ".agents/agents", ".claude/rules")
-        for pattern in ("*.md", "*.py")
+        for pattern in ("*.md", "*.py", "review")
         for file in (template / group).rglob(pattern)
     }
     if sources != names:

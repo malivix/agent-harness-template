@@ -8,6 +8,8 @@ import stat
 from contextlib import ExitStack
 from datetime import date
 
+HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]|$)")
+
 
 def prose(data):
     """Mask examples without moving the remaining lines."""
@@ -34,7 +36,7 @@ def paragraphs(lines):
     """Ignore headings. Keep exact line breaks inside a paragraph."""
     start = None
     for i, line in enumerate(lines):
-        if line.strip() and not re.match(r"^#{1,6}(?:[ \t]|$)", line):
+        if line.strip() and not HEADING.match(line):
             if start is None:
                 start = i
         elif start is not None:
@@ -74,32 +76,45 @@ class Report:
             print(row)
 
 
-def scope(parents):
-    return ",".join(span for _, span in parents) or "-"
+def scope(parents, current=None):
+    spans = [span for _, span in parents]
+    if current:
+        spans.append(current)
+    return ",".join(spans) or "-"
 
 
-def review(number, lines, day, seen, due, repeats):
-    for start, end, parents in sections(lines):
-        context = scope((*parents, (None, f"{start + 1}-{end}")))
-        if start == 0 or lines[start].startswith("# "):
-            for i in range(start, end):
-                if (
-                    lines[i].startswith("Recheck:")
-                    and parse_date(lines[i][8:].strip()) <= day
-                ):
-                    due.add(f"due {number}:{i + 1} scope {context}")
-        for first, last in paragraphs(lines[start:end]):
-            block = "\n".join(lines[start + first : start + last])
-            key = hashlib.sha256(block.encode()).digest()
-            here = f"{number}:{start + first + 1}-{start + last}"
-            if key in seen:
-                earlier, original = seen[key]
-                repeats.add(f"repeat {earlier} {here} scope {original} / {context}")
-            else:
-                seen[key] = here, context
+class Notes:
+    """Compare paragraphs across the selected files in argument order."""
 
+    def __init__(self, day):
+        self.day = day
+        self.due = Report("due")
+        self.repeats = Report("repeats")
+        self.seen = {}
 
-HEADING = re.compile(r"^(#{1,6})(?:[ \t]|$)")
+    def visit(self, number, lines):
+        for start, end, parents in sections(lines):
+            if start == 0 or lines[start].lstrip().startswith("# "):
+                for i in range(start, end):
+                    if (
+                        lines[i].startswith("Recheck:")
+                        and parse_date(lines[i][8:].strip()) <= self.day
+                    ):
+                        header = scope(parents, f"{start + 1}-{end}")
+                        self.due.add(f"due {number}:{i + 1} scope {header}")
+            last_line = section_end(lines, start, end)
+            context = scope(parents, f"{start + 1}-{last_line}")
+            for first, last in paragraphs(lines[start:end]):
+                block = "\n".join(lines[start + first : start + last])
+                key = hashlib.sha256(block.encode()).digest()
+                here = f"{number}:{start + first + 1}-{start + last}"
+                if key in self.seen:
+                    earlier, original = self.seen[key]
+                    self.repeats.add(
+                        f"repeat {earlier} {here} scope {original} / {context}"
+                    )
+                else:
+                    self.seen[key] = here, context
 
 
 def section_end(lines, start, end):
@@ -136,7 +151,7 @@ def locate(number, lines, terms, anchor):
         if anchor:
             if not HEADING.match(lines[start]):
                 continue
-            title = lines[start].lstrip("#").strip().lower()
+            title = lines[start].strip().lstrip("#").strip().lower()
             key = re.sub(r"[^a-z0-9 _-]", "", title).replace(" ", "-")
             if key != anchor:
                 continue
@@ -217,19 +232,20 @@ def main():
             "invalid request\nhelp: use up to 16 documents and nonempty search terms"
         )
 
-    matches, due, repeats = Report("matches"), Report("due"), Report("repeats")
-    seen = {}
-
-    def visit(number, lines):
-        if args.find or args.anchor:
-            for row in locate(number, lines, args.find, args.anchor):
-                matches.add(row)
-        else:
-            review(number, lines, day, seen, due, repeats)
-
     try:
-        day = parse_date(args.as_of) if args.as_of is not None else None
-        snapshot = scan(args.files, visit)
+        if args.as_of is not None:
+            notes = Notes(parse_date(args.as_of))
+            snapshot = scan(args.files, notes.visit)
+            reports = (notes.due, notes.repeats)
+        else:
+            matches = Report("matches")
+
+            def search(number, lines):
+                for row in locate(number, lines, args.find, args.anchor):
+                    matches.add(row)
+
+            snapshot = scan(args.files, search)
+            reports = (matches,)
         if (args.expect is not None and snapshot != args.expect) or scan(
             args.files
         ) != snapshot:
@@ -242,7 +258,7 @@ def main():
             f"{cause}\nhelp: check distinct UTF-8 files under docs/ up to 1 MiB each"
         )
     print("snapshot", snapshot)
-    for result in [matches] if args.find or args.anchor else [due, repeats]:
+    for result in reports:
         result.show()
 
 

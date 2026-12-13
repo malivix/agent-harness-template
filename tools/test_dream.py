@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SKILL = Path(".agents/skills/dream")
-SCRIPT = SKILL / "scripts/review.py"
+SCRIPT = SKILL / "scripts/review"
 TEMPLATE = Path(__file__).resolve().parents[1] / "template"
 
 
@@ -64,7 +64,10 @@ class DreamReview(unittest.TestCase):
         self.review(*check, *args[:2], *args[2:][::-1], error=True)
         other.write_text("# Other\nPrivate correction\n")
         self.assertIn("changed", self.review(*check, *args, error=True))
+        other.write_text("# Other\nPrivate example\n")
+        self.assertEqual(self.review(*check, *args), first)
         self.note.write_text(self.note.read_text().replace("One", "Two"))
+        self.assertIn("changed", self.review(*check, *args, error=True))
         self.assertNotEqual(first, self.review(*args))
 
     def test_refuse_an_incomplete_scan(self):
@@ -149,7 +152,7 @@ class DreamReview(unittest.TestCase):
         )
         self.script = self.root / SCRIPT
         self.assertIn("read 1:5-6", self.review("--find", "Wave", "docs/source.md"))
-        self.script = self.root / ".claude/skills/dream/scripts/review.py"
+        self.script = self.root / ".claude/skills/dream/scripts/review"
         self.assertIn("read 1:5-6", self.review("--find", "Wave", "docs/source.md"))
 
     def test_repeat_and_due_rows_keep_both_contexts(self):
@@ -259,3 +262,24 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertIn("sources changed", result.stderr)
+
+    def test_repeat_includes_each_child_exception(self):
+        self.note.write_text(
+            "# Plans\n## Wave\nOne review.\n### Exception\nTwo if rebased.\n"
+            "## Island\nOne review.\n### Exception\nTwo if urgent.\n"
+        )
+        output = self.review("--as-of", "2026-04-01", "docs/source.md")
+        self.assertIn("repeat 1:3-3 1:7-7 scope 1-1,2-5 / 1-1,6-9", output)
+
+    def test_indented_heading_changes_authority(self):
+        self.note.write_text(
+            "# Plans\n## Active\nSingle review.\n### Other\n...\n"
+            "  ## Withdrawn\nNo merges.\n   ### Wave\nOnly with review.\n"
+        )
+        self.assertIn(
+            "read 1:8-9 scope 1-1,6-7",
+            self.review("--anchor", "wave", "docs/source.md"),
+        )
+        self.assertIn(
+            "read 1:6-9 scope 1-1", self.review("--find", "withdrawn", "docs/source.md")
+        )

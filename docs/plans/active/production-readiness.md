@@ -24,11 +24,13 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Review | Both prompts met the targets in the [two-file trial](../../research/measurement/results/2026-12-13-review-locations.md) with planted faults. | Repeat with historical defects and a separate team. Check locations separately. |
 | Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [quote lookup](../../research/measurement/results/2026-12-13-review-locations.md) brings the core to 40,250 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
-Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
+Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
 Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
+
+The settings report covers `tools/probe_protection.py`, `tools/test_probe_protection.py`, the guide, the rulings and this plan.
 
 The inventory trial covers `tools/check_provenance.py`, `tools/test_check_provenance.py`, `tools/bounded_output.py`,
 `tools/ci_checkouts.py`, `docs/guide/acceptance.md`, the rulings and this plan.
@@ -62,6 +64,8 @@ The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `t
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
+
+- [x] Compare [merge settings](#can-a-successful-job-establish-the-review-settings). Run `python3 -B -m unittest tools.test_probe_protection`.
 
 - [x] Check [existing settings](#can-an-installation-fail-after-it-writes-the-lock). Run `python3 -B -m unittest tools.test_check_existing`.
 - [x] Compare [both CI checkouts](#did-both-jobs-check-out-the-preview). Run `python3 -B -m unittest tools.test_ci_checkouts`.
@@ -98,6 +102,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [settings trial](#can-a-successful-job-establish-the-review-settings) confirmed the review gap.
+  Next, compare a real team’s settings with a protected change.
 
 - 2026-12-13. The [paired reviews](../../research/measurement/results/2026-12-13-review-locations.md) showed that a correct finding can cite the wrong line.
   Next, test historical failures and compare the time to verify a finding.
@@ -975,6 +982,42 @@ It now requires both paths and their changes before and after the graft. The sam
 All 20 inputs in the [paired replay](#can-two-reviews-share-a-checkout) still matched.
 The replay used local substitutes for the review clients. It did not measure review quality.
 The skill grew from 493 to 543 words. No hook or permission changed.
+
+### Can a successful job establish the review settings?
+
+No. Before a pilot, use the [settings report](../../guide/README.md#inspect-github-merge-settings).
+Treat the result as an observation of the default branch. Keep the enforcement trial separate.
+
+**Prediction.** At `5c96d51`, expect the status requirement and the review gap from [R-88](../../rulings.md).
+Expect the report to reject an earlier commit. Never change a setting to test the report.
+
+On 2026-12-13, two macOS runs on this repository gave exit 1 in 1.64 and 1.75 seconds.
+Classic protection listed `required`. Code owner review and dismissal of stale reviews were absent.
+Strict checks were off. The classic administrator flag was false.
+The [active rules](https://api.github.com/repos/malivix/agent-harness-template/rules/branches/main) returned an empty list.
+A separate read of [branch protection](https://api.github.com/repos/malivix/agent-harness-template/branches/main/protection) agreed.
+The previous commit gave exit 2 in 0.48 seconds. The live results can change.
+
+**Offline repeat.** Run `python3 -B -m unittest tools.test_probe_protection`.
+The [tests](../../../tools/test_probe_protection.py) supply GitHub responses at the process boundary.
+They cover two sources, a second page, incomplete reads and changes to either response.
+The tool limits each CLI call to 10 seconds and 2 MiB of output.
+
+In separate copies, I changed one condition at a time. Three of 27 changes escaped the first tests.
+One used only the first check name. Two removed validation of the repository ID or context names.
+I added cases for each. The repeat detected all 27 changes on macOS and Linux ARM64 on one host.
+A substitute CLI also produced the expected results for both Git ID lengths.
+Each length had a matching response, a review gap, excess output and a read failure.
+The command kept the private text out of its output.
+
+Review found that the first tests replaced the reader. They missed changes to both limits.
+The first command also passed an unrelated environment marker to the child process.
+The revised tests run the reader with a substitute executable.
+They check the wait limit, the output limit and the command in the guide.
+The substitute no longer receives the marker.
+
+The live trial had no active ruleset. We still need an independent project with active rulesets and a protected change.
+No forge setting, gate or agent permission changed.
 
 ### Which commits did CI test?
 

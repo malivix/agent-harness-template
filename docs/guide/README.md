@@ -53,14 +53,13 @@ The project owns **local** files. An upgrade keeps them.
 
 ## 2. Install the runner
 
-Use a Rust toolchain to build the runner once per machine.
-The runner is a single binary. The target project can use another language.
+Follow the [runner installation steps](../../README.md#1-install-the-runner-once-per-machine).
+If the binary paths differ, check the order of the folders on PATH.
 
-```bash
-git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template
-cargo install --locked --path ~/src/agent-harness-template/runner
-harness doctor
-```
+If Cargo reports an old compiler, run `rustup show active-toolchain` in the clone's `runner/` folder.
+The `--path` option alone does not select the toolchain.
+Compare the result with [rust-toolchain.toml](../../runner/rust-toolchain.toml).
+Check for [rustup overrides](https://rust-lang.github.io/rustup/overrides.html), including `RUSTUP_TOOLCHAIN`.
 
 Outside a harness project, `harness doctor` reports the runner version and Git availability.
 Repeat the command in the project after installation. It checks the toolchain, tool versions and Git hooks.

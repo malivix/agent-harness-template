@@ -21,13 +21,19 @@ See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration
 
 ### 1. Install the runner (once per machine)
 
-Use a Rust toolchain for the build. A project that uses the binary can use another language.
+Use rustup to build the runner. Start Cargo in `runner/` so rustup can find the project's
+[toolchain file](runner/rust-toolchain.toml). The target project can use another language.
 
 ```sh
-git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template
-cargo install --locked --path ~/src/agent-harness-template/runner
-harness doctor
+git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
+    (cd ~/src/agent-harness-template/runner && cargo install --locked --path .) &&
+    command -v harness
 ```
+
+Stop if a command fails. Compare the last path with the file that Cargo installed.
+If the paths match, run `harness doctor` outside a project. Check the version and `doctor: ok`.
+Resolve any difference before you continue.
+For compiler errors, see the [installation guide](docs/guide/README.md#2-install-the-runner).
 
 ### 2. Add the harness to a project
 

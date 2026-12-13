@@ -17,12 +17,12 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 
 | Goal | Evidence so far | What is missing |
 | --- | --- | --- |
-| Installation | [Fast setup](../done/2026-12-12-short-setup.md) used local caches and detected planted faults. | Repeat clean Rust, TypeScript and Python installations. Include the first passing check in the five minutes. |
+| Installation | The [first trial](../done/2026-12-12-short-setup.md) used local caches. The [repeat](#can-a-project-reach-a-useful-check-in-five-minutes) included the clone and build. All six totals were under five minutes. | Repeat with other operating systems and a real adopter. |
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery and review instructions bring it to 38,500 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,539 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -38,6 +38,9 @@ The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guid
 
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
+The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
+`docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
+
 ## Steps
 
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
@@ -49,6 +52,10 @@ The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `
 - [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 - [x] Run `python3 -B tools/probe_fixtures.py` in each [private helper copy](#can-a-repair-change-the-project-name).
   Compare the exit codes with the original probe.
+- [x] Run the [quick start](../../../README.md#1-install-the-runner-once-per-machine) in an empty home folder.
+  Check `harness doctor`. Repeat each shell example with a failed clone, build and version check.
+- [x] Run `harness tools install --tier fast` and `harness verify fast` in three fresh Git projects.
+  Check each test row before, during and after a fault.
 
 ## Gates
 
@@ -65,6 +72,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [fixture probe](#repeat-the-collision-without-running-the-suites) reported loss in 5/5 pairs.
   The new checks rejected three incomplete repairs. Independent review found a missing check for names across processes.
   The repeat trial caught changes to both names. Review [OQ-003](../../owner-queue.md) before changing the runner.
+- 2026-12-13. Both shell examples stopped after each failed command. See the [installation trial](#can-a-new-user-build-the-runner).
+  Next, compare a real team's first check with these small local projects.
 
 ## Decision log
 
@@ -74,6 +83,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** For a local folder with good checks, try the native command first. | The short and full setups used more tokens on these tasks. |
 | 2026-12-13 | **Proposed.** Give each fixture its own folder. See [R-135](../../rulings.md). | The second process can replace the first process’s files. |
 | 2026-12-13 | **Proposed.** Reserve the parent folder. See [R-136](../../rulings.md). | The project name affects generated files. |
+| 2026-12-13 | **Proposed.** Build from the runner folder. Stop on failure. See [R-137](../../rulings.md). | Another compiler can reject the build. An older runner can hide a failure. |
 
 ## Not in scope
 
@@ -90,6 +100,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
+| Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
+| Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 
 ## Lessons
 
@@ -103,8 +115,82 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 ## Local engineering trials
 
 **Proposed.** Test the following additional risks before using the harness with a large team.
-The results below use disposable projects and debug builds on one macOS host.
+The trials used disposable projects on one macOS host. The installation trials used release builds.
+The other local runner trials used debug builds unless specified.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can a new user build the runner?
+
+**Exploration.** The first command in the old guide cloned the template.
+The next command ran Cargo outside the clone. The default compiler was Rust 1.97 nightly.
+Cargo returned 101 because the runner requires Rust 1.100.0. Starting Cargo in `runner/` selected that version.
+In a shell trial, a failed clone or build could still lead to a successful `harness doctor` from an earlier installation.
+
+**Prediction for the repeat check.** Use two copies of the setup example, one from each guide.
+Test a failed clone, failed build, failed doctor check and a successful run.
+Reject the change if either example continues after a failure or reports the wrong exit code.
+Check the commands in both `sh` and `bash`. Include a space in the home folder name.
+
+**Result.** I put three small programs first on PATH in a temporary folder.
+Each recorded its call. The Git substitute created the destination folder even on failure.
+Each program returned 1 for its selected failure and 0 otherwise.
+I compared the examples from `25eea1a` with the two examples at `b62b9a1`.
+In both shells, both old examples returned 0 after a clone or build failure.
+The new examples stopped at the failed command. The successful cases ran all three commands.
+After the trial, the [guide](../../guide/README.md) linked to the [README](../../../README.md) to keep one example.
+
+I put a different program called `harness` first on PATH. It returned 0.
+At `bb54562`, the README example ran this program before the path check.
+The final example prints the path first. Compare it with the path from Cargo before running the binary.
+I tested the revised block in both shells with a failed clone, failed build, missing program, wrong path and correct path.
+All ten cases stopped or printed the expected path. Neither shell ran the substitute.
+The protected agent instructions still use the old build command. See [OQ-004](../../owner-queue.md).
+
+I also installed the core from `25eea1a` into two folders. I edited one copy of the installation runbook.
+The upgrade preview reported `update` for the original and `skip-edited` for the local copy. It changed neither file.
+After two upgrades, the first folder had the new runbook. The second retained the local edit and the new `.harness-new` copy.
+Both folders passed `harness verify fast`.
+
+### Can a project reach a useful check in five minutes?
+
+I used two new home folders on one macOS host. Each started with empty Cargo, npm and uv caches.
+The machine already had Git, rustup, the toolchains, Node 24.13.1, npm 11.8.0, Python and uv.
+Each trial shared one runner build across three new Git projects. Some builds ran at the same time.
+The first trial used `5bb9e34` and the corrected commands.
+The second ran the README block from `b62b9a1` against `25eea1a`, before the change to the path check.
+Cargo reported withdrawn versions in the lock files. I kept the pins and used six build jobs.
+
+1. Clone the template. Install the runner. Run `harness doctor` outside a project.
+2. Create a project on `main` with one function that adds two numbers. Test that one plus two gives three.
+   Use a Rust 2024 library, a Python module with pytest or a TypeScript module with Node's test runner.
+   For TypeScript, use a strict `tsconfig.json` and install TypeScript 5.6.3 locally with npm.
+3. Commit the files. Run `harness init --from "$TEMPLATE" --name calc --owner @example` with the clone path in `TEMPLATE`.
+   Compare the original files. The first experiment stopped on an addition to `.gitignore`.
+   Both original files retained their text. The repeats checked the complete files with the expected additions.
+4. Run `harness tools install --tier fast`. Run `harness verify fast`. Require a passing test row.
+   For TypeScript, also require a passing `ts-types` row.
+5. Change addition to subtraction. Require exit 1 and a failed test row.
+   Restore the file. Repeat the check. Compare the project files again.
+
+Times are in seconds. Each total adds the shared setup time to one project's time through its first passing check.
+The first trial sums command times. The second also includes project file creation.
+The shared setup took 27.93 and 31.75 seconds respectively. The last two columns give separate check times.
+
+| Project | First total | Second total | Detect fault, second trial | After repair, second trial |
+| --- | ---: | ---: | ---: | ---: |
+| Rust | 217.51 | 176.15 | 1.06 | 1.16 |
+| Python | 33.16 | 38.53 | 1.48 | 0.82 |
+| TypeScript | 32.60 | 35.87 | 3.48 | 2.17 |
+
+All six tests detected the fault and passed after the repair.
+Installing cargo-nextest took 186.90 and 142.50 seconds. Host load and download times can vary.
+
+In an additional TypeScript trial, I changed the declared return type to `string`.
+The runtime test passed. The compiler check failed with `TS2322` in 2.54 seconds. The repair passed in 2.64 seconds.
+
+History checks skipped because there was no merge base. Projects also skipped checks for absent tools or settings.
+The Rust library had no documentation example. The fast installation deferred tools for other tiers.
+These results cover small local projects. They exclude language installation, a full tool installation and CI.
 
 ### Can two runner test processes share a checkout?
 

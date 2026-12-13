@@ -41,7 +41,8 @@ The design chose Rust for four reasons.
 
 The design rejected Python with `uv`. Ease of editing conflicts with D-7's controls on changes to the engine.
 
-For version 1, run `cargo install --locked --path runner` in a local clone.
+For version 1, run `(cd runner && cargo install --locked --path .)` in a local clone.
+This lets rustup find the runner's toolchain file.
 The plan calls for prebuilt binaries after the owner publishes the repository.
 
 **Installation and version checks.** Generated CI uses `[ci] install_harness` if the project sets it.

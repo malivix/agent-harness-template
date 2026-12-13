@@ -2,7 +2,7 @@
 
 Status: **Proposed**
 Owner: agent
-Date: 2026-12-12
+Date: 2026-12-13
 
 Install the runner, preserve project files and test the installation.
 
@@ -29,7 +29,14 @@ Continue independent work while you wait for a decision.
 ## Steps
 
 1. Record the current checks, build commands and agent instructions. Identify each source.
-2. Install the runner with `cargo install --locked --path ~/src/agent-harness-template/runner`. Outside a project, `harness doctor` shows the runner version.
+2. Start Cargo in `runner/` so rustup can find the toolchain file.
+
+   ```sh
+   (cd ~/src/agent-harness-template/runner && cargo install --locked --path .)
+   ```
+
+   Stop if the build fails. Check that `command -v harness` gives the installation path that Cargo reported.
+   Resolve any difference before you continue. Run `harness doctor` outside a project. Check the runner version and `doctor: ok`.
 3. At the project root, run the command below with the applicable layout options. Check the reported layout and packs.
 
    ```sh

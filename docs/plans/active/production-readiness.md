@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The inventory trial covers `tools/check_provenance.py`, `tools/test_check_provenance.py`, `tools/bounded_output.py`,
+`tools/ci_checkouts.py`, `docs/guide/acceptance.md`, the rulings and this plan.
+
 The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`, `template/.agents/skills/review-change/SKILL.md`,
 `docs/research/measurement/*.md`, `docs/rulings.md` and this plan. Keep session records outside every repository.
 
@@ -95,6 +98,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [inventory check](#can-one-inventory-gap-hide-another) reported eight types of gaps together.
+  Next, review changed content behind names that still match.
 
 - 2026-12-13. The [Cargo recovery trial](#can-recovery-checks-share-temporary-files) caught two false passes in each shell.
   Two tests in one step still shared a file. Next, check how a project reserves its test paths.
@@ -230,6 +236,34 @@ Count corrected locations and any valid blocker that the agent drops.
 Then try the local procedure in `docs/guide/README.md`. The cost comparison does not establish a benefit for larger projects.
 
 ## Local engineering trials
+
+### Can one inventory gap hide another?
+
+**Yes.** At `559ec96`, the [separate Rust comparison](../../../runner/tests/provenance.rs)
+checks tracked files before it checks rule headings, measures, steps, skills and agents.
+The first failed assertion stops that test. The command and hook test also checks commands first.
+
+Use the [optional comparison](../../guide/acceptance.md#repeat-the-inventory-comparison) to see all missing names together.
+The check reads Git objects directly. It compares unique names against a single read of the inventory.
+It includes every tracked path, including product files. It accepts both step and check rows for a gate.
+It uses the first word of a command or hook row. It does not interpret Rust code.
+It cannot prove that a new source layout still exposes every name or that a proposed action has taken effect.
+
+1. Run `python3 -B -m unittest tools.test_check_provenance tools.test_ci_checkouts`. Expect `OK`.
+   The two readers share the same limit and timeout handling. The CI reader keeps its existing limits.
+2. Run `GIT_DEFAULT_HASH=sha256 python3 -B -m unittest tools.test_check_provenance`. Expect `OK`.
+   The test uses a new repository and the full object ID in each case.
+
+On macOS and Linux ARM64 the first command ran 26 tests. The second ran nine.
+The tests plant gaps in all eight groups and change a measure without changing any path.
+They also cover a replacement commit, local edits, an unusual file name, an invalid action and an incomplete source.
+The tool rejects an inventory above 4 MiB, total Git output above 8 MiB or a Git read above 15 seconds.
+An incomplete comparison gives exit 2 without a partial report.
+
+In five local runs on macOS with Python 3.14, the median for seven synthetic files was 0.127 seconds.
+I added 50,000 paths to the Git index with one shared blob, then committed the tree.
+The median was 0.173 seconds. All five runs reported `file 50007 observed, 50000 missing`.
+This measures path count with a small set of standards. It excludes compilation, network access and human review.
 
 **Proposed.** Test the following additional risks before using the harness with a large team.
 The trials used disposable projects on one macOS host. The setup timing trials used release builds.

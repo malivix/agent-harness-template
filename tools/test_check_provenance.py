@@ -1,0 +1,182 @@
+"""Run the optional inventory check against disposable Git commits."""
+
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+PROCESS_SECONDS = 10
+CHECK = Path(__file__).with_name("check_provenance.py").resolve()
+
+
+class ReferenceInventory(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory(prefix="reference check ")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.git("init", "--quiet", "--template=")
+        self.git("config", "user.name", "Trial")
+        self.git("config", "user.email", "trial@example.invalid")
+        for name, content in {
+            ".agents/agents/reviewer.md": "",
+            ".agents/skills/ship-a-change/SKILL.md": "",
+            "docs/standards/quality-measures.md": "## STD-01 A rule\nQM-01\n",
+            "harness/gates.toml": '[[fast]]\nid = "links"\n[[full]]\nid = "test"\n',
+            "xtask/src/commands.rs": 'if name == "tools" { }',
+            "xtask/src/main.rs": 'if name == "verify" { }',
+            "xtask/src/hook.rs": '    "doctor" => (),',
+        }.items():
+            self.write(name, content)
+        self.original = self.commit()
+
+    def git(self, *arguments):
+        return subprocess.check_output(
+            ["git", *arguments], cwd=self.root, text=True, timeout=PROCESS_SECONDS,
+            env={key: value for key, value in os.environ.items()
+                 if not key.startswith("GIT_") or key == "GIT_DEFAULT_HASH"},
+        ).strip()
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("-c", "commit.gpgSign=false", "commit", "-qm", "test: add reference inputs")
+        return self.git("rev-parse", "HEAD")
+
+    def check(self, revision, expected, *options, **environment):
+        result = subprocess.run(
+            [sys.executable, "-B", CHECK, self.root, revision, *options],
+            cwd=self.root, env={**os.environ, **environment}, text=True,
+            capture_output=True, timeout=PROCESS_SECONDS, check=False,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stdout.splitlines(), result.stderr
+
+    def test_compare_every_category_after_a_missing_file(self):
+        self.write("new file", "")
+        self.write("docs/standards/quality-measures.md", "### SAMPLE-75b New\nQM-999.extra\n")
+        self.write("harness/gates.toml", '[[scheduled]]\nid = "later"\n')
+        self.write(".agents/skills/trial/SKILL.md", "")
+        self.write(".agents/agents/trial.md", "")
+        self.write("xtask/src/main.rs", 'if name == "trial" { }')
+        self.write("xtask/src/hook.rs", '    "trial" => (),')
+        revision = self.commit()
+        lines, _ = self.check(revision, 1)
+        self.assertIn(f"Source {revision}", lines)
+        self.assertIn("file 10 observed, 3 missing", lines)
+        for kind in ("rule", "measure", "step", "hook"):
+            self.assertIn(f"{kind} 1 observed, 1 missing", lines)
+        for kind in ("command", "skill", "agent"):
+            self.assertIn(f"{kind} 2 observed, 1 missing", lines)
+        self.assertNotIn("new file", "\n".join(lines))
+
+    def test_require_the_exact_commit_even_with_replacements_and_local_edits(self):
+        self.write("extra", "")
+        later = self.commit()
+        self.git("replace", self.original, later)
+        self.write("harness/gates.toml", "invalid")
+        lines, _ = self.check(self.original, 0)
+        self.assertIn("file 7 observed, 0 missing", lines)
+        self.assertIn("step 2 observed, 0 missing", lines)
+        self.assertIn("command 2 observed, 0 missing", lines)
+        self.assertIn("hook 1 observed, 0 missing", lines)
+        self.assertRegex(lines[1], r"^Inventory SHA-256 [a-f0-9]{64}$")
+        for value in ("HEAD", self.original[:10], self.git("rev-parse", "HEAD^{tree}"), "0" * 40):
+            with self.subTest(value=value):
+                output, error = self.check(value, 2)
+                self.assertEqual(output, [])
+                self.assertIn("commit", error)
+
+    def test_reject_incomplete_or_unreadable_inputs_before_any_report(self):
+        for name, text in (
+            ("harness/gates.toml", "[[fast]]\nid=42"),
+            ("harness/gates.toml", "invalid"),
+            ("xtask/src/hook.rs", ""),
+            ("docs/standards/quality-measures.md", None),
+        ):
+            with self.subTest(name=name, text=text):
+                self.git("restore", "--source", self.original, "--", ".")
+                if text is None:
+                    (self.root / name).unlink()
+                else:
+                    self.write(name, text)
+                output, error = self.check(self.commit(), 2)
+                self.assertEqual(output, [])
+                self.assertNotIn("Traceback", error)
+                self.assertIn("Check", error)
+
+    def test_list_exact_missing_names_only_on_request(self):
+        self.write("odd\nfile", "")
+        self.write("xtask/src/main.rs", 'if name == "other" { }')
+        revision = self.commit()
+        output, _ = self.check(revision, 1, "--names", GIT_DIR=str(self.root / "absent"))
+        self.assertIn('  file "odd\\nfile"', output)
+        self.assertIn('  command "other"', output)
+        self.assertNotIn('  command "tools"', output)
+
+    def test_report_the_missing_category_for_an_independent_edit(self):
+        self.write("docs/standards/quality-measures.md", "## STD-01 Old\nQM-01 QM-999.extra\n")
+        lines, _ = self.check(self.commit(), 1, "--names")
+        self.assertIn("file 7 observed, 0 missing", lines)
+        self.assertIn("measure 2 observed, 1 missing", lines)
+        self.assertIn('  measure "QM-999.extra"', lines)
+
+    def test_compare_a_private_copy_without_changing_the_default(self):
+        self.write("extra", "")
+        revision = self.commit()
+        private = self.root / "trial.toml"
+        table = (CHECK.parents[1] / "docs/provenance.toml").read_bytes()
+        private.write_bytes(table + b'\n[[file]]\npath = "extra"\naction = "proposed"\n')
+        original, _ = self.check(revision, 1)
+        lines, _ = self.check(revision, 0, "--inventory", private)
+        self.assertIn("file 8 observed, 0 missing", lines)
+        self.assertNotEqual(lines[1], original[1])
+        repeated, _ = self.check(revision, 1)
+        self.assertEqual(original, repeated)
+        for action in ("review", "unknown"):
+            with self.subTest(action=action):
+                private.write_bytes(table + f'\n[[file]]\npath = "extra"\naction = "{action}"\n'.encode())
+                output, error = self.check(revision, 2, "--inventory", private)
+                self.assertEqual(output, [])
+                self.assertIn("action", error)
+
+    def test_refuse_a_symlink_in_place_of_a_standard(self):
+        path = self.root / "docs/standards/quality-measures.md"
+        path.rename(self.root / "outside")
+        path.symlink_to("../../outside")
+        lines, error = self.check(self.commit(), 2)
+        self.assertEqual(lines, [])
+        self.assertIn("regular file", error)
+
+    def test_reject_ambiguous_or_malformed_inventory_rows(self):
+        table = (CHECK.parents[1] / "docs/provenance.toml").read_text(encoding="utf-8")
+        private = self.root / "trial.toml"
+        for extra in (
+            '[[file]]\npath = "harness/gates.toml"\naction = "drop"',
+            '[[item]]\nkind = 7\nid = "item"\naction = "drop"',
+            '[[file]]\npath = "bad"',
+        ):
+            with self.subTest(extra=extra):
+                private.write_text(table + "\n" + extra, encoding="utf-8")
+                lines, error = self.check(self.original, 2, "--inventory", private)
+                self.assertEqual(lines, [])
+                self.assertIn("Check", error)
+
+    def test_refuse_partial_results_on_oversize_inputs(self):
+        private = self.root / "trial.toml"
+        table = (CHECK.parents[1] / "docs/provenance.toml").read_bytes()
+        private.write_bytes(table + b" " * (4 * 1024 * 1024))
+        lines, error = self.check(self.original, 2, "--inventory", private)
+        self.assertEqual(lines, [])
+        self.assertIn("inventory exceeds", error)
+        private.unlink()
+        for name in ("first", "second"):
+            self.write(f"docs/standards/{name}.md", " " * (5 * 1024 * 1024))
+        lines, error = self.check(self.commit(), 2)
+        self.assertEqual(lines, [])
+        self.assertIn("Git output exceeds", error)

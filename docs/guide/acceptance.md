@@ -229,6 +229,41 @@ The 3 gaps are the forms the policy marks as Claude-only:
     `gates.toml` tier. Commands and hooks are the names in the xtask command and hook dispatch.
   - Skills are `.agents/skills`, and agents are `.agents/agents`.
 
+### Repeat the inventory comparison
+
+The optional [inventory check](../../tools/check_provenance.py) reads a Nexo commit without changing the checkout.
+It compares names in all eight groups. It ignores local edits and Git replacement objects.
+Use a complete local clone, Git and Python 3.11 or later on macOS or Linux.
+
+1. Set `NEXO_DIR` to the path of the Nexo clone. From the template root, run the command below.
+   Expect `file 647 observed, 0 missing` and exit 0 for the original revision.
+
+   ```sh
+   original=$(git --no-replace-objects -C "$NEXO_DIR" rev-parse --verify '51e408a^{commit}') &&
+     python3 -B tools/check_provenance.py "$NEXO_DIR" "$original"
+   ```
+
+2. Repeat with the full commit ID under review. Save the source ID and the inventory SHA-256 with the counts.
+   Exit 1 means missing rows. Exit 2 means the comparison could not finish. Check the error before you repeat.
+3. For a private comparison, set `candidate` to a separate copy of the complete inventory.
+   Set `revision` to the full commit ID. Run the command below in a private terminal.
+   Expect `Source` followed by that ID. Keep any listed names outside the public repository.
+
+   ```sh
+   python3 -B tools/check_provenance.py "$NEXO_DIR" "$revision" --inventory "$candidate" --names
+   ```
+
+4. Check behavior separately. In a clean copy of each repository, use the same source commit and inventory.
+   Export `NEXO_DIR` as an absolute path. Run this command in `runner/`.
+   For the original revision, expect 34 passes across six test summaries and exit 0.
+
+   ```sh
+   cargo test --locked --offline --no-fail-fast --test 'nexo_roundtrip_*' --test provenance -- --ignored
+   ```
+
+A matching name cannot establish that the rule text, implementation or outcome stayed the same.
+See the [trial limits](../plans/active/production-readiness.md#can-one-inventory-gap-hide-another).
+
 ## Fast deadline (ruling R-19)
 
 `init` warns when the fast steps' `timeout_s` values sum past 480 s, and the gates file still

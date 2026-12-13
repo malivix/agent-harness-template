@@ -21,12 +21,19 @@ ROOT_OK = f"running 1 test\ntest check_shell ... ok\n{PASSED}\n{SHELL_RUN}"
 MEMBER_OK = f"running 1 test\ntest check_consumer ... ok\n{PASSED}\n{MEMBER_RUN}"
 LINT_FAILURE = (
     "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
+    "  |\n3 |     let trial_unused = 1;\n"
+    "  |         ^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_trial_unused`\n"
+    "  |\n  = note: requested on the command line with `-D unused-variables`\n"
     "error: could not compile `consumer` (lib test) due to 1 previous error"
 )
+PANIC = "thread 'check_consumer' (9) panicked at crates/consumer/src/lib.rs:4:5:"
 DATA_FAILURE = (
     "running 1 test\ntest check_consumer ... FAILED\n"
+    f"failures:\n---- check_consumer stdout ----\n{PANIC}\n"
     "assertion `left == right` failed: shared data changed\n"
     '  left: "bad"\n right: "ok"\n'
+    "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+    "failures:\n    check_consumer\n"
     f"{FAILED}\n{MEMBER_RUN}error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:\n    `-p consumer --lib`"
 )
 
@@ -160,7 +167,7 @@ class UpgradeEvidence(unittest.TestCase):
                 self.record = dict(self.record, **change)
                 self.read()
             self.record.update(state="skipped", examined=0, findings=[])
-        for name in ("quick.log", "quick.stdout", "quick.stderr"):
+        for name in ("quick.log", "quick.stdout", "quick.stderr", "failures.json"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 (self.root / name).write_text("test check_shell ... ok")
                 self.read()
@@ -329,43 +336,60 @@ class GateAgreement(unittest.TestCase):
                     Path("run"),
                 )
 
+    def write_failure(self, root, message, count=1):
+        (root / "quality").mkdir(exist_ok=True)
+        (root / "quick.stdout").write_text("")
+        (root / "quick.stderr").write_text(LINT_FAILURE)
+        (root / "quick.log").write_text("--- stderr ---\n" + LINT_FAILURE)
+        item = {
+            "qm": "QM-38",
+            "message": "the program exited with 101: " + message,
+            "fix": "inspect the log",
+        }
+        detail = f"quick: {item['message']}; inspect the log"
+        gate = complete_gate(
+            1,
+            f"FAIL quick: {count} failing findings",
+            detail,
+            f"log: {root / 'quick.log'}",
+            f"0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}",
+        )
+        record = dict(self.record, state="fail", findings=[item])
+        (root / "gate.json").write_text(json.dumps(gate))
+        (root / "quality/quick.json").write_text(json.dumps(record))
+        (root / "failures.json").write_text(
+            json.dumps([{"step": "quick", "state": "fail", "detail": detail}])
+        )
+
     def test_diagnostic_must_come_from_the_program_log(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            (root / "quality").mkdir()
-            (root / "quick.stdout").write_text("")
             error = "error: unused variable: `trial_unused`"
-            (root / "quick.stderr").write_text(error + "\n")
-            (root / "quick.log").write_text("--- stderr ---\n" + error + "\n")
-
-            def result(message, count):
-                item = {
-                    "qm": "QM-38",
-                    "message": "the program exited with 101: " + message,
-                    "fix": "inspect the log",
-                }
-                gate = complete_gate(
-                    1,
-                    f"FAIL quick: {count} failing findings",
-                    f"quick: {item['message']}; inspect the log",
-                    f"log: {root / 'quick.log'}",
-                    f"0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}",
-                )
-                record = dict(self.record, state="fail", findings=[item])
-                (root / "gate.json").write_text(json.dumps(gate))
-                (root / "quality/quick.json").write_text(json.dumps(record))
-                return probe.read_result(root, 1, probe.Mode.DEFAULT)
-
-            self.assertIn(error, result(error, 1))
+            self.write_failure(root, error)
+            self.assertIn(error, probe.read_result(root, 1, probe.Mode.DEFAULT))
             for message, count in [("error: missing tool", 1), ("", 1), (error, 0)]:
+                self.write_failure(root, message, count)
                 with (
                     self.subTest(message=message, count=count),
                     self.assertRaises(ValueError),
                 ):
-                    result(message, count)
+                    probe.read_result(root, 1, probe.Mode.DEFAULT)
+            self.write_failure(root, error)
             (root / "quick.stdout").write_text("extra output")
-            with self.assertRaises(ValueError):
-                result(error, 1)
+            with self.assertRaisesRegex(ValueError, "log differs"):
+                probe.read_result(root, 1, probe.Mode.DEFAULT)
+
+    def test_gate_requires_matching_final_failures(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.write_failure(root, "error: unused variable: `trial_unused`")
+            final = root / "failures.json"
+            final.unlink()
+            with self.assertRaises(FileNotFoundError):
+                probe.read_result(root, 1, probe.Mode.DEFAULT)
+            final.write_text("[]")
+            with self.assertRaisesRegex(ValueError, "final failure record"):
+                probe.read_result(root, 1, probe.Mode.DEFAULT)
 
     def test_mix_unrelated_cargo_error_with_expected_text(self):
         for kind, body in (("lint", LINT_FAILURE), ("data", ROOT_OK + DATA_FAILURE)):
@@ -449,8 +473,8 @@ class GateAgreement(unittest.TestCase):
             probe.check_gate(0, gate, record, Path("run"), probe.Mode.RETRY)
 
     def test_contradictory_test_summaries_do_not_prove_a_repair(self):
-        log = "test check_shell ... ok\ntest check_consumer ... ok\ntest result: FAILED. 0 passed; 1 failed"
-        with self.assertRaises(ValueError):
+        log = (ROOT_OK + MEMBER_OK).replace(PASSED, FAILED, 1)
+        with self.assertRaisesRegex(ValueError, "summaries"):
             probe.check_control(0, log)
 
     def test_many_small_inputs_do_not_exhaust_the_trial(self):
@@ -468,12 +492,8 @@ class GateAgreement(unittest.TestCase):
             )
 
     def test_compiler_failure_cannot_include_a_test_summary(self):
-        log = (
-            "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
-            "error: could not compile `consumer` (lib test) due to 1 previous error\n"
-            "test result: ok. 1 passed; 0 failed;"
-        )
-        with self.assertRaises(ValueError):
+        log = LINT_FAILURE + "\n" + PASSED
+        with self.assertRaisesRegex(ValueError, "summaries"):
             probe.detected(1, log, "lint")
 
     def test_running_an_unreported_member_invalidates_the_seed(self):
@@ -520,3 +540,34 @@ class GateAgreement(unittest.TestCase):
                 probe.check_control(0, ROOT_OK + MEMBER_OK + "\n" + error)
             with self.subTest(error=error), self.assertRaises(ValueError):
                 probe.detected(1, LINT_FAILURE + "\n" + error, "lint")
+
+    def test_panic_must_name_the_consumer_assertion(self):
+        for location in (
+            "thread 'check_shell' (9) panicked at src/lib.rs:4:5:",
+            "thread 'check_consumer' (9) panicked at crates/consumer/src/lib.rs:5:1:",
+        ):
+            log = ROOT_OK + DATA_FAILURE.replace(PANIC, location)
+            with self.subTest(location=location), self.assertRaises(ValueError):
+                probe.detected(1, log, "data")
+
+    def test_lint_must_name_the_declared_variable_location(self):
+        with self.assertRaises(ValueError):
+            probe.detected(1, LINT_FAILURE.replace("3:9", "88:99"), "lint")
+
+    def test_panic_cannot_accompany_a_passing_repair(self):
+        with self.assertRaises(ValueError):
+            probe.check_control(
+                0,
+                ROOT_OK
+                + MEMBER_OK
+                + "thread 'check_consumer' (8) panicked at crates/consumer/src/lib.rs:4:5:\n",
+            )
+
+    def test_build_failure_warning_cannot_accompany_a_repair(self):
+        with self.assertRaises(ValueError):
+            probe.check_control(
+                0,
+                ROOT_OK
+                + MEMBER_OK
+                + "warning: build failed, waiting for other jobs to finish...\n",
+            )

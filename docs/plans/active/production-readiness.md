@@ -542,6 +542,7 @@ The revised probe returned 2 for both. It requires a regular UTF-8 file and chec
 The probe at `e2d98bf` missed edits to both source files during a wider check.
 Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
 It compares the gate counts, log paths and findings with the Cargo output.
+The final failure record must agree with the gate. Each error must identify the expected source location.
 The [output reader](../../../tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
 It requires the expected failure in the consumer, including the two values in the failed assertion for the data case.
 The trial expects the diagnostics from Rust 1.100.0. Other versions can give different messages.

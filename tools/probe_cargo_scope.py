@@ -239,6 +239,16 @@ def read_result(folder, code, mode):
         object_pairs_hook=unique_fields,
     )
     step = check_gate(code, gate, record, folder, mode)
+    failure_path = folder / "failures.json"
+    if step is Step.FAIL:
+        detail = next(line for line in gate["lines"] if line.startswith("quick:"))
+        failures = json.loads(
+            read_file(failure_path).decode(), object_pairs_hook=unique_fields
+        )
+        if failures != [{"step": "quick", "state": "fail", "detail": detail}]:
+            raise ValueError("the final failure record differs from the gate")
+    elif os.path.lexists(failure_path):
+        raise ValueError("unexpected failure record for a successful run")
     if step is Step.SKIP:
         if any(
             os.path.lexists(folder / name)
@@ -479,7 +489,7 @@ def main(argv=None):
         KeyError,
         subprocess.SubprocessError,
     ) as error:
-        print(f"error [cargo-scope-invalid] Invalid trial: {error}", file=sys.stderr)
+        print(f"Invalid trial: {error}", file=sys.stderr)
         print(
             "help: check the runner paths and verify the old build saved the missed faults in version 3"
             if args.previous

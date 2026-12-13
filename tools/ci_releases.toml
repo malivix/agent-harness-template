@@ -1,0 +1,69 @@
+# Linux musl archives. Compare the archive digest with the publisher before updating.
+
+[cargo-deny]
+version = "0.21.0"
+source = "https://github.com/EmbarkStudios/cargo-deny"
+tag = "0.21.0"
+
+[cargo-deny.aarch64]
+file = "cargo-deny-0.21.0-aarch64-unknown-linux-musl.tar.gz"
+member = "cargo-deny-0.21.0-aarch64-unknown-linux-musl/cargo-deny"
+archive = "47cc5d88d43cd568028080fece02d729f56f0ff8e6c168563ce6589e3c0f4738"
+binary = "f3e7616ad8593d6a82524e07fbe6ddf7d2bf29bfab14e848032a50ea27e1fcc1"
+
+[cargo-deny.x86_64]
+file = "cargo-deny-0.21.0-x86_64-unknown-linux-musl.tar.gz"
+member = "cargo-deny-0.21.0-x86_64-unknown-linux-musl/cargo-deny"
+archive = "a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903"
+binary = "33c3aeb3c0e154060ee6784ae4fb38dd52d51454138f0596ed86252a8b84375b"
+
+[cargo-llvm-cov]
+version = "0.9.2"
+source = "https://github.com/taiki-e/cargo-llvm-cov"
+tag = "v0.9.2"
+
+[cargo-llvm-cov.aarch64]
+file = "cargo-llvm-cov-aarch64-unknown-linux-musl.tar.gz"
+member = "cargo-llvm-cov"
+archive = "dab1bfd1f25f7fcd3d6fc6abf9d71b40217a7a103e1da88c1a23111960aa4a40"
+binary = "07b5e3b96ef828670a405d3c8eb484b57bb808af14048a1a5d83d85c06a0b4eb"
+
+[cargo-llvm-cov.x86_64]
+file = "cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz"
+member = "cargo-llvm-cov"
+archive = "8d863ab2df1fb53d4f41052b3fa4627ac003d00c46a6388ce037d17472c504ef"
+binary = "7ea7c2ed0364b82180dba221f2bdcd4d82c751adfcd90826b49416530b6a0671"
+
+[cargo-nextest]
+version = "0.9.152"
+source = "https://github.com/nextest-rs/nextest"
+tag = "cargo-nextest-0.9.152"
+
+[cargo-nextest.aarch64]
+file = "cargo-nextest-0.9.152-aarch64-unknown-linux-musl.tar.gz"
+member = "cargo-nextest"
+archive = "f168dbfe9c9c3a4b247cf10d9c260f3dac90a1373f5c4b1bfd3b0b8ac8d77095"
+binary = "38062f9ba937602170f3849dc8c579563598217472150a3dd1132735bf17386c"
+
+[cargo-nextest.x86_64]
+file = "cargo-nextest-0.9.152-x86_64-unknown-linux-musl.tar.gz"
+member = "cargo-nextest"
+archive = "521c5f790ed07ee69d0a88403d9d86a8c8ab27977f12fc73f22aa4e7e14a0f71"
+binary = "48b24b85406132894d2fe89d25fd8397e92afe3027ded337ca99f09f92c783d5"
+
+[lychee]
+version = "0.24.2"
+source = "https://github.com/lycheeverse/lychee"
+tag = "lychee-v0.24.2"
+
+[lychee.aarch64]
+file = "lychee-aarch64-unknown-linux-musl.tar.gz"
+member = "lychee-aarch64-unknown-linux-musl/lychee"
+archive = "5d0b0e3aeab240f41920c633a6eaf97599be6eedda034b36e858ede7dba5e535"
+binary = "29bc0ac5c5ac3cfe9c312a5783a94f8fca33118d1a7bb687323eab0b52735f79"
+
+[lychee.x86_64]
+file = "lychee-x86_64-unknown-linux-musl.tar.gz"
+member = "lychee-x86_64-unknown-linux-musl/lychee"
+archive = "73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5"
+binary = "5c44b077feb43359fb7ad0fd60452e33e1ed8a7bfdbfe6fdad029a020252943b"

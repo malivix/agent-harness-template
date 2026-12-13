@@ -18,3 +18,19 @@ Date: 2026-12-13
 
 The [worker setup](../docs/guide/ci-tools.md) assumes isolated workers.
 The helper cannot protect a compromised builder, compiler, host or workflow.
+
+## T-02
+
+| Field | Value |
+| --- | --- |
+| Paths | [Linux release setup](ci_releases.py), [catalog](ci_releases.toml), copy and pipe helpers in T-01 |
+| Asset | Tool bytes passed to the normal installer |
+| Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
+| STRIDE | Tampering |
+| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. |
+| Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. |
+| Last review | 2026-12-14 |
+
+Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
+The helper never runs a downloaded program. The normal installer runs the version probe.
+Use a read-only archive mount. A miss can still incur the full source install cost.

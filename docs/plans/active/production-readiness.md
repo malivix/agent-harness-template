@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [Linux release trial](#can-linux-use-pinned-tool-releases) covers `tools/ci_releases.py`, its TOML catalog,
+`tools/test_ci_releases.py`, `tools/THREATS.md`, `docs/guide/ci-tools.md`, the rulings and this plan.
+
 The [Dream trial](2026-12-13-dream.md#paths) lists its files.
 
 The [Dream study](../../research/measurement/2026-12-13-context.md) covers the research note, results, this plan and the rulings.
@@ -3089,3 +3092,32 @@ The manual repeat with `CARGO_BUILD_TARGET_DIR` in place of `CARGO_TARGET_DIR` g
 
 These settings affect program steps. Check project overrides. Use separate folders per checkout and job.
 The runner cannot tell whether an existing build is fresh. Keep the independent Cargo check after a restore.
+
+### Can Linux use pinned tool releases?
+
+Yes, in a local container. The [setup](../../guide/ci-tools.md#use-publisher-releases-on-linux) is optional.
+I used Linux ARM64, Rust 1.100.0, Python 3.11 and a release build of `7b914be`.
+I set the four project hashes for the worker CPU. Each trial started with no installed tools. It included `harness tools install --skip-scheduled`.
+
+| Five trials per route | Median | Range |
+| --- | ---: | ---: |
+| Public downloads | 1.011 s | 0.871 to 1.156 s |
+| Local archives | 0.393 s | 0.389 to 0.402 s |
+
+Run the download trials first. Use a fresh checkout per trial. For the second group, put the same archives in a read-only folder.
+Require three verified tools and one scheduled skip. Repeat with `GITHUB_JOB=scheduled` and the full installer. Require all four tools.
+Both workflows placed the setup before the installer after the setting landed on the default branch.
+
+With the network off, the old route stopped at the registry lookup.
+I changed one archive at a time and supplied a matching checksum file. Each trial kept two tools.
+The installer tried the missing tool and failed with exit 4. A cache miss cannot pass a gate.
+
+| Offline check | Planted failure | Repair |
+| --- | --- | --- |
+| cargo-deny | Reject the package license. Then ban the package by name. | Allow its license and remove the test ban. |
+| nextest and llvm-cov | Return 2 from a function whose test expects 1. Both commands reported the failed assertion. | Return 1. Both passed. |
+| Lychee | Link to a missing local file. | Remove the broken link. |
+
+These fault trials used a debug runner and a temporary package. The x64 binaries passed version probes under emulation.
+Repeat on native x64 with the full project. Download times depend on the network.
+The measurements exclude queueing, runner setup and project checks.

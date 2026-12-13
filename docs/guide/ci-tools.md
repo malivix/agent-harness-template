@@ -2,13 +2,58 @@
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-13
+Date: 2026-12-14
 
-Use this option on isolated Linux or macOS workers with Python 3.11 or later.
-It restores cargo-deny, cargo-llvm-cov and cargo-nextest. Keep the installer and every check.
-Other tools keep their usual installation and schedule.
+Choose one setup method. Keep the standard installer and every check.
+
+| Workers | Method |
+| --- | --- |
+| Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
+| Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
+
+## Use publisher releases on Linux
+
+This option needs Python 3.11 or later and an isolated x64 or ARM64 job.
+Use it instead of the worker image restore. Keep the standard installer after setup.
+Other hosts keep the usual installation. Use a fresh checkout with one writer.
+
+1. Pin a reviewed template commit that contains the [helper](../../tools/ci_releases.py) and [hashes](../../tools/ci_releases.toml).
+2. In each selected Cargo table of `harness/tools.toml`, set `sha256` to the reviewed **binary** digest for the worker CPU.
+   For example, take `[cargo-deny.x86_64]` → `binary` for `[tool.cargo-deny]` on x64. Keep the source, version and probe arguments.
+   Leave the install method as Cargo. A table holds one digest. Other CPUs fall back to source.
+3. Put this command first in the existing `[ci]` setup list in `harness/project.toml`. Keep the other commands.
+4. Follow the [two-PR procedure](README.md#5-the-owners-job). Confirm that setup runs before the installer in both workflows.
+
+```toml
+setup = ['python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download']
+```
+
+| Mode | Input |
+| --- | --- |
+| `--download` | Parallel HTTPS downloads with curl. Each download has 15 seconds and a 16 MiB limit. |
+| `--archives /opt/releases` | Read files with the exact release names in the catalog. No network request by the helper. |
+
+The generated [scheduled job](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) also stages Lychee.
+Use `--scheduled` to test that job locally. Other jobs request only the three Rust tools.
+For a custom runner install, point to the helper in the trusted template clone.
+
+- A missing or different hash, changed pin, missing archive, timeout or wrong hash leaves that tool to the installer. A source build can still need network access.
+- If the checkout already has tools or a linked state folder, start with a clean checkout.
+- The [threat model](../../tools/THREATS.md#t-02) explains the trust boundary. Keep project files and restored archives separate from the pinned helper and catalog.
+
+To update the catalog, compare the pinned source, tag and file name with the publisher.
+Verify the [release asset digest](https://docs.github.com/en/rest/releases/assets) before reading the archive.
+Check the executable hash and the version on each supported platform. Review both hashes in a PR.
+A matching release digest alone cannot establish how the publisher built the tool.
+
+Run `python3 -B -m unittest tools.test_ci_releases tools.test_ci_tools` for the offline tests.
+See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
 
 ## Prepare a worker image
+
+Use isolated Linux or macOS workers with Python 3.11 or later.
+This option restores cargo-deny, cargo-llvm-cov and cargo-nextest.
+Other tools keep their usual installation and schedule.
 
 1. Use a clean, trusted build of the project. Run `harness tools install` with the approved pins.
 2. Run the [helper](../../tools/ci_tools.py) from the pinned template in the project root.

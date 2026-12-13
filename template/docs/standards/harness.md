@@ -223,6 +223,8 @@ Packs supply steps. `harness/project.toml` names the default branch.
 
 Use each placeholder as a separate argument. The runner expands it once.
 It keeps placeholder text in unit names and paths unchanged.
+For Cargo, the runner adjusts the configured `--locked` flag before it inserts unit paths.
+It keeps arguments after `--`.
 `{packages}` selects changed units in pack syntax. `{core_packages}` selects units with `core = true`.
 `{diff_file}` names the file with `git diff <merge-base>`. Other `{` text causes a configuration error.
 

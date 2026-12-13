@@ -1516,6 +1516,7 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
         diff_file: Some("changes.patch".into()),
     };
     let root = Path::new(".");
+    let folders = expansion.folders();
     let plan = |layout| {
         let mut project = Project::default();
         project.workspace.layout = layout;
@@ -1524,38 +1525,34 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
         let mut run = input(root, &planned, &ctx, &quality, &[]);
         run.expansion = &expansion;
         per_unit::split(&run)
+            .into_iter()
+            .map(|invocation| {
+                let Action::Program { program, args } = &invocation.planned.step.action else {
+                    panic!("expected a lint program");
+                };
+                let words = invocation.arguments(&run, &folders, program, args).unwrap();
+                (
+                    invocation.planned.step.id,
+                    words,
+                    invocation.planned.gate_diff,
+                )
+            })
+            .collect::<Vec<_>>()
     };
-    let assert_row = |row: &PlannedStep, id: &str, expected: &[&str], mark| {
-        assert_eq!(row.step.id, id);
-        assert_eq!(row.gate_diff, mark);
-        assert_eq!(
-            row.step.action,
-            Action::Program {
-                program: "lint".to_owned(),
-                args: args(expected)
-            }
-        );
-    };
-    let grouped = plan(Layout::Repo);
-    assert_eq!(grouped.len(), 1);
-    assert_row(
-        &grouped[0],
-        "lint",
-        &["lib path", "{diff_file}", "app", "changes.patch"],
-        true,
+    let row = |id: &str, words: &[&str], mark| (id.to_owned(), args(words), mark);
+    assert_eq!(
+        plan(Layout::Repo),
+        [row(
+            "lint",
+            &["lib path", "{diff_file}", "app", "changes.patch"],
+            true
+        )]
     );
-    let separate = plan(Layout::Monorepo);
-    assert_eq!(separate.len(), 2);
-    assert_row(
-        &separate[0],
-        "lint@left",
-        &["lib path", "app", "changes.patch"],
-        false,
-    );
-    assert_row(
-        &separate[1],
-        "lint@right",
-        &["{diff_file}", "app", "changes.patch"],
-        true,
+    assert_eq!(
+        plan(Layout::Monorepo),
+        [
+            row("lint@left", &["lib path", "app", "changes.patch"], false),
+            row("lint@right", &["{diff_file}", "app", "changes.patch"], true),
+        ]
     );
 }

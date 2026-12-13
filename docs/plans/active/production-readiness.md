@@ -2998,12 +2998,18 @@ Run `cargo test --locked --offline --lib commands::verify::tests` for names and 
 
 | Units | Copy all names and folders per unit | Borrow names and index folders once |
 | ---: | ---: | ---: |
-| 100 | 1.80 ms | 0.28 ms |
-| 500 | 37.13 ms | 1.07 ms |
-| 1,000 | 156.17 ms | 2.13 ms |
+| 100 | 2.65 ms | 0.26 ms |
+| 500 | 48.58 ms | 1.19 ms |
+| 1,000 | 190.16 ms | 2.48 ms |
 
 These are local medians for command planning only. Use a macOS debug build and one changed-unit step.
 Set its arguments to `--input` and `{packages}`. Set `package_arg` to `["{path}"]`.
-Time `per_unit::split` for units named `unit0` onwards in `packages/<name>`.
+Use units named `unit0` onwards in `packages/<name>`. Time `per_unit::split` on the old version.
+It already produces arguments. On the new version, include the folder index and each call to
+`Invocation::arguments`. Exclude process launch and the old second pass.
 Check each ID and argument after timing. Take three samples per size per process.
 Run old, new, new, old twice. This gives 12 samples per size and version.
+
+At `2cd7d16` the runner still removed a path named `--locked` from a Cargo command
+in a project without a lockfile. Check the configured Cargo flags before inserting the paths.
+Keep all arguments after `--`. On Unix run `cargo test --locked --offline --test monorepo cargo_removes`.

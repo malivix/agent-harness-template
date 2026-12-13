@@ -96,6 +96,9 @@ pub(super) fn expansion(
     })
 }
 
+/// One directory lookup table for all runs in the plan.
+pub(super) type Folders<'a> = std::collections::BTreeMap<&'a str, &'a str>;
+
 impl Expansion {
     /// Borrow the selected names. A per-unit run needs only one of them.
     pub(super) fn selected(&self, filter: PackageFilter) -> &[String] {
@@ -106,7 +109,7 @@ impl Expansion {
     }
 
     /// Keep the first directory of each package, as in the direct lookup.
-    pub(super) fn folders(&self) -> std::collections::BTreeMap<&str, &str> {
+    pub(super) fn folders(&self) -> Folders<'_> {
         self.package_dirs
             .iter()
             .rev()
@@ -119,13 +122,11 @@ impl Expansion {
 /// [`PackageFilter::Lib`], `{packages}` names only the library crates.
 #[must_use]
 pub fn step_expansion(expansion: &Expansion, filter: PackageFilter) -> Expansion {
-    match filter {
-        PackageFilter::All => expansion.clone(),
-        PackageFilter::Lib => Expansion {
-            packages: expansion.lib_packages.clone(),
-            ..expansion.clone()
-        },
+    let mut scoped = expansion.clone();
+    if filter == PackageFilter::Lib {
+        scoped.packages = expansion.selected(filter).to_vec();
     }
+    scoped
 }
 
 /// Expands each whole-argument placeholder of `args`.
@@ -140,7 +141,7 @@ pub(super) fn expand_for(
     args: &[String],
     expansion: &Expansion,
     packages: &[String],
-    folders: &std::collections::BTreeMap<&str, &str>,
+    folders: &Folders<'_>,
 ) -> Vec<String> {
     let flags = |names: &[String]| -> Vec<String> {
         names
@@ -164,11 +165,7 @@ pub(super) fn expand_for(
 
 /// The words of the package `name` in `{packages}`: `-p <name>`, or `[repo] package_arg` with
 /// `{name}` and `{path}` replaced.
-fn package_words(
-    expansion: &Expansion,
-    name: &str,
-    folders: &std::collections::BTreeMap<&str, &str>,
-) -> Vec<String> {
+fn package_words(expansion: &Expansion, name: &str, folders: &Folders<'_>) -> Vec<String> {
     if expansion.package_arg.is_empty() {
         return vec!["-p".to_owned(), name.to_owned()];
     }

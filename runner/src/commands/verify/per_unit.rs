@@ -6,46 +6,74 @@
 //! failure names its unit. The quality rows of `<step>` judge every `<step>@<unit>` row. Any
 //! other layout keeps one run with every changed unit in `{packages}`.
 
-use crate::config::gates::Action;
 use crate::config::project::Layout;
+use crate::exit::HarnessError;
 use crate::verify::packages::expands_units;
 use crate::verify::plan::{PlannedStep, Verdict};
 
-use super::{RunInput, expansion::expand_for};
+use super::{RunInput, expansion, locked};
 
 /// The separator of a per-unit row ID.
 const UNIT_SEPARATOR: char = '@';
 
-/// The planned steps of `input`, each per-unit step split into one step per changed unit.
-pub(super) fn split(input: &RunInput<'_>) -> Vec<PlannedStep> {
+/// Keep the selected units separate from the configured command until launch.
+pub(super) struct Invocation<'a> {
+    pub(super) planned: PlannedStep,
+    packages: &'a [String],
+}
+
+impl Invocation<'_> {
+    /// Apply Cargo options before inserting literal package names and paths.
+    pub(super) fn arguments(
+        &self,
+        input: &RunInput<'_>,
+        folders: &expansion::Folders<'_>,
+        program: &str,
+        args: &[String],
+    ) -> Result<Vec<String>, HarnessError> {
+        let configured = locked(
+            (input.root, self.planned.step.dir.as_deref()),
+            input.context.merge_base,
+            program,
+            args.to_vec(),
+        )?;
+        Ok(expansion::expand_for(
+            &configured,
+            input.expansion,
+            self.packages,
+            folders,
+        ))
+    }
+}
+
+/// Select one invocation per changed unit for a per-unit program.
+pub(super) fn split<'a>(input: &'a RunInput<'_>) -> Vec<Invocation<'a>> {
     let monorepo = input.context.project.workspace.layout == Layout::Monorepo;
-    let folders = input.expansion.folders();
     let mut out = Vec::new();
     for planned in input.planned {
-        if planned.verdict != Verdict::Run {
-            out.push(planned.clone());
-            continue;
-        }
         let units = input.expansion.selected(planned.step.packages);
-        let prepare = |selected: &[String]| {
-            let mut copy = planned.clone();
-            if let Action::Program { args, .. } = &mut copy.step.action {
-                *args = expand_for(args, input.expansion, selected, &folders);
-            }
-            copy
-        };
-        if !monorepo || !expands_units(&planned.step) || units.is_empty() {
-            out.push(prepare(units));
+        if !monorepo
+            || planned.verdict != Verdict::Run
+            || !expands_units(&planned.step)
+            || units.is_empty()
+        {
+            out.push(Invocation {
+                planned: planned.clone(),
+                packages: units,
+            });
             continue;
         }
         let parser = planned.step.parse.parser_of(&planned.step.id);
         for (index, unit) in units.iter().enumerate() {
-            let mut copy = prepare(std::slice::from_ref(unit));
+            let mut copy = planned.clone();
             copy.step.parse.parser = Some(parser.to_owned());
             copy.step.id = format!("{}{UNIT_SEPARATOR}{unit}", planned.step.id);
             // Print GATE-DIFF once, after the last unit.
             copy.gate_diff = planned.gate_diff && index + 1 == units.len();
-            out.push(copy);
+            out.push(Invocation {
+                planned: copy,
+                packages: std::slice::from_ref(unit),
+            });
         }
     }
     out

@@ -336,4 +336,53 @@ tool = "harness"
         assert_eq!(result, [row("SKIP", "check")]);
         assert_unchecked(&root);
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn cargo_removes_only_the_configured_lock_flag() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = folder("literal-lock");
+        write(
+            &root,
+            "harness/project.toml",
+            &PROJECT.replace("apps/web/**", "--locked"),
+        );
+        write(&root, "--locked/file", "x");
+        let gates = GATES
+            .replace("program = \"sh\"", "program = \"cargo-probe\"")
+            .replace(
+                r#"["-c", "test ! -f \"$0/broken\"", "{packages}"]"#,
+                r#"["run", "--locked", "--", "{packages}", "--locked"]"#,
+            );
+        write(&root, "harness/gates.toml", &gates);
+        write(
+            &root,
+            "cargo-probe",
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> received\n",
+        );
+        std::fs::set_permissions(
+            root.join("cargo-probe"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(root.clone())
+                .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .args(["verify", "fast"])
+            .env("PATH", path)
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("CI")
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let received = std::fs::read_to_string(root.join("received")).unwrap();
+        assert_eq!(
+            received,
+            "run\n--\nservices/api\n--locked\nrun\n--\n--locked\n--locked\n"
+        );
+    }
 }

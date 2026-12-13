@@ -20,13 +20,37 @@ Examine the rows for both tiers. If a necessary check did not run, run it direct
 
 1. After each edit, do the smallest test that can show the defect. Before handover, use `harness verify fast`.
    In Cargo workspaces with a root package, use `harness verify fast --all-units` for shared changes, including the root manifest.
-   Also use it if the manifest and disk use different spellings for a member path. Repeat it after repair.
+   Also use it for linked members or different spellings of a member path. Repeat it after repair.
+   After you restore Cargo inputs or change a link target, also [check the build](#check-restored-cargo-inputs).
 2. Read the rows in the run record `.artifacts/verify/<time>/gate.json`. Use `debug-a-failure` for FAIL or UNKNOWN.
 3. For Git, stage only the intended paths. Use a Conventional Commits header within the project limit. Explain why in the body.
 4. Add the trailers in GIT-02. Include `Test-change:` for removed tests, changed assertions or skips. Include `Harness-change:` for harness paths.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
+
+## Check restored Cargo inputs
+
+Check for an old test binary even if all units pass. Report the gate and this check separately.
+
+1. Wait for the gate to finish. Save its test report before the next run.
+2. Run the affected tests directly with new target and build folders. Keep the project settings and pinned tools.
+   For the standard Rust pack on macOS or Linux, start at the Cargo workspace root.
+   Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`. Without Git, use the project's copy.
+   Run this shell command. Look for the `Summary` line.
+   Check for a new `target/nextest/default/junit.xml` relative to the Cargo workspace root.
+
+```sh
+fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") &&
+  test -n "$tools" &&
+  CARGO_TARGET_DIR="$fresh/target" CARGO_BUILD_BUILD_DIR="$fresh/build" \
+  "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace
+```
+
+3. Require exit 0 and a pass for each affected test in the new report.
+   Stop delivery and report any failure, conflict or missing evidence.
+4. Save the result. Remove only the temporary folder that this command creates.
+5. After repair, repeat the gate and this check with new folders. Check both results again.
 
 ## Merge on GitHub
 

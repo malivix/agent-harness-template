@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,577 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,775 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -53,6 +53,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
 - [x] Compare Cargo selections with `python3 -B tools/probe_cargo_scope.py`. Check the [expected exit codes](#can-a-shared-input-hide-a-cargo-failure).
+- [x] Repeat the [restore trial](#can-all-units-pass-with-an-old-test-binary) with default and separate build folders.
 - [x] Repeat both edits after an upgrade. Follow the [snapshot trial](#can-an-upgrade-keep-a-false-pass).
 - [x] Reproduce the loss with `python3 -B tools/probe_fixtures.py`. Record the control and the exit code below.
 - [x] Run `python3 -B tools/probe_fixtures.py` in each [private helper copy](#can-a-repair-change-the-project-name).
@@ -85,6 +86,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Repeat both phases with the next runner candidate. Keep the trial separate from routine checks.
 - 2026-12-13. The [retry tests](#can-the-tests-detect-a-missing-retry) caught the missing step in all three cases.
   Use these tests before the next comparison of runner builds.
+- 2026-12-13. The [restore trial](#can-all-units-pass-with-an-old-test-binary) found four false passes with nextest.
+  The direct command found all four faults. Next, measure its cost on a real workspace with a restored build.
 
 ## Decision log
 
@@ -97,6 +100,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Build from the runner folder. Stop on failure. See [R-137](../../rulings.md). | Another compiler can reject the build. An older runner can hide a failure. |
 | 2026-12-13 | **Proposed.** Check all crates for shared inputs when the workspace has a root package. See [R-138](../../rulings.md). | The root can hide a change from a member. |
 | 2026-12-13 | **Proposed.** Test an old false pass and a new edit after repair. See [R-139](../../rulings.md). | The snapshot can hide the first failure. A check of all files on upgrade can hide the next selection error. |
+| 2026-12-13 | **Proposed.** Check restored Cargo inputs with a separate build. See [R-140](../../rulings.md). | The selected tests can still run an old binary. |
 
 ## Not in scope
 
@@ -119,6 +123,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Cargo trial with an old snapshot | 1/2 → 2/2 incomplete changes detected | helped | The original trial missed a change that corrected only selection. The new trial also checked the retry. |
 | Cargo command for member paths with different capitalization | 0/1 → 1/1 failure detected | helped | The default missed the edited member. The wider check failed and passed after repair. We compared the commands. The skill grew by eight words. |
 | Remove the retry in a temporary copy | 0 → 3 tests or subtests failed | helped | The tests now check the order of the commands before and after each repair. |
+| Direct test after a restore or a link change | 0/4 → 4/4 faults detected | helped | The command caught the fault with both folder settings. The comparison covers commands on one Mac. |
 
 ## Lessons
 
@@ -593,6 +598,89 @@ The command test checks the returned log. It detected the missing log in three c
 3. Edit the copy of `probe_cargo_scope.py`. Remove `, Mode.RETRY` from the tuple that starts with `Mode.UPGRADE`.
 4. Run `python3 -B -m unittest tools.test_probe_cargo_scope` from the parent of the copied `tools/` directory.
    Expect `FAILED (failures=3)`. Check that all three failures name `ReplaySequence`.
+
+### Can all units pass with an old test binary?
+
+**Prediction.** Yes. A file from a backup can have new contents and an old modification time.
+Check whether the affected test runs. Then change only the build folders.
+Reject a recovery command if it misses the fault or fails after repair.
+Keep the normal gate. Limit the extra build to recovery.
+
+**Result.** In a two-package workspace, I prepared a broken source file before the first build.
+I replaced the good file after that build. The two files each had 140 bytes.
+The default check and `harness verify fast --all-units` both reported a pass for the broken test.
+Only the file time changed before the next wider check. It compiled the package and found the fault.
+The same input failed in a new build folder. Both tests passed after repair.
+I repeated the trial with and without Git on macOS and Linux arm64 with Rust 1.100.0 on one host.
+The macOS release build and the Linux debug build used the same runner source as `f190443`.
+
+**Two kinds of error.** A link to a member can cause a selection error.
+The manifest named `crates/consumer`. The real folder was `crates/source`.
+After a source edit, the default check ran only the root test. The wider check found the failed member.
+After I pointed the link to an existing broken copy, even the wider check passed with the old build.
+Direct Cargo tests also missed the failure. A new build found it.
+
+**Repeat the restore without Git**
+
+1. Use Rust 1.100.0 and put the runner on `PATH`. Start at this repository's root.
+   Create a temporary project outside Git. Expect `Project ready`.
+
+   ```sh
+   export RUSTUP_TOOLCHAIN=1.100.0
+   work=$(mktemp -d) &&
+   python3 -B - "$work" <<'PY'
+   import os
+   import sys
+   from pathlib import Path
+   from tools.probe_cargo_scope import setup
+
+   work = Path(sys.argv[1]).resolve()
+   root = work / "app"
+   setup(root, os.environ)
+   (root / ".cargo").mkdir()
+   (root / ".cargo/config.toml").write_text('[build]\nbuild-dir = "../intermediate"\n')
+   source = root / "crates/consumer/src/lib.rs"
+   (work / "restore.rs").write_bytes(source.read_bytes().replace(b'"ok"', b'"no"'))
+   print("Project ready")
+   PY
+   ```
+
+2. Run `cd "$work/app" && harness verify fast --all-units`.
+   Open `quick.log` in the reported folder. Look for `check_consumer ... ok` and `check_shell ... ok`.
+3. Run `mv ../restore.rs crates/consumer/src/lib.rs && harness verify fast --all-units`.
+   Inspect the new `quick.log`. On this host the old binary reports `check_consumer ... ok`.
+4. Run `CARGO_TARGET_DIR="$work/new" harness verify fast --all-units`.
+   Look for `check_consumer ... ok` without `Compiling consumer` in the new log.
+   If Cargo compiles the member and detects the failure, record that result. The trial did not reproduce the miss.
+5. Run the test command directly in the same project with two new folders.
+
+   ```sh
+   CARGO_TARGET_DIR="$work/target" CARGO_BUILD_BUILD_DIR="$work/build" \
+     cargo test --offline --locked --workspace --lib
+   ```
+
+   Expect exit 101 and `check_consumer ... FAILED`. Check for `shared data changed` and the values `"ok"` and `"no"`.
+6. Restore `"ok"` in the assertion in `crates/consumer/src/lib.rs`. Repeat step 5 with two other empty folders.
+   Expect exit 0 and a pass for each test. Leave the project folder. Remove only the temporary folder that step 1 created.
+
+The [Cargo configuration reference](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir) describes the two folders.
+The runner's [default environment](../../../runner/src/verify/run_step.rs) keeps `CARGO_TARGET_DIR` and filters `CARGO_BUILD_BUILD_DIR`.
+A project can change the environment. A direct test gives separate evidence. It cannot certify the other gate steps.
+
+**Rust pack control.** On macOS, I used the pack's test step, report settings and pinned nextest 0.9.152.
+I tested a restore and a link change with default and separate build folders in temporary projects without Git.
+I checked the process result, gate records for runner commands, changed JUnit reports and both test names.
+
+| Command with the broken input | Default folders | Separate intermediate folder |
+| --- | ---: | ---: |
+| All units with the old build | 0/2 | 0/2 |
+| All units with a new target folder | 2/2 | 0/2 |
+| [Direct command in the delivery skill](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs) | 2/2 | 2/2 |
+
+Each ratio counts failures detected. The direct command gave exit 100 and `1 passed, 1 failed, 0 skipped`.
+All four repairs gave exit 0 and `2 passed, 0 skipped`. Each direct check took 0.56 to 0.61 seconds.
+These times include compilation of two small packages. They do not predict the cost for a large workspace.
+The procedure cannot repair an existing cache. We have no Windows result or independent team trial.
 
 ### Selection in a large project
 

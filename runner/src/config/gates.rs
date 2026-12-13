@@ -505,7 +505,7 @@ mod tests {
     #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]
     fn pass(
         _: &CheckContext<'_>,
-        _: &mut crate::checks::Phases,
+        _: &mut crate::checks::CheckRun,
     ) -> Result<CheckOutput, HarnessError> {
         Ok(CheckOutput::default())
     }

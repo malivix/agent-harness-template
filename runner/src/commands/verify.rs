@@ -40,6 +40,8 @@ use crate::{git, repo, snapshot};
 
 mod base_run;
 
+mod builtin;
+
 mod ci_approval;
 
 mod event_file;
@@ -1127,7 +1129,7 @@ fn run_one(
 ) -> Result<(Row, StepTime), HarnessError> {
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
-    let mut phases = checks::Phases::default();
+    let mut check = checks::CheckRun::default();
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => {
             write_log(
@@ -1138,7 +1140,14 @@ fn run_one(
                 limit: input.deadline.unwrap_or_default(),
             }
         }
-        (Action::Check(id), _) => run_check(input, id, &log, &mut phases)?,
+        (Action::Check(id), _) => {
+            check.deadline = builtin::check_deadline(
+                (input.started, input.deadline),
+                (begun, step.timeout_s),
+                input.place,
+            );
+            builtin::run_check(input, id, &log, &mut check)?
+        }
         (Action::Program { program, args }, _) => {
             run_program_step(input, step, (program, args), left, &log)?
         }
@@ -1173,7 +1182,7 @@ fn run_one(
         StepTime {
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
-            phases,
+            phases: check.phases,
         },
     ))
 }
@@ -1244,38 +1253,6 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
     );
     write_log(log, &text)?;
     Ok(Ending::TimedOut { limit: deadline })
-}
-
-/// Runs an in-process check and writes its finding lines to the log.
-fn run_check(
-    input: &RunInput<'_>,
-    id: &str,
-    log: &Path,
-    phases: &mut checks::Phases,
-) -> Result<Ending, HarnessError> {
-    let entry = checks::find(input.registry, id).ok_or_else(|| {
-        config(format!(
-            "step {id} names no xtask check; name an entry of CHECKS"
-        ))
-    })?;
-    let output = (entry.run)(input.context, phases).inspect_err(|_error| {
-        if !phases.is_empty() {
-            // The tier exits before timing.json. Preserve the check error even if the log fails.
-            drop(write_log(log, &format!("{}\n", serde_json::json!(phases))));
-        }
-    })?;
-    let mut text = format!("xtask check {id}: {} examined\n", output.examined);
-    if !phases.is_empty() {
-        // Keep the times even if a later check fails before the tier writes timing.json.
-        text.push_str(&serde_json::json!(phases).to_string());
-        text.push('\n');
-    }
-    for finding in &output.findings {
-        text.push_str(&crate::commands::problem_line(id, finding));
-        text.push('\n');
-    }
-    write_log(log, &text)?;
-    Ok(Ending::Checked(output))
 }
 
 /// Runs a program step under its own timeout and the time left before the deadline.

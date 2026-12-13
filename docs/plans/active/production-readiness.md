@@ -2910,3 +2910,43 @@ The runner still builds both lists. The experiment used one machine and unchange
 Run `cargo test --locked --offline --test ci_base inventory_` in `runner/`.
 Check the removal, both failed lists and a base without Cargo. A failed base list must still leave a cleanup time.
 Next, measure both builds on a large Linux worker. Test a change to generated tests before enabling reuse.
+
+### Can two short lists exceed one deadline?
+
+Yes. In a disposable project, set `timeout_s = 1` on `test-integrity` in the base and head.
+Run `harness verify full --ci --step test-integrity` on a branch with a merge base.
+Replace nextest with a lister that waits on a held file lock before printing `{"rust-suites":{}}`.
+Use a two-second wait on one side or 650 ms on each. Check the exit code and `timing.json`.
+
+| Linux ARM64 | At `9eab987` | With a shared deadline |
+| --- | --- | --- |
+| Head waits | Pass | Timeout at head |
+| Base waits | Pass | Timeout at base, checkout removed |
+| Both wait | Pass, 655 + 654 ms | Timeout, 657 + 350 ms |
+| Close both pipes before waiting | Unmeasured | Timeout after EOF |
+| Write 1 MB to stderr and a valid list to stdout | Unmeasured | Pass |
+| Release the lock | Pass | Pass |
+
+Each timed run allowed cleanup after the limit. The timed commands left one worktree.
+A first implementation read the output files after the lister exited. It accepted a valid list while a worker held the output open.
+The [new reader](../../../runner/src/verify/run_step/listing.rs) waits for both pipes before it reaps the leader.
+A detached process can still outlive the runner. Retry in a fresh checkout after an interrupted run.
+
+In `runner/`, run `cargo test --locked --offline --test ci_base inventory_timeout` on Linux or macOS.
+The tests require a free build lock while the test still holds the worker's release lock.
+They cover both Rust lists, a worker that outlives the lister and a language-neutral base list.
+
+**Real builds.** Repeat the 12-module variant of the macOS sample above with nextest 0.9.152.
+At one second, the original runner passed in 5.746 s. The new runner failed in 1.047 s including cleanup.
+At 30 seconds both reported the removed test in source and list. The complete records matched.
+Each pair used a cold head first and a warm head second. These times measure deadline behavior only.
+
+Other built-in work can still block until it returns. A full-tier check without a configured limit has no step deadline.
+See [OQ-012](../../owner-queue.md#open) before changing defaults.
+
+**Late exit.** In an isolated Linux container, have the lister close both pipes.
+Leave a worker in its group holding a lock. Pause the verifier until after the deadline and the lister's exit.
+At `5076905` the timeout left the lock held. Checking expiry before reaping the leader released the lock.
+A separate checkout hook held the checkout past one second. The first report blamed a base list that never started.
+Checking the deadline before timing a phase left only head, checkout and cleanup times.
+Run `cargo test --locked --offline --lib expired_` on Linux to check both conditions.

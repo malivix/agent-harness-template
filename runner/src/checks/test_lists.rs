@@ -25,6 +25,7 @@ use crate::config::project::TestList;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::record::Finding;
+use crate::verify::run_step::{Deadline, Listing};
 use crate::verify::{run_step, uses};
 
 /// The measure of a finding.
@@ -36,7 +37,11 @@ pub const QM: &str = "QM-40";
 ///
 /// Returns [`HarnessError::Environment`] when a lister cannot run or fails, or git fails, and
 /// [`HarnessError::Config`] for a bad `pattern`.
-pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+pub fn run(
+    ctx: &CheckContext<'_>,
+    check: &mut super::CheckRun,
+) -> Result<CheckOutput, HarnessError> {
+    let deadline = check.deadline;
     // The trusted copy's lists (ruling R-28): a branch must not drop or narrow the lister
     // that grades it.
     let lists = &ctx.policy.test_list;
@@ -50,7 +55,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     let mut skips = Vec::new();
     let mut findings = Vec::new();
     for list in lists {
-        match names(ctx.root, list, &ctx.root.join(&list.path))? {
+        match names(ctx.root, list, &ctx.root.join(&list.path), deadline)? {
             Listed::Names(names) => head.push((list, names)),
             Listed::Missing => match taken_out(ctx.root, base, list)? {
                 Some(gone) => findings.push(not_listed(
@@ -74,9 +79,12 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     let dir = crate::config::project::scratch_of(ctx.root)
         .join("harness-test-lists")
         .join(base);
+    if let Some(limit) = deadline {
+        limit.check()?;
+    }
     clear(ctx.root, &dir)?;
     git::worktree_add_hookless(ctx.root, &dir, base)?;
-    let gone = gone_names(ctx.root, &head, &dir, &mut skips);
+    let gone = gone_names(ctx.root, &head, &dir, &mut skips, deadline);
     let removed = git::worktree_remove(ctx.root, &dir);
     findings.extend(gone?);
     removed?;
@@ -161,6 +169,7 @@ fn gone_names(
     head: &[(&TestList, BTreeSet<String>)],
     base_dir: &Path,
     skips: &mut Vec<String>,
+    deadline: Option<Deadline>,
 ) -> Result<Vec<Finding>, HarnessError> {
     let mut findings = Vec::new();
     for (list, now) in head {
@@ -168,7 +177,7 @@ fn gone_names(
         if !folder.is_dir() {
             continue;
         }
-        let before = match names(root, list, &folder)? {
+        let before = match names(root, list, &folder, deadline)? {
             Listed::Names(before) => before,
             Listed::Missing => continue,
             Listed::Failed(text) => {
@@ -198,7 +207,12 @@ fn gone_names(
 }
 
 /// The test names `list` prints in `folder`, with the programs of the checkout at `root`.
-fn names(root: &Path, list: &TestList, folder: &Path) -> Result<Listed, HarnessError> {
+fn names(
+    root: &Path,
+    list: &TestList,
+    folder: &Path,
+    deadline: Option<Deadline>,
+) -> Result<Listed, HarnessError> {
     let pattern = match &list.pattern {
         Some(text) => Some(Regex::new(text).map_err(|error| HarnessError::Config {
             path: PathBuf::from("harness/project.toml"),
@@ -215,18 +229,24 @@ fn names(root: &Path, list: &TestList, folder: &Path) -> Result<Listed, HarnessE
         });
     };
     let path = search_path(root, list, program)?;
-    let output = Command::new(run_step::resolve_program(program, &path))
-        .args(args)
-        .envs(&path)
-        .current_dir(folder)
-        .output();
+    let output = run_step::list_output(
+        Command::new(run_step::resolve_program(program, &path))
+            .args(args)
+            .envs(&path)
+            .current_dir(folder),
+        deadline,
+    )?;
     let output = match output {
-        Ok(output) => output,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Listed::Missing),
-        Err(error) => return Ok(Listed::Failed(format!("{program} did not run: {error}"))),
+        Listing::Output(output) => output,
+        Listing::StartError(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Listed::Missing);
+        }
+        Listing::StartError(error) => {
+            return Ok(Listed::Failed(format!("{program} did not run: {error}")));
+        }
     };
     let text = String::from_utf8_lossy(&output.stdout);
-    if !output.status.success() {
+    if output.status != Some(0) {
         let error = String::from_utf8_lossy(&output.stderr);
         let last = [&error, &text].into_iter().find_map(|stream| {
             let mut lines = stream.lines().map(str::trim);
@@ -290,7 +310,7 @@ mod tests {
             approval: None,
             place: crate::verify::plan::Place::Local,
         };
-        run(&context).unwrap()
+        run(&context, &mut crate::checks::CheckRun::default()).unwrap()
     }
 
     #[test]
@@ -332,7 +352,7 @@ mod tests {
             approval: None,
             place: crate::verify::plan::Place::Local,
         };
-        let output = run(&context).unwrap();
+        let output = run(&context, &mut crate::checks::CheckRun::default()).unwrap();
         assert!(output.skipped.is_none(), "{:?}", output.skipped);
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
     }

@@ -23,11 +23,16 @@ use std::time::{Duration, Instant};
 
 use crate::checks::ProgramOutput;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use crate::child::CLEANUP_LIMIT;
-use crate::child::{poll, stop_child};
+use crate::child::{CLEANUP_LIMIT, poll};
+use crate::child::{poll_before_reap, stop_child};
 use crate::config::tools;
 use crate::exit::HarnessError;
 use crate::verify::plan::Place;
+
+mod deadline;
+pub(crate) use deadline::Deadline;
+mod listing;
+pub(crate) use listing::{Listing, list_output};
 
 mod program_run;
 pub use program_run::ProgramRun;
@@ -388,15 +393,9 @@ fn wait(
     start: Instant,
     stop_group: Option<StopGroup>,
 ) -> (ProgramRun, Option<String>) {
-    match poll(&mut child, start, timeout) {
+    match poll_before_reap(&mut child, start, timeout) {
         Ok(Some(status)) => (ended(status, start), None),
-        Ok(None) => {
-            // Signal only after a live-child poll. The unreaped leader reserves its ID.
-            // Always stop and reap the direct child, even if the group signal failed.
-            let group_error = stop_group.and_then(|stop| stop(&child).err());
-            let child_error = stop_child(&mut child).err();
-            timeout_result(start.elapsed(), group_error, child_error)
-        }
+        Ok(None) => stop_unreaped(&mut child, start, stop_group),
         Err(error) => {
             let text = match stop_child(&mut child) {
                 Ok(()) => format!("could not wait for the step: {error}"),
@@ -407,6 +406,17 @@ fn wait(
             (faulted(text, start.elapsed()), None)
         }
     }
+}
+
+/// The unreaped leader reserves its group ID. Always stop and reap the direct child.
+fn stop_unreaped(
+    child: &mut Child,
+    start: Instant,
+    group: Option<StopGroup>,
+) -> (ProgramRun, Option<String>) {
+    let group_error = group.and_then(|stop| stop(child).err());
+    let child_error = stop_child(child).err();
+    timeout_result(start.elapsed(), group_error, child_error)
 }
 
 /// Keep both cleanup causes in the log. A program fault would override the timeout verdict.
@@ -541,6 +551,39 @@ mod tests {
         let error = wait_for_signal(&mut reader, Duration::ZERO).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         assert!(reader.try_wait().unwrap().is_some());
+    }
+
+    // Linux exposes the exited, unreaped state without consuming the leader's ID.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn expired_group_is_signalled_before_reaping_an_exited_leader() {
+        let mut command = Command::new("/bin/true");
+        assert!(prepare_group(&mut command, Place::Ci).is_some());
+        let mut child = command.spawn().unwrap();
+        let status = format!("/proc/{}/status", child.id());
+        let start = Instant::now();
+        while !std::fs::read_to_string(&status)
+            .unwrap()
+            .contains("State:\tZ")
+        {
+            if start.elapsed() >= CLEANUP_LIMIT {
+                stop_child(&mut child).unwrap();
+                panic!("leader did not exit");
+            }
+            std::thread::yield_now();
+        }
+        let (run, note) = wait(
+            child,
+            Duration::ZERO,
+            start,
+            Some(|leader| {
+                assert!(std::path::Path::new(&format!("/proc/{}", leader.id())).exists());
+                Err(std::io::Error::other("signal before reap"))
+            }),
+        );
+        assert!(run.timed_out);
+        assert!(note.unwrap().contains("signal before reap"));
+        assert!(!std::path::Path::new(&status).exists());
     }
 
     #[test]

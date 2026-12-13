@@ -132,6 +132,12 @@ Use separate checkouts for CI jobs. `--ci` takes no lock.
 
 A step that exceeds `timeout_s` fails with `timeout`.
 The `verify fast` deadline covers the tier ([QM-103](quality-measures.md#41-tier-budgets-qm-103)).
+For `test-integrity` and `test-lists`, all list commands share the earlier step or tier deadline.
+The runner waits for both output streams to close and the command to exit.
+Each timed stream can supply up to 128 MiB. Cleanup can take more time.
+Other built-in work can continue until it returns. The runner rejects late results.
+A full-tier check without `timeout_s` has no step deadline. Both discovery checks omit it by default.
+
 On Linux and macOS, `--ci` uses `/bin/kill` to stop the timed-out program's process group.
 Other hosts and local runs stop only the direct child. Detached workers can survive.
 After `ci-group-timeout`, `step-reap-timeout` or an interrupted verifier, retry in a fresh checkout.

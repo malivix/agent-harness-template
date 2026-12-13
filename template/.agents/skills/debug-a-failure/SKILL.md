@@ -5,11 +5,13 @@ description: Find the cause of a failed test, a FAIL or UNKNOWN row, or a check 
 
 # Debug a failure
 
-1. Read the row in `.artifacts/verify/<time>/gate.json` and the step log. Find the first unexpected result.
+For a timeout or cancellation, start with [After an interruption](../ship-a-change/SKILL.md#after-an-interruption).
+
+1. Read the step log and the row in `.artifacts/verify/<time>/gate.json`. Report a missing record. Find the first unexpected result.
 2. Select the failed tier and the step ID from `harness/gates.toml`. For `lint@api`, use `lint`.
 3. Run `harness verify <tier> --step <id>`. For one failed test, use the package's test command.
 4. Check the input and result. SKIP and DEFER give no result for that step.
-   If no unit changed, add `--all-units` to repeat the selected program in all applicable units.
+   If no unit changed, try `--all-units`. For a `when_changed` skip, run the missing check directly.
    For DEFER, identify the necessary CI check.
 5. Predict the effect of one change. Make the change and repeat the check. Undo the change if it did not help.
 6. Fix the cause. Never weaken a test. If the test or specification looks wrong, run `harness blocked "<reason>"` and stop.
@@ -20,7 +22,7 @@ For test results and changed assertions, see [test measures](../../../docs/stand
 ## If the failure continues
 
 - Compare an access denial with the same action before your change. Report the exact denial without private data.
-- For an earlier defect, repeat the input in a clean worktree at the merge base (AGT-06).
+- For an earlier defect in Git, repeat the input in a clean worktree at the merge base (AGT-06).
   Run `harness check <id>` only for a built-in check. For a program, use the same command and environment.
   If you cannot repeat the check, report the cause as unknown.
 - For the same sandbox denial at the base, report the step as `not run`. Continue other work (DONE-03).

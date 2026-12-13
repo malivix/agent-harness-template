@@ -36,6 +36,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.
+   After a timeout or cancellation, use [the interruption procedure](#after-an-interruption).
    If another writer may have changed an input, [repeat the check](#repeat-a-disputed-check).
    Match the tier and result for that pass. Separate the merge base from the branch.
    With `--report-only`, cite the branch output as a report. That pass writes no gate record.
@@ -47,13 +48,23 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
 
+## After an interruption
+
+A program can continue after a timeout or a stopped verifier. Its output can replace a later build.
+
+1. Keep the logs. Mark any result that could use that output as unconfirmed, including a later pass.
+2. Before another check, isolate the inputs, build files and reports. Use the [repeat procedure](#repeat-a-disputed-check).
+   Without Git, restore verified inputs in a new folder. Use a fresh environment without the old snapshot.
+3. Repeat the affected checks. Confirm test IDs and results. Run the required tier before handover.
+   A `when_changed` filter can still give `SKIP` with `--step` or `--all-units`. Run missing checks directly. Report gaps.
+
 ## Repeat a disputed check
 
 Git can report a clean tree before and after a temporary edit.
 Keep the first report. Mark the result unconfirmed. Identify the writer.
 A build step can change an input even in a fresh clone. Stop if you cannot keep inputs stable.
 Save the original command. Keep all options, including `--step` and `--all-units`.
-Compare unit rows such as `PASS      quick@api:` in both gate.json files.
+Compare unit rows such as `PASS      quick@api:` in the available gate.json files.
 For grouped checks, verify unit coverage in the program logs. Report missing evidence.
 
 - For local edits, secure exclusive access. Verify the intended files against an independent copy. Repeat the check locally.

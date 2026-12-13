@@ -1,0 +1,302 @@
+"""Repeat a stopped local check with shared outputs and in a new project.
+
+Use --isolate to give the retry a separate output file.
+Use a debug build of the runner on a POSIX host. This optional probe returns
+1 for a false pass, 2 for an invalid trial and 0 for a detected defect in
+every retry. Each trial uses its own temporary workspace without Git.
+"""
+
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+from contextlib import ExitStack
+from enum import Enum
+from pathlib import Path
+
+if __package__:
+    from .probe_contention import launch, setup, until_signal
+else:
+    from probe_contention import launch, setup, until_signal
+
+EVIDENCE_BYTES = 128 * 1024
+STOP_SECONDS = 5
+VERIFY_SECONDS = 12
+
+# Hold a copy of the previous input until the new build has written its output.
+# The separate shell allows a step timeout to leave a worker behind.
+PROGRAM = """set -eu
+worker_limit=800
+retry_limit=50
+wait_for() {
+    left=$2
+    until test -f "$1"; do
+        test "$left" -gt 0 && test ! -f .artifacts/stop || return 1
+        left=$((left - 1))
+        sleep 0.01
+    done
+}
+if test -f .artifacts/hold; then
+    (
+        cp src/value .artifacts/old
+        touch .artifacts/ready
+        wait_for .artifacts/built "$worker_limit"
+        mv .artifacts/old .artifacts/product
+        touch .artifacts/done
+    ) &
+    wait
+    exit
+fi
+output=.artifacts/product
+if test -f .artifacts/isolate; then output=.artifacts/fresh; fi
+cp src/value "$output"
+if test -f .artifacts/ready && test ! -f .artifacts/done; then
+    touch .artifacts/built
+    wait_for .artifacts/done "$retry_limit" || exit 2
+fi
+value=$(cat "$output")
+echo "$(cat src/value) $value"
+test "$value" = valid
+"""
+
+
+class InvalidTrial(ValueError):
+    """The records cannot establish which product the program used."""
+
+
+class Route(Enum):
+    DIRECT = "direct"
+    WORKSPACE = "workspace"
+
+
+class Cause(Enum):
+    STOPPED = "stopped"
+    TIMEOUT = "timeout"
+
+
+class OutputMode(Enum):
+    SHARED = "shared"
+    ISOLATED = "isolated"
+
+
+class Result(Enum):
+    STALE = (0, "PASS", "ok", 1, "broken valid")
+    DETECTED = (1, "FAIL", "fail", 1, "broken broken")
+    REPAIRED = (0, "PASS", "ok", 1, "valid valid")
+    SKIPPED = (0, "SKIP", "skipped", 0, "")
+
+
+def read_evidence(path):
+    with path.open("rb") as stream:
+        data = stream.read(EVIDENCE_BYTES + 1)
+    if len(data) > EVIDENCE_BYTES:
+        raise InvalidTrial("evidence exceeds the file limit")
+    return data.decode("utf-8")
+
+
+def read_record(path):
+    def unique_fields(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise InvalidTrial("repeated record field")
+        return record
+
+    record = json.loads(read_evidence(path), object_pairs_hook=unique_fields)
+    if not isinstance(record, dict):
+        raise InvalidTrial("expected a record")
+    return record
+
+
+def read_gate(path, code, steps):
+    gate = read_record(path)
+    lines = gate.get("lines")
+    if (
+        type(gate.get("code")) is not int
+        or gate["code"] != code
+        or gate.get("tier") != "fast"
+        or gate.get("steps") != list(steps)
+        or gate.get("staged") is not False
+        or not isinstance(lines, list)
+        or not all(isinstance(line, str) for line in lines)
+    ):
+        raise InvalidTrial("inconsistent gate")
+    rows = [line for line in lines if line.split()[1:2] == ["quick:"]]
+    if len(rows) != 1:
+        raise InvalidTrial("expected one test row")
+    return rows[0]
+
+
+def read_result(path, code, steps=()):
+    row = read_gate(path, code, steps)
+    step = read_record(path.parent / "quality/quick.json")
+    output = path.parent / "quick.stdout"
+    text = read_evidence(output).strip() if output.exists() else ""
+    if step.get("step") != "quick" or type(step.get("examined")) is not int:
+        raise InvalidTrial("inconsistent step")
+    label = row.split()[0]
+    if label == "SKIP" and row.partition(": ")[2] != "no changed path matches":
+        raise InvalidTrial("unexpected skip reason")
+    try:
+        return Result((code, label, step["state"], step["examined"], text))
+    except ValueError as error:
+        raise InvalidTrial("unexpected step evidence") from error
+
+
+def prepare(base, cause):
+    root = setup(base, False)
+    (root / "trial.sh").write_text(PROGRAM)
+    if cause is Cause.TIMEOUT:
+        gates = root / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("timeout_s = 30", "timeout_s = 1"))
+    return root
+
+
+def interrupt(stack, binary, root, cause):
+    artifacts = root / ".artifacts"
+    artifacts.mkdir(exist_ok=True)
+    stack.callback((artifacts / "stop").touch)
+    hold = artifacts / "hold"
+    hold.touch()
+    (root / "src/value").write_text("valid")
+    first = launch(stack, binary, root.parent, root, "first")
+    ready = artifacts / "ready"
+    until_signal(first, ready.exists)
+    if not ready.exists() or read_evidence(artifacts / "old") != "valid":
+        raise InvalidTrial("the worker did not save its input")
+    if cause is Cause.STOPPED:
+        first.kill()
+    code = first.wait(timeout=STOP_SECONDS)
+    records = list(root.glob(".artifacts/verify/*/gate.json"))
+    if cause is Cause.TIMEOUT:
+        if (
+            code != 1
+            or len(records) != 1
+            or not read_gate(records[0], code, ["quick"]).startswith(
+                "FAIL      quick: timeout after 1 s"
+            )
+        ):
+            raise InvalidTrial("the program did not reach its timeout")
+    elif code != -signal.SIGKILL or records:
+        raise InvalidTrial("the first verifier completed before interruption")
+    hold.unlink()
+
+
+def verify(binary, root, route, *flags):
+    def records():
+        return set(root.glob(".artifacts/verify/*/gate.json"))
+
+    before = records()
+    command = [binary, "verify", "fast", *flags]
+    if route is Route.WORKSPACE:
+        command.append("--all-repos")
+    base = root.parent
+    result = subprocess.run(
+        command,
+        check=False,
+        cwd=base if route is Route.WORKSPACE else root,
+        env={
+            "PATH": os.defpath,
+            "HOME": str(base),
+            "HARNESS_AGENT": "1",
+            "HARNESS_SESSION": "retry",
+            "GIT_CEILING_DIRECTORIES": str(base),
+        },
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=VERIFY_SECONDS,
+    )
+    added = records() - before
+    if len(added) != 1:
+        raise InvalidTrial("expected one new gate")
+    steps = ("quick",) if "--step" in flags else ()
+    return read_result(added.pop(), result.returncode, steps)
+
+
+def trial(binary, route, cause, mode):
+    with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
+        base = Path(work).resolve()
+        original = prepare(base / "original", cause)
+        interrupt(stack, binary, original, cause)
+        (original / "src/value").write_text("broken")
+        if mode is OutputMode.ISOLATED:
+            (original / ".artifacts/isolate").touch()
+        first = verify(binary, original, route)
+        if first not in (Result.STALE, Result.DETECTED):
+            raise InvalidTrial("the retry did not examine the changed input")
+        retries = [
+            verify(binary, original, route, *flags)
+            for flags in ([], ["--step", "quick"], ["--all-units"])
+        ]
+        if Result.REPAIRED in retries:
+            raise InvalidTrial("the input changed before repair")
+        if not (original / ".artifacts/done").exists():
+            raise InvalidTrial("missing evidence of the late write")
+
+        # Recreate the same inputs without the first folder's reports or history.
+        fresh = prepare(base / "fresh", cause)
+        source = fresh / "src/value"
+        source.write_text("broken")
+        if verify(binary, fresh, route) is not Result.DETECTED:
+            raise InvalidTrial("the independent check missed the fault")
+        source.write_text("valid")
+        if verify(binary, fresh, route) is not Result.REPAIRED:
+            raise InvalidTrial("repair did not pass the independent check")
+        stale = Result.STALE in [first, *retries]
+        if not stale and any(item is not Result.DETECTED for item in retries):
+            raise InvalidTrial("a retry after a failed check missed the defect")
+        results = " ".join(item.name for item in [first, *retries])
+        print(f"{route.value} {cause.value} {results} fresh DETECTED REPAIRED")
+        return Result.STALE if stale else Result.DETECTED
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--binary", type=Path, default=Path("runner/target/debug/harness")
+    )
+    parser.add_argument(
+        "--isolate",
+        action="store_const",
+        const=OutputMode.ISOLATED,
+        default=OutputMode.SHARED,
+    )
+    options = parser.parse_args()
+    if os.name != "posix":
+        parser.error("use a POSIX host")
+    try:
+        binary = options.binary.resolve()
+        outcomes = [
+            trial(binary, route, cause, options.isolate)
+            for cause in Cause
+            for route in Route
+        ]
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        RecursionError,
+        subprocess.SubprocessError,
+    ) as error:
+        reason = str(error) if isinstance(error, InvalidTrial) else type(error).__name__
+        print(
+            f"invalid trial `{reason}` (R-166)\nhelp: verify the local build and repeat the trial",
+            file=sys.stderr,
+        )
+        return 2
+    findings = outcomes.count(Result.STALE)
+    if findings:
+        print(
+            f"stale output in `{findings}` trials (R-166)\nhelp: repeat in a fresh project",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

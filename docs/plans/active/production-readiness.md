@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,603 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,633 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -136,7 +136,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. Both installations returned every rule and measure. Next, compare reader decisions on exceptions outside the excerpts.
 
 - 2026-12-13. The [path trial](#can-an-excluded-package-break-a-workspace) caught three faults in different packages.
-  Next, review the private selector and measure extra work in a larger workspace with excluded packages.
+  Next, compare the private selector with a more precise dependency graph. Measure unrelated work and missed failures.
 
 ## Decision log
 
@@ -934,15 +934,20 @@ I added workspace consumers of unresolved local paths and their dependents to th
 The candidate detected all eight failures on edit and retry. It also detected all four old false passes without Git.
 It kept each old snapshot after failure. Four unrelated edits each ran one extra consumer test.
 The next unchanged check skipped the test in all four projects.
-This proposal needs independent review and an owner decision. It does not run a nonmember's own tests.
+In a 64-member workspace, 16 members used the excluded package through `middle`.
+One unrelated member edit ran 17 tests in 0.85 seconds. The unchanged check ran none.
+The shared edit ran 17 tests in 3.30 seconds. Its retry found the same failure in 0.25 seconds.
+This proposal needs independent review and an [owner decision](../../owner-queue.md). It does not run a nonmember's own tests.
 
 **Repeat the delivery check**
 
 1. Build the runner in `runner/` with `cargo build --locked --offline`.
-2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect two tests and `OK`.
-3. Compare the three cases below. Each changes only `support/src/lib.rs`.
-   The [trial](../../../tools/probe_cargo_paths.py) verifies the named test result and exit code for each command.
-   It uses a workspace without a root package. The consumer depends on `middle`, which depends on `support`.
+2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect three tests and `OK`.
+
+The [trial](../../../tools/probe_cargo_paths.py) asserts the outcomes below. Each case changes only `support/src/lib.rs`.
+It verifies the test name, result and exit code. For failures, it also compares the assertion text.
+It rejects unrelated panics and incorrect values. The test output lists only the overall results.
+The workspace has no root package. The consumer depends on `middle`, which depends on `support`.
 
 | Edit | All workspace units | Separate middle test | Separate support test |
 | --- | --- | --- | --- |
@@ -953,13 +958,19 @@ This proposal needs independent review and an owner decision. It does not run a 
 All three commands passed before the edits and after repair. This trial uses one test per package.
 It checks the response to the failure. It does not require the default selection to keep missing a test.
 
-**Reader comparison.** I gave each reader the same case with no tests selected.
+**Restore trial.** I restored the broken assertion with an old timestamp after a passing test in `support`.
+The direct test returned 0 with the old folders. A new target folder alone gave the same result.
+With new target and build folders, it returned 101 and reported `assertion failed: value() < 0`.
+After repair, another fresh build passed. The repeatable trial uses new folders for both nonmembers after the restore and repair.
+
+**Reader comparison.** I gave six readers the same case with no tests selected.
 I checked for the wider gate, separate tests of both nonmembers, evidence for affected tests and a repeat after repair.
 The first reader identified none of the five actions specifically. The next readers identified all five.
 One requested a fallback for uncached dependencies. Another asked when to run the full tier.
 I added both conditions. A core installation rejected the literal manifest path in a project without Rust.
 I corrected the wording and repeated the installation. The final reader identified all five actions.
-The skill grew by 87 words. Each version had one reader. The result cannot predict team performance.
+The skill grew by 117 words. Each version had one reader. The result cannot predict team performance.
+A seventh reader checked a separate restore case. The reader required fresh target and build folders for both nonmembers.
 
 ### Can a shared input hide a Cargo failure?
 

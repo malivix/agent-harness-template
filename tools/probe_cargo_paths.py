@@ -77,6 +77,12 @@ class CargoPaths(unittest.TestCase):
             "path dependency",
             "outside the workspace",
             "indirect",
+            "including intermediate packages",
+            "affected tests ran and passed in each package",
+            "Repeat all affected checks after repair",
+            "fresh target and build folders for each affected nonmember",
+            "CARGO_TARGET_DIR",
+            "CARGO_BUILD_BUILD_DIR",
             "harness verify fast --all-units",
             " ".join((*DIRECT, '"$manifest"')),
         ):
@@ -110,20 +116,29 @@ class CargoPaths(unittest.TestCase):
                 ("value() > 0", "value() < 0", {"support"}),
             ):
                 source.write_text(SUPPORT.replace(original, fault))
-                self.check_runs(runner, failed)
+                if failed == {"support"}:
+                    os.utime(source, (946684800, 946684800))
+                self.check_runs(runner, failed, fresh=failed == {"support"})
             source.write_text(SUPPORT)
-            self.check_runs(runner)
+            self.check_runs(runner, fresh=True)
 
-    def check_runs(self, runner, failed=()):
+    def check_runs(self, runner, failed=(), *, fresh=False):
         code, log, _ = runner.verify(Mode.WIDE)
         self.assertEqual(code, int("consumer" in failed))
         self.check_test(log, "consumer", failed)
         for name in ("middle", "support"):
+            cache = runner.root.parent / name
+            if fresh:
+                temporary = TemporaryDirectory(dir=runner.root.parent)
+                self.addCleanup(temporary.cleanup)
+                cache = Path(temporary.name)
             result = subprocess.run(
                 [*DIRECT, f"{name}/Cargo.toml"],
                 cwd=runner.root,
                 env=dict(
-                    runner.environment, CARGO_TARGET_DIR=str(runner.root.parent / name)
+                    runner.environment,
+                    CARGO_TARGET_DIR=str(cache / "target"),
+                    CARGO_BUILD_BUILD_DIR=str(cache / "build"),
                 ),
                 timeout=30,
                 check=False,
@@ -135,11 +150,32 @@ class CargoPaths(unittest.TestCase):
             )
             self.check_test(result.stdout, name, failed)
 
+    def test_rejects_unrelated_panics_in_the_expected_test(self):
+        for name, cause in (
+            ("consumer", "assertion `left == right` failed\n  left: 0\n right: 3"),
+            ("consumer", "another panic"),
+            ("middle", "assertion failed: false"),
+            ("support", "assertion failed: true"),
+        ):
+            log = f"test check_{name} ... FAILED\n{cause}\n"
+            with (
+                self.subTest(name=name, cause=cause),
+                self.assertRaises(AssertionError),
+            ):
+                self.check_test(log, name, {name})
+
     def check_test(self, output, name, failed):
         observed = re.findall(r"^test (\w+) \.\.\. (\w+)$", output, re.MULTILINE)
         self.assertEqual(
             observed, [(f"check_{name}", "FAILED" if name in failed else "ok")]
         )
+        if name in failed:
+            expected = {
+                "consumer": "assertion `left == right` failed\n  left: 41\n right: 42",
+                "middle": "assertion failed: support::ready()",
+                "support": "assertion failed: value() < 0",
+            }
+            self.assertIn("\n" + expected[name] + "\n", output)
 
 
 if __name__ == "__main__":

@@ -404,6 +404,7 @@ fn owner_can_run(_path: &Path) -> bool {
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessError> {
     Ok(write_guarded(root, outputs, Prior::Overwrite)?.written)
 }
@@ -417,6 +418,7 @@ pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessErro
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write_guarded(
     root: &Path,
     outputs: &[Output],
@@ -457,6 +459,7 @@ pub fn write_guarded(
 /// # Errors
 ///
 /// Returns the error of the lock or of a write.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, HarnessError> {
     let Some(mut lock) = crate::scaffold::lock::Lock::load(root)? else {
         // With no lock every file is replaced, the project's own among them.

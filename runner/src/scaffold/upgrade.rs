@@ -169,6 +169,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written or deleted.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
     let mut lines = Vec::new();
     for step in plan {

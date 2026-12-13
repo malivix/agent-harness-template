@@ -101,6 +101,7 @@ pub fn entry(item: &Item, sha256: String) -> Entry {
 ///
 /// Returns [`HarnessError::Environment`] when a file cannot be written and
 /// [`HarnessError::Config`] when a TOML merge fails.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn install_all(
     root: &Path,
     items: &[Item],

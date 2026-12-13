@@ -94,6 +94,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 ///
 /// Returns [`HarnessError::Usage`] for a project with no lock, and the config and environment
 /// errors of the plan, the migrations and sync.
+/// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn run_in(root: &Path, source: &Source, mode: Mode) -> Result<Report, HarnessError> {
     run_with(root, source, mode, &[])
 }

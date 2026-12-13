@@ -7,7 +7,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 SCRIPT = Path(__file__).with_name("ci_tools.py").resolve()
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
@@ -17,6 +16,8 @@ class Restore(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
+        names = ("HOME", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN")
+        self.env = {name: os.environ[name] for name in names if name in os.environ}
         self.root = Path(work.name)
         self.cache = self.root / "image"
         self.cache.mkdir()
@@ -49,6 +50,7 @@ class Restore(unittest.TestCase):
                 *([arg] if arg == "--fingerprint" else ["--expect", arg]),
             ],
             cwd=self.root,
+            env=self.env,
             check=False,
             capture_output=True,
             text=True,
@@ -151,23 +153,22 @@ class Restore(unittest.TestCase):
         rustc = self.root / "rustc"
         rustc.write_text("#!/bin/sh\n" + body + "\n")
         rustc.chmod(0o755)
-        return mock.patch.dict(
-            os.environ,
+        self.env.update(
             PATH=str(self.root) + os.pathsep + os.environ["PATH"],
             UNRELATED_TOKEN="marker",
         )
 
     def test_compiler_identity_and_environment(self):
-        with self.compiler('test -z "$UNRELATED_TOKEN" || exit 1\necho compiler-a'):
-            self.pin = self.run_tool("--fingerprint").strip()
-        with self.compiler("echo compiler-b"):
-            self.miss()
+        self.compiler('test -z "$UNRELATED_TOKEN" || exit 1\necho compiler-a')
+        self.pin = self.run_tool("--fingerprint").strip()
+        self.compiler("echo compiler-b")
+        self.miss()
 
     def test_compiler_identity_changed(self):
-        with self.compiler("echo another-version"):
-            self.miss()
+        self.compiler("echo another-version")
+        self.miss()
 
     def test_oversize_compiler_report(self):
-        with self.compiler("printf '%17000s' x"):
-            self.run_tool("--fingerprint", status=1)
-            self.miss()
+        self.compiler("printf '%17000s' x")
+        self.run_tool("--fingerprint", status=1)
+        self.miss()

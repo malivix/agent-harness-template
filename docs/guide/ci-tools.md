@@ -58,7 +58,7 @@ A separate trial used substitute installers. A hit needed zero installations. A 
 When Cargo failed, the installer returned exit code 4. In a temporary project the first PR held the setting.
 The second added the restore before all four install steps across both workflows.
 
-Run `python3 -B -m unittest tools.test_ci_tools` to test rejection and recovery.
+Run `python3 -B -m unittest tools.test_ci_tools` to test the helper. The installer trials ran separately.
 
 Keep crate checks separate. In a three-crate trial, one package needed an undeclared dependency feature.
 Clippy failed with E0425 on that package alone. A combined run passed because its sibling enabled the feature.

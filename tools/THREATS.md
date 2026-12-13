@@ -27,7 +27,7 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 | Asset | Tool bytes passed to the normal installer |
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
-| Mitigation | Read URLs and both hashes from the trusted template. Match each project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. |
+| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. |
 | Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. |
 | Last review | 2026-12-14 |
 

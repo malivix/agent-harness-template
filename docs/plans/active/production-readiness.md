@@ -3097,12 +3097,12 @@ The runner cannot tell whether an existing build is fresh. Keep the independent 
 
 Yes, in a local container. The [setup](../../guide/ci-tools.md#use-publisher-releases-on-linux) is optional.
 I used Linux ARM64, Rust 1.100.0, Python 3.11 and a release build of `7b914be`.
-Each trial started with no installed tools. It included `harness tools install --skip-scheduled`.
+I set the four project hashes for the worker CPU. Each trial started with no installed tools. It included `harness tools install --skip-scheduled`.
 
 | Five trials per route | Median | Range |
 | --- | ---: | ---: |
-| Public downloads | 1.099 s | 0.897 to 1.481 s |
-| Local archives | 0.391 s | 0.376 to 0.439 s |
+| Public downloads | 1.011 s | 0.871 to 1.156 s |
+| Local archives | 0.393 s | 0.389 to 0.402 s |
 
 Run the download trials first. Use a fresh checkout per trial. For the second group, put the same archives in a read-only folder.
 Require three verified tools and one scheduled skip. Repeat with `GITHUB_JOB=scheduled` and the full installer. Require all four tools.

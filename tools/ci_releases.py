@@ -31,10 +31,14 @@ def catalog():
     return tomllib.loads(Path(__file__).resolve().with_suffix(".toml").read_text())
 
 
-def matches(key, row, release):
-    if not isinstance(row, dict):
+def matches(key, row, release, arch):
+    if not isinstance(row, dict) or arch not in release:
         return False
-    expected = {"version": release["version"], "source": release["source"]}
+    expected = {
+        "version": release["version"],
+        "source": release["source"],
+        "sha256": release[arch]["binary"],
+    }
     args = ["llvm-cov", "--version"] if key == "cargo-llvm-cov" else ["--version"]
     if "version_args" in row or key == "cargo-llvm-cov":
         expected["version_args"] = args
@@ -91,15 +95,19 @@ def restore(root, folder, arch, scheduled):
     state = root / ".harness"
     if state.is_symlink() or os.path.lexists(state / "tools"):
         raise SystemExit(
-            "use a fresh checkout without a linked .harness or existing tools"
+            "release-state: linked `.harness` or existing tools\nhelp: start with a fresh checkout"
         )
     try:
         pins = b"".join(chunks(root / "harness/tools.toml", MAX_PINS))
         rows = tomllib.loads(pins.decode()).get("tool")
     except (OSError, ValueError):
-        raise SystemExit("check harness/tools.toml and its size") from None
+        raise SystemExit(
+            "release-pins: cannot read `harness/tools.toml`\nhelp: check the file, TOML syntax and 1 MiB limit"
+        ) from None
     if not isinstance(rows, dict):
-        raise SystemExit("expected a tool table in harness/tools.toml")
+        raise SystemExit(
+            "release-pins: invalid `harness/tools.toml`\nhelp: add a `[tool]` table"
+        )
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as work:
         staging = Path(work) / "tools"
@@ -112,7 +120,7 @@ def restore(root, folder, arch, scheduled):
                 return None
             if key not in rows:
                 return None
-            if not matches(key, rows[key], release) or arch not in release:
+            if not matches(key, rows[key], release, arch):
                 print(f"{key} release miss (pin or target)")
                 return None
             package = release[arch]
@@ -140,13 +148,15 @@ def restore(root, folder, arch, scheduled):
             ready = [key for key in pool.map(prepare, approved.items()) if key]
         for key in ready:
             if copy_tool(Path(work) / key, staging) != approved[key][arch]["binary"]:
-                raise SystemExit(f"{key} changed during staging")
+                raise SystemExit(
+                    f"release-copy: `{key}` changed during staging\nhelp: check the worker and retry in an isolated checkout"
+                )
         if ready:
             staging.rename(state / "tools")
         print(f"staged {len(ready)} releases. Run the normal installer.")
 
 
-def main():
+def main(system, machine):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--archives", type=Path, help="read only local release archives")
@@ -155,12 +165,17 @@ def main():
     )
     parser.add_argument("--scheduled", action="store_true", help="also stage Lychee")
     args = parser.parse_args()
-    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "aarch64"):
+    if system != "Linux" or machine not in ("x86_64", "aarch64"):
         print("no releases for this host. Run the normal installer.")
         return
     scheduled = args.scheduled or os.environ.get("GITHUB_JOB") == "scheduled"
-    restore(Path.cwd(), args.archives, platform.machine(), scheduled)
+    try:
+        restore(Path.cwd(), args.archives, machine, scheduled)
+    except (OSError, KeyError, ValueError) as error:
+        raise SystemExit(
+            f"release-setup: cannot prepare tools ({type(error).__name__})\nhelp: check folder access and the pinned catalog"
+        ) from None
 
 
 if __name__ == "__main__":
-    main()
+    main(platform.system(), platform.machine())

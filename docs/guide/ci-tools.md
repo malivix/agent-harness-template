@@ -18,8 +18,11 @@ Use it instead of the worker image restore. Keep the standard installer after se
 Other hosts keep the usual installation. Use a fresh checkout with one writer.
 
 1. Pin a reviewed template commit that contains the [helper](../../tools/ci_releases.py) and [hashes](../../tools/ci_releases.toml).
-2. Put this command first in the existing `[ci]` setup list in `harness/project.toml`. Keep the other commands.
-3. Follow the [two-PR procedure](README.md#5-the-owners-job). Confirm that setup runs before the installer in both workflows.
+2. In each selected Cargo table of `harness/tools.toml`, set `sha256` to the reviewed **binary** digest for the worker CPU.
+   For example, take `[cargo-deny.x86_64]` → `binary` for `[tool.cargo-deny]` on x64. Keep the source, version and probe arguments.
+   Leave the install method as Cargo. A table holds one digest. Other CPUs fall back to source.
+3. Put this command first in the existing `[ci]` setup list in `harness/project.toml`. Keep the other commands.
+4. Follow the [two-PR procedure](README.md#5-the-owners-job). Confirm that setup runs before the installer in both workflows.
 
 ```toml
 setup = ['python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download']
@@ -34,7 +37,7 @@ The generated [scheduled job](https://docs.github.com/en/actions/reference/workf
 Use `--scheduled` to test that job locally. Other jobs request only the three Rust tools.
 For a custom runner install, point to the helper in the trusted template clone.
 
-- A different pin, missing archive, timeout or wrong hash leaves that tool to the installer. A source build can still need network access.
+- A missing or different hash, changed pin, missing archive, timeout or wrong hash leaves that tool to the installer. A source build can still need network access.
 - If the checkout already has tools or a linked state folder, start with a clean checkout.
 - The [threat model](../../tools/THREATS.md#t-02) explains the trust boundary. Keep project files and restored archives separate from the pinned helper and catalog.
 

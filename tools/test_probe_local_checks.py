@@ -330,7 +330,7 @@ class ReviewQuoteTest(ReviewRepository):
         )
 
     def test_stop_if_head_changed(self):
-        self.assertEqual(self.locate("private text", head=self.base), (1, ""))
+        self.assertEqual(self.locate("remove this", head=self.base), (1, ""))
 
     def test_check_files_up_to_one_mibibyte(self):
         prefix = "match\n"

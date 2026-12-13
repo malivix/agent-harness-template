@@ -90,7 +90,7 @@ Versioned migrations in `migrations/<version>.toml` handle renames and changes t
 
 | Action | Result |
 | --- | --- |
-| `add` | Install a new template file. |
+| `add` | Install the template copy at an absent path. A previous project copy can have different content. |
 | `update` | Update a file that still matches its recorded digest. |
 | `keep` | Leave the file unchanged. |
 | `skip-edited` | Keep the local edit. Write the new template file beside it with the suffix `.harness-new`. |

@@ -10,6 +10,9 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
+GIT_LITERAL = ("git", "--literal-pathspecs")
+LIST_DELETED = (*GIT_LITERAL, "ls-files", "--deleted", "--")
+RESTORE_FILE = (*GIT_LITERAL, "restore", "--worktree", "--")
 
 
 def run(root, *command, expected=0):
@@ -41,7 +44,7 @@ def run(root, *command, expected=0):
     return output
 
 
-def install(root, packs):
+def install(root, packs, *, layout="folder", vcs="none"):
     run(
         root,
         HARNESS,
@@ -55,9 +58,9 @@ def install(root, packs):
         "--packs",
         packs,
         "--layout",
-        "folder",
+        layout,
         "--vcs",
-        "none",
+        vcs,
     )
 
 
@@ -280,6 +283,57 @@ class GuideExamples(unittest.TestCase):
 
     def test_git_staging(self):
         check_staging(self.root)
+
+    def test_staged_project_copy(self):
+        """Keep a staged edit when an upgrade offers to add the missing path."""
+        run(self.root, "git", "init", "--quiet", "--template=", "-b", "main")
+        install(self.root, "core", layout="repo", vcs="git")
+        file = "docs/product/vision.md"
+        path = self.root / file
+        content = path.read_bytes() + b"\nKeep this project requirement.\n"
+        path.write_bytes(content)
+        run(self.root, "git", "add", "--", file)
+        path.unlink()
+        upgrade = (HARNESS, "upgrade", "--from", ROOT)
+        preview = run(self.root, *upgrade, "--check", expected=1)
+        self.assertIn(["add", file], [row.split() for row in preview.splitlines()])
+        self.assertFalse(path.exists())
+        self.assertEqual(run(self.root, *LIST_DELETED, file).splitlines(), [file])
+        run(self.root, *RESTORE_FILE, file)
+        self.assertEqual(path.read_bytes(), content)
+        plan = run(self.root, *upgrade, "--check")
+        self.assertIn("upgrade: up to date", plan)
+        for _ in range(2):
+            run(self.root, *upgrade)
+            run(self.root, HARNESS, "verify", "fast")
+            self.assertEqual(path.read_bytes(), content)
+            run(self.root, *GIT_LITERAL, "diff", "--exit-code", "--", file)
+
+    def test_literal_restore_leaves_the_other_edit_alone(self):
+        run(self.root, "git", "init", "--quiet", "--template=", "-b", "main")
+        missing = self.root / "plan[1].md"
+        other = self.root / "plan1.md"
+        missing.write_text("Recover this version.")
+        other.write_text("Old version.")
+        run(self.root, "git", "add", "--", missing.name, other.name)
+        missing.unlink()
+        other.write_text("Keep this edit.")
+        self.assertEqual(
+            run(self.root, *LIST_DELETED, missing.name).splitlines(), [missing.name]
+        )
+        run(self.root, *RESTORE_FILE, missing.name)
+        self.assertEqual(missing.read_text(), "Recover this version.")
+        self.assertEqual(other.read_text(), "Keep this edit.")
+
+    def test_upgrade_guide_commands(self):
+        guide = (ROOT / "docs/guide/README.md").read_text()
+        section = guide.partition("## 7. Upgrade a project")[2].partition("\n## ")[0]
+        for command in (LIST_DELETED, RESTORE_FILE):
+            example = " ".join(command) + ' "$file"'
+            if example not in section:
+                self.fail(
+                    f"missing example `{example}` (WR-11)\nhelp: check the upgrade procedure"
+                )
 
     def test_make(self):
         check_make(self.root)

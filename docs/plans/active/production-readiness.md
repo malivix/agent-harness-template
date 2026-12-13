@@ -1350,7 +1350,7 @@ A second writer changed only the execute permission. The bytes still matched.
 An entry from `git add -N` also passed the path check. Git copied zero bytes.
 Check the [index entry and the copy](../../guide/README.md#recover-a-missing-working-copy-from-the-git-index) separately.
 
-1. Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`. Expect eleven tests and `OK`.
+1. Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`. Expect ten tests and `OK`.
    The tests change the index between commands in temporary repositories. They also check the working file.
 2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_upgrade_guide_commands`.
    Expect `OK` for the order and arguments of the six commands.

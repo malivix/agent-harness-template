@@ -38,6 +38,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::git;
 use crate::verify::base::{self, BaseFacts, BasePlan};
 use crate::verify::plan::CrateScope;
+use crate::verify::run_step::System;
 
 /// The marker files of the merge base, under `[harness] crate_dir` of its
 /// `harness/project.toml` (`xtask` by default).
@@ -310,9 +311,16 @@ fn base_dir(root: &Path, vars: &[(OsString, OsString)]) -> Result<PathBuf, Harne
 /// toolchain, names rustc or sets cargo config, and without `GH_TOKEN`, which no build needs. `CARGO_HOME` stays, for the registry cache,
 /// so its `config.toml` still applies to the build.
 fn build_vars(vars: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
+    build_vars_on(vars, System::current())
+}
+
+fn build_vars_on(vars: &[(OsString, OsString)], system: System) -> Vec<(OsString, OsString)> {
     vars.iter()
         .filter(|(key, _)| {
-            let key = key.to_string_lossy();
+            let mut key = key.to_string_lossy();
+            if system == System::Windows {
+                key.to_mut().make_ascii_uppercase();
+            }
             let cargo = key == "CARGO" || (key.starts_with("CARGO_") && key != "CARGO_HOME");
             let rustc = key.starts_with("RUSTC") || key.starts_with("RUSTDOC");
             let token = key == "GH_TOKEN";
@@ -619,6 +627,21 @@ mod tests {
             matches!(&error, HarnessError::Environment { what, .. } if what.contains("not absolute")),
             "{error}"
         );
+    }
+
+    #[test]
+    fn windows_base_build_filters_mixed_case_overrides() {
+        let home = ("Cargo_Home", "/cargo");
+        let vars = os_vars(&[
+            home,
+            ("Cargo_Target_Dir", "/target"),
+            ("Cargo_build_target_dir", "/alternate"),
+            ("cargo_build_build_dir", "/build"),
+            ("Rustc_Wrapper", "compiler"),
+            ("Gh_Token", "t"),
+        ]);
+        assert_eq!(build_vars_on(&vars, System::Windows), os_vars(&[home]));
+        assert_eq!(build_vars_on(&vars, System::Other), vars);
     }
 
     #[test]

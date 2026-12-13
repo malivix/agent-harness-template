@@ -255,7 +255,7 @@ The fallback tools have separate environments. The test runner can find a module
 
 #### Tests for a shared Python change
 
-The `py-test` step can pass when pytest omits a package.
+The [Python trial](../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer) shows how `py-test` can pass when pytest omits a package.
 Two packages can also have tests with the same name.
 
 1. Identify the affected packages, including packages that use the changed code indirectly.

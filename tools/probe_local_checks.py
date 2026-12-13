@@ -7,11 +7,11 @@ import shlex
 import stat
 import subprocess
 import unittest
-import xml.etree.ElementTree as ET
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
@@ -254,20 +254,28 @@ def verify(root, types, test):
     return report.parent
 
 
-def check_python(root):
+def write_python_project(root, settings=""):
     (root / "pyproject.toml").write_text(
         '[tool.mypy]\nstrict = true\n[project]\nname = "example"\nversion = "0.0.1"\n'
         'requires-python = ">=3.11"\n[dependency-groups]\n'
-        'dev = ["mypy==2.4.1", "pytest==9.2.0"]\n'
+        'dev = ["mypy==2.4.1", "pytest==9.2.0"]\n' + settings
     )
+
+
+def install_python_tools(root):
+    install(root, "core,python")
+    run(root, HARNESS, "tools", "install", "--tier", "fast")
+
+
+def check_python(root):
+    write_python_project(root)
     test = root / "test_units.py"
     test.write_text(
         "import pytest\n\ndef test_units() -> None:\n"
         '    with pytest.raises(ValueError):\n        int("abc")\n'
     )
     run(root, "uv", "lock")
-    install(root, "core,python")
-    run(root, HARNESS, "tools", "install", "--tier", "fast")
+    install_python_tools(root)
     logs = verify(root, "FAIL", "PASS")
     if '"pytest"  [import-not-found]' not in (logs / "py-types.stdout").read_text():
         raise RuntimeError("Expected a missing pytest import")
@@ -287,22 +295,41 @@ def check_quantity_results(report, folders):
     )
     actual = sorted(
         (case.get("classname", ""), case.get("name", ""), [child.tag for child in case])
-        for case in ET.fromstring(report).iter("testcase")
+        for case in ElementTree.fromstring(report).iter("testcase")
     )
     if actual != expected:
         raise AssertionError(
-            f"expected {expected}, found {actual} (R-165)\nhelp: examine test discovery and skipped tests"
+            f"expected `{expected}`, found `{actual}` (R-165)\nhelp: examine test discovery and skipped tests"
         )
+
+
+def consumer_command(guide):
+    """Run only the known command and full test ID from the guide."""
+    section = guide.partition("#### Tests for a shared Python change")[2].partition(
+        "\n#"
+    )[0]
+    examples = re.findall(
+        r"set `test_id` to the full ID, for example `([^`]+)`", section
+    )
+    if examples != ["consumer/test_consumer.py::test_quantity"]:
+        raise AssertionError(
+            "incorrect test ID (R-165)\nhelp: specify the consumer path and test name in the guide"
+        )
+    commands = re.findall(r"```sh\n([^`]+?)\n```", section)
+    if commands != ['.venv/bin/python -m pytest -v "$test_id"']:
+        raise AssertionError(
+            "incorrect command (R-165)\nhelp: examine the Python guide command and its quotes"
+        )
+    return (*shlex.split(commands[0])[:-1], examples[0])
 
 
 def check_python_consumer(root):
     """Compare default discovery with a test selected by its full ID."""
+    command = consumer_command((ROOT / "docs/guide/README.md").read_text())
+    test_id = command[-1]
     config = root / "pyproject.toml"
-    config.write_text(
-        '[project]\nname = "example"\nversion = "0.0.1"\nrequires-python = ">=3.11"\n'
-        '[dependency-groups]\ndev = ["mypy==2.4.1", "pytest==9.2.0"]\n'
-        "[tool.mypy]\nstrict = true\n"
-        '[tool.pytest.ini_options]\npythonpath = ["."]\ntestpaths = ["library"]\n'
+    write_python_project(
+        root, '[tool.pytest.ini_options]\npythonpath = ["."]\ntestpaths = ["library"]\n'
     )
     for folder, number in (("library", 2), ("consumer", 0)):
         (root / folder).mkdir()
@@ -314,13 +341,10 @@ def check_python_consumer(root):
     source.write_text("def quantity(value: int) -> int:\n    return value or 1\n")
     run(root, "uv", "lock")
     run(root, "uv", "sync", "--locked")
-    install(root, "core,python")
-    run(root, HARNESS, "tools", "install", "--tier", "fast")
+    install_python_tools(root)
     verify(root, "PASS", "PASS")
     report = root / ".harness/out/pytest.xml"
     check_quantity_results(report.read_bytes(), ["library"])
-    test_id = "consumer/test_consumer.py::test_quantity"
-    command = (".venv/bin/python", "-m", "pytest", "-v", test_id)
     failure = run(root, *command, expected=1)
     if f"{test_id} FAILED" not in failure or "assert 1 == 0" not in failure:
         raise AssertionError(
@@ -332,7 +356,7 @@ def check_python_consumer(root):
     logs = verify(root, "PASS", "FAIL")
     if f"FAILED {test_id}" not in (logs / "py-test.stdout").read_text():
         raise AssertionError(
-            "wrong test failure (R-165)\nhelp: examine testpaths and the py-test output"
+            "wrong test failure (R-165)\nhelp: examine `testpaths` and the `py-test` output"
         )
     source.write_text("def quantity(value: int) -> int:\n    return value\n")
     if f"{test_id} PASSED" not in run(root, *command):

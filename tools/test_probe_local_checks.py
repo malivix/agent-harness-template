@@ -29,14 +29,29 @@ class PythonConsumerTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
             probe.check_quantity_results(report, ["consumer"])
 
+    def test_guide_cannot_substitute_the_passing_library_test(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        changed = guide.replace("consumer/test_consumer.py", "library/test_library.py")
+        with self.assertRaisesRegex(AssertionError, "test ID"):
+            probe.consumer_command(changed)
+
+    def test_guide_preserves_quotes_around_the_test_id(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        changed = guide.replace('"$test_id"', "$test_id")
+        with self.assertRaisesRegex(AssertionError, "incorrect command"):
+            probe.consumer_command(changed)
+
     def test_guide_runs_the_affected_test_by_id(self):
         guide = (probe.ROOT / "docs/guide/README.md").read_text()
-        section = guide.partition("#### Tests for a shared Python change")[2]
-        commands = section.partition("\n#")[0].split("```sh\n")[1:]
-        self.assertEqual(len(commands), 1)
         self.assertEqual(
-            commands[0].partition("\n```")[0],
-            '.venv/bin/python -m pytest -v "$test_id"',
+            probe.consumer_command(guide),
+            (
+                ".venv/bin/python",
+                "-m",
+                "pytest",
+                "-v",
+                "consumer/test_consumer.py::test_quantity",
+            ),
         )
 
 

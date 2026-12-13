@@ -31,8 +31,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Otherwise, use the package's documented test command.
    After a restore or link change, also [check the build](#check-restored-cargo-inputs).
 
-   For all languages, confirm that the affected tests ran and passed in each package. Include indirect users of shared code.
-   Repeat all affected checks after repair.
+   For all languages, compare the full test IDs with the expected set for each affected package.
+   Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.

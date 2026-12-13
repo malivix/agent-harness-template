@@ -30,7 +30,8 @@ Four synthetic tasks and one host limit this comparison. Token counts cannot est
 
 [V: command logs] All six controls passed. All 30 sessions read the local delivery and test skills.
 Two long sessions also read the failure skill. All 30 ran `make check` successfully with tests for both consumers.
-No session needed a reply from a person. We did not measure owner time.
+A separate reader found zero requests for human input in 64 agent messages. This includes zero needless questions.
+We did not measure owner time.
 
 | Map | Sessions with a failed project command, including controls | Repeats of that command |
 | --- | ---: | ---: |

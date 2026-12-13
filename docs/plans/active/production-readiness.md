@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,264 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,395 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -45,6 +45,9 @@ The [workspace trial](#can-a-workspace-share-one-standards-folder) adds `templat
 
 The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, `tools/compare_standards.py`, the guide, the rulings and this plan.
 
+The [interruption trial](#can-a-stopped-verifier-change-a-later-result) adds `tools/probe_interruption.py`, `tools/test_probe_interruption.py`,
+`template/.agents/skills/debug-a-failure/SKILL.md` and the guide to the delivery and concurrency paths.
+
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
@@ -64,6 +67,8 @@ The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `t
 The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skills/ship-a-change/SKILL.md`, this plan and `docs/rulings.md`.
 
 ## Steps
+
+- [x] Compare [retries after interruption](#repeat-the-interruption-trial) with shared and separate outputs.
 
 - [x] Check [Python consumers](../../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer).
   Run `python3 -B tools/probe_local_checks.py GuideExamples.test_python_consumer` and `python3 -B tools/probe_template.py`.
@@ -109,6 +114,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [late write](#can-a-stopped-verifier-change-a-later-result) gave a false pass on both systems.
+  Next, examine recovery with linked worktrees that use the same build folder.
 
 - 2026-12-13. The [local comparison](../../research/measurement/results/2026-12-13-shared-python.md) kept the skills and checks constant.
   Next, compare changes across several levels of dependencies. Define ambiguous input types before scoring.
@@ -197,6 +205,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Isolate outputs after an interruption. See [R-166](../../rulings.md). | The checkout lock could not prevent a late write. |
 | 2026-12-13 | **Proposed.** Confirm the full test IDs for affected packages. See [R-165](../../rulings.md). | The fast check passed with a consumer outside the selected folders. |
 | 2026-12-13 | **Proposed.** Check affected packages outside Cargo membership separately. See [R-152](../../rulings.md). | The wider gate missed two independent defects. |
 | 2026-12-13 | **Proposed.** Read the installed files on demand. See [R-151](../../rulings.md). | The template lacks local edits. |
@@ -227,6 +236,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Isolate the retry output | 0/24 → 24/24 defects detected | helped | The worker used the old output path in both trials. |
+| Delivery and debug skills | 40,264 → 40,395 core words | confounded | One reader per version. Only the second specified fresh build files, a new snapshot and the path filter. |
 | Longer local instructions for shared code | 4/4 → 4/4 omitted tests run | no effect | Both versions found both failures. Keep the ten lines. |
 | Delivery skill for all languages | 40,250 → 40,264 core words | not measured | A fresh reader identified the omitted test and the repeat procedure. We lack a comparison with the previous skill. |
 | Quote lookup in the review skill | [Citation replay](../../research/measurement/results/2026-12-13-review-locations.md#how-we-checked-the-locations) | not measured | We measured the lookup. We have no comparison with manual checking under the earlier instructions. |
@@ -1368,6 +1379,45 @@ The interrupted verifier left no completed gate. The ledger check verified two r
 This trial does not establish process cleanup after a crash. The trial releases the waiting shell program separately.
 Let older runners finish before switching lock locations. Keep CI jobs in separate checkouts.
 Deleting the lock during verification or sharing a network volume needs separate evaluation.
+
+### Can a stopped verifier change a later result?
+
+**Yes.** A program that outlives the verifier can replace output from a later check.
+Use the [interruption procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption).
+The [runner change](../../owner-queue.md) needs an owner decision on OQ-008.
+
+The [probe](../../../tools/probe_interruption.py) saves a valid input in a worker.
+It stops the verifier or lets the step reach its timeout. Then it changes the input.
+The retry copies the broken input to its output file. The worker writes the old value after that copy.
+The retry tests the output and records both values. Each project uses local files without Git.
+
+| First retry | Output from the earlier build | Defect detected | Next three checks |
+| --- | ---: | ---: | --- |
+| Shared output | 24/24 | 0/24 | All 72 skipped the test. |
+| Separate output | 0/24 | 24/24 | All 72 found the defect. |
+
+The next checks used the whole fast tier, `--step quick` and `--all-units`, in that order.
+After a false pass, the snapshot matched the broken input. The program had a `when_changed` filter.
+Each skip gave the reason `no changed path matches`. The output from a skipped program supplies no evidence.
+In all 48 trials, a new project with the same broken input failed. Each passed after repair.
+
+#### Repeat the interruption trial
+
+Use the debug runner from `b586f34` or the same runner sources in this change.
+We ran each command three times on macOS and Linux ARM64.
+Each command covers direct and workspace retries after both kinds of interruption.
+
+1. In `runner/`, run `cargo build --locked --offline`. Return to the root.
+2. Run `python3 -B tools/probe_contention.py --burst`. Expect exit 0. This control releases the worker separately.
+3. Run `python3 -B tools/probe_interruption.py`. With the affected runner, expect exit 1 and four rows with `STALE`.
+4. Run `python3 -B tools/probe_interruption.py --isolate`. This probe option changes only the output path for the retry.
+   Expect exit 0 and four rows with `DETECTED`. Both versions must end each row with `fresh DETECTED REPAIRED`.
+5. Run `python3 -B -m unittest tools.test_probe_interruption` and `python3 -B tools/probe_gate_reports.py`.
+   Confirm the evidence checks and the installed links to the procedure.
+
+Exit 2 invalidates the experiment. Inspect the local build and the timeout before repeating it.
+The experiment controls write order. It cannot estimate incident frequency or establish that a process has stopped.
+It excludes CI cancellation, network storage and Windows.
 
 ### Snapshot identity and memory
 

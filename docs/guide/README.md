@@ -294,8 +294,9 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
 2. In Git, run `harness workon feat/<name>`. At a multi-repo root, use `harness workon <repo> feat/<name>`.
 3. Use the `write-test` skill. See the new test fail for the expected reason.
 4. Change one item. Repeat the test and check a similar valid case.
-5. For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
-   If the retry skips because no unit changed, add `--all-units`. Check the result for the affected unit.
+5. After a timeout or cancellation, use the [interruption procedure](../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption) before a retry.
+   For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
+   If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
    The installed pre-commit hook runs `harness verify fast --staged`.
 6. In Git, use a Conventional Commits header. Include a `Harness-change:` trailer for a harness change.
 7. Push your branch and open a pull request. Get an independent review with the `review-change` skill.

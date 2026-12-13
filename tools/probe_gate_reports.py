@@ -60,6 +60,21 @@ def prepare(root, *, style_options="report_only = true\n"):
 
 
 class DeliveryInstructions(unittest.TestCase):
+    def test_interruption_guidance_precedes_the_retry(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            install(root, "core")
+            skills = root / ".agents/skills"
+            debug = (skills / "debug-a-failure/SKILL.md").read_text()
+            delivery = (skills / "ship-a-change/SKILL.md").read_text()
+        before, retry, _ = debug.partition("harness verify <tier> --step <id>")
+        self.assertTrue(retry)
+        self.assertIn("../ship-a-change/SKILL.md#after-an-interruption", before)
+        section = delivery.partition("## After an interruption\n")[2].partition("\n## ")[0]
+        for term in ("snapshot", "when_changed", "SKIP", "--all-units", "--step"):
+            with self.subTest(term=term):
+                self.assertIn(term, section)
+
     def test_installed_reporting_fields(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

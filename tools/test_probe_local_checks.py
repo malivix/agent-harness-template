@@ -33,18 +33,18 @@ class PythonConsumerTest(unittest.TestCase):
         guide = (probe.ROOT / "docs/guide/README.md").read_text()
         changed = guide.replace("consumer/test_consumer.py", "library/test_library.py")
         with self.assertRaisesRegex(AssertionError, "test ID"):
-            probe.consumer_command(changed)
+            probe.parse_consumer_command(changed)
 
     def test_guide_preserves_quotes_around_the_test_id(self):
         guide = (probe.ROOT / "docs/guide/README.md").read_text()
         changed = guide.replace('"$test_id"', "$test_id")
         with self.assertRaisesRegex(AssertionError, "incorrect command"):
-            probe.consumer_command(changed)
+            probe.parse_consumer_command(changed)
 
     def test_guide_runs_the_affected_test_by_id(self):
         guide = (probe.ROOT / "docs/guide/README.md").read_text()
         self.assertEqual(
-            probe.consumer_command(guide),
+            probe.parse_consumer_command(guide),
             (
                 ".venv/bin/python",
                 "-m",

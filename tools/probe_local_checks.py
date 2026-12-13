@@ -303,8 +303,8 @@ def check_quantity_results(report, folders):
         )
 
 
-def consumer_command(guide):
-    """Run only the known command and full test ID from the guide."""
+def parse_consumer_command(guide):
+    """Validate the guide example and return the arguments for the consumer test."""
     section = guide.partition("#### Tests for a shared Python change")[2].partition(
         "\n#"
     )[0]
@@ -325,7 +325,7 @@ def consumer_command(guide):
 
 def check_python_consumer(root):
     """Compare default discovery with a test selected by its full ID."""
-    command = consumer_command((ROOT / "docs/guide/README.md").read_text())
+    command = parse_consumer_command((ROOT / "docs/guide/README.md").read_text())
     test_id = command[-1]
     config = root / "pyproject.toml"
     write_python_project(

@@ -1,7 +1,6 @@
 """Replay the two CI jobs through the optional squash comparison."""
 
 import json
-import os
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -9,7 +8,6 @@ from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 if __package__:
     from . import probe_merge
@@ -211,21 +209,18 @@ class Checkouts(unittest.TestCase):
         self.invoke("--save", 1, "attempt")
 
     def test_limit_downloads_and_discard_partial_output_on_failure(self):
-        gh = self.file.parent / "gh"
-        command = "#!" + sys.executable + "\n"
         for script, code in (
             ("print('x' * (8 * 1024 * 1024))", "checkout-size"),
             ("print('private detail')\nraise SystemExit(1)", "checkout-read"),
         ):
             with self.subTest(code=code):
-                gh.write_text(command + script + "\n")
-                gh.chmod(0o700)
-
-                def read(path):
-                    return probe_merge.github(path) if path.endswith("/logs") else self.api[path]
+                def read(path, program=script):
+                    if path.endswith("/logs"):
+                        return probe_merge.download_log([sys.executable, "-c", program])
+                    return self.api[path]
 
                 output = StringIO()
-                with patch.dict(os.environ, PATH=str(gh.parent)), redirect_stdout(output):
+                with redirect_stdout(output):
                     value = probe_merge.main(["7", "42", "--reviewed", BASE, HEAD, "--checkouts",
                                               "--save", str(self.file)], read)
                 self.assertEqual(value, 1)

@@ -140,7 +140,10 @@ The new examples stopped at the failed command. The successful cases ran all thr
 After the trial, the [guide](../../guide/README.md) linked to the [README](../../../README.md) to keep one example.
 
 I put a different program called `harness` first on PATH. It returned 0.
-The path check distinguished it from the installed binary. The runbook now requires this check before the version check.
+At `bb54562`, the README example ran this program before the path check.
+The final example prints the path first. Compare it with the path from Cargo before running the binary.
+I tested the revised block in both shells with a failed clone, failed build, missing program, wrong path and correct path.
+All ten cases stopped or printed the expected path. Neither shell ran the substitute.
 The protected agent instructions still use the old build command. See [OQ-004](../../owner-queue.md).
 
 I also installed the core from `25eea1a` into two folders. I edited one copy of the installation runbook.
@@ -153,7 +156,8 @@ Both folders passed `harness verify fast`.
 I used two new home folders on one macOS host. Each started with empty Cargo, npm and uv caches.
 The machine already had Git, rustup, the toolchains, Node 24.13.1, npm 11.8.0, Python and uv.
 Each trial shared one runner build across three new Git projects. Some builds ran at the same time.
-The first trial used `5bb9e34` and the corrected commands. The second ran the revised README block against `25eea1a`.
+The first trial used `5bb9e34` and the corrected commands.
+The second ran the README block from `b62b9a1` against `25eea1a`, before the change to the path check.
 Cargo reported withdrawn versions in the lock files. I kept the pins and used six build jobs.
 
 1. Clone the template. Install the runner. Run `harness doctor` outside a project.

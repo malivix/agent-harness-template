@@ -27,10 +27,12 @@ Use rustup to build the runner. Start Cargo in `runner/` so rustup can find the 
 ```sh
 git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
     (cd ~/src/agent-harness-template/runner && cargo install --locked --path .) &&
-    harness doctor
+    command -v harness
 ```
 
-Continue only if all three commands succeed and `command -v harness` shows the file that Cargo installed.
+Stop if a command fails. Compare the last path with the file that Cargo installed.
+If the paths match, run `harness doctor` outside a project. Check the version and `doctor: ok`.
+Resolve any difference before you continue.
 For compiler errors, see the [installation guide](docs/guide/README.md#2-install-the-runner).
 
 ### 2. Add the harness to a project

@@ -47,15 +47,21 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 
 ## Repeat a disputed check
 
-Keep other writers out of the checkout during verification. Git can report a clean tree at both ends of a temporary edit.
-If inputs might have changed, keep the first report. Mark the result unconfirmed.
+Git can report a clean tree before and after a temporary edit.
+Keep the first report. Mark the result unconfirmed. Identify the writer.
+A build step can change an input even in a fresh clone. Stop if you cannot keep inputs stable.
 
-Identify the writer first. A build step can change an input even in a fresh clone.
-If you cannot keep inputs stable, report the gap. Do not claim a pass.
+- For local edits, secure exclusive access. Verify the intended files against an independent copy. Repeat the check locally.
+- For `--staged`, also compare the index with the working files. Programs can read unstaged edits.
+  Run `git diff --quiet --` at the root. Expect silence and exit 0. Investigate differences and untracked inputs before retrying.
+- For CI, repeat the affected jobs in CI. Confirm the commits and attempt.
+- For a local result on a Git commit, use the procedure below.
+  Before review, record both commit IDs. Check them against the review before delivery.
 
-For a trusted Git project, use a fresh shell without Git overrides.
-Set `source` to the absolute path of a full clone with both local branches.
-Set `branch` to the default branch name. Set `base` and `head` to the full reviewed commit IDs.
+1. Start a fresh shell without Git overrides. Set `source` to the absolute path of a trusted full clone with both local branches.
+2. Set `branch` to the default branch name. Set `base` and `head` to the full default branch and change commit IDs.
+3. Run this command. Expect exit 0 and a final absolute path ending in `/repo`.
+   On failure, stop. Check the commits and require one merge base. The temporary folder message alone cannot confirm success.
 
 ```sh
 (
@@ -76,11 +82,9 @@ Set `branch` to the default branch name. Set `base` and `head` to the full revie
 )
 ```
 
-Stop on error. Check both branch tips and require one merge base.
-On success, work in the new `repo` folder. Restore required dependencies. Keep build outputs separate. Install the pinned tools.
-Repeat the entire affected tier. Confirm that the affected checks ran. Investigate any disagreement.
-Archive both results before removing the temporary copy.
-Without Git, secure exclusive access and verify the intended files against an independent copy before repeating the check.
+4. Work in the new `repo` folder. Restore required dependencies. Keep build outputs separate. Install the pinned tools.
+5. Repeat the entire affected tier. Confirm that the affected checks ran. Investigate any disagreement.
+6. Archive both results before removing the temporary copy.
 
 ## Check restored Cargo inputs
 

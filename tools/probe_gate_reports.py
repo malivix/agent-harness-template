@@ -91,6 +91,7 @@ class IsolatedRepeat(unittest.TestCase):
         text = (template / ".agents/skills/ship-a-change/SKILL.md").read_text()
         section = text.partition("## Repeat a disputed check\n")[2]
         self.assertIn("```sh\n", section, "missing installed repeat command")
+        self.guidance = section.split("```sh\n")[0]
         self.script = section.split("```sh\n")[1].split("\n```")[0]
 
     def checkout(self, *, expected=0, **changes):
@@ -184,6 +185,25 @@ test ! -f broken
         self.assertFalse((isolated / ".artifacts/substitute").exists())
         result = run(isolated, HARNESS, "verify", "fast", expected=1)
         self.assertIn("FAIL      unit:", result)
+
+    def test_staged_input_can_differ_from_the_file_a_program_reads(self):
+        marker = self.source / "broken"
+        marker.write_text("staged fault\n")
+        run(self.source, "git", "add", "--", marker.name)
+        command = (HARNESS, "verify", "fast", "--staged")
+        self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))
+        compare = ("git", "diff", "--quiet", "--")
+        self.assertIn(f"`{' '.join(compare)}`", self.guidance)
+        self.assertEqual(run(self.source, *compare), "")
+        marker.unlink()
+        self.assertEqual(run(self.source, "git", "show", ":broken"), "staged fault\n")
+        self.assertEqual(run(self.source, *compare, expected=1), "")
+        marker.write_text(run(self.source, "git", "show", ":broken"))
+        self.assertEqual(run(self.source, *compare), "")
+        self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))
+        self.assertIn("--staged", self.guidance)
+        for label in ("local", "CI", "commit"):
+            self.assertIn(label, self.guidance)
 
 
 class PassingFinding(unittest.TestCase):

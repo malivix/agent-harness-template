@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,791 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,869 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -938,7 +938,15 @@ The first command accepted a different default branch tip, a missing branch, a s
 The next version accepted shallow and unrelated histories.
 I removed one protection at a time in private copies. The tests detected a missing base comparison,
 a missing shallow check, a missing merge base check and selection of the latest branch tip.
-The complete reporting trial passed 11 tests on macOS and Linux ARM64.
+The complete reporting trial passed 12 tests on macOS and Linux ARM64.
+
+**Staged changes.** A separate trial staged a file that makes the unit step fail.
+The staged run failed. I then removed the working file and left the index unchanged.
+The same command passed. The program read the working folder.
+The repeat test now checks the difference with `git diff --quiet --`.
+It verifies that restoring the file from the index exposes the fault again.
+This comparison does not cover untracked inputs or changes during verification.
+Keep staged, local, committed and CI results separate.
 
 A preview and two upgrades kept the local skill edit in both Git and folder projects.
 The new skill appeared in `.harness-new`. Without the local edit, both projects received the change directly.
@@ -953,7 +961,7 @@ Use the folder from the command output. A later successful run can cover a diffe
 The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
-2. Run `python3 -B tools/probe_gate_reports.py`. Expect 11 tests and `OK`.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect 12 tests and `OK`.
    The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.

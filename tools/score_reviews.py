@@ -89,7 +89,8 @@ def score_blind(digest, assignment, first, second):
     with open(first, encoding="utf-8") as a, open(second, encoding="utf-8") as b:
         if os.path.samestat(os.fstat(a.fileno()), os.fstat(b.fileno())):
             raise ValueError("use different files for the two graders")
-        left, right = read_grades(a, "grader A"), read_grades(b, "grader B")
+        grades_a = read_grades(a, "grader A")
+        grades_b = read_grades(b, "grader B")
 
     source = StringIO(data.decode("utf-8"), newline=None)
     rows = []
@@ -97,13 +98,13 @@ def score_blind(digest, assignment, first, second):
     for number, (case, kind, reviewer, comparison) in enumerate(
             read_table(source, "assignments", ASSIGNMENTS), 2):
         for thread in (reviewer, comparison):
-            if thread not in left or thread not in right:
+            if thread not in grades_a or thread not in grades_b:
                 raise ValueError(f"assignment line {number} has a missing grade")
             assigned.add(thread)
-        rows.append((case, kind, reviewer, left[reviewer], right[reviewer],
-                     comparison, left[comparison], right[comparison]))
+        rows.append((case, kind, reviewer, grades_a[reviewer], grades_b[reviewer],
+                     comparison, grades_a[comparison], grades_b[comparison]))
     result = score_rows(rows)
-    if assigned != left.keys() or assigned != right.keys():
+    if assigned != grades_a.keys() or assigned != grades_b.keys():
         raise ValueError("extra thread in the grades")
     return result
 

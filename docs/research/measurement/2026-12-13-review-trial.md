@@ -99,11 +99,12 @@ Publish only totals. Use fresh cases for another trial.
 
 **Proposed.** Keep the prompt assignment separate from the grades.
 Use the combined table above only to replay earlier results.
-In a [local trial](../../plans/active/production-readiness.md#can-a-grade-change-sides), swapping the data under an unchanged header reversed the result.
+[V: local replay, Low] In the [trial](../../plans/active/production-readiness.md#can-a-grade-change-sides), the same header hid a reversal of the results.
+One replay with artificial grades limits this observation.
 
-1. Before the sessions, save the case digests, case types and prompt assignments.
+1. Save the case digests, case types and prompt assignments before the sessions.
    Record the model, CLI and runner revision. Keep all records outside every repository.
-2. After the sessions, add the digest of each thread ID to the correct case and prompt.
+2. Add the digest of each thread ID to the correct case and prompt after the sessions.
    Compare the result with the assignment and session records.
    Save 24 rows in a UTF-8 file. Set `ASSIGNMENTS` to its path. Use tabs and this header.
 
@@ -111,7 +112,7 @@ In a [local trial](../../plans/active/production-readiness.md#can-a-grade-change
    case	kind	reviewer_thread	comparison_thread
    ```
 
-3. Before grading, run the command below. Expect 64 lowercase hexadecimal digits.
+3. Run the command below before grading. Expect 64 lowercase hexadecimal digits.
    Record that value separately. Set `DIGEST` to the recorded value when you score the trial.
    Never calculate a replacement value from the file at scoring time.
 

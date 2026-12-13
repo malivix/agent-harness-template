@@ -1,5 +1,6 @@
 """Check the evidence needed to compare two sets of independent reviews."""
 
+import os
 import subprocess
 import sys
 import unittest
@@ -44,7 +45,12 @@ class ScoreTest(unittest.TestCase):
             grades.write_text("\n".join(self.records()), encoding="utf-8")
             cmd = [sys.executable, "-B", score_reviews.__file__, grades]
             result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=5)
-        self.assertEqual(result.stdout, self.score() + "\n")
+        self.assertEqual(result.stdout, (
+            "reviewer: 13/16 hits, 1/8 alarms\n"
+            "comparison: 12/16 hits, 0/8 alarms\n"
+            "hits: both 9, reviewer only 4, comparison only 3, neither 0\n"
+            "alarms: both 0, reviewer only 1, comparison only 0, neither 7\n"
+        ))
         self.assertEqual(result.stderr, "")
 
     def test_partial_overlap_on_faults_and_controls(self):
@@ -148,15 +154,15 @@ class BlindScoreTest(unittest.TestCase):
         grades = []
         for i in range(24):
             kind = "fault" if i < 16 else "clean"
-            left, right = f"{100+i:064x}", f"{200+i:064x}"
-            self.pairs.append(f"{i:064x}\t{kind}\t{left}\t{right}")
+            reviewer, comparison = f"{100+i:064x}", f"{200+i:064x}"
+            self.pairs.append(f"{i:064x}\t{kind}\t{reviewer}\t{comparison}")
             if kind == "fault":
-                a = "hit" if i < 13 else "miss"
-                b = "hit" if i >= 4 else "cause"
+                reviewer_grade = "hit" if i < 13 else "miss"
+                comparison_grade = "hit" if i >= 4 else "cause"
             else:
-                a = "alarm" if i == 16 else "clear"
-                b = "clear"
-            grades.extend([f"{left}\t{a}", f"{right}\t{b}"])
+                reviewer_grade = "alarm" if i == 16 else "clear"
+                comparison_grade = "clear"
+            grades.extend([f"{reviewer}\t{reviewer_grade}", f"{comparison}\t{comparison_grade}"])
         self.save_pairs()
         self.grades = ["thread\tgrade", *grades]
         self.write(self.first, self.grades)
@@ -195,14 +201,14 @@ class BlindScoreTest(unittest.TestCase):
     def test_reversing_the_prompt_assignments_invalidates_the_digest(self):
         lines = [self.pairs[0]]
         for row in self.pairs[1:]:
-            case, kind, left, right = row.split("\t")
-            lines.append(f"{case}\t{kind}\t{right}\t{left}")
+            case, kind, reviewer, comparison = row.split("\t")
+            lines.append(f"{case}\t{kind}\t{comparison}\t{reviewer}")
         self.write(self.assignment, lines)
         self.invoke("digest")
 
     def test_do_not_count_the_same_file_twice(self):
         self.second.unlink()
-        self.second.hardlink_to(self.first)
+        os.link(self.first, self.second)
         self.invoke("different files")
 
     def test_missing_extra_duplicate_or_disputed_grade_cannot_count(self):

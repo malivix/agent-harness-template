@@ -366,7 +366,9 @@ These are checks of the calculation. They provide no additional reviewer observa
 I changed one operation at a time in 14 temporary copies.
 The first tests missed three changes. Two ignored one grader for the reviewer prompt.
 One returned an empty result from the original command. The new tests caught all 14.
-The focused suite took less than one second on this Mac and in an offline Linux container on the same host.
+Independent review found a missing check of the final newline and a test that failed on Python 3.9.
+The revised tests caught an extra newline. All 20 passed on macOS with Python 3.9.6 and 3.14.7.
+They also passed on Python 3.11.2 in an offline Linux container on the same host. Each suite took less than two seconds.
 
 ### Which historical failures can we use?
 

@@ -30,6 +30,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [Dream study](../../research/measurement/2026-12-13-context.md) covers the research note, results, this plan and the rulings.
+
 The permission trial covers `tools/compare_permissions.py`, its test, the guide, the owner queue, this plan and the rulings.
 
 The settings report covers `tools/probe_protection.py`, `tools/test_probe_protection.py`, the guide, the rulings and this plan.
@@ -138,6 +140,8 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [handoff trial](../../research/measurement/results/2026-12-13-context.md) is complete. Next, test a read-only index on unseen questions.
 
 - 2026-12-13. The [permission trial](#can-an-installation-change-project-permissions) found four missing prompts.
   Two restored entries also matched deny entries. Next, check effective decisions in both clients.
@@ -262,6 +266,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Keep the originals. See [R-177](../../rulings.md). | The right extract depends on the question. |
 | 2026-12-13 | **Proposed.** Compare two settings files privately. See [R-176](../../rulings.md). | Entry counts can hide replacements and conflicts. |
 | 2026-12-13 | **Proposed.** Give the reader an explicit run. See [R-175](../../rulings.md). | The same commit can have a failed tier and a successful retry. |
 | 2026-12-13 | **Proposed.** Show notes with measures. Exclude retired definitions. See [R-174](../../rulings.md). | The same row can apply to different items after an edit to the surrounding text. |
@@ -303,6 +308,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Keep only the latest record | Current → historical question | rejected | The [results](../../research/measurement/results/2026-12-13-context.md) show where the record lacks evidence. |
 | Compare existing permission entries | 4 missing prompts, 2 exact conflicts after restoration | helped | The report identifies positions without printing commands. |
 | Identify omissions in saved runs | 38/38 with step and reason | local result | This measures the reader. A person still has to use the result. |
 | Compare notes with measures | 1/11 → 11/11 edits detected | helped | The edits changed scope without changing a row. |

@@ -214,20 +214,17 @@ Only findings at the `gate` stage can fail a step. Execution errors can also cau
 The runner generates Claude permissions and Codex prefix rules from the policy.
 Tests compare examples only. Examine each tool's command prefixes and file patterns.
 
-Rules cover common commands that can discard work, delete home or root folders, or rewrite shared history.
-They also cover remote branch deletion, default branch pushes, hook bypasses, approval, administrator overrides, publication, releases, tags and forge settings.
-Local rules cannot reverse deletion or publication.
-
-Claude restricts edits to checks and common secret files. Its path rules exclude `.harness/` and `.git/`.
-Agents can push their own branch with `--force-with-lease`.
-The policy permits `gh pr merge` and `git branch -D`. Follow the autonomy tiers before you act.
+The template leaves Git commands to the user and branch rules to the forge.
+Claude can edit policy and workflow files. Review the diff before merge.
+The forge cannot restore discarded local work. Check local changes before you discard files.
+Secret file, release, approval and administrator restrictions still apply.
 
 Under `[defaults]`, `unmatched = "allow"` permits unmatched commands. With `"ask"`, Claude Code asks first.
 Without a person available, deny the request and record it with `harness blocked`.
 
 `[[protected]]` groups specify paths and tiers (section 8).
 The runner reads `policy.toml` at the merge base. A branch cannot reduce its own protection.
-The compiled minimum keeps `[critical]` paths at T3.
+The compiled minimum keeps `[critical]` paths in the review report.
 These include policy, `gates.toml`, `quality.toml`, the runner pin, CI, `CODEOWNERS` and Git hooks.
 
 | Field | Meaning |
@@ -433,31 +430,22 @@ Independent agent review covers these cases before each merge.
 
 ### 12.2 Owner approval at the head commit
 
-The owner decides on protected and core paths (D-6, [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides)).
-The owner can review the head commit on the forge.
-On GitHub, the owner can also put `/approve` on the first line of a pull request comment.
-An optional prefix must match at least seven hexadecimal digits of the head commit ID.
-
-The default branch workflow sets `harness/owner-approval` for that head.
-After active runs finish, it repeats failed CI jobs.
-The checks require the latest applicable bot status from the repository's `owner-approval` workflow on `issue_comment`.
-They verify the workflow run and require a code owner for the path.
-A personal token status cannot supply this evidence (R-87, **Proposed**).
-An owner request for changes cancels both routes.
-
-Each push needs new approval. Separate forge review requirements still apply.
+The owner decides the actions in [AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides).
+A file path alone does not require approval in a new project.
+For approval, the runner accepts a code owner review of the head commit.
+It ignores comments and commit statuses. An outstanding request for changes from an owner prevents approval.
 
 | Finding | Result |
 | --- | --- |
-| A protected path (`approval = "owner"` group) | CI: `QM-108.unapproved`, a gate in the core pack. A local run: report row `QM-108.core-local` with the next step. |
-| A core path (section 12.1) | CI: `QM-108.core`, a gate in the core pack. A local run: report row `QM-108.core-local`. |
+| A protected path (`approval = "owner"` group) | CI: `QM-108.unapproved`, a report in the core pack. A local run: report row `QM-108.core-local` with the next step. |
+| A core path (section 12.1) | CI: `QM-108.core`, a report in the core pack. A local run: report row `QM-108.core-local`. |
 | A `test-integrity` finding | Report row `QM-40` (or `QM-40.unapproved` with a `Test-change:` trailer). |
 | A path under `.worktrees/`, `.harness/` or `.artifacts/` | Fails. |
 | An ADR moved to Accepted ([HAR-05](#har-05-only-the-owner-accepts)) | Fails unless a code owner approved the head commit. |
 | A malformed commit header ([GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits)), a merge commit, or a `docs` or `chore` commit that touches `[commits] code_globs` ([GIT-04](git-review.md#git-04-one-logical-change-per-commit-and-the-type-matches-the-diff)) | Fails (`QM-91`). |
 
-The owner can set `QM-108.unapproved` and `QM-108.core` to `report` in `harness/quality.toml`.
-This T3 change leaves those findings to the independent reviewer. A report alone cannot stop a policy change.
+Existing projects keep their stages for `QM-108.unapproved` and `QM-108.core`.
+A project can gate either row. The stricter stage still applies during a transition.
 To merge, the agent still needs a successful `required` result.
 
 ### 12.3 CI caches

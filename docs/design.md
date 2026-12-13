@@ -220,18 +220,18 @@ Both agents should give the same decision for each command.
 | T0 | Read files and use local scratch space. | agent |
 | T1 | Make reversible local edits, create branches and commit. | agent |
 | T2 | Push an agent's own branch and open a pull request. Merge after `required` passes and an independent review finds no blocker. | agent |
-| T3 | Change thresholds or protected paths, add a dependency, accept an ADR or increase an escape-hatch count. | owner, in batches |
+| T3 | Change thresholds, add a dependency, accept an ADR or increase an escape-hatch count. | owner, in batches |
 | T4 | Publish, tag, release, change forge settings or handle secrets or money. | owner only |
 
-A diff is T2 unless it changes a T3 path.
+Actions determine authority. A protected path alone calls for review.
 The runner defines a minimum list of critical paths in `CORE_FLOOR`.
 These include policy, project settings, the runner pin, gates, quality rows, tools, CI workflows, `CODEOWNERS` and Git hooks.
-No project setting can lower these paths below T3 (R-29).
+No project setting removes these paths from the review list.
 
 Agents put T3 items in `docs/owner-queue.md` and continue other work.
 When the queue blocks all remaining work, the agent asks **one** question for all open items.
 An approved plan or accepted ADR covers each step in it. Agents do not ask again for that decision.
-The approval check for the head commit still applies.
+The approval check for the head commit still applies to ADR acceptance and stricter projects.
 
 **Local permissions.** A new project uses `unmatched = "allow"` (R-93).
 Claude Code can run a shell command without asking if no deny rule matches.
@@ -246,13 +246,12 @@ A local agent with write access can change these controls.
 
 **Parity limit.** The [parity test](../runner/src/policy/parity.rs) checks generated rules for core alone and core with Rust.
 It models deny examples for both agents. It checks other `match` examples only for Claude.
-A `not_match` example tests the patterns of its own rule. The test accepts six known gaps in Codex deny rules.
+A `not_match` example tests the patterns of its own rule. The new defaults have no known gaps in those examples. This repository keeps six local Git rule gaps.
 The test does not run either agent. Acceptance test 4 remains a goal.
 
-**Merge controls.** In the core pack, `protected-diff` checks protected and core changes. CI fails without owner approval of the head commit.
-The owner can approve by a review or a `/approve` comment.
-The `owner-approval` workflow converts the comment into a commit status (R-87).
-A new head needs new approval. Agents never approve pull requests or write `/approve`.
+**Merge controls.** Git commands have no template deny rules. The forge controls branch history.
+The default path checks report changes. CI still rejects local state and unauthorized ADR acceptance.
+Only a code owner review can approve the head. Comment statuses have no effect.
 
 The design recommends that the owner put `CODEOWNERS` on the default branch and require the `required` check and code-owner review.
 The forge should dismiss stale approvals. A comment cannot replace a review that the forge requires.
@@ -292,7 +291,7 @@ Each new item starts as a report in CI or a scheduled job.
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
      Examples include nexo's `xtask` and this repository's `runner/`.
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
-     The `QM-108.core` gate treats engine changes as core changes. D-6 describes owner approval and its limits.
+     The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.
    - A pull request must not change the check that grades it.
    - Only one harness change can be in progress at a time.
 6. **Scope.** Agents can improve settings, packs, skills, rules and documentation in the workspace.

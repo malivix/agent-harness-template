@@ -179,12 +179,12 @@ mod tests {
     #[test]
     fn path_rules_and_weakened_rules_count() {
         let text = edited("\"**/*.pem\"", "\"**/*.other\"").replace(
-            "id = \"git-reset-hard\"\ntier = \"T1\"\ndecision = \"deny\"",
-            "id = \"git-reset-hard\"\ntier = \"T1\"\ndecision = \"ask\"",
+            "id = \"gh-pr-merge-admin\"\ntier = \"T4\"\ndecision = \"deny\"",
+            "id = \"gh-pr-merge-admin\"\ntier = \"T4\"\ndecision = \"ask\"",
         );
         let lines = compare_to_template(&text);
         assert!(
-            lines[0].contains("rules to copy: git-reset-hard, secrets."),
+            lines[0].contains("rules to copy: gh-pr-merge-admin, secrets."),
             "{lines:?}"
         );
     }
@@ -194,10 +194,10 @@ mod tests {
     #[test]
     fn a_wider_refusal_and_another_pack_s_rule_are_not_missing() {
         let wider = edited(
-            "patterns = [\"git reset --hard\"]",
-            "patterns = [\"git reset\"]",
+            "patterns = [\"gh pr merge --admin\"]",
+            "patterns = [\"gh pr merge\"]",
         )
-        .replace("id = \"git-reset-hard\"", "id = \"own-name\"");
+        .replace("id = \"gh-pr-merge-admin\"", "id = \"own-name\"");
         assert_eq!(compare_to_template(&wider), Vec::<String>::new());
         let no_publish = edited("[\"cargo publish\"]", "[\"cargo yank\"]");
         assert_ne!(compare_to_template(&no_publish), Vec::<String>::new());

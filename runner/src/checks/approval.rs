@@ -11,7 +11,7 @@ pub struct Approval {
     /// The pull request reviews, oldest first.
     pub reviews: Vec<Review>,
     /// The commit statuses of the head commit, oldest first. Empty when the head is unknown.
-    /// The `owner-approval` workflow's status among them approves the head (ruling R-87).
+    /// For compatibility with older callers. CI leaves this empty and ignores supplied statuses.
     pub statuses: Vec<Status>,
     /// The rules of `.github/CODEOWNERS` at the merge base. Each finding's path has its own
     /// owners.

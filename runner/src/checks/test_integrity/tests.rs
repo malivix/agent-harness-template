@@ -397,11 +397,13 @@ fn trailer_without_approval_reports_in_ci_full() {
     assert_eq!(gating[0].path.as_deref(), Some(Path::new(LIB)));
 }
 
-/// With `--ci` the `owner-approval` workflow's status on the head passes a finding, as an
-/// approving review does (ruling R-87). The same status set with a personal token does not.
+/// Legacy bot and personal statuses cannot approve a lost test.
 #[test]
-fn owner_approval_status_passes_finding_in_ci() {
-    let (fixture, base) = form_one("owner_approval_status_passes_finding_in_ci", "test: drop a");
+fn legacy_owner_status_cannot_hide_a_lost_test() {
+    let (fixture, base) = form_one(
+        "legacy_owner_status_cannot_hide_a_lost_test",
+        "test: drop a",
+    );
     let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
     let approval = |creator: &str| Approval {
         reviews: Vec::new(),
@@ -419,7 +421,7 @@ fn owner_approval_status_passes_finding_in_ci() {
     };
     let approved = in_ci_with(&fixture, &base, Some(&approval(ACTIONS_BOT)));
     assert_eq!(approved.findings.len(), 1, "{:?}", approved.findings);
-    assert_eq!(approved.findings[0].qm, "QM-40.approved");
+    assert_eq!(approved.findings[0].qm, "QM-40");
     let forged = in_ci_with(&fixture, &base, Some(&approval("owner")));
     assert_eq!(forged.findings.len(), 1, "{:?}", forged.findings);
     assert_eq!(forged.findings[0].qm, "QM-40");

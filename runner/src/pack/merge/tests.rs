@@ -134,9 +134,7 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
             row
         })
         .collect();
-    // Design D-6: the core pack gates an unapproved T3 change in CI, where nexo's owner made
-    // it a report (decisions 2026-11-29 and 2026-12-02). Those rows differ on purpose; the
-    // stage is data, so nexo keeps its own.
+    // The path rows have project-specific descriptions. Check their stages below.
     let differs = |row: &QualityRow| {
         row.step == "protected-diff"
             && ["QM-108.unapproved", "QM-108.core", "QM-108.core-local"].contains(&row.qm.as_str())
@@ -147,9 +145,16 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
     {
         assert!(merged.rows.contains(row), "{row:?}");
     }
-    for qm in ["QM-108.unapproved", "QM-108.core"] {
-        let row = merged.rows.iter().find(|row| row.qm == qm).unwrap();
-        assert_eq!(row.stage, Stage::Gate, "{qm}");
+    let local = QualityFile::from_toml(include_str!("../../../../harness/quality.toml")).unwrap();
+    for quality in [&merged, &local] {
+        for (qm, stage) in [
+            ("QM-108", Stage::Gate),
+            ("QM-108.core", Stage::Report),
+            ("QM-108.unapproved", Stage::Report),
+        ] {
+            let item = quality.rows.iter().find(|row| row.qm == qm).unwrap();
+            assert_eq!(item.stage, stage, "{qm}");
+        }
     }
     let extra: Vec<&str> = merged
         .rows

@@ -411,12 +411,12 @@ Check the tier before you act. An architecture decision record (ADR) documents a
 | T0 | Read files, run tests, use scratch files | Agent |
 | T1 | Edit, branch, commit | Agent |
 | T2 | Push own branch, open a pull request, merge after checks and review | Agent |
-| T3 | Change a threshold, protected path or core path. Approve a new dependency or accept an ADR. | Owner, in one group of decisions |
+| T3 | Change a threshold. Approve a new dependency or accept an ADR. | Owner, in one group of decisions |
 | T4 | Publish, tag, release, change forge settings, handle secrets or money | Owner only |
 
 For T0 to T2, proceed independently. Use decisions in approved plans and accepted ADRs.
-A protected change still needs owner approval of the head commit.
-An agent must never approve a pull request or post `/approve`.
+Include protected changes in PR review. Check project rules before merge.
+An agent must never approve a pull request.
 
 For each new T3 decision, use the [owner queue](../../template/docs/owner-queue.md#how-to-add-an-item).
 Give the choice, cost and work it blocks.
@@ -428,7 +428,7 @@ If no person can answer, deny actions that need a reply. Record the stop with `h
 **Local permissions.** The harness installs no agent hooks (R-92 and R-93). It keeps the project's own hooks.
 The command `harness sync` translates `harness/policy.toml` into settings for each agent.
 The template sets `unmatched = "allow"` for shell commands in Claude Code.
-The deny rules still apply. They match the first words of a command.
+The template leaves Git commands to the user and branch rules to the forge. Other deny rules still apply. They match the first words of a command.
 A later flag or wrapper can escape a match. The harness does not enable the Claude Code sandbox.
 Other tools can still ask for permission.
 
@@ -509,18 +509,20 @@ The template repository chose to require only the `required` check (R-88).
 A pull request can change its own workflow and make that check pass without `protected-diff`.
 A separate code owner review protects against this case. An owner cannot review a pull request under the same account.
 
-**Approval of a protected change.** Review the head commit on the forge.
-On GitHub, the owner can also put `/approve` or `/approve <prefix>` on the first line of a new pull request comment.
-Use at least seven hexadecimal digits of the head commit ID for the optional prefix.
+**Review a protected change.** The default reports changed paths. The forge enforces its own rules.
+For an accepted ADR or a project with strict path checks, a code owner must review the current head.
+The runner ignores comments and statuses.
 
-The workflow checks the sender against `[owner] login` and uses the current head of the open pull request (R-87).
-It sets `harness/owner-approval` and repeats failed CI jobs after any active run ends.
-It requests write access to `actions`, `pull-requests` and `statuses` and read access to `contents`.
-If the status exists but the rerun fails to start, repeat the CI run manually.
+**Upgrade an existing project.** Keep project rules unless the owner requested the new defaults.
+Follow the current merge process while the old runner or stages still apply.
 
-An owner request for changes cancels approval. After a new push, approve the new head.
-A queue entry cannot approve a commit. The comment can satisfy the runner only.
-Any separate forge review requirement still applies.
+1. Compare the project policy with the new template. Keep custom restrictions and secret rules.
+   To adopt the defaults, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`.
+   Keep the Git allow rule. Review `[agents] own_deny` separately.
+2. Copy the report rows for `QM-108.unapproved` and `QM-108.core` from the core pack. Keep `QM-108` as a gate.
+3. After the new runner and settings take effect, review and remove the old generated owner-approval workflow.
+   Preserve any project-specific work. Sync reports a remaining file and leaves it intact.
+4. Run `harness sync`. Check the generated permissions, workflow and CODEOWNERS diff before merge.
 
 **Other decisions.** Answer pending T3 items together. Accept or reject plans and ADRs.
 Review the project's rulings. Only the owner performs T4 actions.

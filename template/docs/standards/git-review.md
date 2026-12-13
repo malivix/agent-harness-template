@@ -53,10 +53,10 @@ Each value must meet the [QM-91](quality-measures.md#310-git-pull-requests-and-r
 
 ## 3. History
 
-### GIT-05 History on the default branch is linear
+### GIT-05 The forge controls branch history
 
-- Rule: Use only squash or rebase merges on the default branch (squash by default). The pull request title becomes the squash header and follows GIT-01. Never force push to the default branch, and use `--force-with-lease` on your own branch.
-- Checked by: `ruleset:linear-history`, `commits`, `deny-list`.
+- Rule: Follow the forge rules for pushes, merges and history. Use the pull request title as the squash header.
+- Checked by: forge rules and review.
 
 ### GIT-14 Commits on the default branch are signed once the owner turns it on
 

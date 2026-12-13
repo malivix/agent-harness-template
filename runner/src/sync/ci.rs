@@ -13,19 +13,16 @@ pub(super) const GH: &str =
     "sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0";
 const UPLOAD: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
 
-/// `ci.yml`, `owner-approval.yml` (ruling R-87), and `scheduled.yml` when `[ci] schedule`
+/// `ci.yml` and `scheduled.yml` when `[ci] schedule`
 /// has a line.
 #[must_use]
 pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
-    let mut out = vec![
-        Output {
-            path: ".github/workflows/ci.yml".to_owned(),
-            text: ci(inputs),
-            executable: false,
-            whole: true,
-        },
-        super::owner_approval::render(inputs),
-    ];
+    let mut out = vec![Output {
+        path: ".github/workflows/ci.yml".to_owned(),
+        text: ci(inputs),
+        executable: false,
+        whole: true,
+    }];
     if !inputs.project.ci.schedule.is_empty() {
         out.push(Output {
             path: ".github/workflows/scheduled.yml".to_owned(),
@@ -519,9 +516,8 @@ mod tests {
         assert!(!scheduled.contains("contents: write"), "{scheduled}");
     }
 
-    /// The verify jobs read the head's commit statuses and the workflow run behind the owner
-    /// approval (ruling R-87), so their token may read statuses and actions; and sync writes the
-    /// owner-approval workflow.
+    /// Keep read access during migration for runners at an older merge base.
+    /// No workflow may write a status in response to a comment.
     #[test]
     fn the_verify_jobs_may_read_commit_statuses() {
         let fixture = crate::fixture::Fixture::new("ci_statuses_read");
@@ -530,7 +526,12 @@ mod tests {
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         assert_eq!(ci.matches("      statuses: read\n").count(), 2, "{ci}");
         assert_eq!(ci.matches("      actions: read\n").count(), 2, "{ci}");
-        assert!(text_of(&outputs, super::super::owner_approval::PATH).contains("/approve"));
+        assert!(
+            outputs
+                .iter()
+                .all(|output| !output.path.ends_with("owner-approval.yml")
+                    && !output.text.contains("issue_comment"))
+        );
     }
 
     /// The owner can start the scheduled tier by hand, for example to confirm a fix to it

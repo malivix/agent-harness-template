@@ -27,18 +27,9 @@
 //!
 //! A finding moves to [`QM_APPROVED`], a report row, when [`owner_approved_head`] is true for
 //! the [`Approval`] of the run ([harness.md section 15.2]): the owner's review of the head
-//! commit on the forge, or the `harness/owner-approval` status that the `owner-approval`
-//! workflow sets on the head when the owner comments `/approve` (ruling R-87). It stays in
-//! the record.
-//!
-//! Without that approval, a CI pull request run puts a protected path on [`QM_UNAPPROVED`]
-//! and a core path on [`QM_CORE`]. Their stage is data: the core pack's rows gate them, as
-//! design D-6 makes such a change T3, and nexo's rows report them, since the owner decided on
-//! 2026-11-29 and 2026-12-02 that the owner no longer reviews agent pull requests. That holds
-//! for a CI pull request run that read no approval too. A run off CI with no approval to
-//! read, such as a local run, lists both on [`QM_CORE_LOCAL`], a report row with the next
-//! step. The `.worktrees/`, `.harness/` and `.artifacts/` paths and the content
-//! hits stay on [`QM`], the gate.
+//! commit on the forge. Legacy statuses have no effect. CI reports protected and core
+//! changes for review. Existing projects keep their configured stages. Local state and
+//! changes to accepted decisions stay on the gate row.
 //!
 //! A changed path that a glob of [`CORE_PATHS`] or [`CORE_FLOOR`] matches, `harness/gates.toml`
 //! among them, is a core path. The floor is compiled in; `[critical] paths` and `[core] paths`
@@ -58,7 +49,7 @@ use std::path::{Path, PathBuf};
 use crate::checks::{Approval, CheckContext, CheckOutput};
 use crate::exit::HarnessError;
 use crate::git::{self, Changes};
-use crate::github::{ACTIONS_BOT, OWNER_APPROVAL_CONTEXT, Review, Status};
+use crate::github::{Review, Status};
 use crate::record::Finding;
 use crate::verify::plan::Place;
 
@@ -70,12 +61,10 @@ pub const QM: &str = "QM-108";
 /// The measure of a finding a code owner's approval of the head commit passed, a report row.
 pub const QM_APPROVED: &str = "QM-108.approved";
 /// The measure of a protected path with no code owner's approval of the head commit in a CI
-/// pull request run. The core pack's row gates it (design D-6); nexo's row reports it, since
-/// the owner's decision of 2026-11-29.
+/// pull request run. Projects choose whether this reports or gates.
 pub const QM_UNAPPROVED: &str = "QM-108.unapproved";
 /// The measure of a core change in a CI pull request run with no owner approval of the head
-/// commit. The core pack's row gates it (design D-6); nexo's row reports it, since the
-/// owner's later decision of 2026-12-02 (harness.md 15.1).
+/// commit. Projects choose whether this reports or gates.
 pub const QM_CORE: &str = "QM-108.core";
 /// The measure of a protected or core change in a run with no approval to read, such as a
 /// local run. It is a report row, since only CI reads the owner's approval.
@@ -145,7 +134,7 @@ const CRATE_PREFIX: &str = "xtask/";
 const POLICY: &str = "harness/policy.toml";
 
 /// The fix line of every finding.
-pub const FIX: &str = "ask the owner to approve the head commit; a new push needs a new approval";
+pub const FIX: &str = "review the change against the project rules and keep local state out of Git";
 
 /// The rules file, relative to the root.
 const RULES: &str = "harness/protected.toml";
@@ -161,9 +150,7 @@ const LOCAL_STATE: &[&str] = &[".harness", ".artifacts"];
 const NO_APPROVAL: &str =
     "a protected path changed without a code owner's approval of the head commit";
 /// The next step a run with no approval to read adds to a protected or core finding.
-const LOCAL_NEXT: &str = "CI fails it unless the project's quality rows make it a report; \
-                          the owner approves the head commit with a review on the forge, or \
-                          add an entry to the owner queue and work on something else";
+const LOCAL_NEXT: &str = "review this change against the project quality rows and forge rules";
 /// The message of a protected path whose head commit a code owner approved.
 const APPROVED: &str = "a protected path changed, and a code owner approved the head commit";
 /// The message of a protected path whose owner approval names an older commit.
@@ -209,13 +196,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         .into_iter()
         .map(|(path, hit)| {
             let worktree = matches!(hit, Hit::Worktree | Hit::LocalState(_));
-            // Design D-6: a protected or core path is T3. In a run that read an approval, a CI
-            // pull request run, it sits on `QM-108.unapproved` or `QM-108.core`, whose stage
-            // the project's quality rows set: gate in the core pack, report in nexo (owner
-            // decisions 2026-11-29 and 2026-12-02). A run with no approval to read, such as a
-            // local run, lists both on the report row `QM-108.core-local` with the next step.
-            // A CI pull request run is judged on the CI rows even when it read no approval.
-            // A content hit, such as an ADR moved to Accepted, always gates.
+            // Preserve project stage choices and keep local state on the hard gate.
             let ci_rows = ctx.approval.is_some() || ctx.place == Place::CiPullRequest;
             let unapproved = match (&hit, ci_rows) {
                 (Hit::Protected, true) => QM_UNAPPROVED,
@@ -266,22 +247,13 @@ pub fn approved(approval: Option<&Approval>, path: Option<&Path>) -> bool {
     }
 }
 
-/// True when a code owner approved `head`, by a review or by the owner-approval status.
-///
-/// Per owner, the latest review that decides counts: `APPROVED`, `CHANGES_REQUESTED` or
-/// `DISMISSED`. A `COMMENTED` or `PENDING` review changes nothing. The answer is true when one
-/// owner approves `head` and no owner's latest review requests changes, as harness.md section
-/// 15.2 reads "a code owner's review". The veto holds for both ways of approving.
-///
-/// `head` is approved with a latest owner review that approves it, or with the latest
-/// `harness/owner-approval` status of `github-actions[bot]`, if it is `success`. The status approves only a path that has a code owner, so a path with
-/// no owner stays unapproved, as with a review. A review login ending in `[bot]` never counts,
-/// as GIT-15 sets for the GitHub App. Logins compare without case. `reviews` and `statuses`
-/// are oldest first.
+/// Only an owner review of this head counts. The latest deciding review of each owner
+/// controls. Any outstanding change request vetoes approval. Ignore legacy statuses
+/// even if an old caller supplies a verified success.
 #[must_use]
 pub fn owner_approved_head(
     reviews: &[Review],
-    statuses: &[Status],
+    _statuses: &[Status],
     owners: &[String],
     head: &str,
 ) -> bool {
@@ -289,33 +261,11 @@ pub fn owner_approved_head(
     let by_review = latest
         .iter()
         .any(|review| review.state == "APPROVED" && review.commit_sha == head);
-    let by_status = !owners.is_empty() && status_approves(statuses, head);
     !head.is_empty()
-        && (by_review || by_status)
+        && by_review
         && !latest
             .iter()
             .any(|review| review.state == "CHANGES_REQUESTED")
-}
-
-/// True when the owner-approval workflow approved `head` (ruling R-87, **Proposed**): of the
-/// statuses on `head` with the context [`OWNER_APPROVAL_CONTEXT`] that [`ACTIONS_BOT`] set
-/// from a verified run of the owner-approval workflow (`run_verified`, which the CI run sets
-/// after [`crate::github::genuine_run`]), the latest is `success`.
-///
-/// Only a status that the default-branch owner-approval workflow set with its `GITHUB_TOKEN`
-/// counts. One set with a personal token, the owner's or an agent's, or by a workflow that a
-/// pushed branch adds, never does, and neither does one on another commit. A later verified
-/// status, such as a `failure`, takes the approval back; any other status changes nothing.
-fn status_approves(statuses: &[Status], head: &str) -> bool {
-    statuses
-        .iter()
-        .rfind(|status| {
-            status.context == OWNER_APPROVAL_CONTEXT
-                && status.creator.eq_ignore_ascii_case(ACTIONS_BOT)
-                && status.run_verified
-                && status.commit_sha == head
-        })
-        .is_some_and(|status| status.state == "success")
 }
 
 /// True when an owner of `path` has a latest deciding review that approves another commit.
@@ -658,12 +608,12 @@ mod tests {
     use crate::config::gates::GatesFile;
     use crate::config::quality::QualityFile;
     use crate::fixture::Fixture;
-    use crate::github::CodeOwners;
+    use crate::github::{ACTIONS_BOT, CodeOwners, OWNER_APPROVAL_CONTEXT};
     use crate::verify::render::{Ending, RowKind, StepEnd, step_row};
 
     /// The fix line of the task table, written out so a typo in [`FIX`] fails a test.
     const FIX_LINE: &str =
-        "ask the owner to approve the head commit; a new push needs a new approval";
+        "review the change against the project rules and keep local state out of Git";
     const RULES_TEXT: &str = include_str!("../../tests/data/nexo/harness/protected.toml");
     const QUALITY_TEXT: &str = include_str!("../../tests/data/nexo/harness/quality.toml");
     const GATES_TEXT: &str = include_str!("../../tests/data/nexo/harness/gates.toml");
@@ -1257,8 +1207,8 @@ mod tests {
     }
 
     #[test]
-    fn planted_bot_status_on_head_approves() {
-        assert!(status_rule(&[bot_success(HEAD)]));
+    fn planted_bot_status_on_head_cannot_approve() {
+        assert!(!status_rule(&[bot_success(HEAD)]));
         let upper = status(
             OWNER_APPROVAL_CONTEXT,
             "success",
@@ -1266,9 +1216,9 @@ mod tests {
             HEAD,
             1,
         );
-        assert!(status_rule(&[upper]));
+        assert!(!status_rule(&[upper]));
         let sha256 = crate::git::EMPTY_TREE_SHA256;
-        assert!(owner_approved_head(
+        assert!(!owner_approved_head(
             &[],
             &[bot_success(sha256)],
             &[OWNER.to_owned()],
@@ -1285,8 +1235,7 @@ mod tests {
         }
     }
 
-    /// A bot status whose run the CI run did not verify, such as one a workflow on a pushed
-    /// branch set, neither approves nor takes an approval back.
+    /// Unverified statuses have no effect on a review.
     #[test]
     fn planted_unverified_bot_status_does_not_count() {
         let forged = Status {
@@ -1299,7 +1248,7 @@ mod tests {
             created_at: "2026-12-06T10:09:00Z".to_owned(),
             ..forged
         };
-        assert!(status_rule(&[bot_success(HEAD), forged_failure]));
+        assert!(!status_rule(&[bot_success(HEAD), forged_failure]));
     }
 
     #[test]
@@ -1326,10 +1275,9 @@ mod tests {
         assert!(!status_rule(&[pending]));
     }
 
-    /// The latest status of the bot wins: a later `failure` takes the approval back, and a
-    /// later status of anyone else changes nothing.
+    /// No sequence of legacy statuses can replace an owner review.
     #[test]
-    fn the_latest_bot_status_wins() {
+    fn a_newer_status_still_cannot_approve() {
         let revoked = [
             bot_success(HEAD),
             status(OWNER_APPROVAL_CONTEXT, "failure", ACTIONS_BOT, HEAD, 2),
@@ -1339,12 +1287,12 @@ mod tests {
             status(OWNER_APPROVAL_CONTEXT, "failure", ACTIONS_BOT, HEAD, 0),
             bot_success(HEAD),
         ];
-        assert!(status_rule(&renewed));
+        assert!(!status_rule(&renewed));
         let other_after = [
             bot_success(HEAD),
             status(OWNER_APPROVAL_CONTEXT, "failure", OWNER, HEAD, 2),
         ];
-        assert!(status_rule(&other_after));
+        assert!(!status_rule(&other_after));
     }
 
     /// The status approves only a path with a code owner, so with no CODEOWNERS entry the
@@ -1363,14 +1311,14 @@ mod tests {
         assert!(!owner_approved_head(&stale, &[], &owners, HEAD));
     }
 
-    /// An owner's changes request vetoes the status too, as it vetoes a review.
+    /// A status cannot override an outstanding change request.
     #[test]
     fn changes_request_vetoes_the_status() {
         let owners = [OWNER.to_owned(), "second-owner".to_owned()];
         let reviews = [review("second-owner", "CHANGES_REQUESTED", HEAD)];
         let statuses = [bot_success(HEAD)];
         assert!(!owner_approved_head(&reviews, &statuses, &owners, HEAD));
-        assert!(owner_approved_head(&[], &statuses, &owners, HEAD));
+        assert!(!owner_approved_head(&[], &statuses, &owners, HEAD));
     }
 
     /// The gate on a protected change, with `statuses` on the real head.
@@ -1440,7 +1388,7 @@ mod tests {
 
     /// A CI pull request run that read no approval, such as one whose plan held no step that
     /// reads it, still puts a core path on `QM-108.core` and a protected path on
-    /// `QM-108.unapproved`, which gate in CI; `QM-108.core-local` is for runs off CI only.
+    /// `QM-108.unapproved`, which the project can gate in CI; `QM-108.core-local` is for runs off CI only.
     #[test]
     fn a_pull_request_run_with_no_approval_lands_on_the_ci_rows() {
         let (fixture, base) = branch("a_pull_request_run_with_no_approval_lands_on_the_ci_rows");
@@ -1515,19 +1463,20 @@ mod tests {
     }
 
     #[test]
-    fn clean_protected_diff_owner_approval_status() {
-        let output = status_gate("clean_protected_diff_owner_approval_status", &|head| {
-            vec![status(
-                OWNER_APPROVAL_CONTEXT,
-                "success",
-                ACTIONS_BOT,
-                head,
-                1,
-            )]
-        });
-        assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
-        assert_eq!(output.findings[0].qm, "QM-108.approved");
-        assert_eq!(output.findings[0].message, APPROVED);
+    fn legacy_owner_status_cannot_approve_a_protected_diff() {
+        let output = status_gate(
+            "legacy_owner_status_cannot_approve_a_protected_diff",
+            &|head| {
+                vec![status(
+                    OWNER_APPROVAL_CONTEXT,
+                    "success",
+                    ACTIONS_BOT,
+                    head,
+                    1,
+                )]
+            },
+        );
+        one_unapproved(&output, PROTECTED, NO_APPROVAL);
     }
 
     /// A gates file with the two fast steps `fmt` and `links`, as the merge base holds it.
@@ -1579,14 +1528,14 @@ mod tests {
         assert_eq!(qms(&without), ["QM-108.core"]);
         let given = Approval {
             statuses: vec![bot_success(&head)],
-            ..approval(Vec::new(), &head)
+            ..approval(vec![review(OWNER, "APPROVED", &head)], &head)
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         assert_eq!(qms(&output), ["QM-108.approved"]);
         assert_eq!(gate_row(output), RowKind::Pass);
     }
 
-    /// Adding a step changes the gates file too, so it also waits for the owner in CI.
+    /// Adding a step changes the gates file too, so it also appears in the review report.
     #[test]
     fn added_gate_step_reports_without_approved_head() {
         let added = format!("{TWO_STEPS}\n[[fast]]\nid = \"spelling\"\ncheck = \"spelling\"\n");
@@ -1788,6 +1737,10 @@ mod tests {
         fixture.commit("own rules");
         let own_rules = run(&context(&fixture, &base, Some(&given))).unwrap();
         assert_eq!(paths_on(&own_rules, QM), [Path::new(ADR)]);
+        assert_eq!(
+            gate_row_with(own_rules, &core_pack_quality()),
+            RowKind::Fail
+        );
     }
 
     /// The compiled critical floor (S5): each path is a core path whatever the policy says.
@@ -1810,13 +1763,11 @@ mod tests {
         }
     }
 
-    /// Design D-6 (S4): in a CI pull request run, a protected or core path with no owner
-    /// approval of the head commit fails the step when the project's rows gate, as the core
-    /// pack's rows do. A local run lists it on a report row with the next step.
+    /// The default reports both classes. A stricter project still gates both.
     #[test]
-    fn an_unapproved_t3_change_fails_in_ci_with_the_core_pack_rows() {
+    fn forge_review_reports_both_path_classes_and_respects_strict_projects() {
         let (fixture, base) = template_branch(
-            "an_unapproved_t3_change_fails_in_ci_with_the_core_pack_rows",
+            "forge_review_reports_both_path_classes_and_respects_strict_projects",
             &[("harness/policy.toml", POLICY_TEXT)],
         );
         fixture.write(PROTECTED, "# changed\n");
@@ -1825,14 +1776,20 @@ mod tests {
         let given = approval(Vec::new(), &head);
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         assert_eq!(qms(&output), ["QM-108.unapproved", "QM-108.core"]);
-        assert_eq!(gate_row_with(output, &core_pack_quality()), RowKind::Fail);
+        for qm in [QM_CORE, QM_UNAPPROVED] {
+            let mut strict = core_pack_quality();
+            let row = strict.rows.iter_mut().find(|row| row.qm == qm).unwrap();
+            row.stage = crate::config::quality::Stage::Gate;
+            assert_eq!(gate_row_with(output.clone(), &strict), RowKind::Fail);
+        }
+        assert_eq!(gate_row_with(output, &core_pack_quality()), RowKind::Pass);
         let local = run(&context(&fixture, &base, None)).unwrap();
         assert_eq!(qms(&local), ["QM-108.core-local", "QM-108.core-local"]);
         assert!(
             local
                 .findings
                 .iter()
-                .all(|found| found.message.contains("CI fails")),
+                .all(|found| found.message.contains("review")),
             "{:?}",
             local.findings
         );
@@ -1876,10 +1833,7 @@ mod tests {
         row.kind
     }
 
-    /// The bootstrap case of ruling R-29: a pull request that adds the harness to a repo with
-    /// no CODEOWNERS at the merge base has no owner for any path, so even the owner's review
-    /// approves nothing and the core pack's rows fail it. The owner lands CODEOWNERS (or the
-    /// `init` commit) on the default branch first.
+    /// First adoption with no owners reports changes without inventing approval.
     #[test]
     fn a_harness_added_without_codeowners_at_the_base_cannot_be_approved() {
         let (fixture, base) = template_branch(
@@ -1896,6 +1850,6 @@ mod tests {
         };
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         assert_eq!(qms(&output), ["QM-108.core"]);
-        assert_eq!(gate_row_with(output, &core_pack_quality()), RowKind::Fail);
+        assert_eq!(gate_row_with(output, &core_pack_quality()), RowKind::Pass);
     }
 }

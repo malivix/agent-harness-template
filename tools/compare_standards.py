@@ -1,4 +1,4 @@
-"""Compare rules, tables, decisions and inline code in two docs/standards folders.
+"""Compare rules, tables, authority, decisions and inline code in two docs/standards folders.
 
 Use this optional check during a rewrite. A difference needs review.
 The tool recognizes the template's Markdown format. Review the meaning separately.
@@ -9,6 +9,7 @@ import os
 import re
 import stat
 from collections import Counter, defaultdict
+from hashlib import sha256
 from itertools import islice
 from pathlib import Path
 
@@ -18,26 +19,69 @@ ROW = re.compile(rf"^\|\s*({ID}|T[0-9]+)(?=\b|\s|\||$)")
 LABEL = re.compile(r"\*\*(?:Proposed|Decided|Retired|unverified)\*\*")
 DIVIDER = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+AUTHORITY_HEADINGS = {"# Agent conduct", "## Autonomy tiers", "## Source order"}
+SECTION = re.compile(r"^ {0,3}(#{1,2})(?:[ \t]+(.*)|$)")
+LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+]|[0-9]+[.)])\s")
+
+
+def mask_examples(lines):
+    """Replace fenced examples with blank lines. Preserve positions and table breaks."""
+    fence = None
+    for line in lines:
+        if fence:
+            if re.fullmatch(rf" {{0,3}}{fence}{fence[0]}*[ \t]*", line):
+                fence = None
+            yield ""
+        elif opening := FENCE.match(line):
+            fence = opening[1]
+            yield ""
+        else:
+            yield line
+
+
+def find_authority(text):
+    """Keep ordered section fingerprints without retaining a second copy of the words."""
+    digest = None
+    start = occurrence = 0
+    seen = Counter()
+    for number, line in enumerate(mask_examples(text.splitlines()), start=1):
+        heading = SECTION.match(line)
+        if heading:
+            if digest is not None:
+                yield start, (occurrence, digest.digest())
+            title = re.sub(r"[ \t]+#+[ \t]*$", "", heading[2] or "").strip()
+            key = f"{heading[1]} {title}"
+            digest = None
+            if key in AUTHORITY_HEADINGS:
+                seen[key] += 1
+                occurrence = seen[key]
+                start = number
+                digest = sha256()
+        if digest is None:
+            continue
+        # A soft wrap separates words. A new list item or code indent can change
+        # what the reader sees. The newline marker cannot occur within a line.
+        if not line.strip():
+            continue
+        if LIST_MARKER.match(line) or line.startswith(("    ", "\t")):
+            digest.update(b"\n")
+        else:
+            line = line.lstrip()
+        digest.update(line.rstrip().encode("utf-8") + b" ")
+    if digest is not None:
+        yield start, (occurrence, digest.digest())
 
 
 def entries(text):
     """Keep the text of each occurrence. One ID can have several rows."""
-    rule = fence = None
+    rule = None
     section = ()
     header = ""
     headings = {}
     lines = text.splitlines()
-    for i, line in enumerate(lines):
+    for i, line in enumerate(mask_examples(lines)):
         if not line.startswith("|"):
             header = ""
-        if fence:
-            if re.fullmatch(rf" {{0,3}}{fence}{fence[0]}*[ \t]*", line):
-                fence = None
-            continue
-        opening = FENCE.match(line)
-        if opening:
-            fence = opening[1]
-            continue
         heading = re.match(r"^(#{1,6})\s", line)
         if heading:
             depth = len(heading[1])
@@ -155,6 +199,9 @@ def read(root, *, baseline=False):
                 "save the file as UTF-8",
             ) from error
         counts["word"] += len(text.split())
+        for line, fingerprint in find_authority(text):
+            records[path.relative_to(root), "authority"].append((line, fingerprint))
+            counts["authority section"] += 1
         for key, line, section, body in entries(text):
             records[path.relative_to(root), key].append((line, (section, body)))
             if body.startswith("|"):
@@ -188,6 +235,7 @@ def read(root, *, baseline=False):
         "owner",
         "label",
         "literal",
+        "authority section",
     )
     print(f"{root}  " + ", ".join(map(count, labels)))
     return records

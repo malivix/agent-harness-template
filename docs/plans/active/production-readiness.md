@@ -56,6 +56,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [authority changes](#can-a-shorter-guide-lose-an-owner-decision). Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Compare independent standards. Run `python3 -B -m unittest tools.test_compare_standards`.
 - [x] Check [excluded packages](#can-an-excluded-package-break-a-workspace). Run `python3 -B tools/probe_cargo_paths.py -v`.
 - [x] Check [local rule excerpts](#can-an-agent-find-a-local-rule-offline). Run `python3 -B -m unittest tools.test_read_standard`.
@@ -88,6 +89,8 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [authority trial](#can-a-shorter-guide-lose-an-owner-decision) detected nine edits. Next, check a real local rewrite against its original.
 
 - 2026-12-13. The [workspace trial](#can-a-workspace-share-one-standards-folder) ruled out shared files. Next, measure which rules a team reads across units.
 
@@ -220,6 +223,42 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 The trials used disposable projects on one macOS host. The setup timing trials used release builds.
 The other local runner trials used debug builds unless specified.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can a shorter guide lose an owner decision?
+
+Yes. Use the [comparison](../../../tools/compare_standards.py) before accepting a shorter reference.
+Review every reported authority change. The tool cannot decide who has authority.
+
+**Size trial.** I removed prose outside the existing records from a disposable core installation at `7c3e2ce`.
+I kept headings, tables, links and lines with inline code. The count fell from 39,501 to 37,483 words.
+The fast gate and the old comparison passed. The edit lost the minimum tier for critical paths and the source order.
+I rejected the edit. The current rules, table rows, owners, status lines and decision labels alone use 21,280 words.
+I counted each source line once. Keeping all those lines unchanged cannot meet the 15,000-word target.
+
+**Prediction.** Detect all nine edits below. Accept a blank line, a wrapped sentence and an unrelated prose edit.
+The old comparison detected none. The new comparison detected all nine. Both accepted all three controls.
+The fast gate passed all 12 cases. This optional comparison adds no gate.
+
+| Location | Separate edits |
+| --- | --- |
+| [Agent conduct](../../../template/docs/standards/agent-conduct.md) | Give an agent the owner's right to change rules. |
+| [Autonomy tiers](../../../template/docs/standards/agent-conduct.md#autonomy-tiers) | Lower T3 to T1. Ask again. Ask on every change. Ignore earlier decisions. Disable the sandbox. Remove approval of the head commit. |
+| [Source order](../../../template/docs/standards/README.md#source-order) | Exchange the first two sources. Decide a conflict alone. |
+
+The tool compares the introduction under `# Agent conduct` and the sections under `## Autonomy tiers` and `## Source order`.
+It stops each comparison at the next level one or two heading. It keeps list order and indentation.
+It ignores blank lines and fenced examples for this comparison. A simple line wrap between words can give the same result.
+Other records, such as a complete rule, still use their original comparison.
+The section titles must match. Review other headings, Markdown rendering and meaning separately.
+
+**Repeat one case**
+
+1. Follow the [copy procedure](#can-a-workspace-share-one-standards-folder) with two independent copies of the core standards.
+2. In the second copy of `agent-conduct.md`, change only the minimum tier in the sentence about critical paths to T1.
+3. Run `python3 -B tools/compare_standards.py "$before" "$after"`.
+   Expect exit 1 and `changed authority  agent-conduct.md:10` for the template at `7c3e2ce`.
+   A change points to the new heading. A removal points to the old heading.
+4. Restore the sentence and repeat the command. Expect exit 0 and `0 removed, 0 changed, 0 added`.
 
 ### Can a workspace share one standards folder?
 

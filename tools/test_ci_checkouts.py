@@ -5,6 +5,7 @@ import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -58,8 +59,9 @@ class Checkouts(unittest.TestCase):
             self.jobs.append(dict(JOB, name=name, id=number, steps=steps))
             self.api[f"actions/jobs/{number}/logs"] = log(name)
 
-    def invoke(self, mode, code, message):
-        args = ["7", "42", "--reviewed", BASE, HEAD, mode, str(self.file), "--checkouts"]
+    def invoke(self, mode, code, message, digest=None):
+        argument = str(self.file) if digest is None else digest
+        args = ["7", "42", "--reviewed", BASE, HEAD, mode, argument, "--checkouts"]
         output = StringIO()
         with redirect_stdout(output):
             value = probe_merge.main(args, self.api.__getitem__)
@@ -130,6 +132,19 @@ class Checkouts(unittest.TestCase):
         self.api["actions/jobs/97/logs"] = log("full")
         self.jobs[2]["steps"][0]["name"] = None
         self.invoke("--save", 1, "full")
+
+    def test_digest_keeps_both_checkout_checks_after_the_record_is_removed(self):
+        self.invoke("--save", 0, "saved")
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.file.unlink()
+        self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
+        self.run["pull_requests"] = []
+        for number, tier in ((96, "fast"), (97, "full")):
+            key = f"actions/jobs/{number}/logs"
+            for commit, code in ((HEAD, 1), (PREVIEW, 0)):
+                self.api[key] = log(tier).replace(PREVIEW, commit)
+                message = "checkout-mismatch" if code else "tree matches"
+                self.invoke("--check-digest", code, message, digest)
 
     def test_valid_and_invalid_checkout_after_squash(self):
         self.invoke("--save", 0, "saved")

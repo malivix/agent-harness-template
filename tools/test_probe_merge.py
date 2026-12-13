@@ -1,9 +1,14 @@
 """Replay the three GitHub responses without a network or a token."""
 
+import json
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HEAD = "a" * 64
 BASE = "b" * 64
@@ -135,6 +140,87 @@ class MergeProbeTest(unittest.TestCase):
         pr = {"state": "closed", "merged_at": "2026-01-01T10:01:00Z"}
         report = self.replay(1, "link", pr=pr, run={"pull_requests": []})
         self.assertIn("before", report)
+
+
+def fuzz_record(data):
+    """Feed arbitrary bytes to the shared file and response decoder."""
+    if __package__:
+        from . import probe_merge
+    else:
+        import probe_merge
+
+    def reject_constant(_):
+        raise ValueError
+
+    def reject_repeated(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError
+            result[key] = value
+        return result
+
+    try:
+        expected = json.loads(data, parse_constant=reject_constant, object_pairs_hook=reject_repeated)
+    except (ValueError, RecursionError):
+        expected = None
+    try:
+        actual = probe_merge.decode_record(data)
+    except probe_merge.RecordError:
+        if isinstance(expected, dict):
+            raise AssertionError("rejected a valid record") from None
+        return
+    if not isinstance(expected, dict) or actual != expected:
+        raise AssertionError("accepted an invalid or changed record")
+
+
+class RecordCorpusTest(unittest.TestCase):
+    def test_file_and_response_decoder(self):
+        for seed in (b'{"job":95}\n', b'{"jobs":[{"id":95}]}', b'{"job":95,"jo\\u0062":96}',
+                     b'{"run":NaN}', b'{"run":Infinity}', b'{"run":-Infinity}', b'\xff', b'[]'):
+            with self.subTest(seed=seed):
+                fuzz_record(seed)
+                for index in range(len(seed)):
+                    for value in (0, 34, 92, 255):
+                        fuzz_record(seed[:index] + bytes([value]) + seed[index + 1:])
+
+
+class ResponseTest(unittest.TestCase):
+    def read(self, program):
+        if __package__:
+            from . import probe_merge
+        else:
+            import probe_merge
+        return probe_merge.read_response([sys.executable, "-c", program])
+
+    def test_cli_rejects_conflicting_fields_in_the_first_response(self):
+        with TemporaryDirectory() as folder:
+            gh = Path(folder) / "gh"
+            gh.write_text("""#!/bin/sh
+test "$1" = api && test "$2" = 'repos/{owner}/{repo}/actions/runs/42' || exit 1
+test ! -e called || exit 1
+: > called
+printf '%s\\n' '{"id":42,"id":43}'
+""")
+            gh.chmod(0o700)
+            tool = Path(__file__).with_name("probe_merge.py").resolve()
+            result = subprocess.run(
+                [sys.executable, "-B", tool, "7", "42", "--check-digest", "a" * 64],
+                cwd=folder, env={"PATH": folder}, capture_output=True, text=True, timeout=5,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("(record-duplicate)", result.stdout)
+        self.assertEqual(result.stderr, "")
+
+    def test_duplicate_repository_id_is_incomplete_evidence(self):
+        with self.assertRaisesRegex(ValueError, "record-duplicate"):
+            self.read("""print('{"repo":{"id":101,"id":102}}')""")
+
+    def test_use_the_complete_github_response_or_reject_it(self):
+        prefix = "import sys; sys.stdout.write('{}'.ljust(8 * 1024 * 1024"
+        self.assertEqual(self.read(prefix + "))"), {})
+        with self.assertRaisesRegex(ValueError, "record-response"):
+            self.read(prefix + " + 1))")
 
 
 if __name__ == "__main__":

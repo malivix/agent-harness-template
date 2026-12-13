@@ -137,6 +137,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. The [measure notes trial](#can-an-excerpt-lose-an-exception) found ten omitted details.
+  The comparison now flags edits to the notes. Next, check decisions on local exceptions with independent readers.
+
 - 2026-12-13. The [ordered comparison](#can-the-checker-compare-one-step-at-a-time) kept all 1,050 findings in the count.
   Peak Python allocations fell by 87% at 400 units. Next, measure the runner and the complete command near the file limit.
 
@@ -251,6 +254,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Show notes with measures. Exclude retired definitions. See [R-174](../../rulings.md). | The same row can apply to different items after an edit to the surrounding text. |
 | 2026-12-13 | **Proposed.** Compare ordered steps separately after validation. See [R-173](../../rulings.md). | The report needs five examples per problem and an exact count. |
 | 2026-12-13 | **Proposed.** Preview missing settings and report local overrides. See [R-172](../../rulings.md). | The runner can add steps that require different tools. |
 | 2026-12-13 | **Proposed.** Compare steps with retained tool rows. See [R-171](../../rulings.md). | The runner can read the files separately and reject a reference during verification. |
@@ -289,6 +293,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Compare notes with measures | 1/11 → 11/11 edits detected | helped | The edits changed scope without changing a row. |
+| Show measure notes | 86 → 103 words per ID at the median with all packs | tradeoff | The longer output includes ten selected details. We have no measure of decision quality. |
 | Compare one step at a time | 7.70 → 1.03 MB at 400 units | helped | The comparison kept the input bytes. This measures Python allocations only. |
 | Preview folder settings | 50/50 predictions matched in three series | agreement only | These comparisons measure agreement with installation. We have no measure of team performance. |
 | Check retained pins | 0/6 → 6/6 missing pins found | helped | The optional check compares the actual tool keys in both files. |
@@ -743,6 +749,46 @@ It examines the named folders and their contents. It does not inspect ancestor l
 A separate copy made after the shared edit still gave exit 0. Only the earlier copy exposed the added rule.
 Review [meaning and exceptions](../../research/measurement/2026-12-12-reference-integrity.md#what-the-comparison-can-miss) separately.
 
+### Can an excerpt lose an exception?
+
+Yes. The [offline lookup](../../guide/README.md#find-a-rule-or-measure-offline) at `df9832b` found `QM-61`.
+It omitted the exception for unpublished packages. For Rust, `QM-181` omitted the exemption for crates with `wire = true`.
+The original command asked readers to open the source. It still takes a separate review to apply a rule.
+
+**Repeat on macOS ARM64 with Python 3.14.7.**
+
+1. Use the same release runner to install `core` and `core,rust,go,python,typescript` in separate disposable folders.
+2. Run the earlier and current tools on each ID separately. Keep both versions of `compare_standards.py` with their lookup tools.
+   Use the relative path `docs/standards`. Count words at whitespace in the complete output.
+3. For the all-pack copy, check the exception for `QM-61`. Check the details in the Rust lists for `QM-170` to `QM-173`
+   and `QM-177` to `QM-181`. Include the trait exemption and the `wire` condition.
+4. Copy the all-pack standards to an independent folder. Use `python3 -B tools/compare_standards.py --all BEFORE AFTER`.
+   Confirm exit 0. Change one note at a time. Compare and restore after each change. Keep the table rows and inline code.
+5. In the core quality measures, replace “except for” with “including” on line 301.
+   In the Rust supplement, reverse the trait exception on line 109.
+   On lines 111 to 114, change unused to mandatory, without to with, non-test to test and exempt to required.
+   On lines 128 to 132, reverse the conditions for the allow lists, same-file calls and the `wire` flag.
+
+| Installation | IDs found by both | Median words before | Median words now | Longer reports |
+| --- | ---: | ---: | ---: | ---: |
+| Core | 313 | 75 | 85 | 106 |
+| All packs | 407 | 86 | 103 | 132 |
+
+Each earlier output line still occurred in the corresponding report. The ten selected details appeared only in the new reports.
+The core guide example grew from 156 to 267 words. In seven runs per version the median changed from 52.9 to 54.9 ms.
+The earlier comparison flagged one edit on a line with a proposal label. The new comparison flagged all eleven.
+Both comparisons accepted the original and restored files. A `changed notes` location identifies the first note in the section.
+Read the whole section to find the edit. The comparison can flag a change to formatting alone.
+
+Run `python3 -B -m unittest tools.test_read_standard tools.test_compare_standards`.
+The tests also move a retirement between repeated headings. Retired rows alone cannot supply the comparison baseline.
+In review, swapping the notes on identical active and retired rows passed the first comparison.
+A paragraph break also changed the visible text without a finding.
+Keep each occurrence, the complete row, its retirement status and the note boundaries in the comparison.
+A `Status: Retired` or `Status: **Retired**` declaration covers its heading and descendants.
+Use the template format. Check other headings, tables, links and exceptions outside the section separately.
+These trials measure retrieval and change detection. They do not measure agent speed or team performance.
+
 ### Can an agent find a local rule offline?
 
 Use the [lookup procedure](../../guide/README.md#find-a-rule-or-measure-offline) when the ID is known.
@@ -750,7 +796,7 @@ The tool recognizes a level-three ID heading with a rule directly below it.
 It uses the five or seven standard columns for a measure.
 It treats the template's retirement, exclusion, proposal and pack lists as references.
 Check renamed sections and nonstandard Markdown separately.
-It includes related rows with IDs, lists or ranges in the first cell. It omits references in prose.
+It includes related rows with IDs, lists or ranges in the first cell. This earlier trial omitted references in prose.
 
 1. Install `core` in a disposable folder. Repeat with `core,rust,go,python,typescript`.
 2. List the rule headings and the measure rows. Compare each location and text with the output for all IDs.
@@ -762,7 +808,7 @@ It includes related rows with IDs, lists or ranges in the first cell. It omits r
 5. Remove the local rule heading. Expect ``no definition for `TEST-02` (lookup-missing)`` and exit 1, even with the Rust supplement.
 
 These counts measure output size on macOS. They cannot establish reading cost or decision quality.
-The installed core still has 39,516 words.
+The installed core had 39,516 words in this earlier trial.
 
 ### Can a new user build the runner?
 

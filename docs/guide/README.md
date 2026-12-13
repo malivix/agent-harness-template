@@ -61,7 +61,9 @@ The project owns **local** files. An upgrade keeps them.
 
 The optional tool reads local Markdown files in the template format. It skips symbolic links.
 Use exact IDs, including suffixes such as `QM-40.approved`. A parent ID does not select its parts.
-Exit 0 means each ID has a rule or a measure row. It gives no evidence that a check runs.
+For a measure, read the `Section notes` with the row. The line number identifies the start of each group.
+The tool shows notes under the same heading once. It can omit other sections and lists for other IDs.
+A retired section can supply history only. Exit 0 means each ID has a definition. It gives no evidence that a check runs.
 Exit 1 means at least one definition is missing. Exit 2 indicates invalid input or a read error.
 
 ## 2. Install the runner

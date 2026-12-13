@@ -209,3 +209,70 @@ class ReadStandardTest(unittest.TestCase):
         self.assertIn("Related row", self.lookup(1, "QM-10"))
         self.pack.write_text("## 3. Catalogue\n### 3.1 Checks\n" + rows)
         self.assertIn("Staged measure", self.lookup(0, "QM-10"))
+
+    def test_measure_includes_its_section_notes_once_with_sources(self):
+        self.pack.write_text(
+            "# Pack\n## Scope\nUse the local exception.\n\n"
+            + PACK.partition("**Proposed**\n")[2]
+            + "| QM-11 | Second count | tool | full | report | 0 | test |\n"
+            + "Skip unpublished packages.\n"
+            "~~~md\n## Wrong section\nIgnore the exception.\n~~~\n"
+            "## Scope\nUnrelated text.\n"
+        )
+        output = self.lookup(0, "QM-10", "QM-11")
+        self.assertIn("pack/checks.md:3  Section notes", output)
+        self.assertEqual(output.count("Use the local exception."), 1)
+        self.assertEqual(output.count("Skip unpublished packages."), 1)
+        self.assertNotIn("Ignore the exception.", output)
+        self.assertNotIn("Unrelated text.", output)
+        self.assertNotIn("Example only", output)
+
+    def test_local_measure_keeps_the_applicable_exception_and_continuation(self):
+        self.pack.write_text(
+            "## Counts\n"
+            "Exceptions apply to these counts.\n"
+            "- QM-10: Exclude generated files.\n"
+            "  Include local edits.\n"
+            "- QM-10.part: A different part.\n"
+            "  Keep generated files.\n"
+            + PACK.partition("**Proposed**\n")[2]
+        )
+        output = self.lookup(0, "QM-10")
+        self.assertIn("Exceptions apply to these counts.", output)
+        self.assertIn("- QM-10: Exclude generated files.\n  Include local edits.", output)
+        self.assertNotIn("A different part.", output)
+        self.assertNotIn("Keep generated files.", output)
+
+    def test_retired_status_cannot_supply_a_rule_or_measure(self):
+        for status in ("Status: **Retired**. Keep the history.", "Status: Retired"):
+            with self.subTest(status=status):
+                (self.root / "core.md").write_text(CORE.replace("Status: **Decided**", status))
+                self.pack.unlink(missing_ok=True)
+                output = self.lookup(1, "TEST-02", "QM-10")
+                self.assertIn("Related heading", output)
+                self.assertIn("Related row", output)
+                self.assertEqual(output.count("(lookup-missing)"), 2)
+
+    def test_retirement_scope_stops_at_a_peer_heading(self):
+        self.pack.write_text(
+            "# Pack\n## Counts\nStatus: **Retired**\n"
+            "### TEST-11 Old\n- Rule: Use old text.\n"
+            "## Counts\n### TEST-12 New\n- Rule: Use new text.\n"
+            "  ## Retired IDs ###\n### TEST-13 Old\n- Rule: Previous text.\n"
+        )
+        output = self.lookup(1, "TEST-11", "TEST-12", "TEST-13")
+        self.assertIn("no definition for `TEST-11`", output)
+        self.assertIn("no definition for `TEST-13`", output)
+        self.assertNotIn("no definition for `TEST-12`", output)
+        self.assertIn("Use new text.", output)
+
+    def test_do_not_label_an_active_peer_with_a_retired_status(self):
+        self.pack.write_text(
+            "# Pack\nStatus: **Decided**\n## Counts\nStatus: **Retired**\n"
+            "### TEST-11 Old\n- Rule: Use old text.\n"
+            "## Counts\n### TEST-12 New\n- Rule: Use new text.\n"
+        )
+        self.assertIn("Status: **Retired**", self.lookup(1, "TEST-11"))
+        output = self.lookup(0, "TEST-12")
+        self.assertIn("Status: **Decided**", output)
+        self.assertNotIn("Status: **Retired**", output)

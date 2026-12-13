@@ -80,6 +80,7 @@ def get_instruction_paths(template):
             for skill in (
                 "address-pr-comments",
                 "debug-a-failure",
+                "dream",
                 "improve-harness",
                 "review-change",
                 "ship-a-change",
@@ -88,6 +89,7 @@ def get_instruction_paths(template):
                 "write-test",
             )
         ),
+        Path(".agents/skills/dream/scripts/review"),
         Path(".agents/agents/fresh-reader.md"),
         Path(".agents/agents/reviewer.md"),
         Path(".claude/rules/dependencies.md"),
@@ -98,7 +100,8 @@ def get_instruction_paths(template):
     sources = {
         file.relative_to(template)
         for group in (".agents/skills", ".agents/agents", ".claude/rules")
-        for file in (template / group).rglob("*.md")
+        for pattern in ("*.md", "*.py", "review")
+        for file in (template / group).rglob(pattern)
     }
     if sources != names:
         raise AssertionError(

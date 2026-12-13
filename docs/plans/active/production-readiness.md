@@ -65,6 +65,8 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [a squash from another checkout](#can-a-second-checkout-confirm-a-squash-without-the-original-file).
+
 - [x] Replay historical defects. Check disputed grades separately with `python3 -B -m unittest tools.test_score_reviews`.
 
 - [x] Compare [merge settings](#can-a-successful-job-establish-the-review-settings). Run `python3 -B -m unittest tools.test_probe_protection`.
@@ -104,6 +106,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [handoff trial](#can-a-second-checkout-confirm-a-squash-without-the-original-file) verified ten squashes in a clean clone.
+  Next, have a separate team retain the digest before merge and compare the result afterward.
 
 - 2026-12-13. The [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) confirmed a shared false alarm.
   Next, compare reviews of complete changes. Keep the tests and grader decisions separate.
@@ -1242,6 +1247,55 @@ A simulated push during the first trial left a stale record. The probe now reads
 The local record contains branch and repository names. Keep it private.
 Anyone with write access can replace it. The reads cannot prevent another change after collection.
 A match gives no authority to merge. The probe cannot verify an independent review, owner approval or merge queue results.
+
+### Can a second checkout confirm a squash without the original file?
+
+**Yes, if the reader has a trusted digest from before the merge.** Use this optional procedure for a direct squash.
+The [original comparison](#can-an-agent-compare-the-merged-files-with-the-preview) still accepts the private file.
+
+1. After independent review and successful CI, use the open pull request and a new file.
+   Set `PR` and `RUN` to the numbers from GitHub. Set `BASE` and `HEAD` to the two full IDs from review.
+   Set `FILE` to a private path in an existing folder that supports hard links.
+
+   ```sh
+   python3 -B tools/probe_merge.py "$PR" "$RUN" --reviewed "$BASE" "$HEAD" --save "$FILE" --checkouts
+   ```
+
+2. Require exit 0. Keep the 64 lowercase hexadecimal digits after `Record SHA-256` with the review evidence before merge.
+   Keep the file private. The digest covers the exact saved bytes, including the final line feed.
+   Follow the [delivery procedure](../../../template/.agents/skills/ship-a-change/SKILL.md) for the merge.
+3. After merge, start in a clean checkout with GitHub read access. Use the same numbers and IDs.
+   Set `DIGEST` to the value recorded in step 2. Never calculate a replacement from the merged result.
+
+   ```sh
+   python3 -B tools/probe_merge.py "$PR" "$RUN" --reviewed "$BASE" "$HEAD" --check-digest "$DIGEST" --checkouts
+   ```
+
+4. Expect exit 0 and `The squash tree matches the preview.`
+   For `record-digest`, check the original file, run, attempt and merge. Keep a mismatch open.
+
+The reader rebuilds the record from GitHub. It checks both repository IDs and names on the run and its history.
+The digest covers the saved fields. It excludes the job logs and checkout ID.
+Use [both checkout checks](#did-both-jobs-check-out-the-preview) to inspect those logs separately.
+A person who can replace the digest can change the evidence. The digest cannot prove when the observation occurred,
+who made it or whether the review was independent. An editable pull request description alone cannot establish that history.
+
+**Trial on 2026-12-13.** A clean clone at `ddfb9c4` could not confirm PR 71 without the file.
+At `2ac609b`, a second clone contained no original records.
+We calculated the ten digests from retained files for PRs 62 through 71 after merge.
+Each selected run had an empty list of pull requests. All ten comparisons passed with both job logs.
+The median was 4.82 seconds with at most two comparisons at once.
+We changed one digit of each digest. All ten comparisons stopped with `record-digest`.
+This replay checks compatibility. It excludes the timing of the handoff and independent team use.
+
+**Failure checks.** The previous probe accepted conflicting job fields and a different repository ID under the same name.
+The reader now rejects duplicate fields. It limits each JSON response to 8 MiB and each saved file to 64 KiB.
+Use regular files. Check the original response separately if it exceeds the limit.
+
+Run `python3 -B -m unittest tools.test_merge_record tools.test_ci_checkouts tools.test_probe_merge`. Expect `OK`.
+On macOS, two of 20 deliberate faults escaped the first run. One removed the final line feed.
+The other bypassed the response reader. We added an earlier record digest and a command test.
+The tests then caught all 20 faults. All 68 focused tests passed on macOS and Linux ARM64.
 
 ### Did both jobs check out the preview?
 

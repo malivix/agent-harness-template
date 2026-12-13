@@ -1,10 +1,13 @@
 """Replay the three GitHub responses without a network or a token."""
 
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HEAD = "a" * 64
 BASE = "b" * 64
@@ -145,6 +148,22 @@ class ResponseTest(unittest.TestCase):
         else:
             import probe_merge
         return probe_merge.read_response([sys.executable, "-c", program])
+
+    def test_cli_rejects_conflicting_fields_in_the_first_response(self):
+        with TemporaryDirectory() as folder:
+            gh = Path(folder) / "gh"
+            gh.write_text("""#!/bin/sh
+printf '%s\\n' '{"id":42,"id":43}'
+""")
+            gh.chmod(0o700)
+            tool = Path(__file__).with_name("probe_merge.py").resolve()
+            result = subprocess.run(
+                [sys.executable, "-B", tool, "7", "42", "--check-digest", "a" * 64],
+                cwd=folder, env={"PATH": folder}, capture_output=True, text=True, timeout=5,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("(record-duplicate)", result.stdout)
+        self.assertEqual(result.stderr, "")
 
     def test_duplicate_repository_id_is_incomplete_evidence(self):
         with self.assertRaisesRegex(ValueError, "record-duplicate"):

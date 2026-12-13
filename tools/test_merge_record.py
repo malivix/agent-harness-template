@@ -94,6 +94,11 @@ class MergeRecordTest(unittest.TestCase):
         self.check_digest(self.handoff(), 0, "tree matches")
         self.assertFalse(self.file.exists())
 
+    def test_handoff_matches_the_preexisting_record_format(self):
+        # SHA-256 of the bytes saved for this fixture by the probe at ddfb9c4.
+        self.merge()
+        self.check_digest("37307c7133c48a587a23887d9d1c0d5efb7d4a274b6770bf26bb728f52cf299f", 0, "tree matches")
+
     def test_digest_requires_a_completed_merge(self):
         self.invoke("--save", 0, "saved")
         self.check_digest(sha256(self.file.read_bytes()).hexdigest(), 1, "merged")

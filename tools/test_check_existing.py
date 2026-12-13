@@ -306,6 +306,26 @@ class RetainedSteps(unittest.TestCase):
         self.assertIn("(`3` total)", output)
         self.assertNotIn("tier `fast` step `3` (settings-pin)", output)
 
+    def test_preview_keeps_excluded_setup_files_out_of_the_source_count(self):
+        (self.root / "requirements.txt").touch()
+        self.tools.write_text('[tool.lychee]\nversion = "0.0.1"\nsource = "https://example.invalid"\n')
+        cache = self.root / "build"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").touch()
+        (cache / "setup.py").touch()
+        nested = self.root / "other"
+        (nested / "harness").mkdir(parents=True)
+        (nested / "harness/project.toml").touch()
+        (nested / "setup.py").touch()
+        output = self.invoke(1, "--preview-packs", "python")
+        self.assertIn("(`3` total)", output)
+
+        conflict = self.root / "sample.py"
+        conflict.mkdir()
+        (conflict / "go.mod").touch()
+        (self.root / "app.py").touch()
+        self.assertIn("(`4` total)", self.invoke(1, "--preview-packs", "python"))
+
     def test_check_pins_in_each_tier_and_repeat_after_repair(self):
         tiers = ("fast", "full", "scheduled")
         self.gates.write_text(self.header + "".join(

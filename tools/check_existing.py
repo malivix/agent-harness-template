@@ -7,7 +7,7 @@ import selectors
 import stat
 import subprocess
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic
 from typing import NamedTuple
 
@@ -199,26 +199,39 @@ def scan_python_code(project, markers):
     found = set()
     count = 0
 
-    def fail(error):
-        raise error
+    def visit(root, relative, directory):
+        nonlocal count
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                count += 1
+                if count > ENTRY_LIMIT:
+                    raise TrialError("preview", "source scan limit reached", "check a disposable installation")
+                if entry.name.endswith(".py") and entry.is_file(follow_symlinks=False):
+                    return True
+                if not entry.is_dir(follow_symlinks=False) or entry.name in CACHE_NAMES:
+                    continue
+                path = relative / entry.name
+                if str(path) in ROOT_SKIPS or (root / path / "CACHEDIR.TAG").is_file():
+                    continue
+                if (root / path / "harness/project.toml").is_file():
+                    continue
+                child = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                try:
+                    if visit(root, path, child):
+                        return True
+                finally:
+                    os.close(child)
+        return False
 
     try:
         for unit in find_python_units(markers):
             root = project / unit
-            for folder, dirs, files, fd in os.fwalk(root, onerror=fail, follow_symlinks=False):
-                count += len(dirs) + len(files)
-                if count > ENTRY_LIMIT:
-                    raise TrialError("preview", "source scan limit reached", "check a disposable installation")
-                path = Path(folder)
-                if path != root and ((path / "CACHEDIR.TAG").is_file() or (path / "harness/project.toml").is_file()):
-                    dirs.clear()
-                    continue
-                here = path.relative_to(root)
-                dirs[:] = [d for d in dirs if d not in CACHE_NAMES and str(here / d) not in ROOT_SKIPS]
-                if any(name.endswith(".py") and stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode)
-                       for name in files):
+            directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                if visit(root, Path(), directory):
                     found.add(unit)
-                    break
+            finally:
+                os.close(directory)
     except (OSError, RecursionError):
         raise TrialError("preview", "cannot scan Python files", "use a stable readable copy") from None
     return found
@@ -231,9 +244,13 @@ def preview_settings(runner, packs, markers, names, code):
     with TemporaryDirectory(dir="/tmp") as work:
         folder = Path(work).resolve()
         if markers:
-            copy_markers(folder, markers, names)
+            # A nested setup.py can belong to a cache or a separate project.
+            # Only a selected Python unit needs its own Python source marker.
+            selected = {path for path in markers if path.suffix != ".py" or path.parent in code}
+            copy_markers(folder, selected, names)
         for unit in code:
-            (folder / unit / "sample.py").touch(exist_ok=False)
+            with NamedTemporaryFile(dir=folder / unit, suffix=".py", delete=False):
+                pass
         if run(runner, folder, build_folder_command(packs))[0]:
             raise TrialError("preview", "cannot generate pack settings", "check the pack names, runner and template")
         defaults = snapshot(folder)
@@ -513,19 +530,19 @@ def main():
         packs = args.preview_packs
         if packs is not None:
             load_toml_reader("--preview-packs")
-        need_layout = packs is not None and "gates.toml" not in inputs
-        need_python = need_layout and "python" in packs.split(",")
-        names = marker_names() if args.unit_paths or need_layout else {}
+        is_layout_needed = packs is not None and "gates.toml" not in inputs
+        is_python_scan_needed = is_layout_needed and "python" in packs.split(",")
+        names = marker_names() if args.unit_paths or is_layout_needed else {}
         markers = scan_markers(project, names) if names else set()
-        code = scan_python_code(project, markers) if need_python else set()
+        code = scan_python_code(project, markers) if is_python_scan_needed else set()
         defaults = {}
         if packs is not None:
-            defaults = preview_settings(args.runner, packs, markers if need_layout else set(), names, code)
+            defaults = preview_settings(args.runner, packs, markers if is_layout_needed else set(), names, code)
         combined = {**defaults, **inputs}
         results = {name: check(args.runner, name, data) for name, data in combined.items()}
         tables = read_retained_tables(combined, results) if args.step_settings or defaults else None
         units = check_units(args.runner, markers, names) if args.unit_paths and markers else None
-        if need_python and scan_python_code(project, markers) != code:
+        if is_python_scan_needed and scan_python_code(project, markers) != code:
             raise TrialError("changed", "Python source presence changed", "repeat with a stable copy")
         if names and scan_markers(project, names) != markers:
             raise TrialError("changed", "pack markers changed during the trial", "repeat with a stable copy")

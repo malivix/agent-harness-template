@@ -872,7 +872,14 @@ The corrected preview uses empty markers and records which Python units contain 
 I repeated the comparison in 12 layouts. These included nested projects, caches, a virtual environment and two units.
 The 12 reports matched. A second trial found two differences in four layouts on a case-insensitive volume.
 The preview changed `SETUP.PY` to `setup.py`. The first spelling selects the pack without matching the `*.py` glob.
-After the preview kept the spelling, all four reports matched. Repeat with the [preview tests](../../../tools/test_check_existing.py).
+After the preview kept the spelling, all four reports matched.
+
+**Excluded code.** At `f919864`, a copied `setup.py` from a cache or nested project could add a step.
+I tested four layouts. Three had a Python marker above the excluded file. Each preview reported four missing references instead of three.
+The fourth selected the pack inside the folder with the cache tag. It needed the step.
+After the correction, all four reports matched. The preview keeps a `.py` marker only for a unit with Python code.
+A separate scan trial used a test limit of seven entries and 5,000 files below four folders.
+I counted entries read by the Python source scan. It stopped at entry eight after the correction. It had read all 5,004.
 
 **Upgrade trial.** At the same base, I added a local tool row to a core project.
 For Rust, Go and Python I used `cargo-nextest`, `gotestsum` and `ruff`, respectively.

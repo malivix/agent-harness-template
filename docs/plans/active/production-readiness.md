@@ -36,6 +36,8 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
+The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, the guide, the rulings and this plan.
+
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
@@ -50,6 +52,7 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 
 ## Steps
 
+- [x] Check [local rule excerpts](#can-an-agent-find-a-local-rule-offline). Run `python3 -B -m unittest tools.test_read_standard`.
 - [x] Compare [run scope and counts](#which-run-describes-the-commit). Run `python3 -B tools/probe_gate_reports.py`.
 - [x] Compare [pull request links](#can-two-pull-requests-use-the-same-commits) with identical commits.
   Run `python3 -B -m unittest tools.test_probe_merge tools.test_merge_record`.
@@ -80,6 +83,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 ## Progress
 
+- 2026-12-13. Both installations returned every rule and measure. Next, compare reader decisions on exceptions outside the excerpts.
 - 2026-12-13. The [paired trial](../../research/measurement/2026-12-13-review-trial.md) finished.
   `python3 -B -m unittest tools.test_score_reviews` reported `OK`.
   Next, select fresh changes for step 3. Record the model and runner revision before the trial.
@@ -131,6 +135,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Read the installed files on demand. See [R-151](../../rulings.md). | The template lacks local edits. |
 | 2026-12-13 | **Proposed.** Cite the exact run and separate PASS from REPORT. | A retry printed one pass with no PASS row. See [R-150](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Check one complete pull request link in each mode. | The same commits can occur on different branches. See [R-149](../../rulings.md). |
 | 2026-12-13 | **Proposed.** Compare level 0 with level 3 on hosted CI. | Installation and the base build took more than half of most jobs. See [R-148](../../rulings.md). |
@@ -158,6 +163,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Rule lookup | 9,158 → 156 words | helped | Less text for the first lookup. The reader still needs the surrounding requirements. |
 | Review action and reporting steps | 3/3 → 3/3 correct decisions | confounded | One session per version used the same reports. We did not record cost for these two sessions. |
 | Include the plan in the task file | No comparison | not measured | The sessions started after the review. |
 | Full setup → short example | Same acceptance on the local tasks, lower token count | confounded | Skills and checks also changed. Native used 18,019 fewer tokens than short. See the [totals](../../research/measurement/results/2026-12-13-short-map.md#result). |
@@ -199,6 +205,25 @@ Then try the local procedure in `docs/guide/README.md`. The cost comparison does
 The trials used disposable projects on one macOS host. The setup timing trials used release builds.
 The other local runner trials used debug builds unless specified.
 Each trial checks an observable outcome. Elapsed times depend on host load.
+
+### Can an agent find a local rule offline?
+
+Use the [lookup procedure](../../guide/README.md#find-a-rule-or-measure-offline) when the ID is known.
+The tool recognizes a level-three ID heading with a rule directly below it.
+It uses the five or seven standard columns for a measure.
+It includes related rows with IDs, lists or ranges in the first cell. It omits references in prose.
+
+1. Install `core` in a disposable folder. Repeat with `core,rust,go,python,typescript`.
+2. List the rule headings and the measure rows. Compare each location and text with the output for all IDs.
+   The core returned 191 rules and 122 measures. All packs together returned 233 rules and 174 measures.
+3. Run the guide example seven times. Count words at whitespace. The core returned 156 words in 45 ms at the median.
+   The two source files had 9,158 words. With all packs, `TEST-02 TEST-15 QM-05` returned 382 words from four files with 11,925 words.
+4. Edit the `TEST-02` title. Upgrade from a template copy with a different change to that title.
+   Both projects returned the local title. The new title appeared only in the `.harness-new` copy.
+5. Remove the local rule heading. Expect `No definition for TEST-02.` and exit 1, even with the Rust supplement.
+
+These counts measure output size on macOS. They cannot establish reading cost or decision quality.
+The installed core still has 39,516 words.
 
 ### Can a new user build the runner?
 

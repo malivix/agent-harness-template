@@ -51,6 +51,18 @@ For a **merged** file, the runner combines project text with the supplied lines.
 The runner checks **generated** files against the output of `harness sync`.
 The project owns **local** files. An upgrade keeps them.
 
+### Find a rule or measure offline
+
+1. In a trusted template clone, run `template=$PWD`.
+2. In the installed project root, run `python3 -B "$template/tools/read_standard.py" docs/standards TEST-04 QM-41`.
+   Expect `### TEST-04 Production code never knows it is under test` and a `Planned measure` for `QM-41`.
+3. Open the listed files at the line numbers. Read the surrounding text for exceptions and pack requirements.
+
+The optional tool reads local Markdown files in the template format. It skips symbolic links.
+Use exact IDs, including suffixes such as `QM-40.approved`. A parent ID does not select its parts.
+Exit 0 means each ID has a rule or a measure row. It gives no evidence that a check runs.
+Exit 1 means at least one definition is missing. Exit 2 indicates invalid input or a read error.
+
 ## 2. Install the runner
 
 Follow the [runner installation steps](../../README.md#1-install-the-runner-once-per-machine).

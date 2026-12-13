@@ -50,6 +50,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [ ] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
 - [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [x] Check [index changes during recovery](#can-the-index-change-during-recovery). Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`.
 - [x] Check [recovery before an upgrade](#can-an-upgrade-restore-the-wrong-content). Run the focused examples below.
 - [x] Check the [installed instructions](#can-an-installation-pass-without-its-instructions), the examples and their isolation. Run `python3 -B -m unittest tools.test_probe_local_checks` and `python3 -B tools/probe_local_checks.py`.
 - [x] Select shared inputs for the next comparison. Run `python3 -B tools/probe_units.py --units 512 --files 32` as a control.
@@ -101,11 +102,14 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Next, check which instructions agents use in a real project with local edits.
 - 2026-12-13. The [recovery trial](#can-an-upgrade-restore-the-wrong-content) kept all 20 project copies when we recovered them before the upgrade.
   Next, test recovery when the index changes between commands.
+- 2026-12-13. The [index trial](#can-the-index-change-during-recovery) rejected both copies that differed after the index changed back.
+  Next, check a real handoff with independent evidence for the intended version.
 
 ## Decision log
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-13 | **Proposed.** Check the index entry and the recovered file separately. | A change of permission can leave the content intact. A temporary change can leave both readings equal. |
 | 2026-12-13 | **Proposed.** Check the source of each missing file before an upgrade. | A template copy can pass the gate without a project requirement. |
 | 2026-12-13 | **Proposed.** Link the core instructions from the installation guide. Check the Git listing after staging. | The links check can see files that a clone will lack. |
 | 2026-12-13 | **Proposed.** Keep the reviewer. Test the handoff separately. | The trial did not distinguish the prompts. A correct finding can cite the wrong line. |
@@ -135,6 +139,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
+| Execute permission after recovery | 0/1 → 1/1 changed mode detected | helped | The earlier content check accepted the same bytes. This comparison covers the commands and checks only. |
 | Recovery before upgrade | 0/20 → 20/20 matching copies per system | helped | The commands recovered known versions. The installation guide grew by 109 words. |
 | Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 120 words. The check still accepts empty files. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
@@ -267,7 +272,7 @@ The runner supplies the template copy in both cases. It did not delete the origi
 2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_literal_restore_leaves_the_other_edit_alone GuideExamples.test_recreated_file_survives_recovery`.
    Expect `OK`. An earlier command, `git restore` without literal paths, also changed `plan1.md` when we restored `plan[1].md`.
 3. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_upgrade_guide_commands`.
-   Expect `OK`. The test checks the order and arguments of the two Git commands in the guide.
+   Expect `OK`. The test checks the order and arguments of the Git commands in the guide.
 
 We used the runner at `0d16c17` on macOS and repeated the comparison in a Linux ARM64 container on the same host.
 We edited five files in temporary projects. We used the root README, the product vision and features,
@@ -296,6 +301,36 @@ We also created a file between the Git listing and the copy. On each system, `gi
 The [checkout-index command](https://git-scm.com/docs/git-checkout-index) returned 1 and preserved all ten.
 Both commands restored ten absent files per system. Both tests used literal paths.
 These ordered edits do not test simultaneous writes or changes to the index during recovery.
+
+### Can the index change during recovery?
+
+Yes. The [earlier example](https://github.com/malivix/agent-harness-template/blob/943b57a/docs/guide/README.md#recover-a-missing-working-copy-from-the-git-index) checked the path and the recovered content.
+A second writer changed only the execute permission. The bytes still matched.
+An entry from `git add -N` also passed the path check. Git copied zero bytes.
+Check the [index entry and the copy](../../guide/README.md#recover-a-missing-working-copy-from-the-git-index) separately.
+
+1. Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`. Expect eight tests and `OK`.
+   The tests change the index between commands in temporary repositories. They also check the working file.
+2. Run `python3 -B tools/probe_local_checks.py GuideExamples.test_upgrade_guide_commands`.
+   Expect `OK` for the order and arguments of the five commands.
+3. Run the two [upgrade examples](#can-an-upgrade-restore-the-wrong-content) with the debug runner.
+   Expect `OK` after two upgrades of each file.
+
+On one host, we tried 14 cases with each Git object format, SHA-1 and SHA-256.
+We ran them on macOS with Git 2.56.1 and in a Linux ARM64 container with Git 2.39.5.
+The first command for the object size used `git ls-files` with `%(objectsize)`. Git 2.39.5 rejected it.
+The revised example uses `git cat-file -s` with the full object ID.
+
+| Expected result per format and system | Cases | Count |
+| --- | --- | --- |
+| Accept the verified copy | Regular file, executable, unrelated staged change, line ending conversion | 4/4 |
+| Stop before copying | Intent to add, empty content, staged link, merge conflict | 4/4 |
+| Detect a changed index entry | Different content of the same length, changed execute permission | 2/2 |
+| Reject the working file despite equal index entries | Link, changed execute permission, other content or mode copied before the index changed back | 4/4 |
+
+The two index readings can agree after an intervening change. Compare the file type, execute permission and saved content.
+The trials used a fixed order of edits. They do not establish safe recovery during simultaneous writes.
+Keep a single writer for recovery.
 
 ### Can a project reach a useful check in five minutes?
 

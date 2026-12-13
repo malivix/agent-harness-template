@@ -1,4 +1,4 @@
-"""Check the delivery procedure with two local packages outside a Cargo workspace.
+"""Check Cargo recovery and two local packages outside a workspace.
 
 Run python3 -B tools/probe_cargo_paths.py after building the runner.
 The test uses temporary folders, the local toolchain and no network.
@@ -10,6 +10,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 if __package__:
     from .probe_cargo_scope import Mode, Runner, setup
@@ -62,6 +63,123 @@ def prepare(root, env):
             timeout=30,
             stdout=subprocess.DEVNULL,
         )
+
+
+class CargoCall(NamedTuple):
+    scratch: Path
+    temporary: Path
+    temporary_alias: Path
+    target: Path
+    build: Path
+    warnings: str
+    command: list[str]
+
+
+class CargoRecovery(unittest.TestCase):
+    """Run the installed shell example with local tools that record their inputs."""
+
+    def setUp(self):
+        work = TemporaryDirectory(prefix="cargo trial ")
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        install(self.root, "core")
+        skill = self.root / ".agents/skills/ship-a-change/SKILL.md"
+        section = skill.read_text().split("## Check restored Cargo inputs\n")[1]
+        self.command = section.split("```sh\n")[1].split("\n```")[0]
+        self.tools = self.root / "tools"
+        self.tools.mkdir()
+        for name in ("cargo-nextest", "cargo"):
+            tool = self.tools / name
+            tool.write_text(
+                """#!/bin/sh
+set -eu
+printf '%s\\n' "$1" >> calls
+printf '%s\\n' "$TMPDIR" "$TEMP" "$TMP" "$CARGO_TARGET_DIR" "$CARGO_BUILD_BUILD_DIR" \\
+  "${CARGO_BUILD_WARNINGS-}" "$@" > "$1.args"
+test ! -e "$TMPDIR/sample-output" || exit 73
+mkdir "$TMPDIR/sample-output"
+if test "$1" = "$fail"; then exit 42; fi
+"""
+            )
+            tool.chmod(0o700)
+
+    def read_call(self, name):
+        record = (self.root / f"{name}.args").read_text().splitlines()
+        return CargoCall(*map(Path, record[:5]), record[5], record[6:])
+
+    def invoke(self, *, fail="", targets="with-lib", expected=0, temporary_parent=None):
+        result = subprocess.run(
+            ["sh", "-c", self.command],
+            cwd=self.root,
+            env={
+                "PATH": f"{self.tools}:{os.defpath}",
+                "HOME": str(self.root),
+                "TMPDIR": temporary_parent or str(self.root),
+                "TEMP": str(self.root),
+                "TMP": str(self.root),
+                "tools": str(self.tools),
+                "targets": targets,
+                "fail": fail,
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, expected, result.stderr)
+        calls = self.root / "calls"
+        return calls.read_text().splitlines() if calls.exists() else []
+
+    def test_isolate_temporary_inputs_between_runs_and_steps(self):
+        marker = self.root / "sample-output"
+        marker.write_text("other run")
+        names = ["nextest", "test", "clippy"]
+        seen = set()
+        for attempt in (1, 2):
+            self.assertEqual(self.invoke(), names * attempt)
+            builds = set()
+            for name in names:
+                call = self.read_call(name)
+                scratch, target, build = call.scratch, call.target, call.build
+                self.assertEqual((call.temporary, call.temporary_alias), (scratch, scratch))
+                self.assertTrue((scratch / "sample-output").is_dir())
+                self.assertEqual(scratch.parent, target.parent)
+                self.assertEqual(scratch.parent, build.parent)
+                self.assertEqual(scratch.parent.parent, self.root)
+                self.assertEqual(len({target, build, scratch}), 3)
+                self.assertNotIn(scratch, seen)
+                seen.add(scratch)
+                builds.add((target, build))
+            self.assertEqual(len(builds), 1)
+            self.assertEqual(len({folder.parent for folder in seen}), attempt)
+            self.assertEqual(marker.read_text(), "other run")
+
+    def test_require_absolute_temporary_paths_for_package_subfolders(self):
+        self.invoke(temporary_parent=".")
+        call = self.read_call("nextest")
+        for folder in (call.scratch, call.temporary, call.temporary_alias, call.target, call.build):
+            self.assertTrue(folder.is_absolute(), folder)
+
+    def test_keep_the_pinned_commands_and_warning_policy(self):
+        self.assertEqual(self.invoke(), ["nextest", "test", "clippy"])
+        for name, warnings, command in (
+            ("nextest", "", "nextest run --locked --profile default --retries 0 --no-tests=fail --workspace"),
+            ("test", "", "test --locked --workspace --doc"),
+            ("clippy", "deny", "clippy --locked --workspace --all-targets"),
+        ):
+            call = self.read_call(name)
+            self.assertEqual(call.warnings, warnings)
+            self.assertEqual(call.command, command.split())
+
+    def test_binary_only_skips_documentation_tests(self):
+        self.assertEqual(self.invoke(targets="no-lib"), ["nextest", "clippy"])
+
+    def test_stop_at_the_first_failed_command(self):
+        sequence = ["nextest", "test", "clippy"]
+        for index, name in enumerate(sequence, 1):
+            with self.subTest(fail=name):
+                self.assertEqual(self.invoke(fail=name, expected=42), sequence[:index])
+                (self.root / "calls").unlink()
 
 
 class CargoPaths(unittest.TestCase):

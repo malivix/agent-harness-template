@@ -101,7 +101,9 @@ An owner comment with `/approve` can satisfy the runner. A separate review requi
 | Claude rules | [Dependencies](../../.claude/rules/dependencies.md), [docs](../../.claude/rules/docs.md), [harness](../../.claude/rules/harness.md), [tests](../../.claude/rules/tests.md) |
 
 1. Compare each file with its source under `~/src/agent-harness-template/template`. Keep intentional local edits.
-   Stop if a file is missing or empty. Confirm that `.claude/skills` and `.claude/agents` link to the corresponding folders under `.agents`.
+   Expect regular files with content. The links check can accept a folder at a file path.
+   Check the relative links with `readlink .claude/skills` and `readlink .claude/agents`.
+   Expect `../.agents/skills` and `../.agents/agents`, respectively.
 2. For Git, after staging the installation, run `git ls-files --modified --others -- .agents .claude/agents .claude/skills .claude/rules`.
    Expect no core instruction or link in the output. Keep unrelated files out of the commit.
 3. Run `harness upgrade --check --from ~/src/agent-harness-template` against the same template.

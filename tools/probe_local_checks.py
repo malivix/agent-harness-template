@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -88,36 +89,45 @@ def get_instruction_paths(template):
         for file in (template / group).rglob("*.md")
     }
     if sources != names:
-        raise RuntimeError(
-            f"Check the core instruction list: {sorted(sources ^ names)}"
+        raise AssertionError(
+            f"core paths differ (HAR-06). Check `{sorted(sources ^ names)}` against the template"
         )
     return names
 
 
 def check_contents(project, template, names):
     for name in names:
-        installed = (project / name).read_bytes()
+        path = project / name
+        if path.is_symlink() or not path.is_file():
+            raise AssertionError(
+                f"expected a regular file at `{name}` (HAR-06). Check the installed file type"
+            )
+        installed = path.read_bytes()
         if not installed.strip() or installed != (template / name).read_bytes():
-            raise RuntimeError(f"Check the installation and source of {name}")
+            raise AssertionError(
+                f"empty or different content at `{name}` (HAR-06). Compare the installation with the source"
+            )
     for group in ("agents", "skills"):
         link = project / ".claude" / group
-        if (
-            not link.is_symlink()
-            or link.resolve() != (project / ".agents" / group).resolve()
-        ):
-            raise RuntimeError(f"Check the target of .claude/{group}")
+        target = f"../.agents/{group}"
+        if not link.is_symlink() or os.readlink(link) != target or not link.is_dir():
+            raise AssertionError(
+                f"invalid relative link at `.claude/{group}` (HAR-06). Check the target `{target}`"
+            )
 
 
 def check_listing(project, listing, expected, state):
     results = {Path(line) for line in run(project, *listing).splitlines()}
     if results != expected:
-        raise RuntimeError(
-            f"Check {state} paths in the Git listing: {sorted(results ^ expected)}"
+        raise AssertionError(
+            f"unexpected {state} paths (HAR-06). Check `{sorted(results ^ expected)}` in the Git listing"
         )
 
 
-def check_staging(project, names):
+def check_staging(project):
     """Test the guide command with ignored files and unstaged deletions."""
+    install(project, "core")
+    names = get_instruction_paths(ROOT / "template")
     listing = (
         "git",
         "ls-files",
@@ -131,7 +141,9 @@ def check_staging(project, names):
     )
     guide = (project / "docs/runbooks/install-harness.md").read_text()
     if f"`{' '.join(listing)}`" not in guide:
-        raise RuntimeError("The Git command differs from the installation guide")
+        raise AssertionError(
+            "missing Git command (HAR-06). Compare the guide with the staging trial"
+        )
     paths = names | {Path(".claude/agents"), Path(".claude/skills")}
     run(project, "git", "init", "--quiet", "--template=")
     (project / ".git/info").mkdir(exist_ok=True)
@@ -168,7 +180,9 @@ def check_instructions(folder):
         )
     }
     if findings != names:
-        raise RuntimeError(f"Unexpected link results: {sorted(findings ^ names)}")
+        raise AssertionError(
+            f"link findings differ (QM-82). Check the guide links for `{sorted(findings ^ names)}`"
+        )
     upgrade = (HARNESS, "upgrade", "--from", ROOT)
     preview = run(project, *upgrade, "--check", expected=1)
     additions = {
@@ -177,16 +191,20 @@ def check_instructions(folder):
         if line.startswith("add ")
     }
     if additions != {name.as_posix() for name in names}:
-        raise RuntimeError(f"Unexpected additions in the upgrade preview: {preview}")
-    if any((project / name).exists() for name in names):
-        raise RuntimeError("The preview restored an instruction")
+        raise AssertionError(
+            f"unexpected additions (HAR-06). Compare the missing files with the preview `{preview.strip()}`"
+        )
+    for name in sorted(names):
+        if os.path.lexists(project / name):
+            raise AssertionError(
+                f"preview created `{name}` (HAR-06). Check the upgrade plan"
+            )
     run(project, *upgrade)
     check_contents(project, template, names)
     run(project, HARNESS, "check", "links")
     print(
         f"The links check found all {len(names)} missing instructions. Upgrade restored them."
     )
-    check_staging(project, names)
 
 
 def check_make(root):
@@ -251,7 +269,24 @@ def check_python(root):
     print("uv sync --locked restored both checks. The test detected the fault.")
 
 
+class GuideExamples(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_instruction_recovery(self):
+        check_instructions(self.root)
+
+    def test_git_staging(self):
+        check_staging(self.root)
+
+    def test_make(self):
+        check_make(self.root)
+
+    def test_python(self):
+        check_python(self.root)
+
+
 if __name__ == "__main__":
-    for example in (check_instructions, check_make, check_python):
-        with TemporaryDirectory() as folder:
-            example(Path(folder))
+    unittest.main()

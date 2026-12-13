@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,200 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,211 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -131,7 +131,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Fixture probe | 0/3 → 3/3 incomplete repairs detected | helped | Both versions passed the control with separate parent folders. |
 | Names across processes | 0/3 → 3/3 additional changes detected | helped | The first revision checked names only in one process. |
 | Private runner changes | 25/65 → 0/65 failed pairs | confounded | Several helpers changed together. The test schedule can vary. |
-| Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 109 words. The check still accepts empty files. |
+| Core links | 0/14 → 14/14 missing files in a clone | helped | The guide grew by 120 words. The check still accepts empty files. |
 | Setup examples | 8/16 → 16/16 correct shell results | helped | Both shells now stop after a failed clone or build. The template runbook adds 39 words. |
 | Build from the runner folder | Exit 101 → 0 | helped | The same machine picked up the pinned compiler. These timings do not measure other toolchains. |
 | Cargo command in the delivery skill | 0/2 → 2/2 planted faults detected | helped | The wider command caught both failures in the Git workspace with a root package. The instruction adds 30 words. We tested the commands directly. |
@@ -201,14 +201,20 @@ We compared the template at `c6b5c13` with the revised guide on macOS with the s
 We repeated the revised checks in a Linux ARM64 container on the same host.
 
 1. Run `python3 -B tools/probe_local_checks.py` with the debug runner and cached Python tools.
-   The first trial installs the core in a temporary folder. It checks the files and the two Claude links.
+   The recovery trial installs the core in a temporary folder. It checks the files and the two Claude links.
    It removes all 14 files together. Expect a finding for each path in the guide.
    The upgrade preview must list all 14 additions and leave the files absent.
    The upgrade must restore the source bytes. The links check must then pass.
-2. Repeat in a Git repository. Remove each file separately. Stage each deletion, check links and restore the file.
+2. The Git trial uses a separate installation. Run it alone with `python3 -B tools/probe_local_checks.py GuideExamples.test_git_staging`.
+   It compares the Git listing with all 16 paths before staging, after staging and after deletion.
+3. For the clone trial, build the debug runner. In a new temporary folder, run `git init -b main`.
+   Set `T` to the absolute template checkout path. Add `$T/runner/target/debug` to the front of `PATH`.
+   Run `harness init --from "$T" --packs core --name sample --owner example --layout repo --vcs git`.
+   Stage the installation and commit it. For each file in the list, use `git rm -- "$file"`.
+   Run `harness check links`. Restore with `git restore --source=HEAD --staged --worktree -- "$file"`.
    Then commit all 14 deletions. Run `harness check links`, `harness check-harness` and `harness verify fast`.
-   Clone the repository. Check links again.
-3. Keep the files on disk and ignore the delivery skill and the four Claude rules before staging.
+   Run `git clone --no-local . ../copy` with a new destination. Check links in that copy.
+4. In a new installation, keep the files on disk. Ignore the delivery skill and the four Claude rules before staging.
    Compare the Git listing in the guide with the findings in a new clone.
 
 | Case | Original | Revised |
@@ -227,7 +233,9 @@ The Git listing also identified all 16 ignored paths when we tested each separat
 With five ignored files on disk, the fast gate and upgrade preview passed. The clone lacked all five.
 The first probe missed an empty rule and an incorrect target for the skills link. The revised probe detected both.
 The gate and preview can still pass with 14 empty files. Compare content with the source.
-These checks cannot show which instructions an agent loads.
+On macOS, a directory at `.claude/rules/docs.md` with a tracked text file passed both checks.
+An absolute link to the right folder can point back to the original checkout after a clone.
+The probe now checks the file type and the exact relative link text. It cannot show which instructions an agent loads.
 
 On macOS, we edited the delivery skill and removed the other 13 files. We upgraded twice with and without Git.
 We repeated both cases with a local edit to the installation guide.

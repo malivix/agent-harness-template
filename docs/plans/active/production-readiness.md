@@ -522,7 +522,8 @@ The runner source was unchanged at `062c82d`. The three private builds used the 
 | Change both | 2/2 | 2/2 | 2/2 | 0 |
 
 Each ratio counts faults detected with default selection. The wider checks found both faults in every phase.
-The four trials on this Mac took five to seven seconds each with the tools installed.
+The first comparison on this Mac took five to seven seconds per trial with the tools installed.
+The repeat with the additional record checks took six to 18 seconds per trial. Host load can vary.
 I repeated the comparison in an offline Linux arm64 container with Rust 1.100.0.
 I built four debug binaries from `062c82d` and private changes. The original build supplied the old snapshots.
 The selection change on Linux also handled ambiguous member names. The file names in this trial matched exactly.
@@ -539,7 +540,9 @@ It also returned 0 after a failed check replaced a snapshot with an identical co
 The revised probe returned 2 for both. It requires a regular UTF-8 file and checks the file identity, times and bytes.
 The probe at `e2d98bf` missed edits to both source files during a wider check.
 Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
-It also compares the gate counts and findings with the Cargo output.
+It compares the gate counts, log paths and findings with the Cargo output.
+The trial expects the diagnostics from Rust 1.100.0. Other versions can give different messages.
+It accepts regular files of up to one MiB each in this small project. A named pipe blocked an earlier read.
 These comparisons cannot detect every intermediate write.
 
 **Separate check on a case-insensitive volume.** I renamed the member folder to `crates/Consumer`.

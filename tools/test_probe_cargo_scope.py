@@ -17,7 +17,7 @@ class Evidence(unittest.TestCase):
     def test_bad_gate_line_is_invalid_evidence(self):
         broken = {"tier": "fast", "code": 0, "lines": [None, "PASS quick:"]}
         with self.assertRaisesRegex(ValueError, "Expected a list of gate lines"):
-            probe.check_gate(0, broken, {})
+            probe.check_gate(0, broken, {}, Path("run"))
 
     def test_missing_binary_uses_exit_two_before_building(self):
         with TemporaryDirectory() as folder, redirect_stderr(StringIO()) as errors:
@@ -26,7 +26,11 @@ class Evidence(unittest.TestCase):
         self.assertIn("Invalid trial: No runner file", errors.getvalue())
 
     def test_partial_or_mixed_data_failure_is_invalid(self):
-        failure = "test check_consumer ... FAILED\nshared data changed"
+        failure = (
+            "test check_consumer ... FAILED\n"
+            "assertion `left == right` failed: shared data changed\n"
+            "error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:"
+        )
         root = "test check_shell ... ok\n"
         for prefix in (
             "",
@@ -49,14 +53,21 @@ class Evidence(unittest.TestCase):
                 probe.check_control(0, log)
 
     def test_rejects_unrelated_or_duplicate_gate_results(self):
-        gate = complete_gate(0, "PASS links:", "PASS quick: 1 examined in 0.1 s")
+        gate = complete_gate(
+            0,
+            "PASS links:",
+            "PASS quick: 1 examined in 0.1 s",
+            "2 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+        )
         record = {"step": "quick", "examined": 1, "state": "ok", "findings": []}
-        probe.check_gate(0, gate, record)
+        probe.check_gate(0, gate, record, Path("run"))
         for extra in ("FAIL other:", "UNKNOWN other:", "SKIP quick:", "PASS quick:"):
             with self.assertRaises(ValueError):
-                probe.check_gate(0, dict(gate, lines=gate["lines"] + [extra]), record)
+                probe.check_gate(
+                    0, dict(gate, lines=gate["lines"] + [extra]), record, Path("run")
+                )
         with self.assertRaises(ValueError):
-            probe.check_gate(0, gate, dict(record, state="fail"))
+            probe.check_gate(0, gate, dict(record, state="fail"), Path("run"))
 
     def test_partial_success_is_a_finding(self):
         self.assertFalse(probe.detected(0, "test check_shell ... ok\n", "lint"))
@@ -73,8 +84,11 @@ class Evidence(unittest.TestCase):
 
     def test_lint_and_assertion_are_distinct(self):
         cases = {
-            "lint": "error: unused variable: `trial_unused`",
-            "data": "test check_shell ... ok\ntest check_consumer ... FAILED\nshared data changed",
+            "lint": "error: unused variable: `trial_unused`\n --> crates/consumer/src/lib.rs:3:9\n"
+            "error: could not compile `consumer` (lib test) due to 1 previous error",
+            "data": "test check_shell ... ok\ntest check_consumer ... FAILED\n"
+            "assertion `left == right` failed: shared data changed\n"
+            "error: test failed, to rerun pass `-p consumer --lib`\nerror: 1 target failed:",
         }
         for kind, log in cases.items():
             self.assertTrue(probe.detected(1, log, kind))
@@ -86,7 +100,7 @@ class UpgradeEvidence(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()
         self.gate = complete_gate(0, "SKIP quick: no unit selected")
         self.record = {
             "step": "quick",
@@ -96,17 +110,19 @@ class UpgradeEvidence(unittest.TestCase):
         }
         (self.root / "quality").mkdir()
 
-    def read(self, replay=True):
-        (self.root / "gate.json").write_text(json.dumps(self.gate))
-        (self.root / "quality/quick.json").write_text(json.dumps(self.record))
-        return probe.read_result(
-            self.root, 0, probe.Mode.UPGRADE if replay else probe.Mode.DEFAULT
+    def read(self, mode=probe.Mode.UPGRADE):
+        summary = (
+            f"0 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped. Logs: {self.root}"
         )
+        gate = dict(self.gate, lines=[*self.gate["lines"], summary])
+        (self.root / "gate.json").write_text(json.dumps(gate))
+        (self.root / "quality/quick.json").write_text(json.dumps(self.record))
+        return probe.read_result(self.root, 0, mode)
 
     def test_only_a_replay_can_report_a_skip_as_a_miss(self):
         self.assertIsNone(self.read())
         with self.assertRaises(ValueError):
-            self.read(False)
+            self.read(probe.Mode.DEFAULT)
 
     def test_skip_requires_the_expected_reason_and_no_other_verdict(self):
         for lines in (["SKIP quick: no VCS"], ["PASS quick:"], ["FAIL other:"]):
@@ -236,7 +252,7 @@ class UpgradeEvidence(unittest.TestCase):
                 self.subTest(code=code, findings=findings),
                 self.assertRaises(ValueError),
             ):
-                probe.check_gate(code, gate, record)
+                probe.check_gate(code, gate, record, Path("run"))
 
 
 def complete_gate(code, *lines):
@@ -253,14 +269,20 @@ def complete_gate(code, *lines):
 
 class GateAgreement(unittest.TestCase):
     def setUp(self):
-        self.gate = complete_gate(0, "PASS quick: 1 examined in 0.1 s")
+        self.gate = complete_gate(
+            0,
+            "PASS quick: 1 examined in 0.1 s",
+            "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: run",
+        )
         self.record = {"step": "quick", "state": "ok", "examined": 1, "findings": []}
 
     def test_require_the_whole_unstaged_tier(self):
-        probe.check_gate(0, self.gate, self.record)
+        probe.check_gate(0, self.gate, self.record, Path("run"))
         for changes in ({"steps": ["quick"]}, {"staged": True}, {"head": "unexpected"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
-                probe.check_gate(0, dict(self.gate, **changes), self.record)
+                probe.check_gate(
+                    0, dict(self.gate, **changes), self.record, Path("run")
+                )
 
     def test_check_full_summary_even_when_the_label_matches(self):
         for line in (
@@ -268,11 +290,16 @@ class GateAgreement(unittest.TestCase):
             "PASS quick: 1 failing findings",
         ):
             with self.subTest(line=line), self.assertRaises(ValueError):
-                probe.check_gate(0, complete_gate(0, line), self.record)
+                probe.check_gate(
+                    0,
+                    complete_gate(0, line, self.gate["lines"][-1]),
+                    self.record,
+                    Path("run"),
+                )
 
     def test_diagnostic_must_come_from_the_program_log(self):
         with TemporaryDirectory() as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             (root / "quality").mkdir()
             (root / "quick.stdout").write_text("")
             error = "error: unused variable: `trial_unused`"
@@ -290,6 +317,7 @@ class GateAgreement(unittest.TestCase):
                     f"FAIL quick: {count} failing findings",
                     f"quick: {item['message']}; inspect the log",
                     f"log: {root / 'quick.log'}",
+                    f"0 passed, 1 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}",
                 )
                 record = dict(self.record, state="fail", findings=[item])
                 (root / "gate.json").write_text(json.dumps(gate))
@@ -306,3 +334,69 @@ class GateAgreement(unittest.TestCase):
             (root / "quick.stdout").write_text("extra output")
             with self.assertRaises(ValueError):
                 result(error, 1)
+
+    def test_mix_unrelated_cargo_error_with_expected_text(self):
+        for kind, body in (
+            ("lint", "error: unused variable: `trial_unused`"),
+            (
+                "data",
+                "test check_shell ... ok\ntest check_consumer ... FAILED\nno shared data changed",
+            ),
+        ):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                probe.detected(1, "error: missing tool\n" + body, kind)
+
+    def test_pass_requires_correct_totals_and_run_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "quality").mkdir()
+            (root / "quality/quick.json").write_text(json.dumps(self.record))
+            for name in ("quick.stdout", "quick.stderr", "quick.log"):
+                (root / name).write_bytes(b"")
+            summary = (
+                f"1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {root}"
+            )
+
+            def read(*lines):
+                (root / "gate.json").write_text(
+                    json.dumps(
+                        complete_gate(0, "PASS quick: 1 examined in 0.1 s", *lines)
+                    )
+                )
+                return probe.read_result(root, 0, probe.Mode.DEFAULT)
+
+            self.assertEqual(read(summary), "")
+            for lines in (
+                [],
+                [summary, summary],
+                [summary + "-other"],
+                [summary.replace("1 passed", "0 passed")],
+            ):
+                with self.subTest(lines=lines), self.assertRaises(ValueError):
+                    read(*lines)
+
+    def test_retry_cannot_reuse_the_wider_directory(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            wide = root / "wide"
+            retry = root / "retry"
+            (wide / "quality").mkdir(parents=True)
+            retry.symlink_to(wide, target_is_directory=True)
+            summary = (
+                f"1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: {retry}"
+            )
+            (wide / "quality/quick.json").write_text(json.dumps(self.record))
+            (wide / "gate.json").write_text(
+                json.dumps(complete_gate(0, "PASS quick: 1 examined in 0.1 s", summary))
+            )
+            for name in ("quick.stdout", "quick.stderr", "quick.log"):
+                (wide / name).write_bytes(b"")
+            with self.assertRaises(ValueError):
+                probe.read_result(retry, 0, probe.Mode.RETRY)
+
+    def test_trial_files_have_a_size_bound(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "shared.txt").write_bytes(b"x" * (1024 * 1024 + 1))
+            with self.assertRaisesRegex(ValueError, "exceeds one MiB"):
+                probe.project_files(root)

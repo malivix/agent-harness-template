@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -114,16 +115,31 @@ def detected(code, log, kind):
         check_pass(log, [ROOT_PASS])
         return False
     if code == 1:
+        lines = log.splitlines()
+        errors = [line for line in lines if line.startswith("error")]
         if (
             kind == "lint"
             and not results(log)
-            and "error: unused variable: `trial_unused`" in log
+            and errors
+            == [
+                "error: unused variable: `trial_unused`",
+                "error: could not compile `consumer` (lib test) due to 1 previous error",
+            ]
+            and any(
+                line.strip().startswith("--> crates/consumer/src/lib.rs:")
+                for line in lines
+            )
         ):
             return True
         if (
             kind == "data"
             and results(log) == [MEMBER_FAIL, ROOT_PASS]
-            and "shared data changed" in log
+            and "assertion `left == right` failed: shared data changed" in lines
+            and errors
+            == [
+                "error: test failed, to rerun pass `-p consumer --lib`",
+                "error: 1 target failed:",
+            ]
         ):
             return True
     raise ValueError(f"Expected the planted {kind} failure")
@@ -168,7 +184,26 @@ def check_findings(step, findings, lines):
     raise ValueError("the findings disagree with the Cargo exit")
 
 
-def check_gate(code, gate, record, mode=Mode.DEFAULT):
+def check_totals(gate, rows, folder, step):
+    counts = Counter(row[0] for row in rows)
+    totals = (
+        f"{counts['PASS'] + counts['REPORT']} passed, {counts['FAIL']} failed, "
+        f"{counts['UNKNOWN']} unknown, {counts['DEFER']} deferred, {counts['SKIP']} skipped. Logs: {folder}"
+    )
+    if gate.get("advisory"):
+        totals += f"; {gate['advisory']}"
+    lines = gate["lines"]
+    if lines[-1] != totals or any(
+        re.match(r"^\d+ passed,", line) for line in lines[:-1]
+    ):
+        raise ValueError("the totals or run folder disagree with the gate rows")
+    logs = [line for line in lines if line.startswith("log: ")]
+    expected = [f"log: {folder / 'quick.log'}"] if step is Step.FAIL else []
+    if logs != expected:
+        raise ValueError("the gate refers to the wrong log")
+
+
+def check_gate(code, gate, record, folder, mode=Mode.DEFAULT):
     lines = gate["lines"]
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise ValueError("Expected a list of gate lines")
@@ -204,6 +239,7 @@ def check_gate(code, gate, record, mode=Mode.DEFAULT):
     ):
         raise ValueError("the gate and step results do not agree")
     check_findings(step, record["findings"], lines)
+    check_totals(gate, rows, folder, step)
     return step
 
 
@@ -214,24 +250,44 @@ def unique_fields(pairs):
     return fields
 
 
+# Bound individual inputs in this two-package fixture. No project gate uses this limit.
+MAX_BYTES = 1024 * 1024
+
+
+def read_file(path):
+    meta = path.lstat()
+    if (
+        not stat.S_ISREG(meta.st_mode)
+        or meta.st_nlink != 1
+        or path.resolve(strict=True) != path.absolute()
+    ):
+        raise ValueError(f"expected a regular trial file at `{path}`")
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"trial file exceeds one MiB at `{path}`")
+    return raw
+
+
 def read_result(folder, code, mode):
     gate = json.loads(
-        (folder / "gate.json").read_text(), object_pairs_hook=unique_fields
+        read_file(folder / "gate.json").decode(), object_pairs_hook=unique_fields
     )
     record = json.loads(
-        (folder / "quality/quick.json").read_text(), object_pairs_hook=unique_fields
+        read_file(folder / "quality/quick.json").decode(),
+        object_pairs_hook=unique_fields,
     )
-    step = check_gate(code, gate, record, mode)
+    step = check_gate(code, gate, record, folder, mode)
     if step is Step.SKIP:
         if any(
-            (folder / name).exists()
+            os.path.lexists(folder / name)
             for name in ("quick.log", "quick.stdout", "quick.stderr")
         ):
             raise ValueError("a skipped step has program output")
         return None
-    stdout = (folder / "quick.stdout").read_bytes()
-    stderr = (folder / "quick.stderr").read_bytes()
-    log = (folder / "quick.log").read_bytes()
+    stdout = read_file(folder / "quick.stdout")
+    stderr = read_file(folder / "quick.stderr")
+    log = read_file(folder / "quick.log")
     if log != stdout + (b"--- stderr ---\n" + stderr if stderr else b""):
         raise ValueError("the log differs from the program output")
     if step is Step.FAIL:
@@ -260,7 +316,7 @@ class Runner:
 
     def verify(self, mode):
         flags = ["--all-units"] if mode is Mode.WIDE else []
-        before = set(self.root.glob(".artifacts/verify/*/gate.json"))
+        before = set(self.root.glob(".artifacts/verify/*"))
         inputs = project_files(self.root)
         start = monotonic()
         run = subprocess.run(
@@ -269,14 +325,15 @@ class Runner:
             cwd=self.root,
             env=self.env,
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=45,
         )
         elapsed = monotonic() - start
         if project_files(self.root) != inputs:
             raise ValueError("verification changed the trial inputs")
-        (path,) = set(self.root.glob(".artifacts/verify/*/gate.json")) - before
-        log = read_result(path.parent, run.returncode, mode)
+        (folder,) = set(self.root.glob(".artifacts/verify/*")) - before
+        log = read_result(folder, run.returncode, mode)
         return run.returncode, log, elapsed
 
 
@@ -303,7 +360,7 @@ def project_files(root):
         for name in names:
             file = Path(folder) / name
             files[file.relative_to(root).as_posix()] = hashlib.sha256(
-                file.read_bytes()
+                read_file(file)
             ).hexdigest()
     return files
 
@@ -315,7 +372,7 @@ def snapshot(root, *, version=None, unchanged=None):
     if not stat.S_ISREG(meta.st_mode):
         raise ValueError("expected a regular snapshot file")
     current = Snapshot(
-        path.read_bytes(), meta.st_dev, meta.st_ino, meta.st_mtime_ns, meta.st_ctime_ns
+        read_file(path), meta.st_dev, meta.st_ino, meta.st_mtime_ns, meta.st_ctime_ns
     )
     if path.with_suffix(".pending").exists():
         raise ValueError("verification left a pending snapshot")
@@ -395,26 +452,23 @@ def trial(binary, root, previous=None):
     ):
         project = root if previous is None else root / kind
         candidate = Runner(binary, project, env)
+        phases = [(Mode.DEFAULT, Mode.WIDE)]
         if previous is not None:
             setup(project, env)
             old = Runner(previous, project, env)
-            healthy(old, f"{kind} baseline", version=3)
+            before = healthy(old, f"{kind} baseline", version=3)
+            phases.insert(0, (Mode.UPGRADE, Mode.WIDE, Mode.RETRY))
         path = project / file
-        original = path.read_bytes()
-        if previous is not None:
+        original = read_file(path)
+        for modes in phases:
             path.write_text(fault)
-            seed = plant(old, kind)
-            verdicts.add(
-                check_fault(
-                    candidate, kind, seed, (Mode.UPGRADE, Mode.WIDE, Mode.RETRY)
-                )
-            )
+            label = f"Repair after {kind}"
+            if modes[0] is Mode.UPGRADE:
+                before = plant(old, kind)
+                label += " replay"
+            verdicts.add(check_fault(candidate, kind, before, modes))
             path.write_bytes(original)
-            before = healthy(candidate, f"Repair after {kind} replay")
-        path.write_text(fault)
-        verdicts.add(check_fault(candidate, kind, before, (Mode.DEFAULT, Mode.WIDE)))
-        path.write_bytes(original)
-        before = healthy(candidate, f"Repair after {kind}")
+            before = healthy(candidate, label)
     return (
         Verdict.MISSED.value if Verdict.MISSED in verdicts else Verdict.DETECTED.value
     )
@@ -434,7 +488,7 @@ def main(argv=None):
     try:
         for path in (args.binary, args.previous):
             if path is not None and not path.is_file():
-                raise ValueError(f"No runner file at {path}")
+                raise ValueError(f"No runner file at `{path}`")
         previous = args.previous.resolve() if args.previous else None
         with tempfile.TemporaryDirectory(prefix="cargo-scope-") as folder:
             return trial(
@@ -444,12 +498,15 @@ def main(argv=None):
         OSError,
         ValueError,
         TypeError,
+        RecursionError,
         KeyError,
         subprocess.SubprocessError,
     ) as error:
         print(f"error [cargo-scope-invalid] Invalid trial: {error}", file=sys.stderr)
         print(
-            "help: check both runner paths and use an old build that saved the missed faults in version 3",
+            "help: check the runner paths and verify the old build saved the missed faults in version 3"
+            if args.previous
+            else "help: check the runner path, Cargo installation and fast gate records",
             file=sys.stderr,
         )
         return 2

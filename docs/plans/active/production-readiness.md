@@ -2975,3 +2975,9 @@ Run `cargo test --locked --offline --lib commands::verify::tests` for the expire
 Two more trials at `f364149` printed 41 lines. A Codex setting added a note before the warning.
 A branch-only CI run added its reason after the warning. Each now fits 40 lines.
 The CI case keeps all 36 fixes and the log path. Run `cargo test --locked --offline --test ci_base branch_reason_and_budget`.
+
+At `08aa2a3`, a passing base and 32 branch findings took 41 lines together.
+Two full failure reports took 81 lines. Reserve the branch header and share space between passes.
+Keep the verdict lines and log paths. A trial with nine failures per pass exposed a missing base heading
+when individual fixes took priority. Keep complete rows where possible. The saved records stay intact.
+Run `cargo test --locked --offline --test ci_base budget` and `cargo test --locked --offline --lib two_dense_reports`.

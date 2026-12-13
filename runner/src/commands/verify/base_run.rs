@@ -104,22 +104,52 @@ pub(super) fn run(
 /// The merge-base run's report, then the branch pass under [`BRANCH_HEADER`]. The code is the
 /// worse of the two ([`worse`]). A pass that stops with an error prints the error.
 fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Report {
+    let branch = branch.unwrap_or_else(|error| Report {
+        lines: error.to_string().lines().map(str::to_owned).collect(),
+        code: error.exit_code(),
+    });
+    let code = worse(gate.code, branch.code);
     let mut lines = gate.lines;
-    lines.push(BRANCH_HEADER.to_owned());
-    let branch_code = match branch {
-        Ok(branch) => {
-            lines.extend(branch.lines);
-            branch.code
-        }
-        Err(error) => {
-            lines.extend(error.to_string().lines().map(str::to_owned));
-            error.exit_code()
-        }
-    };
-    Report {
-        lines,
-        code: worse(gate.code, branch_code),
+    let mut details = branch.lines;
+    let room = super::render::RUN_MAX - 1;
+    if code != ExitCode::Success && lines.len() + details.len() > room {
+        // Reserve the branch header. Either pass can use the other's spare lines.
+        let base_room = lines
+            .len()
+            .min((room / 2).max(room.saturating_sub(details.len())));
+        lines = fit_pass(lines, base_room);
+        details = fit_pass(details, room - base_room);
     }
+    lines.push(BRANCH_HEADER.to_owned());
+    lines.extend(details);
+    Report { lines, code }
+}
+
+/// Keep complete failure rows when possible. If the first row alone is too
+/// long, keep its header, fix and log. Reserve one line each for the cut
+/// count and the original verdict. Only the displayed copy changes.
+fn fit_pass(mut lines: Vec<String>, room: usize) -> Vec<String> {
+    if lines.len() <= room {
+        return lines;
+    }
+    let summary = lines.pop();
+    let original = lines.len();
+    let space = room.saturating_sub(2);
+    let is_log = |line: &String| line.starts_with("log: ");
+    if let Some(last) = lines.iter().take(space).rposition(is_log) {
+        lines.truncate(last + 1);
+    } else if let Some(first) = lines.iter().position(is_log) {
+        lines.truncate(first + 1);
+        let log = lines.pop();
+        lines.truncate(space.saturating_sub(1));
+        lines.extend(log);
+    } else {
+        lines.truncate(space);
+    }
+    let hidden = original - lines.len();
+    lines.push(format!("... {hidden} lines cut from this pass"));
+    lines.extend(summary);
+    lines
 }
 
 /// The worse of two exit codes: any failure beats success, and between two failures the
@@ -289,8 +319,11 @@ fn build_then_run(
         .args(base_args(options));
     let ran = output_of(&mut gate, "the merge-base xtask")?;
     lines.push(format!("merge-base run: {sha}"));
-    lines.extend(text_lines(&ran.stdout));
+    let mut output = text_lines(&ran.stdout);
+    let summary = output.pop();
+    lines.extend(output);
     lines.extend(text_lines(&ran.stderr));
+    lines.extend(summary);
     Ok(Report {
         lines,
         code: exit_code(ran.status.code()),
@@ -358,6 +391,73 @@ mod tests {
     use super::*;
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
+
+    #[test]
+    fn two_full_reports_keep_both_summaries_and_fixes() {
+        let failed = |id| {
+            let mut lines = vec![
+                format!("FAIL      {id}: timeout"),
+                format!("fix: retry {id}"),
+            ];
+            lines.extend(vec!["detail".to_owned(); 36]);
+            lines.push(format!("log: {id}.log"));
+            lines.push(format!("1 failed. Logs: {id}"));
+            Report {
+                lines,
+                code: ExitCode::Failed,
+            }
+        };
+        let report = with_branch_pass(failed("base"), Ok(failed("branch")));
+        assert_eq!(report.code, ExitCode::Failed);
+        for id in ["base", "branch"] {
+            assert!(report.lines.contains(&format!("fix: retry {id}")));
+            assert!(report.lines.contains(&format!("log: {id}.log")));
+            assert!(report.lines.contains(&format!("1 failed. Logs: {id}")));
+        }
+        assert!(report.lines.contains(&BRANCH_HEADER.to_owned()));
+        assert!(report.lines.len() <= 40, "{:?}", report.lines);
+    }
+
+    #[test]
+    fn two_dense_reports_keep_the_pass_headers_and_results() {
+        let failed = |id| {
+            let mut lines = vec![format!("budget: {id}")];
+            for index in 0..9 {
+                lines.extend([
+                    format!("FAIL      {id}-{index}: timeout"),
+                    "fix: retry".to_owned(),
+                    "detail".to_owned(),
+                    format!("log: {id}-{index}.log"),
+                ]);
+            }
+            lines.push(format!("9 failed. Logs: {id}"));
+            Report {
+                lines,
+                code: ExitCode::Failed,
+            }
+        };
+        let mut gate = failed("base");
+        let mut lines = vec![
+            "merge-base build: sha".to_owned(),
+            "merge-base run: sha".to_owned(),
+        ];
+        lines.extend(gate.lines);
+        gate.lines = lines;
+        let report = with_branch_pass(gate, Ok(failed("branch")));
+        assert!(report.lines.len() <= 40);
+        let text = report.lines.join("\n");
+        for expected in [
+            "merge-base run: sha",
+            "budget: base",
+            "budget: branch",
+            "FAIL      base-0:",
+            "FAIL      branch-0:",
+            "9 failed. Logs: base",
+            "9 failed. Logs: branch",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+    }
 
     #[test]
     fn base_args_forward_the_run() {

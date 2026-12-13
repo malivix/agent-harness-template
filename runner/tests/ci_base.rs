@@ -276,8 +276,7 @@ mod tests {
         assert!(branch.is_some() && branch < fail, "{text}");
     }
 
-    #[test]
-    fn branch_reason_and_budget_fit_the_failing_ci_report() {
+    fn budget_repo(name: &str, core: &str, count: usize) -> Repo {
         let gate = r#"[[fast]]
 id = "lint"
 program = "git"
@@ -287,7 +286,7 @@ pattern = "^(?P<msg>fault)"
 measure = "QM-01"
 timeout_s = 600
 "#;
-        let repo = workspace("ci-branch-budget", &format!("{HEAD}{gate}"));
+        let repo = workspace(name, &format!("{HEAD}{core}{gate}"));
         repo.write(
             "harness/quality.toml",
             r#"version = 1
@@ -302,8 +301,39 @@ direction = "down"
 tool = "git"
 "#,
         );
-        repo.write("faults.txt", &"fault\n".repeat(36));
+        repo.write("faults.txt", &"fault\n".repeat(count));
         repo.commit("add faults");
+        repo
+    }
+
+    #[test]
+    fn two_pass_budget_keeps_the_base_result_and_branch_fixes() {
+        let repo = budget_repo("ci-two-pass-budget", CORE, 32);
+        let output = repo.xtask(
+            &[
+                "verify", "fast", "--ci", "--step", "commits", "--step", "lint",
+            ],
+            PULL,
+        );
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        for expected in [
+            "PASS      planted: clean",
+            "branch run:",
+            "600 s",
+            "32 failing findings",
+            "lint: fault; fix",
+            "lint.log",
+            "1 failed",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+        assert!(text.lines().count() <= 40, "{text}");
+    }
+
+    #[test]
+    fn branch_reason_and_budget_fit_the_failing_ci_report() {
+        let repo = budget_repo("ci-branch-budget", "", 36);
         let output = repo.xtask(&["verify", "fast", "--ci", "--step", "lint"], PULL);
         let text = String::from_utf8_lossy(&output.stdout);
         assert_eq!(output.status.code(), Some(1), "{text}");

@@ -381,6 +381,23 @@ fn prepare_group(_: &mut Command, _: Place) -> Option<StopGroup> {
     None
 }
 
+/// Maximum time for the OS helper to signal a group or for a killed child to exit.
+const CLEANUP_LIMIT: Duration = Duration::from_secs(1);
+
+/// None means the deadline passed while the process was still alive.
+fn poll(child: &mut Child, start: Instant, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let left = limit.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        std::thread::sleep(POLL.min(left));
+    }
+}
+
 /// A failed group signal is a timeout diagnostic. Keep it separate from a start failure.
 fn wait(
     mut child: Child,
@@ -388,24 +405,44 @@ fn wait(
     start: Instant,
     stop_group: Option<StopGroup>,
 ) -> (ProgramRun, Option<std::io::Error>) {
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return (ended(status, start), None),
-            Ok(None) if start.elapsed() >= timeout => {
-                // Signal only after a live-child poll. The unreaped leader reserves its ID.
-                // Always stop and reap the direct child, even if the group signal failed.
-                let error = stop_group.and_then(|stop| stop(&child).err());
-                return (kill(&mut child, start), error);
-            }
-            Ok(None) => std::thread::sleep(POLL),
-            Err(error) => {
-                let mut run = kill(&mut child, start);
-                run.timed_out = false;
-                run.fault = Some(format!("could not wait for the step: {error}"));
-                return (run, None);
-            }
+    match poll(&mut child, start, timeout) {
+        Ok(Some(status)) => (ended(status, start), None),
+        Ok(None) => {
+            // Signal only after a live-child poll. The unreaped leader reserves its ID.
+            // Always stop and reap the direct child, even if the group signal failed.
+            let group_error = stop_group.and_then(|stop| stop(&child).err());
+            let fault = stop_child(&mut child).err().map(|error| error.to_string());
+            let run = ProgramRun {
+                timed_out: true,
+                wall: start.elapsed(),
+                fault,
+                ..ProgramRun::default()
+            };
+            (run, group_error)
+        }
+        Err(error) => {
+            let text = match stop_child(&mut child) {
+                Ok(()) => format!("could not wait for the step: {error}"),
+                Err(cleanup) => {
+                    format!("could not wait for the step: {error}. Cleanup failed: {cleanup}")
+                }
+            };
+            (faulted(text, start.elapsed()), None)
         }
     }
+}
+
+/// A stopped or blocked helper must not stall the next check.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wait_for_signal(helper: &mut Child, limit: Duration) -> std::io::Result<()> {
+    let error = match poll(helper, Instant::now(), limit) {
+        Ok(Some(status)) if status.success() => return Ok(()),
+        Ok(Some(status)) => return Err(std::io::Error::other(status.to_string())),
+        Ok(None) => std::io::Error::new(std::io::ErrorKind::TimedOut, "signal helper timed out"),
+        Err(error) => error,
+    };
+    stop_child(helper)?;
+    Err(error)
 }
 
 /// Bypass the step's PATH and shell. A negative group ID must never be -1 or 0.
@@ -415,17 +452,14 @@ fn signal_group(child: &Child) -> std::io::Result<()> {
     if id <= 1 {
         return Err(std::io::Error::other("invalid group ID"));
     }
-    let status = Command::new("/bin/kill")
+    let mut helper = Command::new("/bin/kill")
         .env_clear()
         .args(["-KILL", "--", &format!("-{id}")])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()?;
-    if !status.success() {
-        return Err(std::io::Error::other(status.to_string()));
-    }
-    Ok(())
+        .spawn()?;
+    wait_for_signal(&mut helper, CLEANUP_LIMIT)
 }
 
 fn ended(status: ExitStatus, start: Instant) -> ProgramRun {
@@ -439,20 +473,21 @@ fn ended(status: ExitStatus, start: Instant) -> ProgramRun {
     }
 }
 
-/// Kills the step's own process and reaps it.
-fn kill(child: &mut Child, start: Instant) -> ProgramRun {
+/// Signal and reap the program without an unbounded wait.
+fn stop_child(child: &mut Child) -> std::io::Result<()> {
     let killed = child.kill();
-    let reaped = child.wait();
-    let fault = match (killed, reaped) {
-        (_, Err(error)) => Some(format!("could not reap the killed step: {error}")),
-        (Err(error), Ok(_)) => Some(format!("could not kill the step: {error}")),
-        (Ok(()), Ok(_)) => None,
-    };
-    ProgramRun {
-        timed_out: true,
-        wall: start.elapsed(),
-        fault,
-        ..ProgramRun::default()
+    match poll(child, Instant::now(), CLEANUP_LIMIT) {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => {
+            killed?;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "could not reap the killed child",
+            ))
+        }
+        Err(error) => Err(std::io::Error::other(format!(
+            "could not reap the child: {error}"
+        ))),
     }
 }
 
@@ -494,7 +529,8 @@ fn write_log(
     if let Some(error) = group_error {
         writeln!(
             log,
-            "--- harness: /bin/kill could not stop the CI group: {error}. Check the worker image and isolate the retry. ---"
+            "ci-group-timeout: `/bin/kill` could not stop the CI group: {error}\n\
+             help: check the worker image and isolate the retry"
         )?;
     }
     if let Some(fault) = &run.fault {
@@ -506,6 +542,22 @@ fn write_log(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn stalled_signal_helper_is_reaped_on_timeout() {
+        // Hold the write end of the pipe open. The reader cannot reach EOF.
+        let mut reader = Command::new("/bin/cat")
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let error = wait_for_signal(&mut reader, Duration::ZERO).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        assert!(reader.try_wait().unwrap().is_some());
+    }
 
     #[test]
     fn group_error_names_the_helper_and_keeps_the_timeout() {
@@ -526,10 +578,8 @@ mod tests {
         write_log(&spec, &run, Some(&error)).unwrap();
         let log = std::fs::read_to_string(&spec.log).unwrap();
         assert!(log.contains("timeout after 2 s"), "{log}");
-        assert!(
-            log.contains("/bin/kill could not stop the CI group: fixture denial"),
-            "{log}"
-        );
+        assert!(log.contains("ci-group-timeout: `/bin/kill`"), "{log}");
+        assert!(log.contains("fixture denial\nhelp: check"), "{log}");
         assert!(log.contains("isolate the retry"), "{log}");
     }
 

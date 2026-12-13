@@ -2826,7 +2826,7 @@ The next check spent its entire allowance waiting.
 
 Each Clippy check selected one package with all targets in a new two-package workspace.
 The first build script waited for a release file beyond its two-second limit. The second package was independent.
-The totals include both checks. No change to scheduling, crate selection or deadlines was necessary.
+The trial kept the same schedule, crate selection and deadlines.
 
 To repeat the [lock test](../../../runner/tests/ci_base.rs) on Linux or macOS, run this command in `runner/`.
 
@@ -2838,6 +2838,9 @@ Check for one passing test. A worker locks a file and signals readiness. Only th
 The first step must time out. The next step must acquire the same lock before the test releases the worker.
 On Linux, the old code failed this test. The changed code passed on both hosts.
 A separate Linux container denied execution of `/bin/kill`. The log kept the timeout and named the cleanup error.
+In a second container trial, a substitute signal helper stopped responding. The first implementation reached the nine-second outer limit.
+With bounded cleanup, both affected steps returned timeout and printed `ci-group-timeout` before that limit.
+The runner allows one second for the signal helper and one second per child it must reap after a kill request.
 
 The [runner](../../../runner/src/verify/run_step.rs) uses a separate group only for CI on Linux and macOS.
 This does not cover local interruption, Windows, detached workers or cancellation of the verifier itself.

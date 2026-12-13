@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | The same trials exposed two empty log citations. Both repeat reports cited the gate. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 38,997 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The delivery, review and setup instructions bring it to 39,035 in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -349,16 +349,18 @@ Start the second review before the first sends its input. Repeat with a new head
 Reject a mix of inputs, a launch with an incomplete diff or old head, or a failure of the single review.
 
 **Result.** With the [old commands](https://github.com/malivix/agent-harness-template/blob/a439d19/template/.agents/skills/review-change/SKILL.md),
-the first review sent the second task in all ten pairs. With the [new commands](../../../template/.agents/skills/review-change/SKILL.md),
-all 20 inputs matched. The replay took 2.17 and 2.70 seconds respectively, including local setup.
-The skill grew from 262 to 455 words. The commands add no hook or CI step.
+the first review sent the second task in all ten pairs. Changing only the folder kept all ten pairs intact.
+With the [new commands](../../../template/.agents/skills/review-change/SKILL.md), all 20 inputs matched.
+The three replays took 3.00, 2.14 and 2.98 seconds in that order. Each included local setup.
+The skill grew from 262 to 493 words. The commands add no hook or CI step.
 
 Use a disposable local clone with the base and head commits. Use a separate shell for each review.
 Use the default Git settings. Keep the captures outside the clone.
 
 1. Select a pull request from the [sample](#which-commits-did-ci-test). Use its full base and head IDs.
-   Check out the head in the clone. Copy its `template/.agents/agents/reviewer.md` to `.agents/agents/reviewer.md`.
-2. In each shell, use a function in place of Codex. Set `capture` to a different absolute file path in each shell.
+   Check out the head in the clone. Run `mkdir -p .agents/agents`.
+   Copy `template/.agents/agents/reviewer.md` to `.agents/agents/reviewer.md`.
+2. In each shell, set `client=codex`. Use a function in place of Codex. Set `capture` to a different absolute file path in each shell.
    After you define the function, run `command -V codex`. Stop unless the shell selects the function.
 
    ```sh
@@ -371,13 +373,21 @@ Use the default Git settings. Keep the captures outside the clone.
    Join the reviewer file, marker line and output of `git diff "$base...$head" --` in that order.
 4. Repeat step 3 in the second shell with `beta`. Keep the expected files separate.
 5. Start the second example in both shells. In each shell, run `cmp "$expected" "$capture"` with its own paths.
-   Expect exit code 0 and no output. Use a single review as the control.
+   With the old commands, expect a difference in the first task. The second matches.
+   For the folder comparison, use the old commands with a new folder for each shell.
+   Replace `mkdir -p .harness/out` with `review=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXXXX")`.
+   Use `"$review"` in place of `.harness/out` for all three files.
+   For this comparison and the new commands, expect both comparisons to exit 0 without output.
+   Use a single review as the control. Expect a match with all versions.
 6. In a separate trial, use new capture paths. Advance the local head after preparation. Run the second example.
-   Expect a nonzero exit and no new capture. Repeat with an unchanged head and only the first 20 bytes of the diff.
+   Repeat with an unchanged head and only the first 20 bytes of the diff.
+   The old commands send both inputs. With the new commands, expect a nonzero exit and no new capture each time.
+   Repeat the new commands with `client=claude`. Expect no `Ready for Claude Code.` line in either case.
 
-On macOS, the revised commands passed 13 cases each in sh, Bash and Zsh.
+On macOS, the revised commands passed 13 Codex cases and 12 Claude Code cases in each shell (sh, Bash and Zsh).
 The same cases passed in sh and Bash in an offline Linux container on the same host.
-The cases include missing and empty files, wrong commit inputs and exit code 17 from the stand-in.
+Both groups include missing and empty files and wrong commit inputs. Only the Codex group tests exit code 17.
+For Claude Code, we tested the signal to start. We did not run either model.
 With `diff.ignoreSubmodules=all`, the old commands showed one of two changes.
 The first revision compared two incomplete diffs. The [Git option](https://git-scm.com/docs/git-diff)
 `--ignore-submodules=none` restored the missing submodule ID change on both systems.

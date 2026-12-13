@@ -10,21 +10,22 @@
 //!   `src/bin/*.rs`, `src/bin/*/main.rs`, and `*.rs` or `*/main.rs` under `tests`, `benches`
 //!   and `examples`, unless `autobins`, `autotests`, `autobenches` or `autoexamples` is false.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::checks::members::Member;
 use crate::checks::tree::Source;
 use crate::exit::HarnessError;
 use crate::git;
+use crate::git::blobs::ObjectId;
 use crate::syntax::{self, Parsed};
 
 /// The tree of one commit.
 #[derive(Debug)]
 pub struct Revision<'a> {
-    root: &'a Path,
+    blobs: git::blobs::Blobs,
     rev: &'a str,
-    files: BTreeSet<PathBuf>,
+    files: BTreeMap<PathBuf, ObjectId>,
 }
 
 impl<'a> Revision<'a> {
@@ -35,10 +36,15 @@ impl<'a> Revision<'a> {
     /// Returns the git error.
     pub fn new(root: &'a Path, rev: &'a str) -> Result<Self, HarnessError> {
         Ok(Self {
-            root,
             rev,
-            files: git::files_at(root, rev)?,
+            files: git::blobs::objects(root, rev)?,
+            blobs: git::blobs::Blobs::open(root)?,
         })
+    }
+
+    /// Confirm the reader ended without extra data or a Git error.
+    pub(super) fn finish(self) -> Result<(), HarnessError> {
+        self.blobs.finish()
     }
 
     /// The text of `path` at the commit, or `None` when it has no such file.
@@ -47,10 +53,10 @@ impl<'a> Revision<'a> {
     ///
     /// Returns the git error.
     pub fn text(&self, path: &Path) -> Result<Option<String>, HarnessError> {
-        let Some(name) = path.to_str().filter(|_| self.files.contains(path)) else {
+        let Some(id) = self.files.get(path) else {
             return Ok(None);
         };
-        git::show(self.root, self.rev, name)
+        self.blobs.text(id).map(Some)
     }
 }
 
@@ -66,7 +72,7 @@ impl Source for Revision<'_> {
     }
 
     fn is_file(&self, path: &Path) -> bool {
-        self.files.contains(path)
+        self.files.contains_key(path)
     }
 }
 
@@ -103,7 +109,7 @@ pub fn members(revision: &Revision<'_>) -> Result<Vec<Member>, HarnessError> {
         for dir in folders(&revision.files) {
             let listed = patterns.iter().any(|pattern| path_matches(pattern, &dir));
             let skipped = excluded.iter().any(|pattern| path_matches(pattern, &dir));
-            if listed && !skipped && revision.files.contains(&dir.join("Cargo.toml")) {
+            if listed && !skipped && revision.files.contains_key(&dir.join("Cargo.toml")) {
                 dirs.insert(dir);
             }
         }
@@ -137,9 +143,9 @@ fn manifest(revision: &Revision<'_>, dir: &Path) -> Result<Option<toml::Table>, 
 }
 
 /// Every folder that holds a file, the root left out.
-fn folders(files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+fn folders(files: &BTreeMap<PathBuf, ObjectId>) -> BTreeSet<PathBuf> {
     files
-        .iter()
+        .keys()
         .flat_map(|file| file.ancestors().skip(1))
         .filter(|dir| !dir.as_os_str().is_empty())
         .map(Path::to_path_buf)
@@ -178,7 +184,12 @@ fn wildcard(pattern: &[u8], name: &[u8]) -> bool {
 }
 
 /// The root files of every target of the package in `dir`.
-fn targets(files: &BTreeSet<PathBuf>, dir: &Path, table: &toml::Table, name: &str) -> Vec<PathBuf> {
+fn targets(
+    files: &BTreeMap<PathBuf, ObjectId>,
+    dir: &Path,
+    table: &toml::Table,
+    name: &str,
+) -> Vec<PathBuf> {
     let package = table.get("package").and_then(toml::Value::as_table);
     let auto = |key: &str| {
         package
@@ -218,7 +229,7 @@ fn targets(files: &BTreeSet<PathBuf>, dir: &Path, table: &toml::Table, name: &st
     }
     found
         .into_iter()
-        .filter(|path| files.contains(path))
+        .filter(|path| files.contains_key(path))
         .collect()
 }
 
@@ -252,9 +263,9 @@ fn listed(table: &toml::Table, key: &str, folder: &Path, package: &str) -> Vec<P
 }
 
 /// The files cargo finds on its own in `folder`: `*.rs` and `*/main.rs`.
-fn discovered(files: &BTreeSet<PathBuf>, folder: &Path) -> Vec<PathBuf> {
+fn discovered(files: &BTreeMap<PathBuf, ObjectId>, folder: &Path) -> Vec<PathBuf> {
     files
-        .iter()
+        .keys()
         .filter(|path| {
             let rust = path.extension().is_some_and(|extension| extension == "rs");
             let direct = path.parent() == Some(folder);
@@ -281,7 +292,7 @@ mod tests {
 
     #[test]
     fn finds_targets_as_cargo_does() {
-        let files: BTreeSet<PathBuf> = [
+        let files: BTreeMap<PathBuf, ObjectId> = [
             "a/Cargo.toml",
             "a/src/lib.rs",
             "a/src/main.rs",
@@ -293,7 +304,12 @@ mod tests {
             "a/extra/t.rs",
         ]
         .into_iter()
-        .map(PathBuf::from)
+        .map(|path| {
+            (
+                PathBuf::from(path),
+                ObjectId::parse(&"1".repeat(40)).unwrap(),
+            )
+        })
         .collect();
         let table: toml::Table =
             "[package]\nname = \"a\"\n[[test]]\nname = \"x\"\npath = \"extra/t.rs\"\n"

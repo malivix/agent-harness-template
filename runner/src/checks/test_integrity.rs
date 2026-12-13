@@ -1,7 +1,7 @@
 //! `test-integrity` (QM-40): tests the branch weakened against the merge base.
 //!
 //! The check reads the tests and test helpers ([`inventory`]) of every workspace member, at the
-//! head through the working tree and at the merge base through `git show`. Both sides follow
+//! head through the working tree and at the merge base by Git blob ID. Both sides follow
 //! the module tree ([`crate::checks::tree`]), and the merge-base members and targets come from
 //! [`merge_base`]. `examined` is the count of test functions at the head. [`matching`] pairs
 //! the two sides and finds:
@@ -92,17 +92,8 @@ fn with_listings(
     head: &str,
     base: Option<&str>,
 ) -> Result<CheckOutput, HarnessError> {
-    let (mut output, moves) = compare_with_moves(ctx)?;
-    let mut manifests: BTreeMap<String, PathBuf> = BTreeMap::new();
-    if let Some(rev) = ctx.merge_base {
-        let revision = merge_base::Revision::new(ctx.root, rev)?;
-        for member in merge_base::members(&revision)? {
-            manifests.insert(member.name, member.manifest);
-        }
-    }
-    for member in members::members(ctx.root)? {
-        manifests.insert(member.name, member.manifest);
-    }
+    let mut manifests = BTreeMap::new();
+    let (mut output, moves) = compare_with_moves(ctx, Some(&mut manifests))?;
     let mut listed = no_longer_listed(base, head, &moves, &manifests)?;
     mark_approved(ctx, &mut listed);
     if let Some(rev) = ctx.merge_base
@@ -122,10 +113,13 @@ fn with_listings(
 ///
 /// As [`run`], without the `cargo nextest list` part.
 pub fn compare(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
-    compare_with_moves(ctx).map(|(output, _)| output)
+    compare_with_moves(ctx, None).map(|(output, _)| output)
 }
 
-fn compare_with_moves(ctx: &CheckContext<'_>) -> Result<(CheckOutput, Vec<Move>), HarnessError> {
+fn compare_with_moves(
+    ctx: &CheckContext<'_>,
+    mut manifests: Option<&mut BTreeMap<String, PathBuf>>,
+) -> Result<(CheckOutput, Vec<Move>), HarnessError> {
     let all = members::members(ctx.root)?;
     let (head, broken) = head_items(ctx.root, &all)?;
     let tests = head
@@ -139,7 +133,12 @@ fn compare_with_moves(ctx: &CheckContext<'_>) -> Result<(CheckOutput, Vec<Move>)
     };
     let mut moves = Vec::new();
     if let Some(base) = ctx.merge_base {
-        let matched = matching::compare(&merge_base_items(ctx.root, base)?, &head);
+        let revision = merge_base::Revision::new(ctx.root, base)?;
+        let members = merge_base::members(&revision)?;
+        let matched = matching::compare(&merge_base_items(&revision, &members)?, &head);
+        if let Some(paths) = &mut manifests {
+            paths.extend(members.into_iter().map(|m| (m.name, m.manifest)));
+        }
         moves = matched.moves;
         output.findings = matched.findings;
         let changed: BTreeSet<PathBuf> =
@@ -148,7 +147,8 @@ fn compare_with_moves(ctx: &CheckContext<'_>) -> Result<(CheckOutput, Vec<Move>)
                 .collect();
         output
             .findings
-            .extend(manifest_findings(ctx.root, base, &all, &changed)?);
+            .extend(manifest_findings(ctx.root, &revision, &all, &changed)?);
+        revision.finish()?;
         let disclosed = !output.findings.is_empty() && trailer_on_branch(ctx, base)?;
         if !ctx.ci && disclosed {
             for found in &mut output.findings {
@@ -159,6 +159,10 @@ fn compare_with_moves(ctx: &CheckContext<'_>) -> Result<(CheckOutput, Vec<Move>)
         if ctx.ci && disclosed {
             mark_unapproved(&mut output.findings);
         }
+    }
+    // Prefer the current manifest when a package moved.
+    if let Some(paths) = manifests {
+        paths.extend(all.into_iter().map(|m| (m.name, m.manifest)));
     }
     output.findings.extend(broken);
     Ok((output, moves))
@@ -213,11 +217,13 @@ fn head_items(
 
 /// The tests and helpers of every member at the merge base. A file that does not parse there
 /// gives none.
-fn merge_base_items(root: &Path, base: &str) -> Result<Vec<TestItem>, HarnessError> {
-    let revision = merge_base::Revision::new(root, base)?;
+fn merge_base_items(
+    revision: &merge_base::Revision<'_>,
+    members: &[members::Member],
+) -> Result<Vec<TestItem>, HarnessError> {
     let mut found = Vec::new();
-    for member in merge_base::members(&revision)? {
-        for file in tree::load_from(&revision, &member)?.files {
+    for member in members {
+        for file in tree::load_from(revision, member)?.files {
             if let Parsed::File(parsed) = &file.parsed {
                 found.extend(inventory::items_in(parsed, &file.path, file.context)?);
             }
@@ -229,7 +235,7 @@ fn merge_base_items(root: &Path, base: &str) -> Result<Vec<TestItem>, HarnessErr
 /// The findings of each changed member manifest and of the root manifest.
 fn manifest_findings(
     root: &Path,
-    base: &str,
+    revision: &merge_base::Revision<'_>,
     all: &[members::Member],
     changed: &BTreeSet<PathBuf>,
 ) -> Result<Vec<Finding>, HarnessError> {
@@ -241,10 +247,8 @@ fn manifest_findings(
         .into_iter()
         .filter(|path| changed.contains(*path) && root.join(path).is_file())
     {
-        let Some(text) = manifest_path.to_str() else {
-            continue;
-        };
-        let old = git::show(root, base, text)?
+        let old = revision
+            .text(manifest_path)?
             .and_then(|source| manifest::read(&source).ok())
             .unwrap_or_default();
         let path = root.join(manifest_path);

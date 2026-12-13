@@ -516,3 +516,122 @@ fn an_object_id_is_40_or_64_hex_digits() {
     assert!(!is_object_id(&"a".repeat(41)));
     assert!(!is_object_id(&"g".repeat(40)));
 }
+
+#[test]
+fn inventory_reads_many_sources_with_constant_git_calls() {
+    use crate::checks::test_integrity::merge_base::Revision;
+
+    let fixture = Fixture::new("inventory_reads_many_sources_with_constant_git_calls");
+    fixture.git_init();
+    for index in 0..24 {
+        fixture.write(&format!("part {index}.rs"), &format!("content {index}\n\n"));
+    }
+    let base = fixture.commit("base");
+    let calls = |count| {
+        CALLS.set(0);
+        let revision = Revision::new(fixture.root(), &base).unwrap();
+        for index in 0..count {
+            let path = PathBuf::from(format!("part {index}.rs"));
+            let text = revision.text(&path).unwrap().unwrap();
+            assert_eq!(text, format!("content {index}\n\n"));
+        }
+        assert!(revision.text(Path::new("absent.rs")).unwrap().is_none());
+        CALLS.get()
+    };
+    // One ls-tree and one cat-file.
+    assert_eq!(calls(1), 2);
+    assert_eq!(calls(24), 2);
+}
+
+#[test]
+fn inventory_keeps_the_tree_it_listed_when_a_ref_moves() {
+    use crate::checks::test_integrity::merge_base::Revision;
+
+    let (fixture, _) = on_branch("inventory_keeps_the_tree_it_listed_when_a_ref_moves");
+    let revision = Revision::new(fixture.root(), "HEAD").unwrap();
+    fixture.write("a.rs", "replacement");
+    fixture.commit("replace a");
+    assert_eq!(
+        revision.text(Path::new("a.rs")).unwrap().as_deref(),
+        Some("fn a() {}\n")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn inventory_keeps_raw_names_separate_from_text_names() {
+    use crate::checks::test_integrity::merge_base::Revision;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let fixture = Fixture::new("inventory_keeps_raw_names_separate_from_text_names");
+    fixture.git_init();
+    fixture.write("a\u{fffd}.rs", "text");
+    fixture.write("tab\tand\nnewline.rs", "other");
+    fixture.commit("files");
+    let raw = OsStr::from_bytes(b"a\xff.rs");
+    let id = fixture.git(&["rev-parse", "HEAD:tab\tand\nnewline.rs"]);
+    let mut add = Command::new("git");
+    add.args(["update-index", "--add", "--cacheinfo", "100644", &id])
+        .arg(raw);
+    crate::fixture::isolate(&mut add, fixture.root());
+    assert!(add.current_dir(fixture.root()).status().unwrap().success());
+    fixture.git(&["commit", "-qm", "add raw name"]);
+    let revision = Revision::new(fixture.root(), "HEAD").unwrap();
+    for (name, expected) in [
+        (raw, "other"),
+        (OsStr::new("a\u{fffd}.rs"), "text"),
+        (OsStr::new("tab\tand\nnewline.rs"), "other"),
+    ] {
+        assert_eq!(
+            revision.text(Path::new(name)).unwrap().as_deref(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn inventory_reuses_the_reader_for_changed_manifests() {
+    use crate::checks::{CheckContext, test_integrity};
+    use crate::config::project::DEFAULTS;
+    use crate::verify::plan::Place;
+
+    let fixture = Fixture::new("inventory_reuses_the_reader_for_changed_manifests");
+    fixture.git_init();
+    fixture.write(
+        "Cargo.toml",
+        "[workspace]\nmembers=['crates/*']\nresolver='3'\n",
+    );
+    let manifest = |i| format!("[package]\nname='p{i}'\nedition='2024'\n");
+    for i in 0..6 {
+        fixture.write(&format!("crates/p{i}/Cargo.toml"), &manifest(i));
+        fixture.write(&format!("crates/p{i}/src/lib.rs"), "#[test] fn kept() {}\n");
+    }
+    let base = fixture.commit("workspace");
+    let calls = |count| {
+        for i in 0..count {
+            let text = format!("{}[lib]\ntest=false\n", manifest(i));
+            fixture.write(&format!("crates/p{i}/Cargo.toml"), &text);
+        }
+        CALLS.set(0);
+        let checked = test_integrity::compare(&CheckContext {
+            root: fixture.root(),
+            merge_base: Some(&base),
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            place: Place::Local,
+            project: &DEFAULTS,
+            policy: &DEFAULTS,
+        })
+        .unwrap();
+        assert_eq!(checked.examined, 6);
+        assert_eq!(checked.findings.len(), count, "{checked:?}");
+        CALLS.get()
+    };
+    // The reader plus diff, ls-files and the trailer log.
+    assert_eq!(calls(1), 5);
+    assert_eq!(calls(6), 5);
+}

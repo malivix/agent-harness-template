@@ -4,6 +4,7 @@ pub mod agent;
 pub mod artifacts;
 pub mod branch;
 pub mod checks;
+mod child;
 pub mod clock;
 pub mod commands;
 pub mod commit_message;

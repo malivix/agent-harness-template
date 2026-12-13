@@ -10,6 +10,7 @@ use std::process::{Command, Output};
 
 use crate::exit::HarnessError;
 
+pub(crate) mod blobs;
 mod commit;
 pub use commit::Commit;
 

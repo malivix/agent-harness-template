@@ -29,8 +29,10 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    For a standalone package with cached dependencies and a lock file, set `manifest` to the package manifest path.
    Run `cargo test --offline --locked --manifest-path "$manifest"`.
    Otherwise, use the package's documented test command.
-   Confirm that the affected tests ran and passed in each package. Repeat all affected checks after repair.
    After a restore or link change, also [check the build](#check-restored-cargo-inputs).
+
+   For all languages, compare the full test IDs with the expected set for each affected package.
+   Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
    Examine each tier separately. Run missing necessary checks directly. Report gaps.
 2. For each gate, use the folder after `Logs:` to find `.artifacts/verify/<time>/gate.json`.

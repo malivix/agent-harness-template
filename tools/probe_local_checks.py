@@ -7,10 +7,12 @@ import shlex
 import stat
 import subprocess
 import unittest
+from collections import Counter
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "runner/target/debug/harness"
@@ -253,20 +255,28 @@ def verify(root, types, test):
     return report.parent
 
 
-def check_python(root):
+def write_python_project(root, settings=""):
     (root / "pyproject.toml").write_text(
         '[tool.mypy]\nstrict = true\n[project]\nname = "example"\nversion = "0.0.1"\n'
         'requires-python = ">=3.11"\n[dependency-groups]\n'
-        'dev = ["mypy==2.4.1", "pytest==9.2.0"]\n'
+        'dev = ["mypy==2.4.1", "pytest==9.2.0"]\n' + settings
     )
+
+
+def install_python_tools(root):
+    install(root, "core,python")
+    run(root, HARNESS, "tools", "install", "--tier", "fast")
+
+
+def check_python(root):
+    write_python_project(root)
     test = root / "test_units.py"
     test.write_text(
         "import pytest\n\ndef test_units() -> None:\n"
         '    with pytest.raises(ValueError):\n        int("abc")\n'
     )
     run(root, "uv", "lock")
-    install(root, "core,python")
-    run(root, HARNESS, "tools", "install", "--tier", "fast")
+    install_python_tools(root)
     logs = verify(root, "FAIL", "PASS")
     if '"pytest"  [import-not-found]' not in (logs / "py-types.stdout").read_text():
         raise RuntimeError("Expected a missing pytest import")
@@ -277,6 +287,93 @@ def check_python(root):
     if "DID NOT RAISE" not in (logs / "py-test.stdout").read_text():
         raise RuntimeError("Expected the planted exception check to fail")
     print("uv sync --locked restored both checks. The test detected the fault.")
+
+
+def check_quantity_results(report, folders):
+    """Match the exact set of passes in the disposable project's JUnit report."""
+    expected = Counter(
+        (f"{folder}.test_{folder}", "test_quantity", ()) for folder in folders
+    )
+    actual = Counter(
+        (
+            case.get("classname", ""),
+            case.get("name", ""),
+            tuple(child.tag for child in case),
+        )
+        for case in ElementTree.fromstring(report).iter("testcase")
+    )
+    if actual != expected:
+        missing = next(iter(expected - actual), None)
+        extra = next(iter(actual - expected), None)
+        raise AssertionError(
+            f"first missing pass `{missing}`, first unexpected result `{extra}` (R-165)\n"
+            "help: examine test discovery and skipped tests"
+        )
+
+
+def parse_consumer_command(guide):
+    """Validate the guide example and return the arguments for the consumer test."""
+    section = guide.partition("#### Tests for a shared Python change")[2].partition(
+        "\n#"
+    )[0]
+    examples = re.findall(
+        r"set `test_id` to the full ID, for example `([^`]+)`", section
+    )
+    if examples != ["consumer/test_consumer.py::test_quantity"]:
+        raise AssertionError(
+            "incorrect test ID (R-165)\nhelp: specify the consumer path and test name in the guide"
+        )
+    commands = re.findall(r"```sh\n([^`]+?)\n```", section)
+    if commands != ['.venv/bin/python -m pytest -v "$test_id"']:
+        raise AssertionError(
+            "incorrect command (R-165)\nhelp: examine the Python guide command and its quotes"
+        )
+    return (*shlex.split(commands[0])[:-1], examples[0])
+
+
+def check_python_consumer(root):
+    """Compare default discovery with a test selected by its full ID."""
+    command = parse_consumer_command((ROOT / "docs/guide/README.md").read_text())
+    test_id = command[-1]
+    config = root / "pyproject.toml"
+    write_python_project(
+        root, '[tool.pytest.ini_options]\npythonpath = ["."]\ntestpaths = ["library"]\n'
+    )
+    for folder, number in (("library", 2), ("consumer", 0)):
+        (root / folder).mkdir()
+        (root / folder / f"test_{folder}.py").write_text(
+            "from shared import quantity\n\n\ndef test_quantity() -> None:\n"
+            f"    assert quantity({number}) == {number}\n"
+        )
+    source = root / "shared.py"
+    source.write_text("def quantity(value: int) -> int:\n    return value or 1\n")
+    run(root, "uv", "lock")
+    run(root, "uv", "sync", "--locked")
+    install_python_tools(root)
+    verify(root, "PASS", "PASS")
+    report = root / ".harness/out/pytest.xml"
+    check_quantity_results(report.read_bytes(), ["library"])
+    failure = run(root, *command, expected=1)
+    if f"{test_id} FAILED" not in failure or "assert 1 == 0" not in failure:
+        raise AssertionError(
+            "missing consumer failure (R-165)\nhelp: examine the selected test and assertion"
+        )
+    config.write_text(
+        config.read_text().replace('["library"]', '["library", "consumer"]')
+    )
+    logs = verify(root, "PASS", "FAIL")
+    if f"FAILED {test_id}" not in (logs / "py-test.stdout").read_text():
+        raise AssertionError(
+            "wrong test failure (R-165)\nhelp: examine `testpaths` and the `py-test` output"
+        )
+    source.write_text("def quantity(value: int) -> int:\n    return value\n")
+    if f"{test_id} PASSED" not in run(root, *command):
+        raise AssertionError(
+            "missing consumer result (R-165)\nhelp: repeat the named test after repair"
+        )
+    verify(root, "PASS", "PASS")
+    check_quantity_results(report.read_bytes(), ["library", "consumer"])
+    print("The named test found a consumer failure that default discovery missed.")
 
 
 class FileMode(Enum):
@@ -441,6 +538,9 @@ class GuideExamples(unittest.TestCase):
 
     def test_make(self):
         check_make(self.root)
+
+    def test_python_consumer(self):
+        check_python_consumer(self.root)
 
     def test_python(self):
         check_python(self.root)

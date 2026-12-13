@@ -20,8 +20,9 @@ If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a
 
 1. Identify the command that checks the project. The example uses `make check`.
 2. Run the command on a healthy copy. Confirm that the expected tests ran.
-3. Change one expected test value. Repeat the command. Require a nonzero exit and the name of the failed test.
+3. Change one expected test value. Repeat the command. Require a nonzero exit and the full ID of the failed test.
 4. Restore the original value. Confirm that the same tests pass.
+   For shared code, repeat steps 3 and 4 for each affected package in turn.
 5. If the folder has no agent instructions, copy the example to `AGENTS.md`.
    Use the command from step 1. Preserve existing project rules and approvals.
 
@@ -251,6 +252,25 @@ The fallback tools have separate environments. The test runner can find a module
    Use `uv sync --locked` only if the existing lock includes both tools in the default groups.
 3. Confirm that `.venv` contains both mypy and pytest. Keep the environment out of Git.
 4. Run `harness verify fast`. Confirm that both steps ran and passed. Investigate any skipped step.
+
+#### Tests for a shared Python change
+
+The [Python trial](../research/measurement/results/2026-12-13-shared-python.md#can-the-fast-check-miss-a-consumer) shows how `py-test` can pass when pytest omits a package.
+Two packages can also have tests with the same name.
+
+1. Identify the affected packages, including packages that use the changed code indirectly.
+2. Compare the expected tests with the results for this run. Include the file path in each test ID.
+3. If a result is missing, use the test command for that package.
+   For pytest in a local `.venv`, set `test_id` to the full ID, for example `consumer/test_consumer.py::test_quantity`.
+   Run this command from the project root.
+
+```sh
+.venv/bin/python -m pytest -v "$test_id"
+```
+
+4. Find that ID and its result. Only `PASSED` confirms a pass. Report each missing or skipped test.
+5. Examine the project settings, including `testpaths`. After repair, repeat the affected tests and `harness verify fast`.
+   Confirm that the expected tests ran and passed in each package.
 
 ### 3.3 Verification history
 

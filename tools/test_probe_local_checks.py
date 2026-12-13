@@ -15,6 +15,53 @@ else:
     import probe_local_checks as probe
 
 
+class PythonConsumerTest(unittest.TestCase):
+    def test_one_passing_name_cannot_cover_two_packages(self):
+        report = '<testsuite><testcase classname="library.test_library" name="test_quantity"/></testsuite>'
+        with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
+            probe.check_quantity_results(report, ["library", "consumer"])
+
+    def test_skipped_consumer_is_not_a_pass(self):
+        report = (
+            '<testsuite><testcase classname="consumer.test_consumer" name="test_quantity">'
+            "<skipped/></testcase></testsuite>"
+        )
+        with self.assertRaisesRegex(AssertionError, "consumer.test_consumer"):
+            probe.check_quantity_results(report, ["consumer"])
+
+    def test_missing_result_does_not_list_unrelated_passes(self):
+        report = '<testsuite><testcase classname="library.test_library" name="test_quantity"/></testsuite>'
+        with self.assertRaises(AssertionError) as problem:
+            probe.check_quantity_results(report, ["library", "orders"])
+        self.assertIn("orders.test_orders", str(problem.exception))
+        self.assertNotIn("library.test_library", str(problem.exception))
+
+    def test_guide_cannot_substitute_the_passing_library_test(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        changed = guide.replace("consumer/test_consumer.py", "library/test_library.py")
+        with self.assertRaisesRegex(AssertionError, "test ID"):
+            probe.parse_consumer_command(changed)
+
+    def test_guide_preserves_quotes_around_the_test_id(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        changed = guide.replace('"$test_id"', "$test_id")
+        with self.assertRaisesRegex(AssertionError, "incorrect command"):
+            probe.parse_consumer_command(changed)
+
+    def test_guide_runs_the_affected_test_by_id(self):
+        guide = (probe.ROOT / "docs/guide/README.md").read_text()
+        self.assertEqual(
+            probe.parse_consumer_command(guide),
+            (
+                ".venv/bin/python",
+                "-m",
+                "pytest",
+                "-v",
+                "consumer/test_consumer.py::test_quantity",
+            ),
+        )
+
+
 class IndexRecoveryTest(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()

@@ -254,11 +254,13 @@ It cannot prove that a new source layout still exposes every name or that a prop
 2. Run `GIT_DEFAULT_HASH=sha256 python3 -B -m unittest tools.test_check_provenance`. Expect `OK`.
    The test uses a new repository and the full object ID in each case.
 
-On macOS and Linux ARM64 the first command ran 26 tests. The second ran nine.
+On macOS and Linux ARM64 the first command ran 30 tests. The second ran 13.
 The tests plant gaps in all eight groups and change a measure without changing any path.
 They also cover a replacement commit, local edits, an unusual file name, an invalid action and an incomplete source.
 The tool rejects an inventory above 4 MiB, total Git output above 8 MiB or a Git read above 15 seconds.
 An incomplete comparison gives exit 2 without a partial report.
+Tests cover nested TOML in both inputs, a long blank section and the digest of fixed bytes.
+A separate trial changed the expected digest. The guide command stopped before Cargo started.
 
 In five local runs on macOS with Python 3.14, the median for seven synthetic files was 0.127 seconds.
 I added 50,000 paths to the Git index with one shared blob, then committed the tree.

@@ -31,14 +31,21 @@ HOOKS = "xtask/src/hook.rs"
 GATES = "harness/gates.toml"
 
 
-class InventoryError(ValueError):
+class InventoryError(Exception):
     """The source or the inventory cannot support a comparison."""
+
+    def __init__(self, code, problem, remedy):
+        super().__init__(f"{problem} (inventory-{code})\nhelp: {remedy}")
 
 
 def read_source(repository, revision):
     if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision):
-        raise InventoryError("Check the full lowercase commit ID.")
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        raise InventoryError(
+            "commit", "invalid commit ID", "supply the full lowercase commit ID"
+        )
+    environment = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
     environment["GIT_NO_LAZY_FETCH"] = "1"
 
     remaining = SOURCE_BYTES
@@ -52,17 +59,23 @@ def read_source(repository, revision):
         return data.decode("utf-8")
 
     if git("rev-parse", "--verify", revision + "^{commit}").strip() != revision:
-        raise InventoryError("Check the commit ID and the repository format.")
+        raise InventoryError(
+            "format", "commit ID mismatch", "check the repository format"
+        )
     records = git("ls-tree", "--full-tree", "-rz", revision)
     paths = set()
     contents = {}
     for entry in records.rstrip("\0").split("\0"):
         metadata, path = entry.split("\t", 1)
         paths.add(path)
-        if path in (*COMMANDS, HOOKS, GATES) or re.fullmatch(r"docs/standards/[^/]+\.md", path):
+        if path in (*COMMANDS, HOOKS, GATES) or re.fullmatch(
+            r"docs/standards/[^/]+\.md", path
+        ):
             mode, kind, identifier = metadata.split()
             if mode not in ("100644", "100755") or kind != "blob":
-                raise InventoryError("Expected a regular file. Check the source layout.")
+                raise InventoryError(
+                    "mode", "expected a regular file", "check the source layout"
+                )
             contents[path] = git("cat-file", "blob", identifier)
     return paths, contents
 
@@ -70,7 +83,8 @@ def read_source(repository, revision):
 def find_names(paths, folder):
     return {
         path.removeprefix(folder).split("/", 1)[0].removesuffix(".md")
-        for path in paths if path.startswith(folder)
+        for path in paths
+        if path.startswith(folder)
     }
 
 
@@ -80,34 +94,77 @@ def observed_names(paths, contents):
     gates = tomllib.loads(contents[GATES])
     observed = {
         "file": paths,
-        "rule": {name for text in standards for name in re.findall(r"^#{2,4} ([A-Z]+-\d+[a-z]?)\b", text, re.MULTILINE)},
+        "rule": {
+            name
+            for text in standards
+            for name in re.findall(r"^#{2,4} ([A-Z]+-\d+[a-z]?)\b", text, re.MULTILINE)
+        },
         "measure": set(re.findall(r"QM-\d+[a-z]?(?:\.[a-z0-9-]+)?", contents[QUALITY])),
-        "step": {step["id"] for tier in ("fast", "full", "scheduled") for step in gates.get(tier, [])},
+        "step": {
+            step["id"]
+            for tier in ("fast", "full", "scheduled")
+            for step in gates.get(tier, [])
+        },
         "skill": find_names(paths, ".agents/skills/"),
         "agent": find_names(paths, ".agents/agents/"),
-        "command": {name for path in COMMANDS for name in re.findall(r'name == "([a-z][a-z-]*)"', contents[path])},
-        "hook": set(re.findall(r'^\s*"([a-z][a-z-]*)" =>', contents[HOOKS], re.MULTILINE)),
+        "command": {
+            name
+            for path in COMMANDS
+            for name in re.findall(r'name == "([a-z][a-z-]*)"', contents[path])
+        },
+        "hook": {
+            match[1]
+            for line in contents[HOOKS].splitlines()
+            if (match := re.match(r'^\s*"([a-z][a-z-]*)" =>', line))
+        },
     }
 
     for kind, names in observed.items():
-        if not names or any(not isinstance(name, str) or not name.strip() for name in names):
-            raise InventoryError(f"Missing or invalid {kind} names. Check the source layout.")
+        if not names or any(
+            not isinstance(name, str) or not name.strip() for name in names
+        ):
+            raise InventoryError(
+                "source",
+                f"missing or invalid `{kind}` names",
+                "check the source layout",
+            )
     return observed
 
 
 def read_inventory(data):
     inventory = tomllib.loads(data.decode("utf-8"))
-    actions = {"keep", "generalize", "pack", "generated", "seed", "skeleton",
-               "example", "proposed", "retired", "drop"}
+    actions = {
+        "keep",
+        "generalize",
+        "pack",
+        "generated",
+        "seed",
+        "skeleton",
+        "example",
+        "proposed",
+        "retired",
+        "drop",
+    }
     for kind in ("file", "rule", "measure", "item"):
         seen = set()
         for row in inventory[kind]:
             if row.get("action") not in actions:
-                raise InventoryError(f"Check the {kind} actions. Resolve each unknown or open action.")
+                raise InventoryError(
+                    "action",
+                    f"invalid `{kind}` action",
+                    "check for missing, unknown or open actions",
+                )
             name = row["path" if kind == "file" else "id"]
             key = (row["kind"] if kind == "item" else kind, name)
-            if any(not isinstance(value, str) or not value.strip() for value in key) or key in seen:
-                raise InventoryError(f"Check the {kind} names. Use one nonempty name per row.")
+            if (
+                any(not isinstance(value, str) or not value.strip() for value in key)
+                or key in seen
+            ):
+                raise InventoryError(
+                    "name",
+                    f"invalid or duplicate `{kind}` name",
+                    "check for duplicate or empty names",
+                )
             seen.add(key)
     return inventory
 
@@ -124,35 +181,79 @@ def recorded_names(inventory, kind):
     return names
 
 
+def compare(options):
+    try:
+        source = observed_names(*read_source(options.repository, options.revision))
+        if not options.inventory.is_file():
+            raise InventoryError(
+                "path", "expected an inventory file", "check the path to the inventory"
+            )
+        with options.inventory.open("rb") as stream:
+            data = stream.read(INVENTORY_BYTES + 1)
+        if len(data) > INVENTORY_BYTES:
+            raise InventoryError(
+                "size",
+                f"the inventory exceeds `{INVENTORY_BYTES}` bytes",
+                "check the full file separately",
+            )
+        inventory = read_inventory(data)
+        gaps = {
+            kind: names - recorded_names(inventory, kind)
+            for kind, names in source.items()
+        }
+        return source, hashlib.sha256(data).hexdigest(), gaps
+    except OutputTooLarge:
+        raise InventoryError(
+            "output",
+            f"the Git output exceeds `{SOURCE_BYTES}` bytes",
+            "check the complete source separately",
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise InventoryError(
+            "timeout",
+            f"the Git read exceeded `{SOURCE_SECONDS}` seconds",
+            "check the local clone",
+        ) from None
+    except subprocess.SubprocessError:
+        raise InventoryError(
+            "git",
+            "cannot read the source commit",
+            "check the local repository and commit ID",
+        ) from None
+    except RecursionError:
+        raise InventoryError(
+            "nesting",
+            "excessive TOML nesting",
+            "check the inventory and gate definitions",
+        ) from None
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        raise InventoryError(
+            "input",
+            "cannot read the inventory or source",
+            "check the files and their format",
+        ) from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("revision", help="Full Nexo commit ID")
-    parser.add_argument("--names", action="store_true", help="List missing names for local review")
-    parser.add_argument("--inventory", type=Path, default=INVENTORY, help="Compare a local copy of the complete inventory")
+    parser.add_argument(
+        "--names", action="store_true", help="List missing names for local review"
+    )
+    parser.add_argument(
+        "--inventory",
+        type=Path,
+        default=INVENTORY,
+        help="Compare a local copy of the complete inventory",
+    )
     options = parser.parse_args()
     try:
-        source = observed_names(*read_source(options.repository, options.revision))
-        if not options.inventory.is_file():
-            raise InventoryError("Check the inventory path. Supply a regular file.")
-        with options.inventory.open("rb") as stream:
-            data = stream.read(INVENTORY_BYTES + 1)
-        if len(data) > INVENTORY_BYTES:
-            raise InventoryError(f"The inventory exceeds {INVENTORY_BYTES} bytes. Check the full file separately.")
-        inventory = read_inventory(data)
-        gaps = {kind: names - recorded_names(inventory, kind) for kind, names in source.items()}
-    except OutputTooLarge:
-        parser.error(f"Git output exceeds {SOURCE_BYTES} bytes. Check the complete source separately.")
-    except subprocess.TimeoutExpired:
-        parser.error(f"Git exceeded {SOURCE_SECONDS} seconds. Check the local clone.")
+        source, digest, gaps = compare(options)
     except InventoryError as error:
         parser.error(str(error))
-    except subprocess.SubprocessError:
-        parser.error("Git could not read the source. Check the local repository and commit ID.")
-    except (OSError, ValueError, LookupError, TypeError, AttributeError):
-        parser.error("Cannot read the inventory or source. Check the files and their format.")
     print("Source", options.revision)
-    print("Inventory SHA-256", hashlib.sha256(data).hexdigest())
+    print("Inventory SHA-256", digest)
     count = 0
     for kind, names in source.items():
         missing = gaps[kind]

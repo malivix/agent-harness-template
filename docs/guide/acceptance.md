@@ -253,13 +253,38 @@ Use a complete local clone, Git and Python 3.11 or later on macOS or Linux.
    python3 -B tools/check_provenance.py "$NEXO_DIR" "$revision" --inventory "$candidate" --names
    ```
 
-4. Check behavior separately. In a clean copy of each repository, use the same source commit and inventory.
-   Export `NEXO_DIR` as an absolute path. Run this command in `runner/`.
-   For the original revision, expect 34 passes across six test summaries and exit 0.
+4. Check behavior separately. Use the template root at the commit under review.
+   Set `digest` to the 64 digits after `Inventory SHA-256` in step 3.
+   Use absolute paths for `candidate` and `NEXO_DIR`. Run the following in a private shell.
+   The hook test checks all three execute bits. A restrictive file creation mask can remove two at checkout.
+   Keep the temporary parent private. Report a mode mismatch separately.
+   Expect the same digest before Cargo starts. For the original revision, expect 34 passes across six test summaries and exit 0.
+   On a mismatch, expect `Check the inventory digest.` and exit 2. Repeat step 3 before you continue.
 
    ```sh
-   cargo test --locked --offline --no-fail-fast --test 'nexo_roundtrip_*' --test provenance -- --ignored
+   (
+     set -eu
+     trial=$(mktemp -d)
+     trial=$(CDPATH= cd -P -- "$trial" && pwd -P)
+     printf 'Private folder %s\n' "$trial"
+     git clone --quiet --no-local --no-checkout -- "$NEXO_DIR" "$trial/source"
+     git -C "$trial/source" switch --quiet --detach "$revision"
+     test "$(git -C "$trial/source" rev-parse HEAD)" = "$revision"
+     git clone --quiet --no-local . "$trial/template"
+     test "$(git -C "$trial/template" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+     table="$trial/template/docs/provenance.toml"
+     test -f "$table" && test ! -L "$table" || exit 2
+     cp "$candidate" "$table"
+     actual=$(python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$table")
+     test "$actual" = "$digest" || { echo "Check the inventory digest." >&2; exit 2; }
+     printf 'Inventory SHA-256 %s\n' "$actual"
+     cd "$trial/template/runner"
+     NEXO_DIR="$trial/source" cargo test --locked --offline --no-fail-fast --test 'nexo_roundtrip_*' --test provenance -- --ignored
+   )
    ```
+
+5. Save the two commit IDs, the digest and the test results privately. Remove only the printed temporary folder.
+   The temporary template copy contains a private file. Never push it.
 
 A matching name cannot establish that the rule text, implementation or outcome stayed the same.
 See the [trial limits](../plans/active/production-readiness.md#can-one-inventory-gap-hide-another).

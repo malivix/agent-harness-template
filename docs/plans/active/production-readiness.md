@@ -74,6 +74,10 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 
 ## Steps
 
+- [x] Compare the [client reads](../../research/measurement/results/2026-12-13-delivery.md) in fresh folders.
+  Use `claude -p --safe-mode --no-session-persistence --strict-mcp-config --tools Read --allowedTools Read --permission-mode dontAsk --output-format stream-json --verbose --effort low`
+  and `codex exec --ephemeral --ignore-user-config --sandbox read-only --skip-git-repo-check -c 'model_reasoning_effort="low"' --json -`.
+
 - [x] Compare both orders of the delivery skill with both texts. Preserve commands and links.
   Run `python3 -B tools/probe_gate_reports.py`, `python3 -B tools/probe_cargo_paths.py` and `python3 -B tools/probe_template.py`.
 
@@ -145,6 +149,9 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [client trial](../../research/measurement/results/2026-12-13-delivery.md) verified the request digests.
+  Next, test a second question after the source changes in a live conversation.
 
 - 2026-12-13. The [delivery trial](#how-much-of-the-delivery-skill-does-a-reader-need) compared both section orders.
   Next, measure which sections each client reads on a repeat visit.
@@ -324,6 +331,9 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
+| Separate recovery file | [File comparison](../../research/measurement/results/2026-12-13-delivery.md#why-keep-one-file) | hurt | Both clients used more tokens and time. Discard the split. |
+| Add a reading hint | [Range comparison](../../research/measurement/results/2026-12-13-delivery.md#can-a-reading-hint-avoid-a-second-request) | hurt | The stale hint required another read. Discard the hint. |
+| Supply the complete text | [Paired requests](../../research/measurement/results/2026-12-13-delivery.md#what-worked) | helped | Fewer tokens and less time for short questions. Test reuse separately. |
 | Move recovery after reporting | 2,203 → 1,058 words through reporting | helped | Same text. The reader can stop earlier for routine delivery. |
 | Revise the delivery skill | 2,203 → 2,091 words overall | helped | The revised text includes evidence for folders without Git. Routine reading grew by 14 words after the move. |
 | Delivery decisions | One reader, revised questions | confounded | No matched speed or accuracy comparison. |
@@ -377,6 +387,8 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Check disagreement for both prompts and run the original command | 11/14 → 14/14 changes detected | helped | The first tests checked disagreement only for the comparison prompt. |
 
 ## Lessons
+
+For a short question about `ship-a-change/SKILL.md`, count all reads. See the [paired requests](../../research/measurement/results/2026-12-13-delivery.md#what-worked).
 
 For a skill with rare recovery steps, put their triggers first. See the [delivery comparison](#how-much-of-the-delivery-skill-does-a-reader-need) for `ship-a-change/SKILL.md`.
 

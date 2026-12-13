@@ -377,12 +377,48 @@ def file_version(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+# Limit a local watch to the largest inventory tested. Count ignored names too.
+WATCH_NOTICE = "Watched folders use metadata only for unselected files."
+WATCH_FOLDERS = 16
+WATCH_ENTRIES = 8192
+WATCH_BYTES = 1048576
+
+
+def watched_file(entry, name, allowed, seen):
+    """Refuse ambiguous entries and unlisted folders without descending."""
+    info = entry.stat(follow_symlinks=False)
+    key = folded_name(entry.name)
+    if stat.S_ISLNK(info.st_mode):
+        raise SelectionChanged("link in watched folder")
+    if stat.S_ISDIR(info.st_mode):
+        if name not in allowed:
+            raise SelectionChanged("unlisted subfolder")
+        if key.endswith(".md"):
+            raise SelectionChanged("ambiguous Markdown folder")
+        return None
+    if name in allowed:
+        raise SelectionChanged("watched path is not a folder")
+    if not key.endswith(".md"):
+        return None
+    if (
+        key in seen or entry.name.startswith(".")
+        or not name.endswith(".md") or not stat.S_ISREG(info.st_mode)
+    ):
+        raise SelectionChanged("ambiguous Markdown entry")
+    seen.add(key)
+    return (name, info.st_mode, file_version(info))
+
+
 def watch_state(paths, folders):
     """Read metadata for shared Markdown files without opening their contents."""
+    available = WATCH_BYTES - sum(len(os.fsencode(path)) for path in paths)
+    if len(paths) > WATCH_FOLDERS or available < 0:
+        raise SelectionChanged("watch limit exceeded")
     allowed = set(paths)
     if len(allowed) != len(paths):
         raise SelectionChanged("repeated watch path")
     rows = []
+    remaining = WATCH_ENTRIES
     for path in paths:
         parts = path.split("/")
         if parts[0] != "docs" or any(not part or part.startswith(".") for part in parts):
@@ -390,26 +426,18 @@ def watch_state(paths, folders):
         with ExitStack() as stack:
             parent = open_folder(parts, stack, folders)
             info = os.fstat(parent)
-            rows.append((path, info.st_dev, info.st_ino))
+            rows.append((path, info.st_dev, info.st_ino, info.st_mode))
             seen = set()
-            with os.scandir(parent) as entries:
-                for entry in entries:
-                    name = path + "/" + entry.name
-                    if entry.is_symlink():
-                        raise SelectionChanged("link in watched folder")
-                    if entry.is_dir(follow_symlinks=False):
-                        if name not in allowed:
-                            raise SelectionChanged("unlisted subfolder")
-                        continue
-                    key = folded_name(entry.name)
-                    if not key.endswith(".md"):
-                        continue
-                    info = entry.stat(follow_symlinks=False)
-                    if (key in seen or entry.name.startswith(".")
-                            or not name.endswith(".md") or not stat.S_ISREG(info.st_mode)):
-                        raise SelectionChanged("ambiguous Markdown entry")
-                    seen.add(key)
-                    rows.append((name, file_version(info)))
+            entries = stack.enter_context(os.scandir(parent))
+            for entry in entries:
+                name = path + "/" + entry.name
+                available -= len(os.fsencode(name))
+                remaining -= 1
+                if remaining < 0 or available < 0:
+                    raise SelectionChanged("watch limit exceeded")
+                row = watched_file(entry, name, allowed, seen)
+                if row is not None:
+                    rows.append(row)
     return sorted(rows)
 
 
@@ -488,8 +516,18 @@ class Once(argparse.Action):
         setattr(namespace, self.dest, True if self.nargs == 0 else values)
 
 
+class Arguments(argparse.ArgumentParser):
+    parsing = True
+
+    def error(self, message):
+        # Argument errors can echo filenames. Keep the specific duplicate-option help.
+        if self.parsing and not message.startswith("repeated option\n"):
+            message = "invalid request\nhelp: check the options and list files last"
+        super().error(message)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = Arguments(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--find", action="append", help="match every phrase in one section"
@@ -522,12 +560,13 @@ def main():
     )
     parser.add_argument("files", nargs="+")
     args = parser.parse_args()
+    parser.parsing = False
     if (
         not hasattr(os, "O_NOFOLLOW")
         or os.open not in os.supports_dir_fd
         or os.stat not in os.supports_dir_fd
         or os.stat not in os.supports_follow_symlinks
-        or (args.siblings and os.scandir not in os.supports_fd)
+        or ((args.siblings or args.watch) and os.scandir not in os.supports_fd)
     ):
         parser.error("unsupported file access\nhelp: read the sources directly")
     key = args.related if args.related is not None else args.anchor
@@ -604,9 +643,11 @@ def main():
         elif not any(report.needs_display() for report in reports):
             print("same lookup")
             if args.watch:
-                print("Watched folders use metadata only for unselected files.")
+                print(WATCH_NOTICE)
             return
     print("snapshot", snapshot)
+    if args.watch:
+        print(WATCH_NOTICE)
     for result in reports:
         result.show()
 

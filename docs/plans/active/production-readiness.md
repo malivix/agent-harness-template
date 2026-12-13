@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [synthetic trial](../../research/measurement/2026-12-13-review-trial.md). | Repeat with real changes across files. The first comparison could not distinguish the prompts. Check locations separately. |
-| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [repeat procedure](#can-a-clean-gate-describe-a-temporary-edit) brings the current core to 39,926 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
+| Size and value | The [shorter guide](../../research/measurement/2026-12-12-reference-integrity.md) reduced the count to 38,384 words. The [recovery procedure](#can-recovery-checks-share-temporary-files) brings the current core to 39,987 words in 54 files. | The [local comparison](../../research/measurement/results/2026-12-13-short-map.md) reached the same result in all three groups. The core still exceeds the limit. Test larger changes and keep rule meaning and local links intact. |
 
 Check the current forge settings before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -95,6 +95,9 @@ The delivery trial covers `tools/probe_gate_reports.py`, `template/.agents/skill
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
 
 ## Progress
+
+- 2026-12-13. The [Cargo recovery trial](#can-recovery-checks-share-temporary-files) caught two false passes in each shell.
+  Next, check for collisions between tests in the same step.
 
 - 2026-12-13. The [isolated repeat](#can-a-clean-gate-describe-a-temporary-edit) matched the committed input in eight runs.
   Next, measure the cost on a large project with shared build outputs.
@@ -1575,6 +1578,39 @@ The earlier file and link trials also detected all four faults and passed after 
 A binary package without a library passed with `targets=no-lib`.
 Ten shell cases with substitute tools passed in each of sh, Bash, dash and zsh on macOS.
 The Linux container on the same host covered sh, Bash and dash with substitute tools only.
+
+### Can recovery checks share temporary files?
+
+**Yes.** At `1e86143`, separate Cargo build folders still allowed two false passes.
+I ran the [recovery command](../../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-cargo-inputs)
+before and after the change on macOS with Rust 1.100.0 and nextest 0.9.152.
+Both `sh` and `zsh` gave these exit codes.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Reader alone, no file | 100 | 100 |
+| Writer in another checkout | 0 | 0 |
+| Reader while the writer waits | 0 | 100 |
+| Documentation test uses a file from a unit test | 0 | 101 |
+| Documentation test makes its own file | 0 | 0 |
+| Clippy reports `identity_op` | 101 | 101 |
+
+1. Use disposable library packages with the Rust pack's nextest settings. Give them one temporary parent.
+2. In a unit test, read `std::env::temp_dir().join("sample-output")`. Expect `ready`. Check the test name and failure in JUnit.
+3. In a second checkout, write the file and signal the reader. Keep the writer active until the reader exits.
+   Run the reader again. Compare both reports.
+4. Start with an empty parent. Write the file in a unit test. Check for the file in a documentation test.
+   After the change, expect the example to fail and Clippy to stay idle.
+5. Make the example write its own file. Expect success. Then change a return value from `7` to `7 + 0`.
+   Confirm that Clippy gives the expected warning and the command fails.
+
+For a quick repeat after building the runner, run `python3 -B -m unittest tools.probe_cargo_paths.CargoRecovery`.
+The five tests use substitute tools. They check the command arguments, warning policy, paths, binary packages and early exits.
+All five passed on macOS and Linux ARM64. The real nextest trial ran only on macOS.
+
+Each step now sets `TMPDIR`, `TEMP` and `TMP` to its own absolute path. Tests in one step still share that path.
+This cannot isolate a fixed path or repair a test. Keep conflicting results open until you find the cause.
+The [runner collision](../../owner-queue.md) remains open under OQ-003.
 
 ### What does a fresh build cost on a real workspace?
 

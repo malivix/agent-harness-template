@@ -93,7 +93,9 @@ For grouped checks, verify unit coverage in the program logs. Report missing evi
 
 ## Check restored Cargo inputs
 
-An old build can hide a failure even if all units pass. Report the gate and this check separately.
+An old build or a file from another test can hide a failure. Report the gate and this check separately.
+The command gives each step a private temporary folder. Tests in one step still share it.
+Investigate any shared test files. Report defects even if the isolated run passes.
 
 1. Wait for the gate to finish. Move any existing test report to a unique archive path.
    Keep other test runs out of this checkout until you save the new report.
@@ -107,11 +109,18 @@ An old build can hide a failure even if all units pass. Report the gate and this
 ```sh
 test -n "$tools" &&
   { test "$targets" = with-lib || test "$targets" = no-lib; } &&
-  fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") && (
+  fresh=$(mktemp -d "${TMPDIR:-/tmp}/harness.XXXXXXXX") &&
+  fresh=$(CDPATH= cd -P -- "$fresh" && pwd -P) && (
+    run_cargo_check() (
+      scratch="$fresh/$1" && shift &&
+      mkdir "$scratch" &&
+      export TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" &&
+      "$@"
+    )
     export CARGO_TARGET_DIR="$fresh/target" CARGO_BUILD_BUILD_DIR="$fresh/build" &&
-    "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace &&
-    { test "$targets" = no-lib || cargo test --locked --workspace --doc; } &&
-    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --workspace --all-targets
+    run_cargo_check unit "$tools/cargo-nextest" nextest run --locked --profile default --retries 0 --no-tests=fail --workspace &&
+    { test "$targets" = no-lib || run_cargo_check doc cargo test --locked --workspace --doc; } &&
+    CARGO_BUILD_WARNINGS=deny run_cargo_check lint cargo clippy --locked --workspace --all-targets
   )
 ```
 

@@ -31,6 +31,7 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Otherwise, use the package's documented test command.
    After a restore or link change, also [check the build](#check-restored-cargo-inputs).
 
+   After a restore or rapid Python edits, [check the code that ran](#check-restored-python-inputs).
    For all languages, compare the full test IDs with the expected set for each affected package.
    Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.
@@ -47,6 +48,26 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
 5. Without a remote, report the local result. With GitHub, push your branch. Open a pull request with the evidence in GIT-07.
 6. Use `review-change`. Resolve each blocker. Record the base and head commit IDs for the independent review.
 7. For T3, use `docs/owner-queue.md` before the restricted action. Continue independent work. Leave T4 to the owner.
+
+## Check restored Python inputs
+
+Python can reuse old bytecode after an edit that keeps the file size and modification time.
+Two different times in one second can have the same effect.
+
+1. Mark affected results as unconfirmed. Verify the source or build in each test environment. A version number is insufficient.
+2. Use a new private bytecode cache for each test run. Keep the project options.
+   For local pytest on macOS or Linux, use the project test folder with the correct `.venv`.
+   Set `test_id` to the full test ID with a path relative to that folder.
+
+```sh
+cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&
+  PYTHONPYCACHEPREFIX="$cache" .venv/bin/python -B -m pytest -v "$test_id"
+```
+
+3. Confirm that each worker uses the new cache. A Python worker with `-E` ignores this variable.
+   If unsure, repeat in a fresh copy without bytecode. Confirm each ID and result. Include indirect users.
+4. After repair, repeat with new caches. Report direct results separately.
+   The default gate filters this variable. Keep disputed results unconfirmed.
 
 ## After an interruption
 

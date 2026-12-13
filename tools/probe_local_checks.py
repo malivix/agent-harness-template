@@ -542,6 +542,98 @@ class GuideExamples(unittest.TestCase):
     def test_python_consumer(self):
         check_python_consumer(self.root)
 
+    def install_consumers(self):
+        write_python_project(
+            self.root, '[tool.pytest.ini_options]\npythonpath = ["."]\n'
+        )
+        (self.root / "adapter.py").write_text(
+            "from conversion import convert\n\n\n"
+            "def measure(value: int) -> int:\n    return convert(value)\n"
+        )
+        for folder, source in (
+            ("direct", "from conversion import convert"),
+            ("indirect", "from adapter import measure as convert"),
+        ):
+            (self.root / folder).mkdir()
+            (self.root / folder / f"test_{folder}.py").write_text(
+                f"{source}\n\n\ndef test_quantity() -> None:\n    assert convert(3) == 30\n"
+            )
+        run(self.root, "uv", "lock")
+        run(self.root, "uv", "sync", "--locked")
+        install_python_tools(self.root)
+
+    def installed_retry(self):
+        skill = (self.root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+        section = skill.partition("## Check restored Python inputs\n")[2].partition(
+            "\n## "
+        )[0]
+        command = section.partition("```sh\n")[2].partition("\n```")[0]
+        self.assertEqual(
+            command,
+            'cache=$(mktemp -d "${TMPDIR:-/tmp}/pycache.XXXXXXXX") &&\n'
+            '  PYTHONPYCACHEPREFIX="$cache" .venv/bin/python -B -m pytest -v "$test_id"',
+        )
+        return command
+
+    def test_python_restore(self):
+        """Use the installed command after a restore that preserves size and time."""
+        root = self.root
+        consumers = ["direct", "indirect"]
+        module = root / "conversion.py"
+
+        def restore(offset):
+            module.write_text(
+                f"def convert(value: int) -> int:\n    return value * 10 + {offset}\n"
+            )
+            os.utime(module, (1700000000, 1700000000))
+
+        def passing_gate():
+            report = root / ".harness/out/pytest.xml"
+            report.unlink(missing_ok=True)
+            verify(root, "PASS", "PASS")
+            check_quantity_results(report.read_bytes(), consumers)
+
+        restore(0)
+        self.install_consumers()
+        command = self.installed_retry()
+        passing_gate()
+        restore(1)
+        # Reproduce OQ-009 with the unchanged pack as the control.
+        passing_gate()
+        print("The default gate missed both failures with the original cache.")
+        caches = root.resolve() / "private caches"
+        caches.mkdir()
+        for broken in (True, False):
+            if not broken:
+                restore(0)
+            for folder in consumers:
+                test_id = f"{folder}/test_{folder}.py::test_quantity"
+                before = set(caches.iterdir())
+                result = run(
+                    root,
+                    "env",
+                    f"TMPDIR={caches}",
+                    f"test_id={test_id}",
+                    "sh",
+                    "-c",
+                    command,
+                    expected=int(broken),
+                )
+                added = set(caches.iterdir()) - before
+                self.assertEqual(len(added), 1)
+                (cache,) = added
+                self.assertTrue(cache.is_dir())
+                self.assertEqual(stat.S_IMODE(cache.stat().st_mode) & 0o077, 0)
+                if broken:
+                    self.assertIn(f"{test_id} FAILED", result)
+                    self.assertIn("assert 31 == 30", result)
+                else:
+                    self.assertIn(f"{test_id} PASSED", result)
+        passing_gate()
+        print(
+            "The private caches exposed both failures. Both tests passed after repair."
+        )
+
     def test_python(self):
         check_python(self.root)
 

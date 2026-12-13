@@ -283,7 +283,12 @@ sys.addaudithook(swap)
                 self.assertIn("2 matches", self.review(*args))
 
     def test_reject_ambiguous_parent_spellings_before_a_mixed_read(self):
-        for lower, alias in (("live", "LIVE"), ("café", "cafe\u0301")):
+        for lower, alias in (
+            ("live", "LIVE"),
+            ("café", "cafe\u0301"),
+            # Reorder accents before folding the combining Greek iota.
+            ("a\u0345\u0301", "a\u0301\u0345"),
+        ):
             for name in (lower, alias):
                 for part in ("one", "two"):
                     directory = self.root / "docs" / name / part

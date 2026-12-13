@@ -329,7 +329,9 @@ def open_folder(parts, stack, folders):
         stack.callback(os.close, parent)
         # Compare each step of the walk across both scans. A writer can
         # alternate two folders and produce the same mixed digest twice.
-        key = (identity, unicodedata.normalize("NFD", part.casefold()))
+        # Case folding can turn a combining accent into a base letter.
+        canonical = unicodedata.normalize("NFD", part)
+        key = (identity, unicodedata.normalize("NFD", canonical.casefold()))
         info = os.fstat(parent)
         identity = (info.st_dev, info.st_ino)
         spelling, previous = folders.setdefault(key, (part, identity))

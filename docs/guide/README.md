@@ -89,6 +89,38 @@ If CI has no installation source, the install step fails and gives the fix.
 
 ## 3. Start a project
 
+### Check existing settings before installation
+
+If the project has a `harness/` folder, look for `gates.toml`, `quality.toml` and `tools.toml`.
+The runner keeps these files. It can write the lock and change permissions before it reports a tool error.
+An upgrade preview can say `up to date` with invalid settings.
+
+For an optional local check on macOS or Linux, start in the project root.
+Use a trusted clone at the revision you plan to install.
+Set `runner` to the absolute path of the binary you checked in section 2.
+
+```sh
+template=~/src/agent-harness-template
+runner=~/.cargo/bin/harness
+python3 -I -B "$template/tools/check_existing.py" --runner "$runner" "$PWD"
+```
+
+If you omit `--runner`, the [check](../../tools/check_existing.py) uses `runner/target/debug/harness` in the clone.
+It copies each of the three files separately into a private temporary folder.
+It does not run project commands. Keep the inputs stable. Do not supply files that contain secrets.
+
+- Exit 0 means the runner parsed the listed files or found none in scope.
+  Check the list against the project. Test the complete installation in a disposable copy.
+- Exit 1 identifies a file the runner rejected. The line can identify the step that contains the error.
+  Compare that section with the runner's requirements. Keep protected changes in the owner queue.
+- Exit 2 means the trial could not confirm the result. Follow the help line.
+  Use regular files of at most 1 MiB each. Review larger files separately.
+
+The check stops if a runner command exceeds 10 seconds or sends more than 4,096 bytes to standard error.
+The check cannot prove that the settings work together, that a tool exists or that the project passes its checks.
+
+### Install the files
+
 Run `init` at the project root. Replace `my-login` with the GitHub login of the owner.
 For a project without GitHub, omit `--owner my-login`.
 
@@ -150,8 +182,8 @@ Compare the report with the files you had before installation.
 | `pre-commit` or `commit-msg` in `.githooks/` | Keeps the hook and writes a `.harness-new` copy. | Preserve existing behavior before you install the new hook. The owner can instead remove its name from `[git] hooks` before the first merge. Remove the spare copy. |
 | Active hooks in `.git/hooks` or another `core.hooksPath` | Keeps the Git setting. | Call the harness from those hooks or let the owner switch the hook folder. |
 
-If `init` cannot read a required input, it stops before it writes files.
-Invalid JSON in a settings file can cause this failure.
+Invalid JSON in agent settings can stop `init` before it writes files.
+An error in `harness/tools.toml` can occur after it writes the lock. Check the files even if the command fails.
 After a later failure, look for `harness/harness.lock`.
 If the file is absent, correct the cause and repeat `init`.
 If the file exists, correct the reported hook or tool error. Use `harness sync --check` and `harness doctor`.

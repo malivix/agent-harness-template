@@ -154,8 +154,9 @@ Investigate any shared test files. Report defects even if the isolated run passe
 
 1. Wait for the gate to finish. Move any existing test report to a unique archive path.
    Keep other test runs out of this checkout until you save the new report.
-2. For the standard Rust pack on macOS or Linux, find the fast test step in the project's `harness/gates.toml`.
-   From the project root, enter the unit's `dir` if specified. Stay there for this check.
+2. Use this procedure with the standard Rust pack on macOS or Linux.
+   For each affected Rust unit, find its fast nextest step in `harness/gates.toml`.
+   From the project root, enter the step's `dir` if specified.
    If it uses `--config-file`, set `nextest_config` to that path. Otherwise, run `unset nextest_config`.
    Set `tools` to the absolute path of the main checkout's `.harness/tools/bin`.
    Without Git, use the project's copy.
@@ -183,7 +184,7 @@ test -n "$tools" &&
 ```
 
 3. Require exit 0. Read the new `target/nextest/default/junit.xml` relative to the unit root.
-   The report stays there when the build moves. Match its test count to the nextest `Summary` count of tests run.
+   Match its test count to the nextest `Summary` count of tests run.
    Confirm that each affected test passed. Report skips separately.
    For libraries, examine each `Doc-tests` result. Require `test result: ok` and a pass for each expected example.
    Confirm that Clippy finished without warnings.

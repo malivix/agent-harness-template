@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,842 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,835 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -271,7 +271,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
-| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 59 words. |
+| Nested Rust recovery | 0/4 → 4/4 repair reports | helped | Each run read the project settings. The map added 52 words. |
 | Separate JUnit paths | 0/12 → 12/12 faults detected | helped | The earlier worker kept its own report path. |
 | Retry instructions | 40,667 → 40,783 core words | not measured | One reader found a gap for absolute paths. We have no performance comparison. |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
@@ -383,7 +383,7 @@ Yes. With the standard Rust pack, use the [recovery command](../../../template/.
 from the test step's folder. Keep its explicit nextest configuration.
 The unit's report stays under its own `target` folder when the build moves.
 
-**Prediction.** The configuration path should restore the report for both units in sh and zsh.
+**Prediction.** With the step path, both shells produce a report for each unit.
 Reject the change if any fault passes, a repair fails or an expected report has the wrong package, test or result.
 
 **Selection and builds.** At `8a7b5e6`, I created Rust packages under `apps/` and used `init --layout monorepo` without Git.
@@ -419,6 +419,9 @@ Both shells detected the fault in each layout. All four repairs passed with one 
 The [probe](../../../tools/probe_cargo_paths.py) also found a missing instruction to confirm each package after a shared change.
 The revised map restores that instruction. One reader asked which target folder held the XML.
 After clarification, the reader identified the unit folder. This trial covers local builds only.
+
+The quick check uses a substitute in `apps/shop`. It reads the configuration from a relative path with a space.
+It checks the selected bytes and the instructions to enter each unit. Use the direct checks above for real reports.
 
 ### Can a retry use another attempt's report?
 

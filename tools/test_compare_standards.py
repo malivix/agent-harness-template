@@ -288,6 +288,87 @@ These **Proposed** changes need approval.
                 candidate.write_text(edit)
                 self.assertIn(f"literal  {path}:", self.compare(TEXT, 1))
 
+    def test_autonomy_instructions_outside_numbered_rules_need_review(self):
+        intro = "# Agent conduct\n\nOnly the owner changes a rule.\n"
+        tiers = "\n## Autonomy tiers\n\n- Keep local work independent.\n- Ask once.\n"
+        path = "agent-conduct.md"
+        source = intro + tiers + "\n## Rules\n\nOther prose.\n"
+        self.check_edits(path, source, [
+            (source.replace("Only the owner", "An agent"), "changed authority"),
+            (source.replace("Ask once.", "Ask every time."), "changed authority"),
+            (source.replace("Ask once.", ""), "changed authority"),
+        ])
+        (self.new / path).write_text(source.replace("local work", "local\n  work"))
+        self.compare(TEXT, 0)
+
+    def test_precedence_order_and_examples_have_different_effects(self):
+        order = "## Source order\n\n1. Owner\n2. Plan\n"
+        path = "README.md"
+        before = "# Standards\n\n"
+        after = "\n## Examples\n\n"
+        source = before + order + after
+        (self.old / path).write_text(source)
+        target = self.new / path
+        target.write_text(before + "## Source order\n\n2. Plan\n1. Owner\n" + after)
+        self.assertIn("changed authority  README.md:3", self.compare(TEXT, 1))
+        target.write_text(before + after + "```md\n" + order + "```\n")
+        self.assertIn("removed authority  README.md:3", self.compare(TEXT, 1))
+        target.write_text(source + "```md\n" + order + "```\n")
+        self.compare(TEXT, 0)
+
+    def test_list_items_cannot_merge_or_change_order_across_matching_headings(self):
+        path = "README.md"
+        heading = "## Source order\n"
+        order = "1. Task\n2. Plan\n"
+        first = heading + order
+        second = heading + "1. Task\n2. Decisions\n"
+        source = first + second
+        self.check_edits(path, source, [
+            (first.replace("Task\n2.", "Task 2.") + second, "changed authority"),
+            (second + first, "changed authority"),
+            (first.replace("1. Task", "    1. Task") + second, "changed authority"),
+            (heading + "~~~\n" + order + "~~~\n" + second, "changed authority"),
+        ])
+
+    def test_a_local_heading_can_use_spaces_and_closing_hashes(self):
+        heading = "  ##  Source order  ###\n"
+        source = heading + "\nThe owner decides.\n"
+        self.check_edits("README.md", source, [
+            (source.replace("owner", "agent"), "changed authority"),
+            (heading + "\n    The owner decides.\n", "changed authority"),
+        ])
+
+    def test_removed_introduction_points_to_the_original_heading(self):
+        path = "agent-conduct.md"
+        intro = "# Agent conduct\n\nOnly the owner changes a rule.\n"
+        tiers = "## Autonomy tiers\n\n- Ask once.\n"
+        (self.old / path).write_text(intro + tiers)
+        (self.new / path).write_text(tiers)
+        report = self.compare(TEXT, 1)
+        self.assertIn("removed authority  agent-conduct.md:1", report)
+        self.assertIn("1 removed, 0 changed, 0 added", report)
+
+    def test_removed_introduction_and_changed_tiers_use_different_sources(self):
+        path = "agent-conduct.md"
+        intro = "# Agent conduct\n\nOnly the owner changes a rule.\n"
+        tiers = "## Autonomy tiers\n\n- Use T3.\n"
+        (self.old / path).write_text(intro + tiers)
+        (self.new / path).write_text("\n" + tiers.replace("T3", "T1"))
+        report = self.compare(TEXT, 1)
+        self.assertIn("removed authority  agent-conduct.md:1", report)
+        self.assertIn("changed authority  agent-conduct.md:2", report)
+        self.assertIn("1 removed, 1 changed, 0 added", report)
+
+    def test_list_continuation_can_wrap_at_four_spaces(self):
+        path = "agent-conduct.md"
+        start = "## Autonomy tiers\n\n- Only the owner"
+        (self.old / path).write_text(start + " changes a rule.\n")
+        target = self.new / path
+        target.write_text(start + "\n    changes a rule.\n")
+        self.compare(TEXT, 0)
+        target.write_text(start + "\n\n    changes a rule.\n")
+        self.assertIn("changed authority  agent-conduct.md:1", self.compare(TEXT, 1))
+
     def test_an_empty_catalogue_cannot_pass_as_a_control(self):
         (self.old / "quality-measures.md").write_text("# Empty\n")
         self.assertIn("No measure rows", self.compare("# Empty\n", 2))

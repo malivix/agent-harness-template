@@ -135,7 +135,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 ## Progress
 
 - 2026-12-13. The [nested Rust trial](#can-a-nested-rust-test-pass-without-its-report) restored four missing reports.
-  The [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports) used the wrong binary 18 times.
+  In [concurrent builds](#can-two-projects-run-the-same-binary-with-separate-reports), 18 of 72 direct nextest runs used the wrong binary.
+  On macOS, the verifier and the excluded libraries each ran the wrong binary in 6 of 24 checks.
   Next, repeat with linked Git worktrees on Linux.
 
 - 2026-12-13. A [late report](#can-a-retry-use-another-attempts-report) hid the failure in both routes.
@@ -463,7 +464,9 @@ It cannot establish that sharing the target is safe for other builds. I ran two 
   With both folders shared, the wrong binary caused four false passes and two false failures.
   With private target and build folders, all 12 runs gave the expected result.
 
-These copies had no Git metadata. The results do not cover remote workers or other platforms.
+I repeated only the excluded-library comparison in a Linux ARM64 container with Rust 1.100.1.
+Shared folders gave three false passes and three false failures in 12 runs. All 12 private runs were correct.
+These copies had no Git metadata. The results do not cover remote workers or Windows.
 
 ### Can a retry use another attempt's report?
 

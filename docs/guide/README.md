@@ -379,14 +379,46 @@ Compare the records with actual questions and pull requests before you draw conc
 
 ## 7. Upgrade a project
 
+1. Inspect the plan with `harness upgrade --from ~/src/agent-harness-template --check`.
+   Exit 1 can mean that an upgrade is due. Read the notices even on exit 0.
+2. If the runner requests a new pin, merge that change first in a separate pull request.
+   Update the work branch from the default branch. Repeat the preview.
+3. Identify every missing target, including `add` paths and missing `update` paths such as `.gitignore`.
+   Check the old lock, project history, planned moves and backups. In Git, always check the index, even for a new path.
+   If the path is new to the project, check the template content.
+4. Recover accidental deletions from the latest verified project copy. An upgrade cannot recover lost edits.
+   Resolve intentional deletions separately before you proceed.
+   If you cannot verify the missing content, stop the upgrade and report the gap.
+5. Compare each restored file with its last verified project copy. Stop if the contents differ.
+   Repeat the preview. Expect no `add` row for a restored path. Review any remaining updates.
+6. Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
+   Confirm that the result retains the local edits and includes only the planned changes.
+
+### Recover a missing working copy from the Git index
+
+Use a checkout with no other writers. Follow the [autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) for protected files.
+For a staged deletion, use a verified earlier revision or backup. Without Git, use the project backup.
+
+1. Set `file` to one missing regular file, such as `file=docs/product/vision.md`. Run this command at the project root.
+
 ```bash
-harness upgrade --from ~/src/agent-harness-template --check
-harness upgrade --from ~/src/agent-harness-template
+git --literal-pathspecs ls-files --deleted -- "$file"
 ```
 
-Run the first command to inspect the plan. Exit 1 can mean that an upgrade is due.
-Read the notices even on exit 0. If the runner requests a new pin, merge that change first in a separate pull request.
-Update the work branch from the default branch. Use the second command to apply the upgrade.
+2. Check for exactly one line with that path. Confirm that the index contains the intended version.
+   Stop if either check fails or the path now exists. Otherwise, copy the file from the index.
+
+```bash
+git --literal-pathspecs checkout-index -- "$file"
+```
+
+3. Expect exit 0. If the command fails, keep both versions and inspect the cause. Never force the copy.
+   Compare the contents with the saved version. An edit that you never staged can be missing.
+
+In the [recovery trial](../plans/active/production-readiness.md#can-an-upgrade-restore-the-wrong-content),
+the copy stopped when another writer created the file. See [Git checkout-index](https://git-scm.com/docs/git-checkout-index).
+
+### Review the upgrade results
 
 The runner compares project files with the digests in `harness/harness.lock`.
 

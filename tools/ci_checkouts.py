@@ -89,7 +89,7 @@ def read_job(log, tier, steps, base):
 def path_report(lines, summary):
     """Match the full base runner's single protected-diff pass, including its ten-row cap."""
     header = re.fullmatch(
-        r"PASS      protected-diff: [0-9]+ examined in [0-9]+\.[0-9] s, "
+        r"PASS      protected-diff: [1-9][0-9]{0,19} examined in [0-9]+\.[0-9] s, "
         r"([1-9][0-9]{0,19}) findings on rows that do not gate", lines[0]
     )
     if not header or not summary[1].startswith("1 passed,"):
@@ -105,7 +105,8 @@ def path_report(lines, summary):
         message, _, fix = detail.partition("; ")
         if not path.strip() or ":" in path or not message.strip() or not fix.strip():
             return False
-        if path.startswith(("PASS ", "FAIL ", "UNKNOWN ", "REPORT ", "##", "[command]")):
+        if path.startswith(("PASS ", "FAIL ", "UNKNOWN ", "REPORT ", "SKIP ", "DEFER ",
+                            "GATE-DIFF ", "##", "[command]")):
             return False
     return True
 

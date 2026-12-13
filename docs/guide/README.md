@@ -255,7 +255,8 @@ The fallback tools have separate environments. The test runner can find a module
 
 #### Tests for a shared Python change
 
-After a restore, rapid edits or a native rebuild, use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) for all affected tests.
+If workers can reuse code, use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs) for all affected tests.
+Also use it after a restore, rapid edits or a native rebuild.
 This includes missing tests in step 3. The ordinary command below can reuse old bytecode.
 If the project installs a wheel, compare it with the intended build. Two builds can have the same version.
 See the [Python cache trial](../plans/active/production-readiness.md#can-python-run-old-code-after-a-fast-edit).

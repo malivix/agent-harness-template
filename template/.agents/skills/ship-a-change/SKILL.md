@@ -31,7 +31,8 @@ Without Git, each tier has its own snapshot. A fast check gives no full result.
    Otherwise, use the package's documented test command.
    After a restore or link change, also [check the build](#check-restored-cargo-inputs).
 
-   After a restore, rapid Python edits or a native rebuild, [check the code that ran](#check-restored-python-inputs).
+   For Python, [check the code that ran](#check-restored-python-inputs) if workers can reuse code.
+   Also check after a restore, rapid edits or a native rebuild.
    For all languages, compare the full test IDs with the expected set for each affected package.
    Include indirect users of shared code. Confirm each pass. Repeat all affected checks after repair.
    Run `harness verify full` for risky changes, CI failures or when the project requires it.

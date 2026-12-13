@@ -22,7 +22,7 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
 | Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
-| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,659 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
+| Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. The core now contains 40,667 words in 54 files. | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
 Use the [settings report](#can-a-successful-job-establish-the-review-settings) before a real trial. [R-88](../../rulings.md) records an earlier gap in workflow review.
 A local check cannot establish what the forge enforces.
@@ -256,7 +256,7 @@ This trial does not change policy, merge authority, dependencies or CI settings.
 | Change | Before → after | Verdict | Why |
 | --- | --- | --- | --- |
 | Fresh workers after installation | 15/30 → 30/30 faults detected | helped | The repeat also removed 15 false failures after repair. |
-| Worker instructions | 40,582 → 40,659 core words | not measured | One reader found a missing trigger in the guide. The repeat found none. We lack a comparison of agent performance. |
+| Worker instructions | 40,582 → 40,667 core words | not measured | Review found missing triggers for native builds and workers that retain code. We lack a comparison of agent performance. |
 | Private Python cache | 0/45 → 45/45 module defects detected | helped | This excludes the separate worker with `-E`. That worker needed a fresh copy. |
 | Python delivery text | 40,395 → 40,582 core words | not measured | One reader identified both the cache and worker checks. We have no comparison with the previous text. |
 | Isolate the retry output | 0/24 → 24/24 defects detected | helped | The worker used the old output path in both trials. |
@@ -1262,7 +1262,7 @@ Use the folder from the command output. A later successful run can cover a diffe
 The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT in the printed pass count.
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
-2. Run `python3 -B tools/probe_gate_reports.py`. Expect 14 tests and `OK`.
+2. Run `python3 -B tools/probe_gate_reports.py`. Expect 17 tests and `OK`.
    The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.

@@ -99,6 +99,13 @@ class Build(Enum):
         )
 
 
+def worker_timeout(phase):
+    return TimeoutError(
+        f"worker {phase} exceeded `{WORKER_SECONDS} s` (R-168)\n"
+        "help: check the worker traceback and available resources before retrying"
+    )
+
+
 def serve_test(folder, method, ready, start):
     """Import once, then wait for the coordinator to assign the run."""
     sys.dont_write_bytecode = True
@@ -107,7 +114,7 @@ def serve_test(folder, method, ready, start):
 
     ready.set()
     if not start.wait(WORKER_SECONDS):
-        raise TimeoutError(f"no assignment within {WORKER_SECONDS} s")
+        raise worker_timeout("assignment")
     test = order_trial.Order(method)
     result = test.run()
     if (
@@ -136,7 +143,7 @@ def stop_worker(process):
         process.kill()
     process.join(WORKER_SECONDS)
     if process.is_alive():
-        raise TimeoutError(f"worker cleanup exceeded {WORKER_SECONDS} s")
+        raise worker_timeout("cleanup")
     process.close()
 
 
@@ -160,41 +167,30 @@ class WorkerPool(unittest.TestCase):
                 process.start()
                 stack.callback(stop_worker, process)
                 workers.append(process)
-                self.assertTrue(
-                    ready.wait(WORKER_SECONDS), f"import exceeded {WORKER_SECONDS} s"
-                )
+                if not ready.wait(WORKER_SECONDS):
+                    raise worker_timeout("import")
             self.assertNotEqual(workers[0].pid, workers[1].pid)
             start.set()
             for process in workers:
                 process.join(WORKER_SECONDS)
-                self.assertFalse(
-                    process.is_alive(), f"test exceeded {WORKER_SECONDS} s"
-                )
+                if process.is_alive():
+                    raise worker_timeout("test")
                 self.assertEqual(process.exitcode, 0)
             self.assertEqual(module.read_text(), current.source())
             rows = [json.loads(path.read_text()) for path in folder.glob("*.json")]
+            assignments = zip(workers, (previous, current), methods, expected)
             self.assertCountEqual(
                 rows,
                 [
-                    [
-                        workers[0].pid,
-                        previous.value,
-                        f"order_trial.Order.{methods[0]}",
-                        expected[0],
-                    ],
-                    [
-                        workers[1].pid,
-                        current.value,
-                        f"order_trial.Order.{methods[1]}",
-                        expected[1],
-                    ],
+                    [worker.pid, build.value, f"order_trial.Order.{method}", outcome]
+                    for worker, build, method, outcome in assignments
                 ],
             )
 
     def test_mixed_workers(self):
         price_first = ("test_price", "test_positive")
         price_last = ("test_positive", "test_price")
-        for previous, current, first, last in (
+        for previous, current, price_first_results, price_last_results in (
             (Build.VALID, Build.VALID, ("PASS", "PASS"), ("PASS", "PASS")),
             (Build.VALID, Build.FAULT, ("PASS", "PASS"), ("PASS", "FAIL")),
             (Build.FAULT, Build.FAULT, ("FAIL", "PASS"), ("PASS", "FAIL")),
@@ -202,8 +198,10 @@ class WorkerPool(unittest.TestCase):
             (Build.REPAIR, Build.REPAIR, ("PASS", "PASS"), ("PASS", "PASS")),
         ):
             with self.subTest(previous=previous, current=current):
-                self.check_assignment(previous, current, price_first, first)
-                self.check_assignment(previous, current, price_last, last)
+                self.check_assignment(
+                    previous, current, price_first, price_first_results
+                )
+                self.check_assignment(previous, current, price_last, price_last_results)
 
 
 class DeliveryInstructions(unittest.TestCase):
@@ -212,6 +210,11 @@ class DeliveryInstructions(unittest.TestCase):
             root = Path(folder)
             install(root, "core")
             text = (root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+        caller = text.partition("## Check and deliver")[2].partition("\n## ")[0]
+        self.assertIn(
+            "(#check-restored-python-inputs) if workers can reuse code", caller
+        )
+        self.assertIn("after a restore, rapid edits or a native rebuild", caller)
         section = text.partition("## Check restored Python inputs\n")[2].partition(
             "\n## "
         )[0]
@@ -225,10 +228,10 @@ class DeliveryInstructions(unittest.TestCase):
             "test ID and result",
             "assigned group",
             "loaded build",
-            "After repair",
+            "After repair, repeat from step 1",
         ):
-            with self.subTest(term=term):
-                self.assertIn(term, after)
+            self.assertIn(term, after)
+            after = after.partition(term)[2]
 
     def test_interruption_guidance_precedes_the_retry(self):
         with TemporaryDirectory() as folder:

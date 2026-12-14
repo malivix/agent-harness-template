@@ -26,7 +26,7 @@ pub use gates_file::{GatesFile, budget};
 pub const PLACEHOLDERS: &[&str] = &["{packages}", "{core_packages}", "{diff_file}"];
 
 /// The largest `timeout_s` of one step.
-const MAX_TIMEOUT_S: u32 = 3600;
+pub(crate) const MAX_TIMEOUT_S: u32 = 3600;
 
 /// The deadline of the whole fast tier (harness.md section 4.3).
 pub const FAST_DEADLINE_S: u32 = 480;

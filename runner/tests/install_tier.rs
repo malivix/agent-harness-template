@@ -78,6 +78,23 @@ mod tests {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn while_worker_is_blocked(root: &Path, check: impl FnOnce()) {
+        let release = std::fs::File::create(root.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let (done, guard) = std::sync::mpsc::sync_channel(1);
+        std::thread::scope(|scope| {
+            let watchdog = scope.spawn(move || {
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                drop(release);
+                signal
+            });
+            check();
+            done.send(()).expect("guard released the worker");
+            watchdog.join().unwrap().unwrap();
+        });
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn stalled_probe(name: &str, args: &[&str]) {
         let root = project(
             name,
@@ -101,15 +118,7 @@ mod tests {
                 .output()
                 .unwrap()
         };
-        let release = std::fs::File::create(root.join("release.lock")).unwrap();
-        release.lock().unwrap();
-        let (done, guard) = std::sync::mpsc::sync_channel(1);
-        std::thread::scope(|scope| {
-            let watchdog = scope.spawn(move || {
-                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
-                drop(release);
-                signal
-            });
+        while_worker_is_blocked(&root, || {
             let output = run(args);
             let text = format!(
                 "{}{}",
@@ -135,8 +144,6 @@ mod tests {
                 .unwrap()
                 .try_lock()
                 .expect("surviving version worker");
-            done.send(()).expect("guard released the worker");
-            watchdog.join().unwrap().unwrap();
         });
         assert_eq!(std::fs::read_to_string(record).unwrap(), digest);
         std::fs::remove_file(root.join("release.lock")).unwrap();
@@ -167,6 +174,119 @@ mod tests {
     #[test]
     fn init_reports_recovery_after_a_stalled_probe() {
         stalled_probe("init-stall", &["init", "--yes", "--vcs", "none"]);
+    }
+
+    fn client(root: &Path, name: &str, body: &str) {
+        let path = root.join(name);
+        let script = format!(
+            "#!/bin/sh\necho {name} >> starts\nif test -n \"$GH_TOKEN\"; then echo {name} >> markers; fi\n{body}\n"
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn fresh_install(root: &Path, args: &[&str]) -> String {
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .current_dir(root)
+            .env("PATH", root)
+            .env("GH_TOKEN", "synthetic")
+            .args(["tools", "install"])
+            .args(args)
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(!record_path(root, "fake").exists(), "{text}");
+        text
+    }
+
+    const SOURCE: &str = r#"echo '{"crate":{"repository":"https://example.test/"}}'"#;
+    const CARGO: &str = "[tool.fake]\nversion='1.2.3'\nsource='https://example.test/'\n";
+
+    #[test]
+    fn install_clients_drop_the_review_token_and_keep_diagnostics() {
+        let root = project("clients", "", &[]);
+        std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();
+        client(&root, "curl", SOURCE);
+        client(
+            &root,
+            "cargo",
+            "echo progress; echo failed-build >&2; exit 33",
+        );
+        let text = fresh_install(&root, &[]);
+        assert!(
+            text.contains("progress") && text.contains("failed-build") && text.contains("33"),
+            "{text}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("starts")).unwrap(),
+            "curl\ncargo\n"
+        );
+        assert!(
+            !root.join("markers").exists(),
+            "an installer inherited GH_TOKEN"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn install_build_timeout_stops_the_worker_and_removes_the_partial_binary() {
+        let root = project("build-timeout", "", &[]);
+        std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();
+        client(&root, "curl", SOURCE);
+        client(
+            &root,
+            "cargo",
+            "echo partial > .harness/tools/bin/fake\n./worker lock &",
+        );
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        let build = std::fs::File::create(root.join("build.lock")).unwrap();
+        while_worker_is_blocked(&root, || {
+            let text = fresh_install(&root, &["--skip-scheduled", "--timeout-s", "1"]);
+            assert!(root.join("held").is_file(), "{text}");
+            assert!(
+                text.contains("cargo") && text.contains("timed out"),
+                "{text}"
+            );
+            build.try_lock().expect("surviving package worker");
+            assert!(!binary_path(&root, "fake").exists(), "{text}");
+        });
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn install_download_timeout_removes_the_part_file_after_eof() {
+        let root = project("download-timeout", "", &[]);
+        let pin = format!(
+            "{CARGO}url='https://example.test/download'\nsha256='{}'\n",
+            "a".repeat(64)
+        );
+        std::fs::write(root.join("harness/tools.toml"), pin).unwrap();
+        client(
+            &root,
+            "curl",
+            "echo partial > .harness/tools/bin/fake.part\nexec ./worker lock >&- 2>&-",
+        );
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        let build = std::fs::File::create(root.join("build.lock")).unwrap();
+        while_worker_is_blocked(&root, || {
+            let text = fresh_install(&root, &["--timeout-s", "1"]);
+            assert!(root.join("held").is_file(), "{text}");
+            assert!(
+                text.contains("curl") && text.contains("timed out"),
+                "{text}"
+            );
+            build.try_lock().expect("surviving download");
+            assert!(
+                !root.join(".harness/tools/bin/fake.part").exists(),
+                "{text}"
+            );
+            assert!(!binary_path(&root, "fake").exists(), "{text}");
+        });
     }
 
     #[test]

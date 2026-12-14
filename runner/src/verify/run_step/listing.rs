@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 use super::{Deadline, prepare_group, stop_unreaped, wait};
 use crate::checks::ProgramOutput;
 use crate::exit::HarnessError;
+use crate::output::Relay;
 
 /// Only a spawn failure can mean that an optional tool is missing.
 pub(crate) enum Listing {
@@ -19,10 +20,15 @@ const STREAM_BYTES: u64 = 128 * 1024 * 1024;
 type Stream = Receiver<io::Result<Vec<u8>>>;
 
 /// Both pipes must drain concurrently. Only the caller holds the child handle.
-fn reader(pipe: Option<impl Read + Send + 'static>) -> io::Result<Stream> {
+fn reader(pipe: Option<impl Read + Send + 'static>, relay: Option<Relay>) -> io::Result<Stream> {
     let pipe = pipe.ok_or_else(|| io::Error::other("missing output pipe"))?;
     let (send, receive) = mpsc::sync_channel(1);
     std::thread::Builder::new().spawn(move || {
+        if let Some(target) = relay {
+            let result = target.copy(pipe);
+            drop(send.try_send(result.map(|()| Vec::new())));
+            return;
+        }
         let mut bytes = Vec::new();
         let result = match pipe.take(STREAM_BYTES + 1).read_to_end(&mut bytes) {
             Err(error) => Err(error),
@@ -37,9 +43,19 @@ fn reader(pipe: Option<impl Read + Send + 'static>) -> io::Result<Stream> {
     Ok(receive)
 }
 
-fn streams(child: &mut Child, deadline: Deadline) -> io::Result<(Vec<u8>, Vec<u8>)> {
-    let out = reader(child.stdout.take())?;
-    let err = reader(child.stderr.take())?;
+fn streams(
+    child: &mut Child,
+    deadline: Deadline,
+    mode: OutputMode,
+) -> io::Result<(Vec<u8>, Vec<u8>)> {
+    let out = reader(
+        child.stdout.take(),
+        (mode == OutputMode::Stream).then_some(Relay::Stdout),
+    )?;
+    let err = reader(
+        child.stderr.take(),
+        (mode == OutputMode::Stream).then_some(Relay::Stderr),
+    )?;
     let receive = |stream: Stream| {
         let left = deadline.limit.saturating_sub(deadline.start.elapsed());
         stream.recv_timeout(left).map_err(|error| match error {
@@ -85,17 +101,32 @@ pub(crate) fn capture_output(
             Err(error) => Listing::StartError(error),
         });
     };
+    bounded_output(command, deadline, OutputMode::Capture)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OutputMode {
+    Capture,
+    Stream,
+}
+
+/// Keep both streams open until EOF. Relay build progress without storing the log.
+pub(crate) fn bounded_output(
+    command: &mut Command,
+    deadline: Deadline,
+    mode: OutputMode,
+) -> io::Result<Listing> {
     check_time(deadline)?;
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    if mode == OutputMode::Capture || deadline.place == crate::verify::plan::Place::Ci {
+        command.stdin(Stdio::null());
+    }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let group = prepare_group(command, deadline.place);
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => return Ok(Listing::StartError(error)),
     };
-    let (stdout, stderr) = streams(&mut child, deadline).map_err(|error| {
+    let (stdout, stderr) = streams(&mut child, deadline, mode).map_err(|error| {
         let (_, note) = stop_unreaped(&mut child, deadline.start, group);
         match note {
             Some(note) => io::Error::new(error.kind(), format!("{error}\n{note}")),

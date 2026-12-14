@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [review event trial](#can-a-review-comment-replace-required-checks) covers `runner/src/sync/ci.rs`,
+`.github/workflows/ci.yml`, the root threat model, harness standard, adoption guide, rulings and this plan.
+
 The [child wait trial](#can-short-commands-finish-sooner) covers `runner/src/child.rs`, the root threat model, rulings and this plan.
 
 The [hosted trial](#can-a-successful-install-hide-a-release-miss) covers `.github/workflows/linux-install.yml`,
@@ -3620,3 +3623,25 @@ The macOS results varied with load. The trials cannot establish a speedup for ev
 
 **Late wake.** A simulated 8 ms delay on the first wake pushed the next check to 12 ms.
 Count time from the start of polling. Skip missed checks. The repeat checked at 10 ms.
+
+### Can a review comment replace required checks?
+
+GitHub can cancel work in the same [concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+At `0c46dd0`, a submitted review used the PR group. A dismissal had no trigger.
+Only a [submitted review](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_review) with state `commented` can skip work now.
+
+Run `cargo test --locked --offline --lib sync::ci` and `cargo test --locked --offline --lib protected_diff` in `runner/`.
+Run `actionlint .github/workflows/ci.yml` at the root.
+
+For the [hosted trial](https://github.com/malivix/agent-harness-template/actions/runs/49251036135), use a disposable push workflow.
+Substitute synthetic event fields with `fromJSON` in the job name and condition. Use unique probe names.
+Check the returned job names, conclusions and worker IDs.
+
+| Input | Observation |
+| --- | --- |
+| Submitted `COMMENTED` | Both the worker and the final job with `always()` skipped. Neither had a worker or the normal check name. GitHub displayed literal expressions. |
+| Approval, request for changes, missing state | All three workers ran with their normal names. |
+| Dismissal with comment state | The worker ran with its normal name. |
+
+This trial did not send reviews or test branch rules. On a team PR, check for cancellation during a comment.
+After a dismissal, confirm that both tiers run and the approval result reflects the change.

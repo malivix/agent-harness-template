@@ -175,6 +175,17 @@ A matching release digest alone cannot establish how the publisher built the too
 Run `python3 -B -m unittest tools.test_plan_ci_releases tools.test_ci_releases tools.test_ci_tools` for the offline tests.
 See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
 
+## Reuse Linux archives
+
+For `--download`, a worker can set `HARNESS_RELEASE_CACHE` to an existing, dedicated folder outside the checkout.
+Use an absolute path without links. Keep the folder and its parents under worker control.
+Share a writable folder only between jobs with the same trust level. Remove old archives during worker maintenance.
+
+The helper checks the project pin, archive and executable on each hit.
+It fetches missing or damaged archives and replaces each file after verification.
+A failed cache write leaves the staged tool available. Concurrent jobs can download the same file.
+Unset the variable to disable reuse. The local `--archives` option ignores it.
+
 ## Test a fresh Linux worker
 
 Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
@@ -187,7 +198,9 @@ Run `bash tools/probe_linux_install.sh` for downloads. Append an archive folder 
 Read the first real time per tier for staging and the second for the installer.
 
 The trial checks each executable and hash record before and after the install. It also checks the installer report.
-A missing release or record stops the trial before a source build. Normal jobs keep the fallback.
+A missing release or record stops each timed trial before a source build. Normal jobs keep the fallback.
+Between timed downloads, the probe blocks both the Lychee download and the installer's registry request.
+Expect three cached tools and an install error. The scheduled trial must recover all four tools.
 Check the [expected results](../plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
 
 ## Prepare a worker image

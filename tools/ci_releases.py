@@ -96,6 +96,48 @@ def unpack(data, package, target):
     target.write_bytes(binary)
 
 
+def worker_cache(root):
+    name = os.environ.get("HARNESS_RELEASE_CACHE")
+    if not name:
+        return None
+    folder = Path(name)
+    try:
+        if (
+            folder.is_absolute()
+            and folder.resolve(strict=True) == folder
+            and not folder.is_relative_to(root.resolve())
+            and folder.is_dir()
+        ):
+            return folder
+    except (OSError, RuntimeError):
+        pass
+    print("release cache unavailable, using downloads")
+    return None
+
+
+def stage_release(release, package, target, folder, cache):
+    entry = cache / f"harness-{package['archive']}.tar.gz" if cache else None
+    if entry:
+        try:
+            unpack(b"".join(chunks(entry, MAX_ARCHIVE)), package, target)
+            print(f"{target.name} release cache hit")
+            return
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            print(f"{target.name} release cache rejected")
+    data = fetch(release, package, folder)
+    unpack(data, package, target)
+    if entry:
+        try:
+            with tempfile.TemporaryDirectory(dir=entry.parent) as work:
+                source = Path(work) / "archive"
+                source.write_bytes(data)
+                source.replace(entry)
+        except OSError:
+            print(f"{target.name} release cache write failed")
+
+
 def restore(root, folder, arch, scheduled):
     state = root / ".harness"
     if state.is_symlink() or os.path.lexists(state / "tools"):
@@ -113,6 +155,7 @@ def restore(root, folder, arch, scheduled):
         raise SystemExit(
             "release-pins: invalid `harness/tools.toml`\nhelp: add a `[tool]` table"
         )
+    cache = worker_cache(root) if folder is None else None
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as work:
         staging = Path(work) / "tools"
@@ -130,8 +173,7 @@ def restore(root, folder, arch, scheduled):
                 return None
             package = release[arch]
             try:
-                data = fetch(release, package, folder)
-                unpack(data, package, Path(work) / key)
+                stage_release(release, package, Path(work) / key, folder, cache)
             except (
                 OSError,
                 ValueError,

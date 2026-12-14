@@ -3,11 +3,16 @@
 set -euo pipefail
 template=$(cd "$(dirname "$0")/.." && pwd)
 if (( $# > 1 )); then echo "usage: $0 [archive-folder]" >&2; exit 2; fi
-work=$(mktemp -d)
+work=$(realpath "$(mktemp -d)")
 trap 'rm -rf -- "$work"' EXIT
 runner=$(realpath "$(command -v harness)")
 source_args=(--download)
 if [[ $# == 1 ]]; then source_args=(--archives "$(realpath "$1")"); fi
+
+check_tools() {
+    sha256sum --check expected
+    diff -ru records .harness/tools/sha256
+}
 
 prepare() {
     mkdir "$work/$1"
@@ -48,16 +53,36 @@ PY
     echo "Stage $1 tools"
     time env -u GITHUB_JOB python3 -I -B "$template/tools/ci_releases.py" "${source_args[@]}" "${tier[@]}"
     shift
-    sha256sum --check expected
-    diff -ru records .harness/tools/sha256
+    check_tools
     echo "Check staged tools"
     time "$runner" tools install "$@" | tee actual
     diff -u report actual
-    sha256sum --check expected
-    diff -ru records .harness/tools/sha256
+    check_tools
 }
+check_outage() (
+    mv .harness/tools "$work/first-tools"
+    mkdir "$work/offline"
+    printf '%s\n' '#!/bin/sh' 'echo attempt >> requested' 'exit 28' > "$work/offline/curl"
+    chmod +x "$work/offline/curl"
+    export PATH="$work/offline:$PATH"
+    python3 -I -B "$template/tools/ci_releases.py" --download --scheduled | tee outage
+    test "$(wc -l < requested)" -eq 1
+    grep -Fq 'lychee release miss' outage
+    check_tools
+    if "$runner" tools install --timeout-s 15 > installer 2>&1; then exit 1; fi
+    grep -Fq "cannot install \`lychee\`" installer
+    test "$(wc -l < requested)" -eq 2
+    test ! -e .harness/tools/bin/lychee
+    echo "Offline trial kept three tools and reported the failed Lychee install"
+)
+
+if (( $# == 0 )); then
+    export HARNESS_RELEASE_CACHE="$work/cache"
+    mkdir "$HARNESS_RELEASE_CACHE"
+fi
 prepare pr --skip-scheduled
 test ! -e .harness/tools/bin/lychee
+if (( $# == 0 )); then check_outage; fi
 prepare scheduled
 
 # A command error alone cannot prove that the tool found the planted fault.

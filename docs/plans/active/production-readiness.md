@@ -129,6 +129,9 @@ The [child wait trial](#can-short-commands-finish-sooner) covers `runner/src/chi
 The [hosted trial](#can-a-successful-install-hide-a-release-miss) covers `.github/workflows/linux-install.yml`,
 `tools/probe_linux_install.sh`, the tool threat model, CI tools guide, rulings and this plan.
 
+The [archive trial](#can-a-worker-reuse-linux-tool-archives) covers `tools/ci_releases.py`, its tests,
+the Linux probe, the tool threat model, CI tools guide, rulings and this plan.
+
 The [runner setup trial](#can-jobs-share-a-cargo-folder) covers `runner/ci-install.sh`,
 `runner/src/sync/ci.rs`, `tools/THREATS.md`, the CI guide, design, rulings and this plan.
 
@@ -4560,3 +4563,21 @@ Measure peak process memory with `/usr/bin/time -l`. Rotate the order over six r
 | R-245 | 305 ms | 29.6 MB |
 
 The time excludes compilation, Git and source analysis. It cannot predict the cost of a cold build.
+
+## Can a worker reuse Linux tool archives?
+
+The [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker) ran on ARM64 with Rust 1.100.0.
+Local copies supplied the catalog archives. The outage blocked the download and the registry request.
+
+| Case | Result |
+| --- | --- |
+| First install | Three matching binaries and records. Lychee stayed out. |
+| Outage | Three hits. Only Lychee needed a download. The normal installer reported the registry failure. |
+| Recovery | Four matching binaries and records. All five planted faults were detected. Each repair passed. |
+
+On macOS ARM64, four concurrent checkouts staged four Linux x64 archives each from one empty cache.
+All executable hashes matched. The trial did not run the binaries.
+The first group made 14 local requests. Four fresh checkouts made none.
+With one damaged archive and the publisher offline, three tools remained.
+Recovery fetched only the damaged archive. The next run made no requests.
+The target project's job time remains unmeasured.

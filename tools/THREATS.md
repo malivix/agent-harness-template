@@ -38,7 +38,10 @@ Trust the reviewed template clone, publisher build, system tools and worker. Use
 The trial runs PR code and tools on a disposable worker with read access to repository contents and no saved checkout credentials.
 A PR can change the catalog, probe and workflow together. A pass cannot prove release provenance.
 T-05 also uses this download function for a pinned runner. The helper never runs a downloaded program. The normal installer runs the version probe.
-Use a read-only archive mount. A miss can still incur the full source install cost.
+Use a read-only mount for `--archives`. A miss can still incur the full source install cost.
+For `--download`, trust the worker to isolate the cache folder and its parents from project writes.
+Treat each file as untrusted. Read bounded regular files by archive digest. Replace a verified file atomically.
+The [tests](test_ci_releases.py) cover corrupt and oversized files, changed pins and failed writes.
 
 ## T-03
 

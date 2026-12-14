@@ -247,6 +247,41 @@ class Checkouts(unittest.TestCase):
         )
         self.invoke("--save", 1, "full")
 
+    def test_report_only_the_build_time_printed_for_each_job(self):
+        for number, name, seconds in [(96, "fast", "12.3"), (97, "full", "11.1")]:
+            self.api[f"actions/jobs/{number}/logs"] = log(name).replace(
+                "merge-base run:", f"merge-base build: {BASE} built in {seconds} s (harness-ci)\n{STAMP}merge-base run:"
+            )
+        text = self.invoke("--save", 0, "fast base build 12.3 s (harness-ci)")
+        self.assertIn("full base build 11.1 s (harness-ci)", text)
+        self.assertNotIn("harness-ci", self.file.read_text())
+
+    def test_a_partial_or_unexpected_build_line_cannot_supply_a_time(self):
+        for value in ("", "1.2", "1.3 ms", "-0.1 s", "1.2 s (unknown)", "1.2 s /private", "nan s"):
+            with self.subTest(value=value):
+                self.api["actions/jobs/96/logs"] = log("fast").replace(
+                    "merge-base run:", f"merge-base build: {BASE} built in {value}\n{STAMP}merge-base run:"
+                )
+                self.invoke("--save", 1, "checkout-build")
+
+    def test_a_build_line_must_precede_its_run(self):
+        self.api["actions/jobs/96/logs"] = log("fast").replace(
+            "##[endgroup]", f"merge-base build: {BASE} built in 1.0 s\n{STAMP}##[endgroup]"
+        )
+        self.invoke("--save", 1, "checkout-build")
+
+    def test_no_invented_times_or_profiles_in_older_logs(self):
+        self.api["actions/jobs/97/logs"] = log("full").replace(
+            "merge-base run:", f"merge-base build: {BASE} built in 1.0 s\n{STAMP}merge-base run:"
+        )
+        text = self.invoke("--save", 0, "full base build 1.0 s\n")
+        self.assertNotIn("fast base build", text)
+
+    def test_repeated_build_time_does_not_count_twice(self):
+        line = f"merge-base build: {BASE} built in 1.0 s (release)\n{STAMP}"
+        self.api["actions/jobs/96/logs"] = log("fast").replace("merge-base run:", line * 2 + "merge-base run:")
+        self.invoke("--save", 1, "checkout-build")
+
     def test_conflicting_build_and_run_bases_do_not_identify_a_single_revision(self):
         for commit, code in ((HEAD, 1), (BASE, 0)):
             self.api["actions/jobs/96/logs"] = log("fast").replace(

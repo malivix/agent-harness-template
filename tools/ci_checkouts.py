@@ -1,6 +1,9 @@
 """Read the checkout and printed totals from this project's hosted Linux CI jobs."""
 
+from __future__ import annotations
+
 import re
+from typing import NamedTuple
 
 if __package__:
     from .bounded_output import OutputTooLarge, read_output
@@ -34,6 +37,13 @@ BRANCH = "branch run: the branch's own steps gate; core steps report"
 SUMMARY = re.compile(
     r"([0-9]+ passed, 0 failed, 0 unknown, [0-9]+ deferred, [0-9]+ skipped)\. Logs: (.+)"
 )
+
+
+class JobReport(NamedTuple):
+    checkout: str
+    base: str
+    branch: str
+    build: str | None
 
 
 def step_names(tier, steps):
@@ -83,7 +93,7 @@ def read_job(log, tier, steps, base):
     commit = lines[command + 1]
     if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit):
         raise CheckoutError("commit", f"missing `{tier}` checkout commit")
-    return commit, *summaries(lines[verify + 1:cleanup], tier, base)
+    return JobReport(commit, *summaries(lines[verify + 1:cleanup], tier, base))
 
 
 def path_report(lines, summary):
@@ -111,11 +121,25 @@ def path_report(lines, summary):
     return True
 
 
+def build_time(report, tier, base):
+    """Older logs have no time or no profile. Never infer either value."""
+    builds = [i for i, line in enumerate(report) if line.startswith("merge-base build")]
+    if not builds:
+        return None
+    index = builds[0]
+    prefix = f"merge-base build: {base} built in "
+    if (len(builds) != 1 or index + 1 >= len(report) or report[index + 1] != "merge-base run: " + base
+            or not report[index].startswith(prefix)):
+        raise CheckoutError("build", f"unexpected `{tier}` merge-base build")
+    duration = report[index][len(prefix):]
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,19})\.[0-9] s(?: \((?:release|harness-ci)\))?", duration):
+        raise CheckoutError("build", f"invalid `{tier}` base build time or profile")
+    return duration
+
+
 def summaries(report, tier, base):
     """Match the two final summaries to their headers and reject extra results."""
-    builds = [line for line in report if line.startswith("merge-base build:")]
-    if builds and (len(builds) != 1 or not builds[0].startswith(f"merge-base build: {base} built in ")):
-        raise CheckoutError("build", f"different `{tier}` merge-base build")
+    build = build_time(report, tier, base)
     markers = ("merge-base run:", "branch run:", "##[group]Run ")
     headers = [line for line in report if line.startswith(markers)]
     if (headers != ["merge-base run: " + base, BRANCH] or len(report) < 4
@@ -127,4 +151,4 @@ def summaries(report, tier, base):
     details = report[report.index(headers[0]) + 1:-3]
     if details and (tier != "full" or not path_report(details, first)):
         raise CheckoutError("report", f"unexpected `{tier}` report")
-    return first[1], second[1]
+    return first[1], second[1], build

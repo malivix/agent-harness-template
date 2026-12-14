@@ -1347,6 +1347,12 @@ timeout_s = 1
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert_base_fail(&text);
         assert!(text.contains("opt=0 debug=false"), "{text}");
+        // The checkout reader pairs this time with the run on the next line.
+        let timing = regex::Regex::new(&format!(
+            r"(?m)^merge-base build: {base} built in [0-9]+\.[0-9] s \(harness-ci\)\r?\nmerge-base run: {base}\r?$"
+        ))
+        .unwrap();
+        assert_eq!(timing.find_iter(&text).count(), 1, "{text}");
         assert!(repo.runner_temp_is_empty());
     }
 

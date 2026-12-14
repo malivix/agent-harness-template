@@ -78,7 +78,8 @@ The path dependency trial adds `tools/probe_cargo_paths.py` to the Cargo paths b
 The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.py`, `tools/test_probe_cargo_scope.py`,
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
-The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checkouts.py` and `tools/test_ci_checkouts.py` to the CI link trial.
+The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checkouts.py`, `tools/test_ci_checkouts.py`
+and `runner/tests/ci_base.rs` to the CI link trial. See [T-03](../../../tools/THREATS.md#t-03) for the limits of the timing check.
 
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 
@@ -2100,6 +2101,7 @@ The option applies to this project's hosted Linux workflow. It requires read acc
 
 1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`. Expect `OK`.
 2. Run the comparison before the merge. Check the commit ID and the four printed summaries.
+   Compare the base build times in the fast and full jobs separately. The jobs can overlap.
 3. After the squash, repeat the comparison with the saved record. Keep the two results separate.
    The record stores the preview tree. It does not store job logs or the checkout ID.
 
@@ -2107,6 +2109,18 @@ The [probe](../../../tools/probe_merge.py) checks one successful `fast` job and 
 The [log reader](../../../tools/ci_checkouts.py) checks the commit that Git printed during checkout.
 Both IDs must match the open preview. After the merge, the common commit must have the reviewed parents and the squash tree.
 The reader compares the merge base with the reviewed base. It separates the base summary from the branch summary.
+It prints the reported build time when present. The time covers the base build only.
+The optional profile name identifies the selected Cargo profile. It cannot verify compiler flags.
+The saved digest covers neither the time nor the profile.
+
+**Timing replay.** For the four job logs below, compare the time with the line before `merge-base run`.
+Replace the time in each local copy with an unknown profile, `nan s`, hours, trailing text, a negative time or nothing.
+All 24 edits passed the old prefix check. The new reader rejected all 24 and matched the four originals.
+
+| PR | Fast base | Full base | Printed profile |
+| --- | ---: | ---: | --- |
+| [109](https://github.com/malivix/agent-harness-template/actions/runs/49182988954) | 45.7 s | 38.2 s | Absent |
+| [110](https://github.com/malivix/agent-harness-template/actions/runs/49184854233) | 41.1 s | 46.9 s | `release` |
 
 If the command returns 1, check the attempt, the log format and access to the logs.
 The optional reader allows 20 seconds and 8 MiB for each job log. A larger log returns `checkout-size`.

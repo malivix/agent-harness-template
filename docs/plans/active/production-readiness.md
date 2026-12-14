@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [partial list trial](#can-one-unit-hide-a-missing-test-list) covers language lists, check output,
+the row renderer, CI tests, the root threat model, harness standard, design, rulings and this plan.
+
 The [panic location trial](#can-a-panic-path-contain-an-xml-tag) covers the nextest parser and its tests,
 the root threat model, design, rulings and this plan.
 
@@ -3990,3 +3993,26 @@ Read the archived `quality/test-all.json`. Restore 4 and repeat.
 
 Run `cargo test --locked --offline --lib panic_path_` in `runner/` for the five parser cases.
 The location is a diagnostic hint. The reader does not verify the file or combine separate XML text segments.
+
+## Can one unit hide a missing test list?
+
+Yes. Compare `95d4750` and R-230 on Linux and macOS ARM64.
+Use a disposable feature branch with two `[[test_list]]` commands, each running `cat cases`.
+Give `api` two names and `web` one. Run `harness verify full --ci --step test-lists`.
+Read the header in `gate.json` and the count and findings in `quality/test-lists.json`.
+
+| Web condition | Before, no removal | R-230, no removal |
+| --- | --- | --- |
+| Both lists work | PASS | PASS |
+| No base file or missing head tool | SKIP | SKIP with unit |
+| Tool disappears after head or no base folder | PASS | SKIP with unit |
+| Missing head tool and both API files empty | SKIP, exit 0 | UNKNOWN, exit 1 |
+
+For the first three rows, repeat with one API name removed.
+Use a tool that renames itself after startup to simulate disappearance.
+Run all 11 cases with QM-40 at report and gate. Each host gave the same 22 outcomes per version.
+Both versions kept all ten removals per host. Only R-230 named the web gap beside each affected finding.
+The count measures listed names at the head. It cannot prove complete coverage.
+
+In `runner/`, run `cargo test --locked --offline --lib test_lists::` and
+`cargo test --locked --offline --test ci_base partial_inventory`.

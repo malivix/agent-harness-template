@@ -227,7 +227,9 @@ If it has no panic marker, try the case’s stderr. An invalid location leaves t
 `test-output` checks known test summaries. A reported failure takes precedence over a successful command exit.
 A step that should examine inputs but examines none reports `UNKNOWN`.
 The `test-lists` check compares test names at the head and merge base with commands from `[[test_list]]`.
-It reports missing tests. Rust also has a separate `test-integrity` check.
+It reports missing tests. Keep the reason for a missing comparison in the row header (R-230).
+The count covers names listed at the head. A completed list with zero total names still fails HAR-09.
+Rust also has a separate `test-integrity` check.
 In CI, Rust lists the entire workspace on both revisions. Acceptance tests use the same package scope.
 When Rust source parses, CI reports the larger head count from source functions and selected nextest cases (R-228).
 This lower bound avoids double counting. Keep the source count on a parse error.

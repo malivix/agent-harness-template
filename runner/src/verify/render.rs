@@ -126,7 +126,12 @@ pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
             (RowKind::Fail, fail_lines(&summary, fix, end), 0, Vec::new())
         }
         Ending::Checked(output) => {
-            let (kind, lines) = judge(end, Some(0), output);
+            let (kind, mut lines) = judge(end, Some(0), output);
+            // The gate record keeps only the header of a passing row.
+            if let (Some(reason), Some(summary)) = (&output.note, lines.first_mut()) {
+                summary.push_str(", ");
+                summary.push_str(reason);
+            }
             (kind, lines, output.examined, output.findings.clone())
         }
         Ending::Exited { status, parsed } => match parsed {

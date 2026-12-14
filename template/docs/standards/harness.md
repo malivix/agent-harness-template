@@ -162,6 +162,10 @@ The budget warning adds the configured limits for each selected run, including e
 If the deadline prevents a step from starting, the step fails with `not started`.
 In `timing.json`, check `steps[].deadline_before_start`. A zero time alone can also mean a very short run.
 
+For `test-lists`, read the row in `gate.json` for missing comparisons.
+The count covers names at the head. A missing tool or base folder can give `SKIP`.
+A finding keeps its stage. If head lists ran but gave zero names in total, HAR-09 still applies.
+
 Each `test-integrity` or `test-lists` base comparison uses a private worktree in the scratch folder.
 Discard interrupted workers to reclaim abandoned worktrees. Keep separate CI checkouts for reports and head builds.
 For each check, all list commands share the earlier step or tier deadline.

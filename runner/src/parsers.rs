@@ -49,6 +49,10 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
 /// whose usual cause is known.
 pub const EMPTY_FIXES: &[(&str, &str)] = &[
     (
+        "junit",
+        "write a new JUnit XML file at the requested path with at least one test result and no file links",
+    ),
+    (
         "svelte-check",
         "check the config and the final file count in the svelte-check machine log",
     ),

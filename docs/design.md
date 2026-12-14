@@ -216,7 +216,9 @@ Keep existing tool settings. Keep Cargo package selection for a root Rust pack u
 A unit with its own program steps needs a configured check if the unit contains code.
 
 Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressions) and `test-output`.
-The last parser checks known test summaries. A reported failure takes precedence over a successful command exit.
+With [`{junit}`](packs.md#isolate-junit-reports), the exporter and parser share one path per invocation (R-223).
+Fixed reports retain their existing behavior.
+`test-output` checks known test summaries. A reported failure takes precedence over a successful command exit.
 A step that should examine inputs but examines none reports `UNKNOWN`.
 The `test-lists` check compares test names at the head and merge base with commands from `[[test_list]]`.
 It reports missing tests. Rust also has a separate `test-integrity` check.

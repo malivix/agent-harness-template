@@ -64,3 +64,18 @@ Use isolated workers. A Cargo source build has no fixed binary digest.
 Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
 The owner controls required checks and review rules on the forge.
 For the generated install path and archive settings, see [T-05](tools/THREATS.md#t-05).
+
+## T-05
+
+| Field | Value |
+| --- | --- |
+| Paths | [Gate settings](runner/src/config/gates.rs), [report paths](runner/src/commands/verify/junit.rs), [program launch](runner/src/commands/verify.rs), [parser](runner/src/parsers/generic.rs) |
+| Asset | The result of the current test attempt. |
+| Attacker | A worker that writes an earlier report after the next test finishes. |
+| STRIDE | Tampering |
+| Mitigation | Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. |
+| Test | [Runner](runner/tests/no_vcs.rs) and [late writer](tools/probe_interruption.py) |
+| Last review | 2026-12-14 |
+
+The checks cannot prove who wrote a file or prevent a replacement during a read.
+Use isolated workers. Fixed filenames still require exclusive access.

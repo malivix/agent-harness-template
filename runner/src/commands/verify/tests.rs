@@ -1532,7 +1532,8 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
                 let Action::Program { program, args } = &invocation.planned.step.action else {
                     panic!("expected a lint program");
                 };
-                let words = invocation.arguments(&run, &folders, program, args).unwrap();
+                let (words, report) = invocation.arguments(&run, &folders, program, args).unwrap();
+                assert_eq!(report, None);
                 (
                     invocation.planned.step.id,
                     words,

@@ -255,7 +255,8 @@ It keeps placeholder text in unit names and paths unchanged.
 For Cargo, the runner adjusts the configured `--locked` flag before it inserts unit paths.
 It keeps arguments after `--`.
 `{packages}` selects changed units in pack syntax. `{core_packages}` selects units with `core = true`.
-`{diff_file}` names the file with `git diff <merge-base>`. Other `{` text causes a configuration error.
+`{diff_file}` names the file with `git diff <merge-base>`. For `parser = "junit"`, use one `{junit}` argument instead of `report` to request a separate XML path per attempt.
+Other `{` text causes a configuration error.
 
 `<scratch>/quality/<step>.json` lists the step ID, `examined`, state and findings.
 Each finding gives the QM ID, path, line, value, limit and fix.

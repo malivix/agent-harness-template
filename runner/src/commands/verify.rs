@@ -57,6 +57,8 @@ mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
 use expansion::{PackageInputs, expansion};
 
+mod junit;
+
 mod pins;
 pub use pins::Unpinned;
 
@@ -1187,8 +1189,8 @@ fn run_one(
             builtin::run_check(input, id, &log, &mut check)?
         }
         (Action::Program { program, args }, _) => {
-            let argv = invocation.arguments(input, folders, program, args)?;
-            run_program_step(input, step, (program, argv), left, &log)?
+            let (argv, report) = invocation.arguments(input, folders, program, args)?;
+            run_program_step(input, step, (program, argv, report), left, &log)?
         }
     };
     let ending = past_deadline(input, ending, &log)?;
@@ -1311,11 +1313,11 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
 fn run_program_step(
     input: &RunInput<'_>,
     step: &Step,
-    (program, args): (&str, Vec<String>),
+    (program, args, report): (&str, Vec<String>, Option<String>),
     left: Option<Duration>,
     log: &Path,
 ) -> Result<Ending, HarnessError> {
-    let parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
+    let mut parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
         .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
     let env = step_env(input, step)?;
     let own = step.timeout_s.map_or(MAX_TIMEOUT, |seconds| {
@@ -1330,18 +1332,22 @@ fn run_program_step(
         log: log.to_path_buf(),
     };
     let limit = spec.timeout;
+    let started = SystemTime::now();
+    let run = run_step::run_program_at(&spec, input.place);
+    let mut parse = std::borrow::Cow::Borrowed(&step.parse);
+    if let Some(path) = report {
+        if !junit::regular(Path::new(&path)) {
+            parser = parsers::generic::missing_junit;
+        }
+        parse.to_mut().report = Some(path);
+    }
     let context = ParseContext {
-        spec: &step.parse,
+        spec: &parse,
         root: input.root,
-        started: SystemTime::now(),
+        started,
         merge_base: input.context.merge_base,
     };
-    Ok(render::program_ending(
-        &run_step::run_program_at(&spec, input.place),
-        limit,
-        parser,
-        &context,
-    ))
+    Ok(render::program_ending(&run, limit, parser, &context))
 }
 
 /// `args` without `--locked` for a cargo program in a folder with no `Cargo.lock`: there is no

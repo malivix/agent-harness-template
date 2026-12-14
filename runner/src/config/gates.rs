@@ -23,7 +23,10 @@ mod gates_file;
 pub use gates_file::{GatesFile, budget};
 
 /// The placeholders an argument may be. Each one is a whole argument.
-pub const PLACEHOLDERS: &[&str] = &["{packages}", "{core_packages}", "{diff_file}"];
+pub const PLACEHOLDERS: &[&str] = &["{packages}", "{core_packages}", "{diff_file}", JUNIT_PATH];
+
+/// Reserve one output path per `JUnit` invocation.
+pub(crate) const JUNIT_PATH: &str = "{junit}";
 
 /// The largest `timeout_s` of one step.
 pub(crate) const MAX_TIMEOUT_S: u32 = 3600;
@@ -269,6 +272,18 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
 /// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
 /// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
 fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
+    let junit_paths = match action {
+        Action::Program { args, .. } => args.iter().filter(|arg| *arg == JUNIT_PATH).count(),
+        Action::Check(_) => 0,
+    };
+    if junit_paths != 0
+        && (junit_paths != 1 || parse.parser.as_deref() != Some("junit") || parse.report.is_some())
+    {
+        return Err(format!(
+            "junit-path: step `{id}` has conflicting output settings\n\
+             help: use one `{JUNIT_PATH}` argument with `parser = \"junit\"` and omit `report`"
+        ));
+    }
     let any = parse.parser.is_some()
         || parse.measure.is_some()
         || parse.report.is_some()
@@ -307,7 +322,7 @@ fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), Strin
             "step `{id}`: `report` goes with the `junit` and `sarif` parsers only"
         ));
     }
-    if name == "junit" && parse.report.is_none() {
+    if name == "junit" && parse.report.is_none() && junit_paths == 0 {
         return Err(format!(
             "step `{id}`: parser `junit` needs `report`, the path of the JUnit XML file"
         ));
@@ -482,6 +497,23 @@ mod tests {
         let plain = parse(PROGRAM).unwrap();
         assert_eq!(plain.fast[0].parse, ParseSpec::NONE);
         assert_eq!(plain.fast[0].parse.parser_of("t"), "t");
+    }
+
+    #[test]
+    fn junit_path_has_one_source() {
+        for (args, keys) in [
+            ("'{junit}'", ""),
+            ("'{junit}'", "parser='exit-code'\nmeasure='QM-38'"),
+            (
+                "'{junit}'",
+                "parser='junit'\nmeasure='QM-38'\nreport='old.xml'",
+            ),
+            ("'{junit}', '{junit}'", "parser='junit'\nmeasure='QM-38'"),
+        ] {
+            let error = config_message(parse(&format!("{PROGRAM}args=[{args}]\n{keys}\n")));
+            assert!(error.starts_with("junit-path: step `t`"), "{error}");
+            assert!(error.contains("\nhelp: use one `{junit}`"), "{error}");
+        }
     }
 
     #[test]

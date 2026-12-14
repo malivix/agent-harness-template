@@ -140,6 +140,74 @@ tool = "sh"
     }
 
     #[cfg(unix)]
+    #[test]
+    fn junit_retries_cannot_inherit_a_passing_report() {
+        let root = folder("unit {junit} with spaces");
+        write(
+            &root,
+            "harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "build"
+program = "sh"
+dir = "unit"
+args = ["write.sh", "{junit}"]
+parser = "junit"
+measure = "QM-01"
+timeout_s = 5
+"#,
+        );
+        let attempt = |body: &str, code, row: &str| {
+            write(
+                &root,
+                "unit/write.sh",
+                &format!("set -eu\necho \"$1\" >> paths\n{body}\n"),
+            );
+            let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+            assert_eq!(output.status.code(), Some(code), "{output:?}");
+            assert!(lines[0].starts_with(row), "{lines:?}");
+        };
+        let pass = r#"echo '<testsuite><testcase name="price"/></testsuite>' > "$1""#;
+        attempt(pass, 0, "PASS      build: 1 examined");
+        attempt("exit 0", 1, "UNKNOWN   build:");
+        attempt("exit 33", 1, "FAIL      build: 1 failing findings");
+        attempt(
+            r#"echo '<testsuite><testcase name="price"><failure/></testcase></testsuite>' > "$1""#,
+            1,
+            "FAIL      build: 1 failing findings",
+        );
+        attempt(&format!("{pass}\nexit 33"), 1, "FAIL      build:");
+        attempt(pass, 0, "PASS      build: 1 examined");
+        for option in ["-s", ""] {
+            attempt(
+                &format!(r#"ln {option} "$(head -1 paths)" "$1""#),
+                1,
+                "UNKNOWN   build:",
+            );
+        }
+        let text = std::fs::read_to_string(root.join("unit/paths")).unwrap();
+        let paths: Vec<_> = text.lines().map(Path::new).collect();
+        assert_eq!(paths.len(), 8);
+        assert!(paths.iter().all(|path| path.is_absolute()));
+        assert_eq!(
+            paths.iter().collect::<std::collections::HashSet<_>>().len(),
+            8
+        );
+        assert!(!paths[1].exists() && !paths[2].exists());
+        assert_eq!(
+            std::fs::read(paths[0]).unwrap(),
+            std::fs::read(paths[5]).unwrap()
+        );
+        assert!(
+            std::fs::read_to_string(paths[3])
+                .unwrap()
+                .contains("<failure/>")
+        );
+    }
+
+    #[cfg(unix)]
     fn verify_pins(root: &Path) -> std::process::Output {
         std::fs::write(root.join("calls"), "").unwrap();
         as_person()

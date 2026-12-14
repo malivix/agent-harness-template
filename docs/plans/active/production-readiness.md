@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [JUnit trial](#can-the-runner-assign-junit-paths) covers gate settings, verification, argument expansion,
+the generic parser, their tests, `no_vcs`, the interruption and gate report probes, the root threat model,
+the harness standard, pack guide, design, rulings and this plan.
+
 The [registry trial](#can-an-open-pipe-hide-a-read-error) covers `runner/src/verify/run_step/listing.rs`,
 `runner/tests/install_tier.rs`, the root threat model, rulings and this plan.
 
@@ -3770,3 +3774,26 @@ Both hosts also caught overflow on stdout and a process that slept after closing
 Small valid replies reached Cargo in either closing order.
 On macOS the final signal can report that the group may have exited.
 These trials do not measure a successful installation.
+
+## Can the runner assign JUnit paths?
+
+Yes, by [request](../../packs.md#isolate-junit-reports). Keep [OQ-010](../../owner-queue.md#open) open for fixed paths.
+Build the debug runner with `cargo build --locked --offline` in `runner/`.
+From the root run `python3 -B tools/probe_interruption.py --junit` with each option below.
+Check both direct and workspace verification. The exporter exits zero in all cases.
+
+| Option | Late pass after a failure | Repair | Probe exit |
+| --- | --- | --- | ---: |
+| None | Hid the failure | Passed | 1 |
+| `--isolate` | Separate fixed path caught the failure | Passed | 0 |
+| `--per-run` | Three distinct paths kept the failure | Passed | 0 |
+
+All three results repeated on Linux and macOS ARM64. In a separate run with four concurrent
+projects per host, all 24 interrupted retries caught the failure. Each repair passed.
+The [unit trial](../../../tools/probe_units.py) used 128 units per host with a shell exporter and one XML file per invocation.
+Initial, unchanged, single fault, shared fault and repair produced 128, 0, 1, 128 and 128 files respectively.
+Both failures belonged to the last unit. All 385 files per host remained distinct.
+
+On macOS, pytest 9.2.0 and gotestsum built from v1.13.0 each ran one test.
+Each produced a pass, a failure and a pass after repair.
+These checks do not prove that every expected test ran or that XML contents are original.

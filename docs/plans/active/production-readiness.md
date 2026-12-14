@@ -4654,3 +4654,24 @@ Use request counts to assess reuse. Measure actual job time on the target worker
 Warm runs made no requests. Repairing one damaged archive took one request instead of four.
 Killing the publisher job released its lock. With a held lock, a second job fetched its own copy after five seconds.
 A stalled download after that wait ended about 15 seconds from the start. No worker setting changed.
+
+## Can a queued job lose the PR commits?
+
+Create a preview and a later merge with the same tree and parents but different commit IDs.
+Fetch the later merge as the target tip. Git now selects the PR head as the common ancestor.
+The range from that commit to the PR head is empty.
+
+| Case | At `95d3312` | With R-250 |
+| --- | --- | --- |
+| Valid commit | UNKNOWN, examined nothing | PASS |
+| PR changes the local runner and includes a planted fault | PASS | FAIL from the original runner |
+| PR removes an incompatible version pin | UNKNOWN in the commit check | Exit 4 at the version check |
+| Wrong first parent or unrelated target | No preview check | Exit 4 before the build |
+| Target adds a commit check after merge | UNKNOWN | PASS from the new check |
+| Event file exceeds 25 MiB | No size check | Exit 4 before parsing |
+
+Run `cargo test --locked --offline --test ci_base queued_preview` in `runner/`.
+The six tests cover PR and review events. Direct branch comparisons keep the usual merge base.
+Each process reads the preview event once. The input bound allows room for a
+[25 MB webhook payload](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
+An older runner built from the base still uses its own comparison logic until that base contains the fix.

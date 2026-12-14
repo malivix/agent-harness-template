@@ -55,6 +55,7 @@ use default_branch::{config, default_copy, effective_quality};
 pub(super) use default_branch::{default_name, effective_merge_base};
 
 mod event;
+mod preview;
 
 mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
@@ -136,6 +137,30 @@ struct Options {
     core_reports: Vec<String>,
     /// Leave room for failure details when the branch passes after a base failure.
     base_result: Option<ExitCode>,
+    /// Validated first parent of the CI merge preview. No flag sets this.
+    preview: Option<preview::Verified>,
+}
+
+impl Options {
+    fn target_branch(
+        &self,
+        root: &Path,
+        configured: &str,
+        place: Place,
+        vars: &[(OsString, OsString)],
+    ) -> Result<String, HarnessError> {
+        match &self.preview {
+            Some(preview) => Ok(preview.branch.clone()),
+            None => default_name(root, configured, place, vars),
+        }
+    }
+
+    fn comparison_base(&self, root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
+        match &self.preview {
+            Some(preview) => Ok(Some(preview.base.clone())),
+            None => git::merge_base(root, name),
+        }
+    }
 }
 
 fn usage(text: &str) -> HarnessError {
@@ -157,6 +182,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         level: Level::Top,
         core_reports: Vec::new(),
         base_result: None,
+        preview: None,
     };
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
@@ -190,7 +216,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     {
         return workspace::run(&root, args);
     }
-    let options = parse_options(args)?;
+    let mut options = parse_options(args)?;
     let root = repo::toplevel()?;
     // A local run waits for another local run in this checkout, because both rebuild the
     // same test fixtures under `target/`. CI runs never share a checkout, and the CI
@@ -202,8 +228,13 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     };
     let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     if options.ci {
-        let base = event::base_ref(&vars);
-        runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
+        options.preview = preview::resolve(&root, &vars)?;
+        if let Some(preview) = &options.preview {
+            runner_pin::check_preview(&root, &preview.base)?;
+        } else {
+            let base = event::base_ref(&vars);
+            runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
+        }
     }
     let started = Instant::now();
     if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
@@ -284,7 +315,8 @@ fn read_inputs(
         Err(_) if from_base => None,
         Err(error) => return Err(error),
     };
-    let (name, copy, mut first_run) = default_of(root, (place, vars), &project, loaded.as_ref())?;
+    let (name, copy, mut first_run) =
+        default_of(root, options, (place, vars), &project, loaded.as_ref())?;
     let quality = effective_quality(root, &name, &copy, QualityFile::load(root)?)?;
     let (branch, tree_file) = match (from_base, &copy, loaded) {
         (true, DefaultCopy::Found(file) | DefaultCopy::Mismatch(file), tree_file) => {
@@ -300,7 +332,7 @@ fn read_inputs(
         None
     };
     let at_tip = tip.is_some();
-    let found = merge_base_of(root, place, &name, &mut first_run)?;
+    let found = merge_base_of(root, options, place, &name, &mut first_run)?;
     // A tip with a merge base is `History::DefaultTip` below. A root-commit tip has no merge
     // base, so only `Place::CiDefaultTip` lets that run pass `check_history`.
     let place = if place == Place::Ci && at_tip && found.is_none() {
@@ -362,6 +394,7 @@ fn read_inputs(
 /// else from `[repo] default_branch` of the gates file. A first run trusts no default copy.
 fn default_of(
     root: &Path,
+    options: &Options,
     (place, vars): (Place, &[(OsString, OsString)]),
     project: &Project,
     loaded: Option<&GatesFile>,
@@ -371,7 +404,7 @@ fn default_of(
         .default_branch
         .clone()
         .unwrap_or_else(|| loaded.map_or_else(String::new, |file| file.default_branch.clone()));
-    let name = default_name(root, &from_file, place, vars)?;
+    let name = options.target_branch(root, &from_file, place, vars)?;
     let first_run = if place == Place::Local {
         default_branch::first_run_reason(root, &name)?
     } else {
@@ -389,6 +422,7 @@ fn default_of(
 /// base becomes a first run (ruling R-16).
 fn merge_base_of(
     root: &Path,
+    options: &Options,
     place: Place,
     name: &str,
     first_run: &mut Option<String>,
@@ -396,7 +430,7 @@ fn merge_base_of(
     if first_run.is_some() {
         return Ok(None);
     }
-    let found = git::merge_base(root, name)?;
+    let found = options.comparison_base(root, name)?;
     if place == Place::Local && found.is_none() {
         *first_run = Some(format!("no merge base with {name}"));
     }
@@ -584,7 +618,7 @@ fn run_with_main(
     )?;
     let approval = options
         .ci
-        .then(|| approval_of(root, vars, merge_base, &planned));
+        .then(|| approval_of(root, vars, merge_base, &planned, options.preview.as_ref()));
     let approval = approval.transpose()?.flatten();
     let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
     let context = CheckContext {
@@ -1080,16 +1114,22 @@ fn approval_of(
     vars: &[(OsString, OsString)],
     merge_base: Option<&str>,
     planned: &[PlannedStep],
+    preview: Option<&preview::Verified>,
 ) -> Result<Option<checks::Approval>, HarnessError> {
     if !reads_approval(planned) {
         return Ok(None);
     }
-    let event =
-        env_var(vars, "GITHUB_EVENT_PATH").and_then(|file| std::fs::read_to_string(file).ok());
-    if needs_github(planned) {
-        ci_approval::read(root, vars, merge_base, event.as_deref())
+    let fallback;
+    let event = if let Some(verified) = preview {
+        Some(verified.event.as_ref())
     } else {
-        ci_approval::read_head(root, vars, event.as_deref())
+        fallback = event::read(vars).ok();
+        fallback.as_deref()
+    };
+    if needs_github(planned) {
+        ci_approval::read(root, vars, merge_base, event)
+    } else {
+        ci_approval::read_head(root, vars, event)
     }
 }
 

@@ -332,6 +332,9 @@ Each new item starts as a report in CI or a scheduled job.
 4. **Adoption door.** A new check must detect a planted violation and pass the closest valid input.
    The check starts in the report stage.
 5. **Protect the judges.**
+   - In a single repository, verify a GitHub pull request merge checkout against its event.
+     Use its first parent for the change set, runner pin and base build (R-250).
+     The target branch tip still supplies the gate definitions and quality stages.
    - A project with an installed runner trusts its pinned binary.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.

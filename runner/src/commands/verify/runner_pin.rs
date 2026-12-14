@@ -8,6 +8,17 @@ use crate::exit::HarnessError;
 /// The version of this binary.
 pub(super) const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
+/// Use the same revision as the core checks. On first adoption only the
+/// branch has a project file, so keep its pin.
+pub(super) fn check_preview(root: &std::path::Path, base: &str) -> Result<(), HarnessError> {
+    let head = Project::load(root)?;
+    if crate::git::has_path(root, base, crate::config::project::FILE)? {
+        check(&Project::load_trusted(root, Some(base), &head)?, RUNNING)
+    } else {
+        check(&head, RUNNING)
+    }
+}
+
 /// [`check`] on the project at `root` with its trust-bearing keys (`[harness]`, `[project]
 /// runner_version`) from the trusted copy: the merge base with `default_branch`, else with the
 /// default branch the checkout names (ruling R-80). A branch cannot drop the pin it runs under.

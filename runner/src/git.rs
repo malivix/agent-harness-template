@@ -807,6 +807,25 @@ pub fn worktree_add_hookless(root: &Path, path: &Path, rev: &str) -> Result<(), 
     run_ok(root, &args).map(drop)
 }
 
+/// Reserve a private path atomically. The suffix alone cannot guarantee
+/// ownership on a volume shared between workers.
+pub(crate) fn reserve_checkout(prefix: &Path) -> std::io::Result<PathBuf> {
+    let id = std::process::id();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = prefix.with_added_extension(format!("{id}-{stamp}"));
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir)?;
+    Ok(dir)
+}
+
 /// Remove just the caller's disposable checkout. A repository-wide prune can
 /// drop the registration of an unrelated worktree on an unavailable volume.
 pub(crate) fn remove_checkout(root: &Path, path: &Path) -> Result<(), HarnessError> {

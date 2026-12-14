@@ -458,6 +458,70 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         (output, dirs[0].clone())
     }
 
+    fn assert_inventory_clean(repo: &Repo) {
+        let parent = repo.root.join("target/xtask-merge-base");
+        assert_eq!(std::fs::read_dir(parent).unwrap().count(), 0);
+        assert_eq!(
+            repo.git(&["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn inventory_preserves_an_active_and_an_offline_checkout() {
+        let repo = inventory(
+            "inventory-neighbors",
+            Some(
+                r#"{"rust-suites":{"xtask":{"testcases":{"gone":{"filter-match":{"status":"matches"}}}}}}"#,
+            ),
+        );
+        let base = repo.git(&["rev-parse", "origin/main"]);
+        let active = repo.root.join("target/xtask-merge-base").join(&base);
+        let other = repo.runner_temp.join("other");
+        for path in [&active, &other] {
+            repo.git(&["worktree", "add", "--detach", path.to_str().unwrap(), &base]);
+        }
+        let marker = active.join("in-progress");
+        std::fs::write(&marker, "other job").unwrap();
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let offline = repo.runner_temp.join("offline");
+        std::fs::rename(&other, &offline).unwrap();
+        let (output, _) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("xtask gone"), "{text}");
+        std::fs::rename(offline, other).unwrap();
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "other job");
+        assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        assert_eq!(
+            std::fs::read_dir(active.parent().unwrap()).unwrap().count(),
+            1
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inventory_cleans_up_after_a_failed_checkout_hook() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = inventory("inventory-hook", None);
+        let hook = ".git/hooks/post-checkout";
+        repo.write(hook, "#!/bin/sh\necho failed-hook >&2\nexit 1\n");
+        std::fs::set_permissions(repo.root.join(hook), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let (output, _) = inventory_run(&repo);
+        assert_eq!(output.status.code(), Some(4), "{}", stdout(&output));
+        assert!(
+            stdout(&output).contains("failed-hook"),
+            "{}",
+            stdout(&output)
+        );
+        assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        assert_inventory_clean(&repo);
+    }
+
     #[test]
     fn inventory_keeps_head_builds_after_listing_the_base() {
         let repo = inventory("inventory-folders", None);
@@ -481,13 +545,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         );
         assert!(output.status.success(), "{}", stdout(&output));
         assert!(stdout(&output).contains("base_only"), "{}", stdout(&output));
-        assert!(
-            !repo
-                .root
-                .join("target/xtask-merge-base")
-                .join(base)
-                .exists()
-        );
+        assert_inventory_clean(&repo);
     }
 
     #[test]
@@ -507,13 +565,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         );
         assert!(text.contains("\nhelp: "), "{text}");
         assert!(!dir.join("gate.json").exists());
-        assert!(
-            !repo
-                .root
-                .join("target/xtask-merge-base")
-                .join(base)
-                .exists()
-        );
+        assert_inventory_clean(&repo);
         assert_eq!(
             std::fs::read_to_string(repo.root.join(".harness-cargo/tracked")).unwrap(),
             "keep"

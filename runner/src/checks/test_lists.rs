@@ -20,6 +20,7 @@ use std::process::Command;
 
 use regex::Regex;
 
+use crate::checks::inventory_checkout::Inventory;
 use crate::checks::{CheckContext, CheckOutput};
 use crate::config::project::TestList;
 use crate::exit::HarnessError;
@@ -76,16 +77,12 @@ pub fn run(
             findings,
         });
     }
-    let dir = crate::config::project::scratch_of(ctx.root)
-        .join("harness-test-lists")
-        .join(base);
     if let Some(limit) = deadline {
         limit.check()?;
     }
-    clear(ctx.root, &dir)?;
-    git::worktree_add_hookless(ctx.root, &dir, base)?;
+    let dir = Inventory::Language.checkout(ctx.root, base)?;
     let gone = gone_names(ctx.root, &head, &dir, &mut skips, deadline);
-    let removed = git::worktree_remove(ctx.root, &dir);
+    let removed = git::remove_checkout(ctx.root, &dir);
     findings.extend(gone?);
     removed?;
     Ok(CheckOutput {
@@ -147,20 +144,6 @@ fn skipped(reason: &str) -> CheckOutput {
         skipped: Some(reason.to_owned()),
         note: None,
     }
-}
-
-/// Clears `dir` for a new scratch worktree, also a folder a killed run left.
-fn clear(root: &Path, dir: &Path) -> Result<(), HarnessError> {
-    if git::worktree_remove(root, dir).is_ok() && !dir.exists() {
-        return Ok(());
-    }
-    if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(|error| HarnessError::Environment {
-            what: format!("cannot remove {}: {error}", dir.display()),
-            install: "delete the folder by hand, then run the check again".to_owned(),
-        })?;
-    }
-    git::worktree_prune(root)
 }
 
 /// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not.
@@ -312,6 +295,27 @@ mod tests {
             place: crate::verify::plan::Place::Local,
         };
         run(&context, &mut crate::checks::CheckRun::default()).unwrap()
+    }
+
+    #[test]
+    fn inventory_preserves_a_language_checkout_in_use() {
+        let fixture = Fixture::new("test_lists_active");
+        fixture.git_init();
+        fixture.write("tests.txt", "test a\ntest b\n");
+        let base = fixture.commit("test: add a and b");
+        fixture.write("tests.txt", "test a\n");
+        let parent = fixture.root().join("target/harness-test-lists");
+        let active = parent.join(&base);
+        git::worktree_add(fixture.root(), &active, &base).unwrap();
+        let marker = active.join("in-progress");
+        std::fs::write(&marker, "other job").unwrap();
+        let before = fixture.git(&["worktree", "list", "--porcelain"]);
+        let output = check(&fixture, &project(), Some(&base));
+        assert_eq!(output.findings.len(), 1);
+        assert!(output.findings[0].message.contains("`b`"));
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "other job");
+        assert_eq!(fixture.git(&["worktree", "list", "--porcelain"]), before);
+        assert_eq!(std::fs::read_dir(parent).unwrap().count(), 1);
     }
 
     #[test]

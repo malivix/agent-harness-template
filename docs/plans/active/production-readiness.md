@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [inventory overlap trial](#can-one-test-list-delete-another) covers the check registry, inventory checkout,
+Rust and language listings, Git reservation, base runner, test integrity and CI tests,
+the root threat model, harness standard, design, rulings and this plan.
+
 The [concurrent build trial](#can-two-builds-use-the-same-temporary-folder) covers `runner/src/commands/verify/base_run.rs`,
 `runner/src/git.rs`, `runner/tests/ci_base.rs`, the root threat model, harness standard, design, rulings and this plan.
 
@@ -3901,3 +3905,31 @@ Keep separate checkouts for test discovery, quality records and other project st
 At `07c9d06`, Git reported failure after registering the worktree. The nonempty folder remained.
 On Linux and macOS, both attempts now returned exit 4 with the diagnostic.
 The temporary folder was empty and the original worktree list stayed intact.
+
+## Can one test list delete another?
+
+At `a9216be`, two CI jobs that compared the same commit shared one temporary path.
+On Linux and macOS ARM64, the first Rust list lost its input.
+The first language list exited zero with a skipped comparison. Both missed the removed test.
+
+In `runner/`, run `cargo test --locked --offline --lib inventory_` and
+`cargo test --locked --offline --test ci_base inventory_`.
+A fixed path named `base` failed the two-checkout test in a disposable Linux copy.
+The revised checks kept the active folder and offline registration.
+A failed checkout hook left no additional worktree.
+
+**Overlap trial.** In a disposable clone, use a report row for QM-40.
+Run `harness verify full --ci --step test-integrity` on a feature push with a local default branch ref.
+Repeat with `test-lists`. Use a stub nextest JSON emitter and a shell lister.
+Have each base command save its working path and wait before reading the test names.
+Start each job after the previous one saves its path. Release them together.
+Remove one base name at the head. For controls, return matching lists.
+
+| Case on each host and lister | R-227 |
+| --- | --- |
+| Two removals | Both reported. No skips. |
+| Eight jobs, alternating removal and control | Four findings, four clean results. Eight distinct folders with mode `0700`. No residue. |
+| Kill the first verifier before retry | Retry reported the removal. The original worktree stayed registered. |
+
+Check each job's output and the Git worktree list. Discard the worker after a hard stop.
+The trial checks the comparison only. Keep CI jobs in separate checkouts for head builds and result files.

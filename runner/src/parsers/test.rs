@@ -174,27 +174,46 @@ fn end_of_report(mut rest: &str) -> Option<()> {
 pub(crate) struct TestCase<'a> {
     pub(crate) tag: &'a str,
     pub(crate) failure: Option<(FailureKind, &'a str)>,
+    stderr: &'a str,
 }
 
-/// Keep the final failure if the exporter also lists individual retries.
-fn failure_kind(name: &str, previous: Option<FailureKind>) -> Option<FailureKind> {
-    match name {
-        "failure" | "error" => Some(FailureKind::Regular),
-        "flakyFailure" | "flakyError" | "rerunFailure" | "rerunError" => {
-            previous.or(Some(FailureKind::Retry))
+/// Keep the start of the selected diagnostic. A regular failure takes precedence over retries.
+impl<'a> TestCase<'a> {
+    fn observe(&mut self, name: &str, tag: &str, rest: &'a str) {
+        let text = if tag.ends_with('/') { "" } else { rest };
+        match name {
+            "failure" | "error" => self.failure = Some((FailureKind::Regular, text)),
+            "flakyFailure" | "flakyError" | "rerunFailure" | "rerunError" => {
+                self.failure.get_or_insert((FailureKind::Retry, text));
+            }
+            "system-err" => self.stderr = text,
+            _ => {}
         }
-        _ => previous,
     }
+}
+
+/// Read the first text segment only. CDATA already contains the literal text.
+fn diagnostic_text(rest: &str) -> String {
+    let text = rest.trim_start();
+    if let Some(data) = text.strip_prefix("<![CDATA[") {
+        return data
+            .split_once("]]>")
+            .map_or_else(String::new, |(literal, _)| literal.to_owned());
+    }
+    unescape(text.split_once('<').map_or("", |(plain, _)| plain))
 }
 
 /// Read direct children only. A skip cannot erase a failed attempt.
 fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>) -> Option<()> {
+    let mut case = TestCase {
+        tag,
+        failure: None,
+        stderr: "",
+    };
     if tag.ends_with('/') {
-        cases.push(TestCase { tag, failure: None });
+        cases.push(case);
         return Some(());
     }
-    let body = *rest;
-    let mut kind = None;
     let mut is_skipped = false;
     let mut depth = 0_usize;
     loop {
@@ -209,14 +228,13 @@ fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>
             continue;
         }
         if depth == 0 {
-            kind = failure_kind(name, kind);
+            case.observe(name, child, rest);
             is_skipped |= name == "skipped";
         }
         depth += usize::from(!child.ends_with('/'));
     }
-    if kind.is_some() || !is_skipped {
-        let failure = kind.map(|value| (value, &body[..body.len() - rest.len()]));
-        cases.push(TestCase { tag, failure });
+    if case.failure.is_some() || !is_skipped {
+        cases.push(case);
     }
     Some(())
 }
@@ -259,7 +277,11 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
         .into_iter()
         .filter_map(|case| {
             let (kind, body) = case.failure?;
-            Some(failure(context, case.tag, kind, &unescape(body)))
+            let mut diagnostic = diagnostic_text(body);
+            if !diagnostic.contains("panicked at ") {
+                diagnostic = diagnostic_text(case.stderr);
+            }
+            Some(failure(context, case.tag, kind, &diagnostic))
         })
         .collect();
     Some(CheckOutput {
@@ -270,6 +292,15 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     })
 }
 
+/// Split from the right so drive letters and other colons stay in the path.
+fn panic_location(place: &str) -> Option<(&str, u32)> {
+    let mut parts = place.strip_suffix(':').unwrap_or(place).rsplitn(3, ':');
+    let column = parts.next()?.parse::<u32>().ok()?;
+    let line = parts.next()?.parse::<u32>().ok()?;
+    let path = parts.next()?;
+    (!path.trim().is_empty() && line > 0 && column > 0).then_some((path, line))
+}
+
 /// The finding of one test case with a failed attempt, placed at its panic when the output
 /// names one.
 fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str) -> Finding {
@@ -277,12 +308,7 @@ fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str)
     let binary = attribute(tag, "classname").unwrap_or_default();
     let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
     let mut lines = panic.map(str::lines).into_iter().flatten();
-    let place = lines.next().map(|line| line.trim_end_matches(':'));
-    let mut parts = place
-        .map(|place| place.rsplitn(3, ':'))
-        .into_iter()
-        .flatten();
-    let (_column, line, path) = (parts.next(), parts.next(), parts.next());
+    let place = lines.next().and_then(panic_location);
     let mut message = match kind {
         FailureKind::Regular => format!("test {binary} {name} failed"),
         FailureKind::Retry => format!("test {binary} {name} failed before or on a retry"),
@@ -292,8 +318,8 @@ fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str)
     }
     Finding {
         qm: QM.to_owned(),
-        path: path.map(|path| relative(context.root, path)),
-        line: line.and_then(|line| line.parse().ok()),
+        path: place.map(|(path, _)| relative(context.root, path)),
+        line: place.map(|(_, line)| line),
         value: None,
         limit: None,
         message,
@@ -428,6 +454,84 @@ mod tests {
             finding.fix,
             "fix the test or the code; never delete the test"
         );
+    }
+
+    fn panic_finding(body: &str) -> Finding {
+        let xml = format!(
+            r#"<testsuites tests="1" timestamp="2026-11-29T05:30:00Z"><testsuite>
+<testcase name="sum" classname="calc">{body}</testcase>
+</testsuite></testsuites>"#
+        );
+        let root = Path::new("workspace");
+        let ctx = ParseContext {
+            started: UNIX_EPOCH + Duration::from_secs(BEFORE_SAMPLES),
+            ..context(root)
+        };
+        let report = read_report(&xml, &ctx).unwrap();
+        assert_eq!(report.examined, 1);
+        assert_eq!(report.findings.len(), 1);
+        report.findings.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn panic_path_preserves_literal_cdata() {
+        let found = panic_finding(
+            "<failure><![CDATA[panicked at a&amp;b.rs:9:4:
+expected <32>]]></failure>",
+        );
+        assert_eq!(found.path, Some(PathBuf::from("a&amp;b.rs")));
+        assert_eq!(found.message, "test calc sum failed: expected <32>");
+    }
+
+    #[test]
+    fn panic_path_uses_failure_text_without_the_repeated_attribute() {
+        let found = panic_finding(
+            r#"<failure message="thread &apos;sum&apos; panicked at src/lib.rs:4:9" type="test failure with exit code 101">thread &apos;sum&apos; panicked at src/lib.rs:4:9:
+expected 4 &amp; got 5</failure>"#,
+        );
+        assert_eq!(found.path, Some(PathBuf::from("src/lib.rs")));
+        assert_eq!(found.line, Some(4));
+        assert_eq!(found.message, "test calc sum failed: expected 4 & got 5");
+    }
+
+    #[test]
+    fn panic_path_ignores_examples_and_keeps_stderr_for_an_empty_failure() {
+        let found = panic_finding(
+            r"<system-out>panicked at example.rs:10:2:
+example</system-out><!-- panicked at comment.rs:7:2: -->
+<failure/><system-err>thread 'sum' panicked at C:\work\a &amp; b.rs:32:1:
+bad sum</system-err>",
+        );
+        assert_eq!(found.path, Some(PathBuf::from(r"C:\work\a & b.rs")));
+        assert_eq!(found.line, Some(32));
+        assert_eq!(found.message, "test calc sum failed: bad sum");
+    }
+
+    #[test]
+    fn panic_path_uses_regular_failure_after_a_retry() {
+        let found = panic_finding(
+            "<flakyError>panicked at first.rs:1:2:</flakyError>
+             <error>panicked at last.rs:5:4:\nlast error</error>",
+        );
+        assert_eq!(found.path, Some(PathBuf::from("last.rs")));
+        assert_eq!(found.line, Some(5));
+        assert_eq!(found.message, "test calc sum failed: last error");
+    }
+
+    #[test]
+    fn panic_path_requires_a_file_and_positive_coordinates() {
+        for place in [
+            "src/lib.rs:4:bad",
+            "file:0:1",
+            "file:2:0",
+            ":2:3",
+            "no file",
+        ] {
+            let found = panic_finding(&format!("<failure>panicked at {place}:\nreason</failure>"));
+            assert_eq!(found.path, None, "{place}");
+            assert_eq!(found.line, None, "{place}");
+            assert_eq!(found.qm, "QM-38");
+        }
     }
 
     #[test]

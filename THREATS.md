@@ -48,3 +48,18 @@ Detached workers can survive. Use disposable workers and isolate retries.
 The project pin and the system hash program must be trustworthy.
 A writer can still replace a file between checks or after verification.
 Use isolated workers. A Cargo source build has no fixed binary digest.
+
+## T-04
+
+| Field | Value |
+| --- | --- |
+| Paths | [Generator](runner/src/sync/ci.rs), [CI](.github/workflows/ci.yml) |
+| Asset | The running PR checks and the required result. |
+| Attacker | A reviewer submits comments during verification. |
+| STRIDE | Denial of service, tampering |
+| Mitigation | Separate comment runs by group and job name. Recheck dismissed reviews. Require both tiers to pass. |
+| Test | [Comment and dismissal trials](docs/plans/active/production-readiness.md#can-a-review-comment-replace-required-checks) |
+| Last review | 2026-12-14 |
+
+Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
+The owner controls required checks and review rules on the forge.

@@ -451,7 +451,7 @@ Under Codex, start a separate read-only run with the same prompt file.
 | --- | --- |
 | `fast` | `harness verify fast --ci` |
 | `full` | `harness verify full --ci`. The only job that runs `defer_to_ci` steps |
-| `required` | `if: always()`. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
+| `required` | Uses `always()` on verification runs. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
 | scheduled | `harness verify scheduled --ci` nightly and weekly. Opens an issue on failure |
 
 - The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
@@ -499,6 +499,10 @@ It ignores comments and commit statuses. An outstanding request for changes from
 Existing projects keep their stages for `QM-108.unapproved` and `QM-108.core`.
 A project can gate either row. The stricter stage still applies during a transition.
 To merge, the agent still needs a successful `required` result.
+
+**Proposed.** A submitted review comment starts no worker. Its jobs have separate names.
+Check the result of the verification run for the head commit.
+An approval, a request for changes or a review dismissal starts both tiers again.
 
 ### 12.3 CI caches
 

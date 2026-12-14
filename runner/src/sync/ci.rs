@@ -274,12 +274,29 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
     text
 }
 
+// A submitted comment cannot change the owner's decision. Unknown states run CI.
+const COMMENT: &str = "github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'commented'";
+
+/// A skipped job can satisfy a required status. Keep comment names and
+/// concurrency groups separate, including the job that combines both tiers.
+fn comment_suffix() -> String {
+    format!("${{{{ {COMMENT} && ' (comment)' || '' }}}}")
+}
+
+fn job_header(id: &str, condition: &str) -> String {
+    format!(
+        "  {id}:\n    name: {id}{}\n    if: ${{{{ {condition}!({COMMENT}) }}}}\n",
+        comment_suffix()
+    )
+}
+
 fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
     let runner = &inputs.project.project.runner;
     format!(
-        "  {tier}:\n    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
+        "{}    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
          \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
+        job_header(tier, ""),
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", INSTALL_PR_TOOLS),
     )
@@ -292,15 +309,17 @@ fn ci(inputs: &Inputs<'_>) -> String {
         "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
          # CI installs the toolchain, the runner and the pinned tools and calls the runner; it holds\n\
          # no gate logic. Branch rules require only the `{required}` job.\n\
-         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted]\n\n\
+         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted, dismissed]\n\n\
          permissions:\n  contents: read\n\n\
-         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.ref }}}}\n  cancel-in-progress: true\n\n\
+         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.ref }}}}{}\n  cancel-in-progress: true\n\n\
          jobs:\n{}{}{}\
-         \x20 {required}:\n    if: always()\n    needs: [fast, full]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
+         {}    needs: [fast, full]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
          \x20     - run: test \"$RESULTS\" = \"success success\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
+        comment_suffix(),
         job(inputs, "fast", 60),
         job(inputs, "full", 120),
         upgrade_job(inputs),
+        job_header(required, "always() && "),
         runs_on(inputs),
     )
 }
@@ -318,11 +337,12 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
     }
     let runner = &project.project.runner;
     format!(
-        "  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
+        "{}    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
          \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n\
          \x20     - run: {}\n{}\
          \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
+        job_header("upgrade-check", ""),
         runs_on(inputs),
         project.ci.rust_toolchain,
         install_step(project),
@@ -678,6 +698,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dismissing_a_review_rechecks_approval() {
+        let fixture = crate::fixture::Fixture::new("ci_review_dismissal");
+        let outputs = workflows(fixture.root(), &Project::default());
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(ci.contains("  pull_request_review:\n    types: [submitted, dismissed]\n"));
+        assert!(ci.contains("  pull_request:\n  push:\n"));
+        assert_eq!(ci.matches(" verify full --ci\n").count(), 1);
+    }
+
+    #[test]
+    fn comment_reviews_cannot_replace_the_pr_checks() {
+        let fixture = crate::fixture::Fixture::new("ci_review_comments");
+        let mut project = pinned("https://example.test/t", Some("0.3.1"));
+        project.forge.required_job = "merge-ok".to_owned();
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let comment = "github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'commented'";
+        let suffix = format!("${{{{ {comment} && ' (comment)' || '' }}}}");
+        let group = "group: ci-${{ github.event.pull_request.number || github.ref }}";
+        assert!(ci.contains(&format!("{group}{suffix}\n")));
+        for id in ["fast", "full", "upgrade-check", "merge-ok"] {
+            let prefix = if id == "merge-ok" { "always() && " } else { "" };
+            let header = format!(
+                "  {id}:\n    name: {id}{suffix}\n    if: ${{{{ {prefix}!({comment}) }}}}\n"
+            );
+            assert!(ci.contains(&header), "{header}");
+        }
+        assert!(ci.contains("needs: [fast, full]"));
+        assert!(ci.contains("test \"$RESULTS\" = \"success success\""));
+        assert!(!text_of(&outputs, ".github/workflows/scheduled.yml").contains("review.state"));
     }
 
     #[test]

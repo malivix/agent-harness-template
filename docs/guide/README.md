@@ -493,6 +493,11 @@ This local summary cannot authenticate a record, confirm the last command or pro
 
 ## 5. The owner's job
 
+After `harness sync`, check the configured job name on a PR.
+GitHub can [accept a skipped job](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
+Submitted review comments use separate job names and a separate concurrency group.
+If verification failed, rerun verification. A comment cannot supply the result.
+
 For a GitHub project, complete these steps after `init`.
 
 1. Use the project merge process to put the installation or at least CODEOWNERS on the default branch.

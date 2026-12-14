@@ -98,6 +98,9 @@ Only the trusted builder stages files. Link a complete archive into place. Never
 Use the exact reviewed hash for lookup. A missing entry cannot select a neighboring build.
 
 Trust the builder, reviewed workflow, pinned clone and isolated worker.
+For R-257, mount a trusted bare mirror read-only. Check the exact commit ID and ignore Git replacement objects.
+Restore only the tools in a fresh private directory with a separate index.
+The [mirror test](../runner/src/sync/ci.rs) checks a later revision, an absent mirror and an invalid mode.
 Protect the temporary parent folder throughout the job. A concurrent writer can replace a new folder.
 A source build trusts any compiler cache the worker configures.
 The digest cannot prove which source produced the binary.

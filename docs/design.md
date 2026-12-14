@@ -52,6 +52,8 @@ With that commit, an adopter can [verify a private worker copy](guide/ci-tools.m
 before the source build. R-210 keeps the source checkout and the tool installer.
 For a [compressed copy](guide/ci-tools.md#restore-a-compressed-runner), R-221 also checks the archive hash.
 A [worker directory](guide/ci-tools.md#run-two-runner-revisions-on-one-worker) can hold several pinned builds during an upgrade (R-255).
+A worker can [restore only the tools](guide/ci-tools.md#restore-only-the-template-tools) for routine jobs with a required binary (R-257).
+The upgrade check still needs the full checkout.
 Only the explicit `github:` mode requests a runner release.
 For the installed `harness`, the generated commit install uses the fast setup limit.
 Use [the pinned script](../runner/ci-install.sh) for a private `harness-ci` build when present.

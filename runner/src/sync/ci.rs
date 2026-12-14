@@ -64,10 +64,16 @@ fn is_installed_runner(project: &Project) -> bool {
     project.harness.dir().is_empty() && project.project.runner == "harness"
 }
 
+#[derive(Clone, Copy)]
+enum TemplateUse {
+    Full,
+    Tools,
+}
+
 /// Use the setup limit for the full pinned install, including the clone.
 /// Keep the command itself usable in a recovery message.
-fn install_step(project: &Project) -> String {
-    let line = install_line(project);
+fn install_step(project: &Project, usage: TemplateUse) -> String {
+    let line = install_for(project, usage);
     if project.ci.install_harness.trim().is_empty()
         && is_installed_runner(project)
         && matches!(runner_rev(project), Some(Ok(_)))
@@ -111,6 +117,10 @@ const INVALID_CLONE: &str = "echo 'check the literal `template_repo` and `runner
 /// CI never installs an unpinned runner.
 #[must_use]
 pub fn install_line(project: &Project) -> String {
+    install_for(project, TemplateUse::Tools)
+}
+
+fn install_for(project: &Project, usage: TemplateUse) -> String {
     if !project.ci.install_harness.trim().is_empty() {
         if project.ci.require_runner_binary {
             return "printf '%s%s\\n' 'runner-install:' ' required binary conflicts with a custom install' \
@@ -127,7 +137,7 @@ pub fn install_line(project: &Project) -> String {
         || !project.ci.runner_fingerprint.is_empty()
         || !project.ci.runner_archive.is_empty()
     {
-        return install_image(project, repo);
+        return install_image(project, repo, usage);
     }
     let version = pinned_version(project);
     match runner_rev(project) {
@@ -198,9 +208,9 @@ fn is_digest(value: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-/// Only installed runners can use a verified copy. Keep the checkout for tool setup.
+/// Only installed runners can use a verified copy. Keep the scripts for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
-fn install_image(project: &Project, repo: &str) -> String {
+fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
     // Split each line after the colon so YAML cannot read it as a mapping.
     const ERROR: &str = "printf '%s%s\\n' 'runner-pin:' ' invalid installed runner settings' \
         'help:' ' set `runner_fingerprint` to a lowercase SHA-256 digest and supply `template_repo` \
@@ -223,23 +233,11 @@ fn install_image(project: &Project, repo: &str) -> String {
             _ => return ARCHIVE_ERROR.to_owned(),
         },
     };
-    let verify = format!("python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\"{archive}");
+    let arguments = format!("{rev} {pin} \"$root\"{archive}");
     if project.ci.require_runner_binary {
-        // A worker can carry a private template without giving the job forge access.
-        // Use the Git transport even for a local mirror. Avoid shared hard links.
-        let install = install_pinned(
-            "--no-local --no-checkout \"$repository\"",
-            rev,
-            &install_privately(&verify),
-        );
-        return format!(
-            "repository={repo} && case \"${{HARNESS_TEMPLATE_MIRROR:-}}\" in \
-             '') ;; /*) repository=\"$HARNESS_TEMPLATE_MIRROR\" ;; \
-             *) printf '%s%s\\n' 'runner-mirror:' ' invalid mirror path' \
-             'help:' ' use an absolute path for HARNESS_TEMPLATE_MIRROR' >&2 && exit 1 ;; \
-             esac && {install}"
-        );
+        return install_binary(repo, rev, &arguments, usage);
     }
+    let verify = format!("python3 -I -B ../tools/ci_runner.py {arguments}");
     let restore = format!(
         "({verify} || \
          if test -f ci-install.sh; then {BUILD}; else \
@@ -247,6 +245,39 @@ fn install_image(project: &Project, repo: &str) -> String {
          cargo install --locked --path . --bin harness --root \"$root\"; fi)"
     );
     install_pinned(repo, rev, &install_privately(&restore))
+}
+
+/// Only routine jobs can use the tools snapshot. Upgrades need a Git checkout.
+/// Use the reviewed commit even when the mirror has advanced.
+fn install_binary(template: &str, revision: &str, arguments: &str, usage: TemplateUse) -> String {
+    let clone = clone_revision("--no-local --no-checkout \"$repository\"", revision);
+    let checkout =
+        format!("{clone} && test \"$(git -C {RUNNER_DIR} rev-parse HEAD)\" = {revision}");
+    let prepare = match usage {
+        TemplateUse::Full => checkout,
+        TemplateUse::Tools => format!(
+            "case \"${{HARNESS_TEMPLATE_TOOLS_ONLY:-}}\" in \
+             ''|0) {checkout} ;; \
+             1) test -n \"${{HARNESS_TEMPLATE_MIRROR:-}}\" && \
+             directory=\"${{RUNNER_TEMP:?}}/harness-runner\" && mkdir -m 700 \"$directory\" && \
+             test \"$(git --no-replace-objects --git-dir=\"$repository\" rev-parse --verify '{revision}^{{commit}}')\" = {revision} && \
+             GIT_INDEX_FILE=\"$directory/index\" git --no-replace-objects --git-dir=\"$repository\" \
+             --work-tree=\"$directory\" restore --source={revision} --worktree -- tools && \
+             printf '%s\\n' 'restored pinned tools without a clone' || \
+             {{ printf '%s%s\\n' 'runner-tools:' ' cannot restore pinned tools' \
+             'help:' ' check the bare mirror, revision and fresh job folder' >&2 && exit 1; }} ;; \
+             *) printf '%s%s\\n' 'runner-tools-mode:' ' invalid tools mode' \
+             'help:' ' set HARNESS_TEMPLATE_TOOLS_ONLY to 0 or 1' >&2 && exit 1 ;; esac"
+        ),
+    };
+    let install = install_privately(&format!("python3 -I -B tools/ci_runner.py {arguments}"));
+    format!(
+        "repository={template} && case \"${{HARNESS_TEMPLATE_MIRROR:-}}\" in \
+         '') ;; /*) repository=\"$HARNESS_TEMPLATE_MIRROR\" ;; \
+         *) printf '%s%s\\n' 'runner-mirror:' ' invalid mirror path' \
+         'help:' ' use an absolute path for HARNESS_TEMPLATE_MIRROR' >&2 && exit 1 ;; \
+         esac && {prepare} && (cd {RUNNER_DIR} && {install})"
+    )
 }
 
 fn clone_revision(repo: &str, rev: &str) -> String {
@@ -336,7 +367,7 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
          \x20     - run: {}\n",
         toolchain(inputs.project, Some(install)),
         ci.gh_version,
-        install_step(inputs.project),
+        install_step(inputs.project, TemplateUse::Tools),
     );
     for line in ci
         .setup
@@ -430,7 +461,7 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         job_header("upgrade-check", ""),
         runs_on(inputs),
         toolchain(project, None),
-        install_step(project),
+        install_step(project, TemplateUse::Full),
         clone,
     )
 }
@@ -900,6 +931,123 @@ mod tests {
             assert_eq!(output.status.code(), Some(1));
             let error = String::from_utf8(output.stderr).unwrap();
             assert!(error.starts_with(code) && error.contains("\nhelp: "));
+        }
+    }
+
+    #[cfg(unix)]
+    fn pin_worker_tools(source: &crate::fixture::Fixture) -> Project {
+        source.git_init();
+        source.write("runner/unused", "source");
+        source.write(".gitattributes", "tools/support export-ignore\n");
+        source.write("tools/support", "pinned");
+        source.write(
+            "tools/ci_runner.py",
+            "from pathlib import Path\nimport sys\n\
+             target = Path(sys.argv[3]) / 'bin' / 'harness'\n\
+             target.parent.mkdir()\n\
+             target.write_bytes(Path(__file__).with_name('support').read_bytes())\n\
+             target.chmod(0o700)\n",
+        );
+        let mut project = pinned(source.root().to_str().unwrap(), Some("0.1.0"));
+        project.harness.runner_rev = source.commit("pin");
+        project.ci.runner_fingerprint = "b".repeat(64);
+        project.ci.require_runner_binary = true;
+        source.write("tools/support", "wrong revision");
+        source.commit("advance the mirror");
+        project
+    }
+
+    #[cfg(unix)]
+    fn run_worker_install(
+        job: &crate::fixture::Fixture,
+        line: &str,
+        name: &str,
+        mode: &str,
+        mirror: &std::path::Path,
+    ) -> (std::path::PathBuf, std::process::Output) {
+        let directory = job.root().join(name);
+        std::fs::create_dir(&directory).unwrap();
+        let mut command = std::process::Command::new("sh");
+        crate::fixture::isolate(&mut command, job.root());
+        let result = command
+            .args(["-ec", line])
+            .current_dir(job.root())
+            .env("RUNNER_TEMP", &directory)
+            .env("GITHUB_PATH", directory.join("path"))
+            .env("HARNESS_TEMPLATE_MIRROR", mirror)
+            .env("HARNESS_TEMPLATE_TOOLS_ONLY", mode)
+            .output()
+            .unwrap();
+        assert_eq!(
+            result.status.success(),
+            directory.join("path").exists(),
+            "{result:?}"
+        );
+        (directory, result)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tools_only_restores_the_pinned_scripts_without_a_checkout() {
+        use crate::fixture::Fixture;
+        let source = Fixture::new("tools only source");
+        let project = pin_worker_tools(&source);
+        let outputs = workflows(source.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let commands = [ci, scheduled]
+            .into_iter()
+            .flat_map(str::lines)
+            .filter(|line| line.contains("ci_runner.py"))
+            .map(|line| line.trim().strip_prefix("- run: ").unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(commands.len(), 5);
+        let job = Fixture::new("tools only worker");
+        let mirror = source.root().join(".git");
+        for (index, name) in ["fast", "full", "upgrade", "improve", "scheduled"]
+            .iter()
+            .enumerate()
+        {
+            let (directory, result) = run_worker_install(&job, commands[index], name, "1", &mirror);
+            assert!(result.status.success(), "{result:?}");
+            assert_eq!(
+                std::fs::read(directory.join("harness-install/bin/harness")).unwrap(),
+                b"pinned"
+            );
+            let output = String::from_utf8(result.stdout).unwrap();
+            assert_eq!(
+                output.contains("restored pinned tools without a clone"),
+                *name != "upgrade"
+            );
+            let checkout = directory.join("harness-runner");
+            assert_eq!(checkout.join(".git").exists(), *name == "upgrade", "{name}");
+            assert_eq!(
+                checkout.join("runner/unused").exists(),
+                *name == "upgrade",
+                "{name}"
+            );
+        }
+        let (directory, default_run) =
+            run_worker_install(&job, commands[0], "default", "", &mirror);
+        assert!(default_run.status.success() && directory.join("harness-runner/.git").exists());
+        assert_eq!(default_run.stdout, b"");
+        for (name, mode, path, diagnostic) in [
+            ("bad-mode", "2", mirror, "runner-tools-mode:"),
+            ("no-mirror", "1", std::path::PathBuf::new(), "runner-tools:"),
+            (
+                "absent",
+                "1",
+                job.root().join("absent.git"),
+                "runner-tools:",
+            ),
+        ] {
+            let (_, result) = run_worker_install(&job, commands[0], name, mode, &path);
+            assert!(!result.status.success(), "{result:?}");
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert!(
+                error.contains(diagnostic) && error.contains("help:"),
+                "{error}"
+            );
         }
     }
 

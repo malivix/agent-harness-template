@@ -43,8 +43,13 @@ fn tree_id(root: &Path, index: Index) -> Result<String, HarnessError> {
 /// Only ordinary cached entries (`H`) may reuse the checkout. Other tags
 /// include modified, untracked, assume-unchanged and skip-worktree paths.
 /// Ignored build output is available to programs, as in a local run.
-fn matches_index(root: &Path) -> Result<bool, HarnessError> {
-    let output = git_output(command(root, Index::Keep).args([
+fn matches_index(root: &Path, index: Index) -> Result<bool, HarnessError> {
+    let mut git = command(root, index);
+    // Compare the executable bit and symlink type even when this repository
+    // normally ignores a mode change on the local filesystem.
+    #[cfg(unix)]
+    git.args(["-c", "core.filemode=true", "-c", "core.symlinks=true"]);
+    let output = git_output(git.args([
         "-c",
         "core.fsmonitor=false",
         "ls-files",
@@ -68,7 +73,7 @@ fn matches_index(root: &Path) -> Result<bool, HarnessError> {
     // A staged deletion is no longer tracked. An ignore rule can hide the
     // remaining working copy, including a dangling symlink, from ls-files.
     let removed = execute(
-        &mut command(root, Index::Keep),
+        &mut command(root, index),
         &[
             "diff",
             "--cached",
@@ -89,7 +94,7 @@ impl Snapshot {
     pub(crate) fn new(source: &Path) -> Result<Self, HarnessError> {
         let head = super::commit_of(source, "HEAD")?;
         let tree = tree_id(source, Index::Keep)?;
-        if matches_index(source)? && tree == tree_id(source, Index::Drop)? {
+        if matches_index(source, Index::Keep)? && tree == tree_id(source, Index::Drop)? {
             return Ok(Self {
                 private: None,
                 head,
@@ -166,13 +171,11 @@ impl Snapshot {
             return Ok(false);
         }
         let Some(root) = &self.private else {
-            return matches_index(source);
+            return matches_index(source, Index::Keep);
         };
         Ok(self.head == super::commit_of(root, "HEAD")?
             && self.tree == tree_id(root, Index::Drop)?
-            && super::run(root, &["diff", "--quiet", "--no-ext-diff", "--"])?
-                .status
-                .success())
+            && matches_index(root, Index::Drop)?)
     }
 
     pub(crate) fn root<'a>(&'a self, source: &'a Path) -> &'a Path {

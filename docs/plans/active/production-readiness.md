@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [staged trial](#can-an-unstaged-edit-hide-a-staged-failure) covers `runner/src/git{.rs,/staged.rs}`,
+`runner/src/commands/verify{.rs,/ledger_rows.rs}`, `runner/tests/first_run.rs` and `tools/probe_gate_reports.py`.
+Update the delivery skill, harness standard, pack guide, threats, rulings and this plan.
+
 The local input trial covers verify planning, its tests, the pack guide, rulings and this plan.
 Delete a configured input before the first branch commit. Check staged and unstaged results,
 a root commit, the default tip in CI and a checkout without a trusted default.
@@ -4475,6 +4479,8 @@ Then run `python3 -B -m unittest tools.probe_gate_reports.IsolatedRepeat` at the
 | Staged deletion with ignored copy | Passed | Failed |
 | First SHA-256 index on Git 2.39.5 | Wrong object format | Failed at the intended check |
 | Report in a private copy | Lost on cleanup | Saved in project scratch |
+| Program restores a deleted input in a private copy | Passed | UNKNOWN after both steps |
+| Local executable with staged mode 0644 and `core.filemode=false` | Passed | Failed |
 
 Test both object formats on macOS and Linux ARM64. Include a real pre-commit hook in a disposable repository.
 Stage a fault, remove the working file and attempt a commit. Require the failed check and the original index tree.

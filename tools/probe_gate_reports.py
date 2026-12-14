@@ -540,6 +540,38 @@ test ! -f broken
         result = run(isolated, HARNESS, "verify", "fast", expected=1)
         self.assertIn("FAIL      unit:", result)
 
+    def test_staged_mode_wins_over_local_filemode_setting(self):
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "test -x script"))
+        script = self.source / "script"
+        script.touch(mode=0o755)
+        run(self.source, "git", "config", "core.filemode", "false")
+        run(self.source, "git", "add", "harness/gates.toml", "script")
+        run(self.source, "git", "update-index", "--chmod=-x", "--", "script")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", "--step", "unit", expected=1)
+        self.assertIn("FAIL      unit:", result)
+        self.assertTrue(os.access(script, os.X_OK))
+
+    def test_step_recreating_deleted_input_invalidates_private_copy(self):
+        marker = self.source / "broken"
+        marker.touch()
+        run(self.source, "git", "add", "broken")
+        commit(self.source, "test: add an input")
+        gates = self.source / "harness/gates.toml"
+        steps = gates.read_text().replace("test ! -f broken", "touch broken")
+        steps = steps.replace('"-c", "true"', '"-c", "test -f broken"', 1)
+        gates.write_text(steps.replace('when_changed = ["web/**"]', 'when_changed = ["broken"]'))
+        run(self.source, "git", "rm", "broken")
+        run(self.source, "git", "add", "--", "harness/gates.toml")
+        (self.source / "note").write_text("private change")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", expected=1)
+        self.assertIn("UNKNOWN   staged:", result)
+        self.assertFalse(marker.exists())
+        gate, = (self.source / ".artifacts/verify").glob("*/gate.json")
+        lines = json.loads(gate.read_text())["lines"]
+        for step in ("unit", "build"):
+            self.assertTrue(any(line.startswith(f"PASS      {step}:") for line in lines))
+
     def test_first_index_keeps_its_object_format(self):
         new = self.work / "first change"
         new.mkdir()
@@ -572,7 +604,10 @@ test ! -f broken
     def test_staged_report_keeps_its_records(self):
         (self.source / "broken").touch()
         run(self.source, HARNESS, "verify", "fast", "--staged", "--report-only")
-        self.assertTrue((self.source / ".harness/out/quality-report/unit.json").is_file())
+        report = self.source / ".harness/out/quality-report/unit.json"
+        self.assertEqual(json.loads(report.read_text()), {
+            "step": "unit", "examined": 1, "state": "ok", "findings": [],
+        })
         self.assertFalse(list((self.source / ".artifacts/verify").glob("*/gate.json")))
 
     def test_hook_index_selects_the_same_file_the_program_reads(self):

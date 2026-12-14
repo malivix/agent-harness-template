@@ -4415,16 +4415,16 @@ The local gates, policy and quality settings stayed byte-identical. No further u
 This trial did not run the project's CI or measure its speed.
 
 **Worker setup (R-248).** On a minimal emulated Linux x64 worker without curl,
-the download helper staged zero of three tools. Put the download after worker setup.
-The old planner reported a second restore on the next run. The project had only one.
-Run `python3 -B -m unittest tools.test_plan_ci_releases.Plan.test_restore_after_worker_setup_keeps_its_position`.
-The first patch added hashes only. The next run wrote no patch. A duplicate stopped the plan.
+the download helper staged zero of three tools. After the download moved behind worker setup,
+the old planner reported a second restore. The project had only one.
+In the [planner tests](../../../tools/test_plan_ci_releases.py), the first patch added hashes only.
+The next run wrote no patch. A separate test caught a modified planner that accepted two downloads.
 
-In a disposable project, check the order in both workflows after sync.
-Use a local stand-in for curl with the four pinned x64 archives and the real installer.
-Block downloads on a warm cache. All three PR tools and all four scheduled tools passed.
-Damage one archive and keep downloads off. The installer reported the missing tool.
-Restore downloads. Only that archive needed a request. This trial excludes worker provisioning and network time.
+The [setup procedure](../../guide/ci-tools.md#prepare-a-patch-offline) kept the order in both workflows after sync.
+The installer trial used a local stand-in for curl with four pinned x64 archives and the real installer.
+With downloads blocked, a warm cache supplied all three PR tools and all four scheduled tools.
+After one archive changed, the installer reported the missing tool.
+When downloads resumed, only that archive needed a request. The trial excluded worker provisioning and network time.
 
 ## Can Cargo reuse C++ objects after a server restart?
 

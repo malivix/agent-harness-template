@@ -11,6 +11,9 @@ import tomllib
 
 TOOLS = Path(__file__).resolve().parent
 CATALOG = tomllib.loads((TOOLS / "ci_releases.toml").read_text())
+DOWNLOAD = (
+    """'python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download'"""
+)
 RUNNER = subprocess.check_output(
     ["git", "rev-parse", "HEAD"], cwd=TOOLS, text=True, timeout=10
 ).strip()
@@ -95,9 +98,8 @@ setup = ["prepare project", "check local"] # keep this
         self.assertFalse(self.patch.exists())
 
     def test_restore_after_worker_setup_keeps_its_position(self):
-        restore = """'python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download'"""
         text = self.project.read_text().replace(
-            '"check local"', restore + ', "check local"'
+            '"check local"', DOWNLOAD + ', "check local"'
         )
         self.project.write_text(text)
         self.plan("x86_64")
@@ -105,7 +107,12 @@ setup = ["prepare project", "check local"] # keep this
         self.assertEqual(self.project.read_text(), text)
         self.plan("x86_64")
         self.assertFalse(self.patch.exists())
-        self.project.write_text(text.replace('"check local"', restore))
+
+    def test_duplicate_download_after_worker_setup_stops_the_plan(self):
+        text = self.project.read_text().replace(
+            '"check local"', f"{DOWNLOAD}, {DOWNLOAD}"
+        )
+        self.project.write_text(text)
         self.assertIn("release-setup:", self.plan("x86_64", 1).stderr)
         self.assertFalse(self.patch.exists())
 

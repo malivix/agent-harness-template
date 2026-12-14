@@ -1,4 +1,4 @@
-# CI tool restore
+# CI tools and checkout reports
 
 Status: Proposed
 Owner: agent
@@ -34,3 +34,17 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
 The helper never runs a downloaded program. The normal installer runs the version probe.
 Use a read-only archive mount. A miss can still incur the full source install cost.
+
+## T-03
+
+| Field | Value |
+| --- | --- |
+| Paths | [Job log reader](ci_checkouts.py) and [checkout report](probe_merge.py) |
+| Asset | The reported base build time and private text in the job log |
+| Attacker | A job can print a false time, repeat a line or add private text. |
+| STRIDE | Tampering and information disclosure |
+| Mitigation | Require one complete timing line when present. Match the reviewed base and the next run header. Print only the validated duration and optional profile. Use fixed errors for malformed lines. |
+| Test | [Checkout tests](test_ci_checkouts.py) include `test_a_partial_or_unexpected_build_line_cannot_supply_a_time` and `test_a_build_line_must_precede_its_run`. |
+| Last review | 2026-12-14 |
+
+The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.

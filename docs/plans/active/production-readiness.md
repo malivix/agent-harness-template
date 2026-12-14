@@ -79,7 +79,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checkouts.py`, `tools/test_ci_checkouts.py`
-and `runner/tests/ci_base.rs` to the CI link trial.
+and `runner/tests/ci_base.rs` to the CI link trial. See [T-03](../../../tools/THREATS.md#t-03) for the limits of the timing check.
 
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 

@@ -265,18 +265,94 @@ fn gate_from_base(
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<Report, HarnessError> {
-    let dir = base_dir(root, vars)?;
-    git::worktree_remove(root, &dir)?;
-    git::worktree_add(root, &dir, sha)?;
+    let prefix = base_dir(root, vars)?;
+    let dir = reserve_checkout(root, &prefix)?;
+    if let Err(error) = git::worktree_add(root, &dir, sha) {
+        // Git may already have removed the folder. Never recurse into a partial checkout.
+        if let Err(cleanup) = std::fs::remove_dir(&dir)
+            && cleanup.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(checkout_error(&format!(
+                "{error} (cleanup failed: {cleanup})"
+            )));
+        }
+        return Err(error);
+    }
     let result = build_then_run(root, &dir, options, vars, sha);
-    git::worktree_remove(root, &dir)?;
+    git::remove_checkout(root, &dir)?;
     result
 }
 
-/// The folder of the merge-base worktree: `ci-base` in `RUNNER_TEMP` on a GitHub runner, else
-/// `<checkout name>.ci-base` beside the checkout. The name is fixed, so the next run clears
-/// the folder a killed run left. A folder inside the checkout is refused, because the
-/// branch's cargo config would then apply to the build.
+fn checkout_error(reason: &str) -> HarnessError {
+    HarnessError::Environment {
+        what: format!("base-checkout: {reason}\nhelp: check the worker's temporary folder"),
+        install: "use a writable `RUNNER_TEMP` outside the checkout".to_owned(),
+    }
+}
+
+/// Check the nearest existing parent before creating missing folders.
+fn checked_parent(root: &Path, parent: &Path) -> Result<PathBuf, HarnessError> {
+    let failed = |error: std::io::Error| {
+        checkout_error(&format!("cannot resolve the temporary folder: {error}"))
+    };
+    let root = root.canonicalize().map_err(failed)?;
+    let mut existing = parent;
+    while !existing.try_exists().map_err(failed)? {
+        if existing.file_name().is_none() {
+            return Err(checkout_error("unresolved temporary folder"));
+        }
+        existing = existing
+            .parent()
+            .ok_or_else(|| checkout_error("missing parent"))?;
+    }
+    let resolved = existing.canonicalize().map_err(failed)?;
+    if resolved.starts_with(&root) {
+        return Err(checkout_error("temporary folder is inside the checkout"));
+    }
+    if existing == parent {
+        return Ok(resolved);
+    }
+    std::fs::create_dir_all(parent).map_err(failed)?;
+    let created = parent.canonicalize().map_err(failed)?;
+    if created.starts_with(root) {
+        return Err(checkout_error("temporary folder is inside the checkout"));
+    }
+    Ok(created)
+}
+
+/// Reserve a new directory before Git starts. A process ID or timestamp alone
+/// cannot prove ownership on a shared volume.
+fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError> {
+    let parent = prefix
+        .parent()
+        .ok_or_else(|| checkout_error("missing parent"))?;
+    let failed = |error: std::io::Error| {
+        checkout_error(&format!("cannot prepare the base checkout: {error}"))
+    };
+    let resolved = checked_parent(root, parent)?;
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    let name = prefix
+        .file_name()
+        .ok_or_else(|| checkout_error("missing folder name"))?;
+    let id = std::process::id();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = resolved
+        .join(name)
+        .with_added_extension(format!("{id}-{stamp}"));
+    builder.create(&dir).map_err(failed)?;
+    Ok(dir)
+}
+
+/// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`
+/// beside the checkout. Never inherit Cargo settings from the branch.
 fn base_dir(root: &Path, vars: &[(OsString, OsString)]) -> Result<PathBuf, HarnessError> {
     let refuse = |what: String| HarnessError::Environment {
         what,

@@ -79,3 +79,18 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 
 The checks cannot prove who wrote a file or prevent a replacement during a read.
 Use isolated workers. Fixed filenames still require exclusive access.
+
+## T-06
+
+| Field | Value |
+| --- | --- |
+| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs) |
+| Asset | Active builds, offline worktree registrations and the base runner's Cargo settings. |
+| Attacker | A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
+| STRIDE | Tampering, denial of service |
+| Mitigation | Resolve the parent outside the checkout. Create a fresh folder exclusively. Remove the job's own worktree without a global prune. |
+| Test | [Overlap, offline registration and alias](runner/tests/ci_base.rs) |
+| Last review | 2026-12-14 |
+
+Use a trusted temporary parent. A writer with the same permissions can replace files during the build.
+Discard the worker after interruption. A new job cannot know whether an older worktree is still in use.

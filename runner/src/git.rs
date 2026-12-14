@@ -807,6 +807,16 @@ pub fn worktree_add_hookless(root: &Path, path: &Path, rev: &str) -> Result<(), 
     run_ok(root, &args).map(drop)
 }
 
+/// Remove just the caller's disposable checkout. A repository-wide prune can
+/// drop the registration of an unrelated worktree on an unavailable volume.
+pub(crate) fn remove_checkout(root: &Path, path: &Path) -> Result<(), HarnessError> {
+    remove_at(root, path_arg(path)?)
+}
+
+fn remove_at(root: &Path, text: &str) -> Result<(), HarnessError> {
+    run_ok(root, &["worktree", "remove", "--force", text]).map(drop)
+}
+
 /// Removes the linked worktree at `path`, with any change in it, and prunes its record.
 ///
 /// # Errors
@@ -815,7 +825,7 @@ pub fn worktree_add_hookless(root: &Path, path: &Path, rev: &str) -> Result<(), 
 pub fn worktree_remove(root: &Path, path: &Path) -> Result<(), HarnessError> {
     let text = path_arg(path)?;
     if path.exists() {
-        run_ok(root, &["worktree", "remove", "--force", text])?;
+        remove_at(root, text)?;
     }
     worktree_prune(root)
 }

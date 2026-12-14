@@ -1313,6 +1313,80 @@ exit 45
         assert!(repo.runner_temp_is_empty(), "{text}");
     }
 
+    /// Reproduce the overlap with a live base checkout, without a timing race.
+    #[test]
+    fn base_build_keeps_another_jobs_checkout() {
+        let repo = workspace("base-overlap", &format!("{HEAD}{CORE}"));
+        let active = repo.runner_temp.join("ci-base");
+        repo.git(&[
+            "worktree",
+            "add",
+            "--detach",
+            active.to_str().unwrap(),
+            "main",
+        ]);
+        let marker = active.join("in-progress");
+        std::fs::write(&marker, "other job").unwrap();
+        repo.write("planted.txt", "fault");
+        repo.commit("docs: plant a failure");
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let output = repo.xtask(CORE_RUN, PULL);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert_base_fail(&text);
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "other job");
+        assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        assert_eq!(std::fs::read_dir(&repo.runner_temp).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn base_build_refuses_a_temp_alias_into_the_checkout() {
+        let repo = workspace("base-temp-alias", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        let alias = repo.runner_temp.join("alias");
+        std::os::unix::fs::symlink(&repo.root, &alias).unwrap();
+        for temp in [alias.clone(), alias.join("missing")] {
+            let mut vars = PULL.to_vec();
+            vars.push(("RUNNER_TEMP", temp.to_str().unwrap()));
+            let output = repo.xtask(CORE_RUN, &vars);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(4), "{text}");
+            assert!(text.contains("inside the checkout"), "{text}");
+            assert!(!text.contains("merge-base build:"), "{text}");
+        }
+        assert!(!repo.root.join("missing").exists());
+        assert_eq!(
+            repo.git(&["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn base_build_preserves_an_unavailable_worktree_registration() {
+        let repo = workspace("base-registration", &format!("{HEAD}{CORE}"));
+        let other = repo.runner_temp.join("other");
+        repo.git(&[
+            "worktree",
+            "add",
+            "--detach",
+            other.to_str().unwrap(),
+            "main",
+        ]);
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let offline = repo.runner_temp.join("offline");
+        std::fs::rename(&other, &offline).unwrap();
+        let output = repo.xtask(CORE_RUN, PULL);
+        assert!(output.status.success(), "{}", stdout(&output));
+        std::fs::rename(offline, other).unwrap();
+        assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+    }
+
     #[test]
     fn base_build_keeps_cargo_home_but_ignores_shared_build_files() {
         let repo = workspace("base-private-output", &format!("{HEAD}{CORE}"));

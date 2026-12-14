@@ -84,7 +84,7 @@ Use `harness sync --check` to check generated files.
 For an installed runner, `verify --ci` checks the version against the trusted `[project] runner_version` pin when present (R-81).
 
 By default, CI clones `[harness] template_repo` and installs the runner at `[harness] runner_rev` (R-94).
-An explicit command in `[ci] install_harness` takes precedence.
+For a [required binary](ci-tools.md#require-a-verified-runner), clear `[ci] install_harness`. Otherwise, a custom install takes precedence.
 The `init` command uses the template clone to set these values.
 Check for a warning if the remote lacks the commit.
 An empty revision selects the tag `v<runner_version>`. A tag can move.

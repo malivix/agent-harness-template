@@ -112,13 +112,20 @@ const INVALID_CLONE: &str = "echo 'check the literal `template_repo` and `runner
 #[must_use]
 pub fn install_line(project: &Project) -> String {
     if !project.ci.install_harness.trim().is_empty() {
+        if project.ci.require_runner_binary {
+            return "echo 'clear install_harness when require_runner_binary is true' >&2 && exit 1"
+                .to_owned();
+        }
         return project.ci.install_harness.clone();
     }
     let Some(repository) = quote_clone_argument(project.harness.template_repo.trim()) else {
         return INVALID_CLONE.to_owned();
     };
     let repo = repository.as_str();
-    if !project.ci.runner_fingerprint.is_empty() || !project.ci.runner_archive.is_empty() {
+    if project.ci.require_runner_binary
+        || !project.ci.runner_fingerprint.is_empty()
+        || !project.ci.runner_archive.is_empty()
+    {
         return install_image(project, repo);
     }
     let version = pinned_version(project);
@@ -215,8 +222,12 @@ fn install_image(project: &Project, repo: &str) -> String {
             _ => return ARCHIVE_ERROR.to_owned(),
         },
     };
+    let verify = format!("python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\"{archive}");
+    if project.ci.require_runner_binary {
+        return install_pinned(repo, rev, &install_privately(&verify));
+    }
     let restore = format!(
-        "(python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\"{archive} || \
+        "({verify} || \
          if test -f ci-install.sh; then {BUILD}; else \
          CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
          cargo install --locked --path . --bin harness --root \"$root\"; fi)"
@@ -275,17 +286,41 @@ const INSTALL_TOOLS: &str = "tools install";
 /// request does not wait for one that only the scheduled tier uses.
 const INSTALL_PR_TOOLS: &str = "tools install --skip-scheduled";
 
+/// Scheduled installs include the core pack's Cargo tool. Upgrade checks
+/// only need the runner. Keep project components out of that job.
+fn toolchain(project: &Project, install: Option<&str>) -> String {
+    let ci = &project.ci;
+    let components = &ci.rust_components;
+    if ci.require_runner_binary
+        && (install.is_none()
+            || (install == Some(INSTALL_PR_TOOLS)
+                && components.is_empty()
+                && !project.all_packs().iter().any(|pack| pack == "rust")))
+    {
+        return String::new();
+    }
+    let mut step = format!(
+        "      - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n",
+        ci.rust_toolchain,
+    );
+    if install.is_some() && !components.is_empty() {
+        step += "          components: ";
+        step += &components.join(", ");
+        step += "\n";
+    }
+    step
+}
+
 /// The setup steps every job shares, up to and including the tool install command `install`.
 fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
     let ci = &inputs.project.ci;
     let runner = &inputs.project.project.runner;
     let mut text = format!(
         "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\
-         \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n          components: {}\n\
+         {}\
          \x20     - uses: {GH}\n        with:\n          version: \"{}\"\n          github-token: {token}\n\
          \x20     - run: {}\n",
-        ci.rust_toolchain,
-        ci.rust_components.join(", "),
+        toolchain(inputs.project, Some(install)),
         ci.gh_version,
         install_step(inputs.project),
     );
@@ -367,12 +402,12 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
     format!(
         "{}    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
-         \x20     - uses: {TOOLCHAIN}\n        with:\n          toolchain: \"{}\"\n\
+         {}\
          \x20     - run: {}\n{}\
          \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
         job_header("upgrade-check", ""),
         runs_on(inputs),
-        project.ci.rust_toolchain,
+        toolchain(project, None),
         install_step(project),
         clone_template(project, repo, version),
     )
@@ -844,6 +879,43 @@ mod tests {
             let error = String::from_utf8(output.stderr).unwrap();
             assert!(error.starts_with(code) && error.contains("\nhelp: "));
         }
+    }
+
+    #[test]
+    fn binary_only_jobs_never_build_the_runner() {
+        let fixture = crate::fixture::Fixture::new("ci_binary_only");
+        let rev = "a".repeat(64);
+        let pin = "b".repeat(64);
+        let mut project: Project = toml::from_str(&format!(
+            "[project]\npacks = ['go', 'core']\nrunner_version = '0.1.0'\n\
+             [ci]\nrequire_runner_binary = true\nrust_components = []\nrunner_fingerprint = '{pin}'\n\
+             [harness]\ncrate_dir = ''\ntemplate_repo = 'https://example.test/t'\nrunner_rev = '{rev}'"
+        )).unwrap();
+        for archive in [String::new(), format!("file:{}", "c".repeat(64))] {
+            project.ci.runner_archive = archive;
+            let outputs = workflows(fixture.root(), &project);
+            for (file, jobs, toolchains) in [("ci", 3, 0), ("scheduled", 2, 1)] {
+                let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
+                assert_eq!(
+                    workflow
+                        .matches(&format!("ci_runner.py {rev} {pin} "))
+                        .count(),
+                    jobs
+                );
+                assert!(!workflow.contains("ci-install.sh") && !workflow.contains("cargo install"));
+                assert_eq!(workflow.matches(TOOLCHAIN).count(), toolchains);
+                assert_eq!(workflow.matches("run: harness tools install").count(), 2);
+            }
+        }
+        project.ci.rust_components = vec!["clippy".into(), "rustfmt".into()];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("components: clippy, rustfmt").count(), 2);
+        project.ci.runner_archive.clear();
+        project.ci.runner_fingerprint.clear();
+        assert!(install_line(&project).contains("runner-pin:"));
+        project.ci.install_harness = "cargo install bad".into();
+        assert!(!install_line(&project).contains("cargo install"));
     }
 
     #[test]

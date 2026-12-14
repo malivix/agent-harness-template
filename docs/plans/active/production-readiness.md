@@ -4748,3 +4748,21 @@ The repaired checkout built the project helper and listed integration tests.
 A different base, a dirty clone and a missing commit stopped the rehearsal.
 A separate clean merge passed. An empty cache gave the same exit code as the bad lockfile.
 Read the error before changing dependencies. This check covers dependency resolution only.
+
+### Can Go CI require a binary and skip the runner build?
+
+**Proposed (R-254), 2026-12-14.** Yes, in a local workflow trial.
+Use [the binary settings](../../guide/ci-tools.md#require-a-verified-runner) in a new Go repository.
+Check both generated files with actionlint. Run the five identical install commands with fresh job folders.
+
+| Worker input | Result |
+| --- | --- |
+| Native copy | Five restores, median 2.56 s |
+| Single gzip member | Five restores, median 3.78 s |
+| Missing or incorrect file, both modes | Four failures before PATH changed |
+
+Times include a local clone, verification and byte comparison on macOS ARM64 under load.
+The generator used the working build. The helper came from `3f35b57`.
+The trial measures neither network time nor production job time.
+Run `binary_only_jobs_never_build_the_runner` and `go_ci_installs_only_the_pack_tools_once` in the runner tests.
+Keep the scheduled Cargo tool and the Rust pack components. Confirm the restore on each worker before rollout.

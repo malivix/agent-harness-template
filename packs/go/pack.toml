@@ -15,7 +15,6 @@ build_inputs = ["go.mod", "go.sum", "go.work", ".golangci.yml", ".golangci.yaml"
 code_globs = ["**/*.go"]
 path_extensions = [".go"]
 doctor_probes = [["go", "version"], ["golangci-lint", "--version"]]
-ci_setup = ["go install gotest.tools/gotestsum@v1.12.3", "go install golang.org/x/vuln/cmd/govulncheck@v1.1.4"]
 
 [test_list]
 argv = ["go", "test", "-list", ".", "./..."]

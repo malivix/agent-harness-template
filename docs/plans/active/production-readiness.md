@@ -461,6 +461,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-15. The [staged CI trial](#can-both-ci-merges-stay-in-sync) kept all 11 states in sync.
   Next, repeat with separately built runners on Linux x64 and include a branch that updates during activation.
 
+- 2026-12-15. The [nested project trial](#can-init-change-a-parent-repository) reproduced three effects on setup.
+  Next, repeat in separate CI checkouts and compare the parent Git config before and after the trial.
+
 ## Decision log
 
 | Date | Decision | Reason |
@@ -4994,3 +4997,22 @@ The final Git tree matched the normalized baseline.
 
 The snapshot's two original runners predate this feature. This trial tested rendering with the candidate.
 Repeat with two supported, independently built runner revisions on native workers before rollout.
+
+## Can init change a parent repository?
+
+At `2379949` on macOS ARM64, a suite trial used a temporary directory inside another checkout.
+The pre-Git case found the outer repository. Its simulated person run set the parent's `core.hooksPath`.
+The trial operator restored and verified the original unset value.
+
+In `runner/`, check both the new cases and the existing behavior.
+
+1. Run `cargo test --locked --offline --lib nested_init`. Expect `4 passed; 0 failed`.
+2. Run `cargo test --locked --offline --lib commands::init::`. Expect `41 passed; 0 failed`.
+
+The first three cases create disposable parents on branch `outer` with their own owner and CI setup.
+Before the fix, the child inherited the branch and setup. The parent's Git config changed.
+After the fix, the parent config matched byte for byte. The child used `main` and its own owner and CI.
+
+The fourth case starts with a parent on `main` and an empty `child/.git` folder.
+Git still finds the parent. Expect an error before any harness files appear.
+Keep the checkout checks for existing projects and linked worktrees.

@@ -961,6 +961,29 @@ pub fn is_checkout(root: &Path) -> Result<bool, HarnessError> {
     Ok(run(root, &["rev-parse", "--git-dir"])?.status.success())
 }
 
+/// A missing marker means Git setup can come later. If a marker exists,
+/// require an empty prefix inside a worktree. An incomplete `.git` folder
+/// can still make Git resolve the parent repository.
+pub(crate) fn is_checkout_root(root: &Path) -> Result<bool, HarnessError> {
+    match std::fs::symlink_metadata(root.join(".git")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(environment(format!("cannot inspect `.git`: {error}"))),
+        Ok(_) => {}
+    }
+    let output = run(
+        root,
+        &["rev-parse", "--show-prefix", "--is-inside-work-tree"],
+    )?;
+    if output.status.success() && output.stdout == b"\ntrue\n" {
+        return Ok(true);
+    }
+    Err(HarnessError::Environment {
+        what: "the folder has `.git` but Git did not confirm the checkout root".to_owned(),
+        install: "check the repository with `git status` and finish Git setup before retrying"
+            .to_owned(),
+    })
+}
+
 /// Where git runs the repository's own hooks from today, when that is not `wanted`: the
 /// repository's `core.hooksPath`, else its hooks folder with the names of the hooks in it that
 /// can run. `None` when it has no hooks.

@@ -21,7 +21,7 @@ mod moves;
 
 /// One test a listing says runs.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Listed {
+pub(super) struct Listed {
     binary: String,
     name: String,
     package: String,
@@ -35,7 +35,7 @@ impl Listed {
 
 /// The tests that run in a `cargo nextest list --message-format json` listing. A test runs
 /// when its `filter-match` status is `matches`.
-fn running(listing: &str) -> Result<BTreeSet<Listed>, HarnessError> {
+pub(super) fn running(listing: &str) -> Result<BTreeSet<Listed>, HarnessError> {
     let invalid = |what: &str| HarnessError::Environment {
         what: format!("cargo nextest list printed JSON that {what}"),
         install: "run cargo nextest list --locked --workspace --message-format json".to_owned(),
@@ -107,7 +107,16 @@ pub fn no_longer_listed(
     moves: &[Move],
     manifests: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Finding>, HarnessError> {
-    let head = running(head)?;
+    missing(base, &running(head)?, moves, manifests)
+}
+
+/// Reuse the head cases counted by the CI check.
+pub(super) fn missing(
+    base: Option<&str>,
+    head: &BTreeSet<Listed>,
+    moves: &[Move],
+    manifests: &BTreeMap<String, PathBuf>,
+) -> Result<Vec<Finding>, HarnessError> {
     let Some(base) = base else {
         return Ok(Vec::new());
     };
@@ -115,7 +124,7 @@ pub fn no_longer_listed(
     let running: BTreeSet<_> = head.iter().map(Listed::identity).collect();
     let confirmed = moves::confirmed(&base, &running, moves);
     let mut findings = Vec::new();
-    for test in base.difference(&head) {
+    for test in base.difference(head) {
         if running.contains(&test.identity()) || confirmed.contains(&test.identity()) {
             continue;
         }

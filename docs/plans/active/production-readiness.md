@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [generated test trial](#can-nextest-find-tests-when-the-source-count-is-zero) covers Rust test integrity,
+its listing reader, unit and CI tests, the root threat model, harness standard, design, rulings and this plan.
+
 The [inventory overlap trial](#can-one-test-list-delete-another) covers the check registry, inventory checkout,
 Rust and language listings, Git reservation, base runner, test integrity and CI tests,
 the root threat model, harness standard, design, rulings and this plan.
@@ -3933,3 +3936,36 @@ Remove one base name at the head. For controls, return matching lists.
 
 Check each job's output and the Git worktree list. Discard the worker after a hard stop.
 The trial checks the comparison only. Keep CI jobs in separate checkouts for head builds and result files.
+
+## Can nextest find tests when the source count is zero?
+
+Yes. At `3b30ac3`, CI found a removed macro-generated test but reported zero examined.
+Two unchanged generated tests also gave UNKNOWN. The source reader cannot expand macros.
+
+Use a disposable Rust library on Linux and macOS ARM64 with nextest 0.9.152.
+Let `macro_rules!` generate two test functions, `kept` and `gone`, at the base.
+Run `harness verify full --ci --step test-integrity` for a feature push.
+Inspect `quality/test-integrity.json` and `gate.json` in each run archive.
+Use a QM-40 report row except for the gate control.
+
+| Head | Before | R-228 |
+| --- | --- | --- |
+| Both generated tests | UNKNOWN, 0 examined | PASS, 2 examined |
+| Keep one | UNKNOWN, 1 finding | PASS, 1 examined, 1 finding |
+| One ordinary and one generated on both sides | PASS, 1 examined | PASS, 2 examined |
+| Remove both | UNKNOWN, 2 findings | UNKNOWN, 2 findings |
+| Keep one, gate row | FAIL, 1 finding | FAIL, 1 finding |
+
+Both hosts gave the same results. Repeat the one-removal report case with three concurrent listings per host.
+All six archived the finding and one examined case. No extra worktree remained.
+Run `cargo test --locked --offline --lib --test ci_base inventory_count` in `runner/`
+for filtered cases, broken source and missing list fields.
+
+The larger head count is a lower bound. Source declarations and selected cases can overlap.
+This trial covers CI discovery. Local syntax checks still cannot see tests inside macros.
+
+**Scale check.** Use a stub emitter with 50,000 selected cases at the head.
+Add one case at the base. Keep the macro-only source. Alternate four pairs of debug runs.
+Check the archived count and the name of the removed case. Both versions kept the finding.
+The count moved from zero to 50,000. Median elapsed time moved from 762 to 740 ms on Linux
+and from 1,312 to 1,397 ms on macOS. This sample cannot establish a speed change.

@@ -3,8 +3,9 @@
 //! The check reads the tests and test helpers ([`inventory`]) of every workspace member, at the
 //! head through the working tree and at the merge base by Git blob ID. Both sides follow
 //! the module tree ([`crate::checks::tree`]), and the merge-base members and targets come from
-//! [`merge_base`]. `examined` is the count of test functions at the head. [`matching`] pairs
-//! the two sides and finds:
+//! [`merge_base`]. `examined` counts test functions at the head. In CI, a larger count
+//! of selected head cases includes generated tests when the source parses.
+//! [`matching`] pairs the two sides and finds:
 //!
 //! - a test that is gone, from its file, from the module tree or with its member;
 //! - a key defined more times at the head than at the merge base;
@@ -101,8 +102,9 @@ fn with_listings(
     base: Option<&str>,
 ) -> Result<CheckOutput, HarnessError> {
     let mut manifests = BTreeMap::new();
-    let (mut output, moves) = compare_with_moves(ctx, Some(&mut manifests))?;
-    let mut listed = no_longer_listed(base, head, &moves, &manifests)?;
+    let head = listing::running(head)?;
+    let (mut output, moves) = compare_with_moves(ctx, Some(&mut manifests), head.len())?;
+    let mut listed = listing::missing(base, &head, &moves, &manifests)?;
     mark_approved(ctx, &mut listed);
     if let Some(rev) = ctx.merge_base
         && ctx.ci
@@ -121,12 +123,13 @@ fn with_listings(
 ///
 /// As [`run`], without the `cargo nextest list` part.
 pub fn compare(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
-    compare_with_moves(ctx, None).map(|(output, _)| output)
+    compare_with_moves(ctx, None, 0).map(|(output, _)| output)
 }
 
 fn compare_with_moves(
     ctx: &CheckContext<'_>,
     mut manifests: Option<&mut BTreeMap<String, PathBuf>>,
+    listed_at_head: usize,
 ) -> Result<(CheckOutput, Vec<Move>), HarnessError> {
     let all = members::members(ctx.root)?;
     let (head, broken) = head_items(ctx.root, &all)?;
@@ -134,8 +137,15 @@ fn compare_with_moves(
         .iter()
         .filter(|item| item.kind == ItemKind::Test)
         .count();
+    // A selected test can appear in both inventories. Take a lower bound.
+    // A list cannot compensate for a source file that failed to parse.
+    let examined = if broken.is_empty() {
+        tests.max(listed_at_head)
+    } else {
+        tests
+    };
     let mut output = CheckOutput {
-        examined: u64::try_from(tests).unwrap_or(u64::MAX),
+        examined: u64::try_from(examined).unwrap_or(u64::MAX),
         findings: Vec::new(),
         ..CheckOutput::default()
     };

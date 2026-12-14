@@ -470,6 +470,38 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
     }
 
     #[test]
+    fn inventory_count_rejects_empty_head_and_accepts_generated_tests() {
+        for (name, status, code, examined, message) in [
+            ("generated-head", "matches", 0, 1, "1 examined"),
+            ("filtered-head", "mismatch", 1, 0, "examined nothing"),
+        ] {
+            let repo = inventory(name, None);
+            repo.write(
+                "xtask/src/main.rs",
+                "macro_rules! add { () => { #[test] fn keep() {} } } add!(); fn main() {}",
+            );
+            let cases = r#"{"rust-suites":{"xtask":{"testcases":{"keep":{"filter-match":{"status":"matches"}}}}}}"#;
+            repo.write("probe-list.json", cases);
+            let base = repo.commit("list generated test");
+            repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+            repo.write("probe-list.json", &cases.replace("matches", status));
+            repo.write("README.md", "head");
+            repo.commit("list head tests");
+            let (output, dir) = inventory_run(&repo);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(code), "{text}");
+            let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
+            assert!(gate.contains(message), "{gate}");
+            let record: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(dir.join("quality/test-integrity.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(record["examined"], examined, "{record}");
+            assert_inventory_clean(&repo);
+        }
+    }
+
+    #[test]
     fn inventory_preserves_an_active_and_an_offline_checkout() {
         let repo = inventory(
             "inventory-neighbors",

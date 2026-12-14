@@ -164,7 +164,7 @@ def check_links(run, pr):
 
 
 def check_history(read, run, pr):
-    """Refuse an older success if another PR run or attempt can supersede it."""
+    """Reject competing runs and report whether history still links the PR."""
     path = f"actions/workflows/ci.yml/runs?head_sha={run['head_sha']}&per_page=100"
     page = read(path)
     rows = page["workflow_runs"]
@@ -183,6 +183,7 @@ def check_history(read, run, pr):
         require(row["run_number"] < run["run_number"] and row["status"] == "completed"
                 and timestamp(row["run_started_at"]) < timestamp(run["run_started_at"]),
                 "A newer or competing run exists. Inspect CI again.")
+    return bool(selected[0]["pull_requests"])
 
 
 def merge_tree(read, sha, parents):
@@ -293,7 +294,6 @@ def save_or_verify_record(args, read, pr, attempt, pair):
     run, job = attempt.run, attempt.required
     parents = pair if args.save else pair[:1]
     tree = merge_tree(read, pr["merge_commit_sha"], parents)
-    require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
     record = {
         "base_repo_id": pr["base"]["repo"]["id"], "head_repo_id": pr["head"]["repo"]["id"],
         "repo": pr["base"]["repo"]["full_name"], "pr": args.pr, "base": pair[0], "head": pair[1],
@@ -322,40 +322,68 @@ def save_or_verify_record(args, read, pr, attempt, pair):
         print("Saved PR link matches the job. The squash tree matches the preview.")
 
 
+def audit_merged(read, attempt, pr, pair, is_linked, is_timely):
+    tree = merge_tree(read, pr["merge_commit_sha"], pair[:1])
+    compare_checkouts(read, attempt, pr, pair, tree)
+    is_history_linked = check_history(read, attempt.run, pr)
+    print("The checkout tree matches the squash. No pre-merge record checked.")
+    if not is_timely:
+        raise RecordError("time", "`required` did not finish before merge",
+                          "inspect the push and the merge time")
+    if not is_linked:
+        raise RecordError("run-link", "no matching PR link in the run",
+                          "use the original pre-merge record if available")
+    if not is_history_linked:
+        raise RecordError("history-link", "no matching PR link in the run history",
+                          "use the original pre-merge record if available")
+
+
 def compare(args, pr, run, jobs, read):
+    merged = pr["merged_at"]
+    if args.audit_merged and merged is None:
+        raise RecordError("open", "the PR must be merged before this audit",
+                          "select a completed squash")
+    is_checking = args.check is not None or args.check_digest is not None
+    require(not is_checking or merged is not None, "The PR must be merged before comparison.")
     pair = check_pr(args, pr)
     check_run(args.run, pr, run)
     job = required_job(jobs, run)
-    merged = pr["merged_at"]
     require(not args.save or merged is None, "Save only while the PR is open.")
-    is_checking = args.check is not None or args.check_digest is not None
-    require(not is_checking or merged is not None, "The PR must be merged before comparison.")
-    linked = run["pull_requests"] != []
+    is_linked = run["pull_requests"] != []
     result = outcome(job)
     details = [f"PR {args.pr}", f"run {args.run} attempt {run['run_attempt']} {outcome(run)}",
                f"required {result}"]
-    if not linked:
+    if not is_linked:
         details.append("no matching PR link in the run")
-    timely = True
+    is_timely = True
     if job["status"] == "completed":
         finished = timestamp(job["completed_at"])
         if merged is not None:
             seconds = int((finished - timestamp(merged)).total_seconds())
-            timely = seconds < 0
+            is_timely = seconds < 0
             if seconds:
-                order = "before" if timely else "after"
+                order = "before" if is_timely else "after"
                 details.append(f"{abs(seconds)} s {order} merge")
             else:
                 details.append("same second as merge")
     print(", ".join(details))
-    if linked:
+    if is_linked:
         check_links(run, pr)
-    if not timely or result != "success" or outcome(run) != "success":
+    if result != "success" or outcome(run) != "success":
+        if args.audit_merged:
+            raise RecordError("result", "the run or `required` job did not succeed",
+                              "inspect the selected attempt")
         return False
-    if not linked and not is_checking:
+    if (args.save or is_checking or args.audit_merged) and (type(job["id"]) is not int or job["id"] <= 0):
+        raise RecordError("job", "invalid job ID", "inspect the run")
+    attempt = Attempt(run, jobs["jobs"], job)
+    if args.audit_merged:
+        audit_merged(read, attempt, pr, pair, is_linked, is_timely)
+        return True
+    if not is_timely or (not is_linked and not is_checking):
         return False
     if args.save or is_checking:
-        save_or_verify_record(args, read, pr, Attempt(run, jobs["jobs"], job), pair)
+        save_or_verify_record(args, read, pr, attempt, pair)
     return True
 
 
@@ -368,6 +396,8 @@ def main(argv=None, read=github):
     parser.add_argument("--checkouts", action="store_true",
                         help="also compare the fast and full checkout logs in any record mode")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audit-merged", action="store_true",
+                      help="compare both checkout logs with a squash without a saved record")
     mode.add_argument("--save", type=Path, metavar="FILE", help="save the open PR link and preview tree")
     mode.add_argument("--check", type=Path, metavar="FILE", help="compare a squash with the saved record")
     mode.add_argument("--check-digest", metavar="SHA256",
@@ -390,6 +420,9 @@ def main(argv=None, read=github):
     except (KeyError, TypeError, json.JSONDecodeError):
         print("Incomplete record. Inspect the GitHub response.")
     except ValueError as error:
+        if args.audit_merged and not isinstance(error, (RecordError, CheckoutError)):
+            problem = "cannot confirm this squash. " + str(error).rstrip(".")
+            error = RecordError("comparison", problem, "compare the PR and run again")
         print(error)
     return 1
 

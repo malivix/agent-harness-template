@@ -68,18 +68,74 @@ class Checkouts(unittest.TestCase):
             self.jobs.append(dict(JOB, name=name, id=number, steps=steps))
             self.api[f"actions/jobs/{number}/logs"] = log(name)
 
-    def invoke(self, mode, code, message, digest=None):
-        argument = str(self.file) if digest is None else digest
-        args = ["7", "42", "--reviewed", BASE, HEAD, mode, argument, "--checkouts"]
+    def compare_output(self, args, code, message):
         output = StringIO()
         with redirect_stdout(output):
             value = probe_merge.main(args, self.api.__getitem__)
-        self.assertEqual(value, code, output.getvalue())
-        self.assertIn(message, output.getvalue())
-        self.assertNotIn("/private", output.getvalue())
+        report = output.getvalue()
+        self.assertEqual(value, code, report)
+        self.assertIn(message, report)
+        self.assertNotIn("/private", report)
+        return report
+
+    def invoke(self, mode, code, message, digest=None):
+        argument = str(self.file) if digest is None else digest
+        args = ["7", "42", "--reviewed", BASE, HEAD, mode, argument, "--checkouts"]
+        report = self.compare_output(args, code, message)
         if mode == "--save" and code:
             self.assertFalse(self.file.exists())
-        return output.getvalue()
+        return report
+
+    def audit(self, code, message):
+        report = self.compare_output(["7", "42", "--audit-merged"], code, message)
+        self.assertNotIn("Saved PR link", report)
+        self.assertNotIn("Record SHA-256", report)
+        if code:
+            self.assertIn("help:", report)
+        return report
+
+    def test_audit_reports_matching_trees_without_excusing_a_late_or_unlinked_run(self):
+        self.pr.update(state="closed", merge_commit_sha=MERGE)
+        for time, is_linked, code, message in (
+            ("09:59:48", False, 1, "12 s after merge"),
+            ("09:59:48", True, 1, "12 s after merge"),
+            ("10:00:00", True, 1, "same second as merge"),
+            ("10:00:01", False, 1, "no matching PR link"),
+            ("10:00:01", True, 0, "1 s before merge"),
+        ):
+            with self.subTest(time=time, is_linked=is_linked):
+                self.pr["merged_at"] = f"2026-01-01T{time}Z"
+                self.run["pull_requests"] = [self.pr] if is_linked else []
+                report = self.audit(code, message)
+                self.assertIn("The checkout tree matches the squash", report)
+                self.assertIn("No pre-merge record checked", report)
+                if code:
+                    self.assertIn("record-run-link" if time == "10:00:01" else "record-time", report)
+
+    def test_audit_rejects_open_pr_wrong_tree_and_superseded_attempt(self):
+        self.assertIn("record-open", self.audit(1, "must be merged"))
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = HEAD
+        self.audit(1, "differs from the squash")
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = TREE
+        self.api[HISTORY]["workflow_runs"][0]["run_attempt"] += 1
+        self.audit(1, "attempt changed")
+
+    def test_audit_needs_a_job_id_and_both_live_links_to_pass(self):
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.jobs[0]["id"] = True
+        self.assertIn("record-job", self.audit(1, "invalid job ID"))
+        self.jobs[0]["id"] = 95
+        self.api[HISTORY]["workflow_runs"][0]["pull_requests"] = []
+        report = self.audit(1, "no matching PR link in the run history")
+        self.assertIn("record-history-link", report)
+
+    def test_audit_explains_a_failed_job_before_reading_checkouts(self):
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.jobs[0]["conclusion"] = "failure"
+        report = self.audit(1, "required failure")
+        self.assertIn("record-result", report)
+        self.assertNotIn("CI checkout", report)
 
     def test_one_job_checked_out_the_branch_instead_of_the_preview(self):
         key = "actions/jobs/97/logs"

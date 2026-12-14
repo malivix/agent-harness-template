@@ -5,7 +5,7 @@
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
-use crate::config::project::Project;
+use crate::config::project::{Project, is_archive_pin, is_digest};
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
@@ -201,13 +201,6 @@ fn install_privately(command: &str) -> String {
     )
 }
 
-fn is_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 /// Only installed runners can use a verified copy. Keep the scripts for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
 fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
@@ -226,12 +219,8 @@ fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
     }
     let archive = match project.ci.runner_archive.as_str() {
         "" => String::new(),
-        value => match value.split_once(':') {
-            Some((source @ ("file" | "github"), digest)) if is_digest(digest) => {
-                format!(" {source}:{digest}")
-            }
-            _ => return ARCHIVE_ERROR.to_owned(),
-        },
+        value if is_archive_pin(value) => format!(" {value}"),
+        _ => return ARCHIVE_ERROR.to_owned(),
     };
     let arguments = format!("{rev} {pin} \"$root\"{archive}");
     if project.ci.require_runner_binary {

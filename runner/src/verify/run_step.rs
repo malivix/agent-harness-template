@@ -251,6 +251,22 @@ const PROJECT_BINS: &[ProjectBin] = &[
     ),
 ];
 
+fn project_index(
+    root: &Path,
+    names: impl Iterator<Item = &'static str>,
+    deadline: Option<Deadline>,
+) -> Result<std::collections::BTreeSet<PathBuf>, HarnessError> {
+    let Some(limit) = deadline else {
+        return crate::git::tracked_in_folders(root, names);
+    };
+    let mut query = crate::git::index_command(root, names);
+    let output = match list_output(&mut query, Some(limit))? {
+        Listing::Output(output) => output,
+        Listing::StartError(error) => return Err(crate::git::start_error(&error)),
+    };
+    crate::git::tracked_paths(root, output.status, &output.stdout, &output.stderr)
+}
+
 /// `env` with the folders that hold the project's own copy of `program` first on its `PATH`:
 /// those of `folder`, then of each folder above it up to `root`. A step that names no pinned
 /// `tool` runs there, so it finds the copy that sees the project's dependencies. A folder
@@ -262,9 +278,23 @@ const PROJECT_BINS: &[ProjectBin] = &[
 /// Returns [`HarnessError::Environment`] when a `PATH` entry cannot join a path list, or git
 /// cannot run.
 pub fn with_project_bins(
+    env: Env,
+    (root, folder): (&Path, &Path),
+    program: &str,
+) -> Result<Env, HarnessError> {
+    project_bins_before(env, (root, folder), program, None)
+}
+
+/// Resolve the project tools within the same deadline as their test list.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] if the query fails, expires or gives an invalid path.
+pub(crate) fn project_bins_before(
     mut env: Env,
     (root, folder): (&Path, &Path),
     program: &str,
+    deadline: Option<Deadline>,
 ) -> Result<Env, HarnessError> {
     let homes = PROJECT_BINS
         .iter()
@@ -284,10 +314,8 @@ pub fn with_project_bins(
         return Ok(env);
     }
     let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
-    let tracked: Vec<PathBuf> = crate::git::tracked_in_folders(root, homes.map(|entry| entry.0))?
-        .iter()
-        .map(|path| lower(path))
-        .collect();
+    let paths = project_index(root, homes.map(|entry| entry.0), deadline)?;
+    let tracked: Vec<PathBuf> = paths.iter().map(|path| lower(path)).collect();
     found.retain(|(home, _)| {
         let home = lower(home.strip_prefix(root).unwrap_or(home));
         !tracked.iter().any(|path| path.starts_with(&home))

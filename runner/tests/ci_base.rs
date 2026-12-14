@@ -459,6 +459,59 @@ argv=['cat','cases']
         repo
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_interrupts_the_project_index_query() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = language_inventory("index-timeout", "gate", "vitest");
+        repo.write(
+            "harness/gates.toml",
+            &format!("{HEAD}[[full]]\nid='test-lists'\ncheck='test-lists'\ntimeout_s=1\n"),
+        );
+        repo.write("api/cases", "same\n");
+        repo.write("web/cases", "keep\ngone\n");
+        let base = repo.commit("list packages");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("web/cases", "keep\n");
+        repo.commit("remove a test");
+        repo.write("web/node_modules/.bin/entry", "");
+        repo.write(
+            "target/bin/git",
+            r#"#!/bin/sh
+if [ "$1" = ls-files ] && [ "$2" = -z ] && [ "$3" = -- ]; then
+    touch target/started
+    sleep 3
+    touch target/completed
+fi
+PATH=${PATH#*:}
+export PATH
+exec git "$@"
+"#,
+        );
+        let bin = repo.root.join("target/bin");
+        std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-lists"],
+            &[
+                ("GITHUB_EVENT_NAME", "push"),
+                ("PATH", path.to_str().unwrap()),
+            ],
+        );
+        let text = stdout(&output);
+        assert!(repo.root.join("target/started").is_file(), "{text}");
+        assert!(!repo.root.join("target/completed").exists(), "{text}");
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(
+            text.contains("FAIL      test-lists: timeout after 1 s"),
+            "{text}"
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn literal_pathspecs_keep_the_tracked_tool_out_of_test_lists() {

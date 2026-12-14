@@ -4867,3 +4867,8 @@ After adding the log message, repeat under load from the pack tests.
 The three full-clone medians rose to 1615, 1940 and 2076 ms. Tools only took 810, 878 and 1073 ms.
 All 24 restores passed. Only the 12 jobs that skipped the clone printed the new message.
 The upgrade checkout and the failure cases gave the same results.
+
+**Workflow compatibility.** Repeat with a generator and a locked Linux x64 build from `6b5ed09`.
+Update the source and binary pins in the trial base. Sync both workflows. Run the five install commands offline.
+Each installed binary passed `harness sync --check --fail-held` for all 11 outputs.
+Four jobs restored only the tools. The upgrade job checked the full checkout and found no pending upgrade.

@@ -196,7 +196,8 @@ Upgrade-check still clones the template. All jobs keep the same binary checks.
 2. Set `HARNESS_TEMPLATE_MIRROR` to the absolute path of a read-only bare Git mirror.
    Check that the worker has `git restore` and that the mirror has the reviewed commit.
 3. Check the setup commands. Leave the option off if they need Git history or other template files.
-4. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` on one worker. Run both workflows with fresh job folders.
+4. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` in an isolated worker pool. Run both workflows with fresh job folders.
+   Check that all five jobs ran in this pool.
    Expect `restored the pinned runner` in all five install logs.
 
 Check the install step output and the contents of `$RUNNER_TEMP/harness-runner`.

@@ -1004,7 +1004,7 @@ mod tests {
         assert_eq!(commands.len(), 5);
         let job = Fixture::new("tools only worker");
         let mirror = source.root().join(".git");
-        for (index, name) in ["fast", "full", "upgrade", "scheduled", "improve"]
+        for (index, name) in ["fast", "full", "upgrade", "improve", "scheduled"]
             .iter()
             .enumerate()
         {

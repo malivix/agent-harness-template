@@ -578,3 +578,75 @@ fn preview_names_file_moves_before_the_link_plan() {
     assert_eq!(read(&fixture, "docs/a.md"), "a1\n");
     assert!(!root.join("docs/a2.md").exists());
 }
+
+/// The candidate pin reached main, but origin/HEAD still selects an older branch.
+/// An upgrade must report the held settings even when there is no template drift.
+#[test]
+fn upgrade_reports_held_settings_until_the_trusted_base_changes() {
+    use crate::commands::sync;
+    use crate::scaffold::toml_text::set_key;
+
+    let fixture = Fixture::new("upgrade_held_pin");
+    fixture.git_init();
+    let root = fixture.root();
+    let source = core_project(&fixture);
+    let path = root.join("harness/project.toml");
+    let ci = root.join(".github/workflows/ci.yml");
+    let put = |table, key, value: &str| {
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, set_key(&text, table, key, value)).unwrap();
+    };
+    let old = "1".repeat(40);
+    let new = "2".repeat(64);
+    put("harness", "template_repo", "\"https://example.test/t\"");
+    put("harness", "runner_rev", &format!("\"{old}\""));
+    sync::run_in(root, sync::Mode::Write).unwrap();
+    let base = fixture.commit("old pin");
+    fixture.git(&["update-ref", "refs/remotes/origin/earlier", &base]);
+    put("harness", "runner_rev", &format!("\"{new}\""));
+    put("ci", "setup", "[\"echo private-marker\"]");
+    fixture.commit("new pin");
+    fixture.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let select = |name| {
+        fixture.git(&["symbolic-ref", "refs/remotes/origin/HEAD", name]);
+    };
+    select("refs/remotes/origin/earlier");
+    let before = std::fs::read_to_string(&ci).unwrap();
+    assert!(before.contains(&old));
+    for mode in [Mode::Check, Mode::Apply, Mode::Check] {
+        let report = run_in(root, &source, mode).unwrap();
+        let text = report.lines.join("\n");
+        assert_eq!(report.code, ExitCode::Success, "{text}");
+        for key in ["ci.setup", "harness.runner_rev"] {
+            assert_eq!(
+                text.matches(&format!("held: harness/project.toml `{key}`"))
+                    .count(),
+                1,
+                "{text}"
+            );
+        }
+        assert!(!text.contains("private-marker"), "{text}");
+        assert!(!text.contains("upgrade: up to date"), "{text}");
+        assert!(
+            report.lines.last().unwrap().contains("origin/HEAD"),
+            "{text}"
+        );
+        assert_eq!(std::fs::read_to_string(&ci).unwrap(), before);
+    }
+    for mode in [sync::Mode::Check, sync::Mode::Write] {
+        let report = sync::run_in(root, mode).unwrap();
+        assert_eq!(report.code, ExitCode::Success);
+        assert!(
+            report.lines.last().unwrap().contains("origin/HEAD"),
+            "{:?}",
+            report.lines
+        );
+        assert_eq!(std::fs::read_to_string(&ci).unwrap(), before);
+    }
+    select("refs/remotes/origin/main");
+    let report = run_in(root, &source, Mode::Apply).unwrap();
+    assert!(!report.lines.join("\n").contains("held:"));
+    let after = std::fs::read_to_string(ci).unwrap();
+    assert!(after.contains(&new) && !after.contains(&old));
+    assert!(after.contains("private-marker"));
+}

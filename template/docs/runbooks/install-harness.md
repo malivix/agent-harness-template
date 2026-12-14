@@ -109,7 +109,9 @@ Verify the forge rules before you rely on them. The default path checks report c
 2. For Git, after staging the installation, run `git ls-files --modified --others -- .agents .claude/agents .claude/skills .claude/rules`.
    Expect no core instruction or link in the output. Keep unrelated files out of the commit.
 3. Run `harness upgrade --check --from ~/src/agent-harness-template` against the same template.
-   Expect `upgrade: up to date` in each repository. Otherwise, [check missing files](#check-missing-files).
+   Expect `upgrade: up to date` in each repository. For `held:` lines, check `origin/HEAD` and the merge base.
+   After the settings merge, run `harness sync`, review the diff and run `harness sync --check --fail-held`.
+   For unexpected additions, [check missing files](#check-missing-files).
 4. At a workspace root, run `harness verify fast --all-repos`.
    Compare the count after `workspace: PASS` with the expected checkouts.
 

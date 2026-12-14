@@ -320,16 +320,8 @@ pub struct Rendered {
 ///
 /// As [`render`], and the error of git.
 pub fn render_held(root: &Path, trusted: Option<&str>) -> Result<Rendered, HarnessError> {
-    let path = root.join(PROJECT_FILE);
-    let text = crate::config::read(&path)?;
-    let head = Project::parse(&text, &path)?;
-    let git = crate::vcs::is_git(root, &head);
-    let rev = match trusted {
-        Some(rev) => Some(rev.to_owned()),
-        None if git => trusted::rev(root, &head, None)?,
-        None => None,
-    };
-    let merged = trusted::merge(root, &text, rev.as_deref(), trusted::RENDERED_FROM_HEAD)?;
+    let text = crate::config::read(&root.join(PROJECT_FILE))?;
+    let (merged, git) = render_settings(root, &text, trusted)?;
     let policy = Policy::load(root)?;
     let inputs = Inputs {
         root,
@@ -342,6 +334,24 @@ pub fn render_held(root: &Path, trusted: Option<&str>) -> Result<Rendered, Harne
         outputs: render_with(&inputs)?,
         held: merged.held,
     })
+}
+
+/// Use the same trusted keys for an upgrade preview and the actual render.
+/// A preview can supply the project text after pending migrations.
+pub(crate) fn render_settings(
+    root: &Path,
+    text: &str,
+    trusted: Option<&str>,
+) -> Result<(trusted::Trusted, bool), HarnessError> {
+    let head = Project::parse(text, &root.join(PROJECT_FILE))?;
+    let git = crate::vcs::is_git(root, &head);
+    let rev = match trusted {
+        Some(rev) => Some(rev.to_owned()),
+        None if git => trusted::rev(root, &head, None)?,
+        None => None,
+    };
+    let merged = trusted::merge(root, text, rev.as_deref(), trusted::RENDERED_FROM_HEAD)?;
+    Ok((merged, git))
 }
 
 /// [`render`] from loaded inputs.

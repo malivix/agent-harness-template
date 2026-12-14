@@ -127,6 +127,44 @@ tool = "git harness"
         git(root, &["commit", "--quiet", "--message", message]);
     }
 
+    #[test]
+    fn sync_can_fail_on_held_settings_without_writing_files() {
+        let root = project("sync-held");
+        write(
+            &root,
+            "harness/policy.toml",
+            include_str!("../../template/harness/policy.toml"),
+        );
+        let sync = |args: &[&str], code| {
+            let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .arg("sync")
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(code), "{output:?}");
+        };
+        let strict = ["--check", "--fail-held"];
+        sync(&[], 0);
+        commit(&root, "base");
+        git(&root, &["switch", "-q", "-c", "trial"]);
+        sync(&strict, 0);
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{PROJECT}\n[ci]\nsetup = [\"echo trial\"]\n"),
+        );
+        commit(&root, "change setup");
+        sync(&["--check"], 0);
+        sync(&strict, 1);
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        sync(&strict, 1);
+        sync(&["--fail-held"], 2);
+        git(&root, &["diff", "--exit-code"]);
+        sync(&[], 0);
+        sync(&strict, 0);
+    }
+
     /// A `(label, id, detail)` row of `gate.json`.
     type GateRow = (String, String, String);
 

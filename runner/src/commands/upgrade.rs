@@ -140,6 +140,11 @@ fn run_with(
         notices
     };
     if mode == Mode::Check {
+        let text = match projected {
+            Some(text) => text,
+            None => crate::config::read(&root.join(crate::config::project::FILE))?,
+        };
+        let (settings, _) = crate::sync::render_settings(root, &text, None)?;
         lines.extend(defaults.iter().map(SeedChange::preview));
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(notice);
@@ -147,9 +152,12 @@ fn run_with(
             format!("upgrade: {error}")
         } else if due {
             "upgrade: an upgrade is due; run harness upgrade".to_owned()
+        } else if !settings.held.is_empty() {
+            "upgrade: no template changes due".to_owned()
         } else {
             "upgrade: up to date".to_owned()
         });
+        super::sync::note_held(&mut lines, &settings.held);
         let code = if due {
             ExitCode::Failed
         } else {
@@ -163,12 +171,13 @@ fn run_with(
         lines.extend(change.apply(root, &mut lock)?);
     }
     lock.template_version.clone_from(&source.version);
-    sync_upgrade(root, &mut lock, &mut lines)?;
+    let held = sync_upgrade(root, &mut lock, &mut lines)?;
     lines.extend(notice);
     lines.push(format!(
         "upgrade: done; lock at template {}",
         source.version
     ));
+    super::sync::note_held(&mut lines, &held);
     Ok(Report {
         lines,
         code: ExitCode::Success,
@@ -176,8 +185,12 @@ fn run_with(
 }
 
 /// Keep project workflows, record the generated digests and write the lock last.
-fn sync_upgrade(root: &Path, lock: &mut Lock, lines: &mut Vec<String>) -> Result<(), HarnessError> {
-    let outputs = crate::sync::render(root)?;
+fn sync_upgrade(
+    root: &Path,
+    lock: &mut Lock,
+    lines: &mut Vec<String>,
+) -> Result<Vec<String>, HarnessError> {
+    let crate::sync::Rendered { outputs, held } = crate::sync::render_held(root, None)?;
     let notes = crate::sync::notes(root, &outputs, "upgrade")?;
     // A CI workflow or git hook that no longer holds what sync last wrote is the project's:
     // it stays, and the generated copy goes next to it (finding 10).
@@ -197,7 +210,7 @@ fn sync_upgrade(root: &Path, lock: &mut Lock, lines: &mut Vec<String>) -> Result
     }
     lock.write(root)?;
     lines.extend(notes);
-    Ok(())
+    Ok(held)
 }
 
 struct Preparation {

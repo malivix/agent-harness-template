@@ -81,6 +81,53 @@ class Checkouts(unittest.TestCase):
             self.assertFalse(self.file.exists())
         return output.getvalue()
 
+    def audit(self, code, message):
+        output = StringIO()
+        with redirect_stdout(output):
+            result = probe_merge.main(["7", "42", "--audit-merged"], self.api.__getitem__)
+        report = output.getvalue()
+        self.assertEqual(result, code, report)
+        self.assertIn(message, report)
+        self.assertNotIn("Saved PR link", report)
+        self.assertNotIn("Record SHA-256", report)
+        self.assertNotIn("/private", report)
+        return report
+
+    def test_audit_reports_matching_trees_without_excusing_a_late_or_unlinked_run(self):
+        self.pr.update(state="closed", merge_commit_sha=MERGE)
+        for time, linked, code, message in (
+            ("09:59:48", False, 1, "12 s after merge"),
+            ("09:59:48", True, 1, "12 s after merge"),
+            ("10:00:00", True, 1, "same second as merge"),
+            ("10:00:01", False, 1, "no matching PR link"),
+            ("10:00:01", True, 0, "1 s before merge"),
+        ):
+            with self.subTest(time=time, linked=linked):
+                self.pr["merged_at"] = f"2026-01-01T{time}Z"
+                self.run["pull_requests"] = [self.pr] if linked else []
+                report = self.audit(code, message)
+                self.assertIn("The checkout tree matches the squash", report)
+                self.assertIn("No pre-merge record checked", report)
+
+    def test_audit_rejects_open_pr_wrong_tree_and_superseded_attempt(self):
+        self.audit(1, "must be merged")
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = HEAD
+        self.audit(1, "differs from the squash")
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = TREE
+        self.api[HISTORY]["workflow_runs"][0]["run_attempt"] += 1
+        self.audit(1, "attempt changed")
+
+    def test_audit_needs_a_job_id_and_both_live_links_to_pass(self):
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.jobs[0]["id"] = True
+        self.audit(1, "Invalid job ID")
+        self.jobs[0]["id"] = 95
+        self.api[HISTORY]["workflow_runs"][0]["pull_requests"] = []
+        report = self.audit(1, "no matching PR link in the run history")
+        self.assertIn("record-history-link", report)
+        self.assertIn("help:", report)
+
     def test_one_job_checked_out_the_branch_instead_of_the_preview(self):
         key = "actions/jobs/97/logs"
         self.api[key] = log("full").replace(PREVIEW, HEAD)

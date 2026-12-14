@@ -4792,3 +4792,45 @@ Run as a non-root user. Repeat three times with a fresh directory.
 Time the helper only. Exclude checkout, byte comparison and `doctor`. These local times cannot predict hosted CI.
 The old builds supply test inputs. Existing workflows use their own pinned helper.
 Run `python3 -B -m unittest tools.test_ci_runner` for the regression cases. Repeat on a shared worker before adoption.
+
+### How long does a pinned install take with the mirror?
+
+**Local trial, 2026-12-14.** Use the [required binary](../../guide/ci-tools.md#require-a-verified-runner) at `2183859`.
+Build once for Linux x64 musl with Rust 1.100.0 and the locked CI profile.
+Stage the archive and three template revisions in a read-only worker image.
+Run as a non-root user in an offline Linux x64 container on an ARM64 Mac.
+
+1. Run the generated installer in five fresh job folders at once. Repeat three times.
+2. Time the mirror clone, checkout, binary checks and PATH write together. Run `doctor` separately.
+3. Repeat with an empty archive directory. Then put incorrect bytes under the expected archive name.
+
+All 15 restores and doctor checks passed. Median install times were 2.21, 1.77 and 1.96 s.
+Both bad inputs stopped before the PATH write. No job compiled the runner.
+The trial excludes worker deployment, tool setup and live queue time.
+
+### What if the PR merged before we saved the record?
+
+**Proposed (R-256), 2026-12-14.** To inspect a direct squash, run this command in the repository.
+Use the PR number and the run ID for its head. If you have the independent review IDs, add `--reviewed BASE HEAD`.
+
+```sh
+python3 -B tools/probe_merge.py PR RUN --audit-merged
+```
+
+The [probe](../../../tools/probe_merge.py) reads both job logs, the preview parents, the squash and the run history.
+It writes no record. Exit 0 requires matching checkouts, both live PR links and a successful `required` job before merge.
+A tie to the second fails. A tree match alone cannot establish the PR link, review or rule enforcement.
+Keep the [pre-merge record](#can-an-agent-compare-the-merged-files-with-the-preview) when available.
+
+We selected the only PR run of `ci.yml` for each head in ten consecutive template squashes.
+
+| Observation | PRs 156 to 164 | PR 165 |
+| --- | --- | --- |
+| Fast and full checkout trees matched the squash | 9 of 9 | Yes |
+| Required job finished | 34 to 88 s before merge | 12 s after merge |
+| Both live PR links present | 0 of 9 | No |
+| Audit exit | 1 for all nine | 1 |
+
+GitHub refused access to the rule suites. The times cannot explain why the merge went through.
+For an offline repeat, run `python3 -B -m unittest tools.test_ci_checkouts -k test_audit`.
+The cases include a late success, a tie, a changed tree, a different attempt and missing links.

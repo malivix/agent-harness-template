@@ -133,10 +133,15 @@ work=$(mktemp -d)
 python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/tools.patch"
 ```
 
-If setup already matches, the planner writes no patch. Otherwise, review the private patch.
-Check the binary hashes and the order of the setup commands. Keep the existing installer.
-Run `git apply --check "$work/tools.patch"` and then `git apply "$work/tools.patch"`.
-Merge the settings first. Regenerate the workflows in the [second PR](README.md#5-the-owners-job).
+If the planner prints `release setup already present`, it writes no patch. Otherwise, follow these steps.
+
+1. Review the binary hashes in the private patch. Keep the existing installer.
+2. Run `git apply --check "$work/tools.patch"`. If it succeeds, run `git apply "$work/tools.patch"`.
+3. Check `[ci] setup` in `harness/project.toml`. The planner puts a new download first.
+   If a step provides Python or curl, move the download after that step. Keep the command unchanged.
+4. Run `python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/repeat.patch"` with the same CPU as before.
+   Expect `release setup already present` and no new patch.
+5. Merge the settings first. Regenerate the workflows in the [second PR](README.md#5-the-owners-job).
 
 The planner keeps other versions, sources and existing hashes. It refuses competing restore commands.
 Use the normal TOML table layout and end both files with a newline.
@@ -147,7 +152,8 @@ Use the normal TOML table layout and end both files with a newline.
 2. In each selected Cargo table of `harness/tools.toml`, set `sha256` to the reviewed **binary** digest for the worker CPU.
    For example, take `[cargo-deny.x86_64]` → `binary` for `[tool.cargo-deny]` on x64. Keep the source, version and probe arguments.
    Leave the install method as Cargo. A table holds one digest. Other CPUs fall back to source.
-3. Put this command first in the existing `[ci]` setup list in `harness/project.toml`. Keep the other commands.
+3. Add this command to `[ci] setup` in `harness/project.toml`. Put it after any steps that provide Python or curl.
+   If the worker already has both, put it first. Keep the other commands.
 4. Follow the [two-PR procedure](README.md#5-the-owners-job). Confirm that setup runs before the installer in both workflows.
 
 ```toml

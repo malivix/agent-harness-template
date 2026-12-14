@@ -4414,6 +4414,18 @@ Simulate the settings merge. Upgrade and sync. Check both workflows and repeat t
 The local gates, policy and quality settings stayed byte-identical. No further update was due.
 This trial did not run the project's CI or measure its speed.
 
+**Worker setup (R-248).** On a minimal emulated Linux x64 worker without curl,
+the download helper staged zero of three tools. After the download moved behind worker setup,
+the old planner reported a second restore. The project had only one.
+In the [planner tests](../../../tools/test_plan_ci_releases.py), the first patch added hashes only.
+The next run wrote no patch. A separate test caught a modified planner that accepted two downloads.
+
+The [setup procedure](../../guide/ci-tools.md#prepare-a-patch-offline) kept the order in both workflows after sync.
+The installer trial used a local stand-in for curl with four pinned x64 archives and the real installer.
+With downloads blocked, a warm cache supplied all three PR tools and all four scheduled tools.
+After one archive changed, the installer reported the missing tool.
+When downloads resumed, only that archive needed a request. The trial excluded worker provisioning and network time.
+
 ## Can Cargo reuse C++ objects after a server restart?
 
 Run `python3 -B -m unittest tools.test_probe_native_cache` and the [native probe](../../guide/ci-tools.md#check-a-native-compiler-cache).

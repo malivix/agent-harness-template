@@ -83,14 +83,15 @@ def project_changes(text, config):
     setup = ci["setup"]
     if not isinstance(setup, list) or not all(isinstance(s, str) for s in setup):
         raise ValueError
-    prepared = setup[:1] == [SETUP]
-    other = setup[1:] if prepared else setup
-    if any("ci_tools.py" in step or "ci_releases.py" in step for step in other):
+    restores = [
+        step for step in setup if "ci_tools.py" in step or "ci_releases.py" in step
+    ]
+    if restores == [SETUP]:
+        return text
+    if restores:
         sys.exit(
             "release-setup: another restore command is present\nhelp: select one tool setup method"
         )
-    if prepared:
-        return text
     entry = f"'{SETUP}'" + (", " if setup else "")
     setup.insert(0, SETUP)
     return re.sub(

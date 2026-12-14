@@ -28,11 +28,13 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
 | Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. Downloads keep the stdout limit and deadline. The new diagnostic mode stays off. |
-| Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. [Plan tests](test_plan_ci_releases.py) check the revision, patch and setup order. |
+| Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. [Plan tests](test_plan_ci_releases.py) check the revision, patch, setup order and duplicate rejection. |
 | Last review | 2026-12-14 |
 
 Run the planner from a clean, reviewed template clone. It checks the Git revision only.
 It reads local settings and writes a new private patch. Keep the patch local. Its context can contain project data.
+The planner keeps one exact download command in place. It rejects duplicate or competing restore commands.
+Review preceding steps that provide Python or curl. The planner does not verify those programs.
 
 Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
 The trial runs PR code and tools on a disposable worker with read access to repository contents and no saved checkout credentials.

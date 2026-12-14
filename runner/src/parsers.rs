@@ -48,6 +48,8 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
 /// The fix line of the `UNKNOWN` row of a step whose parser examined nothing, for the steps
 /// whose usual cause is known.
 pub const EMPTY_FIXES: &[(&str, &str)] = &[
+    ("test", test::REPORT_FIX),
+    ("test-all", test::REPORT_FIX),
     (
         "junit",
         "write a new JUnit XML file at the requested path with at least one test result and no file links",

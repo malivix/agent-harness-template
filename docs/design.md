@@ -224,6 +224,11 @@ A unit with its own program steps needs a configured check if the unit contains 
 Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressions) and `test-output`.
 With [`{junit}`](packs.md#isolate-junit-reports), the exporter and parser share one path per invocation (R-223).
 Fixed paths remain available. Both JUnit and nextest count one finding per test case with a failed attempt (R-224).
+For nextest, match the root total to the cases that ran (R-247).
+Each case needs a nonblank name and binary. Compare the pair after decoding XML references.
+A duplicate invalidates the count.
+A clean result must have zero failures and errors when the root lists them.
+Keep individual findings even when the count is invalid.
 For nextest, read the first text segment of the selected failure or error (R-229).
 If it has no panic marker, try the case’s stderr. An invalid location leaves the finding without a path or line.
 `test-output` checks known test summaries. A reported failure takes precedence over a successful command exit.

@@ -11,10 +11,9 @@
 //! an earlier run's report stays. So a report is not read when its file time or its root
 //! `timestamp` is older than the step's start.
 //!
-//! `examined` is the `tests` count of the root `testsuites` element: the tests run across all
-//! packages of the step. A missing, old or cut report gives `examined = 0`. The XML is read by
-//! hand, so no XML crate joins the dependency list. Only the root count and timestamp are read,
-//! and each `testcase` with a failure or error in any attempt.
+//! The root total must match the cases that ran. Each case needs a distinct binary and
+//! test name pair. A missing, old, incomplete or inconsistent report gives `examined = 0`.
+//! A count mismatch keeps findings from the individual cases.
 //! A test that passed only on a retry is a finding, because QM-38 allows no retry.
 //!
 //! nextest exits with 4, `NO_TESTS_RUN` in nextest-metadata, when `--no-tests=fail` finds no
@@ -22,6 +21,8 @@
 //!
 //! [nextest `JUnit` support]: https://nexte.st/docs/machine-readable/junit/
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -52,6 +53,9 @@ pub(crate) enum FailureKind {
 /// The report of the `default` profile, under the root. nextest keeps its store at
 /// `target/nextest` under the workspace root, even when `CARGO_TARGET_DIR` moves the build.
 pub(crate) const REPORT: &str = "target/nextest/default/junit.xml";
+
+/// What to check when nextest exits successfully without usable results.
+pub(super) const REPORT_FIX: &str = "check `target/nextest/default/junit.xml` for a fresh report with matching totals and distinct test names per binary";
 
 /// How much older than the step's start the report may look, for file systems that keep
 /// coarse times.
@@ -264,16 +268,118 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
     Some(cases)
 }
 
-/// The count and findings of a whole report, or `None` for a cut, foreign or old one.
-fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
-    let (tag, rest) = report_root(text)?;
-    if element_name(tag)? != "testsuites"
-        || rfc3339(&attribute(tag, "timestamp")?)? < earliest(context.started)
+/// Read selected attributes on field boundaries. A repeated field is ambiguous.
+fn fields<'a, const N: usize>(tag: &'a str, keys: [&str; N]) -> Option<[Option<&'a str>; N]> {
+    let mut values = [None; N];
+    let mut rest = tag.get(element_name(tag)?.len()..)?;
+    loop {
+        let next = rest.trim_ascii_start();
+        if matches!(next, "" | "/") {
+            return Some(values);
+        }
+        if next.len() == rest.len() {
+            return None;
+        }
+        let (key, assignment) = next.split_once('=')?;
+        let key = key.trim_ascii_end();
+        if key.is_empty() || key.contains(char::is_whitespace) {
+            return None;
+        }
+        let quoted = assignment.trim_ascii_start();
+        let quote = quoted.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+        let (value, tail) = quoted[1..].split_once(quote)?;
+        if let Some(index) = keys.iter().position(|&k| k == key)
+            && values[index].replace(value).is_some()
+        {
+            return None;
+        }
+        rest = tail;
+    }
+}
+
+/// A name can appear in both a saved row and a terminal diagnostic.
+fn invalid_identity(value: &str) -> bool {
+    value.trim().is_empty()
+        || value.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
+/// Decode an identity once, so literal and escaped names compare equally.
+fn identity(value: &str) -> Option<Cow<'_, str>> {
+    if value.contains('<') || invalid_identity(value) {
+        return None;
+    }
+    if !value.contains('&') {
+        return Some(Cow::Borrowed(value));
+    }
+    let mut decoded = String::new();
+    let mut rest = value;
+    while let Some((before, reference)) = rest.split_once('&') {
+        let (entity, after) = reference.split_once(';')?;
+        decoded.push_str(before);
+        decoded.push(match entity {
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "apos" => '\'',
+            "quot" => '"',
+            _ => {
+                let number = entity.strip_prefix('#')?;
+                let code = if let Some(hex) = number.strip_prefix('x') {
+                    u32::from_str_radix(hex, 16).ok()?
+                } else {
+                    number.parse().ok()?
+                };
+                char::from_u32(code)?
+            }
+        });
+        rest = after;
+    }
+    decoded.push_str(rest);
+    (!invalid_identity(&decoded)).then_some(Cow::Owned(decoded))
+}
+
+/// Use the same binary and name in the count and the diagnostic.
+fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
+    fields(tag, ["classname", "name"])
+        .unwrap_or_default()
+        .map(|field| field.and_then(identity))
+}
+
+/// A summary cannot establish a pass without matching case results.
+fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
+    let [total, failures, errors] = fields(tag, ["tests", "failures", "errors"])?;
+    let total = total?.parse::<u64>().ok()?;
+    if total != u64::try_from(cases.len()).ok()? {
+        return None;
+    }
+    let mut seen = HashSet::with_capacity(cases.len());
+    for case in cases {
+        let [binary, name] = case_identity(case.tag);
+        if !seen.insert((binary?, name?)) {
+            return None;
+        }
+    }
+    if cases.iter().all(|case| case.failure.is_none())
+        && [failures, errors]
+            .into_iter()
+            .flatten()
+            .any(|value| value.parse::<u64>() != Ok(0))
     {
         return None;
     }
-    let examined = attribute(tag, "tests")?.parse().ok()?;
-    let findings = test_cases(tag, rest)?
+    Some(total)
+}
+
+/// The count and findings of a whole report, or `None` for a cut, foreign or old one.
+fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
+    let (tag, rest) = report_root(text)?;
+    let [timestamp] = fields(tag, ["timestamp"])?;
+    if element_name(tag)? != "testsuites" || rfc3339(timestamp?)? < earliest(context.started) {
+        return None;
+    }
+    let cases = test_cases(tag, rest)?;
+    let examined = verified_count(tag, &cases).unwrap_or(0);
+    let findings = cases
         .into_iter()
         .filter_map(|case| {
             let (kind, body) = case.failure?;
@@ -304,8 +410,7 @@ fn panic_location(place: &str) -> Option<(&str, u32)> {
 /// The finding of one test case with a failed attempt, placed at its panic when the output
 /// names one.
 fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str) -> Finding {
-    let name = attribute(tag, "name").unwrap_or_default();
-    let binary = attribute(tag, "classname").unwrap_or_default();
+    let [binary, name] = case_identity(tag).map(Option::unwrap_or_default);
     let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
     let mut lines = panic.map(str::lines).into_iter().flatten();
     let place = lines.next().and_then(panic_location);
@@ -568,6 +673,27 @@ bad sum</system-err>",
             parsed.findings[0].message,
             "error[E0425]: cannot find value `missing` in this scope"
         );
+    }
+
+    #[test]
+    fn nextest_counts_each_case_once_per_binary() {
+        let same_name = CLEAN_XML.replace("tests::adds_zero", "tests::adds");
+        let other_binary =
+            same_name.replacen("classname=\"fixture-pass\"", "classname=\"other\"", 1);
+        for (report, expected) in [(other_binary, 2), (same_name, 0)] {
+            let fixture = checkout("parsers-case-identity", Some(&report));
+            assert_eq!(parsed(&fixture, 0, CLEAN).examined, expected);
+        }
+    }
+
+    #[test]
+    fn nextest_rejects_a_summary_that_lost_a_failure() {
+        for field in ["failures", "errors"] {
+            let xml = CLEAN_XML.replacen(&format!("{field}=\"0\""), &format!("{field}=\"1\""), 1);
+            let fixture = checkout("parsers-lost-failure", Some(&xml));
+            let report = parsed(&fixture, 0, CLEAN);
+            assert_eq!(report.examined, 0, "{field}");
+        }
     }
 
     #[test]

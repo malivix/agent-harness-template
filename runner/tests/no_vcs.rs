@@ -187,6 +187,116 @@ timeout_s = 5
     }
 
     #[cfg(unix)]
+    fn nextest_report(total: &str, cases: &str) -> (Output, Vec<String>) {
+        let root = folder("nextest-report");
+        write(
+            &root,
+            "harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "test"
+program = "sh"
+args = ["write.sh"]
+timeout_s = 5
+"#,
+        );
+        let quality = QUALITY.replace("build", "test").replace("QM-01", "QM-38");
+        write(&root, "harness/quality.toml", &quality);
+        write(
+            &root,
+            "write.sh",
+            &format!(
+                r#"set -eu
+mkdir -p target/nextest/default
+cat > target/nextest/default/junit.xml <<EOF
+<testsuites {total} timestamp='$(date -u +%Y-%m-%dT%H:%M:%SZ)'>
+<testsuite name="example">{cases}</testsuite>
+</testsuites>
+EOF
+"#
+            ),
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "test"]);
+        (output, lines)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_total_must_match_the_cases_that_ran() {
+        let case = r#"<testcase classname="sample" name="one"/>"#;
+        let (valid, accepted) = nextest_report(r#"tests="1""#, case);
+        assert!(valid.status.success(), "{valid:?}");
+        assert!(
+            accepted[0].starts_with("PASS      test: 1 examined"),
+            "{accepted:?}"
+        );
+        let (partial, lines) = nextest_report(r#"tests="2""#, case);
+        assert_eq!(partial.status.code(), Some(1), "{lines:?}");
+        assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        assert!(
+            lines[1].contains("target/nextest/default/junit.xml"),
+            "{lines:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_cannot_hide_a_failure_with_xml_spacing_or_quotes() {
+        let case = r#"<testcase classname="sample" name="one"/>"#;
+        for field in ["failures='1'", "\nerrors=\"1\"", "failures = \"1\""] {
+            let (output, lines) = nextest_report(&format!("tests=\"1\" {field}"), case);
+            assert_eq!(output.status.code(), Some(1), "{field}: {lines:?}");
+            assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_needs_distinct_nonblank_xml_identities() {
+        for name in ["&#111;ne", "&#x6F;ne", "  ", "&#32;"] {
+            let cases = format!(
+                r#"<testcase classname="a" name="one"/><testcase classname="a" name="{name}"/>"#
+            );
+            let (output, lines) = nextest_report(r#"tests="2""#, &cases);
+            assert_eq!(output.status.code(), Some(1), "{name}: {lines:?}");
+            assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_preserves_a_failed_retry_despite_a_bad_count() {
+        let case = "<testcase classname='sample' name='&#111;ne'><flakyFailure/></testcase>";
+        let (output, lines) = nextest_report("tests='2'", case);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(
+            lines[0].starts_with("FAIL      test: 1 failing"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("test sample one failed before or on a retry"),
+            "{lines:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_keeps_the_failure_on_one_line() {
+        let case = "<testcase classname='sample' name='a&#13;b'><failure/></testcase>";
+        let (output, lines) = nextest_report("tests='1'", case);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(
+            lines[0].starts_with("FAIL      test: 1 failing"),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("test sample"), "{lines:?}");
+        assert!(!lines[1].contains(char::is_control), "{lines:?}");
+        assert!(!output.stdout.contains(&b'\r'));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");

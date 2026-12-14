@@ -206,6 +206,125 @@ mod tests {
         )
     }
 
+    // The preview and the later merge have the same parents but different IDs.
+    // A worker that fetches main after the merge still checks the original PR.
+    fn prepare_preview(repo: &Repo) -> String {
+        let base = repo.git(&["rev-parse", "main"]);
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        repo.git(&["switch", "--quiet", "--detach", "main"]);
+        repo.git(&["merge", "--no-ff", "-m", "preview", &head]);
+        let preview = repo.git(&["rev-parse", "HEAD"]);
+        let merged = repo.git(&[
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            &base,
+            "-p",
+            &head,
+            "-m",
+            "merged",
+        ]);
+        repo.git(&["update-ref", "refs/remotes/origin/main", &merged]);
+        repo.write(
+            "target/event.json",
+            &format!(
+                r#"{{"pull_request":{{"number":7,"base":{{"ref":"main","sha":"{base}"}},"head":{{"sha":"{head}"}}}}}}"#
+            ),
+        );
+        preview
+    }
+
+    fn verify_preview(repo: &Repo, event: &str, preview: &str) -> Output {
+        let path = repo.root.join("target/event.json");
+        repo.xtask(
+            CORE_RUN,
+            &[
+                ("GITHUB_EVENT_NAME", event),
+                ("GITHUB_SHA", preview),
+                ("GITHUB_REF", "refs/pull/7/merge"),
+                ("GITHUB_REPOSITORY", "example/project"),
+                ("GITHUB_EVENT_PATH", path.to_str().unwrap()),
+            ],
+        )
+    }
+
+    #[test]
+    fn queued_preview_checks_the_original_commit_after_merge() {
+        let repo = Repo::new("queued_preview_checks_the_original_commit_after_merge");
+        repo.git(&["init", "--quiet", "--template="]);
+        repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
+        repo.write("harness/quality.toml", "version = 1\n");
+        repo.write("harness/project.toml", "version = 1\n");
+        repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
+        repo.commit("base");
+        repo.git(&["switch", "--quiet", "-c", "feat/x"]);
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: describe setup\n\nExplain how to start a local trial.");
+        let output = verify_preview(&repo, "pull_request", &prepare_preview(&repo));
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(text.contains("1 passed, 0 failed, 0 unknown"), "{text}");
+    }
+
+    #[test]
+    fn queued_preview_builds_the_original_runner_on_review() {
+        let repo = workspace("queued_preview_original_runner", &format!("{HEAD}{CORE}"));
+        repo.write("xtask/src/main.rs", WEAK_STUB);
+        repo.write("planted.txt", "fault\n");
+        repo.commit("feat: change the check");
+        let output = verify_preview(&repo, "pull_request_review", &prepare_preview(&repo));
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(
+            text.contains("the merge-base check found the fault"),
+            "{text}"
+        );
+        assert_base_fail(&text);
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[test]
+    fn queued_preview_rejects_a_different_base_or_unrelated_target() {
+        let repo = workspace("queued_preview_identity", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "updated\n");
+        let head = repo.commit("docs: describe setup");
+        let preview = prepare_preview(&repo);
+        let path = repo.root.join("target/event.json");
+        let event = std::fs::read_to_string(path).unwrap();
+        let base = repo.git(&["rev-parse", "main"]);
+        repo.write("target/event.json", &event.replace(&base, &head));
+        let mismatch = verify_preview(&repo, "pull_request", &preview);
+        assert_eq!(mismatch.status.code(), Some(4), "{}", stdout(&mismatch));
+        assert!(stdout(&mismatch).contains("cannot verify the pull request preview"));
+
+        repo.write("target/event.json", &event);
+        let other = repo.git(&["commit-tree", "HEAD^{tree}", "-m", "unrelated"]);
+        repo.git(&["update-ref", "refs/remotes/origin/main", &other]);
+        let unrelated = verify_preview(&repo, "pull_request", &preview);
+        assert_eq!(unrelated.status.code(), Some(4), "{}", stdout(&unrelated));
+        assert!(stdout(&unrelated).contains("target history disagrees"));
+    }
+
+    #[test]
+    fn queued_preview_keeps_the_original_runner_pin() {
+        let repo = Repo::new("queued_preview_keeps_the_original_runner_pin");
+        repo.git(&["init", "--quiet", "--template="]);
+        repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
+        repo.write("harness/quality.toml", "version = 1\n");
+        repo.write(
+            "harness/project.toml",
+            "version=1\n[project]\nrunner_version='0.2.0'\n[harness]\ncrate_dir=''\ncrate=''\n",
+        );
+        repo.commit("base");
+        repo.git(&["switch", "--quiet", "-c", "feat/x"]);
+        repo.write("harness/project.toml", "version=1\n");
+        repo.commit("chore: change the pin");
+        let output = verify_preview(&repo, "pull_request", &prepare_preview(&repo));
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("pins runner_version 0.2.0"), "{text}");
+    }
+
     fn position(text: &str, wanted: impl Fn(&str) -> bool) -> Option<usize> {
         text.lines().position(wanted)
     }

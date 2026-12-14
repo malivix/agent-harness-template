@@ -55,6 +55,7 @@ use default_branch::{config, default_copy, effective_quality};
 pub(super) use default_branch::{default_name, effective_merge_base};
 
 mod event;
+mod preview;
 
 mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
@@ -136,6 +137,17 @@ struct Options {
     core_reports: Vec<String>,
     /// Leave room for failure details when the branch passes after a base failure.
     base_result: Option<ExitCode>,
+    /// Validated first parent of the CI merge preview. No flag sets this.
+    preview_base: Option<String>,
+}
+
+impl Options {
+    fn comparison_base(&self, root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
+        match &self.preview_base {
+            Some(base) => Ok(Some(base.clone())),
+            None => git::merge_base(root, name),
+        }
+    }
 }
 
 fn usage(text: &str) -> HarnessError {
@@ -157,6 +169,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         level: Level::Top,
         core_reports: Vec::new(),
         base_result: None,
+        preview_base: None,
     };
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
@@ -190,7 +203,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     {
         return workspace::run(&root, args);
     }
-    let options = parse_options(args)?;
+    let mut options = parse_options(args)?;
     let root = repo::toplevel()?;
     // A local run waits for another local run in this checkout, because both rebuild the
     // same test fixtures under `target/`. CI runs never share a checkout, and the CI
@@ -203,7 +216,12 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     if options.ci {
         let base = event::base_ref(&vars);
-        runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
+        options.preview_base = preview::resolve(&root, &vars, base.as_deref())?;
+        if let Some(parent) = options.preview_base.as_deref() {
+            runner_pin::check_preview(&root, parent)?;
+        } else {
+            runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
+        }
     }
     let started = Instant::now();
     if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
@@ -300,7 +318,7 @@ fn read_inputs(
         None
     };
     let at_tip = tip.is_some();
-    let found = merge_base_of(root, place, &name, &mut first_run)?;
+    let found = merge_base_of(root, options, place, &name, &mut first_run)?;
     // A tip with a merge base is `History::DefaultTip` below. A root-commit tip has no merge
     // base, so only `Place::CiDefaultTip` lets that run pass `check_history`.
     let place = if place == Place::Ci && at_tip && found.is_none() {
@@ -389,6 +407,7 @@ fn default_of(
 /// base becomes a first run (ruling R-16).
 fn merge_base_of(
     root: &Path,
+    options: &Options,
     place: Place,
     name: &str,
     first_run: &mut Option<String>,
@@ -396,7 +415,7 @@ fn merge_base_of(
     if first_run.is_some() {
         return Ok(None);
     }
-    let found = git::merge_base(root, name)?;
+    let found = options.comparison_base(root, name)?;
     if place == Place::Local && found.is_none() {
         *first_run = Some(format!("no merge base with {name}"));
     }

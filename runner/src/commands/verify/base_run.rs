@@ -228,7 +228,7 @@ fn facts(
     let branch = GatesFile::load(root)?;
     let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
     let name = super::default_name(root, &branch.default_branch, place, vars)?;
-    let found = git::merge_base(root, &name)?;
+    let found = options.comparison_base(root, &name)?;
     let Some(merge_base) = super::effective_merge_base(root, found)? else {
         return Ok(BaseFacts::default());
     };
@@ -751,6 +751,7 @@ mod tests {
             level: Level::Top,
             core_reports: Vec::new(),
             base_result: None,
+            preview_base: None,
         };
         assert_eq!(
             base_args(&options),

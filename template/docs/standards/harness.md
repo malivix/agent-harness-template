@@ -487,6 +487,11 @@ Under Codex, start a separate read-only run with the same prompt file.
 
 For pull requests, CI runs the default branch versions of `commits`, `test-integrity`, `test-lists` and `protected-diff`.
 
+For a GitHub merge preview in a single repository, check out the event commit with full history.
+The runner checks both parents against the event. The first parent must remain in the target branch history.
+Use that parent for the comparison even if the PR merged while the job waited.
+If the checkout disagrees with the event, start a new run from the correct checkout.
+
 - For an **installed runner**, the pinned binary uses each configured core step from the default branch tip.
   This includes steps the branch removes, renames or weakens (R-28, **Proposed**).
 - With a **local runner crate**, CI builds the runner at the merge base.

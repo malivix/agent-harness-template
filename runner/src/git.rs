@@ -164,6 +164,35 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
     Ok(text.split_whitespace().count().saturating_sub(1))
 }
 
+/// Check the exact preview and both parents, then prove that the base is
+/// still on the target branch. Event strings never become Git arguments.
+pub(crate) fn matches_preview(
+    root: &Path,
+    branch: &str,
+    preview: &str,
+    base: &str,
+    head: &str,
+) -> Result<bool, HarnessError> {
+    let parents = run_ok(root, &["rev-list", "--parents", "-n", "1", "HEAD"])?;
+    if !parents.split_whitespace().eq([preview, base, head]) {
+        return Ok(false);
+    }
+    let Some(tip) = branch_commit(root, branch)? else {
+        return Ok(false);
+    };
+    if tip == base {
+        return Ok(true);
+    }
+    let output = run(root, &["merge-base", "--is-ancestor", "HEAD^1", &tip])?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(environment(
+            "git could not check the preview history".to_owned(),
+        )),
+    }
+}
+
 /// Splits NUL-separated git output into paths.
 pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
     text.split('\0')

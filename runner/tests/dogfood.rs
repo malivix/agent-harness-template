@@ -52,4 +52,157 @@ mod tests {
         assert_eq!(stage("QM-108.core").as_deref(), Some("report"));
         assert_eq!(stage("QM-108.core-local").as_deref(), Some("report"));
     }
+
+    /// The hosted install command uses Linux timeout and a runner temporary folder.
+    #[cfg(target_os = "linux")]
+    mod branch {
+        use std::{
+            fs,
+            path::{Path, PathBuf},
+            process::Command,
+        };
+
+        fn workspace() -> PathBuf {
+            let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+                "branch job {} {:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            fs::create_dir(&root).unwrap();
+            fs::create_dir_all(root.join("runner/src")).unwrap();
+            fs::write(
+                root.join("runner/Cargo.toml"),
+                "[workspace]\n[package]\nname='harness'\nversion='0.1.0'\nedition='2024'\n\
+                 [profile.harness-ci]\ninherits='release'\nopt-level=0\n",
+            )
+            .unwrap();
+            fs::write(
+                root.join("runner/Cargo.lock"),
+                "version = 4\n\n[[package]]\nname='harness'\nversion='0.1.0'\n",
+            )
+            .unwrap();
+            fs::write(
+                root.join("runner/ci-branch.sh"),
+                include_str!("../ci-branch.sh"),
+            )
+            .unwrap();
+            fs::write(
+                root.join("runner/src/main.rs"),
+                "fn main() { println!(\"{}\", cfg!(debug_assertions)); }",
+            )
+            .unwrap();
+            root
+        }
+
+        fn install(root: &Path, job: &str, line: &str) -> Command {
+            let shared = root.join("shared");
+            let mut command = Command::new("sh");
+            command.env_clear();
+            for key in [
+                "PATH",
+                "HOME",
+                "RUSTUP_HOME",
+                "RUSTUP_TOOLCHAIN",
+                "CARGO_HOME",
+            ] {
+                if let Some(value) = std::env::var_os(key) {
+                    command.env(key, value);
+                }
+            }
+            command
+                .args(["-ec", line])
+                .current_dir(root)
+                .env("RUNNER_TEMP", root)
+                .env("GITHUB_JOB", job)
+                .env("GITHUB_ENV", root.join("env"))
+                .env("GITHUB_PATH", root.join("path"))
+                .env("CARGO_INSTALL_ROOT", &shared)
+                .env("CARGO_TARGET_DIR", &shared)
+                .env("CARGO_BUILD_TARGET_DIR", &shared)
+                .env("CARGO_BUILD_BUILD_DIR", &shared)
+                .env("CARGO_NET_OFFLINE", "true");
+            command
+        }
+
+        #[test]
+        fn branch_install_shares_only_the_fast_jobs_own_target() {
+            let root = workspace();
+            let project = super::table(super::PROJECT);
+            let line = project["ci"]["install_harness"].as_str().unwrap();
+            let mut targets = Vec::new();
+            for (job, expected) in [("fast", "true\n"), ("full", "false\n")] {
+                let result = install(&root, job, line).output().unwrap();
+                assert!(result.status.success(), "{result:?}");
+                assert!(!root.join("shared").exists(), "used shared Cargo output");
+                let path = fs::read_to_string(root.join("path")).unwrap();
+                let bin = Path::new(path.trim());
+                assert!(bin.starts_with(&root));
+                let binary = Command::new(bin.join("harness")).output().unwrap();
+                assert!(binary.status.success());
+                assert_eq!(binary.stdout, expected.as_bytes());
+                targets.push(bin.parent().unwrap().join("target"));
+                fs::remove_file(root.join("path")).unwrap();
+                if job == "fast" {
+                    check_fast_paths(&root, &targets[0]);
+                    fs::remove_file(root.join("env")).unwrap();
+                }
+            }
+            assert_ne!(targets[0], targets[1]);
+            assert!(!root.join("env").exists());
+            fs::write(
+                root.join("runner/src/main.rs"),
+                "compile_error!(\"planted\");",
+            )
+            .unwrap();
+            let failure = install(&root, "fast", line).output().unwrap();
+            assert!(!failure.status.success());
+            assert!(String::from_utf8_lossy(&failure.stderr).contains("planted"));
+            assert!(!root.join("path").exists());
+            assert!(!root.join("env").exists());
+            fs::remove_dir_all(&root).unwrap();
+        }
+
+        #[test]
+        fn branch_install_stops_a_stalled_worker_before_returning() {
+            use std::os::unix::fs::PermissionsExt;
+
+            let root = workspace();
+            let cargo = root.join("cargo");
+            // Keep the output pipe open. If the shell exits alone, output() sees the late write.
+            fs::write(
+                &cargo,
+                "#!/bin/sh\ntrap '' TERM\necho started\nsleep 2\necho late\n",
+            )
+            .unwrap();
+            fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
+            let project = super::table(super::PROJECT);
+            let line = project["ci"]["install_harness"].as_str().unwrap();
+            let short = line.replace(" 480 ", " 0.3 ");
+            assert_ne!(short, line);
+            let result = install(&root, "fast", &short)
+                .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+                .output()
+                .unwrap();
+            assert!(!result.status.success());
+            assert_eq!(result.stdout, b"started\n");
+            assert!(!root.join("path").exists());
+            assert!(!root.join("env").exists());
+            fs::remove_dir_all(&root).unwrap();
+        }
+
+        fn check_fast_paths(root: &Path, target: &Path) {
+            let vars = fs::read_to_string(root.join("env")).unwrap();
+            assert!(target.join("debug/harness").is_file());
+            for key in [
+                "CARGO_TARGET_DIR",
+                "CARGO_BUILD_TARGET_DIR",
+                "CARGO_BUILD_BUILD_DIR",
+            ] {
+                assert!(
+                    vars.lines()
+                        .any(|line| line == format!("{key}={}", target.display()))
+                );
+            }
+        }
+    }
 }

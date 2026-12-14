@@ -332,8 +332,10 @@ Each new item starts as a report in CI or a scheduled job.
      The base build uses `release` by default. To select `harness-ci`, the base crate manifest
      must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
      Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.
-     This repository selects the profile for the disposable base runner (R-202)
-     and its own CI installation from the checkout (R-204). Local installs and explicit project commands keep their settings.
+     This repository selects that profile for the base runner (R-202), full and scheduled jobs.
+     The fast job installs the branch with the dev profile. Clippy and tests can reuse its dependencies (R-239).
+     Each [branch install](../runner/ci-branch.sh) has a private folder and the R-216 setup limit.
+     Local installs and project commands keep their settings.
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
      The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.
    - A pull request must not change the check that grades it.

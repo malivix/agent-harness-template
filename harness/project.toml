@@ -143,5 +143,5 @@ probes = []
 
 [ci]
 setup = []
-# The runner is built from this checkout, not fetched.
-install_harness = "cargo install --locked --profile harness-ci --path runner"
+# Stop the entire install group at the setup limit (FAST_DEADLINE_S).
+install_harness = "timeout -s KILL 480 sh runner/ci-branch.sh"

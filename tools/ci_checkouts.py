@@ -137,9 +137,35 @@ def build_time(report, tier, base):
     return duration
 
 
+def step_times(line):
+    """Recognize the runner's optional display line without recording its contents."""
+    prefix = "Slowest steps (ms) "
+    fields = line.removeprefix(prefix).split(" ", 3)
+    position = r"#[1-9][0-9]{0,19}"
+    if not line.startswith(prefix) or len(fields) > 3:
+        return False
+    labels = set()
+    previous = 2**128 - 1
+    for field in fields:
+        label, _, value = field.partition("=")
+        if label in labels or not re.fullmatch(r"0|[1-9][0-9]{0,38}", value) or int(value) > previous:
+            return False
+        match = re.fullmatch(rf"([a-z0-9]+(?:-[a-z0-9]+)*)(?:@{position})?|{position}", label)
+        if not match or len(match[1] or "") > 32:
+            return False
+        labels.add(label)
+        previous = int(value)
+    return True
+
+
 def summaries(report, tier, base):
     """Match the two final summaries to their headers and reject extra results."""
     build = build_time(report, tier, base)
+    times = [i for i, line in enumerate(report) if line.startswith("Slowest steps")]
+    if times:
+        if times != [len(report) - 2] or not step_times(report[-2]):
+            raise CheckoutError("report", f"unexpected `{tier}` report")
+        report = report[:-2] + report[-1:]
     markers = ("merge-base run:", "branch run:", "##[group]Run ")
     headers = [line for line in report if line.startswith(markers)]
     if (headers != ["merge-base run: " + base, BRANCH] or len(report) < 4

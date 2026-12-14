@@ -31,7 +31,7 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 ## Paths
 
 The [timing trial](#which-steps-take-the-most-time-in-ci) covers the verification command, CI dispatcher,
-step times, verification and CI tests, harness standard, root threat model, rulings and this plan.
+step times, verification and CI tests, checkout reader and tests, harness standard, both threat models, rulings and this plan.
 
 The [linked worktree trial](#can-verification-reuse-the-main-checkout) covers verification, workspace runs,
 check state, both test inventories, the ledger, CI tests, the root threat model, rulings and this plan.
@@ -4207,3 +4207,7 @@ Sort the started entries in `timing.json` by descending `wall_ms`. Keep file ord
 The three displayed times matched the first three entries for all six runs.
 Repeat the eight-step case with the second program returning 7. Both hosts kept the failure and log path.
 Neither printed the extra line. The timing line supplies no evidence of a passing check.
+
+The [hosted run](https://github.com/malivix/agent-harness-template/actions/runs/49293916874) printed 56.6 s for runner tests and 15.0 s for Clippy.
+The checkout reader rejected the new line. Repeat `python3 -B -m unittest tools.test_ci_checkouts -k step_times`.
+The reader must accept the line only before the branch totals. Compare output and saved bytes with the original report.

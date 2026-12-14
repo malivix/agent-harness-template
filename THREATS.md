@@ -12,7 +12,7 @@ Date: 2026-12-14
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps, test list commands and tool version probes. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before the shared reader starts a version command or retries it. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
 | Test | [Program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 

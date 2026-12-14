@@ -26,9 +26,10 @@ fn reader(pipe: Option<impl Read + Send + 'static>) -> io::Result<Stream> {
         let mut bytes = Vec::new();
         let result = match pipe.take(STREAM_BYTES + 1).read_to_end(&mut bytes) {
             Err(error) => Err(error),
-            Ok(count) if count as u64 > STREAM_BYTES => {
-                Err(io::Error::other("an output stream exceeded 128 MiB"))
-            }
+            Ok(count) if count as u64 > STREAM_BYTES => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "an output stream exceeded 128 MiB",
+            )),
             Ok(_) => Ok(bytes),
         };
         drop(send.try_send(result));

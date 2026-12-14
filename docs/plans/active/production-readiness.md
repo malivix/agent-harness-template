@@ -3362,19 +3362,24 @@ The gate ran after the test guard released the worker at eight seconds. The conf
 | --- | --- |
 | Open pipe after exit in CI | Exit 4. Lock free. No gate ran. Repair passed. |
 | Fast deadline expired before local fallback | Exit 4. Removing the deadline accepted the global copy. |
-| Both pipes closed, process still running | Exit 4 in 1.018–1.027 s across fast, full and scheduled. Repair passed. |
+| Both pipes closed, process still running | Exit 4 in 1.025–1.029 s across fast, full and scheduled. Repair passed. |
 | 128 MiB plus one byte on stdout | Exit 4 before the gate. |
 
 Run these commands in `runner/` on Linux or macOS.
 
 ```sh
 cargo test --locked --offline --test ci_base ci_version_probe
-cargo test --locked --offline --lib expired_tier_prevents
+cargo test --locked --offline --lib expired_
 cargo test --locked --offline --test ci_base inventory_timeout
 ```
 
 For the last two faults use an offline Linux ARM64 folder, Rust 1.100.1 and a one-second program step.
 Write the correct version on stderr. Close both streams and wait three seconds, or send excess output.
 Use a marker to detect gate execution. Repeat with the version alone.
-Across 13 alternating pairs of healthy fast runs the medians were 30.98 ms before and 29.83 ms after.
+Across 13 alternating pairs of healthy fast runs the medians were 27.68 ms before and 25.20 ms after.
 This small test cannot establish a speed gain. Standalone installation and doctor probes still lack a deadline.
+
+**Late parsing.** In a debug build at `206e0a5`, print 8 MiB of spaces on stdout and a valid version on stderr.
+Verification passed after 1.25 seconds. With the parser fix, 2 MiB passed in 0.30 seconds.
+The 8 and 32 MiB trials stopped at 1.01 seconds with exit 4. The 8 MiB outcome varied across runs.
+Check elapsed time during parsing and before accepting any result. One long token can delay the next clock check.

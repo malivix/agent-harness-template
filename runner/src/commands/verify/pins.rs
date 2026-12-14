@@ -12,7 +12,7 @@
 //! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
 //! decision log, an owner-reversible ruling).
 
-use crate::verify::run_step::Deadline;
+use crate::verify::run_step::{Deadline, Listing, capture_output};
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::OsStr;
 use std::path::Path;
@@ -116,7 +116,7 @@ pub(super) fn check(
             runtime.place,
         );
         let binary = tools::binary_path(tools_root, key);
-        let found = match tools::probe_before(&binary, tool, deadline)? {
+        let found = match probe_before(&binary, tool, deadline)? {
             Installed::Version(version) if version == tool.version => return Ok(None),
             Installed::Version(version) => format!("reports {version}"),
             Installed::Unreadable => "reports no version".to_owned(),
@@ -146,6 +146,29 @@ pub(super) fn check(
         }
     }
     Ok(unpinned)
+}
+
+/// Check the deadline again after parsing, even for an absent tool.
+fn probe_before(
+    path: &Path,
+    tool: &tools::Tool,
+    deadline: Option<Deadline>,
+) -> Result<Installed, HarnessError> {
+    let result = tools::probe_with(path, tool, |command| {
+        match capture_output(command, deadline)? {
+            Listing::StartError(error) => Err(error),
+            Listing::Output(output) => tools::reported_version(
+                output.status,
+                &output.stdout,
+                &output.stderr,
+                deadline.map(|d| d.start + d.limit),
+            ),
+        }
+    })?;
+    if let Some(limit) = deadline {
+        limit.check()?;
+    }
+    Ok(result)
 }
 
 /// Check the shared recipe only after a pin fails. A reinstall cannot resolve
@@ -186,10 +209,13 @@ fn running_version(
         .filter(|folder| *folder != pinned)
         .map(|folder| folder.join(&file))
         .find(|candidate| candidate.is_file());
+    if let Some(limit) = deadline {
+        limit.check()?;
+    }
     let Some(found) = found else {
         return Ok("missing".to_owned());
     };
-    Ok(match tools::probe_before(&found, tool, deadline)? {
+    Ok(match probe_before(&found, tool, deadline)? {
         Installed::Version(version) => version,
         Installed::Unreadable => "unknown".to_owned(),
         Installed::Absent => "missing".to_owned(),
@@ -361,6 +387,24 @@ mod tests {
             unpinned.get("step").map(String::as_str),
             Some("UNPINNED fake missing (pin 1.2.3)")
         );
+    }
+
+    #[test]
+    fn expired_tier_cannot_accept_an_absent_fallback() {
+        let fixture = fixture("expired_tier_absent");
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let mut runtime = Runtime::new(None, Tier::Fast, Instant::now(), Place::Local);
+        runtime.limit = Some(Duration::ZERO);
+        let failure = super::check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::AllowUnpinned,
+            &runtime,
+        )
+        .unwrap_err();
+        assert_eq!(failure.exit_code(), ExitCode::Environment);
+        assert!(failure.to_string().contains("deadline"), "{failure}");
     }
 
     #[cfg(unix)]

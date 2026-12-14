@@ -2,14 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
 
 use serde::Deserialize;
 
-use crate::checks::ProgramOutput;
 use crate::exit::HarnessError;
-use crate::verify::run_step::{Deadline, Listing, capture_output};
 
 mod tool;
 pub use tool::Tool;
@@ -105,11 +105,12 @@ fn field_line(text: &str, key: &str, field: &str) -> Option<u32> {
 
 /// True for `major.minor.patch` made of digits only.
 fn is_exact_version(version: &str) -> bool {
-    let parts: Vec<&str> = version.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+    let mut parts = version.split('.');
+    (0..3).all(|_| {
+        parts
+            .next()
+            .is_some_and(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+    }) && parts.next().is_none()
 }
 
 /// True for a key safe to use as a file name.
@@ -226,33 +227,52 @@ pub fn binary_path(root: &Path, key: &str) -> PathBuf {
 ///
 /// A word may hold the version after a `/` or `@`, as in `vitest/3.2.4 darwin-arm64` or
 /// `Scanner: govulncheck@v1.1.4`, and a trailing comma, as in `go1.25, built with`.
-fn parse_version_token(text: &str) -> Option<String> {
-    text.split(|c: char| c.is_whitespace() || matches!(c, '/' | '@' | ',' | '(' | ')'))
-        .map(|word| word.trim_start_matches('v'))
-        .find(|word| is_exact_version(word))
-        .map(str::to_owned)
+fn parse_version_token(text: &str, until: Option<Instant>) -> io::Result<Option<String>> {
+    let words = text.split(|c: char| c.is_whitespace() || matches!(c, '/' | '@' | ',' | '(' | ')'));
+    for (index, word) in words.enumerate() {
+        // Avoid a clock read on every separator in long diagnostic output.
+        if index % 4096 == 0 && until.is_some_and(|end| Instant::now() >= end) {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "timed out reading the version",
+            ));
+        }
+        let number = word.trim_start_matches('v');
+        if is_exact_version(number) {
+            return Ok(Some(number.to_owned()));
+        }
+    }
+    Ok(None)
 }
 
-/// Runs the program. A fresh script can report "text file busy" while another thread forks, so
-/// that one error is retried a few times.
-fn run_version(
-    path: &Path,
-    args: &[String],
-    deadline: Option<Deadline>,
-) -> std::io::Result<ProgramOutput> {
-    let mut command = Command::new(path);
-    command.env_remove("GH_TOKEN").args(args);
+/// Use stdout first. A failed command cannot establish a tool version.
+pub(crate) fn reported_version(
+    status: Option<i32>,
+    stdout: &[u8],
+    stderr: &[u8],
+    until: Option<Instant>,
+) -> io::Result<Installed> {
+    if status != Some(0) {
+        return Ok(Installed::Unreadable);
+    }
+    for bytes in [stdout, stderr] {
+        if let Some(version) = parse_version_token(&String::from_utf8_lossy(bytes), until)? {
+            return Ok(Installed::Version(version));
+        }
+    }
+    Ok(Installed::Unreadable)
+}
+
+/// A fresh script can report "text file busy" while another thread forks.
+fn run_version(mut run: impl FnMut() -> io::Result<Installed>) -> io::Result<Installed> {
     let mut tries = 0;
     loop {
-        match capture_output(&mut command, deadline)? {
-            Listing::Output(output) => return Ok(output),
-            Listing::StartError(error)
-                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 5 =>
-            {
+        match run() {
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy && tries < 5 => {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            Listing::StartError(error) => return Err(error),
+            result => return result,
         }
     }
 }
@@ -273,21 +293,28 @@ pub fn probe_installed(root: &Path, tool: &Tool) -> Result<Installed, HarnessErr
 ///
 /// Returns [`HarnessError::Environment`] when the program exists but cannot be started.
 pub fn probe_at(path: &Path, tool: &Tool) -> Result<Installed, HarnessError> {
-    probe_before(path, tool, None)
+    probe_with(path, tool, |command| {
+        let output = command.output()?;
+        reported_version(output.status.code(), &output.stdout, &output.stderr, None)
+    })
 }
 
-/// Use one deadline for all attempts to obtain a version.
-pub(crate) fn probe_before(
+/// Keep the same arguments, token exclusion and spawn retries for each caller.
+pub(crate) fn probe_with(
     path: &Path,
     tool: &Tool,
-    deadline: Option<Deadline>,
+    mut capture: impl FnMut(&mut Command) -> io::Result<Installed>,
 ) -> Result<Installed, HarnessError> {
     if !path.exists() {
         return Ok(Installed::Absent);
     }
-    let output = run_version(path, &tool.version_args, deadline).map_err(|error| {
-        let install = if error.kind() == std::io::ErrorKind::TimedOut {
+    let mut command = Command::new(path);
+    command.env_remove("GH_TOKEN").args(&tool.version_args);
+    run_version(|| capture(&mut command)).map_err(|error| {
+        let install = if error.kind() == io::ErrorKind::TimedOut {
             "check the version command and the remaining time before retrying"
+        } else if error.kind() == io::ErrorKind::InvalidData {
+            "reduce version output to at most 128 MiB per stream"
         } else {
             "cargo xtask tools install"
         };
@@ -295,13 +322,7 @@ pub(crate) fn probe_before(
             what: format!("{} version command failed: {error}", path.display()),
             install: install.to_owned(),
         }
-    })?;
-    if output.status != Some(0) {
-        return Ok(Installed::Unreadable);
-    }
-    let found = parse_version_token(&String::from_utf8_lossy(&output.stdout))
-        .or_else(|| parse_version_token(&String::from_utf8_lossy(&output.stderr)));
-    Ok(found.map_or(Installed::Unreadable, Installed::Version))
+    })
 }
 
 /// The version of the copy of `tool` installed under `root`, or `None` when it is absent.
@@ -449,7 +470,15 @@ mod tests {
     }
 
     #[test]
+    fn expired_version_output_cannot_confirm_a_pin() {
+        let error =
+            reported_version(Some(0), b"", b"fake 1.2.3", Some(Instant::now())).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
     fn reads_the_version_token() {
+        let parse_version_token = |text| super::parse_version_token(text, None).unwrap();
         assert_eq!(
             parse_version_token("cargo-deny 0.21.0\n").as_deref(),
             Some("0.21.0")

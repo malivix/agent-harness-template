@@ -3549,3 +3549,11 @@ These trials exclude network, queue time and hosted timeout enforcement. Measure
 At `d407426`, a template path with spaces and an apostrophe broke both install commands.
 Run the same tests with that path. The clone must select the pinned commit after the branch moves.
 Reject option-like values and workflow expressions in the generated clone arguments.
+At `e409e79`, a trailing colon and the next space formed a YAML mapping separator. Reject the trailing colon too.
+
+**Tool check.** Repeat the [release trial](#can-linux-use-pinned-tool-releases) with the four x64 archives.
+Use an offline Linux ARM64 worker with x64 emulation, native Rust 1.100.1 and its LLVM tools.
+Pass `x86_64` to the release helper's `restore` function. Check all four installed hashes.
+The normal installer recognized three tools on the PR path and four on the scheduled path.
+The same four fault and repair cases passed. This checks tool behavior under emulation.
+Native x64 timing and hosted transfer remain open.

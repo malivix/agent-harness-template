@@ -83,6 +83,7 @@ fn install_step(project: &Project) -> String {
 /// before the shell starts. A plain YAML value cannot contain a comment or map.
 fn quote_clone_argument(value: &str) -> Option<String> {
     if value.starts_with('-')
+        || value.ends_with(':')
         || value.contains("${{")
         || value.contains(": ")
         || value.contains(" #")
@@ -663,6 +664,7 @@ mod tests {
             "--local",
             "folder # hidden",
             "repo: next",
+            "repo:",
             "repo\nnext",
             "${{ github.ref }}",
         ] {

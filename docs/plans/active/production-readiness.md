@@ -454,6 +454,10 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-13. The [path trial](#can-an-excluded-package-break-a-workspace) caught three faults in different packages.
   Next, compare the private selector with a more precise dependency graph. Measure unrelated work and missed failures.
 
+- 2026-12-15. All three [pack repeats](#can-repeated-pack-tests-avoid-source-builds) matched 139 source results.
+  The two Rust cases took about 10 seconds each with verified images. Next, time both paths on native Linux workers.
+  Count installer calls and compare every step, including skips and deferrals.
+
 ## Decision log
 
 | Date | Decision | Reason |

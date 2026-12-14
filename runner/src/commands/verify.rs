@@ -42,6 +42,9 @@ mod base_run;
 
 mod builtin;
 
+mod base_locks;
+use base_locks::BaseLocks;
+
 mod ci_approval;
 
 mod event_file;
@@ -1143,6 +1146,7 @@ fn run_steps_in(
     let mut rows = Vec::new();
     let mut walls = Vec::new();
     let folders = input.expansion.folders();
+    let mut locks = BaseLocks::new(input.root, input.context.merge_base);
     for invocation in expanded {
         let planned = &invocation.planned;
         junit::check_id(&planned.step)?;
@@ -1160,7 +1164,7 @@ fn run_steps_in(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let (row, wall) = run_one(input, invocation, &folders, left, folder)?;
+            let (row, wall) = run_one(input, invocation, (&folders, &mut locks), left, folder)?;
             walls.push(wall);
             rows.push(row);
         }
@@ -1195,7 +1199,7 @@ fn skipped_record(planned: &PlannedStep) -> StepRecord {
 fn run_one(
     input: &RunInput<'_>,
     invocation: &per_unit::Invocation<'_>,
-    folders: &expansion::Folders<'_>,
+    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     left: Option<Duration>,
     folder: &Path,
 ) -> Result<(Row, StepTime), HarnessError> {
@@ -1203,6 +1207,7 @@ fn run_one(
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
+    let mut ran = None;
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => {
             write_log(
@@ -1221,9 +1226,11 @@ fn run_one(
             );
             builtin::run_check(input, id, &log, &mut check)?
         }
-        (Action::Program { program, args }, _) => {
-            let (argv, report) = invocation.arguments(input, folders, program, args)?;
-            run_program_step(input, step, (program, argv, report), left, &log)?
+        (Action::Program { .. }, _) => {
+            let (ending, launched) =
+                run_program_step(input, invocation, (folders, locks), (begun, left), &log)?;
+            ran = launched;
+            ending
         }
     };
     let ending = past_deadline(input, ending, &log)?;
@@ -1251,9 +1258,9 @@ fn run_one(
         check.incomplete,
     );
     logs::write_record_in(folder, &record)?;
-    if !deadline_before_start
-        && row.kind.fails()
-        && let Some(note) = fallback_note(input, step)?
+    if row.kind.fails()
+        && let Some(path) = ran
+        && let Some(note) = fallback_note(input, step, &path)
     {
         row.lines.splice(1..1, [note]);
     }
@@ -1274,24 +1281,21 @@ fn run_one(
 /// The note on a failing step that names no pinned `tool` and ran the copy under
 /// `.harness/tools/bin`, because the project has no copy of its own: that copy sees none of
 /// the project's dependencies, which may be the whole failure.
-fn fallback_note(input: &RunInput<'_>, step: &Step) -> Result<Option<String>, HarnessError> {
+fn fallback_note(input: &RunInput<'_>, step: &Step, ran: &Path) -> Option<String> {
     let Action::Program { program, .. } = &step.action else {
-        return Ok(None);
+        return None;
     };
     if step.tool.is_some() {
-        return Ok(None);
+        return None;
     }
-    let env = step_env(input, step)?;
-    let ran = run_step::resolve_program(program, &env);
-    Ok(ran
-        .starts_with(crate::config::tools::bin_folder(input.tools_root))
+    ran.starts_with(crate::config::tools::bin_folder(input.tools_root))
         .then(|| {
             format!(
                 "note: the project has no {program} of its own in .venv or node_modules, so \
                      the pinned copy ran; it does not see the project's dependencies. Install \
                      them with {program} in the project's own environment, such as `uv sync`"
             )
-        }))
+        })
 }
 
 /// The folder `step` runs in.
@@ -1348,26 +1352,63 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
 /// Runs a program step under its own timeout and the time left before the deadline.
 fn run_program_step(
     input: &RunInput<'_>,
-    step: &Step,
-    (program, args, report): (&str, Vec<String>, Option<String>),
-    left: Option<Duration>,
+    invocation: &per_unit::Invocation<'_>,
+    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
+    (begun, left): (Instant, Option<Duration>),
     log: &Path,
-) -> Result<Ending, HarnessError> {
+) -> Result<(Ending, Option<PathBuf>), HarnessError> {
+    let step = &invocation.planned.step;
+    let Action::Program { program, args } = &step.action else {
+        return Err(config(format!("step {} has no program", step.id)));
+    };
+    let own = step
+        .timeout_s
+        .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
+    let deadline = run_step::Deadline {
+        start: begun,
+        limit: left.map_or(own, |time| own.min(time)),
+        place: input.place,
+    };
+    let configured = locks.arguments(step.dir.as_deref(), program, args.clone(), deadline);
+    if deadline.start.elapsed() >= deadline.limit {
+        let detail = configured
+            .err()
+            .map_or_else(String::new, |error| error.to_string());
+        write_log(
+            log,
+            &format!("xtask: timeout preparing program arguments\n{detail}\n"),
+        )?;
+        return Ok((
+            Ending::TimedOut {
+                limit: deadline.limit,
+            },
+            None,
+        ));
+    }
+    let (argv, report) = invocation.arguments(input, folders, configured?)?;
     let mut parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
         .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
     let env = step_env(input, step)?;
-    let own = step.timeout_s.map_or(MAX_TIMEOUT, |seconds| {
-        Duration::from_secs(u64::from(seconds))
-    });
+    let program = run_step::resolve_program(program, &env);
+    let remaining = deadline.limit.saturating_sub(deadline.start.elapsed());
+    if remaining.is_zero() {
+        write_log(log, "xtask: timeout preparing the program environment\n")?;
+        return Ok((
+            Ending::TimedOut {
+                limit: deadline.limit,
+            },
+            None,
+        ));
+    }
     let spec = ProgramSpec {
-        program: run_step::resolve_program(program, &env),
-        args,
+        program,
+        args: argv,
         env,
         cwd: step_folder(input, step),
-        timeout: left.map_or(own, |left| own.min(left)),
+        timeout: remaining,
         log: log.to_path_buf(),
     };
-    let limit = spec.timeout;
+    let limit = deadline.limit;
     let started = SystemTime::now();
     let run = run_step::run_program_at(&spec, input.place);
     let mut parse = std::borrow::Cow::Borrowed(&step.parse);
@@ -1383,37 +1424,11 @@ fn run_program_step(
         started,
         merge_base: input.context.merge_base,
     };
-    Ok(render::program_ending(&run, limit, parser, &context))
-}
-
-/// `args` without `--locked` for a cargo program in a folder with no `Cargo.lock`: there is no
-/// lock to hold it to, and a library may leave it out of git. The run writes one. With a lock
-/// at the merge base, `--locked` stays, so a change that deletes the lock fails.
-fn locked(
-    (root, dir): (&Path, Option<&str>),
-    merge_base: Option<&str>,
-    program: &str,
-    mut args: Vec<String>,
-) -> Result<Vec<String>, HarnessError> {
-    let lock = match dir.map(|dir| dir.trim_matches('/')) {
-        None | Some("" | ".") => "Cargo.lock".to_owned(),
-        Some(dir) => format!("{dir}/Cargo.lock"),
-    };
-    if program.starts_with("cargo")
-        && args
-            .iter()
-            .take_while(|arg| *arg != "--")
-            .any(|arg| arg == "--locked")
-        && !root.join(&lock).is_file()
-        && !merge_base.map_or(Ok(false), |base| git::has_path(root, base, &lock))?
-    {
-        let mut options = true;
-        args.retain(|arg| {
-            options &= arg != "--";
-            !options || arg != "--locked"
-        });
-    }
-    Ok(args)
+    let launched = run.fault.is_none().then_some(spec.program);
+    Ok((
+        render::program_ending(&run, limit, parser, &context),
+        launched,
+    ))
 }
 
 fn write_log(log: &Path, text: &str) -> Result<(), HarnessError> {

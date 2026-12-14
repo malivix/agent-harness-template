@@ -54,6 +54,7 @@ mod tests {
             },
             tool: None,
             env: BTreeMap::new(),
+            ci_env: BTreeMap::new(),
             env_passthrough: Vec::new(),
             scope: Scope::Workspace,
             packages: PackageFilter::All,

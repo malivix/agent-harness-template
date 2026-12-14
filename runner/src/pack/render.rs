@@ -8,6 +8,7 @@ pub const STEP_KEYS: &[&str] = &[
     "check",
     "tool",
     "env",
+    "ci_env",
     "env_passthrough",
     "scope",
     "packages",

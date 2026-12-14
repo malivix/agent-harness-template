@@ -260,7 +260,8 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `check` | string | An in-process runner check instead of `program`. One of the two is required. |
 | `parser` | string | How the runner reads the output: a pack parser, `exit-code`, `junit`, `sarif`, `lines` or `test-output`. |
 | `tool` | string | A key in `harness/tools.toml`. A missing or wrong version exits 4. |
-| `env` | table of strings | Fixed values added to the cleared environment. |
+| `env` | table of strings | Fixed values for the program. These override inherited values. |
+| `ci_env` | table of strings | With `--ci`, apply these after `env`. Use fixed, nonsecret values. Keep names unique across case. |
 | `scope` | `"workspace"` or `"changed-units"` | Default `"workspace"`. |
 | `packages` | `"all"` or `"lib"` | Default `"all"`. `"lib"` keeps only changed units with a library target, and needs `scope = "changed-units"`. |
 | `when_changed` | list of globs | Skip unless a changed path matches. |

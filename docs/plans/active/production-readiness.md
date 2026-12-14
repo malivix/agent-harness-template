@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [CI environment trial](#can-a-fresh-worker-write-less-test-data) covers program settings, gate loading,
+pack rendering, verification, test fixtures, this repository's gates, the threat model, design, rulings,
+pack guide, harness standard and this plan.
+
 The [Cargo worker trial](#can-cargo-workers-share-more-builds) covers `tools/probe_cargo_workers.py`,
 its tests, the tools threat model, CI tools guide, rulings and this plan.
 
@@ -4278,3 +4282,33 @@ Then repeat with 384 MiB. Start with serial checks. When the build script reads 
 On the marker, send TERM to the Cargo process for that check. Verify the executable and process ID first.
 Confirm a full disk in the first case and termination in the second.
 Both returned 2 without a table. A fresh container passed all three modes.
+
+## Can a fresh worker write less test data?
+
+Yes. Use Linux ARM64, four CPUs, Rust 1.100.1 with Clippy and an offline registry.
+Start from the same runner sources and use fresh target folders. Keep debug and lint settings.
+Run `harness verify fast --ci --step runner-test` at a simulated default branch push.
+Compare the original step and the [CI setting](../../packs.md#set-a-program-value-for-ci).
+Measure elapsed seconds and `du -sk` under each target. Compare sorted passed and ignored test names.
+
+| Test build | Seconds | Debug folder, KiB | Incremental data, KiB | Passed | Ignored |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default | 38.55 | 1,252,936 | 522,220 | 1,327 | 41 |
+| CI setting | 31.50 | 732,104 | 0 | 1,327 | 41 |
+
+The two lists matched. The ignored tests need separate checkouts or tool installations.
+In an earlier trial at `0e83e5a`, alternate the order over two pairs.
+Run `cargo test --locked --offline --no-run --message-format=json` with and without `CARGO_INCREMENTAL=0`.
+All four builds produced the same 28 test target names. Output fell from 1,252,404 to 731,892 KiB.
+Build times were 17.65 and 20.68 s by default, 17.22 and 17.96 s with the setting.
+These trials establish a disk saving. Hosted times can vary.
+
+**Fault and repair.** On macOS and Linux ARM64, give a temporary Cargo library one test.
+Use the same CI setting. Check `2 + 2 == 4`, change the expected value to 5 and restore it.
+With and without `--ci`, exits were 0, 1 and 0. Only local runs wrote incremental files.
+In `runner/`, run `cargo test --locked --offline --lib --test ci_base ci_env`.
+
+**Fixture failure.** Linux returned “Text file busy” when the deadline test launched a new copy of the helper.
+Five repeats passed even before the change. To check for copies, limit a Linux test process to 1 MiB per file.
+Start the built `verify_runner` test executable with `--exact tests::fast_tier_deadline_fails_remaining_steps`.
+The copy exceeded the limit. The Unix link passed with the same deadline and log checks.

@@ -1310,11 +1310,11 @@ fn step_folder(input: &RunInput<'_>, step: &Step) -> PathBuf {
 fn step_env(input: &RunInput<'_>, step: &Step) -> Result<run_step::Env, HarnessError> {
     let mut passthrough = input.context.project.repo.env_passthrough.clone();
     passthrough.extend_from_slice(&step.env_passthrough);
-    let env = run_step::step_env_with(
+    let env = run_step::program_env(
         input.parent_env,
         input.tools_root,
         input.place,
-        &step.env,
+        (&step.env, &step.ci_env),
         &passthrough,
     )?;
     let Action::Program { program, .. } = &step.action else {

@@ -329,6 +329,7 @@ fn harness_step(id: &str) -> Step {
         action: Action::Check(id.to_owned()),
         tool: None,
         env: std::collections::BTreeMap::new(),
+        ci_env: std::collections::BTreeMap::new(),
         env_passthrough: Vec::new(),
         scope: Scope::Workspace,
         packages: PackageFilter::All,

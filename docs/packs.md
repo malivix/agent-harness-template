@@ -196,7 +196,7 @@ For a Cargo test on a fresh worker, add this line to the program step.
 ci_env = { CARGO_INCREMENTAL = "0" }
 ```
 
-With `verify --ci`, the runner applies `ci_env` after `env`. The pinned tools stay first in the search path.
+With `verify --ci`, the runner applies `ci_env` after `env`. The runner keeps the same tool search order.
 Without `--ci`, the program keeps its usual values, even if the shell sets `CI`.
 Other steps keep their settings. Child processes can inherit the values.
 

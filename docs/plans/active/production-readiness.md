@@ -4293,8 +4293,8 @@ Measure elapsed seconds and `du -sk` under each target. Compare sorted passed an
 
 | Test build | Seconds | Debug folder, KiB | Incremental data, KiB | Passed | Ignored |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Default | 38.55 | 1,252,936 | 522,220 | 1,327 | 41 |
-| CI setting | 31.50 | 732,104 | 0 | 1,327 | 41 |
+| Default | 33.92 | 1,252,992 | 522,268 | 1,328 | 41 |
+| CI setting | 30.54 | 732,136 | 0 | 1,328 | 41 |
 
 The two lists matched. The ignored tests need separate checkouts or tool installations.
 In an earlier trial at `0e83e5a`, alternate the order over two pairs.
@@ -4312,3 +4312,9 @@ In `runner/`, run `cargo test --locked --offline --lib --test ci_base ci_env`.
 Five repeats passed even before the change. To check for copies, limit a Linux test process to 1 MiB per file.
 Start the built `verify_runner` test executable with `--exact tests::fast_tier_deadline_fails_remaining_steps`.
 The copy exceeded the limit. The Unix link passed with the same deadline and log checks.
+
+**Upgrade.** On macOS ARM64, install a core folder without Git using the runner and template at `0e83e5a`.
+Add a local program that records `MODE`. Set `env = { MODE = "local" }`.
+With the new runner, preview the upgrade and apply it. Both kept the local gates file.
+Add `ci_env = { MODE = "worker" }`. The old runner rejected the key with exit 3 before launch.
+The new runner wrote `local` without `--ci` and `worker` with it. Another upgrade kept the file and the CI result.

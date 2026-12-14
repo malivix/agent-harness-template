@@ -123,7 +123,7 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 - `--all-crates` includes all packages but retains unit path filters.
 
 The runner passes arguments directly. npm scripts can use a shell.
-The runner clears the environment and adds permitted variables and `env`.
+The runner clears the environment, then adds permitted variables and `env`. With `--ci`, it applies `ci_env` last.
 Before the steps start, each verify run checks each selected tool key once.
 For a direct binary install, check the file against the SHA-256 in `harness/tools.toml`.
 Check before and after the version command. Both hashes share its deadline.

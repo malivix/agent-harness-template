@@ -179,14 +179,20 @@ fn program_input_name(name: &str) -> bool {
 fn check_ci_env(id: &str, values: &BTreeMap<String, String>) -> Result<(), String> {
     let mut names = BTreeSet::new();
     for (name, value) in values {
-        if !program_input_name(name) || !names.insert(name.to_ascii_uppercase()) {
+        if !program_input_name(name) {
             return Err(format!(
-                "step `{id}`: use unique variable names in `ci_env`; omit GH_TOKEN"
+                "step `{id}`: invalid or reserved name in `ci_env`\n\
+                 help: start with an ASCII letter or underscore, then use ASCII letters, digits or underscores. Omit `GH_TOKEN`"
+            ));
+        }
+        if !names.insert(name.to_ascii_uppercase()) {
+            return Err(format!(
+                "step `{id}`: duplicate name in `ci_env`\nhelp: keep names unique even when you ignore case"
             ));
         }
         if value.contains(['{', '\0']) {
             return Err(format!(
-                "step `{id}`: `ci_env` values cannot contain an opening brace or NUL"
+                "step `{id}`: invalid value in `ci_env`\nhelp: use a literal without opening braces or null characters"
             ));
         }
     }
@@ -749,6 +755,23 @@ mod tests {
         }
         let check = "[[fast]]\nid='links'\ncheck='links'\nci_env={MODE='worker'}\n";
         assert!(config_message(parse(check)).contains("ci_env"));
+    }
+
+    #[test]
+    fn ci_env_rejections_explain_how_to_fix_the_name_or_value() {
+        for (fields, hint) in [
+            ("'NAME_*' = 'x'", "ASCII"),
+            ("gh_token = 'x'", "`GH_TOKEN`"),
+            ("Name = 'x', NAME = 'y'", "case"),
+            ("MODE = '{packages}'", "literal"),
+        ] {
+            let text = format!("{PROGRAM}ci_env = {{ {fields} }}\n");
+            let message = config_message(parse(&text));
+            let (_, help) = message
+                .split_once("\nhelp: ")
+                .unwrap_or_else(|| panic!("{message}"));
+            assert!(help.contains(hint), "{message}");
+        }
     }
 
     #[test]

@@ -45,7 +45,7 @@ fn pinned_version(project: &Project) -> &str {
 
 /// `[harness] runner_rev`: `None` when empty, else `Ok` with a full SHA-1 or SHA-256 commit ID
 /// (40 or 64 lowercase hex digits), else `Err` with the value.
-fn runner_rev(project: &Project) -> Option<Result<&str, &str>> {
+pub(crate) fn runner_rev(project: &Project) -> Option<Result<&str, &str>> {
     let rev = project.harness.runner_rev.trim();
     if rev.is_empty() {
         return None;

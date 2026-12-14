@@ -190,7 +190,7 @@ fn sync_upgrade(
     lock: &mut Lock,
     lines: &mut Vec<String>,
 ) -> Result<Vec<String>, HarnessError> {
-    let crate::sync::Rendered { outputs, held } = crate::sync::render_held(root, None)?;
+    let crate::sync::Rendered { outputs, held, .. } = crate::sync::render_held(root, None)?;
     let notes = crate::sync::notes(root, &outputs, "upgrade")?;
     // A CI workflow or git hook that no longer holds what sync last wrote is the project's:
     // it stays, and the generated copy goes next to it (finding 10).

@@ -96,6 +96,7 @@ tool = "sh"
         for (key, _) in std::env::vars_os() {
             let name = key.to_string_lossy();
             if name == "CLAUDECODE"
+                || name == "HARNESS_CI_UNAVAILABLE"
                 || name == "HARNESS_AGENT"
                 || name.starts_with("CLAUDE_CODE_")
                 || name.starts_with("CODEX_")
@@ -938,6 +939,46 @@ test -f .artifacts/release";
             !record.contains("exit code 7"),
             "the parser read a runner note"
         );
+    }
+
+    #[test]
+    fn known_ci_outage_records_unknown_for_a_deferred_gate() {
+        let root = folder("ci_outage");
+        write(
+            &root,
+            "harness/gates.toml",
+            &format!(
+                "{GATES}\n[[fast]]\nid = \"release\"\ncheck = \"links\"\ndefer_to_ci = true\n"
+            ),
+        );
+        let output = as_person()
+            .args(["verify", "fast"])
+            .current_dir(&root)
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .env("HARNESS_CI_UNAVAILABLE", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(
+            text.contains("UNKNOWN")
+                && text.contains("release")
+                && text.contains("1 unknown, 0 deferred"),
+            "{text}"
+        );
+        let folder = std::fs::read_dir(root.join(".artifacts/verify"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(folder.join("quality/release.json")).unwrap())
+                .unwrap();
+        assert_eq!(record["state"], "unknown");
+        let (normal, _, _) = verify_tier(&root, &["fast"]);
+        assert!(normal.status.success(), "{normal:?}");
+        assert!(String::from_utf8_lossy(&normal.stdout).contains("1 deferred"));
     }
 
     #[test]

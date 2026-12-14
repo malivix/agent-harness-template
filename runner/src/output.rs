@@ -1,5 +1,7 @@
 //! The only module of `xtask` that writes to stdout or stderr (CODE-41).
 
+mod stdout;
+
 use std::io::Write;
 
 /// Writes one line to stdout.
@@ -8,12 +10,7 @@ use std::io::Write;
 ///
 /// Returns the error of a failed write.
 pub fn line(text: &str) -> std::io::Result<()> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "this is the one output module of xtask (CODE-41)"
-    )]
-    let mut out = std::io::stdout().lock();
-    writeln!(out, "{}", crate::runner_name::rename(text))
+    stdout::line(&crate::runner_name::rename(text))
 }
 
 /// Writes `question` to stderr and reads one answer line from stdin: true for `y` or `yes`.

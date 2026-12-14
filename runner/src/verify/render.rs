@@ -403,6 +403,13 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
                 ),
             ],
         ),
+        Verdict::CiUnavailable => (
+            RowKind::Unknown,
+            vec![
+                "CI unavailable (HARNESS_CI_UNAVAILABLE=1)".to_owned(),
+                "fix: restore CI and rerun the check on this commit".to_owned(),
+            ],
+        ),
         Verdict::Defer => (RowKind::Defer, vec!["runs with --ci".to_owned()]),
     };
     Some(Row {

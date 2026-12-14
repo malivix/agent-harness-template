@@ -11,6 +11,33 @@ Choose one setup method. Keep the standard installer and every check.
 | Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
 | Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
 
+## Diagnose a stopped CI run
+
+**Proposed (R-258).** Use `harness help` to list commands. Run `harness --version` to see the package version and build revision.
+The revision is the checkout HEAD. It excludes local edits. A source archive can show `unknown`.
+Only the binary fingerprint verifies the executable.
+
+| Symptom | Action |
+| --- | --- |
+| The template clone asks for a username | Check worker access before you rerun CI. A public URL needs anonymous read access. For private source, use an isolated pool and a read-only mirror. |
+| A clean checkout reports generated drift | Compare the build revision with the trusted `[harness] runner_rev`. Install that revision and check again before you run `harness sync`. |
+| CI stopped before the checks ran | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Deferred steps report `UNKNOWN`. Restore CI and check the same commit. |
+
+`harness doctor` reports local conditions. It cannot confirm remote worker access.
+Set the outage flag only for a confirmed outage. It makes no network request and has no effect on `--ci`.
+
+With the [required binary](#require-a-verified-runner) option, set `HARNESS_TEMPLATE_MIRROR`.
+Older workflows still clone the configured URL. Map it to the mirror in the worker's Git configuration.
+Use the exact URL from `[harness] template_repo`. A worker configuration can use this mapping.
+
+```ini
+[url "file:///worker/template.git"]
+    insteadOf = https://example.org/team/private-template.git
+```
+
+As the worker account, clone that URL into an empty folder and check out the pinned commit.
+Confirm that the fast, full and upgrade jobs restore the pinned executable. Keep credentials out of PR jobs.
+
 ## Check a Rust merge before a long build
 
 For a workspace with a committed `Cargo.lock`, check the merged files.

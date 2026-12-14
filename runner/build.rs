@@ -1,0 +1,95 @@
+//! Record the checkout HEAD for diagnostics. A source archive has no known revision.
+
+#[path = "src/child.rs"]
+mod child;
+#[path = "src/output/stdout.rs"]
+mod stdout;
+
+use std::io::{self, Read};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const GIT_LIMIT: Duration = Duration::from_secs(1);
+const MAX_LINE: u64 = 4096;
+
+fn git(args: &[&str]) -> Option<String> {
+    let start = Instant::now();
+    let mut process = Command::new("git")
+        .args(args)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .ok()?;
+    let pipe = process.stdout.take()?;
+    let (writer, reader) = std::sync::mpsc::sync_channel(1);
+    // A descendant can inherit the pipe. Bound the read independently of Git's exit.
+    let worker = std::thread::Builder::new().spawn(move || {
+        let mut line = String::new();
+        if pipe.take(MAX_LINE + 1).read_to_string(&mut line).is_ok()
+            && line.len() as u64 <= MAX_LINE
+        {
+            let _sent = writer.send(line);
+        }
+    });
+    if worker.is_err() {
+        let _stopped = child::stop_child(&mut process);
+        return None;
+    }
+    match child::poll(&mut process, start, GIT_LIMIT) {
+        Ok(Some(status)) if status.success() => reader
+            .recv_timeout(GIT_LIMIT.saturating_sub(start.elapsed()))
+            .ok()
+            .map(|line| line.trim_end().to_owned()),
+        Ok(Some(_)) => None,
+        _ => {
+            let _stopped = child::stop_child(&mut process);
+            None
+        }
+    }
+}
+
+fn watch(name: &str) -> io::Result<bool> {
+    if let Some(path) = git(&["rev-parse", "--git-path", name])
+        && Path::new(&path).exists()
+        && !path.contains(['\n', '\r'])
+    {
+        stdout::line(&format!("cargo:rerun-if-changed={path}"))?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn revision() -> io::Result<Option<String>> {
+    if !Path::new("../.git").exists()
+        || git(&["rev-parse", "--show-prefix"]).as_deref() != Some("runner/")
+    {
+        return Ok(None);
+    }
+    // A linked worktree has its own HEAD and can share refs with another checkout.
+    for name in ["HEAD", "packed-refs", "reftable/tables.list"] {
+        watch(name)?;
+    }
+    if let Some(branch) = git(&["symbolic-ref", "-q", "HEAD"])
+        && !watch(&branch)?
+    {
+        // The next commit can create a loose ref without changing packed-refs.
+        watch("refs/heads")?;
+    }
+    Ok(git(&["rev-parse", "--verify", "HEAD"])
+        .filter(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
+fn main() -> io::Result<()> {
+    stdout::line("cargo:rerun-if-changed=build.rs")?;
+    let head = revision()?;
+    stdout::line(&format!(
+        "cargo:rustc-env=HARNESS_BUILD_REVISION={}",
+        head.as_deref().unwrap_or("unknown")
+    ))
+}

@@ -310,6 +310,8 @@ pub struct Rendered {
     pub outputs: Vec<Output>,
     /// Each trust-bearing key held at the trusted copy's value, as `table.key`.
     pub held: Vec<String>,
+    /// Valid runner commit used by the render, after applying the trusted settings.
+    pub runner_pin: Option<String>,
 }
 
 /// [`render`], with the trust-bearing keys of `harness/project.toml` from the trusted copy
@@ -333,6 +335,9 @@ pub fn render_held(root: &Path, trusted: Option<&str>) -> Result<Rendered, Harne
     Ok(Rendered {
         outputs: render_for(&inputs, &owner_dir)?,
         held: merged.held,
+        runner_pin: ci::runner_rev(&merged.project)
+            .and_then(Result::ok)
+            .map(str::to_owned),
     })
 }
 

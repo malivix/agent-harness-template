@@ -276,7 +276,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         }
     };
     let here = std::env::current_dir().unwrap_or_default();
-    if repo::harness_root(&here).is_none() {
+    let Some(checkout) = repo::harness_root(&here) else {
         let lines = if quiet_run {
             Vec::new()
         } else {
@@ -286,13 +286,26 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             lines,
             code: ExitCode::Success,
         });
-    }
-    let root = repo::main_checkout()?;
-    let facts = collect(&root)?;
+    };
+    let facts = collect(&repo::main_checkout()?)?;
     let (lines, code) = if quiet_run {
         quiet(&facts)
     } else {
-        report(&facts)
+        let mut lines = Vec::new();
+        let project = crate::config::project::trusted::load(&checkout, None)?;
+        if !project.harness.template_repo.trim().is_empty() {
+            lines.push(
+                "CI: verify worker read access to the template. For a private repository, \
+                use a read-only mirror. Local checks cannot confirm CI access."
+                    .to_owned(),
+            );
+            if let Some(Ok(pin)) = crate::sync::ci::runner_rev(&project) {
+                lines.extend(super::revision_hint(pin));
+            }
+        }
+        let (details, code) = report(&facts);
+        lines.extend(details);
+        (lines, code)
     };
     Ok(Report { lines, code })
 }

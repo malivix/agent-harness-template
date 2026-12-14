@@ -4,7 +4,7 @@ use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
 
 /// Time between checks after the first interval.
-const POLL: Duration = Duration::from_millis(10);
+pub(crate) const POLL: Duration = Duration::from_millis(10);
 
 /// Maximum time for the OS helper to signal a group or for a killed child to exit.
 pub(crate) const CLEANUP_LIMIT: Duration = Duration::from_secs(1);
@@ -15,7 +15,7 @@ pub(crate) fn poll(
     start: Instant,
     limit: Duration,
 ) -> std::io::Result<Option<ExitStatus>> {
-    match poll_before_reap(child, start, limit)? {
+    match poll_before_reap(child, start, limit, || false)? {
         None => child.try_wait(),
         status => Ok(status),
     }
@@ -27,9 +27,16 @@ pub(crate) fn poll_before_reap(
     child: &mut Child,
     start: Instant,
     limit: Duration,
+    is_cancelled: impl Fn() -> bool,
 ) -> std::io::Result<Option<ExitStatus>> {
     poll_until(
-        || limit.saturating_sub(start.elapsed()),
+        || {
+            if is_cancelled() {
+                Duration::ZERO
+            } else {
+                limit.saturating_sub(start.elapsed())
+            }
+        },
         || child.try_wait(),
         std::thread::sleep,
     )

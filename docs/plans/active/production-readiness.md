@@ -4675,3 +4675,33 @@ The six tests cover PR and review events. Direct branch comparisons keep the usu
 Each process reads the preview event once. The input bound allows room for a
 [25 MB webhook payload](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
 An older runner built from the base still uses its own comparison logic until that base contains the fix.
+
+### What if the CI caller stops the CLI?
+
+At `be99c3c`, stopping the CLI left the active CI step running.
+The next job could not take the build lock. The step had time left on its own clock.
+
+| Kill the CLI while this process holds the lock | Before | With R-251 |
+| --- | --- | --- |
+| Worker under a program step | Held | Released |
+| Worker with the output pipe of an exited test lister | Held | Released |
+| Verifier built from the merge base | Held | Released |
+
+In `runner/`, run `cargo test --locked --offline --test ci_base cancelled_ci_` on Linux or macOS.
+The worker sends a loopback message once it owns the lock. Stop the CLI and wait for cleanup.
+A fourth case stops the CLI during the final Git query. Let the query finish.
+An intermediate build published a completed gate in this case.
+The verifier now checks for cancellation before publishing the gate, including after staging a snapshot.
+On Linux ARM64 the three lock controls failed against the original binary.
+The fourth failed against the intermediate build. Four repeats passed on the candidate.
+
+For a separate trial, use nextest 0.9.152 on a one-test Rust workspace.
+Have the test lock a file, write its PID and wait on a second lock held by the fixture.
+Run `harness verify full --ci --step test-all` in a fresh process group. Confirm the test has its own group.
+Send TERM, KILL or INT to the CLI, or TERM to the CLI group. Use a fresh run for each signal.
+Check the first lock before releasing the second. On Linux ARM64 the original held it after one second in all four cases.
+The candidate released it in all 12 trials. All 12 immediate reruns passed.
+
+The trial stopped the caller. It did not kill every process at once.
+A worker crash, an older nested verifier or a detached process can still require isolation.
+Check cancellation on the target worker and verify service cleanup before rollout.

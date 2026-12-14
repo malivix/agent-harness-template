@@ -1,0 +1,95 @@
+//! Keep the CI group owner alive when the caller stops the CLI.
+//!
+//! The CLI holds one end of a socket until the verifier exits. Only the
+//! verifier owns the step handles. It can stop each group before reaping
+//! the leader, even if the CLI received an uncatchable signal.
+
+use crate::exit::HarnessError;
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix {
+    use std::io::{self, Read};
+    use std::os::fd::{AsFd, OwnedFd};
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, ExitCode};
+    use std::sync::OnceLock;
+
+    pub(super) static PARENT: OnceLock<UnixStream> = OnceLock::new();
+    const WORKER: &str = "harness:ci-verifier";
+
+    /// Start one verifier for a CI invocation. Return its status to the caller.
+    /// The verifier itself returns `None` and runs the normal command.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the control socket or the verifier fails to start.
+    pub fn supervise(args: &[String]) -> io::Result<Option<ExitCode>> {
+        if args.first().is_none_or(|s| s != "verify") || !args.iter().any(|s| s == "--ci") {
+            return Ok(None);
+        }
+        if std::env::args_os()
+            .next()
+            .is_some_and(|name| name == WORKER)
+        {
+            let socket = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+            socket.peer_addr()?;
+            socket.set_nonblocking(true)?;
+            PARENT
+                .set(socket)
+                .map_err(|_socket| io::Error::other("duplicate CI parent"))?;
+            return Ok(None);
+        }
+        let (parent, worker) = UnixStream::pair()?;
+        let status = Command::new(std::env::current_exe()?)
+            .arg0(WORKER)
+            .args(args)
+            .process_group(0)
+            .stdin(OwnedFd::from(worker))
+            .status()?;
+        drop(parent);
+        Ok(Some(
+            status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .map_or(ExitCode::FAILURE, ExitCode::from),
+        ))
+    }
+
+    pub(super) fn is_cancelled() -> bool {
+        PARENT.get().is_some_and(|mut socket| {
+            // The parent never sends data. Recheck a transient interruption
+            // on the next poll. Treat any other error as a dropped parent.
+            !matches!(socket.read(&mut [0]), Err(error) if matches!(
+                error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+            ))
+        })
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use unix::supervise;
+
+pub(crate) fn is_supervised() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::PARENT.get().is_some();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    false
+}
+
+pub(crate) fn is_cancelled() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::is_cancelled();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    false
+}
+
+pub(crate) fn check() -> Result<(), HarnessError> {
+    if is_cancelled() {
+        return Err(HarnessError::Environment {
+            what: "CI verification cancelled".to_owned(),
+            install: "run verification in a fresh checkout".to_owned(),
+        });
+    }
+    Ok(())
+}

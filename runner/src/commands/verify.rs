@@ -210,6 +210,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
 /// Runs `verify` on the current checkout. The deadline clock starts once the run holds the
 /// checkout lock, so a wait never turns into `timeout` rows.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    crate::verify::cancellation::check()?;
     if let Some(root) = std::env::current_dir()
         .ok()
         .and_then(|here| crate::workspace::root_of(&here))
@@ -889,6 +890,7 @@ fn finish_run(
     taken: Option<&snapshot::Snapshot>,
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
+    crate::verify::cancellation::check()?;
     logs::copy_records_from(&records.gate, run_dir)?;
     crate::verify::failure::Failure::write_all(run_dir, rows)?;
     let root = records.root;
@@ -1251,6 +1253,7 @@ fn run_steps_in(
     let folders = input.expansion.folders();
     let mut locks = BaseLocks::new(input.root, input.context.merge_base);
     for invocation in expanded {
+        crate::verify::cancellation::check()?;
         let planned = &invocation.planned;
         junit::check_id(&planned.step)?;
         let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
@@ -1514,6 +1517,7 @@ fn run_program_step(
     let limit = deadline.limit;
     let started = SystemTime::now();
     let run = run_step::run_program_at(&spec, input.place);
+    crate::verify::cancellation::check()?;
     let mut parse = std::borrow::Cow::Borrowed(&step.parse);
     if let Some(path) = report {
         if !junit::regular(Path::new(&path)) {

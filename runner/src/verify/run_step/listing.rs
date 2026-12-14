@@ -83,13 +83,30 @@ fn streams(
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     for _ in 0..2 {
-        let left = deadline.limit.saturating_sub(deadline.start.elapsed());
-        let result = receive.recv_timeout(left).map_err(|error| match error {
-            mpsc::RecvTimeoutError::Disconnected => io::Error::other("output reader stopped"),
-            mpsc::RecvTimeoutError::Timeout => {
-                io::Error::new(io::ErrorKind::TimedOut, "command timed out before EOF")
+        let result = loop {
+            let left = deadline.limit.saturating_sub(deadline.start.elapsed());
+            let interval = if crate::verify::cancellation::is_supervised() {
+                left.min(crate::child::POLL)
+            } else {
+                left
+            };
+            if crate::verify::cancellation::is_cancelled() {
+                return Err(io::Error::other("CI verification cancelled"));
             }
-        })??;
+            match receive.recv_timeout(interval) {
+                Ok(data) => break data?,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(io::Error::other("output reader stopped"));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) if interval < left => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "command timed out before EOF",
+                    ));
+                }
+            }
+        };
         match result {
             (Pipe::Stdout, data) => stdout = data,
             (Pipe::Stderr, data) => stderr = data,
@@ -121,7 +138,15 @@ pub(crate) fn capture_output(
     command: &mut Command,
     deadline: Option<Deadline>,
 ) -> io::Result<Listing> {
-    let Some(deadline) = deadline else {
+    // An untimed full check still has to release the group on cancellation.
+    let supervised = || {
+        crate::verify::cancellation::is_supervised().then(|| Deadline {
+            start: std::time::Instant::now(),
+            limit: std::time::Duration::MAX,
+            place: crate::verify::plan::Place::Ci,
+        })
+    };
+    let Some(deadline) = deadline.or_else(supervised) else {
         return Ok(match command.output() {
             Ok(output) => Listing::Output(ProgramOutput {
                 status: output.status.code(),
@@ -157,7 +182,10 @@ pub(crate) fn bounded_output(
         Err(error) => return Ok(Listing::StartError(error)),
     };
     let (stdout, stderr) = streams(&mut child, deadline, mode).map_err(|error| {
-        let (_, note) = stop_unreaped(&mut child, deadline.start, group);
+        let (run, note) = stop_unreaped(&mut child, deadline.start, group);
+        if let Some(detail) = run.fault {
+            return io::Error::other(detail);
+        }
         match note {
             Some(note) => io::Error::new(error.kind(), format!("{error}\n{note}")),
             None => error,

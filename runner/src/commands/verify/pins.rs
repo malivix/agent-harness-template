@@ -209,10 +209,10 @@ fn running_version(
         .filter(|folder| *folder != pinned)
         .map(|folder| folder.join(&file))
         .find(|candidate| candidate.is_file());
-    if let Some(limit) = deadline {
-        limit.check()?;
-    }
     let Some(found) = found else {
+        if let Some(limit) = deadline {
+            limit.check()?;
+        }
         return Ok("missing".to_owned());
     };
     Ok(match probe_before(&found, tool, deadline)? {
@@ -389,9 +389,23 @@ mod tests {
         );
     }
 
+    fn check_expired_fallback(root: &Path, path: Option<&OsStr>) {
+        let pins = ToolsFile::load(root).unwrap();
+        let limit = Deadline {
+            start: Instant::now(),
+            limit: Duration::ZERO,
+            place: Place::Local,
+        };
+        let failure =
+            running_version(root, pins.tool("fake").unwrap(), path, Some(limit)).unwrap_err();
+        assert_eq!(failure.exit_code(), ExitCode::Environment);
+        assert!(failure.to_string().contains("deadline"), "{failure}");
+    }
+
     #[test]
     fn expired_tier_cannot_accept_an_absent_fallback() {
         let fixture = fixture("expired_tier_absent");
+        check_expired_fallback(fixture.root(), None);
         let planned = [program("step", Some("fake"), Verdict::Run)];
         let mut runtime = Runtime::new(None, Tier::Fast, Instant::now(), Place::Local);
         runtime.limit = Some(Duration::ZERO);
@@ -414,6 +428,7 @@ mod tests {
         install(&fixture, "1.2.3");
         let global = fixture.root().join("global");
         std::fs::rename(tools::bin_folder(fixture.root()), &global).unwrap();
+        check_expired_fallback(fixture.root(), Some(global.as_os_str()));
         let planned = [program("step", Some("fake"), Verdict::Run)];
         let mut runtime = Runtime::new(
             Some(global.as_os_str()),

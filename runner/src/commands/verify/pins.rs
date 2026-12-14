@@ -12,14 +12,16 @@
 //! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
 //! decision log, an owner-reversible ruling).
 
+use crate::verify::run_step::{Deadline, Listing, capture_output};
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::OsStr;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use crate::config::gates::Action;
+use crate::config::gates::{Action, FAST_DEADLINE_S};
 use crate::config::tools::{self, Installed, ToolsFile};
 use crate::exit::HarnessError;
-use crate::verify::plan::{PlannedStep, Verdict};
+use crate::verify::plan::{Place, PlannedStep, Tier, Verdict};
 
 /// The variable that lets a local run use tools that are not the pinned copies. nexo's name,
 /// [`LEGACY_ALLOW_UNPINNED`], works too.
@@ -43,11 +45,31 @@ pub(super) enum Policy {
 /// The note each step with an unpinned tool prints, by step ID. Empty when every pin holds.
 pub type Unpinned = BTreeMap<String, String>;
 
+/// The same tier clock and execution environment as the planned steps.
+pub(super) struct Runtime<'a> {
+    path: Option<&'a OsStr>,
+    started: Instant,
+    pub(super) limit: Option<Duration>,
+    place: Place,
+}
+
+impl<'a> Runtime<'a> {
+    pub(super) fn new(path: Option<&'a OsStr>, tier: Tier, started: Instant, place: Place) -> Self {
+        let limit = (tier == Tier::Fast).then(|| Duration::from_secs(u64::from(FAST_DEADLINE_S)));
+        Self {
+            path,
+            started,
+            limit,
+            place,
+        }
+    }
+}
+
 /// Checks the pin of each program step that runs and names a `tool`.
 ///
 /// The pins come from `harness/tools.toml` under `root`, and the installed copies from
 /// `.harness/tools/bin` under `tools_root`, the main checkout of `root`. `policy` is
-/// [`Policy::AllowUnpinned`] only for a local run with [`ALLOW_UNPINNED`] set to `1`. `path`
+/// [`Policy::AllowUnpinned`] only for a local run with [`ALLOW_UNPINNED`] set to `1`. `runtime.path`
 /// is the `PATH` of the xtask process, where an unpinned copy is looked up.
 ///
 /// # Errors
@@ -60,20 +82,26 @@ pub(super) fn check(
     tools_root: &Path,
     planned: &[PlannedStep],
     policy: Policy,
-    path: Option<&OsStr>,
+    runtime: &Runtime<'_>,
 ) -> Result<Unpinned, HarnessError> {
     let mut wanted = planned
         .iter()
         .filter(|entry| entry.verdict == Verdict::Run)
         .filter(|entry| matches!(entry.step.action, Action::Program { .. }))
-        .filter_map(|entry| Some((entry.step.id.as_str(), entry.step.tool.as_deref()?)))
+        .filter_map(|entry| {
+            Some((
+                entry.step.id.as_str(),
+                entry.step.tool.as_deref()?,
+                entry.step.timeout_s,
+            ))
+        })
         .peekable();
     let mut unpinned = Unpinned::new();
     if wanted.peek().is_none() {
         return Ok(unpinned);
     }
     let file = ToolsFile::load(root)?;
-    let probe = |step: &str, key: &str| -> Result<Option<String>, HarnessError> {
+    let probe = |step: &str, key: &str, seconds| -> Result<Option<String>, HarnessError> {
         let tool = file.tool(key).ok_or_else(|| HarnessError::Config {
             path: Path::new("harness").join("gates.toml"),
             line: None,
@@ -82,7 +110,13 @@ pub(super) fn check(
                  the row or drop the key"
             ),
         })?;
-        let found = match tools::probe_installed(tools_root, tool)? {
+        let deadline = super::builtin::check_deadline(
+            (runtime.started, runtime.limit),
+            (Instant::now(), seconds),
+            runtime.place,
+        );
+        let binary = tools::binary_path(tools_root, key);
+        let found = match probe_before(&binary, tool, deadline)? {
             Installed::Version(version) if version == tool.version => return Ok(None),
             Installed::Version(version) => format!("reports {version}"),
             Installed::Unreadable => "reports no version".to_owned(),
@@ -93,25 +127,48 @@ pub(super) fn check(
                 what: format!(
                     "step {step} needs {key} {}, and {} {found}",
                     tool.version,
-                    tools::binary_path(tools_root, key).display()
+                    binary.display()
                 ),
                 install: recovery(root, tools_root, tool),
             });
         }
-        let ran = running_version(tools_root, tool, path)?;
+        let ran = running_version(tools_root, tool, runtime.path, deadline)?;
         Ok(Some(format!("UNPINNED {key} {ran} (pin {})", tool.version)))
     };
     let mut probe_results = BTreeMap::new();
-    for (step, key) in wanted {
+    for (step, key, seconds) in wanted {
         let note = match probe_results.entry(key) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(probe(step, key)?),
+            Entry::Vacant(entry) => entry.insert(probe(step, key, seconds)?),
         };
         if let Some(note) = note {
             unpinned.insert(step.to_owned(), note.clone());
         }
     }
     Ok(unpinned)
+}
+
+/// Check the deadline again after parsing, even for an absent tool.
+fn probe_before(
+    path: &Path,
+    tool: &tools::Tool,
+    deadline: Option<Deadline>,
+) -> Result<Installed, HarnessError> {
+    let result = tools::probe_with(path, tool, |command| {
+        match capture_output(command, deadline)? {
+            Listing::StartError(error) => Err(error),
+            Listing::Output(output) => tools::reported_version(
+                output.status,
+                &output.stdout,
+                &output.stderr,
+                deadline.map(|d| d.start + d.limit),
+            ),
+        }
+    })?;
+    if let Some(limit) = deadline {
+        limit.check()?;
+    }
+    Ok(result)
 }
 
 /// Check the shared recipe only after a pin fails. A reinstall cannot resolve
@@ -141,6 +198,7 @@ fn running_version(
     tools_root: &Path,
     tool: &tools::Tool,
     path: Option<&OsStr>,
+    deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
     let file = format!("{}{}", tool.key, std::env::consts::EXE_SUFFIX);
     let pinned = tools::bin_folder(tools_root);
@@ -152,9 +210,12 @@ fn running_version(
         .map(|folder| folder.join(&file))
         .find(|candidate| candidate.is_file());
     let Some(found) = found else {
+        if let Some(limit) = deadline {
+            limit.check()?;
+        }
         return Ok("missing".to_owned());
     };
-    Ok(match tools::probe_at(&found, tool)? {
+    Ok(match probe_before(&found, tool, deadline)? {
         Installed::Version(version) => version,
         Installed::Unreadable => "unknown".to_owned(),
         Installed::Absent => "missing".to_owned(),
@@ -194,6 +255,22 @@ mod tests {
             verdict,
             gate_diff: false,
         }
+    }
+
+    fn check(
+        root: &Path,
+        tools_root: &Path,
+        planned: &[PlannedStep],
+        policy: Policy,
+        path: Option<&OsStr>,
+    ) -> Result<Unpinned, HarnessError> {
+        super::check(
+            root,
+            tools_root,
+            planned,
+            policy,
+            &Runtime::new(path, Tier::Fast, Instant::now(), Place::Local),
+        )
     }
 
     fn fixture(test: &str) -> Fixture {
@@ -310,6 +387,66 @@ mod tests {
             unpinned.get("step").map(String::as_str),
             Some("UNPINNED fake missing (pin 1.2.3)")
         );
+    }
+
+    fn check_expired_fallback(root: &Path, path: Option<&OsStr>) {
+        let pins = ToolsFile::load(root).unwrap();
+        let limit = Deadline {
+            start: Instant::now(),
+            limit: Duration::ZERO,
+            place: Place::Local,
+        };
+        let failure =
+            running_version(root, pins.tool("fake").unwrap(), path, Some(limit)).unwrap_err();
+        assert_eq!(failure.exit_code(), ExitCode::Environment);
+        assert!(failure.to_string().contains("deadline"), "{failure}");
+    }
+
+    #[test]
+    fn expired_tier_cannot_accept_an_absent_fallback() {
+        let fixture = fixture("expired_tier_absent");
+        check_expired_fallback(fixture.root(), None);
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let mut runtime = Runtime::new(None, Tier::Fast, Instant::now(), Place::Local);
+        runtime.limit = Some(Duration::ZERO);
+        let failure = super::check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::AllowUnpinned,
+            &runtime,
+        )
+        .unwrap_err();
+        assert_eq!(failure.exit_code(), ExitCode::Environment);
+        assert!(failure.to_string().contains("deadline"), "{failure}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn expired_tier_prevents_even_the_global_version_probe() {
+        let fixture = fixture("expired_tier_global_probe");
+        install(&fixture, "1.2.3");
+        let global = fixture.root().join("global");
+        std::fs::rename(tools::bin_folder(fixture.root()), &global).unwrap();
+        check_expired_fallback(fixture.root(), Some(global.as_os_str()));
+        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let mut runtime = Runtime::new(
+            Some(global.as_os_str()),
+            Tier::Fast,
+            Instant::now(),
+            Place::Local,
+        );
+        runtime.limit = Some(Duration::ZERO);
+        let failure = super::check(
+            fixture.root(),
+            fixture.root(),
+            &planned,
+            Policy::AllowUnpinned,
+            &runtime,
+        )
+        .unwrap_err();
+        assert_eq!(failure.exit_code(), ExitCode::Environment);
+        assert!(failure.to_string().contains("deadline"), "{failure}");
     }
 
     #[cfg(unix)]

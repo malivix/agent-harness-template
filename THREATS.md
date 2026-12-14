@@ -12,7 +12,7 @@ Date: 2026-12-14
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps, test list commands and tool version probes. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before the shared reader starts a version command or retries it. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
 | Test | [Program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 
@@ -23,12 +23,12 @@ Other checks can inherit the parent environment.
 
 | Field | Value |
 | --- | --- |
-| Paths | [CI timeout](runner/src/verify/run_step.rs), [test discovery](runner/src/verify/run_step/listing.rs) |
+| Paths | [CI timeout](runner/src/verify/run_step.rs), [output capture](runner/src/verify/run_step/listing.rs), [version checks](runner/src/commands/verify/pins.rs) |
 | Asset | Build locks and unrelated processes on the worker. |
-| Attacker | A contributor whose test ignores termination or starts a separate process group. |
+| Attacker | A contributor whose test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Force the original group to stop. |
-| Test | [Separate test group and resistant worker](runner/tests/ci_base.rs) |
+| Mitigation | During verification, bound version output and wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Force the original group to stop. |
+| Test | [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs) |
 | Last review | 2026-12-14 |
 
 Detached workers can survive. Use disposable workers and isolate retries.

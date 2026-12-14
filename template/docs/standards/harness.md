@@ -125,7 +125,11 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 The runner passes arguments directly. npm scripts can use a shell.
 The runner clears the environment and adds permitted variables and `env`.
 Before the steps start, each verify run checks each selected tool key once.
-Tool version commands do not inherit `GH_TOKEN`. Each step still runs its own command.
+Tool version commands do not inherit `GH_TOKEN`.
+The first selected step for each key supplies the version check's `timeout_s`.
+The check and any local fallback share that limit and the remaining fast tier time.
+Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.
+Each step keeps its own command and time limit.
 For pinned steps, `PATH` starts with the main checkout's `.harness/tools/bin`. Other steps can use project tools first.
 
 Local runs in one checkout share `.artifacts/verify.lock`. A second run waits.

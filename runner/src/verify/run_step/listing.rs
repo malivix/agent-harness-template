@@ -1,4 +1,4 @@
-//! Wait for the test list, diagnostics and exit under one deadline.
+//! Wait for command output, diagnostics and exit under one deadline.
 
 use std::io::{self, Read};
 use std::process::{Child, Command, Stdio};
@@ -16,54 +16,65 @@ pub(crate) enum Listing {
 
 const STREAM_BYTES: u64 = 128 * 1024 * 1024;
 
-fn fault(what: impl std::fmt::Display) -> HarnessError {
-    HarnessError::Environment {
-        what: format!("test discovery: {what}"),
-        install: "check the step times and the list command in a clean checkout".to_owned(),
-    }
-}
-
-type Stream = Receiver<Result<Vec<u8>, HarnessError>>;
+type Stream = Receiver<io::Result<Vec<u8>>>;
 
 /// Both pipes must drain concurrently. Only the caller holds the child handle.
-fn reader(pipe: Option<impl Read + Send + 'static>) -> Result<Stream, HarnessError> {
-    let pipe = pipe.ok_or_else(|| fault("missing output pipe"))?;
+fn reader(pipe: Option<impl Read + Send + 'static>) -> io::Result<Stream> {
+    let pipe = pipe.ok_or_else(|| io::Error::other("missing output pipe"))?;
     let (send, receive) = mpsc::sync_channel(1);
-    std::thread::Builder::new()
-        .spawn(move || {
-            let mut bytes = Vec::new();
-            let result = match pipe.take(STREAM_BYTES + 1).read_to_end(&mut bytes) {
-                Err(error) => Err(fault(error)),
-                Ok(count) if count as u64 > STREAM_BYTES => {
-                    Err(fault("a test list stream exceeded 128 MiB"))
-                }
-                Ok(_) => Ok(bytes),
-            };
-            drop(send.try_send(result));
-        })
-        .map_err(fault)?;
+    std::thread::Builder::new().spawn(move || {
+        let mut bytes = Vec::new();
+        let result = match pipe.take(STREAM_BYTES + 1).read_to_end(&mut bytes) {
+            Err(error) => Err(error),
+            Ok(count) if count as u64 > STREAM_BYTES => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "an output stream exceeded 128 MiB",
+            )),
+            Ok(_) => Ok(bytes),
+        };
+        drop(send.try_send(result));
+    })?;
     Ok(receive)
 }
 
-fn streams(child: &mut Child, deadline: Deadline) -> Result<(Vec<u8>, Vec<u8>), HarnessError> {
+fn streams(child: &mut Child, deadline: Deadline) -> io::Result<(Vec<u8>, Vec<u8>)> {
     let out = reader(child.stdout.take())?;
     let err = reader(child.stderr.take())?;
     let receive = |stream: Stream| {
         let left = deadline.limit.saturating_sub(deadline.start.elapsed());
         stream.recv_timeout(left).map_err(|error| match error {
-            mpsc::RecvTimeoutError::Disconnected => fault("list reader stopped"),
-            mpsc::RecvTimeoutError::Timeout => fault("list command timed out before EOF"),
+            mpsc::RecvTimeoutError::Disconnected => io::Error::other("output reader stopped"),
+            mpsc::RecvTimeoutError::Timeout => {
+                io::Error::new(io::ErrorKind::TimedOut, "command timed out before EOF")
+            }
         })?
     };
     Ok((receive(out)?, receive(err)?))
 }
 
-/// Keep the leader unreaped until EOF on both pipes. Its ID still identifies the group
-/// if the command exits before a worker closes its copy of stdout or stderr.
+/// A list command with no configured deadline can use the normal process wait.
 pub(crate) fn list_output(
     command: &mut Command,
     deadline: Option<Deadline>,
 ) -> Result<Listing, HarnessError> {
+    capture_output(command, deadline).map_err(|error| HarnessError::Environment {
+        what: format!("test discovery: {error}"),
+        install: "check the step times and the list command in a clean checkout".to_owned(),
+    })
+}
+
+fn check_time(deadline: Deadline) -> io::Result<()> {
+    deadline
+        .check()
+        .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error.to_string()))
+}
+
+/// Keep the leader unreaped until EOF on both pipes. Its ID still identifies the group
+/// if the command exits before a worker closes its copy of stdout or stderr.
+pub(crate) fn capture_output(
+    command: &mut Command,
+    deadline: Option<Deadline>,
+) -> io::Result<Listing> {
     let Some(deadline) = deadline else {
         return Ok(match command.output() {
             Ok(output) => Listing::Output(ProgramOutput {
@@ -74,7 +85,7 @@ pub(crate) fn list_output(
             Err(error) => Listing::StartError(error),
         });
     };
-    deadline.check()?;
+    check_time(deadline)?;
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -87,21 +98,23 @@ pub(crate) fn list_output(
     let (stdout, stderr) = streams(&mut child, deadline).map_err(|error| {
         let (_, note) = stop_unreaped(&mut child, deadline.start, group);
         match note {
-            Some(note) => fault(format!("{error}\n{note}")),
+            Some(note) => io::Error::new(error.kind(), format!("{error}\n{note}")),
             None => error,
         }
     })?;
     let (run, note) = wait(child, deadline.limit, deadline.start, group);
     if run.timed_out {
-        return Err(fault(
-            note.as_deref()
-                .unwrap_or("list command timed out after EOF"),
-        ));
+        let mut detail = String::from("command timed out after EOF");
+        if let Some(note) = note {
+            detail.push('\n');
+            detail.push_str(&note);
+        }
+        return Err(io::Error::new(io::ErrorKind::TimedOut, detail));
     }
     if let Some(error) = run.fault {
-        return Err(fault(error));
+        return Err(io::Error::other(error));
     }
-    deadline.check()?;
+    check_time(deadline)?;
     Ok(Listing::Output(ProgramOutput {
         status: run.output.status,
         stdout,

@@ -1,0 +1,50 @@
+name: review scheduling experiment
+on:
+  push:
+    branches: [codex/review-scheduling]
+    paths: [.github/workflows/review-trial.yml]
+permissions: {}
+jobs:
+  note-worker:
+    name: probe-note-worker${{ fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ !(fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').review.state == 'commented') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  note-result:
+    name: probe-note-result${{ fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ always() && !(fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"COMMENTED"} }').review.state == 'commented') }}
+    needs: note-worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  approved-worker:
+    name: probe-approved-worker${{ fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ !(fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"approved"} }').review.state == 'commented') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  changes-worker:
+    name: probe-changes-worker${{ fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ !(fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":"changes_requested"} }').review.state == 'commented') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  revoked-worker:
+    name: probe-revoked-worker${{ fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ !(fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"dismissed","review":{"state":"commented"} }').review.state == 'commented') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  missing-worker:
+    name: probe-missing-worker${{ fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').review.state == 'commented' && ' (comment)' || '' }}
+    if: ${{ !(fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').event_name == 'pull_request_review' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').action == 'submitted' && fromJSON('{"event_name":"pull_request_review","action":"submitted","review":{"state":null} }').review.state == 'commented') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true

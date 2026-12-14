@@ -209,6 +209,148 @@ test "$1" != broken
     }
 
     #[cfg(unix)]
+    fn binary_project(name: &str) -> (PathBuf, String) {
+        use harness_runner::commands::tools_install::record_path;
+        use harness_runner::hash::sha256_file;
+        let root = pinned_project(name, &[("lint", "fake")]);
+        let path = ".harness/tools/bin/fake";
+        write(
+            &root,
+            path,
+            r#"#!/bin/sh
+echo "$1" >> "${0%/*}/../../../invocations"
+echo fake 1.2.3
+"#,
+        );
+        let hash = sha256_file(&root.join(path)).unwrap();
+        let record = record_path(&root, "fake");
+        std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+        std::fs::write(record, &hash).unwrap();
+        pin_binary(&root, &"0".repeat(64));
+        (root, hash.to_ascii_uppercase())
+    }
+
+    #[cfg(unix)]
+    fn pin_binary(root: &Path, digest: &str) {
+        write(
+            root,
+            "harness/tools.toml",
+            &format!(
+                "[tool.fake]\nversion='1.2.3'\nsource='https://example.test/fake'\nurl='https://example.test/fake/file'\nsha256='{digest}'\n"
+            ),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_digest_change_blocks_verify_before_the_probe() {
+        let (root, digest) = binary_project("changed_digest_verify");
+        let output = verify_pins(&root);
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        assert!(!root.join("invocations").exists());
+        pin_binary(&root, &digest);
+        let repaired = verify_pins(&root);
+        assert!(repaired.status.success(), "{repaired:?}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("invocations")).unwrap(),
+            "--version\nlint\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_digest_change_blocks_doctor_before_the_probe() {
+        let (root, digest) = binary_project("changed_digest_doctor");
+        let doctor = || {
+            as_person()
+                .current_dir(&root)
+                .arg("doctor")
+                .output()
+                .unwrap()
+        };
+        let output = doctor();
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        assert!(!root.join("invocations").exists());
+        pin_binary(&root, &digest);
+        let repaired = doctor();
+        assert!(repaired.status.success(), "{repaired:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_digest_change_invalidates_a_matching_local_record() {
+        use harness_runner::commands::tools_install::trusted_install;
+        use harness_runner::config::tools::ToolsFile;
+        let (root, digest) = binary_project("changed_digest_install");
+        let trusted = || {
+            let tools = ToolsFile::load(&root).unwrap();
+            trusted_install(&root, tools.tool("fake").unwrap()).unwrap()
+        };
+        assert!(!trusted());
+        assert!(!root.join("invocations").exists());
+        pin_binary(&root, &digest);
+        assert!(trusted());
+        // A Cargo source build need not match the optional release shortcut.
+        write(
+            &root,
+            "harness/tools.toml",
+            &format!(
+                "[tool.fake]\nversion='1.2.3'\nsource='https://example.test/fake'\ninstall='cargo'\nsha256='{}'\n",
+                "0".repeat(64)
+            ),
+        );
+        assert!(trusted());
+        assert!(verify_pins(&root).status.success());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_digest_change_blocks_the_installed_version_reader() {
+        use harness_runner::config::tools::{ToolsFile, installed_version};
+        let (root, digest) = binary_project("changed_digest_reader");
+        let probe = || {
+            let tools = ToolsFile::load(&root).unwrap();
+            installed_version(&root, tools.tool("fake").unwrap())
+        };
+        let reason = probe().unwrap_err().to_string();
+        assert!(
+            reason.contains("SHA-256") && reason.contains("fake"),
+            "{reason}"
+        );
+        assert!(!root.join("invocations").exists());
+        pin_binary(&root, &digest);
+        assert_eq!(probe().unwrap().as_deref(), Some("1.2.3"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_digest_change_during_the_probe_blocks_the_gate() {
+        let (root, _) = binary_project("changed_digest_swap");
+        let path = ".harness/tools/bin/fake";
+        write(
+            &root,
+            path,
+            r#"#!/bin/sh
+echo probe >> events
+echo fake 1.2.3
+mv replacement "$0"
+"#,
+        );
+        std::fs::copy(root.join(path), root.join("replacement")).unwrap();
+        write(&root, "replacement", "#!/bin/sh\necho gate >> events\n");
+        pin_binary(
+            &root,
+            &harness_runner::hash::sha256_file(&root.join(path)).unwrap(),
+        );
+        let output = verify_pins(&root);
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("events")).unwrap(),
+            "probe\n"
+        );
+    }
+
+    #[cfg(unix)]
     #[test]
     fn doctor_version_probe_cannot_read_the_review_token() {
         let root = folder("doctor_probe");

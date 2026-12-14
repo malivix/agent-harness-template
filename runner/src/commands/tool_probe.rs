@@ -2,6 +2,7 @@
 
 use std::io::{self, IsTerminal};
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
@@ -23,12 +24,11 @@ pub(super) fn setup_deadline(seconds: Option<u32>) -> Deadline {
 }
 
 /// Use the first step that names the key in the selected tier or in tier order.
-pub(super) fn installed(
-    root: &Path,
+pub(super) fn tool_deadline(
     tool: &tools::Tool,
     gates: Option<&GatesFile>,
     tier: Option<Tier>,
-) -> Result<Installed, HarnessError> {
+) -> Deadline {
     let seconds = gates.and_then(|file| {
         [Tier::Fast, Tier::Full, Tier::Scheduled]
             .into_iter()
@@ -37,8 +37,74 @@ pub(super) fn installed(
             .filter(|step| step.tool.as_deref() == Some(&tool.key))
             .find_map(|step| step.timeout_s)
     });
+    setup_deadline(seconds)
+}
+
+/// Capture can finish within the limit while parsing ends too late.
+fn read_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<String> {
+    let digest = crate::hash::digest_in(&String::from_utf8_lossy(stdout));
+    if deadline.is_some_and(|limit| limit.start.elapsed() >= limit.limit) {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "hash parsing timed out",
+        ));
+    }
+    digest.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing SHA-256"))
+}
+
+/// Hash the file under the same deadline as the version command.
+pub(super) fn digest_before(
+    path: &Path,
+    deadline: Option<Deadline>,
+) -> Result<String, HarnessError> {
+    let (program, args) = crate::hash::hash_command(path);
+    let mut command = Command::new(program);
+    command.args(args).env_remove("GH_TOKEN");
+    let failed = |cause: String| HarnessError::Environment {
+        what: format!("cannot hash `{}` with `{program}`: {cause}", path.display()),
+        install: format!("check `{program}`, file access and the time limit"),
+    };
+    match capture_output(&mut command, deadline) {
+        Err(error) | Ok(Listing::StartError(error)) => Err(failed(error.to_string())),
+        Ok(Listing::Output(output)) if output.status == Some(0) => {
+            read_digest(&output.stdout, deadline).map_err(|error| failed(error.to_string()))
+        }
+        Ok(Listing::Output(output)) => Err(failed(output.status.map_or_else(
+            || "process stopped without a status".to_owned(),
+            |status| format!("exit status `{status}`"),
+        ))),
+    }
+}
+
+pub(super) fn installed(
+    root: &Path,
+    tool: &tools::Tool,
+    gates: Option<&GatesFile>,
+    tier: Option<Tier>,
+) -> Result<Installed, HarnessError> {
+    let deadline = Some(tool_deadline(tool, gates, tier));
     let path = tools::binary_path(root, &tool.key);
-    probe_before(&path, tool, Some(setup_deadline(seconds)))
+    pinned_before(&path, tool, deadline, || {
+        "cargo xtask tools install".to_owned()
+    })
+}
+
+pub(super) fn pinned_before(
+    path: &Path,
+    tool: &tools::Tool,
+    deadline: Option<Deadline>,
+    recovery: impl Fn() -> String,
+) -> Result<Installed, HarnessError> {
+    let found = tool.checked_probe(
+        path,
+        |file| digest_before(file, deadline),
+        || probe_before(path, tool, deadline),
+        recovery,
+    )?;
+    if let Some(limit) = deadline {
+        limit.check()?;
+    }
+    Ok(found)
 }
 
 /// Check the deadline again after parsing, even for an absent tool.
@@ -62,4 +128,22 @@ pub(super) fn probe_before(
         limit.check()?;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expired_digest_cannot_confirm_a_cached_install() {
+        let bytes = "a".repeat(64);
+        let expired = Deadline {
+            start: Instant::now(),
+            limit: Duration::ZERO,
+            place: Place::Local,
+        };
+        let late = read_digest(bytes.as_bytes(), Some(expired)).unwrap_err();
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(read_digest(bytes.as_bytes(), None).unwrap(), bytes);
+    }
 }

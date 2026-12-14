@@ -125,7 +125,12 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 The runner passes arguments directly. npm scripts can use a shell.
 The runner clears the environment and adds permitted variables and `env`.
 Before the steps start, each verify run checks each selected tool key once.
-Tool version commands do not inherit `GH_TOKEN`.
+For a direct binary install, check the file against the SHA-256 in `harness/tools.toml`.
+Check before and after the version command. Both hashes share its deadline.
+A mismatch stops verification with exit 4. Run `harness tools install`.
+Use a separate clone if the main checkout pins a different binary.
+A Cargo release digest applies only to the prebuilt copy. A source build can differ.
+Hash and version commands do not inherit `GH_TOKEN`.
 The first selected step for each key supplies the version check's `timeout_s`.
 The check and any local fallback share that limit and the remaining fast tier time.
 Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.

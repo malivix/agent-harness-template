@@ -8,7 +8,6 @@ use super::{Report, tool_probe};
 use crate::config::gates::{Action, GatesFile, Step};
 use crate::config::tools::{Install, Installed, Tool, ToolsFile, bin_folder, binary_path};
 use crate::exit::{ExitCode, HarnessError};
-use crate::hash::sha256_file;
 use crate::repo;
 use crate::verify::plan::Tier;
 
@@ -68,7 +67,7 @@ pub fn curl_args(url: &str, dest: &Path) -> Vec<String> {
 ///
 /// Returns [`HarnessError::Environment`] on a mismatch or when the hash cannot be read.
 pub fn verify_download(file: &Path, expected: &str) -> Result<(), HarnessError> {
-    let actual = sha256_file(file)?;
+    let actual = tool_probe::digest_before(file, Some(tool_probe::setup_deadline(None)))?;
     if actual.eq_ignore_ascii_case(expected) {
         return Ok(());
     }
@@ -563,16 +562,33 @@ pub(super) fn trusted_for(
     let Ok(recorded) = std::fs::read_to_string(record_path(root, &tool.key)) else {
         return Ok(false);
     };
-    if !program.is_file() || sha256_file(&program)? != recorded.trim() {
+    if !program.is_file() || !tool.accepts_digest(recorded.trim()) {
         return Ok(false);
     }
-    Ok(tool_probe::installed(root, tool, gates, tier)? == Installed::Version(tool.version.clone()))
+    let deadline = Some(tool_probe::tool_deadline(tool, gates, tier));
+    if tool_probe::digest_before(&program, deadline)? != recorded.trim() {
+        return Ok(false);
+    }
+    let version = tool_probe::probe_before(&program, tool, deadline)?;
+    tool.check_binary(
+        &program,
+        |path| tool_probe::digest_before(path, deadline),
+        || "cargo xtask tools install".to_owned(),
+    )?;
+    Ok(version == Installed::Version(tool.version.clone()))
 }
 
 /// Writes the record of the copy of `tool` that install just wrote.
 fn write_record(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
     let record = record_path(root, &tool.key);
-    let hash = sha256_file(&binary_path(root, &tool.key))?;
+    // The pinned probe just checked this digest after the command.
+    let hash = match tool.binary_digest() {
+        Some(pin) => pin.to_ascii_lowercase(),
+        None => tool_probe::digest_before(
+            &binary_path(root, &tool.key),
+            Some(tool_probe::setup_deadline(None)),
+        )?,
+    };
     let written = record
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)

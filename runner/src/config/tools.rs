@@ -281,9 +281,15 @@ fn run_version(mut run: impl FnMut() -> io::Result<Installed>) -> io::Result<Ins
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Environment`] when the program exists but cannot be started.
+/// Returns [`HarnessError::Environment`] when a binary digest differs or the program cannot start.
 pub fn probe_installed(root: &Path, tool: &Tool) -> Result<Installed, HarnessError> {
-    probe_at(&binary_path(root, &tool.key), tool)
+    let path = binary_path(root, &tool.key);
+    tool.checked_probe(
+        &path,
+        crate::hash::sha256_file,
+        || probe_at(&path, tool),
+        || "cargo xtask tools install".to_owned(),
+    )
 }
 
 /// Probes the program at `path` with the version arguments of `tool`, such as a copy found on

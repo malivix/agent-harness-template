@@ -3,20 +3,21 @@
 //! The guard has no hash crate, so it runs `shasum -a 256` on unix and `certutil -hashfile`
 //! on Windows. `xtask` calls the same functions, so both read a digest the same way.
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// The program and arguments that print the SHA-256 of `path`.
 #[must_use]
-pub(crate) fn hash_command(path: &Path) -> (&'static str, Vec<String>) {
-    let path = path.display().to_string();
+pub(crate) fn hash_command(path: &Path) -> (&'static str, [&OsStr; 3]) {
+    let path = path.as_os_str();
     if cfg!(windows) {
         (
             "certutil",
-            vec!["-hashfile".to_owned(), path, "SHA256".to_owned()],
+            [OsStr::new("-hashfile"), path, OsStr::new("SHA256")],
         )
     } else {
-        ("shasum", vec!["-a".to_owned(), "256".to_owned(), path])
+        ("shasum", [OsStr::new("-a"), OsStr::new("256"), path])
     }
 }
 
@@ -30,11 +31,16 @@ pub(crate) fn digest_in(text: &str) -> Option<String> {
         |candidate: &str| candidate.len() == 64 && candidate.chars().all(|c| c.is_ascii_hexdigit());
     text.lines().find_map(|line| {
         let first = line.split_whitespace().next().unwrap_or_default();
-        let spaceless: String = line.split_whitespace().collect();
-        [first, spaceless.as_str()]
-            .into_iter()
-            .find(|candidate| is_digest(candidate))
-            .map(str::to_ascii_lowercase)
+        if is_digest(first) {
+            return Some(first.to_ascii_lowercase());
+        }
+        // A spaced digest contains exactly 64 non-space characters.
+        let spaceless: String = line
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .take(65)
+            .collect();
+        is_digest(&spaceless).then(|| spaceless.to_ascii_lowercase())
     })
 }
 
@@ -46,7 +52,8 @@ pub(crate) fn digest_in(text: &str) -> Option<String> {
 pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let (program, args) = hash_command(path);
     let output = Command::new(program)
-        .args(&args)
+        .env_remove("GH_TOKEN")
+        .args(args)
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("{program} did not run: {error}"))?;
@@ -68,6 +75,15 @@ mod tests {
     fn digest_in_reads_upper_case() {
         let text = format!("{}  f\n", ABC.to_ascii_uppercase());
         assert_eq!(digest_in(&text).as_deref(), Some(ABC));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hash_command_preserves_the_binary_path() {
+        use std::os::unix::ffi::OsStrExt;
+        let file = OsStr::from_bytes(b"/project-\xff/tool");
+        let (_, args) = hash_command(Path::new(file));
+        assert_eq!(OsStr::new(args.last().unwrap()), file);
     }
 
     #[cfg(unix)]

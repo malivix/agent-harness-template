@@ -256,6 +256,25 @@ tool = "git harness"
     }
 
     #[test]
+    fn occupied_names_stop_allocation_without_removing_files() {
+        use std::sync::atomic::AtomicUsize;
+        let root = Scratch::new("occupied");
+        let next = AtomicUsize::new(0);
+        let names = (0..100)
+            .map(|id| root.join(format!("case-{}-{id}", std::process::id())))
+            .collect::<Vec<_>>();
+        for path in &names {
+            std::fs::write(path, "keep").unwrap();
+        }
+        let error = super::support::reserve(&root, &next).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        for path in &names {
+            assert_eq!(std::fs::read(path).unwrap(), b"keep");
+        }
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 100);
+    }
+
+    #[test]
     fn before_the_first_commit() {
         let root = project("unborn");
         assert_first_run(&root);

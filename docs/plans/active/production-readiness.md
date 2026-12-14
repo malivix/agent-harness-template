@@ -4500,25 +4500,30 @@ Keep the [limits](../../../THREATS.md#t-07) in mind. Repeat on the committed tre
 
 ## What remains after the integration tests?
 
-In `runner/`, use a fresh absolute `CARGO_TARGET_DIR` under the checkout.
-Run twice. Count all entries under its `tmp/` after each run.
+1. Set a fresh target in `runner/` with `export CARGO_TARGET_DIR="$(mktemp -d "$PWD/target-trial.XXXXXXXX")"`.
+   Use a disposable checkout. Install all pinned Rust components before disconnecting the worker.
+2. Run the tests twice. Expect `test result: ok.` for each suite and `Empty test folder` after each run.
 
-```sh
-cargo test --locked --offline --test first_run --test monorepo --test no_vcs \
-  --test install_tier --test improve_evidence --test stats --test multi_repo --test ci_base
-```
+   ```sh
+   for run in 1 2; do
+     cargo test --locked --offline --test first_run --test monorepo --test no_vcs \
+       --test install_tier --test improve_evidence --test stats --test multi_repo --test ci_base || exit 1
+     files=$(ls -A "$CARGO_TARGET_DIR/tmp") || exit 1
+     test -z "$files" || exit 1
+     echo 'Empty test folder'
+   done
+   ```
 
 | macOS ARM64, first run | Entries at `423a553` | With R-244 |
 | --- | ---: | ---: |
 | Seven suites with process IDs in paths | 4,239 | 0 |
 | Reusable `ci-base` folder | 7,787 | 0 |
 
-All 145 earlier tests passed. Two new tests check a live peer and a linked worktree.
-Use the pinned Rust components. Without them, the offline Linux worker failed 13 base builds.
-On macOS, reserve `case-$$-0` with a marker before the shell starts the first-run test binary with `exec`.
-Run `--exact tests::before_the_first_commit` with Git missing, then with Git on the path.
-Both runs kept the marker and removed the new folder.
+All 145 earlier tests passed. Three new cases cover a live peer, a linked worktree and 100 occupied names.
+On macOS, a missing Git command caused a panic. The test removed its own folder and kept an older marker.
+Without the pinned components, the offline Linux worker failed 13 base builds.
 
 An abrupt stop can leave a folder. The next test skips it.
+After 100 collisions the helper returns `AlreadyExists`.
 Keep [separate checkouts](#can-two-runner-test-processes-share-a-checkout) for the full suite.
 This trial excludes the shared unit-test fixtures and optional external tests.

@@ -140,6 +140,64 @@ tool = "sh"
     }
 
     #[test]
+    fn only_the_selected_program_inherits_the_test_address() {
+        let root = folder("scoped_env");
+        let project = "[workspace]\nlayout = 'folder'\nvcs = 'none'\n[repo]\nenv_passthrough = ['SHARED_*']\n";
+        write(&root, "harness/project.toml", project);
+        let gates = r#"version = 1
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "database"
+program = "sh"
+args = ['-c', 'printf "%s" "$TEST_ENDPOINT/$TEST_EXTRA/$SHARED_MODE" > database.out']
+env_passthrough = ["TEST_ENDPOINT"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+
+[[fast]]
+id = "build"
+program = "sh"
+args = ['-c', 'printf "%s" "$TEST_ENDPOINT/$TEST_EXTRA/$SHARED_MODE" > build.out']
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+"#;
+        write(&root, "harness/gates.toml", gates);
+        let row = QUALITY
+            .split_once('\n')
+            .unwrap()
+            .1
+            .replace("build", "database");
+        write(&root, "harness/quality.toml", &format!("{QUALITY}{row}"));
+        let mut command = as_person();
+        command
+            .current_dir(&root)
+            .args(["verify", "fast"])
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .env("SHARED_MODE", "trial")
+            .env("TEST_EXTRA", "other");
+        for (address, expected) in [(Some("loopback"), "loopback//trial"), (None, "//trial")] {
+            command.env_remove("TEST_ENDPOINT");
+            if let Some(value) = address {
+                command.env("TEST_ENDPOINT", value);
+            }
+            let run = command.output().unwrap();
+            assert!(run.status.success(), "{run:?}");
+            assert_eq!(
+                std::fs::read_to_string(root.join("database.out")).unwrap(),
+                expected
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join("build.out")).unwrap(),
+                "//trial"
+            );
+        }
+    }
+
+    #[test]
     fn a_scratch_edit_takes_effect_on_the_next_run() {
         let root = folder("scratch_edit");
         let config = "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\n";

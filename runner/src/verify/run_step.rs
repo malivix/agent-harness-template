@@ -86,7 +86,7 @@ pub struct ProgramSpec {
 ///
 /// The environment is cleared, then refilled with [`ALLOWED`], on Windows also with
 /// [`WINDOWS_ALLOWED`], plus each `GITHUB_*` variable when `place` is a CI run,
-/// then the step's own `env`. `GH_TOKEN` never passes, because only xtask reads the reviews.
+/// then the step's own `env`. The parent `GH_TOKEN` stays with the runner for review queries.
 /// `PATH` is [`tools::pinned_path`]: `<tools_root>/.harness/tools/bin`,
 /// then the `PATH` of the step's `env` or of `parent`. `tools_root` is the main checkout,
 /// where `tools install` puts the pinned tools, also for a step that runs in a linked worktree.
@@ -135,11 +135,14 @@ pub fn step_env_with(
     Ok(env)
 }
 
-/// True when `[repo] env_passthrough` names the variable `name`.
+/// Match the extra project and step names. Keep the review token out of both lists.
 fn passes_through(name: &OsStr, passthrough: &[String]) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
+    if name.eq_ignore_ascii_case("GH_TOKEN") {
+        return false;
+    }
     passthrough
         .iter()
         .any(|entry| match entry.strip_suffix('*') {

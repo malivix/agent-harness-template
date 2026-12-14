@@ -54,6 +54,7 @@ mod tests {
             },
             tool: None,
             env: BTreeMap::new(),
+            env_passthrough: Vec::new(),
             scope: Scope::Workspace,
             packages: PackageFilter::All,
             when_changed: Vec::new(),
@@ -292,6 +293,27 @@ mod tests {
         }
         assert!(run_dir.join("slow-a.log").exists());
         assert!(run_dir.join("slow-b.log").exists());
+    }
+
+    #[test]
+    fn project_patterns_do_not_forward_the_review_token() {
+        let root = folder("review_token");
+        let parent = source(&[("GH_TOKEN", "marker"), ("GH_MODE", "test")]);
+        for place in [Place::Local, Place::CiPullRequest] {
+            let env = run_step::step_env_with(
+                &parent,
+                &root,
+                place,
+                &BTreeMap::new(),
+                &["GH_*".to_owned()],
+            )
+            .unwrap();
+            assert_eq!(
+                env.get(&OsString::from("GH_MODE")),
+                Some(&OsString::from("test"))
+            );
+            assert!(!env.contains_key(&OsString::from("GH_TOKEN")));
+        }
     }
 
     #[test]

@@ -187,6 +187,27 @@ The parser reads counts from Node.js, Vitest, Jest and Mocha.
 Use the same step format for `[[gates.fast]]`, `[[gates.full]]` and `[[gates.scheduled]]`.
 Give each step at least one quality row (HAR-10). Set `measure` for a generic parser.
 
+## Pass a test service address to one program
+
+Start the service on an isolated worker. Check that it answers.
+Set a temporary, nonsecret address in the parent environment.
+In `harness/gates.toml`, add this line to the program step that uses the service.
+
+```toml
+env_passthrough = ["TEST_SERVICE_URL"]
+```
+
+- Use exact names. Start with a letter or underscore. Use ASCII letters, digits and underscores.
+- An absent variable stays absent. The program must check the address before it connects.
+- Fixed step `env` values take precedence. Built-in checks do not accept this option.
+- Project `[repo] env_passthrough` and built-in variables still apply to all programs.
+  Remove any project rule that already shares this address, including prefix rules.
+- The runner withholds the parent `GH_TOKEN` even for a project prefix match.
+  Keep secrets off the worker. A program can pass its environment to child processes.
+
+Stop the service after the job. Discard the worker after cancellation.
+A service in another job cannot supply a loopback address to this job.
+
 ## Steps a project may not use
 
 Use `uses` to specify when a step applies. One positive match is sufficient.

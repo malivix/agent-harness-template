@@ -17,6 +17,7 @@ fn step(id: &str) -> Step {
         action: Action::Check(id.to_owned()),
         tool: None,
         env: BTreeMap::new(),
+        env_passthrough: Vec::new(),
         scope: Scope::Workspace,
         packages: PackageFilter::All,
         when_changed: Vec::new(),

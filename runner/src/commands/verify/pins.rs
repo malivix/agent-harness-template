@@ -173,6 +173,7 @@ mod tests {
                 },
                 tool: tool.map(str::to_owned),
                 env: BTreeMap::new(),
+                env_passthrough: Vec::new(),
                 scope: Scope::Workspace,
                 packages: PackageFilter::All,
                 when_changed: Vec::new(),

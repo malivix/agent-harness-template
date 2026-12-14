@@ -3463,3 +3463,16 @@ A later write can still change the executable. Use a private worker with a trust
 Print the correct digest, a space and 64 MiB of zero bytes from the second hash command.
 The full install took 1.692 s. Reading the first field before joining the other fields cut this case to 0.076 s.
 The parser also checks the deadline before it accepts a digest. A test with an expired clock rejected valid bytes.
+
+**Can system tools reduce this cost?** A separate trial compared one hash per call.
+Use a 32 MiB file plus one byte on ARM64. Change the first byte before each pair.
+Compare every result with Python hashlib. Alternate order for seven pairs and report medians.
+Reject a missing file. Both tools passed these checks.
+
+| Host | `shasum -a 256` | `openssl dgst -sha256 -r` |
+| --- | ---: | ---: |
+| Linux, OpenSSL 3.0.22 | 154 ms | 30 ms |
+| macOS, LibreSSL 3.3.6 | 307 ms | 34 ms |
+
+Both systems had the commands in `/usr/bin`. These timings exclude the runner and use warm files.
+Keep the existing helper. Check other worker images, failure behavior and the full CLI before proposing a change.

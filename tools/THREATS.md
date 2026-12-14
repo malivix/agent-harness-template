@@ -93,6 +93,10 @@ Use a fixed GitHub release location only on explicit selection. Send no credenti
 Apply the T-02 download limits. Verify the archive hash before expanding one bounded gzip member.
 Keep the executable fingerprint independent of the archive. A public request discloses the archive hash.
 
+Keep the [worker directory](../docs/guide/ci-tools.md#run-two-runner-revisions-on-one-worker) read-only for jobs.
+Only the trusted builder stages files. Link a complete archive into place. Never replace a different file.
+Use the exact reviewed hash for lookup. A missing entry cannot select a neighboring build.
+
 Trust the builder, reviewed workflow, pinned clone and isolated worker.
 Protect the temporary parent folder throughout the job. A concurrent writer can replace a new folder.
 A source build trusts any compiler cache the worker configures.

@@ -51,5 +51,13 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/restored"
           time python3 -I -B tools/ci_runner.py "$rev" "$pin" "$RUNNER_TEMP/restored" "file:${archive%% *}"
           cmp "$binary" "$RUNNER_TEMP/restored/bin/harness"
+          export HARNESS_RUNNER_DIR="$RUNNER_TEMP/images"
+          mkdir -m 700 "$HARNESS_RUNNER_DIR" "$RUNNER_TEMP/second"
+          python3 -I -B tools/ci_runner.py "$rev" --stage "$binary" "$HARNESS_RUNNER_DIR" > "$RUNNER_TEMP/pins"
+          grep -Fx "runner_fingerprint = \"$pin\"" "$RUNNER_TEMP/pins"
+          staged=$(awk -F '"' '/^runner_archive = / {print $2}' "$RUNNER_TEMP/pins")
+          unset HARNESS_RUNNER_FILE
+          python3 -I -B tools/ci_runner.py "$rev" "$pin" "$RUNNER_TEMP/second" "$staged"
+          cmp "$binary" "$RUNNER_TEMP/second/bin/harness"
       - name: Check both installs and the four tools
         run: PATH="$RUNNER_TEMP/restored/bin:$PATH" bash tools/probe_linux_install.sh

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import tomllib
+
 SCRIPT = Path(__file__).with_name("ci_runner.py").resolve()
 REV = "a" * 64
 HOST = os.uname()
@@ -67,6 +69,13 @@ class Runner(unittest.TestCase):
         self.assertNotEqual(self.call(**args).returncode, 0)
         self.assertFalse((self.root / "bin/harness").exists())
         self.assertFalse((self.root / "executed").exists())
+
+    def test_a_miss_names_the_worker_repair_even_when_builds_are_disabled(self):
+        self.image.unlink()
+        result = self.call()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"runner-miss:", result.stderr)
+        self.assertIn(b"help: stage the pinned runner", result.stderr)
 
     def test_same_version_different_commit(self):
         self.miss(revision="b" * 64)
@@ -177,3 +186,121 @@ if Path("timeout").exists():
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b"")
             self.assertFalse((self.root / "executed").exists())
+
+
+class WorkerRollout(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.directory = Path(work.name)
+        self.store = self.directory / "worker images"
+        self.store.mkdir()
+        self.legacy = self.directory / "old.gz"
+        self.legacy.write_bytes(gzip.compress(GOOD, mtime=0))
+
+    def restore(self, revision, pin, archive, expected):
+        root = Path(tempfile.mkdtemp(dir=self.directory))
+        args = [sys.executable, "-I", "-B", SCRIPT, revision, pin, root]
+        if archive:
+            args.append("file:" + archive)
+        result = subprocess.run(
+            args,
+            cwd=self.directory,
+            check=False,
+            capture_output=True,
+            timeout=5,
+            env={
+                "HARNESS_RUNNER_DIR": str(self.store),
+                "HARNESS_RUNNER_FILE": str(self.legacy),
+            },
+        )
+        target = root / "bin/harness"
+        if expected is None:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(target.exists())
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(target.read_bytes(), expected)
+
+    def test_select_each_archive_during_upgrade_and_rollback(self):
+        old = self.legacy.read_bytes()
+        new = gzip.compress(GOOD + b"next", mtime=0)
+        first = hashlib.sha256(old).hexdigest()
+        second = hashlib.sha256(new).hexdigest()
+        rev = "b" * 40
+        label = f"harness-v1\n{rev}\n{HOST.sysname}\n{HOST.machine}\n"
+        pin = hashlib.sha256(label.encode() + GOOD + b"next").hexdigest()
+        (self.store / f"{first}.gz").write_bytes(old)
+        (self.store / f"{second}.gz").write_bytes(new)
+        self.restore(REV, digest(REV), first, GOOD)
+        self.restore(rev, pin, second, GOOD + b"next")
+        self.restore(REV, digest(REV), first, GOOD)
+        (self.store / f"{first}.gz").unlink()
+        self.restore(REV, digest(REV), first, None)
+        self.restore(rev, pin, second, GOOD + b"next")
+
+    def test_native_selection_refuses_mistakes_without_trying_a_neighbor(self):
+        pin = digest(REV)
+        native = self.store / pin
+        native.write_bytes(GOOD)
+        self.restore(REV, pin, None, GOOD)
+        native.write_bytes(GOOD + b"changed")
+        self.restore(REV, pin, None, None)
+        native.unlink()
+        self.legacy.write_bytes(GOOD)
+        native.symlink_to(self.legacy)
+        self.restore(REV, pin, None, None)
+        native.unlink()
+        self.restore(REV, pin, None, None)
+        native.write_bytes(GOOD)
+        self.store = Path(self.store.name)
+        self.restore(REV, pin, None, None)
+
+    def stage(self, source):
+        return subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, REV, "--stage", source, self.store],
+            cwd=self.directory,
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+
+    def test_stage_is_repeatable_and_never_replaces_an_existing_archive(self):
+        image = self.directory / "trusted"
+        image.write_bytes(GOOD)
+        first = self.stage(image)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        pins = tomllib.loads(first.stdout.decode())
+        self.assertEqual(pins["runner_fingerprint"], digest(REV))
+        archive = pins["runner_archive"].removeprefix("file:")
+        target = self.store / f"{archive}.gz"
+        self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), archive)
+        self.assertEqual(gzip.decompress(target.read_bytes()), GOOD)
+        original = target.stat().st_ino
+        repeat = self.stage(image)
+        self.assertEqual(repeat.returncode, 0, repeat.stderr)
+        self.assertEqual(repeat.stdout, first.stdout)
+        self.assertEqual(target.stat().st_ino, original)
+        self.restore(REV, digest(REV), archive, GOOD)
+        target.unlink()
+        target.write_bytes(b"wrong")
+        conflict = self.stage(image)
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertEqual(conflict.stdout, b"")
+        self.assertEqual(target.read_bytes(), b"wrong")
+        self.assertEqual(list(self.store.iterdir()), [target])
+
+    def test_partial_or_invalid_input_never_leaves_a_pin(self):
+        image = self.directory / "trusted"
+        for data in (b"", b"not a runner"):
+            image.write_bytes(data)
+            result = self.stage(image)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"runner-stage:", result.stderr)
+            self.assertIn(b"\nhelp:", result.stderr)
+        image.write_bytes(GOOD)
+        with image.open("ab") as stream:
+            stream.truncate(128 * 1024 * 1024 + 1)
+        self.assertNotEqual(self.stage(image).returncode, 0)
+        self.assertEqual(list(self.store.iterdir()), [])

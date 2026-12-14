@@ -260,7 +260,10 @@ python3 -I -B tools/probe_native_cache.py --compiler c++ --direct
 ```
 
 The first command sets `SCCACHE_DIRECT=false`. The second enables [preprocessor caching](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Local.md).
-Each starts a private local server. Allow 15 seconds and 128 KiB of captured output per command.
+Each starts a private local server. After eight matches and the planted error, the probe repairs the header.
+It starts another server with a new socket and the same cache. The repair must hit.
+The fresh and cached objects must both match the original.
+Allow 15 seconds and 128 KiB of captured output per command.
 Each object must fit in 1 MiB. Neither command uses the project's sources or remote cache settings.
 
 | Exit | Action |
@@ -271,3 +274,23 @@ Each object must fit in 1 MiB. Neither command uses the project's sources or rem
 
 See the [path trial](../plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object).
 Keep shared caches off until you test the actual worker paths, access controls and cache outages.
+
+### Try C++ caching in one Cargo step
+
+Use a disposable Linux worker and a project that builds C++ with `cc`.
+Start a private sccache server with `SCCACHE_DIRECT=false` and a unique `SCCACHE_SERVER_UDS`.
+Use a fresh cache folder for each trial. Keep the same folder for repeats.
+Confirm that the server answers before starting verification.
+
+Merge these keys into the existing Clippy step for the trial. Preserve the compiler and flags.
+This example uses GCC and the [CI settings](../packs.md#set-a-program-value-for-ci).
+
+```toml
+ci_env = { CXX = "sccache g++", SCCACHE_DIRECT = "false" }
+env_passthrough = ["SCCACHE_SERVER_UDS"]
+```
+
+Run `harness verify fast --ci --step clippy` with a fresh build directory each time.
+Compare with a run without the wrapper. Check the [object hashes, compiler errors and times](../plans/active/production-readiness.md#can-cargo-reuse-c-objects-after-a-server-restart).
+Stop the server after each run. Keep cache credentials out of the project and job.
+If the service cannot start, run the original step on a fresh worker. Keep the failure record.

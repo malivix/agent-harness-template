@@ -514,7 +514,8 @@ fn run_in(
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(root, &inputs)?;
     let pinning = pin_policy(options, vars);
-    let unpinned = pins::check(root, &tools_root, &planned, pinning, path_var(vars))?;
+    let runtime = pins::Runtime::new(path_var(vars), options.tier, started, inputs.place);
+    let unpinned = pins::check(root, &tools_root, &planned, pinning, &runtime)?;
     let records = RecordPaths::new(root, &inputs.project);
     let measured = start_records(&records, options, vcs)?;
     let run_dir = logs::create_run(root, SystemTime::now())?;
@@ -555,8 +556,7 @@ fn run_in(
         parent_env: vars,
         place: inputs.place,
         expansion: &expansion,
-        deadline: (options.tier == Tier::Fast)
-            .then(|| Duration::from_secs(u64::from(FAST_DEADLINE_S))),
+        deadline: runtime.limit,
         started,
         gate_diff_reason: &reason,
         unpinned: &unpinned,

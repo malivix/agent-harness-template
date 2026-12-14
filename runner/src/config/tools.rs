@@ -7,7 +7,9 @@ use std::process::Command;
 
 use serde::Deserialize;
 
+use crate::checks::ProgramOutput;
 use crate::exit::HarnessError;
+use crate::verify::run_step::{Deadline, Listing, capture_output};
 
 mod tool;
 pub use tool::Tool;
@@ -233,19 +235,24 @@ fn parse_version_token(text: &str) -> Option<String> {
 
 /// Runs the program. A fresh script can report "text file busy" while another thread forks, so
 /// that one error is retried a few times.
-fn run_version(path: &Path, args: &[String]) -> std::io::Result<std::process::Output> {
+fn run_version(
+    path: &Path,
+    args: &[String],
+    deadline: Option<Deadline>,
+) -> std::io::Result<ProgramOutput> {
+    let mut command = Command::new(path);
+    command.env_remove("GH_TOKEN").args(args);
     let mut tries = 0;
     loop {
-        match Command::new(path)
-            .env_remove("GH_TOKEN")
-            .args(args)
-            .output()
-        {
-            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 5 => {
+        match capture_output(&mut command, deadline)? {
+            Listing::Output(output) => return Ok(output),
+            Listing::StartError(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 5 =>
+            {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            other => return other,
+            Listing::StartError(error) => return Err(error),
         }
     }
 }
@@ -266,16 +273,30 @@ pub fn probe_installed(root: &Path, tool: &Tool) -> Result<Installed, HarnessErr
 ///
 /// Returns [`HarnessError::Environment`] when the program exists but cannot be started.
 pub fn probe_at(path: &Path, tool: &Tool) -> Result<Installed, HarnessError> {
-    let path = path.to_path_buf();
+    probe_before(path, tool, None)
+}
+
+/// Use one deadline for all attempts to obtain a version.
+pub(crate) fn probe_before(
+    path: &Path,
+    tool: &Tool,
+    deadline: Option<Deadline>,
+) -> Result<Installed, HarnessError> {
     if !path.exists() {
         return Ok(Installed::Absent);
     }
-    let output =
-        run_version(&path, &tool.version_args).map_err(|error| HarnessError::Environment {
-            what: format!("{} did not run: {error}", path.display()),
-            install: "cargo xtask tools install".to_owned(),
-        })?;
-    if !output.status.success() {
+    let output = run_version(path, &tool.version_args, deadline).map_err(|error| {
+        let install = if error.kind() == std::io::ErrorKind::TimedOut {
+            "check the version command and the remaining time before retrying"
+        } else {
+            "cargo xtask tools install"
+        };
+        HarnessError::Environment {
+            what: format!("{} version command failed: {error}", path.display()),
+            install: install.to_owned(),
+        }
+    })?;
+    if output.status != Some(0) {
         return Ok(Installed::Unreadable);
     }
     let found = parse_version_token(&String::from_utf8_lossy(&output.stdout))

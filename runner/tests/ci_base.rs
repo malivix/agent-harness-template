@@ -780,6 +780,81 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
         blocked_inventory("limit-pipe", "test-integrity", "open_pipe");
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn ci_version_probe_releases_a_worker_before_any_gate_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let gate = r#"[[fast]]
+id = "lint"
+program = "fake"
+tool = "fake"
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 1
+"#;
+        let repo = workspace("ci-version-worker", &format!("{HEAD}{gate}"));
+        repo.write(
+            "harness/tools.toml",
+            "[tool.fake]\nversion='1.2.3'\nsource='https://example.test/fake'\n",
+        );
+        repo.commit("add tool pin");
+        let probe = ".harness/tools/bin/fake";
+        repo.write(
+            probe,
+            r#"#!/bin/sh
+if [ "$1" = --version ]; then
+    echo fake 1.2.3
+    if [ -e release.lock ]; then
+        .harness/tools/bin/step-probe lock &
+    fi
+else
+    echo ran > gate
+fi
+"#,
+        );
+        std::fs::set_permissions(
+            repo.root.join(probe),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        std::fs::copy(
+            env!("CARGO_BIN_EXE_step-probe"),
+            repo.root.join(".harness/tools/bin/step-probe"),
+        )
+        .unwrap();
+        repo.write("build.lock", "");
+        let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let verify = || repo.xtask(&["verify", "fast", "--ci", "--step", "lint"], PULL);
+        let (done, guard) = std::sync::mpsc::sync_channel(1);
+        std::thread::scope(|scope| {
+            let watchdog = scope.spawn(move || {
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                drop(release);
+                signal
+            });
+            let output = verify();
+            let text = stdout(&output);
+            assert!(repo.root.join("held").is_file(), "{text}");
+            assert_eq!(output.status.code(), Some(4), "{text}");
+            assert!(
+                text.contains("version") && text.contains("fake") && text.contains("timed out"),
+                "{text}"
+            );
+            assert!(!repo.root.join("gate").exists());
+            std::fs::File::open(repo.root.join("build.lock"))
+                .unwrap()
+                .try_lock()
+                .expect("surviving version worker");
+            done.send(()).expect("the guard had to release the worker");
+            watchdog.join().unwrap().unwrap();
+        });
+        std::fs::remove_file(repo.root.join("release.lock")).unwrap();
+        let output = verify();
+        assert!(output.status.success(), "{}", stdout(&output));
+        assert!(repo.root.join("gate").is_file());
+    }
+
     /// A test runner can put a test in a group of its own. The first request
     /// starts shutdown. The second tells the runner to stop a resistant test.
     #[cfg(any(target_os = "linux", target_os = "macos"))]

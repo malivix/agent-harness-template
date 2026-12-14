@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [probe deadline trial](#can-a-version-command-block-verification) covers
+`runner/src/commands/verify.rs`, `runner/src/commands/verify/pins.rs`, `runner/src/config/tools.rs`,
+`runner/src/verify/run_step.rs`, `runner/src/verify/run_step/listing.rs`, `runner/tests/ci_base.rs`,
+the harness standard, threats, rulings and this plan.
+
 The [version trial](#can-steps-share-a-tool-version-check) covers `runner/src/commands/verify/pins.rs`,
 `runner/src/config/tools.rs`, `runner/src/commands/doctor.rs`, `runner/tests/no_vcs.rs`, the harness standard, threats, rulings and this plan.
 
@@ -3332,7 +3337,7 @@ Yes, within one verify run. The two-step CLI test counted two probes before the 
 Both commands ran. A bad second command failed. A new pin stopped the next run with exit 4 before either command ran.
 A synthetic parent token reached the old version and doctor probes. Neither saw it after the fix.
 With two keys, the second pin failed before any gate ran. Using one result for all keys missed this failure.
-Two limits remain. A version command can stall. A local override can report a different copy from the one on the step path.
+See the [deadline trial](#can-a-version-command-block-verification) for stalled commands. A local override can still report a different copy from the one on the step path.
 
 | Steps | Median at `733f574` | Median with R-211 |
 | ---: | ---: | ---: |
@@ -3347,3 +3352,29 @@ Alternate the build order over five pairs per size. Check each step ID in the re
 Both builds also caught an invalid flag on step 64. That single pair took 1.03 and 1.43 seconds.
 These times include three core checks. They exclude installation and real test workloads.
 Run `cargo test --locked --offline --test no_vcs version_probe` in the runner folder for the CLI tests.
+
+### Can a version command block verification?
+
+At `1a362c6`, a command printed the correct version and exited. A worker held the pipe and a build lock.
+The gate ran after the test guard released the worker at eight seconds. The configured step limit was one second.
+
+| Fault | Result with R-212 |
+| --- | --- |
+| Open pipe after exit in CI | Exit 4. Lock free. No gate ran. Repair passed. |
+| Fast deadline expired before local fallback | Exit 4. Removing the deadline accepted the global copy. |
+| Both pipes closed, process still running | Exit 4 in 1.018–1.027 s across fast, full and scheduled. Repair passed. |
+| 128 MiB plus one byte on stdout | Exit 4 before the gate. |
+
+Run these commands in `runner/` on Linux or macOS.
+
+```sh
+cargo test --locked --offline --test ci_base ci_version_probe
+cargo test --locked --offline --lib expired_tier_prevents
+cargo test --locked --offline --test ci_base inventory_timeout
+```
+
+For the last two faults use an offline Linux ARM64 folder, Rust 1.100.1 and a one-second program step.
+Write the correct version on stderr. Close both streams and wait three seconds, or send excess output.
+Use a marker to detect gate execution. Repeat with the version alone.
+Across 13 alternating pairs of healthy fast runs the medians were 30.98 ms before and 29.83 ms after.
+This small test cannot establish a speed gain. Standalone installation and doctor probes still lack a deadline.

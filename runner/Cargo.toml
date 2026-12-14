@@ -32,6 +32,11 @@ serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 syn = { version = "=3.0.10", features = ["full", "visit"] }
 toml = "=1.2.2"
 
+# Build once for a CI job. Keep release checks and skip the optimizer.
+[profile.harness-ci]
+inherits = "release"
+opt-level = 0
+
 # Same dev profile as nexo.
 [profile.dev]
 debug = "line-tables-only"

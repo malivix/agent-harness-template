@@ -4,8 +4,8 @@
 //! The run reads the [`BaseFacts`] and asks [`base::plan`] what runs from the merge base. The
 //! core steps of the tier come from the default-branch tip's `harness/gates.toml`, read with
 //! `git show`: the copy the merge-base run plans from. When one runs, the run adds a detached worktree outside the checkout (see
-//! [`base_dir`]), builds `xtask` there with `cargo build --locked
-//! --release`, and runs that `xtask` in the branch tree with `verify <tier> --ci --from-base`
+//! [`base_dir`]), builds `xtask` there with `cargo build --locked`
+//! (see [`build_profile`]), and runs that `xtask` in the branch tree with `verify <tier> --ci --from-base`
 //! and one `--step` per core step.
 //!
 //! The branch build then runs the branch's own `harness/gates.toml` as the gate, with those
@@ -330,6 +330,53 @@ fn build_vars_on(vars: &[(OsString, OsString)], system: System) -> Vec<(OsString
         .collect()
 }
 
+/// Limit only the optional profile lookup. Cargo reads the full manifest for the build.
+fn profile_manifest(path: &Path) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind, Read};
+
+    const PROFILE_BYTES: u64 = 1024 * 1024;
+    let mut bytes = Vec::new();
+    let count = std::fs::File::open(path)?
+        .take(PROFILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if count as u64 > PROFILE_BYTES {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error))
+}
+
+/// A standalone runner workspace can opt into a disposable release profile.
+/// Read only the merge base. A member manifest cannot set its parent's profiles.
+fn build_profile(crate_dir: &Path) -> Result<&'static str, HarnessError> {
+    let path = crate_dir.join(CRATE_MANIFEST);
+    let text = match profile_manifest(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => return Ok("release"),
+        Err(error) => {
+            return Err(HarnessError::Config {
+                path,
+                line: None,
+                message: format!(
+                    "base-profile: cannot read `Cargo.toml` ({error})\nhelp: check the base manifest and read access"
+                ),
+            });
+        }
+    };
+    let manifest: toml::Table = crate::config::parse_toml(&text, &path)?;
+    let parent = manifest
+        .get("profile")
+        .and_then(|profiles| profiles.get("harness-ci"))
+        .and_then(|profile| profile.get("inherits"))
+        .and_then(toml::Value::as_str);
+    Ok(
+        if manifest.contains_key("workspace") && parent == Some("release") {
+            "harness-ci"
+        } else {
+            "release"
+        },
+    )
+}
+
 fn build_then_run(
     root: &Path,
     dir: &Path,
@@ -337,7 +384,6 @@ fn build_then_run(
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<Report, HarnessError> {
-    let target = dir.join("target");
     let harness = harness_crate(root, sha)?;
     let begun = Instant::now();
     // The crate folder, not the worktree root: the template repo keeps its runner workspace
@@ -347,14 +393,22 @@ fn build_then_run(
         "" => dir.to_path_buf(),
         sub => dir.join(sub),
     };
+    let profile = build_profile(&crate_dir)?;
     let mut build = Command::new("cargo");
     build
         .current_dir(&crate_dir)
         .env_clear()
         .envs(build_vars(vars))
-        .args(["build", "--locked", "--release", "-p", &harness.crate_name])
-        .arg("--target-dir")
-        .arg(&target);
+        .args([
+            "build",
+            "--locked",
+            "--profile",
+            profile,
+            "-p",
+            &harness.crate_name,
+        ]);
+    let target = base::isolate_cargo(&mut build, dir, "base-runner-build")?;
+    build.arg("--target-dir").arg(&target);
     let built = output_of(&mut build, "cargo build of the merge base")?;
     if !built.status.success() {
         return Err(HarnessError::Environment {
@@ -366,10 +420,10 @@ fn build_then_run(
         });
     }
     let mut lines = vec![format!(
-        "merge-base build: {sha} built in {:.1} s",
+        "merge-base build: {sha} built in {:.1} s ({profile})",
         begun.elapsed().as_secs_f64()
     )];
-    let binary = target.join("release").join(format!(
+    let binary = target.join(profile).join(format!(
         "{}{}",
         harness.binary_name(),
         std::env::consts::EXE_SUFFIX
@@ -453,6 +507,24 @@ mod tests {
     use super::*;
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
+
+    #[test]
+    fn only_a_small_workspace_with_a_release_profile_opts_in() {
+        let fixture = crate::fixture::Fixture::new("base-build-manifest");
+        let workspace = "[workspace]\n";
+        let profile = "[profile.harness-ci]\ninherits='release'\n";
+        let valid = format!("{workspace}{profile}");
+        for manifest in [
+            profile.to_owned(),
+            valid.replace("release", "dev"),
+            format!("{valid}#{}", "x".repeat(1024 * 1024)),
+        ] {
+            fixture.write(CRATE_MANIFEST, &manifest);
+            assert_eq!(build_profile(fixture.root()).unwrap(), "release");
+        }
+        fixture.write(CRATE_MANIFEST, &valid);
+        assert_eq!(build_profile(fixture.root()).unwrap(), "harness-ci");
+    }
 
     #[test]
     fn two_full_reports_keep_both_summaries_and_fixes() {

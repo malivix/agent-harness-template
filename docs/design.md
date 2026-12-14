@@ -135,9 +135,9 @@ If a step changes the setting, the next run uses the new folder.
 
 Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` (R-199).
 A step can set its own values. For recovery, use fresh target and intermediate folders for each checkout.
-The build of the merge base runner does not inherit these settings.
-For Rust test discovery, the merge base uses a new `.harness-cargo` folder in its temporary worktree (R-201).
-The runner removes it with that worktree. The head keeps its own build for later tests.
+Rust test discovery and the merge base runner build each use a fresh `.harness-cargo` folder
+in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.
+The head keeps its own build for later tests.
 
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
@@ -301,6 +301,10 @@ Each new item starts as a report in CI or a scheduled job.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
      Examples include nexo's `xtask` and this repository's `runner/`.
+     The base build uses `release` by default. To select `harness-ci`, the base crate manifest
+     must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
+     Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.
+     This repository uses the profile only for the disposable base runner (R-202).
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
      The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.
    - A pull request must not change the check that grades it.

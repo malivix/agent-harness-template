@@ -60,6 +60,50 @@ fn runner_rev(project: &Project) -> Option<Result<&str, &str>> {
     })
 }
 
+fn is_installed_runner(project: &Project) -> bool {
+    project.harness.dir().is_empty() && project.project.runner == "harness"
+}
+
+/// Use the setup limit for the full pinned install, including the clone.
+/// Keep the command itself usable in a recovery message.
+fn install_step(project: &Project) -> String {
+    let line = install_line(project);
+    if project.ci.install_harness.trim().is_empty()
+        && is_installed_runner(project)
+        && matches!(runner_rev(project), Some(Ok(_)))
+        && !project.harness.template_repo.trim().is_empty()
+    {
+        let minutes = crate::config::gates::FAST_DEADLINE_S.div_ceil(60);
+        return format!("{line}\n        timeout-minutes: {minutes}");
+    }
+    line
+}
+
+/// Keep each clone argument in one shell word. Actions evaluates expressions
+/// before the shell starts. A plain YAML value cannot contain a comment or map.
+fn quote_clone_argument(value: &str) -> Option<String> {
+    if value.starts_with('-')
+        || value.ends_with(':')
+        || value.contains("${{")
+        || value.contains(": ")
+        || value.contains(" #")
+        || value
+            .chars()
+            .any(|letter| letter.is_control() || matches!(letter, '\u{2028}' | '\u{2029}'))
+    {
+        return None;
+    }
+    if value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"/:_.@+-".contains(&byte))
+    {
+        return Some(value.to_owned());
+    }
+    Some(format!("'{}'", value.replace('\'', "'\\''")))
+}
+
+const INVALID_CLONE: &str = "echo 'check the literal `template_repo` and `runner_version` in `harness/project.toml`' >&2 && exit 1";
+
 /// The shell line that installs the runner (S13): `[ci] install_harness` when set, else the
 /// runner of `[harness] template_repo` at the commit `[harness] runner_rev`, else at the tag
 /// `v<[project] runner_version>`, which the template repo could move. Without a repo and a
@@ -70,7 +114,10 @@ pub fn install_line(project: &Project) -> String {
     if !project.ci.install_harness.trim().is_empty() {
         return project.ci.install_harness.clone();
     }
-    let repo = project.harness.template_repo.trim();
+    let Some(repository) = quote_clone_argument(project.harness.template_repo.trim()) else {
+        return INVALID_CLONE.to_owned();
+    };
+    let repo = repository.as_str();
     if !project.ci.runner_fingerprint.is_empty() {
         return install_image(project, repo);
     }
@@ -79,15 +126,29 @@ pub fn install_line(project: &Project) -> String {
         Some(Err(_)) => "echo \"[harness] runner_rev in harness/project.toml must be \
                          a full commit ID of 40 or 64 hex digits\" >&2 && exit 1"
             .to_owned(),
+        Some(Ok(rev)) if !repo.is_empty() && is_installed_runner(project) => {
+            // A pre-profile revision still supports the original install.
+            let private = install_privately(BUILD);
+            install_pinned(
+                repo,
+                rev,
+                &format!(
+                    "if test -f ci-install.sh; then {private}; else cargo install --locked --path .; fi"
+                ),
+            )
+        }
         Some(Ok(rev)) if !repo.is_empty() => install_from(&clone_revision(repo, rev)),
         _ if repo.is_empty() || version.is_empty() => {
             "echo \"set [harness] template_repo and [project] runner_version in \
              harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
                 .to_owned()
         }
-        _ => install_from(&format!(
-            "git clone --quiet --depth 1 --branch v{version} {repo} {RUNNER_DIR}"
-        )),
+        _ => match quote_clone_argument(version) {
+            Some(tag) => install_from(&format!(
+                "git clone --quiet --depth 1 --branch v{tag} {repo} {RUNNER_DIR}"
+            )),
+            None => INVALID_CLONE.to_owned(),
+        },
     }
 }
 
@@ -101,6 +162,25 @@ fn install_from(clone: &str) -> String {
     format!("{clone} && (cd {RUNNER_DIR}/runner && cargo install --locked --path .)")
 }
 
+/// Run the install from the checked commit. The installer and the profile it
+/// selects must come from the same revision, including on an image miss.
+fn install_pinned(repository: &str, revision: &str, install: &str) -> String {
+    let clone = clone_revision(repository, revision);
+    format!(
+        "{clone} && (cd {RUNNER_DIR}/runner && test \"$(git rev-parse HEAD)\" = {revision} && {install})"
+    )
+}
+
+const BUILD: &str = "sh ./ci-install.sh \"$root\"";
+
+/// Never publish a failed build or reuse an executable from another job.
+fn install_privately(command: &str) -> String {
+    format!(
+        "root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && {command} && \
+         test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\""
+    )
+}
+
 /// Only installed runners can use a worker copy. Keep the checkout for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
 fn install_image(project: &Project, repo: &str) -> String {
@@ -111,8 +191,7 @@ fn install_image(project: &Project, repo: &str) -> String {
     };
     let pin = &project.ci.runner_fingerprint;
     if repo.is_empty()
-        || !project.harness.dir().is_empty()
-        || project.project.runner != "harness"
+        || !is_installed_runner(project)
         || pin.len() != 64
         || !pin
             .bytes()
@@ -120,15 +199,13 @@ fn install_image(project: &Project, repo: &str) -> String {
     {
         return ERROR.to_owned();
     }
-    let clone = clone_revision(repo, rev);
-    format!(
-        "{clone} && (cd {RUNNER_DIR}/runner && test \"$(git rev-parse HEAD)\" = {rev} && \
-         root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && \
-         (python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\" || \
+    let restore = format!(
+        "(python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\" || \
+         if test -f ci-install.sh; then {BUILD}; else \
          CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
-         cargo install --locked --path . --bin harness --root \"$root\") && \
-         test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\")"
-    )
+         cargo install --locked --path . --bin harness --root \"$root\"; fi)"
+    );
+    install_pinned(repo, rev, &install_privately(&restore))
 }
 
 fn clone_revision(repo: &str, rev: &str) -> String {
@@ -142,14 +219,20 @@ fn clone_revision(repo: &str, rev: &str) -> String {
 /// commit `runner_rev`, else of the tag `v<version>`.
 fn clone_template(project: &Project, repo: &str, version: &str) -> String {
     let dir = "\"$RUNNER_TEMP/harness-template\"";
+    let Some(repository) = quote_clone_argument(repo) else {
+        return format!("      - run: {INVALID_CLONE}\n");
+    };
     match runner_rev(project) {
         Some(Ok(rev)) => format!(
-            "      - run: git clone --quiet {repo} {dir}\n\
+            "      - run: git clone --quiet {repository} {dir}\n\
              \x20     - run: git -C {dir} checkout --quiet --detach {rev}\n"
         ),
-        Some(Err(_)) | None => {
-            format!("      - run: git clone --quiet --depth 1 --branch v{version} {repo} {dir}\n")
-        }
+        Some(Err(_)) | None => match quote_clone_argument(version) {
+            Some(tag) => format!(
+                "      - run: git clone --quiet --depth 1 --branch v{tag} {repository} {dir}\n"
+            ),
+            None => format!("      - run: {INVALID_CLONE}\n"),
+        },
     }
 }
 
@@ -176,7 +259,7 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
         ci.rust_toolchain,
         ci.rust_components.join(", "),
         ci.gh_version,
-        install_line(inputs.project),
+        install_step(inputs.project),
     );
     for line in ci
         .setup
@@ -242,7 +325,7 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
          \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
         runs_on(inputs),
         project.ci.rust_toolchain,
-        install_line(project),
+        install_step(project),
         clone_template(project, repo, version),
     )
 }
@@ -387,6 +470,80 @@ mod tests {
         assert_eq!(run(binary.to_str().unwrap(), &[]), "pinned");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn pinned_jobs_install_a_private_runner_with_the_ci_profile() {
+        check_pinned_install("ci_build", "");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_worker_miss_keeps_the_private_ci_profile() {
+        check_pinned_install("ci_miss", &"b".repeat(64));
+    }
+
+    #[cfg(unix)]
+    fn check_pinned_install(name: &str, fingerprint: &str) {
+        let template = crate::fixture::Fixture::new(&format!("{name} team's template"));
+        template.git_init();
+        template.write(
+            "runner/Cargo.toml",
+            "[package]\nname='harness'\nversion='0.1.0'\nedition='2024'\n[workspace]\n\
+             [profile.harness-ci]\ninherits='release'\nopt-level=0\n",
+        );
+        template.write(
+            "runner/Cargo.lock",
+            "version = 4\n\n[[package]]\nname='harness'\nversion='0.1.0'\n",
+        );
+        template.write("runner/ci-install.sh", include_str!("../../ci-install.sh"));
+        template.write(
+            "runner/src/main.rs",
+            "fn main() { println!(\"pinned\"); }\n",
+        );
+        let mut project = pinned(template.root().to_str().unwrap(), Some("0.1.0"));
+        project.ci.runner_fingerprint = fingerprint.to_owned();
+        project.harness.runner_rev = template.commit("pin the source");
+        template.write(
+            "runner/src/main.rs",
+            "compile_error!(\"wrong revision\");\n",
+        );
+        template.commit("change the source");
+
+        let job = crate::fixture::Fixture::new(&format!("{name}_job"));
+        let temporary = job.root().join("job folder");
+        std::fs::create_dir(&temporary).unwrap();
+        let shared = job.root().join("shared");
+        let path = job.root().join("next-step");
+        let output = crate::scaffold::source::own_repo(&mut std::process::Command::new("sh"))
+            .args(["-ec", &install_line(&project)])
+            .current_dir(job.root())
+            .env("RUNNER_TEMP", &temporary)
+            .env("GITHUB_PATH", &path)
+            .env_remove("HARNESS_RUNNER_FILE")
+            .env("CARGO_INSTALL_ROOT", &shared)
+            .env("CARGO_TARGET_DIR", &shared)
+            .env("CARGO_BUILD_BUILD_DIR", &shared)
+            .env("CARGO_NET_OFFLINE", "true")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(!shared.exists(), "used the shared Cargo folder");
+        let entry = std::fs::read_to_string(path).unwrap();
+        let folder = std::path::Path::new(entry.trim());
+        assert!(folder.starts_with(&temporary));
+        assert!(
+            folder
+                .parent()
+                .unwrap()
+                .join("target/harness-ci/harness")
+                .is_file()
+        );
+        let installed = std::process::Command::new(folder.join("harness"))
+            .output()
+            .unwrap();
+        assert_eq!(installed.stdout, b"pinned\n");
+    }
+
     /// S13: a tag can move, a commit cannot. `[harness] runner_rev` (SHA-1 or SHA-256 hex)
     /// installs that commit; a value that is no full commit ID fails the step.
     #[test]
@@ -402,7 +559,11 @@ mod tests {
                     "git clone --quiet https://example.test/t \"$RUNNER_TEMP/harness-runner\" && \
                      git -C \"$RUNNER_TEMP/harness-runner\" checkout --quiet --detach {rev} && \
                      (cd \"$RUNNER_TEMP/harness-runner\"/runner && \
-                     cargo install --locked --path .)"
+                     test \"$(git rev-parse HEAD)\" = {rev} && \
+                     if test -f ci-install.sh; then root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && \
+                     sh ./ci-install.sh \"$root\" && test -x \"$root/bin/harness\" && \
+                     printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\"; \
+                     else cargo install --locked --path .; fi)"
                 )
             );
         }
@@ -494,6 +655,54 @@ mod tests {
 
     fn text_of<'a>(outputs: &'a [Output], path: &str) -> &'a str {
         &outputs.iter().find(|out| out.path == path).unwrap().text
+    }
+
+    #[test]
+    fn reject_unsafe_clone_arguments_before_writing_workflow_commands() {
+        let fixture = crate::fixture::Fixture::new("ci_clone_input");
+        for bad in [
+            "--local",
+            "folder # hidden",
+            "repo: next",
+            "repo:",
+            "repo\nnext",
+            "${{ github.ref }}",
+        ] {
+            let mut project = pinned(bad, Some("0.1.0"));
+            project.harness.runner_rev = "a".repeat(64);
+            let tag = pinned("https://example.test/t", Some(bad));
+            for configuration in [project, tag] {
+                for output in workflows(fixture.root(), &configuration) {
+                    assert!(!output.text.contains("git clone"), "{bad:?}");
+                    assert!(output.text.contains("exit 1"), "{bad:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pinned_runner_steps_share_the_setup_limit_across_workflows() {
+        let fixture = crate::fixture::Fixture::new("ci_step_limits");
+        let mut project = pinned("https://example.test/t", Some("0.1.0"));
+        project.harness.runner_rev = "a".repeat(64);
+        for fingerprint in [String::new(), "b".repeat(64)] {
+            project.ci.runner_fingerprint = fingerprint;
+            let outputs = workflows(fixture.root(), &project);
+            let step = format!(
+                "- run: {}\n        timeout-minutes: 8\n",
+                install_line(&project)
+            );
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+            assert_eq!(ci.matches(&step).count(), 3);
+            assert_eq!(scheduled.matches(&step).count(), 2);
+            assert!(ci.contains("needs: [fast, full]"));
+        }
+        project.ci.install_harness = "echo custom".to_owned();
+        for output in workflows(fixture.root(), &project) {
+            assert!(output.text.contains("- run: echo custom\n"));
+            assert!(!output.text.contains("timeout-minutes: 8\n"));
+        }
     }
 
     #[test]

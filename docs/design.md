@@ -49,6 +49,9 @@ The plan calls for prebuilt binaries after the owner publishes the repository.
 Otherwise, CI clones `[harness] template_repo` and installs from the commit in `[harness] runner_rev`.
 With that commit, an adopter can [verify a private worker copy](guide/ci-tools.md#reuse-the-installed-runner)
 before the source build. R-210 keeps the source checkout and the tool installer.
+For the installed `harness`, the generated commit install uses the fast setup limit.
+Use [the pinned script](../runner/ci-install.sh) for a private `harness-ci` build when present.
+An older commit keeps its original build command. See R-216.
 An empty commit pin selects the tag `v<runner_version>` (R-30, R-81 and R-94).
 
 `harness doctor` checks the configured toolchain, pinned tools and Git hooks.
@@ -307,7 +310,7 @@ Each new item starts as a report in CI or a scheduled job.
      must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
      Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.
      This repository selects the profile for the disposable base runner (R-202)
-     and its own CI installation from the checkout (R-204). Local installs and other projects keep their settings.
+     and its own CI installation from the checkout (R-204). Local installs and explicit project commands keep their settings.
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
      The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.
    - A pull request must not change the check that grades it.

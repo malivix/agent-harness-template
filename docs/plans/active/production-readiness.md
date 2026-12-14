@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [runner setup trial](#can-jobs-share-a-cargo-folder) covers `runner/ci-install.sh`,
+`runner/src/sync/ci.rs`, `tools/THREATS.md`, the CI guide, design, rulings and this plan.
+
 The [installer trial](#can-an-installer-client-stall) covers
 `runner/src/commands/tools_install.rs`, `runner/src/config/gates.rs`, `runner/src/output.rs`,
 `runner/src/verify/run_step.rs`, `runner/src/verify/run_step/listing.rs`,
@@ -3511,3 +3514,46 @@ These single trials exclude remote transfers and real package compilation. The j
 **Open risk.** A separate macOS test failed once at `40fb018` during the full runner suite.
 The next step could not take the lock after a test moved to a separate process group.
 Four focused repeats passed. The cause remains open. See the [separate group trial](#can-a-test-outlive-nextest).
+
+### Can jobs share a Cargo folder?
+
+At `dc3ca87` the generated commit install wrote the runner and a test helper into the shared install folder.
+With R-216, each job built only the runner under its own temporary folder. Both jobs kept all gates.
+
+| Offline Linux ARM64 trial | Old command | Pinned script |
+| --- | ---: | ---: |
+| Install from the same source, one run each | 49.95 s | 13.22 s |
+| Binary size, decimal | 11.1 MB | 27.4 MB |
+| Check 1,247 files, four alternating pairs, median | 163 ms | 224 ms |
+| Break the last link | One failure | One failure |
+
+Use four CPUs, Rust 1.100.1, cached dependencies and a local SHA-256 clone.
+Generate both workflows for a core project with a commit pin. Check them with actionlint.
+Run the old and new commands against that pin with empty build and install folders.
+Add 1,200 files in `docs/product`, with ten local links each. Stage the files.
+Run `harness verify fast --ci --step links` with the PR base set. Check the records. Break one link and repeat.
+
+| Separate job trials | Result |
+| --- | --- |
+| Valid worker copy, debug, five fresh jobs | Median 247 ms. Each valid summary passed. |
+| Different binary at the same version | Private build in 17.48 s. Valid summary passed. |
+| No copy and a mismatched copy, concurrent jobs | Two private paths in 27.13 s. Both rejected the invalid summary. |
+| Cargo exits 33, both build routes | One attempt each. No job path published. |
+
+Set `CARGO_TARGET_DIR`, `CARGO_BUILD_BUILD_DIR` and `CARGO_INSTALL_ROOT` to the same unused folder.
+Check that it stays absent. Put an older executable first on PATH. Use a separate job folder with spaces per run.
+Read the single entry in `GITHUB_PATH`. Prepend it before running the commit check.
+Run `cargo test --locked --offline --lib sync::ci` from `runner/` for the regression tests.
+These trials exclude network, queue time and hosted timeout enforcement. Measure the complete adopter job.
+
+At `d407426`, a template path with spaces and an apostrophe broke both install commands.
+Run the same tests with that path. The clone must select the pinned commit after the branch moves.
+Reject option-like values and workflow expressions in the generated clone arguments.
+At `e409e79`, a trailing colon and the next space formed a YAML mapping separator. Reject the trailing colon too.
+
+**Tool check.** Repeat the [release trial](#can-linux-use-pinned-tool-releases) with the four x64 archives.
+Use an offline Linux ARM64 worker with x64 emulation, native Rust 1.100.1 and its LLVM tools.
+Pass `x86_64` to the release helper's `restore` function. Check all four installed hashes.
+The normal installer recognized three tools on the PR path and four on the scheduled path.
+The same four fault and repair cases passed. This checks tool behavior under emulation.
+Native x64 timing and hosted transfer remain open.

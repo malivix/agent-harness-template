@@ -11,6 +11,22 @@ Choose one setup method. Keep the standard installer and every check.
 | Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
 | Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
 
+## Build the pinned runner
+
+Use the [two-PR procedure](README.md#5-the-owners-job) with a full `runner_rev`.
+For the installed `harness`, leave `ci.install_harness` and `harness.crate_dir` empty.
+The generated step has eight minutes for the clone, restore and build together.
+Job limits, tag installs and custom commands stay unchanged.
+
+| Pinned source | Build |
+| --- | --- |
+| Includes `runner/ci-install.sh` | Select `harness-ci`. Keep Cargo output and the executable private to the job. |
+| Older commit | Keep its previous build command. Isolate Cargo folders on the worker. |
+
+Use `harness` from [the next step's PATH](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-system-path).
+The [CI profile](https://doc.rust-lang.org/cargo/commands/cargo-install.html#compilation-options) skips optimization.
+Measure verification as well as setup. For repeated runs, try a verified release build below.
+
 ## Reuse the installed runner
 
 This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.

@@ -27,18 +27,18 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::time::Instant;
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 use super::{Options, event};
 use crate::commands::Report;
-use crate::config::gates::GatesFile;
+use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
 use crate::config::project::{HarnessCrate, Project};
 use crate::exit::{ExitCode, HarnessError};
 use crate::git;
 use crate::verify::base::{self, BaseFacts, BasePlan};
-use crate::verify::plan::CrateScope;
-use crate::verify::run_step::System;
+use crate::verify::plan::{CrateScope, Place};
+use crate::verify::run_step::{Deadline, Listing, OutputMode, System, bounded_output};
 
 /// The marker files of the merge base, under `[harness] crate_dir` of its
 /// `harness/project.toml` (`xtask` by default).
@@ -409,16 +409,7 @@ fn build_then_run(
         ]);
     let target = base::isolate_cargo(&mut build, dir, "base-runner-build")?;
     build.arg("--target-dir").arg(&target);
-    let built = output_of(&mut build, "cargo build of the merge base")?;
-    if !built.status.success() {
-        return Err(HarnessError::Environment {
-            what: format!(
-                "the merge-base build at {sha} failed: {}",
-                last_line(&built.stderr)
-            ),
-            install: "read the build error; the merge-base code is the default branch's".to_owned(),
-        });
-    }
+    run_build(&mut build, sha)?;
     let mut lines = vec![format!(
         "merge-base build: {sha} built in {:.1} s ({profile})",
         begun.elapsed().as_secs_f64()
@@ -433,7 +424,10 @@ fn build_then_run(
         .env_clear()
         .envs(vars.iter().map(|(key, value)| (key, value)))
         .args(base_args(options));
-    let ran = output_of(&mut gate, "the merge-base xtask")?;
+    let ran = gate.output().map_err(|error| HarnessError::Environment {
+        what: format!("the merge-base xtask did not start: {error}"),
+        install: "install the pinned toolchain from rust-toolchain.toml".to_owned(),
+    })?;
     lines.push(format!("merge-base run: {sha}"));
     let mut output = text_lines(&ran.stdout);
     let summary = output.pop();
@@ -444,6 +438,36 @@ fn build_then_run(
         lines,
         code: exit_code(ran.status.code()),
     })
+}
+
+/// Give Cargo its own setup budget. Both verification passes keep their clocks.
+fn run_build(build: &mut Command, sha: &str) -> Result<(), HarnessError> {
+    let deadline = Deadline {
+        start: Instant::now(),
+        limit: Duration::from_secs(u64::from(FAST_DEADLINE_S)),
+        place: Place::Ci,
+    };
+    let failed = |why: String, help: &str| HarnessError::Environment {
+        what: format!(
+            "merge-base-build: the merge-base build at `{sha}` failed: {why}\nhelp: {help}"
+        ),
+        install: "retry in a clean checkout".to_owned(),
+    };
+    match bounded_output(build, deadline, OutputMode::Capture) {
+        Ok(Listing::Output(output)) if output.status == Some(0) => Ok(()),
+        Ok(Listing::Output(output)) => Err(failed(
+            last_line(&output.stderr),
+            "check the compiler diagnostic against the merge base",
+        )),
+        Ok(Listing::StartError(error)) => Err(failed(
+            format!("`cargo` did not start: {error}"),
+            "install the pinned toolchain from `rust-toolchain.toml`",
+        )),
+        Err(error) => Err(failed(
+            format!("{error} (setup limit {FAST_DEADLINE_S} s)"),
+            "check Cargo output, build locks and worker load",
+        )),
+    }
 }
 
 /// The arguments of the merge-base run: the same tier, filter and crate scope, with
@@ -469,13 +493,6 @@ fn base_args(options: &Options) -> Vec<String> {
     args
 }
 
-fn output_of(command: &mut Command, what: &str) -> Result<Output, HarnessError> {
-    command.output().map_err(|error| HarnessError::Environment {
-        what: format!("{what} did not start: {error}"),
-        install: "install the pinned toolchain from rust-toolchain.toml".to_owned(),
-    })
-}
-
 fn text_lines(bytes: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(bytes)
         .lines()
@@ -483,12 +500,24 @@ fn text_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Bound the displayed tail before decoding. A single line can fill the stream.
 fn last_line(bytes: &[u8]) -> String {
-    text_lines(bytes)
-        .into_iter()
-        .rev()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or_default()
+    const TAIL_BYTES: usize = 4096;
+    let Some(line) = bytes
+        .rsplit(|byte| *byte == b'\n')
+        .map(<[u8]>::trim_ascii_end)
+        .find(|line| !line.is_empty())
+    else {
+        return "no Cargo diagnostic".to_owned();
+    };
+    let start = line.len().saturating_sub(TAIL_BYTES);
+    let mut text = String::from_utf8_lossy(&line[start..]).into_owned();
+    text.retain(|ch| !ch.is_control() && !matches!(ch, '\u{2028}' | '\u{2029}'));
+    if start > 0 {
+        format!("... {text}")
+    } else {
+        text
+    }
 }
 
 /// The exit code of the merge-base run. A signal or an unknown code fails the run.

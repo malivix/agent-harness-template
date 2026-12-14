@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [base build trial](#can-a-base-build-stall-both-passes) covers `runner/src/commands/verify/base_run.rs`,
+`runner/tests/ci_base.rs`, the root threat model, harness standard, design, rulings and this plan.
+
 The [retry trial](#can-one-report-hide-a-failed-attempt) covers the generic and nextest parsers,
 their tests, the root threat model, design, rulings and this plan.
 
@@ -3829,3 +3832,38 @@ This reader checks selected elements. It cannot verify the full XML schema or de
 The first revision stopped after the pass. On both hosts, each path now gives `UNKNOWN` and exit 1.
 Trailing whitespace, a comment and a processing instruction still permit a pass.
 A printed failure tag no longer changes the nextest retry message.
+
+## Can a base build stall both passes?
+
+Yes. Projects with a runner crate build the base runner before either pass.
+An [installed runner](../../../template/docs/standards/harness.md#121-merge-base-checks) skips this build.
+Run `cargo test --locked --offline --test ci_base base_build_` in `runner/`.
+The overflow test gives Cargo a working gate and writes 128 MiB plus one byte to stdout.
+At `54dfd1c` the gate ran. R-225 returned exit 4 and removed the worktree.
+
+**Short clock trial.** In disposable copies only, set `FAST_DEADLINE_S` in `runner/src/config/gates.rs` to 1.
+Build both debug runners. Use the test's workspace and stub Cargo. Replace the final `head` command.
+Give a worker a file lock for 2.2 seconds. Repeat each case on Linux and macOS ARM64.
+Use a pull request event with `verify fast --ci --step commits`. Repeat with a full `protected-diff` step.
+
+| Cargo behavior | Before | R-225 |
+| --- | --- | --- |
+| Exit zero while the worker holds stdout | Both passes ran | Exit 4 before EOF |
+| Close both pipes and hold the lock | Both passes ran | Exit 4 after EOF |
+| Print a diagnostic and exit 45 | Exit 4 | Exit 4 with the diagnostic |
+| Exit zero immediately | Both passes ran | Both passes ran |
+
+All eight late builds stopped before either pass. Each lock was free and each temporary worktree was gone.
+The one-second clock excludes Git setup and does not limit cleanup. The shipped limit remains 480 seconds.
+
+**Memory trial.** On Linux set `MALLOC_ARENA_MAX=1` and use `prlimit --as=157286400`.
+Print a diagnostic, then 8 MiB of newlines on stderr. Exit 45.
+The old reader requested 192 MiB for the lines and left the checkout behind.
+The new reader returned the diagnostic and removed the checkout. The capture limit applies to each stream.
+It does not cap total memory. The gate process and Git operations still need a job timeout.
+
+**Review.** Delay profile lookup by 1.15 seconds in the Linux trial.
+The first revision refused to start Cargo. Starting the clock at launch let both valid builds run.
+The elapsed time still includes lookup. For a malformed final line, write 64 KiB of invalid UTF-8,
+an escape character and a diagnostic. Check the last 4 KiB before decoding.
+The printed diagnostic kept the final text and excluded controls.

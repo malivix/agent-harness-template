@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [panic location trial](#can-a-panic-path-contain-an-xml-tag) covers the nextest parser and its tests,
+the root threat model, design, rulings and this plan.
+
 The [generated test trial](#can-nextest-find-tests-when-the-source-count-is-zero) covers Rust test integrity,
 its listing reader, unit and CI tests, the root threat model, harness standard, design, rulings and this plan.
 
@@ -3969,3 +3972,21 @@ Add one case at the base. Keep the macro-only source. Alternate four pairs of de
 Check the archived count and the name of the removed case. Both versions kept the finding.
 The count moved from zero to 50,000. Median elapsed time moved from 762 to 740 ms on Linux
 and from 1,312 to 1,397 ms on macOS. This sample cannot establish a speed change.
+
+## Can a panic path contain an XML tag?
+
+At `30dde61`, nextest 0.9.152 repeated the panic in an attribute and the failure text.
+The reader started in the attribute. The reported path included a tag fragment and a thread ID.
+
+On Linux and macOS ARM64, put two macro-generated tests on line 1 of `src/lib.rs`.
+Use the Rust pack’s nextest profile. Change one expected sum from 4 to 5.
+Run `harness verify full --ci --step test-integrity --step test-all` on a feature push.
+Read the archived `quality/test-all.json`. Restore 4 and repeat.
+
+| R-229 on both hosts | Examined | Result |
+| --- | ---: | --- |
+| Wrong sum | 2 | Exit 1. One QM-38 finding at `src/lib.rs`, line 1, with the assertion message. |
+| Correct sum | 2 | Exit 0. No findings. |
+
+Run `cargo test --locked --offline --lib panic_path_` in `runner/` for the five parser cases.
+The location is a diagnostic hint. The reader does not verify the file or combine separate XML text segments.

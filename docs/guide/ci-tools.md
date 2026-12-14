@@ -117,6 +117,41 @@ Update the digest with each runner revision. Clear it to return to the default i
 One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
 The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
 
+## Require a verified runner
+
+**Proposed (R-254).** First use [the worker image procedure](#reuse-the-installed-runner).
+Confirm that every worker can read the pinned template and restore the same reviewed build.
+Upgrade the runner before you add the new key. In the existing `[ci]` table, set
+
+```toml
+require_runner_binary = true
+rust_components = [] # Only for a project that needs no Rust components.
+```
+
+Keep `runner_fingerprint` and any `runner_archive` pin. Clear `install_harness`.
+CI checks the copy with the helper from the pinned checkout.
+A missing or incorrect binary stops setup before the job changes PATH.
+For a private template, set `HARNESS_TEMPLATE_MIRROR` to an absolute path on the worker.
+Use a read-only Git repository with the reviewed commit. Include only content the job can read.
+CI clones it into the job folder and checks the commit before it runs the helper.
+The upgrade check uses this same checkout. Without a mirror, the worker needs access to `template_repo`.
+
+Before rollback, confirm that each worker can clone `template_repo` directly.
+With `require_runner_binary = false`, the mirror override stops and source builds can resume.
+Keep the matching binary and checkout available until the workflow change merges.
+If the copy is missing, restore it first. The rollback PR still uses the previous settings.
+
+| Job | Rust setup with a required binary |
+| --- | --- |
+| Upgrade check | None |
+| Fast, full and improve | Only for a Rust pack or requested components |
+| Scheduled checks | Keep Cargo for the core link checker |
+
+For custom Cargo tools in PR jobs, provide Cargo on the worker or specify the required components.
+New projects inherit components from their packs. Existing projects keep their settings.
+For Go, keep toolchain setup. Remove duplicate installs of `gotestsum` and `govulncheck` from `ci.setup`.
+The [Go pack](../../packs/go/standards/go.md#3-tools) pins both tools and the linter.
+
 ## Restore a compressed runner
 
 **Proposed.** Use the [worker build](#reuse-the-installed-runner) and keep its `runner_fingerprint`.
@@ -143,7 +178,7 @@ For a private object store, stage the file outside the PR job and use `file:HASH
 
 The helper accepts up to 16 MiB compressed and 128 MiB expanded.
 It checks the archive before expansion and the private executable before installation.
-A missing file, bad hash or download timeout (15 s) starts the pinned source build.
+By default, a missing file, bad hash or download timeout (15 s) starts the pinned source build.
 Check for `restored the pinned runner` in the log. A successful build alone can hide a miss.
 Clear both fields to disable reuse. See the [fault tests](../plans/active/production-readiness.md#can-ci-restore-a-compressed-runner).
 

@@ -102,8 +102,9 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
             "rust_toolchain",
             string(&crate::config::project::Ci::default().rust_toolchain),
         );
-        set("ci", "rust_components", strings(&seeds.ci_components));
     }
+    // An omitted list inherits the template's own Rust lint tools.
+    set("ci", "rust_components", strings(&seeds.ci_components));
     set("ci", "setup", strings(&seeds.ci_setup));
     // The root rust pack's `{packages}` steps name cargo crates; with units the default
     // provider would be `globs`, the units' folders.

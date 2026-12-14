@@ -45,7 +45,8 @@ For version 1, run `(cd runner && cargo install --locked --path .)` in a local c
 This lets rustup find the runner's toolchain file.
 The plan calls for prebuilt binaries after the owner publishes the repository.
 
-**Installation and version checks.** Generated CI uses `[ci] install_harness` if the project sets it.
+**Installation and version checks.** A [required binary](guide/ci-tools.md#require-a-verified-runner) excludes custom installs and source builds (R-254).
+By default, generated CI uses `[ci] install_harness` if the project sets it.
 Otherwise, CI clones `[harness] template_repo` and installs from the commit in `[harness] runner_rev`.
 With that commit, an adopter can [verify a private worker copy](guide/ci-tools.md#reuse-the-installed-runner)
 before the source build. R-210 keeps the source checkout and the tool installer.

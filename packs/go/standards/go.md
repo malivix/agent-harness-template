@@ -2,9 +2,9 @@
 
 Status: **Proposed**
 Owner: the owner
-Date: 2026-12-05
+Date: 2026-12-14
 
-The go pack's tools, steps and rule mappings. It adds to the template's standards and reuses their rule IDs; it adds no rule of its own.
+Use the Go pack with the project standards.
 
 ## 1. Steps
 
@@ -21,7 +21,7 @@ Each step runs in the module folder.
 
 ## 2. Rule mappings
 
-- CODE-02 (size limits): golangci-lint `funlen`, `gocyclo` and `nestif` with the QM-10 to QM-12 numbers, set in `.golangci.yml`.
+- For CODE-02, set `funlen`, `gocyclo` and `nestif` in the project’s `.golangci.yml` to the QM-10 to QM-12 limits.
 - CODE-05 (meaning in types): a named type per unit of meaning; no bare `string` for an ID that crosses a package.
 - CODE-18, CODE-19: wrap an error once with `%w` and the operation that failed; handle it once.
 - CODE-30 (deterministic tests): inject the clock; no `time.Sleep` in a test.
@@ -29,4 +29,6 @@ Each step runs in the module folder.
 
 ## 3. Tools
 
-`gotestsum` and `govulncheck` install with `go install` at a pinned version (the CI setup lines). The runner has no pinned install kind for Go tools yet, so `harness/tools.toml` lists none.
+Use the Go toolchain from the module for `gofmt` and `go vet`.
+Run `harness tools install` for `golangci-lint`, `gotestsum` and `govulncheck`.
+Keep their versions in `harness/tools.toml`. Remove duplicate `go install` lines from CI setup.

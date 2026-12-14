@@ -455,3 +455,22 @@ fn init_offers_a_short_setup_only_when_it_saves_installations() {
         );
     }
 }
+
+#[test]
+fn go_ci_installs_only_the_pack_tools_once() {
+    let fixture = Fixture::new("go_ci_setup");
+    fixture.git_init();
+    fixture.write("go.mod", "module example.test/demo\n\ngo 1.27.5\n");
+    run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    let tools = read(&fixture, "harness/tools.toml");
+    for name in ["golangci-lint", "gotestsum", "govulncheck"] {
+        assert!(tools.contains(&format!("[tool.{name}]")));
+    }
+    for file in ["ci", "scheduled"] {
+        let workflow = read(&fixture, &format!(".github/workflows/{file}.yml"));
+        assert!(!workflow.contains("components:"), "{file}");
+        assert!(!workflow.contains("run: go install "), "{file}");
+        assert!(workflow.contains("rust-toolchain@"));
+        assert_eq!(workflow.matches("run: harness tools install").count(), 2);
+    }
+}

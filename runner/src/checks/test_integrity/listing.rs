@@ -193,6 +193,14 @@ pub(super) fn list_with_deadline(
     dir: &Path,
     deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
+    run_list(nextest(root)?, dir, deadline)
+}
+
+fn run_list(
+    mut command: Command,
+    dir: &Path,
+    deadline: Option<Deadline>,
+) -> Result<String, HarnessError> {
     // Match test-all and accept even when Cargo selects only a root package or default members.
     let args = [
         "list",
@@ -201,7 +209,7 @@ pub(super) fn list_with_deadline(
         "--message-format",
         "json",
     ];
-    let output = match list_output(nextest(root)?.args(args).current_dir(dir), deadline)? {
+    let output = match list_output(command.args(args).current_dir(dir), deadline)? {
         Listing::Output(output) => output,
         Listing::StartError(error) => {
             return Err(HarnessError::Environment {
@@ -238,6 +246,25 @@ pub(super) fn prepare_scratch(root: &Path, dir: &Path) -> Result<(), HarnessErro
     git::worktree_remove(root, dir)
 }
 
+/// A shared Cargo folder can leave the base binary fresh for the next head run.
+/// Override both environment and project settings inside the disposable worktree.
+fn base_command(root: &Path, dir: &Path) -> Result<Command, HarnessError> {
+    let mut command = nextest(root)?;
+    let build = dir.join(".harness-cargo");
+    std::fs::create_dir(&build).map_err(|error| HarnessError::Environment {
+        what: format!(
+            "base-test-build: cannot create `.harness-cargo` in the merge base ({error})\n\
+             help: check for a tracked path or a write restriction"
+        ),
+        install: "use a writable worktree with `.harness-cargo` free".to_owned(),
+    })?;
+    command
+        .env("CARGO_TARGET_DIR", &build)
+        .env("CARGO_BUILD_TARGET_DIR", &build)
+        .env("CARGO_BUILD_BUILD_DIR", &build);
+    Ok(command)
+}
+
 /// The nextest listing of the merge base, from a scratch worktree under
 /// `target/xtask-merge-base/`. The worktree is removed afterwards, also when the listing
 /// fails. `None` when the merge base has no `Cargo.toml`.
@@ -260,7 +287,7 @@ pub fn merge_base_listing(
     let listing = if dir.join("Cargo.toml").is_file() {
         check
             .measure(Phase::BaseList, |deadline| {
-                list_with_deadline(root, &dir, deadline)
+                run_list(base_command(root, &dir)?, &dir, deadline)
             })
             .map(Some)
     } else {

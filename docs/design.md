@@ -136,6 +136,8 @@ If a step changes the setting, the next run uses the new folder.
 Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` (R-199).
 A step can set its own values. For recovery, use fresh target and intermediate folders for each checkout.
 The build of the merge base runner does not inherit these settings.
+For Rust test discovery, the merge base uses a new `.harness-cargo` folder in its temporary worktree (R-201).
+The runner removes it with that worktree. The head keeps its own build for later tests.
 
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.

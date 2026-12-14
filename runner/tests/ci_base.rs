@@ -431,6 +431,68 @@ tool='syn'
     }
 
     #[test]
+    fn inventory_keeps_head_builds_after_listing_the_base() {
+        let repo = inventory("inventory-folders", None);
+        repo.write("probe-build", "base");
+        repo.write("probe-list.json", r#"{"rust-suites":{"xtask":{"testcases":{"base_only":{"filter-match":{"status":"matches"}}}}}}"#);
+        let base = repo.commit("mark base builds");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("probe-build", "head");
+        repo.write("probe-list.json", r#"{"rust-suites":{}}"#);
+        repo.commit("mark head builds");
+        let folder = repo.runner_temp.to_str().unwrap();
+        let settings = [
+            ("CARGO_TARGET_DIR", folder),
+            ("CARGO_BUILD_TARGET_DIR", folder),
+            ("CARGO_BUILD_BUILD_DIR", folder),
+            ("GITHUB_EVENT_NAME", "push"),
+        ];
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-integrity"],
+            &settings,
+        );
+        assert!(output.status.success(), "{}", stdout(&output));
+        assert!(stdout(&output).contains("base_only"), "{}", stdout(&output));
+        assert!(
+            !repo
+                .root
+                .join("target/xtask-merge-base")
+                .join(base)
+                .exists()
+        );
+    }
+
+    #[test]
+    fn inventory_rejects_an_existing_base_build_folder_and_cleans_up() {
+        let repo = inventory("inventory-collision", None);
+        repo.write(".harness-cargo/tracked", "keep");
+        let base = repo.commit("occupy the base build folder");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("README.md", "head");
+        repo.commit("change the head");
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("base-test-build: cannot create `.harness-cargo`"),
+            "{text}"
+        );
+        assert!(text.contains("\nhelp: "), "{text}");
+        assert!(!dir.join("gate.json").exists());
+        assert!(
+            !repo
+                .root
+                .join("target/xtask-merge-base")
+                .join(base)
+                .exists()
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join(".harness-cargo/tracked")).unwrap(),
+            "keep"
+        );
+    }
+
+    #[test]
     fn inventory_compares_nondefault_members_on_both_sides() {
         let repo = inventory("inventory-members", None);
         let member = |tests: &[&str]| {

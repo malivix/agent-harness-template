@@ -4636,7 +4636,7 @@ The publisher serves one copy. At `bb0429e` four requests left three checkouts w
 With R-249, one request supplied all four. Each checkout recorded the expected hash.
 Run `python3 -B -m unittest tools.test_ci_releases.Releases.test_waiters_share_the_retry_after_a_failed_download`.
 All four jobs report an empty cache before the publisher can respond.
-If the first download fails, its job uses the normal installer. One retry supplies the other three jobs.
+If the first download fails, that job leaves the tool for the normal installer. One retry supplies the other three jobs.
 Both cases passed 15 consecutive runs.
 
 The Linux ARM64 trial used four CPUs, four fresh checkouts and four scheduled release archives.

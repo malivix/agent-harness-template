@@ -146,12 +146,12 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         return {p.name for p in (self.tools / "bin").glob("*")}
 
     def test_one_publisher_response_serves_four_cold_checkouts(self):
-        self.check_cold_checkouts(first_failure=False)
+        self.check_cold_checkouts(should_fail_first_request=False)
 
     def test_waiters_share_the_retry_after_a_failed_download(self):
-        self.check_cold_checkouts(first_failure=True)
+        self.check_cold_checkouts(should_fail_first_request=True)
 
-    def check_cold_checkouts(self, *, first_failure):
+    def check_cold_checkouts(self, *, should_fail_first_request):
         key = "cargo-deny"
         row = self.catalog[key]
         expected = "81813517b3878adf103a9899424baa813a5b7f2828a1bd4aaec2bc331181f0d8"
@@ -166,7 +166,7 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
             "from pathlib import Path\n"
             f"publisher = Path({str(self.root)!r})\n"
             "with (publisher / 'requests').open('a') as log: log.write('request\\n')\n"
-            f"if {first_failure}:\n"
+            f"if {should_fail_first_request}:\n"
             "    try: (publisher / 'failed').touch(exist_ok=False)\n"
             "    except FileExistsError: pass\n"
             "    else: sys.exit(28)\n"
@@ -202,14 +202,14 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
             list(pool.map(restore, roots))
         self.assertEqual(
             (self.root / "requests").read_text(),
-            "request\nrequest\n" if first_failure else "request\n",
+            "request\nrequest\n" if should_fail_first_request else "request\n",
         )
         installed = [
             root / ".harness/tools"
             for root in roots
             if (root / ".harness/tools").exists()
         ]
-        self.assertEqual(len(installed), 3 if first_failure else 4)
+        self.assertEqual(len(installed), 3 if should_fail_first_request else 4)
         for tools in installed:
             self.assertEqual((tools / "bin" / key).read_bytes(), self.data)
             self.assertEqual((tools / "sha256" / key).read_text(), expected + "\n")

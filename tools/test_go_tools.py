@@ -67,8 +67,8 @@ fi
         self.compiler = self.root / "compiler"
         self.compiler.write_text("go version go1.27.5 linux/amd64\n")
 
-    def invoke(self, pin=None, status=0):
-        mode = ["--fingerprint"] if pin is None else ["--expect", pin]
+    def invoke(self, pin=None, status=0, *, option="--expect"):
+        mode = ["--fingerprint"] if pin is None else [option, pin]
         result = subprocess.run(
             [sys.executable, "-I", "-B", SCRIPT, "--pack", "go", self.image, *mode],
             env={
@@ -93,6 +93,17 @@ fi
         if pin is None or "miss" in result.stdout:
             self.assertFalse(self.target.exists())
         return result.stdout.strip()
+
+    def test_required_restore_uses_the_same_go_image(self):
+        pin = self.invoke()
+        self.assertIn(
+            "restored three Go pack tools", self.invoke(pin, option="--require")
+        )
+        for key in KEYS:
+            self.assertEqual(
+                (self.target / "bin" / key).read_bytes(),
+                (self.image / key).read_bytes(),
+            )
 
     def test_exact_tools_without_importing_image_records(self):
         pin = self.invoke()

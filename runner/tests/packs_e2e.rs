@@ -156,8 +156,62 @@ mod tests {
         /// [`Self::init`] and the pinned tools.
         fn set_up(&self) {
             self.init();
+            self.install_tools();
+        }
+
+        fn install_tools(&self) -> String {
             let tools = self.harness(&["tools", "install", "--skip-scheduled"]);
             assert!(tools.status.success(), "{}", text(&tools));
+            String::from_utf8_lossy(&tools.stdout).into_owned()
+        }
+
+        /// A requested image trial must prove reuse. Keep the source trial as the default.
+        fn set_up_pack(&self, pack: &str) {
+            use std::env::{VarError::NotPresent, var};
+
+            let prefix = format!("HARNESS_TEST_{}", pack.to_ascii_uppercase());
+            let image = var(format!("{prefix}_IMAGE"));
+            let digest = var(format!("{prefix}_SHA256"));
+            let (folder, pin) = match (image, digest) {
+                (Err(NotPresent), Err(NotPresent)) => return self.set_up(),
+                (Ok(path), Ok(hash)) if Path::new(&path).is_absolute() => (path, hash),
+                _ => panic!("set both `{prefix}_IMAGE` (absolute path) and `{prefix}_SHA256`"),
+            };
+            self.init();
+            let helper = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/ci_tools.py");
+            let args = [
+                "-I",
+                "-B",
+                helper,
+                "--pack",
+                pack,
+                &folder,
+                "--require",
+                &pin,
+            ];
+            let restored = self.run("python3", &args);
+            assert!(restored.status.success(), "{}", text(&restored));
+            let names = match pack {
+                "rust" => ["cargo-deny", "cargo-llvm-cov", "cargo-nextest"],
+                "go" => ["golangci-lint", "gotestsum", "govulncheck"],
+                _ => panic!("no image trial for `{pack}`"),
+            };
+            for name in names {
+                for kind in ["bin", "sha256"] {
+                    let file = format!(".harness/tools/{kind}/{name}");
+                    assert!(self.path(&file).is_file(), "missing restored file `{file}`");
+                }
+            }
+            let report = self.install_tools();
+            let hits: Vec<_> = report
+                .lines()
+                .filter_map(|line| {
+                    let (name, status) = line.split_once(' ')?;
+                    status.ends_with(": already installed").then_some(name)
+                })
+                .collect();
+            assert_eq!(hits, names, "{report}");
+            eprintln!("{pack} image verified\n{report}");
         }
 
         fn green(&self) {
@@ -206,7 +260,7 @@ mod tests {
         );
         demo.write(".gitignore", "/target\nCargo.lock\n");
         let manifest = demo.read("Cargo.toml");
-        demo.set_up();
+        demo.set_up_pack("rust");
         assert_eq!(demo.read("Cargo.toml"), manifest);
         demo.green();
         // The person's own command does what it did, also with a warning in the code.
@@ -270,7 +324,7 @@ mod tests {
                 .unwrap()
         };
         assert!(in_backend().status.success());
-        demo.set_up();
+        demo.set_up_pack("rust");
         let output = in_backend();
         assert!(output.status.success(), "{}", text(&output));
         assert!(!demo.path("Cargo.toml").exists());
@@ -630,7 +684,7 @@ exit 1
                 ("calc_test.go", test),
             ],
         );
-        demo.set_up();
+        demo.set_up_pack("go");
         demo.green();
         demo.red(
             "calc.go",

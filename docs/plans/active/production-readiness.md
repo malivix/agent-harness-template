@@ -4930,3 +4930,36 @@ On macOS, the development build at `f8f9b68` with local edits refused the held s
 After the settings merge it produced the same diff as the Linux runner.
 Repeat the CLI cases with `cargo test --locked --offline --test first_run pinned_sync` in `runner/`.
 The live worker migration and timings remain open.
+
+## Can repeated pack tests avoid source builds?
+
+**Local trial (R-261).** Start with `e9436a6` and the candidate changes.
+Use macOS ARM64, Rust 1.100.0 and Go 1.27.5. Run three fresh cases together.
+Compare one source run with three [image runs](../../guide/ci-tools.md#repeat-the-rust-and-go-pack-tests).
+Each duration includes project setup, tool checks and the planted failures.
+Exclude the test executable build and image preparation.
+
+| Case | Source, seconds | Image runs, seconds | First result, source to image median |
+| --- | ---: | --- | ---: |
+| Rust library | 107.26 | 10.31, 9.86, 10.47 | 101.58 to 3.54 |
+| Rust subfolder | 106.94 | 10.32, 9.90, 10.62 | 101.51 to 3.86 |
+| Go | 16.96 | 6.41, 6.02, 6.39 | 11.63 to 2.60 |
+
+Use one test process per case. Give each a fresh temporary directory.
+Keep the Cargo registry warm, use four build jobs and set release optimization to zero with LTO off.
+Use a local Go module proxy for source builds. For image runs, disable the proxy.
+Record each Cargo and Go install call. Refuse these calls during image runs.
+The source cases started nine installs. Each repeat reused all nine tools.
+In a separate single Rust install, Cargo spent about 21 seconds on deny, 9 on llvm-cov and 57 on nextest.
+
+Compare the tier, exit code and ordered step names and statuses in each `gate.json`.
+Each repeat matched all 15 reports. The 139 rows included 87 passes, 14 planted failures,
+35 skips, one report and two deferred steps in the Go full run.
+The skips include missing history and examples. The Go full run deferred the two CI checks.
+These comparisons exclude log text and hosted timings.
+
+**Faults.** A helper that returned success without copying files triggered three source installs.
+The revised tests stopped before installation. An incomplete pair, relative path, missing image
+and wrong digest also stopped the affected case.
+On emulated Linux x64 without network access, a wrong Go digest allowed fallback with `--expect`
+and stopped with `--require`. A fresh retry restored all three tools. Their bytes matched the image.

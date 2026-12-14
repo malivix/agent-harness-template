@@ -135,6 +135,15 @@ def stage(folder, dest, pack, is_fingerprinting):
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
+def miss(reason, required_digest):
+    if required_digest is not None:
+        raise SystemExit(
+            f"tool-image: required restore failed (`{reason}`)\n"
+            "help: check the worker image, compiler and trusted digest"
+        )
+    print(f"tool cache miss ({reason}). Run the normal installer.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", choices=("rust", "go"), default="rust")
@@ -146,8 +155,10 @@ def main():
         "--fingerprint", action="store_true", help="print the trusted build digest"
     )
     mode.add_argument("--expect", help="restore only this independently pinned digest")
+    mode.add_argument("--require", help="require a restore with this pinned digest")
     args = parser.parse_args()
-    if args.expect is not None and not re.fullmatch("[0-9a-f]{64}", args.expect):
+    expected = args.require if args.require is not None else args.expect
+    if expected is not None and not re.fullmatch("[0-9a-f]{64}", expected):
         parser.error("use the SHA-256 from the trusted build")
     state = Path(".harness")
     if not args.fingerprint:
@@ -175,17 +186,15 @@ def main():
                     f"tool-fingerprint: cannot fingerprint the {name} pack tools ({error})\n"
                     "help: check the pins, compiler and files"
                 ) from None
-            print(
-                f"tool cache miss ({type(error).__name__}). Run the normal installer."
-            )
+            miss(type(error).__name__, args.require)
             return
         if args.fingerprint:
             print(actual)
-        elif actual == args.expect:
+        elif actual == expected:
             dest.rename(state / "tools")
             print(f"restored three {name} pack tools. Run the normal installer.")
         else:
-            print("tool cache miss (digest). Run the normal installer.")
+            miss("digest", args.require)
 
 
 if __name__ == "__main__":

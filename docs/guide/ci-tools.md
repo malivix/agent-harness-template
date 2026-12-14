@@ -452,6 +452,34 @@ A file above the restore limit gives a miss. The limits are 1 MiB for pins and 1
 The compiler report has a 16 KiB limit and a 10 second deadline.
 It never imports test results, credentials, Cargo metadata or a build directory.
 
+## Require an image for a short trial
+
+**Proposed (R-261).** In the image command, use `--require` in place of `--expect` to stop on a miss.
+A missing file or wrong digest returns 1. An invalid digest returns 2.
+Keep the normal installer after a hit. It still checks versions and can reinstall a rejected tool.
+Use `--expect` when you want the normal source fallback.
+
+### Repeat the Rust and Go pack tests
+
+Use the [Rust](#prepare-a-worker-image) and [Go](#reuse-go-tools) images with independent digests.
+Build each image with the matching pack and core only. Use the same compiler and unchanged `harness/tools.toml`.
+In the template checkout, run the tests below. The helper needs Python 3.11 or later on Linux or macOS.
+
+```sh
+cd runner
+HARNESS_TEST_RUST_IMAGE=/opt/rust-tools \
+HARNESS_TEST_RUST_SHA256="$(cat /etc/rust-tools.sha256)" \
+HARNESS_TEST_GO_IMAGE=/opt/go-tools \
+HARNESS_TEST_GO_SHA256="$(cat /etc/go-tools.sha256)" \
+cargo test --locked --offline --test packs_e2e -- --ignored --nocapture tests::rust tests::go
+```
+
+Expect three passing cases. Each lists three named tools as `already installed`.
+A partial pair, relative path or failed restore stops that case.
+Both variables must be absent for a pack to use the ordinary source trial.
+Run both paths before changing tool pins. The Cargo flag applies to the test build.
+Use an isolated offline worker to rule out downloads by child commands.
+
 ## Trial
 
 In seven fresh local checkouts on macOS, restore and the standard PR install took 0.70 to 0.74 seconds.

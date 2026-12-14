@@ -6,6 +6,10 @@
 //! of the tier in the default-branch tip's `harness/gates.toml` ([`core_steps`]). That is the
 //! copy the merge-base run plans from, so it knows each step it gets.
 
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::exit::HarnessError;
 use crate::verify::plan::Tier;
 
 mod base_facts;
@@ -36,6 +40,28 @@ pub const NO_CORE_STEP: &str = "no core step of the merge base runs in this tier
 /// The step IDs that run from the merge-base build: the core checks of harness.md section
 /// 15.1. The branch build runs them only as report rows.
 pub const CORE_STEPS: &[&str] = &["commits", "test-integrity", "protected-diff"];
+
+/// Keep both Cargo output paths in a new folder owned by the disposable worktree.
+/// A global `build.build-dir` can otherwise share intermediates even with `--target-dir`.
+pub(crate) fn isolate_cargo(
+    command: &mut Command,
+    dir: &Path,
+    code: &'static str,
+) -> Result<PathBuf, HarnessError> {
+    let build = dir.join(".harness-cargo");
+    std::fs::create_dir(&build).map_err(|error| HarnessError::Environment {
+        what: format!(
+            "{code}: cannot create `.harness-cargo` in the merge base ({error})\n\
+             help: check for a tracked path or a write restriction"
+        ),
+        install: "use a writable worktree with `.harness-cargo` free".to_owned(),
+    })?;
+    command
+        .env("CARGO_TARGET_DIR", &build)
+        .env("CARGO_BUILD_TARGET_DIR", &build)
+        .env("CARGO_BUILD_BUILD_DIR", &build);
+    Ok(build)
+}
 
 /// What runs with `facts`.
 ///

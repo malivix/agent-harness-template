@@ -64,6 +64,9 @@ The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbo
 
 The [settings trial](#can-an-installation-fail-after-it-writes-the-lock) adds `tools/check_existing.py` and `tools/test_check_existing.py` to the setup paths.
 
+The [base build trial](#can-the-base-runner-build-faster-with-private-output) adds `runner/Cargo.toml`,
+`runner/src/verify/base.rs` and `runner/src/commands/verify/base_run.rs` to the two-revision paths.
+
 The [two-revision trial](#can-listing-tests-replace-the-pr-binary) covers `runner/src/checks/test_integrity/listing.rs`,
 `runner/src/bin/step-probe.rs`, `runner/tests/ci_base.rs`, the design, the rulings and this plan.
 
@@ -3148,3 +3151,26 @@ The next run used the passing base binary in five cases. No file time was change
 
 The base list now creates its own folder. If the path exists, discovery stops and cleanup runs.
 Keep separate folders for concurrent jobs. This change cannot repair a stale head build from an earlier job.
+
+### Can the base runner build faster with private output?
+
+Yes, on one Linux ARM64 host. Rust 1.100.0, five CPUs, offline dependencies.
+A fixed `build.build-dir` in Cargo home put base output in the shared folder at `904c90f`.
+The original test still caught the fault. The new runner keeps the registry and separates the outputs.
+
+| Base build in seconds | Valid commit | Bad commit |
+| --- | ---: | ---: |
+| `release` | 33.0 | 34.6 |
+| `harness-ci` | 13.7 | 12.2 |
+
+Repeat the [two-build trial](../../research/measurement/2026-12-13-ci-builds.md#repeat-the-short-comparison).
+Use the same installed branch runner for all four runs. Set one absolute intermediate path in Cargo home.
+For the control, omit `[profile.harness-ci]` from the base runner manifest. For the trial, use the shipped manifest.
+Run the control, the two trials and the control again. Alternate valid and invalid commit headers.
+
+All four runs compiled the library, both binaries, regex and serde_json under the base worktree.
+The compiler traces showed level 3 for the controls and level 0 for the trials.
+Both invalid headers failed the base check. Both valid headers passed. Each worktree was removed.
+The branch install took 34.01 seconds once. README edits excluded the Rust suite.
+The host also ran other tasks. These results cannot predict total job time.
+Check the profile in both hosted build logs on the next PR. The PR that adds the profile still uses the old base.

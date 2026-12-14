@@ -1062,6 +1062,38 @@ timeout_s = 1
     }
 
     #[test]
+    fn base_build_keeps_cargo_home_but_ignores_shared_build_files() {
+        let repo = workspace("base-private-output", &format!("{HEAD}{CORE}"));
+        repo.write(
+            "xtask/src/main.rs",
+            &format!("{STUB}\nconst _: &str = env!(\"BASE_BUILD_MARK\");\n"),
+        );
+        let base = repo.commit("require a value from the worker config");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("xtask/src/main.rs", WEAK_STUB);
+        repo.write("planted.txt", "fault\n");
+        repo.commit("weaken the branch check");
+        let home = repo.root.join("target/cargo-home");
+        let shared = repo.root.join("target/shared");
+        repo.write(
+            "target/cargo-home/config.toml",
+            &format!(
+                "[env]\nBASE_BUILD_MARK = 'set'\n[build]\nbuild-dir = {}\n",
+                toml::Value::String(shared.to_str().unwrap().to_owned())
+            ),
+        );
+        let mut vars = PULL.to_vec();
+        vars.push(("CARGO_HOME", home.to_str().unwrap()));
+        let output = repo.xtask(CORE_RUN, &vars);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert_base_fail(&text);
+        assert!(!shared.join("release").exists(), "base used shared output");
+        assert!(text.contains(" s (release)"), "{text}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[test]
     fn base_build_ignores_the_branch_cargo_config() {
         let repo = workspace(
             "base_build_ignores_the_branch_cargo_config",
@@ -1261,6 +1293,61 @@ timeout_s = 1
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
         repo
+    }
+
+    #[test]
+    fn base_build_rejects_an_occupied_output_and_removes_the_worktree() {
+        let repo = runner_layout("base-build-collision", "sha1");
+        repo.write(".harness-cargo/tracked", "keep");
+        let base = repo.commit("occupy the output");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("README.md", "change\n");
+        repo.commit("change");
+        let output = repo.xtask(CORE_RUN, PULL);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("base-runner-build: cannot create `.harness-cargo`"),
+            "{text}"
+        );
+        assert!(!text.contains("merge-base run:"), "{text}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[test]
+    fn base_build_uses_the_profile_of_its_own_workspace() {
+        let repo = runner_layout("base-build-profile", "sha1");
+        let path = "runner/Cargo.toml";
+        let original = std::fs::read_to_string(repo.root.join(path)).unwrap();
+        repo.write(
+            path,
+            &format!("{original}\n[profile.harness-ci]\ninherits='release'\nopt-level=0\n"),
+        );
+        repo.write(
+            "runner/build.rs",
+            r#"fn main() {
+                println!("cargo:rustc-env=BUILT_AT={}", std::env::var("OPT_LEVEL").unwrap());
+            }"#,
+        );
+        repo.write(
+            "runner/src/main.rs",
+            &STUB.replace(
+                "fn main() {",
+                r#"fn main() {
+                println!("opt={} debug={}", env!("BUILT_AT"), cfg!(debug_assertions));"#,
+            ),
+        );
+        let base = repo.commit("select a disposable build");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write(path, &original);
+        repo.write("planted.txt", "fault\n");
+        repo.commit("remove the profile in the branch");
+        let output = repo.xtask(CORE_RUN, PULL);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert_base_fail(&text);
+        assert!(text.contains("opt=0 debug=false"), "{text}");
+        assert!(repo.runner_temp_is_empty());
     }
 
     /// In the template's layout a branch that guts the core check of its runner is still

@@ -3431,7 +3431,7 @@ One check before the version command still let a replacement run the gate.
 | Pin B and keep A | Doctor and verification returned 4 before A ran. Install ran only B and recorded its digest. |
 | Bad download or replacement during a fresh install | Exit 4. No new record. |
 | Replace the file during a cached version check | All three commands returned 4. The replacement never ran. |
-| Two-second hash command, one-second step | Exit 4 in 1.03 to 1.13 s. No version command ran. |
+| Two-second hash command, one-second step | Exit 4 in 1.02 to 1.13 s. No version command ran. |
 | Synthetic parent token | Two hash helpers saw it on a fresh install before the change. None saw it after. |
 
 Run these commands in `runner/` on Linux or macOS.
@@ -3439,6 +3439,7 @@ Run these commands in `runner/` on Linux or macOS.
 ```sh
 cargo test --locked --offline --lib --test no_vcs binary_digest_change
 cargo test --locked --offline --lib hash_command_preserves
+cargo test --locked --offline --lib expired_digest
 cargo test --locked --offline --test install_tier
 ```
 
@@ -3450,10 +3451,15 @@ For the timeout case, delay the system hash helper. Check the record against Pyt
 
 | Median of nine alternating pairs, 8 MiB script | Control | R-214 |
 | --- | ---: | ---: |
-| Cached install with `--skip-scheduled` | 66 ms | 109 ms |
-| Doctor | 30 ms | 102 ms |
-| `verify fast --step lint` | 83 ms | 158 ms |
+| Cached install with `--skip-scheduled` | 68 ms | 111 ms |
+| Doctor | 35 ms | 126 ms |
+| `verify fast --step lint` | 89 ms | 181 ms |
 
 Use a valid script with an 8 MiB comment for the timing pairs.
 These are local costs for one direct binary. They exclude downloads and production workloads.
 A later write can still change the executable. Use a private worker with a trusted system path.
+
+**Late hash.** At `8d69591`, the installer accepted a cached file after the one-second limit.
+Print the correct digest, a space and 64 MiB of zero bytes from the second hash command.
+The full install took 1.692 s. Reading the first field before joining the other fields cut this case to 0.076 s.
+The parser also checks the deadline before it accepts a digest. A test with an expired clock rejected valid bytes.

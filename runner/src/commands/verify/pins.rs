@@ -170,7 +170,7 @@ fn recovery(root: &Path, tools_root: &Path, tool: &tools::Tool) -> String {
             {
                 return INSTALL.to_owned();
             }
-            format!("The main checkout has a different SHA-256 pin for {key}.")
+            format!("The main checkout has a different SHA-256 pin for `{key}`")
         }
         Some(pin) => format!("The main checkout pins {key} {}.", pin.version),
         None => format!("The main checkout has no pin for {key}."),

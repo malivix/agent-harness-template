@@ -27,7 +27,7 @@ Other checks can inherit the parent environment.
 | Asset | Build locks and unrelated processes on the worker. |
 | Attacker | A contributor whose test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Share each CLI version deadline with the file hashes for that probe. Wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
+| Mitigation | Share each CLI version deadline with its file hashes. Check the clock after parsing. Wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
 | Test | [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [installer, init and doctor locks](runner/tests/install_tier.rs) |
 | Last review | 2026-12-14 |
 

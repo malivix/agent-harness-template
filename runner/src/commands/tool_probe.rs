@@ -40,6 +40,18 @@ pub(super) fn tool_deadline(
     setup_deadline(seconds)
 }
 
+/// Capture can finish within the limit while parsing ends too late.
+fn read_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<String> {
+    let digest = crate::hash::digest_in(&String::from_utf8_lossy(stdout));
+    if deadline.is_some_and(|limit| limit.start.elapsed() >= limit.limit) {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "hash parsing timed out",
+        ));
+    }
+    digest.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing SHA-256"))
+}
+
 /// Hash the file under the same deadline as the version command.
 pub(super) fn digest_before(
     path: &Path,
@@ -55,8 +67,7 @@ pub(super) fn digest_before(
     match capture_output(&mut command, deadline) {
         Err(error) | Ok(Listing::StartError(error)) => Err(failed(error.to_string())),
         Ok(Listing::Output(output)) if output.status == Some(0) => {
-            crate::hash::digest_in(&String::from_utf8_lossy(&output.stdout))
-                .ok_or_else(|| failed("missing SHA-256".to_owned()))
+            read_digest(&output.stdout, deadline).map_err(|error| failed(error.to_string()))
         }
         Ok(Listing::Output(output)) => Err(failed(output.status.map_or_else(
             || "process stopped without a status".to_owned(),
@@ -117,4 +128,22 @@ pub(super) fn probe_before(
         limit.check()?;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expired_digest_cannot_confirm_a_cached_install() {
+        let bytes = "a".repeat(64);
+        let expired = Deadline {
+            start: Instant::now(),
+            limit: Duration::ZERO,
+            place: Place::Local,
+        };
+        let late = read_digest(bytes.as_bytes(), Some(expired)).unwrap_err();
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(read_digest(bytes.as_bytes(), None).unwrap(), bytes);
+    }
 }

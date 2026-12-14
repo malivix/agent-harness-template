@@ -31,11 +31,16 @@ pub(crate) fn digest_in(text: &str) -> Option<String> {
         |candidate: &str| candidate.len() == 64 && candidate.chars().all(|c| c.is_ascii_hexdigit());
     text.lines().find_map(|line| {
         let first = line.split_whitespace().next().unwrap_or_default();
-        let spaceless: String = line.split_whitespace().collect();
-        [first, spaceless.as_str()]
-            .into_iter()
-            .find(|candidate| is_digest(candidate))
-            .map(str::to_ascii_lowercase)
+        if is_digest(first) {
+            return Some(first.to_ascii_lowercase());
+        }
+        // A spaced digest contains exactly 64 non-space characters.
+        let spaceless: String = line
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .take(65)
+            .collect();
+        is_digest(&spaceless).then(|| spaceless.to_ascii_lowercase())
     })
 }
 

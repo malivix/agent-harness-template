@@ -1,4 +1,4 @@
-# Reuse Rust tools in CI
+# Reuse Rust and Go tools in CI
 
 Status: Proposed
 Owner: agent
@@ -8,8 +8,8 @@ Choose one setup method. Keep the standard installer and every check.
 
 | Workers | Method |
 | --- | --- |
-| Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
-| Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
+| Linux x64 and ARM64, Rust pack | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
+| Linux or macOS with a trusted image | [Rust image](#prepare-a-worker-image) or [Go image](#reuse-go-tools) |
 
 ## Diagnose a stopped CI run
 
@@ -420,7 +420,7 @@ Keep the normal installer for version checks, other tools and cache misses.
 
 5. Expect `restored three Go pack tools. Run the normal installer.` and three `already installed` lines.
    A missing binary keeps the source install. A missing or invalid digest stops setup.
-6. To roll back, remove the restore command and regenerate CI before reverting the runner pin.
+6. Remove the restore command and regenerate CI before you revert the runner pin.
    Keep the digest available until the workflow change merges and queued jobs finish.
 
 The helper disables module downloads during the compiler check. Make the selected toolchain available locally.

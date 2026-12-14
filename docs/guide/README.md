@@ -568,7 +568,10 @@ For a GitHub project, complete these steps after `init`.
 2. Protect the default branch. Require the `required` status check and a pull request with code owner review.
    Dismiss stale approvals after a new push.
 3. Check Git hooks in each clone. Git uses one hook folder.
-   If a person runs `init` without other active hooks, it sets `core.hooksPath` to `.githooks`.
+   At a checkout root, a person who runs `init` without other active hooks sets `core.hooksPath` to `.githooks`.
+   For a new project inside another repository, run `git init` in the project folder before you set hooks.
+   With `--vcs git` before `git init`, the project uses its own settings and leaves the parent hooks unchanged.
+   If Git cannot confirm the checkout root for an existing `.git` entry, check `git status` and finish Git setup.
    An agent gets the command for the owner to run (R-9).
    If the project has other hooks, follow section 3.1 before you change the setting.
 

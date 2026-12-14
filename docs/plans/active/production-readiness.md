@@ -3821,6 +3821,11 @@ Each failing case gave one finding. The nextest reader also missed the two retry
 On macOS, pytest and gotestsum each passed, failed on a fault and passed after repair.
 
 For a size check, copy 50,000 cases in one 2.29 MB report to the fixed path.
-Alternate debug runners for six pairs on macOS. Median step commands took 230 and 247 ms for a clean report.
+Alternate debug runners for six pairs on macOS. Median step commands took 294 and 305 ms for a clean report.
 With a `flakyError` in the last case, the old runner passed six times. The new runner caught all six.
 This reader checks selected elements. It cannot verify the full XML schema or detect omitted attempts.
+
+**Review.** Append a failing suite to a passing one. Repeat with a partial start tag.
+The first revision stopped after the pass. On both hosts, each path now gives `UNKNOWN` and exit 1.
+Trailing whitespace, a comment and a processing instruction still permit a pass.
+A printed failure tag no longer changes the nextest retry message.

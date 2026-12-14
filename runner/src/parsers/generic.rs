@@ -185,8 +185,9 @@ fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
     let examined = u64::try_from(cases.len()).ok()?;
     let findings = cases
         .into_iter()
-        .filter(|(_, body)| body.is_some())
-        .map(|(tag, _)| {
+        .filter(|case| case.failure.is_some())
+        .map(|case| {
+            let tag = case.tag;
             let name = attribute(tag, "name").unwrap_or_default();
             let class = attribute(tag, "classname").unwrap_or_default();
             let file = attribute(tag, "file").map(|file| relative(root, &file));
@@ -412,10 +413,32 @@ mod tests {
     const PYTEST: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" timestamp="2026-12-05T21:00:00.000000+01:00"><testcase classname="test_a" name="test_ok" time="0.001" /><testcase classname="test_a" name="test_bad" file="test_a.py" line="7" time="0.001"><failure message="assert 1 == 2">assert 1 == 2</failure></testcase><testcase classname="test_a" name="test_skip" time="0.0"><skipped message="no">no</skipped></testcase></testsuite></testsuites>"#;
 
     #[test]
+    fn junit_rejects_an_appended_report() {
+        let first = r#"<testsuite><testcase name="ok"/></testsuite>"#;
+        let second = r#"<testsuite><testcase name="bad"><failure/></testcase></testsuite>"#;
+        for tail in [
+            second,
+            "<testsuite",
+            "data",
+            "<!--unfinished",
+            "<![CDATA[bad]]>",
+        ] {
+            assert!(
+                read_junit(&format!("{first}{tail}"), "QM-38", Path::new(".")).is_none(),
+                "{tail}"
+            );
+        }
+        let xml = format!("{first}  <!-- <failure/> -->\n<?test ok?>");
+        let result = read_junit(&xml, "QM-38", Path::new(".")).unwrap();
+        assert_eq!(result.examined, 1);
+        assert_eq!(result.findings, []);
+    }
+
+    #[test]
     fn junit_keeps_failed_attempts_after_a_zero_exit() {
         let fixture = Fixture::new("junit_attempts");
         let spec = spec("junit", Some("results.xml"), None);
-        let ctx = context(fixture.root(), &spec);
+        let context = context(fixture.root(), &spec);
         for body in [
             "<flakyFailure/>",
             "<flakyError/><system-out><![CDATA[<testsuites/>]]></system-out>",
@@ -429,7 +452,7 @@ mod tests {
                 "<testsuite><testcase name='ok'/><testcase name=\"total\" classname=\"Order\">{body}</testcase></testsuite>"
             );
             fixture.write("results.xml", &xml);
-            let result = junit(&sample::output(0, b"", b""), &ctx).unwrap();
+            let result = junit(&sample::output(0, b"", b""), &context).unwrap();
             assert_eq!(result.examined, 2, "{body}");
             assert_eq!(result.findings.len(), 1, "{body}");
             assert_eq!(result.findings[0].message, "test Order total failed");
@@ -440,12 +463,12 @@ mod tests {
     fn junit_ignores_retry_text_in_passing_output() {
         let fixture = Fixture::new("junit_output");
         let spec = spec("junit", Some("results.xml"), None);
-        let ctx = context(fixture.root(), &spec);
+        let context = context(fixture.root(), &spec);
         fixture.write("results.xml", r#"<testsuite><testcase name="ok">
             <flakyFailureCount/><system-out><![CDATA[<flakyError/><testcase name='example'/>]]></system-out>
             <!-- <rerunFailure/> --><system-err>&lt;failure/&gt;</system-err>
             </testcase></testsuite>"#);
-        let result = junit(&sample::output(0, b"", b""), &ctx).unwrap();
+        let result = junit(&sample::output(0, b"", b""), &context).unwrap();
         assert_eq!(result.examined, 1);
         assert!(result.findings.is_empty(), "{result:?}");
     }

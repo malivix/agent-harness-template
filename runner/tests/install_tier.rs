@@ -239,12 +239,13 @@ mod tests {
         std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();
         // A valid reply cannot excuse an extra byte on stderr. The worker keeps
         // stdout open after the registry client exits.
+        client(&root, "cargo", "exit 33");
         client(
             &root,
             "curl",
             &format!(
-                "{SOURCE}\n./worker lock 2>&- &\n\
-                 while ! test -f held; do /bin/sleep 0.01; done\n\
+                "{SOURCE}\n/usr/bin/mkfifo held || exit 1\n./worker lock 2>&- &\n\
+                 /bin/cat held > handshake || exit 1\n\
                  exec /usr/bin/head -c 134217729 /dev/zero >&2"
             ),
         );
@@ -252,7 +253,7 @@ mod tests {
         let build = std::fs::File::create(root.join("build.lock")).unwrap();
         while_worker_is_blocked(&root, || {
             let text = fresh_install(&root, &["--timeout-s", "5"]);
-            assert!(root.join("held").is_file(), "{text}");
+            assert_eq!(std::fs::read(root.join("handshake")).unwrap(), b"ready");
             assert!(
                 text.contains("curl") && text.contains("exceeded 128 MiB"),
                 "{text}"

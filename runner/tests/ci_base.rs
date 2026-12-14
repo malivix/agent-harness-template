@@ -1231,17 +1231,32 @@ timeout_s = 1
         );
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_fake_build(repo: &Repo, script: &str) -> Output {
+        use std::os::unix::fs::PermissionsExt;
+
+        repo.write("target/bin/cargo", script);
+        let bin = repo.root.join("target/bin");
+        std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        let mut vars = PULL.to_vec();
+        vars.push(("PATH", path.to_str().unwrap()));
+        repo.xtask(CORE_RUN, &vars)
+    }
+
     /// One extra byte on stdout invalidates even a zero exit from Cargo.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn base_build_overflow_stops_before_the_gate_and_cleans_up() {
-        use std::os::unix::fs::PermissionsExt;
-
         let repo = workspace("base-overflow", &format!("{HEAD}{CORE}"));
         repo.write("README.md", "change");
         repo.commit("docs: change");
-        repo.write(
-            "target/bin/cargo",
+        let output = run_fake_build(
+            &repo,
             r#"#!/bin/sh
 set -eu
 test "$1" = build || exit 99
@@ -1252,16 +1267,6 @@ chmod +x "$gate"
 exec /usr/bin/head -c 134217729 /dev/zero
 "#,
         );
-        let bin = repo.root.join("target/bin");
-        std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755))
-            .unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-        )
-        .unwrap();
-        let mut vars = PULL.to_vec();
-        vars.push(("PATH", path.to_str().unwrap()));
-        let output = repo.xtask(CORE_RUN, &vars);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(4), "{text}");
         assert!(
@@ -1272,6 +1277,39 @@ exec /usr/bin/head -c 134217729 /dev/zero
             !text.contains("merge-base run:") && !text.contains("branch run:"),
             "{text}"
         );
+        assert!(
+            text.contains("merge-base-build:") && text.contains("\nhelp: "),
+            "{text}"
+        );
+        assert!(repo.runner_temp_is_empty(), "{text}");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn base_build_shows_a_short_diagnostic_after_invalid_bytes() {
+        let repo = workspace("base-diagnostic", &format!("{HEAD}{CORE}"));
+        let base = repo.git(&["rev-parse", "HEAD"]);
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        let output = run_fake_build(
+            &repo,
+            r#"#!/bin/sh
+set -eu
+test "$1" = build || exit 99
+echo earlier >&2
+/usr/bin/head -c 65536 /dev/zero | tr '\000' '\377' >&2
+printf '\033[0mfinal diagnostic\r\n\n  \n' >&2
+exit 45
+"#,
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4));
+        assert!(text.len() < 16384, "{} bytes", text.len());
+        assert!(!text.contains(['\r', '\u{1b}']) && !text.contains("earlier"));
+        assert!(text.contains(&format!(
+            "merge-base-build: the merge-base build at `{base}` failed"
+        )));
+        assert!(text.contains("final diagnostic\nhelp: "), "{text}");
         assert!(repo.runner_temp_is_empty(), "{text}");
     }
 

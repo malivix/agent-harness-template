@@ -409,7 +409,7 @@ fn build_then_run(
         ]);
     let target = base::isolate_cargo(&mut build, dir, "base-runner-build")?;
     build.arg("--target-dir").arg(&target);
-    run_build(&mut build, sha, begun)?;
+    run_build(&mut build, sha)?;
     let mut lines = vec![format!(
         "merge-base build: {sha} built in {:.1} s ({profile})",
         begun.elapsed().as_secs_f64()
@@ -441,29 +441,31 @@ fn build_then_run(
 }
 
 /// Give Cargo its own setup budget. Both verification passes keep their clocks.
-fn run_build(build: &mut Command, sha: &str, start: Instant) -> Result<(), HarnessError> {
+fn run_build(build: &mut Command, sha: &str) -> Result<(), HarnessError> {
     let deadline = Deadline {
-        start,
+        start: Instant::now(),
         limit: Duration::from_secs(u64::from(FAST_DEADLINE_S)),
         place: Place::Ci,
     };
     let failed = |why: String, help: &str| HarnessError::Environment {
-        what: format!("the merge-base build at {sha} failed: {why}"),
-        install: help.to_owned(),
+        what: format!(
+            "merge-base-build: the merge-base build at `{sha}` failed: {why}\nhelp: {help}"
+        ),
+        install: "retry in a clean checkout".to_owned(),
     };
     match bounded_output(build, deadline, OutputMode::Capture) {
         Ok(Listing::Output(output)) if output.status == Some(0) => Ok(()),
         Ok(Listing::Output(output)) => Err(failed(
             last_line(&output.stderr),
-            "read the build error; the merge-base code is the default branch's",
+            "check the compiler diagnostic against the merge base",
         )),
         Ok(Listing::StartError(error)) => Err(failed(
-            format!("cargo did not start: {error}"),
-            "install the pinned toolchain from rust-toolchain.toml",
+            format!("`cargo` did not start: {error}"),
+            "install the pinned toolchain from `rust-toolchain.toml`",
         )),
         Err(error) => Err(failed(
             format!("{error} (setup limit {FAST_DEADLINE_S} s)"),
-            "check Cargo output, build locks and worker load before retrying",
+            "check Cargo output, build locks and worker load",
         )),
     }
 }
@@ -498,13 +500,24 @@ fn text_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// Keep only the final diagnostic. Blank lines must not allocate a vector of strings.
+/// Bound the displayed tail before decoding. A single line can fill the stream.
 fn last_line(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
-        .lines()
-        .rfind(|line| !line.trim().is_empty())
-        .unwrap_or_default()
-        .to_owned()
+    const TAIL_BYTES: usize = 4096;
+    let Some(line) = bytes
+        .rsplit(|byte| *byte == b'\n')
+        .map(<[u8]>::trim_ascii_end)
+        .find(|line| !line.is_empty())
+    else {
+        return "no Cargo diagnostic".to_owned();
+    };
+    let start = line.len().saturating_sub(TAIL_BYTES);
+    let mut text = String::from_utf8_lossy(&line[start..]).into_owned();
+    text.retain(|ch| !ch.is_control() && !matches!(ch, '\u{2028}' | '\u{2029}'));
+    if start > 0 {
+        format!("... {text}")
+    } else {
+        text
+    }
 }
 
 /// The exit code of the merge-base run. A signal or an unknown code fails the run.

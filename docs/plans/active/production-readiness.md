@@ -3861,3 +3861,9 @@ Print a diagnostic, then 8 MiB of newlines on stderr. Exit 45.
 The old reader requested 192 MiB for the lines and left the checkout behind.
 The new reader returned the diagnostic and removed the checkout. The capture limit applies to each stream.
 It does not cap total memory. The gate process and Git operations still need a job timeout.
+
+**Review.** Delay profile lookup by 1.15 seconds in the Linux trial.
+The first revision refused to start Cargo. Starting the clock at launch let both valid builds run.
+The elapsed time still includes lookup. For a malformed final line, write 64 KiB of invalid UTF-8,
+an escape character and a diagnostic. Check the last 4 KiB before decoding.
+The printed diagnostic kept the final text and excluded controls.

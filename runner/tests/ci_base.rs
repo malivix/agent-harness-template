@@ -1231,6 +1231,50 @@ timeout_s = 1
         );
     }
 
+    /// One extra byte on stdout invalidates even a zero exit from Cargo.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn base_build_overflow_stops_before_the_gate_and_cleans_up() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = workspace("base-overflow", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        repo.write(
+            "target/bin/cargo",
+            r#"#!/bin/sh
+set -eu
+test "$1" = build || exit 99
+mkdir -p "$CARGO_TARGET_DIR/release"
+gate="$CARGO_TARGET_DIR/release/xtask"
+printf '%s\n' '#!/bin/sh' 'touch "$RUNNER_TEMP/started"' > "$gate"
+chmod +x "$gate"
+exec /usr/bin/head -c 134217729 /dev/zero
+"#,
+        );
+        let bin = repo.root.join("target/bin");
+        std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        let mut vars = PULL.to_vec();
+        vars.push(("PATH", path.to_str().unwrap()));
+        let output = repo.xtask(CORE_RUN, &vars);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("merge-base build") && text.contains("exceeded 128 MiB"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("merge-base run:") && !text.contains("branch run:"),
+            "{text}"
+        );
+        assert!(repo.runner_temp_is_empty(), "{text}");
+    }
+
     #[test]
     fn base_build_keeps_cargo_home_but_ignores_shared_build_files() {
         let repo = workspace("base-private-output", &format!("{HEAD}{CORE}"));

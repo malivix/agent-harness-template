@@ -310,6 +310,7 @@ Each new item starts as a report in CI or a scheduled job.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
      Examples include nexo's `xtask` and this repository's `runner/`.
+     Cargo has a separate setup deadline for the base build (R-225). The two verification passes keep their own clocks.
      The base build uses `release` by default. To select `harness-ci`, the base crate manifest
      must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
      Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.

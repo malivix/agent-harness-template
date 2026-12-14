@@ -4726,3 +4726,25 @@ Check the workflow with actionlint. An unknown custom label failed the check.
 For each version, pass all pairs of success, failure, skipped and cancelled to the result step.
 Only the `success, success` pair passed in each set of 16. This tests the shell rule locally.
 It does not measure worker availability or a live speed gain.
+
+### Can a clean merge break a Rust lockfile?
+
+Yes. One branch removed a package version. The other moved a dependency to that version.
+Git merged the changes without a conflict. The resulting lockfile named a missing package version.
+The [local merge](../../guide/ci-tools.md#check-a-rust-merge-before-a-long-build) reproduced the merged tree ID.
+
+| Checkout | Locked metadata with `--no-deps` | Full locked metadata |
+| --- | --- | --- |
+| Target | Passed | Passed |
+| Pull request | Passed | Passed |
+| Merge | Passed | Failed |
+| Merge with one dependency reference repaired | Passed | Passed |
+
+On macOS ARM64 with Cargo 1.100.1, repeat each offline check five times in random order.
+The full check caught the broken merge five times. Median time was 343 ms with cached packages.
+The repaired merge took 458 ms. On Linux ARM64 the locked build also failed before repair.
+The repaired checkout built the project helper and listed integration tests.
+
+A different base, a dirty clone and a missing commit stopped the rehearsal.
+A separate clean merge passed. An empty cache gave the same exit code as the bad lockfile.
+Read the error before changing dependencies. This check covers dependency resolution only.

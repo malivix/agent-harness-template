@@ -268,7 +268,10 @@ tool = "git harness"
             if pin.len() >= 40 {
                 assert!(text.contains(pin) && text.contains("revision"), "{text}");
             } else {
-                assert!(text.contains("runner_rev"), "{text}");
+                assert!(
+                    text.contains("`runner_rev`") && text.contains("\nhelp:"),
+                    "{text}"
+                );
             }
             assert!(!root.join(".github").exists());
             assert_eq!(
@@ -305,6 +308,25 @@ tool = "git harness"
         git(&root, &["diff", "--exit-code"]);
     }
 
+    fn assert_archive_refuses_write(root: &Path) {
+        assert!(
+            !Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../.git")
+                .exists(),
+            "a Git build must stamp the runner to exercise the migration"
+        );
+        let pin = "f".repeat(64);
+        write(root, "harness/project.toml", &workflow_project(&pin));
+        let archive = workflow_sync(root, &["--pinned"]);
+        assert_eq!(archive.status.code(), Some(1), "{archive:?}");
+        let report = String::from_utf8(archive.stdout).unwrap();
+        assert!(
+            report.contains("revision unknown") && report.contains(&pin),
+            "{report}"
+        );
+        assert!(!root.join(".github").exists());
+    }
+
     #[test]
     fn pinned_sync_waits_for_the_settings_merge_and_checks_the_result() {
         let root = sync_project("sync-migration");
@@ -319,7 +341,7 @@ tool = "git harness"
         );
         let pinned = ["--pinned"];
         if build == "unknown" {
-            assert_sync(&root, &pinned, 1);
+            assert_archive_refuses_write(&root);
             return;
         }
         assert_sync(&root, &pinned, 0);
@@ -346,7 +368,13 @@ tool = "git harness"
         git(&root, &["branch", "-f", "trunk", "HEAD"]);
         let original = std::fs::read(root.join(ci)).unwrap();
         write(&root, ci, "local edits\n");
-        assert_sync(&root, &pinned, 1);
+        let edited = workflow_sync(&root, &pinned);
+        assert_eq!(edited.status.code(), Some(1), "{edited:?}");
+        let error = String::from_utf8(edited.stdout).unwrap();
+        assert!(
+            error.contains(&format!("`{ci}`")) && error.contains("\nhelp:"),
+            "{error}"
+        );
         assert!(!root.join(scheduled).exists());
         assert_eq!(std::fs::read(root.join(ci)).unwrap(), b"local edits\n");
         git(
@@ -354,7 +382,10 @@ tool = "git harness"
             &["diff", "--exit-code", "--", "harness/harness.lock"],
         );
         std::fs::write(root.join(ci), original).unwrap();
-        assert_sync(&root, &pinned, 0);
+        let written = workflow_sync(&root, &pinned);
+        assert!(written.status.success(), "{written:?}");
+        let report = String::from_utf8(written.stdout).unwrap();
+        assert!(report.contains("generated files up to date"), "{report}");
         assert_ne!(std::fs::read(root.join(scheduled)).unwrap(), before);
         assert!(
             std::fs::read_to_string(root.join(ci))

@@ -124,19 +124,18 @@ fn blockers(root: &Path, rendered: &crate::sync::Rendered) -> Result<Vec<String>
         note_held(&mut lines, &rendered.held);
         return Ok(lines);
     }
-    match rendered.runner_pin.as_deref() {
-        Some(pin) => lines.extend(super::revision_hint(pin)),
-        None => lines.push(
-            "sync: set [harness] runner_rev to a full commit ID before using --pinned".to_owned(),
-        ),
+    if let Some(pin) = rendered.runner_pin.as_deref() {
+        lines.extend(super::revision_hint(pin));
+    } else {
+        lines.push("sync: missing or invalid `runner_rev`".to_owned());
+        lines.push("help: set `runner_rev` under `[harness]` to a full commit ID".to_owned());
     }
     if lines.is_empty() {
         let kept = crate::sync::unsettled(root, &rendered.outputs)?;
         for path in crate::sync::drift(root, &rendered.outputs) {
             if kept.contains_key(&path) {
-                lines.push(format!(
-                    "sync: resolve local changes to {path} before retrying"
-                ));
+                lines.push(format!("sync: local changes in `{path}`"));
+                lines.push("help: resolve the changes before retrying".to_owned());
             }
         }
     }

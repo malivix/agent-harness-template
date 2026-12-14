@@ -245,6 +245,10 @@ mod tests {
         let bin = root.join(".harness").join("tools").join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let name = format!("step-probe{}", std::env::consts::EXE_SUFFIX);
+        // A concurrent fork can still hold the copy open for writing at launch (ETXTBSY).
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(probe(), bin.join(name)).unwrap();
+        #[cfg(not(unix))]
         std::fs::copy(probe(), bin.join(name)).unwrap();
         let run_dir = root.join("run");
         std::fs::create_dir_all(&run_dir).unwrap();

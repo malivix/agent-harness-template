@@ -61,6 +61,114 @@ mod tests {
         text
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn install_worker(root: &Path) -> (PathBuf, String) {
+        let program = binary_path(root, "fake");
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        std::fs::write(
+            &program,
+            "#!/bin/sh\necho fake 1.2.3\nif test -f release.lock; then ./worker lock & fi\n",
+        )
+        .unwrap();
+        let digest = sha256_file(&program).unwrap();
+        let record = record_path(root, "fake");
+        std::fs::write(&record, &digest).unwrap();
+        std::fs::write(root.join("build.lock"), "").unwrap();
+        (record, digest)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn stalled_probe(name: &str, args: &[&str]) {
+        let root = project(
+            name,
+            "[[fast]]\nid='lint'\nprogram='fake'\ntool='fake'\ntimeout_s=1\n",
+            &["fake"],
+        );
+        if args[0] == "init" {
+            std::fs::remove_file(root.join("harness/project.toml")).unwrap();
+        }
+        let (record, digest) = install_worker(&root);
+        let run = |command: &[&str]| {
+            let mut process = Command::new(env!("CARGO_BIN_EXE_harness"));
+            if args[0] == "init" {
+                process.env_remove("CI").env_remove("GITHUB_ACTIONS");
+            } else {
+                process.env("CI", "true");
+            }
+            own_repo(&mut process)
+                .current_dir(&root)
+                .args(command)
+                .output()
+                .unwrap()
+        };
+        let release = std::fs::File::create(root.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let (done, guard) = std::sync::mpsc::sync_channel(1);
+        std::thread::scope(|scope| {
+            let watchdog = scope.spawn(move || {
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                drop(release);
+                signal
+            });
+            let output = run(args);
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(root.join("held").is_file(), "{text}");
+            assert_eq!(output.status.code(), Some(4), "{text}");
+            assert!(
+                text.contains("fake") && text.contains("timed out"),
+                "{text}"
+            );
+            if args[0] == "init" {
+                assert!(root.join("harness/harness.lock").is_file(), "{text}");
+                assert!(
+                    text.contains("files installed")
+                        && text.contains("tools install")
+                        && text.contains("doctor"),
+                    "{text}"
+                );
+            }
+            std::fs::File::open(root.join("build.lock"))
+                .unwrap()
+                .try_lock()
+                .expect("surviving version worker");
+            done.send(()).expect("guard released the worker");
+            watchdog.join().unwrap().unwrap();
+        });
+        assert_eq!(std::fs::read_to_string(record).unwrap(), digest);
+        std::fs::remove_file(root.join("release.lock")).unwrap();
+        if args[0] == "init" {
+            let install = run(&["tools", "install"]);
+            assert!(install.status.success(), "{install:?}");
+            let doctor = run(&["doctor"]);
+            assert!(doctor.status.success(), "{doctor:?}");
+        } else {
+            let output = run(args);
+            assert!(output.status.success(), "{output:?}");
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn ci_installer_rejects_a_stalled_probe() {
+        stalled_probe("install-stall", &["tools", "install", "--skip-scheduled"]);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn doctor_rejects_a_stalled_probe() {
+        stalled_probe("doctor-stall", &["doctor", "--quiet"]);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn init_reports_recovery_after_a_stalled_probe() {
+        stalled_probe("init-stall", &["init", "--yes", "--vcs", "none"]);
+    }
+
     #[test]
     fn one_tier_preserves_shared_and_unassigned_tools() {
         let gates = r#"

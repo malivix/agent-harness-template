@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [setup probe trial](#can-a-setup-probe-block-ci) covers `runner/src/commands.rs`,
+`runner/src/commands/{doctor,init,tool_probe,tools_install,verify/pins}.rs`,
+`runner/tests/install_tier.rs`, the harness standard, threats, rulings and this plan.
+
 The [probe deadline trial](#can-a-version-command-block-verification) covers
 `runner/src/commands/verify.rs`, `runner/src/commands/verify/pins.rs`, `runner/src/config/tools.rs`,
 `runner/src/verify/run_step.rs`, `runner/src/verify/run_step/listing.rs`, `runner/tests/ci_base.rs`,
@@ -3377,9 +3381,36 @@ For the last two faults use an offline Linux ARM64 folder, Rust 1.100.1 and a on
 Write the correct version on stderr. Close both streams and wait three seconds, or send excess output.
 Use a marker to detect gate execution. Repeat with the version alone.
 Across 13 alternating pairs of healthy fast runs the medians were 27.68 ms before and 25.20 ms after.
-This small test cannot establish a speed gain. Standalone installation and doctor probes still lack a deadline.
+This small test cannot establish a speed gain. See the [setup trial](#can-a-setup-probe-block-ci) for installation and doctor.
 
 **Late parsing.** In a debug build at `206e0a5`, print 8 MiB of spaces on stdout and a valid version on stderr.
 Verification passed after 1.25 seconds. With the parser fix, 2 MiB passed in 0.30 seconds.
 The 8 and 32 MiB trials stopped at 1.01 seconds with exit 4. The 8 MiB outcome varied across runs.
 Check elapsed time during parsing and before accepting any result. One long token can delay the next clock check.
+
+### Can a setup probe block CI?
+
+At `d51af99`, both `tools install --skip-scheduled` and `doctor --quiet` passed after eight seconds.
+A version worker held a build lock and a pipe. The step allowed one second.
+Run `cargo test --locked --offline --test install_tier stalled_probe` in `runner/`.
+With R-213 both commands returned 4, released the lock and passed after repair on macOS and Linux.
+At `7eba94f`, unattended init left the worker running and gave no recovery steps.
+The lock file already existed. After repair, follow the message and run the installer and doctor.
+All three cases passed on macOS and Linux. Three Linux repeats took 1.21 to 1.23 seconds each.
+
+| Offline Linux ARM64 trial | Result with R-213 |
+| --- | --- |
+| New binary, one second | Exit 4 in 1.14 s. No hash record. |
+| Same binary, full tier, four seconds | Passed in 2.06 s. Record written. |
+| Cached binary, fast tier or doctor | Exit 4 in 1.12 to 1.14 s. Record unchanged. |
+| Doctor command with 128 MiB plus one byte on stderr | Exit 4. The control reported success. |
+
+Use Rust 1.100.1 debug builds, four CPUs and `GITHUB_ACTIONS=true`.
+Replace curl with a local copy of a pinned script. Print the version on stderr.
+Close both streams and wait two seconds. Set fast and full limits as above.
+The control wrote a record after 2.05 seconds on a fresh install.
+For the output trial, print a good first line and send the excess bytes to stderr.
+
+For healthy scripts, alternate 13 pairs of cached installs with `--skip-scheduled`.
+Median time rose from 17.94 to 23.91 ms for one key and from 174.78 to 195.05 ms for 16 keys.
+This trial excludes network and package builds. Each probe has its own clock.

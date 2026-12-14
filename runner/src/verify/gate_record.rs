@@ -71,7 +71,13 @@ impl GateRecord {
             &path,
             "check the verification folder and retry",
             &record,
-            before_publish,
+            || {
+                super::cancellation::check()?;
+                before_publish()?;
+                // If staging a snapshot lost the caller, keep the pending
+                // marker so the next run checks those inputs again.
+                super::cancellation::check()
+            },
         )
     }
 

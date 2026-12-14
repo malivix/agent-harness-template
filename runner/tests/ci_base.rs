@@ -1951,11 +1951,12 @@ timeout_s = 60
         let bin = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
-        cancel_at_lock(
+        interrupt(
             &repo,
             &repo.root,
             &["verify", "fast", "--ci", "--step", "worker"],
             PULL,
+            InterruptedAt::Worker,
         );
         let run = std::fs::read_dir(repo.root.join(".artifacts/verify"))
             .unwrap()
@@ -1977,11 +1978,12 @@ timeout_s = 60
         let repo = inventory("ci-cancel-inventory", None);
         repo.write("probe-block", "open_pipe");
         repo.commit("leave the inventory pipe open");
-        cancel_at_lock(
+        interrupt(
             &repo,
             &repo.runner_temp,
             &["verify", "full", "--ci", "--step", "test-integrity"],
             &[("GITHUB_EVENT_NAME", "push")],
+            InterruptedAt::Worker,
         );
     }
 
@@ -1993,22 +1995,95 @@ timeout_s = 60
         repo.write(
             "xtask/src/main.rs",
             r#"fn main() {
-    let build = std::fs::File::open("build.lock").unwrap();
-    build.lock().unwrap();
-    std::fs::write("held", "ready").unwrap();
-    std::fs::File::open("release.lock").unwrap().lock().unwrap();
+    use std::os::unix::process::CommandExt;
+    let err = std::process::Command::new("./probe").arg("lock").exec();
+    panic!("{err}");
 }"#,
         );
         let base = repo.commit("hold the build lock in the merge-base pass");
         repo.git(&["branch", "-f", "main", &base]);
         repo.write("README.md", "change\n");
         repo.commit("change");
-        cancel_at_lock(&repo, &repo.root, CORE_RUN, PULL);
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), repo.root.join("probe")).unwrap();
+        interrupt(&repo, &repo.root, CORE_RUN, PULL, InterruptedAt::Worker);
+    }
+
+    /// Cancel after the last program, during the final Git status query.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn cancelled_ci_does_not_publish_after_the_final_git_query() {
+        use std::os::unix::fs::PermissionsExt;
+        let gate = r#"[[fast]]
+id = "done"
+program = "sh"
+args = ["-c", "touch target/finished"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 60
+"#;
+        let repo = workspace("ci-cancel-publish", &format!("{HEAD}{gate}"));
+        repo.write("README.md", "change\n");
+        repo.commit("change");
+        repo.write(
+            "target/bin/git",
+            r#"#!/bin/sh
+case "$*" in
+    *"status --porcelain -z --untracked-files=all"*)
+        if test -f target/finished; then
+            (cd target && ./probe lock) || exit 1
+        fi ;;
+esac
+PATH=${PATH#*:}
+export PATH
+exec git "$@"
+"#,
+        );
+        let target = repo.root.join("target");
+        std::fs::set_permissions(
+            target.join("bin/git"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), target.join("probe")).unwrap();
+        let path = std::env::join_paths(
+            std::iter::once(target.join("bin"))
+                .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        interrupt(
+            &repo,
+            &target,
+            &["verify", "fast", "--ci", "--step", "done"],
+            &[PULL[0], PULL[1], ("PATH", path.to_str().unwrap())],
+            InterruptedAt::FinalQuery,
+        );
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn cancel_at_lock(repo: &Repo, folder: &Path, args: &[&str], vars: &[(&str, &str)]) {
-        use std::time::{Duration, Instant};
+    #[derive(Clone, Copy)]
+    enum InterruptedAt {
+        Worker,
+        FinalQuery,
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn interrupt(
+        repo: &Repo,
+        folder: &Path,
+        args: &[&str],
+        vars: &[(&str, &str)],
+        at: InterruptedAt,
+    ) {
+        use std::time::Duration;
+        let ready = std::net::UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        ready
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        std::fs::write(
+            folder.join("ready.port"),
+            ready.local_addr().unwrap().port().to_string(),
+        )
+        .unwrap();
         std::fs::write(folder.join("build.lock"), "").unwrap();
         let build = std::fs::File::open(folder.join("build.lock")).unwrap();
         let release = std::fs::File::create(folder.join("release.lock")).unwrap();
@@ -2028,32 +2103,31 @@ timeout_s = 60
                 drop(send.send(std::io::read_to_string(std::io::Read::take(pipe, 65_536))));
             })
             .unwrap();
-        let start = Instant::now();
-        while !folder.join("held").is_file() && start.elapsed() < Duration::from_secs(10) {
-            assert!(
-                verifier.try_wait().unwrap().is_none(),
-                "verifier exited early"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let held = folder.join("held").is_file() && build.try_lock().is_err();
+        let mut message = [0; 4];
+        let signal = ready.recv(&mut message);
+        let is_held = build.try_lock().is_err();
         verifier.kill().unwrap();
         assert!(!verifier.wait().unwrap().success());
-        assert!(held, "the worker did not acquire the lock");
-        let cancelled = Instant::now();
-        while build.try_lock().is_err() {
-            assert!(
-                cancelled.elapsed() < Duration::from_secs(3),
-                "cancelled CI left a worker holding the build lock"
-            );
-            std::thread::sleep(Duration::from_millis(10));
+        assert_eq!(signal.unwrap(), 4);
+        assert_eq!(&message, b"held");
+        assert!(is_held, "the worker did not acquire the lock");
+        if matches!(at, InterruptedAt::FinalQuery) {
+            release.unlock().unwrap();
         }
         let errors = receive
             .recv_timeout(Duration::from_secs(5))
             .expect("CI verifier did not finish cleanup")
             .unwrap();
         reader.join().unwrap();
+        build
+            .try_lock()
+            .expect("cancelled CI left a worker holding the build lock");
+        assert_no_completed_gate(repo);
         assert!(errors.contains("CI verification cancelled"), "{errors}");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn assert_no_completed_gate(repo: &Repo) {
         let runs = std::fs::read_dir(repo.root.join(".artifacts/verify"));
         if matches!(&runs, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             return;

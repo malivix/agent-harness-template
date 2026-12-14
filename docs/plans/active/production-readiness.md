@@ -4688,9 +4688,12 @@ The next job could not take the build lock. The step had time left on its own cl
 | Verifier built from the merge base | Held | Released |
 
 In `runner/`, run `cargo test --locked --offline --test ci_base cancelled_ci_` on Linux or macOS.
-The tests wait for the worker to take the lock before killing the CLI.
-They check the lock, the cancellation diagnostic and the absence of a completed gate.
-On Linux ARM64 the three controls failed against the original binary. Four repeats passed on the candidate.
+The worker sends a loopback message once it owns the lock. Stop the CLI and wait for cleanup.
+A fourth case stops the CLI during the final Git query. Let the query finish.
+An intermediate build published a completed gate in this case.
+The verifier now checks for cancellation before publishing the gate, including after staging a snapshot.
+On Linux ARM64 the three lock controls failed against the original binary.
+The fourth failed against the intermediate build. Four repeats passed on the candidate.
 
 For a separate trial, use nextest 0.9.152 on a one-test Rust workspace.
 Have the test lock a file, write its PID and wait on a second lock held by the fixture.

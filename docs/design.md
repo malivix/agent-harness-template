@@ -343,6 +343,7 @@ Each new item starts as a report in CI or a scheduled job.
      On Linux and macOS, the CLI starts one verifier in a separate process group (R-251).
      A private socket tells the verifier when the CLI exits. On cancellation, stop active program,
      test discovery and merge-base groups before reaping their leaders. Keep the existing clocks.
+     Check for cancellation again before publishing the gate.
      Untimed CI lists and the base report use the same stream limits as timed CI commands.
      Discard the worker after interruption. A service outside the group needs its own cleanup.
      The base build uses `release` by default. To select `harness-ci`, the base crate manifest

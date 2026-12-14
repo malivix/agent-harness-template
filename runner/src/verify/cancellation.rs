@@ -56,7 +56,7 @@ mod unix {
         ))
     }
 
-    pub(super) fn cancelled() -> bool {
+    pub(super) fn is_cancelled() -> bool {
         PARENT.get().is_some_and(|mut socket| {
             // The parent never sends data. Recheck a transient interruption
             // on the next poll. Treat any other error as a dropped parent.
@@ -70,22 +70,22 @@ mod unix {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use unix::supervise;
 
-pub(crate) fn supervised() -> bool {
+pub(crate) fn is_supervised() -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     return unix::PARENT.get().is_some();
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     false
 }
 
-pub(crate) fn cancelled() -> bool {
+pub(crate) fn is_cancelled() -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    return unix::cancelled();
+    return unix::is_cancelled();
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     false
 }
 
 pub(crate) fn check() -> Result<(), HarnessError> {
-    if cancelled() {
+    if is_cancelled() {
         return Err(HarnessError::Environment {
             what: "CI verification cancelled".to_owned(),
             install: "run verification in a fresh checkout".to_owned(),

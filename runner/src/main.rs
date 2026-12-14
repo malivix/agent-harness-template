@@ -16,8 +16,15 @@ fn main() -> std::io::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    if let Some(status) = harness_runner::verify::cancellation::supervise(&args)? {
-        return Ok(status);
+    match harness_runner::verify::cancellation::supervise(&args) {
+        Ok(Some(status)) => return Ok(status),
+        Ok(None) => {}
+        Err(error) => {
+            return fail(&HarnessError::Environment {
+                what: format!("cannot supervise CI verification: {error}"),
+                install: "check the runner executable and local socket support".to_owned(),
+            });
+        }
     }
     name_runner();
     match commands::run(&args) {

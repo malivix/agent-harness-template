@@ -93,16 +93,26 @@ fn main() -> std::io::Result<ExitCode> {
             std::fs::write("acquired", b"ready")?;
             Ok(ExitCode::SUCCESS)
         }
-        ["lock"] => {
-            let build = std::fs::File::open("build.lock")?;
-            build.lock()?;
-            std::fs::write("held", b"ready")?;
-            std::fs::File::open("release.lock")?.lock()?;
-            Ok(ExitCode::SUCCESS)
-        }
+        ["lock"] => hold_lock(),
         ["empty"] => Ok(ExitCode::SUCCESS),
         _ => usage(),
     }
+}
+
+/// Notify the fixture only after this worker owns the lock.
+fn hold_lock() -> std::io::Result<ExitCode> {
+    let build = std::fs::File::open("build.lock")?;
+    build.lock()?;
+    std::fs::write("held", b"ready")?;
+    if std::path::Path::new("ready.port").exists() {
+        let port = std::fs::read_to_string("ready.port")?
+            .parse::<u16>()
+            .map_err(std::io::Error::other)?;
+        let local = std::net::Ipv4Addr::LOCALHOST;
+        std::net::UdpSocket::bind((local, 0))?.send_to(b"held", (local, port))?;
+    }
+    std::fs::File::open("release.lock")?.lock()?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn usage() -> std::io::Result<ExitCode> {

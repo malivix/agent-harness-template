@@ -27,11 +27,11 @@ pub(crate) fn poll_before_reap(
     child: &mut Child,
     start: Instant,
     limit: Duration,
-    cancelled: impl Fn() -> bool,
+    is_cancelled: impl Fn() -> bool,
 ) -> std::io::Result<Option<ExitStatus>> {
     poll_until(
         || {
-            if cancelled() {
+            if is_cancelled() {
                 Duration::ZERO
             } else {
                 limit.saturating_sub(start.elapsed())

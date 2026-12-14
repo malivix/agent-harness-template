@@ -85,12 +85,12 @@ fn streams(
     for _ in 0..2 {
         let result = loop {
             let left = deadline.limit.saturating_sub(deadline.start.elapsed());
-            let interval = if crate::verify::cancellation::supervised() {
+            let interval = if crate::verify::cancellation::is_supervised() {
                 left.min(crate::child::POLL)
             } else {
                 left
             };
-            if crate::verify::cancellation::cancelled() {
+            if crate::verify::cancellation::is_cancelled() {
                 return Err(io::Error::other("CI verification cancelled"));
             }
             match receive.recv_timeout(interval) {
@@ -140,7 +140,7 @@ pub(crate) fn capture_output(
 ) -> io::Result<Listing> {
     // An untimed full check still has to release the group on cancellation.
     let supervised = || {
-        crate::verify::cancellation::supervised().then(|| Deadline {
+        crate::verify::cancellation::is_supervised().then(|| Deadline {
             start: std::time::Instant::now(),
             limit: std::time::Duration::MAX,
             place: crate::verify::plan::Place::Ci,

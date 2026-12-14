@@ -149,9 +149,13 @@ def trial(root, compiler, direct):
     # A new socket prevents a final request from reaching the first server.
     header.write_bytes(initial)
     with server("repair.sock"):
-        before = count()
-        if compare(folder, relative, "repair") != original:
+        if build(folder, relative, False) != original:
             raise ValueError("the repaired control differs from the original")
+        before = count()
+        if before:
+            raise ValueError("unexpected hit before the repair")
+        if build(folder, relative, True) != original:
+            mismatches.append("repair")
         after = count()
         if not mismatches:
             require_hit(before, after)

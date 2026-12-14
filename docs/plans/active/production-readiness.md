@@ -4401,6 +4401,7 @@ Use canonical paths. Run five pairs per host from the R-206 trial. Use `clang++`
 With direct mode off, all ten repairs hit. Each run matched all nine controls.
 Direct mode on gave five mismatches in eight comparisons per run. Reject it before testing recovery.
 The first revision hid those mismatches behind a later cache miss. The revised probe keeps the original finding.
+A hit from a wrapped control hid a miss from the repair. Require zero hits after the fresh control and one after the repair.
 
 **Cargo sample.** Use runner `1ddf221`, Debian 12 ARM64, four CPUs, Rust 1.100.1, GCC 12 and sccache 0.21.0.
 Build a disposable library with `cc` 1.11.3 in parallel mode. Disable debug symbols for that package.

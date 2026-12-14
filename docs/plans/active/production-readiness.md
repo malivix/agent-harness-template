@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The installed runner trial covers `runner/src/config/project/extra.rs`, `runner/src/sync/ci.rs`,
+`tools/ci_runner.py`, `tools/test_ci_runner.py`, the tool threat model, CI tools guide,
+design, rulings and this plan. Compare a clean source install with a private copy.
+Plant a wrong binary and an old revision. Check the generated commands and the next step.
+
 The [nextest trial](#can-a-test-outlive-nextest) covers `runner/src/verify/run_step.rs`, `runner/src/bin/step-probe.rs`,
 `runner/tests/ci_base.rs`, the harness standard, the threat model, this plan and the rulings.
 
@@ -3291,3 +3296,28 @@ Repeat both paths. Compare the bytes with an uncached compile each time.
 With direct mode on, both relative calls in each folder differed. The absolute call after the edit differed too.
 Both modes hit on the repeat in each folder. Both detected the planted error.
 The probe cannot qualify a shared cache, a Rust build or a different compiler.
+
+### Can CI reuse an installed runner?
+
+Yes, in an offline Linux ARM64 trial with four CPUs, Rust 1.100.1 and Python 3.11.
+The worker held two different builds of version 0.1.0. Only the reviewed build had a matching digest.
+A fresh build of that image took 38.3 seconds.
+
+| Input | Install time, including local clone | Next step |
+| --- | ---: | --- |
+| Older binary | 29.581 s | Rebuilt from source. Valid commit passed. |
+| Reviewed binary, five jobs | 0.126–0.160 s, median 0.131 s | All five valid commits passed. |
+| Reviewed binary, invalid header | 0.128 s | The commit check failed. |
+| Older binary and Cargo exit 33 | Unmeasured | Install failed. No path published. |
+
+Repeat the [image setup](../../guide/ci-tools.md#reuse-the-installed-runner) with a core project.
+Use a local SHA-256 template clone. Check both workflows with actionlint.
+Run the generated install line in Bash with a fresh job folder each time.
+Put the older binary first on PATH. Set shared Cargo output paths and check that they stay unused.
+Prepend the one folder from `GITHUB_PATH`. Compare the executable bytes.
+Run `harness verify fast --ci --step commits` on a simulated pull request.
+Change a lowercase summary to one with an uppercase first word.
+
+An empty executable returned success in Bash. The helper now rejects empty and text files.
+Run `python3 -B -m unittest tools.test_ci_runner` and `cargo test --locked --offline --lib only_a_commit_pin` in the repository and runner folders respectively.
+The trial excludes remote transfers and hosted image setup. Repeat on the adopter's workers.

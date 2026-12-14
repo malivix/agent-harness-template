@@ -94,6 +94,19 @@ A matching release digest alone cannot establish how the publisher built the too
 Run `python3 -B -m unittest tools.test_ci_releases tools.test_ci_tools` for the offline tests.
 See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
 
+## Test a fresh Linux worker
+
+Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
+It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the release helper or its catalog.
+It leaves the required jobs unchanged.
+
+On a disposable Linux x64 or ARM64 worker, use the runner from this checkout and the Rust components in the workflow.
+Run `bash tools/probe_linux_install.sh` for downloads. Append an archive folder for local files.
+Read the first real time per tier for staging and the second for the installer.
+
+The trial stops on a missing release before the installer can rebuild it. Normal jobs keep the fallback.
+Check the [expected results](../plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
+
 ## Prepare a worker image
 
 Use isolated Linux or macOS workers with Python 3.11 or later.

@@ -575,20 +575,28 @@ mod tests {
         let reserved = job.root().join("harness-install");
         let existing = job.root().join("existing");
         std::fs::create_dir(&existing).unwrap();
-        symlink(&existing, &reserved).unwrap();
         let path = job.root().join("entries");
         let line = install_privately(
             r#"mkdir "$root/bin" && touch "$root/bin/harness" && chmod +x "$root/bin/harness""#,
         );
-        for _ in 0..2 {
+        let run = |entries: &std::path::Path| {
             let result = std::process::Command::new("sh")
                 .args(["-ec", &line])
                 .env("RUNNER_TEMP", job.root())
-                .env("GITHUB_PATH", &path)
+                .env("GITHUB_PATH", entries)
                 .output()
                 .unwrap();
             assert!(result.status.success(), "{result:?}");
-        }
+        };
+        let initial = job.root().join("initial");
+        run(&initial);
+        let entry = std::fs::read_to_string(initial).unwrap();
+        assert_eq!(std::path::Path::new(entry.trim()), reserved.join("bin"));
+        assert_eq!(reserved.metadata().unwrap().permissions().mode() & 0o077, 0);
+        std::fs::rename(&reserved, job.root().join("prior")).unwrap();
+        symlink(&existing, &reserved).unwrap();
+        run(&path);
+        run(&path);
         assert!(reserved.is_symlink());
         assert!(!existing.join("bin").exists());
         let names = std::fs::read_to_string(path).unwrap();

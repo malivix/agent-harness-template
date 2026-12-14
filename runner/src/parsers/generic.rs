@@ -7,8 +7,8 @@
 //!   one finding: the first line that starts with `error`, else the last non-empty line of
 //!   stderr, then stdout.
 //! - `junit`: the `JUnit` XML file at `report`, when it is no older than the step's start. The
-//!   count of `testcase` elements that ran is `examined`; each case with a `failure` or
-//!   `error` child is a finding. A missing, old or cut report examined nothing.
+//!   count of `testcase` elements that ran is `examined`. Each case with a failed
+//!   attempt is one finding. A missing, old or cut report examined nothing.
 //! - `sarif`: the SARIF 2.1 log at `report`, else on stdout. Each result is a finding at its
 //!   first physical location. `examined` is the number of artifacts the log lists, else the
 //!   number of results, and at least 1 for a valid log with a run. Output that is no SARIF log
@@ -26,7 +26,7 @@ use regex::Regex;
 use crate::checks::{CheckOutput, ParseContext, ProgramOutput};
 use crate::exit::HarnessError;
 use crate::parsers::relative;
-use crate::parsers::test::{attribute, fresh_report, test_cases};
+use crate::parsers::test::{attribute, fresh_report, report_root, test_cases};
 use crate::record::Finding;
 
 /// The fix line of a generic finding.
@@ -180,22 +180,12 @@ pub fn junit(
 /// The count of cases that ran and the failed ones, of a whole `JUnit` report whose root is
 /// `testsuites` or one `testsuite`. `None` for a cut or foreign report.
 fn read_junit(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
-    let start = text
-        .find("<testsuites")
-        .or_else(|| text.find("<testsuite"))?;
-    let rest = &text[start..];
-    let closed = rest.contains("</testsuites>") || rest.contains("</testsuite>");
-    let tag_end = rest.find('>')?;
-    if !closed && !rest[..tag_end].ends_with('/') {
-        return None;
-    }
-    let cases = test_cases(rest)?;
+    let (suite, rest) = report_root(text)?;
+    let cases = test_cases(suite, rest)?;
     let examined = u64::try_from(cases.len()).ok()?;
     let findings = cases
         .into_iter()
-        .filter(|(_, body)| {
-            body.is_some_and(|body| body.contains("<failure") || body.contains("<error"))
-        })
+        .filter(|(_, body)| body.is_some())
         .map(|(tag, _)| {
             let name = attribute(tag, "name").unwrap_or_default();
             let class = attribute(tag, "classname").unwrap_or_default();
@@ -420,6 +410,45 @@ mod tests {
     }
 
     const PYTEST: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" timestamp="2026-12-05T21:00:00.000000+01:00"><testcase classname="test_a" name="test_ok" time="0.001" /><testcase classname="test_a" name="test_bad" file="test_a.py" line="7" time="0.001"><failure message="assert 1 == 2">assert 1 == 2</failure></testcase><testcase classname="test_a" name="test_skip" time="0.0"><skipped message="no">no</skipped></testcase></testsuite></testsuites>"#;
+
+    #[test]
+    fn junit_keeps_failed_attempts_after_a_zero_exit() {
+        let fixture = Fixture::new("junit_attempts");
+        let spec = spec("junit", Some("results.xml"), None);
+        let ctx = context(fixture.root(), &spec);
+        for body in [
+            "<flakyFailure/>",
+            "<flakyError/><system-out><![CDATA[<testsuites/>]]></system-out>",
+            "<flakyError message='first'/>",
+            "<rerunFailure/>",
+            "<rerunError/>",
+            "<error/><rerunFailure/><rerunError/>",
+            "<system-out><![CDATA[</testcase>]]></system-out><flakyError/>",
+        ] {
+            let xml = format!(
+                "<testsuite><testcase name='ok'/><testcase name=\"total\" classname=\"Order\">{body}</testcase></testsuite>"
+            );
+            fixture.write("results.xml", &xml);
+            let result = junit(&sample::output(0, b"", b""), &ctx).unwrap();
+            assert_eq!(result.examined, 2, "{body}");
+            assert_eq!(result.findings.len(), 1, "{body}");
+            assert_eq!(result.findings[0].message, "test Order total failed");
+        }
+    }
+
+    #[test]
+    fn junit_ignores_retry_text_in_passing_output() {
+        let fixture = Fixture::new("junit_output");
+        let spec = spec("junit", Some("results.xml"), None);
+        let ctx = context(fixture.root(), &spec);
+        fixture.write("results.xml", r#"<testsuite><testcase name="ok">
+            <flakyFailureCount/><system-out><![CDATA[<flakyError/><testcase name='example'/>]]></system-out>
+            <!-- <rerunFailure/> --><system-err>&lt;failure/&gt;</system-err>
+            </testcase></testsuite>"#);
+        let result = junit(&sample::output(0, b"", b""), &ctx).unwrap();
+        assert_eq!(result.examined, 1);
+        assert!(result.findings.is_empty(), "{result:?}");
+    }
 
     #[test]
     fn junit_counts_cases_that_ran_and_finds_failures() {

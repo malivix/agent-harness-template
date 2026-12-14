@@ -283,6 +283,21 @@ EOF
 
     #[cfg(unix)]
     #[test]
+    fn nextest_keeps_the_failure_on_one_line() {
+        let case = "<testcase classname='sample' name='a&#13;b'><failure/></testcase>";
+        let (output, lines) = nextest_report("tests='1'", case);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(
+            lines[0].starts_with("FAIL      test: 1 failing"),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("test sample"), "{lines:?}");
+        assert!(!lines[1].contains(char::is_control), "{lines:?}");
+        assert!(!output.stdout.contains(&b'\r'));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");
         write(

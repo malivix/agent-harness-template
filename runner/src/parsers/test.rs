@@ -297,9 +297,15 @@ fn fields<'a, const N: usize>(tag: &'a str, keys: [&str; N]) -> Option<[Option<&
     }
 }
 
+/// A name can appear in both a saved row and a terminal diagnostic.
+fn invalid_identity(value: &str) -> bool {
+    value.trim().is_empty()
+        || value.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
 /// Decode an identity once, so literal and escaped names compare equally.
 fn identity(value: &str) -> Option<Cow<'_, str>> {
-    if value.contains(['<', '\r', '\n', '\t']) || value.trim().is_empty() {
+    if value.contains('<') || invalid_identity(value) {
         return None;
     }
     if !value.contains('&') {
@@ -329,7 +335,7 @@ fn identity(value: &str) -> Option<Cow<'_, str>> {
         rest = after;
     }
     decoded.push_str(rest);
-    (!decoded.trim().is_empty()).then_some(Cow::Owned(decoded))
+    (!invalid_identity(&decoded)).then_some(Cow::Owned(decoded))
 }
 
 /// Use the same binary and name in the count and the diagnostic.

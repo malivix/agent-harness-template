@@ -82,7 +82,8 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 | Last review | 2026-12-14 |
 
 For nextest, [check the root counts and case identities](runner/src/parsers/test.rs) before accepting a pass.
-The [command trial](runner/tests/no_vcs.rs) rejects a partial report with a successful exit.
+Reject control characters in literal and decoded names. Keep the failed attempt.
+The [command trial](runner/tests/no_vcs.rs) checks the saved line and rejects a partial report with a successful exit.
 This check does not compare the report with a separate inventory. A consistent omission can go undetected.
 The checks cannot prove who wrote a file or prevent a replacement during a read.
 Use isolated workers. Fixed filenames still require exclusive access.

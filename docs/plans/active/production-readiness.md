@@ -4602,7 +4602,7 @@ The new runner returned `UNKNOWN` and exited 1. The matching report passed.
 The public command also accepted a report from 1,128 library tests with nextest 0.9.152.
 Two Linux ARM64 integration tests passed together. A missing service setting produced two findings.
 The local full step replayed both reports with a fresh timestamp. The original test runs used the fast step.
-Five alternating pairs timed the full command with debug builds and synthetic reports.
+Five alternating pairs timed the full command with debug builds and synthetic reports before the control character check.
 At 1,000 cases the median rose from 116 to 128 ms. At 25,000 it rose from 283 to 356 ms.
 One candidate run took 1,246 ms. Other checks ran on the same host.
 These totals include the exporter and file operations. They exclude test execution.
@@ -4613,6 +4613,6 @@ Fixed paths still need exclusive access. See [OQ-010](../../owner-queue.md#open)
 Run these commands in `runner/` on Unix.
 
 1. Run `cargo test --locked --offline --test no_vcs nextest_`.
-   Expect `4 passed; 0 failed`. The cases cover missing results, XML spacing, equivalent names and failed retries.
+   Expect `5 passed; 0 failed`. The cases cover missing results, XML spacing, equivalent names, retries and control characters.
 2. Run `cargo test --locked --offline --lib parsers::test::`.
    Expect `18 passed; 0 failed`.

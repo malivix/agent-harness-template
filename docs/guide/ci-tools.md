@@ -122,6 +122,27 @@ This option needs Python 3.11 or later and an isolated x64 or ARM64 job.
 Use it instead of the worker image restore. Keep the standard installer after setup.
 Other hosts keep the usual installation. Use a fresh checkout with one writer.
 
+### Prepare a patch offline
+
+Use the standard installed runner. Set `template` to a clean Git checkout at the reviewed `runner_rev`.
+The checkout must include the [planner](../../tools/plan_ci_releases.py).
+From the project root, select the Linux worker CPU. Use `aarch64` for ARM64.
+
+```sh
+work=$(mktemp -d)
+python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/tools.patch"
+```
+
+If setup already matches, the planner writes no patch. Otherwise, review the private patch.
+Check the binary hashes and the order of the setup commands. Keep the existing installer.
+Run `git apply --check "$work/tools.patch"` and then `git apply "$work/tools.patch"`.
+Merge the settings first. Regenerate the workflows in the [second PR](README.md#5-the-owners-job).
+
+The planner keeps other versions, sources and existing hashes. It refuses competing restore commands.
+Use the normal TOML table layout and end both files with a newline.
+
+### Set the hashes by hand
+
 1. Pin a reviewed template commit that contains the [helper](../../tools/ci_releases.py) and [hashes](../../tools/ci_releases.toml).
 2. In each selected Cargo table of `harness/tools.toml`, set `sha256` to the reviewed **binary** digest for the worker CPU.
    For example, take `[cargo-deny.x86_64]` → `binary` for `[tool.cargo-deny]` on x64. Keep the source, version and probe arguments.
@@ -151,17 +172,17 @@ Verify the [release asset digest](https://docs.github.com/en/rest/releases/asset
 Check the executable hash and the version on each supported platform. Review both hashes in a PR.
 A matching release digest alone cannot establish how the publisher built the tool.
 
-Run `python3 -B -m unittest tools.test_ci_releases tools.test_ci_tools` for the offline tests.
+Run `python3 -B -m unittest tools.test_plan_ci_releases tools.test_ci_releases tools.test_ci_tools` for the offline tests.
 See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
 
 ## Test a fresh Linux worker
 
 Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
-It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the release helper, its catalog or the runner helper and its tests.
+It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the planner, the catalog, the release and runner helpers or their tests.
 The job compresses a local build, restores it, compares the bytes and uses that copy to check the tools.
 It leaves the required jobs unchanged.
 
-On a disposable Linux x64 or ARM64 worker, use the runner from this checkout and the Rust components in the workflow.
+On a disposable Linux x64 or ARM64 worker, use the runner from this Git checkout and the Rust components in the workflow.
 Run `bash tools/probe_linux_install.sh` for downloads. Append an archive folder for local files.
 Read the first real time per tier for staging and the second for the installer.
 

@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [Rust list trial](#can-an-incomplete-list-hide-a-test) covers the test integrity check,
+its list reader and tests, `runner/tests/ci_base.rs`, the design, rulings and this plan.
+
 The [cleanup trial](#what-remains-after-the-integration-tests) covers eight suites under
 `runner/tests/`, their shared `support/mod.rs`, the rulings and this plan.
 
@@ -4530,3 +4533,30 @@ An abrupt stop can leave a folder. The next test skips it.
 After 100 collisions the helper returns `AlreadyExists`.
 Keep [separate checkouts](#can-two-runner-test-processes-share-a-checkout) for the full suite.
 This trial excludes the shared unit-test fixtures and optional external tests.
+
+## Can an incomplete list hide a test?
+
+At `c49e7fe`, a repeated case name could hide a removed test.
+A conflicting total or a missing filter status could also pass.
+With R-245, each invalid list stops the check with exit 4. No gate record remains.
+
+1. In `runner/`, run `cargo test --locked --offline --lib checks::test_integrity::`.
+   Expect all tests to pass. Check the [total](https://docs.rs/nextest-metadata/latest/nextest_metadata/struct.TestListSummary.html)
+   before applying the [filter](https://docs.rs/nextest-metadata/latest/nextest_metadata/enum.FilterMatch.html).
+2. Run `cargo test --locked --offline --test ci_base inventory_`. Expect all tests to pass.
+   A bad head stops before checkout. A bad base still runs cleanup.
+3. Run `cargo nextest list --locked --workspace --message-format json`.
+   Compare the distinct names with status `matches` against `running_names`.
+   With nextest 0.9.152 both counts were 1,339 of 1,380 cases. The sorted names matched.
+
+For the scale trial, give 100 suites 500 cases each. Use a distinct package per suite.
+Mark every twentieth case as a mismatch. Add one selected case only to the base.
+Load both strings. Time `no_longer_listed` with no moves or manifests. Require that one finding.
+Measure peak process memory with `/usr/bin/time -l`. Rotate the order over six runs per build.
+
+| Median on macOS ARM64, Rust 1.100.0 debug | Comparison | Peak memory |
+| --- | ---: | ---: |
+| `c49e7fe` | 511.5 ms | 111.2 MB |
+| R-245 | 305 ms | 29.6 MB |
+
+The time excludes compilation, Git and source analysis. It cannot predict the cost of a cold build.

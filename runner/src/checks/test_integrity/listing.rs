@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 
 use super::matching::Move;
 use super::{FIX, QM};
@@ -17,61 +18,23 @@ use crate::real_path;
 use crate::record::Finding;
 use crate::verify::run_step::{Deadline, Listing, list_output};
 
+mod decode;
 mod moves;
+
+pub(super) use decode::running;
 
 /// One test a listing says runs.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Listed {
-    binary: String,
+    binary: Rc<str>,
     name: String,
-    package: String,
+    package: Rc<str>,
 }
 
 impl Listed {
     fn identity(&self) -> (&str, &str) {
         (&self.package, &self.name)
     }
-}
-
-/// The tests that run in a `cargo nextest list --message-format json` listing. A test runs
-/// when its `filter-match` status is `matches`.
-pub(super) fn running(listing: &str) -> Result<BTreeSet<Listed>, HarnessError> {
-    let invalid = |what: &str| HarnessError::Environment {
-        what: format!("cargo nextest list printed JSON that {what}"),
-        install: "run cargo nextest list --locked --workspace --message-format json".to_owned(),
-    };
-    let value: serde_json::Value = serde_json::from_str(listing)
-        .map_err(|error| invalid(&format!("does not parse: {error}")))?;
-    let suites = value
-        .get("rust-suites")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| invalid("has no rust-suites object"))?;
-    let mut found = BTreeSet::new();
-    for (binary, suite) in suites {
-        let Some(cases) = suite
-            .get("testcases")
-            .and_then(serde_json::Value::as_object)
-        else {
-            return Err(invalid(&format!("has no testcases for {binary}")));
-        };
-        let package = suite
-            .get("package-name")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or(binary);
-        for (name, case) in cases {
-            let status = case
-                .pointer("/filter-match/status")
-                .and_then(serde_json::Value::as_str);
-            if status == Some("matches") {
-                found.insert(Listed {
-                    binary: binary.clone(),
-                    name: name.clone(),
-                    package: package.to_owned(),
-                });
-            }
-        }
-    }
-    Ok(found)
 }
 
 /// The full names of the tests that run in a `cargo nextest list --message-format json`
@@ -107,22 +70,23 @@ pub fn no_longer_listed(
     moves: &[Move],
     manifests: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Finding>, HarnessError> {
-    missing(base, &running(head)?, moves, manifests)
+    let head = running(head)?;
+    let base = base.map(running).transpose()?;
+    Ok(missing(base.as_ref(), &head, moves, manifests))
 }
 
-/// Reuse the head cases counted by the CI check.
+/// Compare the cases already validated in each discovery phase.
 pub(super) fn missing(
-    base: Option<&str>,
+    base: Option<&BTreeSet<Listed>>,
     head: &BTreeSet<Listed>,
     moves: &[Move],
     manifests: &BTreeMap<String, PathBuf>,
-) -> Result<Vec<Finding>, HarnessError> {
+) -> Vec<Finding> {
     let Some(base) = base else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
-    let base = running(base)?;
     let running: BTreeSet<_> = head.iter().map(Listed::identity).collect();
-    let confirmed = moves::confirmed(&base, &running, moves);
+    let confirmed = moves::confirmed(base, &running, moves);
     let mut findings = Vec::new();
     for test in base.difference(head) {
         if running.contains(&test.identity()) || confirmed.contains(&test.identity()) {
@@ -130,7 +94,7 @@ pub(super) fn missing(
         }
         findings.push(Finding {
             qm: QM.to_owned(),
-            path: manifests.get(&test.package).cloned(),
+            path: manifests.get(test.package.as_ref()).cloned(),
             line: None,
             value: None,
             limit: None,
@@ -141,7 +105,7 @@ pub(super) fn missing(
             fix: FIX.to_owned(),
         });
     }
-    Ok(findings)
+    findings
 }
 
 /// The variable of the review token, which a nextest call never sees.
@@ -249,7 +213,12 @@ fn run_list(
                 .to_owned(),
         });
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    String::from_utf8(output.stdout).map_err(|error| {
+        decode::invalid(&format!(
+            "printed invalid UTF-8 at byte {}",
+            error.utf8_error().valid_up_to()
+        ))
+    })
 }
 
 /// A shared Cargo folder can leave the base binary fresh for the next head run.
@@ -272,13 +241,23 @@ pub fn merge_base_listing(
     base: &str,
     check: &mut crate::checks::CheckRun,
 ) -> Result<Option<String>, HarnessError> {
+    merge_base_with(root, base, check, Ok)
+}
+
+/// Decode inside the timed phase. Even a malformed listing must release its checkout.
+pub(super) fn merge_base_with<T>(
+    root: &Path,
+    base: &str,
+    check: &mut crate::checks::CheckRun,
+    decode: impl FnOnce(String) -> Result<T, HarnessError>,
+) -> Result<Option<T>, HarnessError> {
     let dir = check.measure(Phase::BaseCheckout, |_, _| {
         Inventory::Rust.checkout(root, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
         check
             .measure(Phase::BaseList, |deadline, main| {
-                run_list(base_command(root, main, &dir)?, &dir, deadline)
+                run_list(base_command(root, main, &dir)?, &dir, deadline).and_then(decode)
             })
             .map(Some)
     } else {

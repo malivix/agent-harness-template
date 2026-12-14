@@ -233,6 +233,8 @@ A failed head command still blocks the check. Compare the other units and record
 Build the pinned search path once per check (R-231). Resolve the head’s project tools again for each list.
 For each project tool, request only matching environment entries from the current Git index (R-232).
 A timed language list shares its deadline and stream limits with that query on both revisions (R-233).
+For Cargo, read the local lockfile state for each invocation (R-236).
+Reuse a successful merge-base lookup for that path within the pass. Charge the query to the program deadline.
 Rust also has a separate `test-integrity` check.
 In CI, Rust lists the entire workspace on both revisions. Acceptance tests use the same package scope.
 When Rust source parses, CI reports the larger head count from source functions and selected nextest cases (R-228).

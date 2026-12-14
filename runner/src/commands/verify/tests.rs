@@ -1320,6 +1320,38 @@ fn a_step_never_set_up_is_skipped_on_a_branch() {
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
 }
 
+#[test]
+fn cargo_lock_rechecks_local_files_after_a_cached_miss() {
+    let fixture = Fixture::new("verify_new_lock");
+    fixture.git_init();
+    fixture.write("app [1]/Cargo.lock", "version = 4\n");
+    let base = fixture.commit("feat: nested lock");
+    std::fs::remove_file(fixture.root().join("app [1]/Cargo.lock")).unwrap();
+    let mut locks = BaseLocks::new(fixture.root(), Some(&base));
+    let deadline = run_step::Deadline {
+        start: Instant::now(),
+        limit: Duration::from_secs(30),
+        place: Place::Local,
+    };
+    let mut build = |dir| {
+        locks
+            .arguments(
+                dir,
+                "cargo",
+                args(&["check", "--locked", "--", "--locked"]),
+                deadline,
+            )
+            .unwrap()
+    };
+    assert_eq!(build(None), ["check", "--", "--locked"]);
+    assert_eq!(
+        build(Some("app [1]")),
+        ["check", "--locked", "--", "--locked"]
+    );
+    fixture.write("Cargo.lock", "version = 4\n");
+    assert_eq!(build(None), ["check", "--locked", "--", "--locked"]);
+}
+
 /// `--locked` goes only where the project never had a `Cargo.lock`.
 #[test]
 fn a_deleted_cargo_lock_keeps_locked() {
@@ -1331,15 +1363,25 @@ fn a_deleted_cargo_lock_keeps_locked() {
     let with = fixture.commit("feat: lock");
     std::fs::remove_file(fixture.root().join("Cargo.lock")).unwrap();
     let args = || vec!["test".to_owned(), "--locked".to_owned()];
-    let run = |base: Option<&str>| locked((fixture.root(), None), base, "cargo", args()).unwrap();
+    let deadline = run_step::Deadline {
+        start: Instant::now(),
+        limit: Duration::from_secs(30),
+        place: Place::Local,
+    };
+    let run = |base: Option<&str>| {
+        BaseLocks::new(fixture.root(), base)
+            .arguments(None, "cargo", args(), deadline)
+            .unwrap()
+    };
     assert_eq!(run(Some(&with)), ["test", "--locked"]);
     assert_eq!(run(Some(&without)), ["test"]);
     assert_eq!(run(None), ["test"]);
     // A step of a folder reads the lock of that folder.
     fixture.write("backend/Cargo.lock", "version = 4\n");
-    let place = (fixture.root(), Some("backend"));
     assert_eq!(
-        locked(place, None, "cargo", args()).unwrap(),
+        BaseLocks::new(fixture.root(), None)
+            .arguments(Some("backend"), "cargo", args(), deadline)
+            .unwrap(),
         ["test", "--locked"]
     );
 }
@@ -1529,10 +1571,10 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
         per_unit::split(&run)
             .into_iter()
             .map(|invocation| {
-                let Action::Program { program, args } = &invocation.planned.step.action else {
+                let Action::Program { args, .. } = &invocation.planned.step.action else {
                     panic!("expected a lint program");
                 };
-                let (words, report) = invocation.arguments(&run, &folders, program, args).unwrap();
+                let (words, report) = invocation.arguments(&run, &folders, args.clone()).unwrap();
                 assert_eq!(report, None);
                 (
                     invocation.planned.step.id,

@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [lockfile trial](#can-a-failed-git-query-start-an-unlocked-build) covers verification, base lockfiles,
+unit arguments, the Git tree query, verification and CI tests, harness standard, threat model, design, rulings and this plan.
+
 The [timing trial](#which-steps-take-the-most-time-in-ci) covers the verification command, CI dispatcher,
 step times, verification and CI tests, checkout reader and tests, harness standard, both threat models, rulings and this plan.
 
@@ -4211,3 +4214,26 @@ Neither printed the extra line. The timing line supplies no evidence of a passin
 The [hosted run](https://github.com/malivix/agent-harness-template/actions/runs/49293916874) printed 56.6 s for runner tests and 15.0 s for Clippy.
 The checkout reader rejected the new line. Repeat `python3 -B -m unittest tools.test_ci_checkouts -k step_times`.
 The reader must accept the line only before the branch totals. Compare output and saved bytes with the original report.
+
+## Can a failed Git query start an unlocked build?
+
+Yes at `6e25463`. Delete a committed `Cargo.lock` in a temporary Rust package.
+Use `cargo check --offline --locked` as a full CI step. Run with a push event and a merge base.
+Make Git return 7 only for the lockfile lookup. Repeat with ordinary Git and with a new library.
+
+| Linux and macOS ARM64 | Earlier runner | R-236 |
+| --- | --- | --- |
+| Git error | Exit 0, lockfile recreated | Exit 4, no lockfile |
+| Deleted lockfile | Cargo rejected the build | Same |
+| Existing lockfile | Passed without a tree query | Same |
+| No lockfile on either side | Created the lockfile | Same |
+
+In `runner/`, run `cargo test --locked --offline --test ci_base cargo_lock_` and `cargo test --locked --offline --lib cargo_lock`.
+The one-second case holds a simulated build lock until a watchdog intervenes. Require release before the watchdog.
+Both hosts previously reported two passes. Both now report timeout and neither starts the program.
+
+**Scale.** Expand one step to 128 units. Remove the committed lockfile.
+Use a shell program named `cargo-probe` that records its arguments. Count Git calls for that path.
+Both hosts went from 128 queries to one. All 128 commands kept `--locked`.
+With eight units, let the first invocation create a missing lockfile. All seven later calls kept the flag.
+These trials measure setup. Cargo compilation and shared target waits remain separate costs.

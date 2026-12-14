@@ -11,7 +11,7 @@ use crate::exit::HarnessError;
 use crate::verify::packages::expands_units;
 use crate::verify::plan::{PlannedStep, Verdict};
 
-use super::{RunInput, expansion, locked};
+use super::{RunInput, expansion};
 
 /// The separator of a per-unit row ID.
 const UNIT_SEPARATOR: char = '@';
@@ -23,20 +23,13 @@ pub(super) struct Invocation<'a> {
 }
 
 impl Invocation<'_> {
-    /// Apply Cargo options before inserting literal package names and paths.
+    /// Insert the report path and unit names after adjusting the Cargo options.
     pub(super) fn arguments(
         &self,
         input: &RunInput<'_>,
         folders: &expansion::Folders<'_>,
-        program: &str,
-        args: &[String],
+        mut configured: Vec<String>,
     ) -> Result<(Vec<String>, Option<String>), HarnessError> {
-        let mut configured = locked(
-            (input.root, self.planned.step.dir.as_deref()),
-            input.context.merge_base,
-            program,
-            args.to_vec(),
-        )?;
         let report = super::junit::prepare(&mut configured, input.run_dir, &self.planned.step.id)?;
         let argv = expansion::expand_for(&configured, input.expansion, self.packages, folders);
         Ok((argv, report))

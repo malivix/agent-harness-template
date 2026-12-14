@@ -620,6 +620,163 @@ timeout_s=10
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn lock_project(name: &str, action: &str) -> Repo {
+        let repo = Repo::new(name);
+        repo.write(
+            "harness/gates.toml",
+            &format!(
+                "{HEAD}[[full]]
+id='compile'
+program='cargo-probe'
+args=['check','--locked','{{packages}}']
+scope='changed-units'
+timeout_s=1
+parser='exit-code'
+measure='QM-201'
+"
+            ),
+        );
+        repo.write(
+            "harness/quality.toml",
+            "version=1
+[[row]]
+qm='QM-201'
+step='compile'
+tier='full (CI)'
+mode='gate'
+stage='gate'
+threshold='0'
+direction='down'
+tool='cargo-probe'
+",
+        );
+        repo.write(
+            "harness/project.toml",
+            "version=1
+[workspace]
+layout='monorepo'
+[[unit]]
+name='first'
+path='app/a'
+[[unit]]
+name='last'
+path='app/b'
+",
+        );
+        repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
+        repo.write("app/a/input", "a");
+        repo.write("app/b/input", "b");
+        repo.write("Cargo.lock", "version = 4\n");
+        repo.git(&["init", "--quiet", "--template="]);
+        let base = repo.commit("add lock");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        std::fs::remove_file(repo.root.join("Cargo.lock")).unwrap();
+        repo.commit("remove lock");
+        install_lock_probe(&repo, action);
+        repo
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn install_lock_probe(repo: &Repo, action: &str) {
+        use std::os::unix::fs::PermissionsExt;
+
+        repo.write(
+            "target/bin/git",
+            &format!(
+                r#"#!/bin/sh
+case "$*" in
+    *Cargo.lock)
+        echo lookup >> "$RUNNER_TEMP/calls"
+        {action}
+        ;;
+esac
+PATH=${{PATH#*:}}
+export PATH
+exec git "$@"
+"#
+            ),
+        );
+        repo.write(
+            "target/bin/cargo-probe",
+            "#!/bin/sh\necho \"$*\" >> target/launched\n",
+        );
+        for program in ["git", "cargo-probe"] {
+            std::fs::set_permissions(
+                repo.root.join("target/bin").join(program),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_lock(repo: &Repo) -> Output {
+        let path = std::env::join_paths(
+            std::iter::once(repo.root.join("target/bin"))
+                .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+        )
+        .unwrap();
+        repo.xtask(
+            &["verify", "full", "--ci", "--step", "compile", "--all-units"],
+            &[
+                ("GITHUB_EVENT_NAME", "push"),
+                ("PATH", path.to_str().unwrap()),
+            ],
+        )
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn cargo_lock_checks_the_base_once_but_runs_each_unit_locked() {
+        let repo = lock_project("lock-once", ":");
+        let output = run_lock(&repo);
+        assert!(output.status.success(), "{}", stdout(&output));
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("target/launched")).unwrap(),
+            "check --locked app/a\ncheck --locked app/b\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.runner_temp.join("calls")).unwrap(),
+            "lookup\n"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn cargo_lock_query_error_must_not_start_an_unlocked_build() {
+        let repo = lock_project("lock-error", "echo private-marker >&2; exit 7");
+        let output = run_lock(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("Cargo.lock"), "{text}");
+        assert!(!text.contains("private-marker"), "{text}");
+        assert!(!repo.root.join("target/launched").exists());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn cargo_lock_timeout_stops_the_query_before_launch() {
+        let repo = lock_project("lock-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
+        std::fs::copy(
+            env!("CARGO_BIN_EXE_step-probe"),
+            repo.runner_temp.join("probe"),
+        )
+        .unwrap();
+        let (output, ()) = blocked_result(&repo, || (run_lock(&repo), ()));
+        let text = stdout(&output);
+        assert!(
+            text.contains("FAIL      compile@first: timeout after 1 s"),
+            "{text}"
+        );
+        assert!(!repo.root.join("target/launched").exists());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn index_inventory(name: &str, action: &str) -> Repo {
         let repo = language_inventory(name, "gate", "vitest");
         repo.write(

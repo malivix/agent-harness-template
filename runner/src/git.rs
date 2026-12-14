@@ -621,6 +621,22 @@ pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError
     Ok(run(root, &["cat-file", "-e", &object])?.status.success())
 }
 
+/// A missing literal path gives empty output. A failed tree read is an error.
+pub(crate) fn tree_path_command(
+    root: &Path,
+    rev: &str,
+    path: &str,
+) -> Result<Command, HarnessError> {
+    reject_option(rev)?;
+    let mut list = command(root, Index::Drop);
+    list.env("GIT_LITERAL_PATHSPECS", "1")
+        .env_remove("GIT_GLOB_PATHSPECS")
+        .env_remove("GIT_ICASE_PATHSPECS")
+        .env_remove("GIT_NOGLOB_PATHSPECS")
+        .args(["ls-tree", "-z", "--name-only", rev, "--", path]);
+    Ok(list)
+}
+
 /// Every path the index of the checkout at `root` tracks, by `git ls-files -z`, with the case
 /// the index holds. A root with no git repository at or above it tracks nothing.
 ///

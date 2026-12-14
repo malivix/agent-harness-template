@@ -4834,3 +4834,29 @@ We selected the only PR run of `ci.yml` for each head in ten consecutive templat
 GitHub refused access to the rule suites. The times cannot explain why the merge went through.
 For an offline repeat, run `python3 -B -m unittest tools.test_ci_checkouts -k test_audit`.
 The cases include a late success, a tie, a changed tree, a different attempt and missing links.
+
+### Can four jobs skip the template clone?
+
+**Proposed (R-257), 2026-12-14.** Yes, when setup needs only the pinned tools.
+A first trial used a Git archive. The archive omitted a helper file marked `export-ignore`.
+The [worker option](../../guide/ci-tools.md#restore-only-the-template-tools) uses `git restore` with a private index.
+
+Use a disposable copy of the Go adopter at `c8f27d0`. Enable the required binary in the trial base.
+Generate both workflows with the candidate runner. Keep the helper and binary at `2183859`.
+Check both workflows with actionlint. Use a read-only bare mirror and the matching gzip archive.
+Run the installers as a non-root user in an offline Linux x64 container on an ARM64 Mac. Omit Rust from PATH.
+
+1. Run fast, full, scheduled and improve installers concurrently in fresh job folders.
+2. Switch the worker variable between `0` and `1`. Reverse the order in the second pair.
+3. Time the command through the PATH write. Compare the binary SHA-256 and run `doctor` separately.
+
+| Median per four jobs | Pair 1 | Pair 2 | Pair 3 |
+| --- | ---: | ---: | ---: |
+| Full clone | 1031 ms | 987 ms | 1002 ms |
+| Tools only | 548 ms | 533 ms | 525 ms |
+
+All 24 binaries matched. Each passed `doctor`. Only full clones had Git history and runner source.
+With the option on, the upgrade installer kept its full checkout at the pinned commit.
+Missing and incorrect archives, absent and relative mirrors, a missing commit, an occupied directory and an invalid mode all failed before PATH changed.
+A fresh retry passed. These times exclude queueing, deployment and project checks.
+Repeat the local fixture with `cargo test --locked --offline --lib tools_only_restores` in `runner/`.

@@ -166,7 +166,7 @@ CI checks the copy with the helper from the pinned checkout.
 A missing or incorrect binary stops setup before the job changes PATH.
 For a private template, set `HARNESS_TEMPLATE_MIRROR` to an absolute path on the worker.
 Use a read-only Git repository with the reviewed commit. Include only content the job can read.
-CI clones it into the job folder and checks the commit before it runs the helper.
+By default, CI clones the mirror into the job folder and checks the commit before it runs the helper.
 The upgrade check uses this same checkout. Without a mirror, the worker needs access to `template_repo`.
 
 Before rollback, confirm that each worker can clone `template_repo` directly.
@@ -184,6 +184,24 @@ For custom Cargo tools in PR jobs, provide Cargo on the worker or specify the re
 New projects inherit components from their packs. Existing projects keep their settings.
 For Go, keep toolchain setup. Remove duplicate installs of `gotestsum` and `govulncheck` from `ci.setup`.
 The [Go pack](../../packs/go/standards/go.md#3-tools) pins both tools and the linter.
+
+## Restore only the template tools
+
+**Proposed (R-257).** Use this option on a prepared worker with a [required binary](#require-a-verified-runner).
+Fast, full, scheduled and improve can read only the pinned `tools/` folder.
+Upgrade-check still clones the template. All jobs keep the same binary checks.
+
+1. Use a read-only bare Git mirror. Set `HARNESS_TEMPLATE_MIRROR` to its absolute path.
+   Check that the worker has `git restore` and that the mirror has the reviewed commit.
+2. Check the setup commands. Leave the option off if they need Git history or other template files.
+3. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` on one worker. Run both workflows with fresh job folders.
+   Confirm that each installer prints `restored the pinned runner`.
+   Confirm that the upgrade job uses the full checkout.
+
+The tools stay in `$RUNNER_TEMP/harness-runner/tools`.
+Set the variable to `0` or unset it to resume full clones.
+A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
+See the [local comparison](../plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
 
 ## Restore a compressed runner
 

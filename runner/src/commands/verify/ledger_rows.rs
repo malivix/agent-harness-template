@@ -60,7 +60,7 @@ pub(super) fn record_error(
         HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
-    let (ledger_root, repo) = main.map_or_else(|| ledger::location_for(root), ledger::location_at);
+    let (ledger_root, repo) = ledger::location_for(root, main);
     entry.repo = repo;
     entry.session = ledger::session_of(vars);
     entry.summary = error
@@ -74,7 +74,7 @@ pub(super) fn record_error(
 
 /// Writes the records of `rows`, ignoring any fault.
 pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
-    let (ledger_root, repo) = ledger::location_at(facts.run.tools_root);
+    let (ledger_root, repo) = ledger::location_for(facts.paths.root, Some(facts.run.tools_root));
     let session = ledger::session_of(facts.run.parent_env);
     let head = clean_head(facts.paths.root);
     let mut earlier = BTreeMap::new();

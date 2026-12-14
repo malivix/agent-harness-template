@@ -154,28 +154,31 @@ pub fn session_of(vars: &[(OsString, OsString)]) -> Option<String> {
 /// else the main checkout of a git repo, else `checkout` itself.
 #[must_use]
 pub fn root_for(checkout: &Path) -> PathBuf {
-    location_for(checkout).0
+    location_for(checkout, None).0
 }
 
 /// The repo name of the checkout `checkout`: the workspace repo name, else the folder name of
 /// its main checkout.
 #[must_use]
 pub fn repo_name(checkout: &Path) -> String {
-    location_for(checkout).1
+    location_for(checkout, None).1
 }
 
 /// Resolve both ledger fields from the same checkout and workspace.
-pub(crate) fn location_for(checkout: &Path) -> (PathBuf, String) {
-    if checkout.join(".git").exists()
-        && let Ok(main) = crate::git::main_checkout_of(checkout)
-    {
-        return location_at(&main);
+/// A workspace member without its own Git metadata keeps its identity
+/// even if it borrows the outer repository's tools.
+pub(crate) fn location_for(checkout: &Path, resolved: Option<&Path>) -> (PathBuf, String) {
+    if !checkout.join(".git").exists() {
+        return location_at(checkout);
     }
-    location_at(checkout)
+    if let Some(main) = resolved {
+        return location_at(main);
+    }
+    let main = crate::git::main_checkout_of(checkout).ok();
+    location_at(main.as_deref().unwrap_or(checkout))
 }
 
-/// Use the main checkout already resolved by verification.
-pub(crate) fn location_at(main: &Path) -> (PathBuf, String) {
+fn location_at(main: &Path) -> (PathBuf, String) {
     if let Some((workspace, repo)) = crate::workspace::enclosing(main) {
         return (workspace.root, repo.name);
     }

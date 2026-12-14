@@ -459,6 +459,80 @@ argv=['cat','cases']
         repo
     }
 
+    #[test]
+    fn nested_member_keeps_its_ledger_when_tools_use_the_outer_checkout() {
+        let outer = Repo::new("outer-git");
+        outer.git(&["init", "--quiet", "--template="]);
+        outer.write(
+            "ws/harness/workspace.toml",
+            "version=1\n[[repo]]\npath='app'\nname='frontend'\n",
+        );
+        outer.write(
+            "ws/app/harness/project.toml",
+            "version=1\n[workspace]\nvcs='git'\nlayout='folder'\n",
+        );
+        outer.write(
+            "ws/app/harness/quality.toml",
+            "version=1
+[[row]]
+qm='QM-01'
+step='probe'
+tier='fast'
+mode='gate'
+stage='gate'
+threshold='0'
+direction='down'
+tool='git'
+",
+        );
+        outer.write(
+            "ws/app/harness/tools.toml",
+            "[tool]
+",
+        );
+        let gates = "ws/app/harness/gates.toml";
+        let probe = format!(
+            "{HEAD}[[fast]]
+id='probe'
+program='git'
+args=['--version']
+parser='exit-code'
+measure='QM-01'
+timeout_s=10
+"
+        );
+        outer.write(gates, &probe);
+        outer.commit("test: create nested member");
+        let verify = || {
+            outer
+                .command(Path::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(outer.root.join("ws"))
+                .args(["verify", "fast", "--all-repos", "--step", "probe"])
+                .output()
+                .unwrap()
+        };
+        let good = verify();
+        assert_eq!(good.status.code(), Some(0), "{}", stdout(&good));
+        outer.write(gates, &format!("{probe}tool='missing-probe'\n"));
+        let error = verify();
+        let text = stdout(&error);
+        assert!(
+            text.contains("tool missing-probe, which has no row") && !error.status.success(),
+            "{text}"
+        );
+        for kind in ["run", "verify"] {
+            let path = format!(".harness/ledger/{kind}.jsonl");
+            assert!(
+                !outer.root.join(&path).exists(),
+                "outer ledger received {kind}"
+            );
+            let entry: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(outer.root.join("ws").join(path)).unwrap())
+                    .unwrap();
+            assert_eq!(entry["repo"], "frontend");
+        }
+    }
+
     #[cfg(unix)]
     fn linked_head(repo: &Repo) -> Repo {
         let linked = Repo {

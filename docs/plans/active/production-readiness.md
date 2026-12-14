@@ -4169,3 +4169,8 @@ In a linked worktree, fail the index query and reject any second directory reque
 At `2d09af7`, the error record went to the linked checkout on both hosts.
 The revised command returns 4, reports the index error and writes only to the main ledger.
 An error before checkout resolution still uses the ordinary ledger lookup.
+
+**Nested member.** Run `cargo test --locked --offline --test ci_base nested_member`.
+Put a workspace below a Git root. Give its member a name and set `vcs = "git"`.
+Run the probe with `--all-repos`. Repeat with a missing tool pin.
+At `083e74c`, both records went to the outer checkout. Both belong in the workspace under the member name.

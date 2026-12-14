@@ -21,10 +21,10 @@ pub struct NextCi {
 
 impl NextCi {
     pub(super) fn validate(&self, project: &Project, path: &Path) -> Result<(), HarnessError> {
-        let invalid = |message: &str| HarnessError::Config {
+        let invalid = |help: &str| HarnessError::Config {
             path: path.to_owned(),
             line: None,
-            message: format!("[next_ci] {message}"),
+            message: format!("invalid CI proposal in `[next_ci]`\nhelp: {help}"),
         };
         if !project.harness.dir().is_empty()
             || project.project.runner != "harness"
@@ -32,13 +32,13 @@ impl NextCi {
             || !project.ci.install_harness.trim().is_empty()
         {
             return Err(invalid(
-                "needs an installed harness with the default installer",
+                "use an installed `harness` with the default installer",
             ));
         }
         if !crate::git::is_object_id(&self.runner_rev)
             || self.runner_rev != self.runner_rev.to_ascii_lowercase()
         {
-            return Err(invalid("needs a full lowercase runner_rev"));
+            return Err(invalid("set `runner_rev` to a full lowercase commit ID"));
         }
         let fingerprint = self
             .runner_fingerprint
@@ -52,21 +52,23 @@ impl NextCi {
             .require_runner_binary
             .unwrap_or(project.ci.require_runner_binary);
         if (required || !archive.is_empty() || !fingerprint.is_empty()) && !is_digest(fingerprint) {
-            return Err(invalid("needs a lowercase SHA-256 runner_fingerprint"));
+            return Err(invalid(
+                "set `runner_fingerprint` to a lowercase SHA-256 digest",
+            ));
         }
         if self.runner_rev != project.harness.runner_rev.trim()
             && !fingerprint.is_empty()
             && fingerprint == &project.ci.runner_fingerprint
         {
             return Err(invalid(
-                "needs a new runner_fingerprint for a different revision",
+                "compute a new `runner_fingerprint` for the proposed revision",
             ));
         }
         if !archive.is_empty()
             && !matches!(archive.split_once(':'), Some(("file" | "github", hash)) if is_digest(hash))
         {
             return Err(invalid(
-                "needs a file: or github: runner_archive with a lowercase SHA-256",
+                "use `file:` or `github:` and a lowercase SHA-256 digest for `runner_archive`",
             ));
         }
         Ok(())

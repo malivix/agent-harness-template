@@ -809,6 +809,20 @@ mod tests {
     }
 
     #[test]
+    fn next_ci_names_the_pin_to_correct() {
+        let (_, staged, _) = migration();
+        let wrong = staged.replace(&"b".repeat(64), "1234");
+        let error = Project::parse(&wrong, Path::new(PROJECT_FILE)).unwrap_err();
+        let message = error.to_string();
+        assert!(
+            message.contains("`[next_ci]`")
+                && message.contains("\nhelp: ")
+                && message.contains("`runner_rev`"),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn next_ci_setup_alone_preserves_the_installed_runner() {
         let (_, _, current) = migration();
         let staged = format!(

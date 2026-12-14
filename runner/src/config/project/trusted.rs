@@ -182,7 +182,8 @@ fn resolve_ci(
     let mismatch = || HarnessError::Config {
         path: path.to_owned(),
         line: None,
-        message: "keep active settings unchanged or remove [next_ci] and apply exactly \
+        message: "active settings conflict with `[next_ci]`\nhelp: keep active settings unchanged \
+                  or remove `[next_ci]` and apply exactly \
                   the proposal at the merge base"
             .to_owned(),
     };

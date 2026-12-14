@@ -458,6 +458,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   The two Rust cases took about 10 seconds each with verified images. Next, time both paths on native Linux workers.
   Count installer calls and compare every step, including skips and deferrals.
 
+- 2026-12-15. The [staged CI trial](#can-both-ci-merges-stay-in-sync) kept all 11 states in sync.
+  Next, repeat with separately built runners on Linux x64 and include a branch that updates during activation.
+
 ## Decision log
 
 | Date | Decision | Reason |

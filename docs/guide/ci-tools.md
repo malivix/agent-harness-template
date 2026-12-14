@@ -1,4 +1,4 @@
-# Reuse Rust tools in CI
+# Reuse Rust and Go tools in CI
 
 Status: Proposed
 Owner: agent
@@ -8,8 +8,8 @@ Choose one setup method. Keep the standard installer and every check.
 
 | Workers | Method |
 | --- | --- |
-| Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
-| Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
+| Linux x64 and ARM64, Rust pack | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
+| Linux or macOS with a trusted image | [Rust image](#prepare-a-worker-image) or [Go image](#reuse-go-tools) |
 
 ## Diagnose a stopped CI run
 
@@ -371,7 +371,7 @@ Check the [expected results](../plans/active/production-readiness.md#can-a-succe
 ## Prepare a worker image
 
 Use isolated Linux or macOS workers with Python 3.11 or later.
-This option restores cargo-deny, cargo-llvm-cov and cargo-nextest.
+By default, the helper restores cargo-deny, cargo-llvm-cov and cargo-nextest. For Go, use [the Go option](#reuse-go-tools).
 Other tools keep their usual installation and schedule.
 
 1. Use a clean, trusted build of the project. Run `harness tools install` with the approved pins.
@@ -386,6 +386,45 @@ python3 -I -B "$template/tools/ci_tools.py" .harness/tools/bin --fingerprint
 The digest covers the three file hashes, the complete tools file, OS, CPU, compiler report and recipe ID.
 The build supplies provenance. The digest only checks identity. Never take the digest from the restore folder or a PR.
 Keep PR jobs away from the image builder and its credentials. See [T-01](../../tools/THREATS.md#t-01).
+
+### Reuse Go tools
+
+**Proposed (R-259).** The Go option covers `golangci-lint`, `gotestsum` and `govulncheck`.
+Choose one image restore per job. It writes the entire initial tools folder.
+Keep the normal installer for version checks, other tools and cache misses.
+
+1. Pin a reviewed template commit that supports `--pack go` on both builder and worker.
+   Older helpers such as `2183859` reject this option. Check the command before changing CI.
+   Set `template` to a clean checkout of the proposed `runner_rev`.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --help | grep -F -- '--pack {rust,go}'
+   ```
+
+2. Select the same Go release and target on the trusted builder and workers.
+   Use a compiler that supports `go version -m -json`. In a fresh checkout of the project, run
+
+   ```sh
+   harness tools install --skip-scheduled
+   python3 -I -B "$template/tools/ci_tools.py" --pack go .harness/tools/bin --fingerprint
+   ```
+
+3. Check for one 64-character hexadecimal digest. A package, version, compiler or target mismatch stops the command.
+   Rebuild all three tools after a compiler change. Store the approved digest separately at `/etc/go-tools.sha256`.
+4. Mount the binaries read-only at `/opt/go-tools` on each worker. Test the restore in a fresh checkout.
+   Follow the [image procedure](#use-the-image). Append this command after Go setup and toolchain selection
+
+   ```sh
+   python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_tools.py" --pack go /opt/go-tools --expect "$(cat /etc/go-tools.sha256)"
+   ```
+
+5. Expect `restored three Go pack tools. Run the normal installer.` and three `already installed` lines.
+   A missing binary keeps the source install. A missing or invalid digest stops setup.
+6. Remove the restore command and regenerate CI before you revert the runner pin.
+   Keep the digest available until the workflow change merges and queued jobs finish.
+
+The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
+Use a trusted compiler on PATH. The tool records do not establish builder identity.
 
 ## Use the image
 

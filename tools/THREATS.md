@@ -13,11 +13,13 @@ Date: 2026-12-14
 | Attacker | A cache writer who can replace a program and its hash record. |
 | STRIDE | Tampering |
 | Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. Only the T-04 probe selects stderr for an expected failure. |
-| Test | [test_changed_binary_and_matching_sidecar](test_ci_tools.py) |
+| Test | [Changed bytes and sidecar](test_ci_tools.py), [Go metadata, changed compiler and missing binary](test_go_tools.py) |
 | Last review | 2026-12-14 |
 
 The [worker setup](../docs/guide/ci-tools.md) assumes isolated workers.
 The helper cannot protect a compromised builder, compiler, host or workflow.
+For Go, only the trusted builder reads embedded metadata. A worker checks the complete image digest before it installs any copy.
+Go build metadata can identify a stale tool. It cannot prove who built the file.
 
 ## T-02
 

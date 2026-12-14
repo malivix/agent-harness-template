@@ -1,4 +1,4 @@
-"""Restore Rust pack tools before the normal installer. Python 3.11+, Linux or macOS."""
+"""Restore Rust or Go pack tools before the normal installer. Python 3.11+, Linux or macOS."""
 
 import argparse
 import hashlib
@@ -23,6 +23,8 @@ MAX_EXECUTABLE = 128 * 1024 * 1024
 MAX_COMPILER_REPORT = 16 * 1024
 COMPILER_SECONDS = 10
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
+GO_TOOLS = ("golangci-lint", "gotestsum", "govulncheck")
+MAX_GO_BUILD = 128 * 1024
 
 
 def chunks(source, limit):
@@ -55,37 +57,89 @@ def copy_tool(source, dest):
     return value
 
 
-def stage(folder, dest):
-    pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
-    rows = tomllib.loads(pins.decode())["tool"]
-    for key in TOOLS:
-        row = rows.get(key) if isinstance(rows, dict) else None
-        if not isinstance(row, dict):
-            raise TypeError("missing Rust pack tool table")
-        if row.get("install", "cargo") != "cargo" or "url" in row:
-            raise ValueError("expected the Rust pack Cargo pins")
+def read_go_report(arguments, limit):
+    """Use the selected compiler without fetching a toolchain or loading user flags."""
+    allowed = ("HOME", "PATH", "GOTOOLCHAIN", "GOPATH", "GOMODCACHE")
+    environment = {name: os.environ[name] for name in allowed if name in os.environ}
+    environment.update(GOENV="off", GOPROXY="off", GOWORK="off", GOTELEMETRY="off")
+    return read_output(
+        ["go", "version", *arguments], limit, COMPILER_SECONDS, environment
+    ).decode()
+
+
+def check_go_build(program, pin, compiler):
+    """Check trusted build inputs before issuing a pin. Never inspect unverified cache metadata."""
+    report = read_go_report(["-m", "-json", str(program.absolute())], MAX_GO_BUILD)
+    info = json.loads(report)
+    if not isinstance(info, dict) or not isinstance(info.get("Main"), dict):
+        raise TypeError("missing Go module information")
+    module = info["Main"]
+    settings = {}
+    for entry in info["Settings"]:
+        if not isinstance(entry, dict) or entry["Key"] in settings:
+            raise ValueError("invalid or duplicate Go build setting")
+        settings[entry["Key"]] = entry.get("Value")
+    package = pin.get("package", program.name)
+    built = f"go version {info['GoVersion']} {settings['GOOS']}/{settings['GOARCH']}"
+    if not (
+        isinstance(package, str)
+        and info["Path"] == package
+        and (package == module["Path"] or package.startswith(module["Path"] + "/"))
+        and module["Version"] == "v" + pin["version"]
+        and "Replace" not in module
+        and compiler.strip() == built
+    ):
+        raise ValueError(
+            f"{program.name} does not match the Go package, version or compiler"
+        )
+
+
+def read_rust_report():
     allowed = ("HOME", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN")
     environment = {name: os.environ[name] for name in allowed if name in os.environ}
-    compiler = read_output(
+    return read_output(
         ["rustc", "-vV"], MAX_COMPILER_REPORT, COMPILER_SECONDS, environment
     ).decode()
+
+
+def stage(folder, dest, pack, is_fingerprinting):
+    pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
+    rows = tomllib.loads(pins.decode())["tool"]
+    if pack == "go":
+        tools, kind, recipe = GO_TOOLS, "go", "go-pack-install-v1"
+    else:
+        tools, kind, recipe = TOOLS, "cargo", "rust-pack-cargo-install-locked-v1"
+    for key in tools:
+        row = rows.get(key) if isinstance(rows, dict) else None
+        if not isinstance(row, dict):
+            raise TypeError("missing pack tool table")
+        if row.get("install", "cargo") != kind or "url" in row:
+            raise ValueError(f"expected {kind} tool pins")
+    compiler = (
+        read_go_report([], MAX_COMPILER_REPORT) if pack == "go" else read_rust_report()
+    )
     (dest / "bin").mkdir()
     (dest / "sha256").mkdir()
+    digests = {key: copy_tool(folder / key, dest) for key in tools}
+    if pack == "go" and is_fingerprinting:
+        for key in tools:
+            check_go_build(dest / "bin" / key, rows[key], compiler)
     identity = [
-        "rust-pack-cargo-install-locked-v1",
+        recipe,
         platform.system(),
         platform.machine(),
         compiler,
         hashlib.sha256(pins).hexdigest(),
-        {key: copy_tool(folder / key, dest) for key in TOOLS},
+        digests,
     ]
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pack", choices=("rust", "go"), default="rust")
     parser.add_argument(
-        "folder", type=Path, help="directory with the three Cargo executables"
+        "folder", type=Path, help="directory with the three pack executables"
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
@@ -105,18 +159,21 @@ def main():
     with tempfile.TemporaryDirectory(dir=None if args.fingerprint else state) as work:
         dest = Path(work) / "staged"
         dest.mkdir()
+        name = "Go" if args.pack == "go" else "Rust"
         try:
-            actual = stage(args.folder, dest)
+            actual = stage(args.folder, dest, args.pack, args.fingerprint)
         except (
             OSError,
             ValueError,
             TypeError,
             KeyError,
+            RecursionError,
             subprocess.SubprocessError,
         ) as error:
             if args.fingerprint:
                 raise SystemExit(
-                    f"cannot fingerprint the Rust pack tools ({error}). Check the pins, compiler and files."
+                    f"tool-fingerprint: cannot fingerprint the {name} pack tools ({error})\n"
+                    "help: check the pins, compiler and files"
                 ) from None
             print(
                 f"tool cache miss ({type(error).__name__}). Run the normal installer."
@@ -126,7 +183,7 @@ def main():
             print(actual)
         elif actual == args.expect:
             dest.rename(state / "tools")
-            print("restored three Rust pack tools. Run the normal installer.")
+            print(f"restored three {name} pack tools. Run the normal installer.")
         else:
             print("tool cache miss (digest). Run the normal installer.")
 

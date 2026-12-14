@@ -84,13 +84,14 @@ Use isolated workers. Fixed filenames still require exclusive access.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs), [inventory checkout](runner/src/checks/inventory_checkout.rs), [Rust listing](runner/src/checks/test_integrity/listing.rs), [language listing](runner/src/checks/test_lists.rs) |
+| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs), [inventory checkout](runner/src/checks/inventory_checkout.rs), [Rust inventory](runner/src/checks/test_integrity.rs), [Rust listing](runner/src/checks/test_integrity/listing.rs), [language listing](runner/src/checks/test_lists.rs) |
 | Asset | Active builds, test lists, offline worktree registrations and the base runner's Cargo settings. |
-| Attacker | A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
+| Attacker | A project generates tests that the syntax reader cannot count. A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
 | STRIDE | Tampering, denial of service |
-| Mitigation | Resolve the runner build parent outside the checkout. Give each test inventory its own folder under project scratch. Reserve each folder exclusively. Remove only the job's own worktree without a global prune. |
-| Test | [Overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs), [two active inventories](runner/src/checks/inventory_checkout.rs), [language test removal](runner/src/checks/test_lists.rs) |
+| Mitigation | Resolve the runner build parent outside the checkout. Give each test inventory its own folder under project scratch. Reserve each folder exclusively. Remove only the job's own worktree without a global prune. Count selected head cases only when source parsing succeeds. Keep removal findings. |
+| Test | [Overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs), [two active inventories](runner/src/checks/inventory_checkout.rs), [generated cases and empty lists](runner/src/checks/test_integrity/tests.rs), [language test removal](runner/src/checks/test_lists.rs) |
 | Last review | 2026-12-14 |
 
 Use trusted temporary and scratch folders. A writer with the same permissions can replace files during the build.
 Discard the worker after interruption. A new job cannot know whether an older worktree is still in use.
+The count assumes accurate nextest output. A list cannot prove that a test ran or that every case appeared.

@@ -482,6 +482,63 @@ fn trailer_without_approval_reports_in_ci() {
     assert_eq!(gate_row(output), RowKind::Pass);
 }
 
+#[test]
+fn inventory_count_includes_generated_head_cases_and_keeps_removals() {
+    let source = "macro_rules! add { ($n:ident) => { #[test] fn $n() {} } } add!(one);";
+    let (fixture, base) = branch("generated-count", &format!("{source} add!(gone);"));
+    fixture.write(LIB, source);
+    fixture.commit("test: drop generated case");
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    let before = listing(&["one", "gone"]);
+    let head = listing(&["one"]);
+    let output = with_listings(&ctx, &head, Some(&before)).unwrap();
+    assert_eq!(output.examined, 1);
+    assert_eq!(output.findings.len(), 1);
+    assert!(output.findings[0].message.contains("a gone"));
+    assert_eq!(compare(&ctx).unwrap().examined, 0);
+    assert_eq!(with_listings(&ctx, &head, None).unwrap().examined, 1);
+    let filtered = head.replace("matches", "mismatch");
+    for empty in [listing(&[]), filtered] {
+        let missing = with_listings(&ctx, &empty, Some(&before)).unwrap();
+        assert_eq!(missing.examined, 0);
+        assert_eq!(missing.findings.len(), 2);
+    }
+    for error in [
+        with_listings(&ctx, "{}", Some(&before)).unwrap_err(),
+        with_listings(&ctx, &head, Some("{}")).unwrap_err(),
+    ] {
+        assert!(
+            error.to_string().contains("no rust-suites object"),
+            "{error}"
+        );
+    }
+    fixture.write(LIB, "fn broken( {");
+    let broken = with_listings(&ctx, &head, Some(&before)).unwrap();
+    assert_eq!(broken.examined, 0);
+    assert!(
+        broken
+            .findings
+            .iter()
+            .any(|f| f.path.as_deref() == Some(Path::new(LIB)))
+    );
+}
+
+#[test]
+fn inventory_count_does_not_add_overlapping_sources() {
+    let (fixture, base) = branch("inventory-overlap-count", KEEP);
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    for (names, expected) in [
+        (vec![], 1),
+        (vec!["keep"], 1),
+        (vec!["keep", "generated"], 2),
+    ] {
+        let output = with_listings(&ctx, &listing(&names), None).unwrap();
+        assert_eq!(output.examined, expected, "{names:?}");
+    }
+}
+
 /// With `--ci`, a removal with no `Test-change:` trailer, or with one too short for QM-91, is a
 /// report row on QM-40 since the owner's decision of 2026-12-02. The step passes.
 #[test]

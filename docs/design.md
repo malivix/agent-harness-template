@@ -227,6 +227,8 @@ A step that should examine inputs but examines none reports `UNKNOWN`.
 The `test-lists` check compares test names at the head and merge base with commands from `[[test_list]]`.
 It reports missing tests. Rust also has a separate `test-integrity` check.
 In CI, Rust lists the entire workspace on both revisions. Acceptance tests use the same package scope.
+When Rust source parses, CI reports the larger head count from source functions and selected nextest cases (R-228).
+This lower bound avoids double counting. Keep the source count on a parse error.
 A move must link one missing test to one new test in the expected packages (R-198).
 A helper rename cannot explain a missing test.
 

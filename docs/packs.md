@@ -187,6 +187,23 @@ The parser reads counts from Node.js, Vitest, Jest and Mocha.
 Use the same step format for `[[gates.fast]]`, `[[gates.full]]` and `[[gates.scheduled]]`.
 Give each step at least one quality row (HAR-10). Set `measure` for a generic parser.
 
+## Set a program value for CI
+
+Update the runner before you add `ci_env`. An older runner rejects the field.
+For a Cargo test on a fresh worker, add this line to the program step.
+
+```toml
+ci_env = { CARGO_INCREMENTAL = "0" }
+```
+
+With `verify --ci`, the runner applies `ci_env` after `env`. The runner keeps the same tool search order.
+Without `--ci`, the program keeps its usual values, even if the shell sets `CI`.
+Other steps keep their settings. Child processes can inherit the values.
+
+Use [exact names](#pass-a-test-service-address-to-one-program). Omit `GH_TOKEN`.
+Avoid names that differ only by case. Values cannot contain an opening brace or a null character.
+Keep secrets out of both tables. Measure a [fresh build and a repeat](plans/active/production-readiness.md#can-a-fresh-worker-write-less-test-data).
+
 ## Pass a test service address to one program
 
 Start the service on an isolated worker. Check that it answers.

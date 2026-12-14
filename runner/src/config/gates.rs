@@ -76,6 +76,7 @@ struct RawStep {
     check: Option<String>,
     tool: Option<String>,
     env: Option<BTreeMap<String, String>>,
+    ci_env: Option<BTreeMap<String, String>>,
     env_passthrough: Option<Vec<String>>,
     #[serde(default)]
     scope: Scope,
@@ -166,14 +167,42 @@ fn check_env(id: &str, env: Option<&BTreeMap<String, String>>) -> Result<(), Str
     Ok(())
 }
 
+fn program_input_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.eq_ignore_ascii_case("GH_TOKEN")
+        && name.bytes().enumerate().all(|(i, byte)| {
+            byte == b'_' || byte.is_ascii_alphabetic() || (i > 0 && byte.is_ascii_digit())
+        })
+}
+
+/// Keep the same meaning on workers where variable names ignore case.
+fn check_ci_env(id: &str, values: &BTreeMap<String, String>) -> Result<(), String> {
+    let mut names = BTreeSet::new();
+    for (name, value) in values {
+        if !program_input_name(name) {
+            return Err(format!(
+                "step `{id}`: invalid or reserved name in `ci_env`\n\
+                 help: start with an ASCII letter or underscore, then use ASCII letters, digits or underscores. Omit `GH_TOKEN`"
+            ));
+        }
+        if !names.insert(name.to_ascii_uppercase()) {
+            return Err(format!(
+                "step `{id}`: duplicate name in `ci_env`\nhelp: keep names unique even when you ignore case"
+            ));
+        }
+        if value.contains(['{', '\0']) {
+            return Err(format!(
+                "step `{id}`: invalid value in `ci_env`\nhelp: use a literal without opening braces or null characters"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A program may request exact variable names. Prefix rules belong to the project.
 fn check_passthrough(id: &str, names: &[String]) -> Result<(), String> {
     for name in names {
-        let valid = !name.is_empty()
-            && name.bytes().enumerate().all(|(i, byte)| {
-                byte == b'_' || byte.is_ascii_alphabetic() || (i > 0 && byte.is_ascii_digit())
-            });
-        if !valid || name.eq_ignore_ascii_case("GH_TOKEN") {
+        if !program_input_name(name) {
             return Err(format!(
                 "step `{id}`: use exact variable names in `env_passthrough`; omit GH_TOKEN"
             ));
@@ -251,11 +280,12 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
         (None, Some(check)) => {
             if raw.args.is_some()
                 || raw.env.is_some()
+                || raw.ci_env.is_some()
                 || raw.tool.is_some()
                 || raw.env_passthrough.is_some()
             {
                 return Err(format!(
-                    "step `{id}`: a check step takes no `args`, `env`, `env_passthrough` or `tool`"
+                    "step `{id}`: a check step takes no `args`, `env`, `ci_env`, `env_passthrough` or `tool`"
                 ));
             }
             if registry.is_some_and(|known| checks::find(known, &check).is_none()) {
@@ -381,11 +411,13 @@ fn check_step(
         pattern: raw.pattern.take(),
     };
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
+    let ci_env = raw.ci_env.unwrap_or_default();
     let env_passthrough = raw.env_passthrough.unwrap_or_default();
     check_timeout(&id, raw.timeout_s, &action)
         .and_then(|()| check_dir(&id, raw.dir.as_deref(), &action))
         .and_then(|()| check_packages(&id, raw.packages, raw.scope, raw.dir.as_deref()))
         .and_then(|()| check_env(&id, raw.env.as_ref()))
+        .and_then(|()| check_ci_env(&id, &ci_env))
         .and_then(|()| check_passthrough(&id, &env_passthrough))
         .and_then(|()| check_globs(&id, &raw.when_changed))
         .map_err(|message| (line, message))?;
@@ -394,6 +426,7 @@ fn check_step(
         action,
         tool: raw.tool,
         env: raw.env.unwrap_or_default(),
+        ci_env,
         env_passthrough,
         scope: raw.scope,
         packages: raw.packages,
@@ -703,6 +736,42 @@ mod tests {
     fn rejects_brace_in_program() {
         let text = "[[fast]]\nid = \"a\"\nprogram = \"{packages}\"\ntimeout_s = 5\n";
         assert!(config_message(parse(text)).contains("program"));
+    }
+
+    #[test]
+    fn ci_env_accepts_only_fixed_program_values() {
+        let parsed = parse(&format!("{PROGRAM}ci_env = {{ MODE = 'worker' }}\n"));
+        assert!(parsed.is_ok(), "{parsed:?}");
+        for entry in [
+            "'NAME_*' = 'x'",
+            "GH_TOKEN = 'x'",
+            "Mode = 'a', MODE = 'b'",
+            "MODE = '{packages}'",
+            r#"MODE = "\u0000""#,
+        ] {
+            let text = format!("{PROGRAM}ci_env = {{ {entry} }}\n");
+            let message = config_message(parse(&text));
+            assert!(message.contains("ci_env"), "{entry}: {message}");
+        }
+        let check = "[[fast]]\nid='links'\ncheck='links'\nci_env={MODE='worker'}\n";
+        assert!(config_message(parse(check)).contains("ci_env"));
+    }
+
+    #[test]
+    fn ci_env_rejections_explain_how_to_fix_the_name_or_value() {
+        for (fields, hint) in [
+            ("'NAME_*' = 'x'", "ASCII"),
+            ("gh_token = 'x'", "`GH_TOKEN`"),
+            ("Name = 'x', NAME = 'y'", "case"),
+            ("MODE = '{packages}'", "literal"),
+        ] {
+            let text = format!("{PROGRAM}ci_env = {{ {fields} }}\n");
+            let message = config_message(parse(&text));
+            let (_, help) = message
+                .split_once("\nhelp: ")
+                .unwrap_or_else(|| panic!("{message}"));
+            assert!(help.contains(hint), "{message}");
+        }
     }
 
     #[test]

@@ -15,6 +15,8 @@ pub struct Step {
     pub tool: Option<String>,
     /// Fixed values added to the cleared environment.
     pub env: BTreeMap<String, String>,
+    /// Fixed values applied after `env` only for `verify --ci`.
+    pub ci_env: BTreeMap<String, String>,
     /// Extra parent variables to pass to this program by exact name.
     pub env_passthrough: Vec<String>,
     /// Which crates the step covers.

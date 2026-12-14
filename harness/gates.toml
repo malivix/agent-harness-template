@@ -47,6 +47,7 @@ measure = "QM-05"
 
 [[fast]]
 id = "runner-test"
+ci_env = { CARGO_INCREMENTAL = "0" }
 program = "cargo"
 args = ["test", "--locked", "--offline"]
 dir = "runner"

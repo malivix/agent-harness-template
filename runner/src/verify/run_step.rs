@@ -116,6 +116,23 @@ pub fn step_env_with(
     own: &BTreeMap<String, String>,
     passthrough: &[String],
 ) -> Result<Env, HarnessError> {
+    program_env(
+        parent,
+        tools_root,
+        place,
+        (own, &BTreeMap::new()),
+        passthrough,
+    )
+}
+
+/// Apply both fixed tables before adding the pinned tool directory.
+pub(crate) fn program_env(
+    parent: &[(OsString, OsString)],
+    tools_root: &Path,
+    place: Place,
+    (own, ci): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    passthrough: &[String],
+) -> Result<Env, HarnessError> {
     let mut env = Env::new();
     for (name, value) in parent {
         if let Some(kept) = passes(name, place) {
@@ -125,6 +142,9 @@ pub fn step_env_with(
         }
     }
     apply_fixed(&mut env, own, System::current());
+    if place != Place::Local {
+        apply_fixed(&mut env, ci, System::current());
+    }
     let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
     env.insert(
         OsString::from("PATH"),
@@ -717,6 +737,28 @@ mod tests {
             run.output.stdout = bytes.to_vec();
             write_log(&spec, &run, None).unwrap();
             assert_eq!(std::fs::read(&spec.log).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn ci_env_keeps_the_pinned_directory_first() {
+        let root = Path::new("checkout");
+        let own = BTreeMap::from([("PATH".to_owned(), "local".to_owned())]);
+        let ci = BTreeMap::from([("PATH".to_owned(), "worker".to_owned())]);
+        for place in [
+            Place::Local,
+            Place::Ci,
+            Place::CiPullRequest,
+            Place::CiDefaultTip,
+        ] {
+            let env = program_env(&[], root, place, (&own, &ci), &[]).unwrap();
+            let paths: Vec<_> = std::env::split_paths(&env[OsStr::new("PATH")]).collect();
+            let tail = if place == Place::Local {
+                "local"
+            } else {
+                "worker"
+            };
+            assert_eq!(paths, [tools::bin_folder(root), PathBuf::from(tail)]);
         }
     }
 

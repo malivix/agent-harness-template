@@ -141,7 +141,9 @@ It keeps gate results in `quality/` and report results in `quality-report/` unde
 If a step changes the setting, the next run uses the new folder.
 
 Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` (R-199).
-A step can set its own values. For recovery, use fresh target and intermediate folders for each checkout.
+A program step can set fixed values in `env`. With `--ci`, apply its `ci_env` last (R-238).
+Set the tool search order after both tables. This repository sets `CARGO_INCREMENTAL=0` only for runner tests in CI.
+For recovery, use fresh target and intermediate folders for each checkout.
 Rust test discovery and the merge base runner build each use a fresh `.harness-cargo` folder
 in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.
 The base runner reserves a new path outside the checkout for each build (R-226).

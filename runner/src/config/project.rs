@@ -20,7 +20,7 @@ mod extra;
 mod next_ci;
 pub use extra::{Ci, Forge, Owner, Quality, TestList};
 pub use next_ci::NextCi;
-pub(crate) use next_ci::is_digest;
+pub(crate) use next_ci::{is_archive_pin, is_digest};
 
 pub mod trusted;
 

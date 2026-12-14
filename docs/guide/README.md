@@ -469,14 +469,16 @@ Plain `--check` returns 1 only for file differences. Neither check fetches remot
 ### Stage a CI change
 
 **Proposed (R-262).** Keep the default branch in sync during a runner or setup change.
-Both runners must support `[next_ci]`. For an older runner, first use the [standard procedure](#5-the-owners-job).
+Both runners must support `[next_ci]` and match `[project] runner_version` if set.
+For an older runner or a version change, first use the [standard procedure](#5-the-owners-job).
 Use Git, the installed `harness` and the default installer.
 
 | PR | Change in `harness/project.toml` | Check |
 | --- | --- | --- |
 | 1 | Add `[next_ci]`. Leave active settings and workflows unchanged. | Review every proposed value. Run `harness sync --check --fail-held`. |
-| 2 | From the merged base, move the proposed values to the sections below. Remove `[next_ci]`. | Run [pinned sync](#regenerate-with-the-pinned-runner) with the target runner. Commit the settings, workflows and lock together. |
+| 2 | Move the merged proposal to the sections below on a fresh branch. Remove `[next_ci]`. | Run [`harness sync --pinned`](#regenerate-with-the-pinned-runner) with the target runner. Commit the settings, workflows and lock together. |
 
+Expect `sync: <count> generated files up to date` in both PRs.
 Put the full lowercase commit ID in `[next_ci] runner_rev`. Move it to `[harness]` in PR 2.
 The optional keys below move to `[ci]`. Omit a key to keep its active value.
 

@@ -48,10 +48,12 @@ impl NextCi {
             .runner_archive
             .as_ref()
             .unwrap_or(&project.ci.runner_archive);
-        let required = self
+        let is_required = self
             .require_runner_binary
             .unwrap_or(project.ci.require_runner_binary);
-        if (required || !archive.is_empty() || !fingerprint.is_empty()) && !is_digest(fingerprint) {
+        if (is_required || !archive.is_empty() || !fingerprint.is_empty())
+            && !is_digest(fingerprint)
+        {
             return Err(invalid(
                 "set `runner_fingerprint` to a lowercase SHA-256 digest",
             ));
@@ -64,9 +66,7 @@ impl NextCi {
                 "compute a new `runner_fingerprint` for the proposed revision",
             ));
         }
-        if !archive.is_empty()
-            && !matches!(archive.split_once(':'), Some(("file" | "github", hash)) if is_digest(hash))
-        {
+        if !archive.is_empty() && !is_archive_pin(archive) {
             return Err(invalid(
                 "use `file:` or `github:` and a lowercase SHA-256 digest for `runner_archive`",
             ));
@@ -81,4 +81,9 @@ pub(crate) fn is_digest(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// Only a known source and a lowercase digest can enter the CI command.
+pub(crate) fn is_archive_pin(value: &str) -> bool {
+    matches!(value.split_once(':'), Some(("file" | "github", hash)) if is_digest(hash))
 }

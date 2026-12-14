@@ -675,12 +675,12 @@ mod tests {
 
     /// A git project on `main` whose generated files `sync` wrote, then the branch `feat/x`.
     fn synced(test: &str) -> Fixture {
-        let fixture = synced_main(test, BASE_PROJECT);
+        let fixture = sync_main(test, BASE_PROJECT);
         fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
         fixture
     }
 
-    fn migration() -> (String, String, String) {
+    fn make_migration() -> (String, String, String) {
         let active = format!(
             "{BASE_PROJECT}[harness]\ncrate_dir = ''\ntemplate_repo = 'https://example.test/t'\nrunner_rev = '{}'\n",
             "a".repeat(40)
@@ -698,7 +698,7 @@ mod tests {
         (active, staged, target)
     }
 
-    fn synced_main(name: &str, project: &str) -> Fixture {
+    fn sync_main(name: &str, project: &str) -> Fixture {
         let fixture = Fixture::new(name);
         fixture.write(PROJECT_FILE, project);
         fixture.write(
@@ -714,8 +714,8 @@ mod tests {
 
     #[test]
     fn next_ci_keeps_both_merges_in_sync() {
-        let (active, staged, target) = migration();
-        let fixture = synced_main("next_ci_merges", &active);
+        let (active, staged, target) = make_migration();
+        let fixture = sync_main("next_ci_merges", &active);
         let root = fixture.root();
         fixture.git(&["switch", "-qc", "stage"]);
         fixture.write(PROJECT_FILE, &staged);
@@ -753,8 +753,8 @@ mod tests {
 
     #[test]
     fn next_ci_needs_an_exact_proposal_at_the_merge_base() {
-        let (active, staged, target) = migration();
-        let fixture = synced_main("next_ci_refusals", &active);
+        let (active, staged, target) = make_migration();
+        let fixture = sync_main("next_ci_refusals", &active);
         let root = fixture.root();
         let base = fixture.git(&["rev-parse", "HEAD"]);
         fixture.write(PROJECT_FILE, &staged);
@@ -789,8 +789,9 @@ mod tests {
 
     #[test]
     fn next_ci_rejects_unknown_keys_and_obsolete_binary_pins() {
-        let (active, staged, target) = migration();
+        let (active, staged, target) = make_migration();
         let path = Path::new(PROJECT_FILE);
+        Project::parse(&staged, path).unwrap();
         for wrong in [
             staged.replace(&"b".repeat(64), "1234"),
             staged.replace(&"c".repeat(64), "invalid"),
@@ -810,7 +811,7 @@ mod tests {
 
     #[test]
     fn next_ci_names_the_pin_to_correct() {
-        let (_, staged, _) = migration();
+        let (_, staged, _) = make_migration();
         let wrong = staged.replace(&"b".repeat(64), "1234");
         let error = Project::parse(&wrong, Path::new(PROJECT_FILE)).unwrap_err();
         let message = error.to_string();
@@ -824,12 +825,12 @@ mod tests {
 
     #[test]
     fn next_ci_setup_alone_preserves_the_installed_runner() {
-        let (_, _, current) = migration();
+        let (_, _, current) = make_migration();
         let staged = format!(
             "{current}[next_ci]\nrunner_rev = '{}'\nsetup = ['echo later']\n",
             "b".repeat(64)
         );
-        let fixture = synced_main("next_ci_setup", &staged);
+        let fixture = sync_main("next_ci_setup", &staged);
         fixture.git(&["switch", "-qc", "setup"]);
         fixture.write(PROJECT_FILE, &current.replace("echo next", "echo later"));
         let next = render_held(fixture.root(), None).unwrap();

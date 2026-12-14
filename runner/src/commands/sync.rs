@@ -61,14 +61,24 @@ fn check(root: &Path, kind: Check) -> Result<Report, HarnessError> {
     let outputs = rendered.outputs;
     let drift = crate::sync::drift(root, &outputs);
     let unsettled = crate::sync::unsettled(root, &outputs)?;
-    let mut lines: Vec<String> = drift
-        .iter()
-        .map(|path| {
-            let fix = unsettled.get(path).map_or("harness sync", String::as_str);
-            format!("{path}: differs from `harness sync` output; fix: {fix}")
-        })
-        .chain(crate::sync::key_notes(root)?)
-        .collect();
+    let mut lines = Vec::new();
+    if !drift.is_empty() {
+        lines.extend(
+            rendered
+                .runner_pin
+                .as_deref()
+                .and_then(super::revision_hint),
+        );
+    }
+    lines.extend(
+        drift
+            .iter()
+            .map(|path| {
+                let fix = unsettled.get(path).map_or("harness sync", String::as_str);
+                format!("{path}: differs from `harness sync` output; fix: {fix}")
+            })
+            .chain(crate::sync::key_notes(root)?),
+    );
     let code = if drift.is_empty() {
         let status = if rendered.held.is_empty() {
             "up to date"

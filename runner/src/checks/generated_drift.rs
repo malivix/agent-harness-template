@@ -45,10 +45,12 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             limit: None,
             message: format!("{path} differs from what `harness sync` writes"),
             // Sync never writes a file it keeps as the project's own.
-            fix: unsettled
-                .remove(&path)
-                .or_else(|| hint.clone())
-                .unwrap_or_else(|| "run harness sync, then commit the result".to_owned()),
+            fix: match (&hint, unsettled.remove(&path)) {
+                (Some(note), Some(fix)) => format!("{note}. {fix}"),
+                (Some(note), None) => note.clone(),
+                (None, Some(fix)) => fix,
+                (None, None) => "run harness sync, then commit the result".to_owned(),
+            },
         })
         .collect();
     Ok(CheckOutput {
@@ -107,6 +109,15 @@ mod tests {
             issue.fix.contains(&pin) && issue.fix.contains("runner"),
             "{}",
             issue.fix
+        );
+        let report =
+            crate::commands::sync::run_in(fixture.root(), crate::commands::sync::Mode::Check)
+                .unwrap();
+        assert_eq!(report.code, crate::exit::ExitCode::Failed);
+        assert!(
+            report.lines.first().unwrap().contains(&pin),
+            "{:?}",
+            report.lines.first()
         );
     }
 

@@ -1,7 +1,12 @@
 //! `harness doctor` in a folder with no project, the first command the README gives.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
+    use harness_runner::scaffold::source::own_repo;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -75,7 +80,7 @@ mod tests {
 
     #[test]
     fn doctor_explains_the_worker_read_requirement_without_echoing_urls() {
-        let root = std::env::temp_dir().join(format!("doctor-private-{}", std::process::id()));
+        let root = Scratch::new("doctor_private");
         std::fs::create_dir_all(root.join("harness")).unwrap();
         let pin = "f".repeat(40);
         let project = format!(
@@ -84,7 +89,7 @@ mod tests {
         );
         std::fs::write(root.join("harness/project.toml"), project).unwrap();
         let result = harness(&root, &["doctor"]);
-        std::fs::remove_dir_all(&root).unwrap();
+
         assert!(result.status.success(), "{result:?}");
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(
@@ -93,5 +98,52 @@ mod tests {
                 && !text.contains("example.invalid"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn doctor_keeps_the_trusted_pin_when_a_branch_proposes_another() {
+        let root = Scratch::new("doctor_trusted");
+        let pin = "f".repeat(40);
+        let proposed = "a".repeat(40);
+        let file = root.join("harness/project.toml");
+        std::fs::create_dir(root.join("harness")).unwrap();
+        let project = format!(
+            "[workspace]\nvcs = 'git'\ndefault_branch = 'main'\n[harness]\n\
+            crate_dir = ''\ntemplate_repo = 'https://example.invalid/private'\nrunner_rev = '{pin}'\n"
+        );
+        std::fs::write(&file, &project).unwrap();
+        for args in [
+            &["init", "--template=", "-b", "main"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=trial",
+                "-c",
+                "user.email=trial@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-m",
+                "base",
+            ],
+            &["switch", "-c", "topic"],
+        ] {
+            let output = own_repo(&mut Command::new("git"))
+                .current_dir(&root)
+                .env("GIT_CONFIG_GLOBAL", root.join("empty"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        std::fs::write(file, project.replace(&pin, &proposed)).unwrap();
+        let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .current_dir(&root)
+            .arg("doctor")
+            .output()
+            .unwrap();
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains(&pin) && !text.contains(&proposed), "{text}");
     }
 }

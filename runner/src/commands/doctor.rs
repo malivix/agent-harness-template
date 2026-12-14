@@ -74,10 +74,7 @@ fn first_line(program: &str, args: &[&str], folder: &Path) -> Result<Option<Stri
 ///
 /// Returns a [`HarnessError`] when `harness/tools.toml` is bad or an installed tool cannot run.
 pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
-    collect_project(root, &Project::load(root)?)
-}
-
-fn collect_project(root: &Path, project: &Project) -> Result<DoctorFacts, HarnessError> {
+    let project = Project::load(root)?;
     // A project with no `harness/tools.toml` pins no tool.
     let file = if root.join("harness").join("tools.toml").is_file() {
         Some(ToolsFile::load(root)?)
@@ -98,7 +95,7 @@ fn collect_project(root: &Path, project: &Project) -> Result<DoctorFacts, Harnes
         });
     }
     let git = &project.git;
-    let git_on = crate::vcs::is_git(root, project);
+    let git_on = crate::vcs::is_git(root, &project);
     Ok(DoctorFacts {
         toolchain: probes(&project.doctor.probes, root)?,
         tools,
@@ -279,7 +276,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         }
     };
     let here = std::env::current_dir().unwrap_or_default();
-    if repo::harness_root(&here).is_none() {
+    let Some(checkout) = repo::harness_root(&here) else {
         let lines = if quiet_run {
             Vec::new()
         } else {
@@ -289,14 +286,13 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             lines,
             code: ExitCode::Success,
         });
-    }
-    let root = repo::main_checkout()?;
-    let project = Project::load(&root)?;
-    let facts = collect_project(&root, &project)?;
+    };
+    let facts = collect(&repo::main_checkout()?)?;
     let (lines, code) = if quiet_run {
         quiet(&facts)
     } else {
         let mut lines = Vec::new();
+        let project = crate::config::project::trusted::load(&checkout, None)?;
         if !project.harness.template_repo.trim().is_empty() {
             lines.push(
                 "CI: verify worker read access to the template. For a private repository, \

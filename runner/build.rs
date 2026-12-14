@@ -1,23 +1,57 @@
 //! Record the checkout HEAD for diagnostics. A source archive has no known revision.
 
+#[path = "src/child.rs"]
+mod child;
 #[path = "src/output/stdout.rs"]
 mod stdout;
 
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const GIT_LIMIT: Duration = Duration::from_secs(1);
+const MAX_LINE: u64 = 4096;
 
 fn git(args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
+    let start = Instant::now();
+    let mut process = Command::new("git")
         .args(args)
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_COMMON_DIR")
-        .output()
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
         .ok()?;
-    let value = String::from_utf8(output.stdout).ok()?;
-    output.status.success().then(|| value.trim_end().to_owned())
+    let pipe = process.stdout.take()?;
+    let (writer, reader) = std::sync::mpsc::sync_channel(1);
+    // A descendant can inherit the pipe. Bound the read independently of Git's exit.
+    let worker = std::thread::Builder::new().spawn(move || {
+        let mut line = String::new();
+        if pipe.take(MAX_LINE + 1).read_to_string(&mut line).is_ok()
+            && line.len() as u64 <= MAX_LINE
+        {
+            let _sent = writer.send(line);
+        }
+    });
+    if worker.is_err() {
+        let _stopped = child::stop_child(&mut process);
+        return None;
+    }
+    match child::poll(&mut process, start, GIT_LIMIT) {
+        Ok(Some(status)) if status.success() => reader
+            .recv_timeout(GIT_LIMIT.saturating_sub(start.elapsed()))
+            .ok()
+            .map(|line| line.trim_end().to_owned()),
+        Ok(Some(_)) => None,
+        _ => {
+            let _stopped = child::stop_child(&mut process);
+            None
+        }
+    }
 }
 
 fn watch(name: &str) -> io::Result<bool> {

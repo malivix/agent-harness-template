@@ -431,6 +431,38 @@ tool='syn'
     }
 
     #[test]
+    fn inventory_keeps_head_builds_after_listing_the_base() {
+        let repo = inventory("inventory-folders", None);
+        repo.write("probe-build", "base");
+        repo.write("probe-list.json", r#"{"rust-suites":{"xtask":{"testcases":{"base_only":{"filter-match":{"status":"matches"}}}}}}"#);
+        let base = repo.commit("mark base builds");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("probe-build", "head");
+        repo.write("probe-list.json", r#"{"rust-suites":{}}"#);
+        repo.commit("mark head builds");
+        let folder = repo.runner_temp.to_str().unwrap();
+        let settings = [
+            ("CARGO_TARGET_DIR", folder),
+            ("CARGO_BUILD_TARGET_DIR", folder),
+            ("CARGO_BUILD_BUILD_DIR", folder),
+            ("GITHUB_EVENT_NAME", "push"),
+        ];
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-integrity"],
+            &settings,
+        );
+        assert!(output.status.success(), "{}", stdout(&output));
+        assert!(stdout(&output).contains("base_only"), "{}", stdout(&output));
+        assert!(
+            !repo
+                .root
+                .join("target/xtask-merge-base")
+                .join(base)
+                .exists()
+        );
+    }
+
+    #[test]
     fn inventory_compares_nondefault_members_on_both_sides() {
         let repo = inventory("inventory-members", None);
         let member = |tests: &[&str]| {

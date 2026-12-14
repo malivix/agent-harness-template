@@ -518,6 +518,57 @@ fn an_object_id_is_40_or_64_hex_digits() {
 }
 
 #[test]
+fn language_inventory_keeps_git_calls_constant_across_plain_units() {
+    use crate::checks::{CheckContext, CheckRun, test_lists};
+    use crate::config::project::{DEFAULTS, TestList};
+
+    let fixture = Fixture::new("language_inventory_git_calls");
+    fixture.git_init();
+    for index in 0..8 {
+        fixture.write(&format!("part-{index}/cases"), "keep\ngone\n");
+    }
+    let base = fixture.commit("test: base");
+    for index in 0..8 {
+        fixture.write(&format!("part-{index}/cases"), "keep\n");
+    }
+    let calls = |count: usize| {
+        let mut policy = DEFAULTS.clone();
+        policy.test_list = (0..count)
+            .map(|index| TestList {
+                unit: format!("part-{index}"),
+                path: format!("part-{index}"),
+                argv: vec!["cat".to_owned(), "cases".to_owned()],
+                pattern: None,
+            })
+            .collect();
+        let context = CheckContext {
+            project: &policy,
+            policy: &policy,
+            root: fixture.root(),
+            merge_base: Some(&base),
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            place: crate::verify::plan::Place::Local,
+        };
+        CALLS.set(0);
+        let output = test_lists::run(&context, &mut CheckRun::default()).unwrap();
+        assert_eq!(output.examined, count as u64);
+        assert_eq!(output.findings.len(), count);
+        for (index, finding) in output.findings.iter().enumerate() {
+            assert!(finding.message.contains("`gone`"));
+            assert!(finding.message.contains(&format!("part-{index}")));
+        }
+        CALLS.get()
+    };
+    // One Git directory lookup, one worktree add and one removal.
+    assert_eq!(calls(1), 3);
+    assert_eq!(calls(8), 3);
+}
+
+#[test]
 fn inventory_reads_many_sources_with_constant_git_calls() {
     use crate::checks::test_integrity::merge_base::Revision;
 

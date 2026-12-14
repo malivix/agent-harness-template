@@ -230,6 +230,7 @@ The `test-lists` check compares test names at the head and merge base with comma
 It reports missing tests. Keep the reason for a missing comparison in the row header (R-230).
 Count names from successful head lists. A zero total after collection fails HAR-09.
 A failed head command still blocks the check. Compare the other units and record their findings.
+Build the pinned search path once per check (R-231). Resolve the head’s project tools again for each list.
 Rust also has a separate `test-integrity` check.
 In CI, Rust lists the entire workspace on both revisions. Acceptance tests use the same package scope.
 When Rust source parses, CI reports the larger head count from source functions and selected nextest cases (R-228).

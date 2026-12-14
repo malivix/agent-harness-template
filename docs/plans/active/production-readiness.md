@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [path lookup trial](#how-often-do-test-lists-need-the-git-directory) covers language lists,
+Git tests, the root threat model, design, rulings and this plan.
+
 The [partial list trial](#can-one-unit-hide-a-missing-test-list) covers language lists, check output,
 check state, verification, the row renderer, CI tests, the gate reader and its tests,
 both threat models, harness standard, design, rulings and this plan.
@@ -4028,3 +4031,36 @@ The reader withheld the private detail. The project fixture lacked a generated p
 Remove the API test. Both hosts retained the removal, showed ten gaps and counted 53 more.
 The report and gate runs took 0.31 and 0.28 seconds on Linux, 3.81 and 5.55 seconds on macOS.
 These are single observations with small files and local commands.
+
+## How often do test lists need the Git directory?
+
+Once per `test-lists` check for the pinned path. Other parts of the runner also request it.
+Repeat the [partial list trial](#can-one-unit-hide-a-missing-test-list) with plain `cat cases` commands.
+Keep the API removal. Omit the base file in every other unit. Run the gate on Linux and macOS ARM64.
+
+For process counts, set `GIT_TRACE2_EVENT` to a new absolute file only for the synthetic command.
+Count top-level Git starts and the subset ending in `--git-common-dir`. Discard the trace.
+
+| Units | All Git calls at `c8128d1` | R-231 | Directory requests before | R-231 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 45 | 42 | 7 | 4 |
+| 8 | 57 | 42 | 19 | 4 |
+| 32 | 105 | 42 | 67 | 4 |
+| 64 | 169 | 42 | 131 | 4 |
+
+For time, turn off tracing. Alternate the old and new debug builds over four pairs at 64 units.
+Measure the command from start to exit. All 16 runs kept one removal, 63 gaps and exit 1.
+
+| Host | Old median | New median |
+| --- | ---: | ---: |
+| Linux, four CPUs | 139 ms | 107 ms |
+| macOS | 2,754 ms | 972 ms |
+
+Each host also passed with all 65 names intact. Removing one gave exit 1.
+For the tool check, give two units separate untracked `node_modules/.bin/vitest` scripts.
+Make each log its unit outside the project and run `cat cases`. Add a pinned fallback.
+Both units used their own script twice. Tracking the second script selected the fallback twice.
+Moving it aside during the head call selected the fallback only at the base.
+
+These are short local trials. Project tools can require fresh Git checks for tracked files.
+Run `cargo test --locked --offline --lib language_inventory_keeps` in `runner/` for the plain case.

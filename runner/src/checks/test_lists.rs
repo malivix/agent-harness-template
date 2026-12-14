@@ -53,11 +53,12 @@ pub fn run(
     let Some(base) = ctx.merge_base else {
         return Ok(skipped("no merge base to compare with"));
     };
+    let commands = ListCommands::new(ctx.root, deadline)?;
     let mut head = Vec::new();
     let mut skips = Vec::new();
     let mut findings = Vec::new();
     for list in lists {
-        match names(ctx.root, list, &ctx.root.join(&list.path), deadline)? {
+        match names(&commands, list, &ctx.root.join(&list.path))? {
             Listed::Names(names) => head.push((list, names)),
             Listed::Missing => skips.push(missing_head(
                 ctx.root,
@@ -85,7 +86,7 @@ pub fn run(
         limit.check()?;
     }
     let dir = Inventory::Language.checkout(ctx.root, base)?;
-    let gone = gone_names(ctx.root, &head, &dir, &mut skips, deadline);
+    let gone = gone_names(&commands, &head, &dir, &mut skips);
     let removed = git::remove_checkout(ctx.root, &dir);
     findings.extend(gone?);
     removed?;
@@ -206,11 +207,10 @@ fn skipped(reason: &str) -> CheckOutput {
 
 /// The findings for each name the merge-base checkout at `base_dir` lists and `head` does not.
 fn gone_names(
-    root: &Path,
+    commands: &ListCommands<'_>,
     head: &[(&TestList, BTreeSet<String>)],
     base_dir: &Path,
     skips: &mut Vec<String>,
-    deadline: Option<Deadline>,
 ) -> Result<Vec<Finding>, HarnessError> {
     let mut findings = Vec::new();
     for (list, now) in head {
@@ -222,7 +222,7 @@ fn gone_names(
             ));
             continue;
         }
-        let before = match names(root, list, &folder, deadline)? {
+        let before = match names(commands, list, &folder)? {
             Listed::Names(before) => before,
             Listed::Missing => {
                 skips.push(format!(
@@ -261,10 +261,9 @@ fn gone_names(
 
 /// The test names `list` prints in `folder`, with the programs of the checkout at `root`.
 fn names(
-    root: &Path,
+    commands: &ListCommands<'_>,
     list: &TestList,
     folder: &Path,
-    deadline: Option<Deadline>,
 ) -> Result<Listed, HarnessError> {
     let pattern = match &list.pattern {
         Some(text) => Some(Regex::new(text).map_err(|error| HarnessError::Config {
@@ -281,14 +280,18 @@ fn names(
             message: format!("[[test_list]] `{}` has an empty `argv`", list.unit),
         });
     };
-    let path = search_path(root, list, program)?;
+    let path = run_step::with_project_bins(
+        commands.env.clone(),
+        (commands.root, &commands.root.join(&list.path)),
+        program,
+    )?;
     let output = run_step::list_output(
         Command::new(run_step::resolve_program(program, &path))
             .args(args)
             .envs(&path)
             .env_remove("GH_TOKEN")
             .current_dir(folder),
-        deadline,
+        commands.deadline,
     )?;
     let output = match output {
         Listing::Output(output) => output,
@@ -327,13 +330,25 @@ fn names(
     Ok(Listed::Names(found))
 }
 
-/// The `PATH` of a step in the unit's folder, as `verify` gives it.
-fn search_path(root: &Path, list: &TestList, program: &str) -> Result<run_step::Env, HarnessError> {
-    let tail = std::env::var_os("PATH").unwrap_or_default();
-    let tools_root = git::main_checkout_of(root)?;
-    let path = crate::config::tools::pinned_path(&tools_root, &tail)?;
-    let env = run_step::Env::from([("PATH".into(), path)]);
-    run_step::with_project_bins(env, (root, &root.join(&list.path)), program)
+/// The head checkout and pinned tool path stay the same for one comparison.
+/// Resolve the unit directories and program again for each command.
+struct ListCommands<'a> {
+    root: &'a Path,
+    env: run_step::Env,
+    deadline: Option<Deadline>,
+}
+
+impl<'a> ListCommands<'a> {
+    fn new(root: &'a Path, deadline: Option<Deadline>) -> Result<Self, HarnessError> {
+        let tail = std::env::var_os("PATH").unwrap_or_default();
+        let tools_root = git::main_checkout_of(root)?;
+        let path = crate::config::tools::pinned_path(&tools_root, &tail)?;
+        Ok(Self {
+            root,
+            env: run_step::Env::from([("PATH".into(), path)]),
+            deadline,
+        })
+    }
 }
 
 #[cfg(test)]

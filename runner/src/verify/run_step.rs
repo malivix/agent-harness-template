@@ -133,6 +133,7 @@ pub fn step_env_with(
     Ok(env)
 }
 
+/// Keep built-in names in the spelling the path and program lookups use.
 fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
     if system == System::Windows && !own.is_empty() {
         env.retain(|name, _| {
@@ -141,7 +142,9 @@ fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
         });
     }
     for (name, value) in own {
-        env.insert(OsString::from(name), OsString::from(value));
+        let key = passes_on(OsStr::new(name), Place::Local, system)
+            .unwrap_or_else(|| OsString::from(name));
+        env.insert(key, OsString::from(value));
     }
 }
 
@@ -676,6 +679,22 @@ mod tests {
         assert_eq!(env[OsStr::new("TEST_ENDPOINT")], "fixed");
         apply_fixed(&mut env, &own, System::Windows);
         assert_eq!(env, Env::from([("TEST_ENDPOINT".into(), "fixed".into())]));
+    }
+
+    #[test]
+    fn windows_fixed_names_keep_the_path_and_cargo_lookups() {
+        let own = BTreeMap::from([
+            ("Cargo".to_owned(), "fixed-cargo".to_owned()),
+            ("Path".to_owned(), "fixed-path".to_owned()),
+        ]);
+        let mut env = Env::from([
+            ("CARGO".into(), "parent".into()),
+            ("PATH".into(), "old".into()),
+        ]);
+        apply_fixed(&mut env, &own, System::Windows);
+        assert_eq!(resolve_program("cargo", &env), PathBuf::from("fixed-cargo"));
+        assert_eq!(env[OsStr::new("PATH")], "fixed-path");
+        assert_eq!(env.len(), 2);
     }
 
     #[test]

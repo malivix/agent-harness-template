@@ -460,8 +460,11 @@ CI and code owner review depend on the forge settings in section 5.
 | `[workspace]` | `default_branch` |
 | `[agents]` | `own_deny`. A branch can add rules. |
 
-A `held:` line identifies a change that must merge before the runner uses it.
-Follow section 5 for the second pull request.
+A `held:` line means the runner used a setting from the trusted copy.
+Expect this in the first pull request in section 5. After merge, check `origin/HEAD` and the merge base.
+Compare them with the default branch on the forge. Run `harness sync` and review the workflow.
+Use `harness sync --check --fail-held` to return 1 for held keys or file differences.
+Plain `--check` returns 1 only for file differences. Neither check fetches remote changes.
 
 ### Report one Git check
 
@@ -689,6 +692,7 @@ Compare the records with actual questions and pull requests before you draw conc
    Repeat the preview. Expect no `add` row for a restored path. Review any remaining updates.
 6. Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
    Confirm that the result retains the local edits and includes only the planned changes.
+7. Read the `held:` lines even on exit 0. Check the runner revision in CI after merge.
 
 ### Recover a missing working copy from the Git index
 
@@ -799,7 +803,7 @@ For a project with an existing harness, such as nexo, compare both versions befo
 | Command | Purpose |
 | --- | --- |
 | `harness init` | Install the template and packs. |
-| `harness sync [--check]` | Write or check the generated files. |
+| `harness sync [--check [--fail-held]]` | Write or check generated files. Optionally fail the check for held keys. |
 | `harness upgrade [--check \| --packs <a,b>]` | Inspect an upgrade, apply it or add packs. |
 | `harness verify fast\|full [--ci]` | Run one tier. |
 | `harness verify fast --step <id>` | Repeat one fast step. |

@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [held settings trial](#can-a-clean-sync-keep-an-older-runner) covers `runner/src/sync.rs`,
+`runner/src/commands/{sync,upgrade}.rs`, `runner/src/commands/upgrade/tests.rs`, `runner/tests/first_run.rs`,
+the guide, the install runbook, the upgrade skill, this plan and the rulings.
+
 The [branch install trial](#can-the-branch-install-use-the-same-profile) covers `harness/project.toml`, this plan,
 the design, the rulings and the next sync of `.github/workflows/ci.yml` and `.github/workflows/scheduled.yml`.
 
@@ -3216,3 +3220,24 @@ In a clean copy the first change held the command at its previous value.
 After that setting became the base, `generated-drift` reported both workflows.
 Run `harness sync` and compare the files. Only four install lines should change.
 Run `actionlint` and `harness sync --check`. Repeat the hosted check with a runner change to include the Rust suite.
+
+### Can a clean sync keep an older runner?
+
+Yes. At `e05dc15`, point the local `origin/HEAD` at a branch from before the pin change.
+The files matched the old settings. The upgrade preview reported `up to date`.
+Repeat the regression tests from `runner/` on the revised branch.
+
+```sh
+cargo test --locked --offline --lib upgrade_reports_held
+cargo test --locked --offline --test first_run sync_can_fail
+```
+
+| Local state | Upgrade and sync | Exit from `sync --check --fail-held` |
+| --- | --- | ---: |
+| Older base, matching files | List the held keys. Keep the old workflow. | 1 |
+| New base, old workflow | Sync reports file differences. | 1 |
+| New base after sync | No held keys or file differences. | 0 |
+
+In two local macOS copies, three previews per case took a median 177–188 ms before and 256–274 ms after the change.
+Both copies kept all 867 files unchanged. Only the older base held two keys.
+The check uses local Git data. Confirm the default branch and the actual runner revision in CI separately.

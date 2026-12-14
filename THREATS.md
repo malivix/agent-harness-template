@@ -12,7 +12,7 @@ Date: 2026-12-14
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Pass the JUnit output path as an argument. Add no environment variables. Keep private data out of reports. Keep credentials off the worker. Run each job on a disposable worker. |
 | Test | [Installer clients](runner/tests/install_tier.rs), [program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 
@@ -64,3 +64,18 @@ Use isolated workers. A Cargo source build has no fixed binary digest.
 Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
 The owner controls required checks and review rules on the forge.
 For the generated install path and archive settings, see [T-05](tools/THREATS.md#t-05).
+
+## T-05
+
+| Field | Value |
+| --- | --- |
+| Paths | [Gate settings](runner/src/config/gates.rs), [unit expansion](runner/src/commands/verify/per_unit.rs), [report paths](runner/src/commands/verify/junit.rs), [program launch](runner/src/commands/verify.rs), [parser](runner/src/parsers/generic.rs) |
+| Asset | The result of the current test attempt. |
+| Attacker | A worker that writes an earlier report after the next test finishes. |
+| STRIDE | Tampering |
+| Mitigation | Check the expanded ID before using it as a file component. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. |
+| Test | [Runner](runner/tests/no_vcs.rs) and [late writer](tools/probe_interruption.py) |
+| Last review | 2026-12-14 |
+
+The checks cannot prove who wrote a file or prevent a replacement during a read.
+Use isolated workers. Fixed filenames still require exclusive access.

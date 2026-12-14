@@ -278,3 +278,23 @@ An empty, repeated or cut final report cannot prove a pass.
 The packs use QM-01 for format and QM-05 for lint and type errors.
 They use QM-38 for failed tests, QM-40 for test integrity and QM-64 for advisories.
 The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).
+
+## Isolate JUnit reports
+
+Update the runner first. Use `parser = "junit"` and omit `report`.
+Replace the fixed filename with a separate argument. Keep the other flags.
+
+| Exporter | Argument pair |
+| --- | --- |
+| pytest | `"--junitxml", "{junit}"` |
+| gotestsum | `"--junitfile", "{junit}"` |
+
+Use unit names without slashes, colons or control characters.
+The runner passes one absolute path under the current run folder.
+Look in `.junit-<step>/report.xml`. Keep the XML free of secrets.
+Normal log retention applies. Hidden folders can be absent from CI uploads.
+
+An absent file or a link cannot prove success. A nonzero exit still fails a gate.
+Test a failing case and a repair. Check the expected IDs and counts separately.
+A program can copy old content into a new file. Use isolated workers.
+Existing Python and Go packs still use fixed paths. Isolate their outputs before a retry.

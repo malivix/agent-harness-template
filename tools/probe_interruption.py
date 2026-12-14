@@ -2,6 +2,7 @@
 
 Use --isolate to give the retry a separate output file.
 Use --junit to test a late report from a stopped verifier's worker.
+Add --per-run to let the runner assign the report path on each attempt.
 Use a debug build of the runner on a POSIX host. This optional probe returns
 1 for a false pass, 2 for an invalid trial and 0 for a detected defect in
 every retry. Each trial uses its own temporary workspace without Git.
@@ -85,6 +86,7 @@ class Cause(Enum):
 class OutputMode(Enum):
     SHARED = "shared"
     ISOLATED = "isolated"
+    PER_RUN = "per-run"
 
 
 class Result(Enum):
@@ -274,6 +276,7 @@ def trial(binary, route, cause, mode):
 JUNIT_WORKER = """import os
 import select
 import shutil
+import sys
 from pathlib import Path
 
 limit = WORKER_SECONDS
@@ -302,17 +305,19 @@ def exchange(send, receive):
         os.close(fd)
 
 
+output = folder / ("fresh" if (folder / "isolate").exists() else "product")
+if len(sys.argv) == 2:
+    output = Path(sys.argv[1])
 if (folder / "hold").exists():
     shutil.copyfile("src/value", folder / "old")
     (folder / "ready").touch()
     exchange("saved", "replace")
-    (folder / "old").replace(folder / "product")
+    (folder / "old").replace(output)
     (folder / "done").touch()
     signal("replaced")
 else:
-    output = folder / ("fresh" if (folder / "isolate").exists() else "product")
     shutil.copyfile("src/value", output)
-    shutil.copyfile(output, folder / "written")
+    shutil.copyfile(output, output.parent / "written")
     if not (folder / "done").exists():
         exchange("replace", "replaced")
 """
@@ -385,7 +390,9 @@ def read_junit(gate, code, report, expected):
 
 def check_junit(binary, root, route, report, expected):
     gate, code = run_gate(binary, root, route, "--step", "quick")
-    return read_junit(gate, code, report, expected)
+    if report is None:
+        report = gate.parent / ".junit-quick/report.xml"
+    return read_junit(gate, code, report, expected), report
 
 
 def junit_trial(binary, route, mode):
@@ -395,12 +402,20 @@ def junit_trial(binary, route, mode):
         name = "fresh" if mode is OutputMode.ISOLATED else "product"
         gates = root / "harness/gates.toml"
         parser = f'parser = "junit"\nreport = ".artifacts/{name}"'
-        gates.write_text(gates.read_text().replace('parser = "exit-code"', parser, 1))
+        report = artifacts / name
+        config = gates.read_text()
+        if mode is OutputMode.PER_RUN:
+            report = None
+            parser = 'parser = "junit"'
+            config = config.replace('["-c", "sh trial.sh"]', '["trial.sh", "{junit}"]')
+        gates.write_text(config.replace('parser = "exit-code"', parser, 1))
         # The exporter exits successfully. The report carries the test verdict.
         (root / "trial.py").write_text(
             f"WORKER_SECONDS = {WORKER_SECONDS}\n" + JUNIT_WORKER
         )
         command = f"{shlex.quote(sys.executable)} -I -B trial.py"
+        if mode is OutputMode.PER_RUN:
+            command += ' "$1"'
         # A failing XML row alone cannot establish that the retry completed.
         (root / "trial.sh").write_text(
             f"if test -f .artifacts/hold; then exec {command}; fi\n"
@@ -416,17 +431,23 @@ def junit_trial(binary, route, mode):
             (artifacts / "isolate").touch()
         source = root / "src/value"
         source.write_text(FAIL_XML)
-        retry = check_junit(binary, root, route, artifacts / name, FAIL_XML)
-        if (
-            not (artifacts / "done").exists()
-            or read_evidence(artifacts / "product") != PASS_XML
-        ):
+        first = artifacts / "product"
+        if mode is OutputMode.PER_RUN:
+            (run,) = (artifacts / "verify").iterdir()
+            first = run / ".junit-quick/report.xml"
+        retry, path = check_junit(binary, root, route, report, FAIL_XML)
+        if not (artifacts / "done").exists() or read_evidence(first) != PASS_XML:
             raise InvalidTrial("missing late JUnit report")
         # A repair must produce new evidence even if the late report also passed.
-        (artifacts / name).rename(artifacts / "retry.xml")
-        (artifacts / "written").rename(artifacts / "before-replacement.xml")
+        if mode is not OutputMode.PER_RUN:
+            path.rename(artifacts / "retry.xml")
+            (artifacts / "written").rename(artifacts / "before-replacement.xml")
         source.write_text(PASS_XML)
-        repair = check_junit(binary, root, route, artifacts / name, PASS_XML)
+        repair, repaired = check_junit(binary, root, route, report, PASS_XML)
+        if mode is OutputMode.PER_RUN and (
+            len({first, path, repaired}) != 3 or read_evidence(path) != FAIL_XML
+        ):
+            raise InvalidTrial("the repair reused an earlier report")
         if repair is not Result.REPAIRED:
             raise InvalidTrial("missing repair result")
         print(f"{route.value} junit {retry.name} {repair.name}")
@@ -438,14 +459,20 @@ def main():
     parser.add_argument(
         "--binary", type=Path, default=Path("runner/target/debug/harness")
     )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--isolate",
         action="store_const",
         const=OutputMode.ISOLATED,
         default=OutputMode.SHARED,
     )
+    modes.add_argument(
+        "--per-run", dest="isolate", action="store_const", const=OutputMode.PER_RUN
+    )
     parser.add_argument("--junit", action="store_true", help="test late JUnit reports")
     options = parser.parse_args()
+    if options.isolate is OutputMode.PER_RUN and not options.junit:
+        parser.error("--per-run requires --junit")
     if os.name != "posix":
         parser.error("use a POSIX host")
     try:

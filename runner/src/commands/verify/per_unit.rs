@@ -30,19 +30,16 @@ impl Invocation<'_> {
         folders: &expansion::Folders<'_>,
         program: &str,
         args: &[String],
-    ) -> Result<Vec<String>, HarnessError> {
-        let configured = locked(
+    ) -> Result<(Vec<String>, Option<String>), HarnessError> {
+        let mut configured = locked(
             (input.root, self.planned.step.dir.as_deref()),
             input.context.merge_base,
             program,
             args.to_vec(),
         )?;
-        Ok(expansion::expand_for(
-            &configured,
-            input.expansion,
-            self.packages,
-            folders,
-        ))
+        let report = super::junit::prepare(&mut configured, input.run_dir, &self.planned.step.id)?;
+        let argv = expansion::expand_for(&configured, input.expansion, self.packages, folders);
+        Ok((argv, report))
     }
 }
 

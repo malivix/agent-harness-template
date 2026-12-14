@@ -136,6 +136,19 @@ pub fn exit_code(
     })
 }
 
+/// No usable XML. Keep any program exit diagnostic.
+pub(crate) fn missing_junit(
+    output: &ProgramOutput,
+    context: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    Ok(CheckOutput {
+        findings: exit_line_finding(output, &measure(context)?)
+            .into_iter()
+            .collect(),
+        ..CheckOutput::default()
+    })
+}
+
 /// The `junit` parser.
 ///
 /// # Errors
@@ -154,12 +167,7 @@ pub fn junit(
     let parsed = fresh_report(&context.root.join(report), context.started)
         .and_then(|text| read_junit(&text, &qm, context.root));
     let Some(mut parsed) = parsed else {
-        return Ok(CheckOutput {
-            examined: 0,
-            findings: exit_line_finding(output, &qm).into_iter().collect(),
-            skipped: None,
-            note: None,
-        });
+        return missing_junit(output, context);
     };
     if parsed.findings.is_empty()
         && let Some(extra) = exit_line_finding(output, &qm)

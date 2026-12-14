@@ -211,6 +211,12 @@ class WorkerPool(unittest.TestCase):
 
 class RetryReports(unittest.TestCase):
     def test_isolated_report_detects_failure_and_confirms_repair(self):
+        self.check_reports("--isolate")
+
+    def test_runner_assigns_a_path_for_each_export(self):
+        self.check_reports("--per-run")
+
+    def check_reports(self, mode):
         probe = Path(__file__).with_name("probe_interruption.py")
         with TemporaryDirectory() as home:
             output = read_output(
@@ -221,7 +227,7 @@ class RetryReports(unittest.TestCase):
                     "--binary",
                     HARNESS,
                     "--junit",
-                    "--isolate",
+                    mode,
                 ],
                 PROBE_BYTES,
                 PROBE_SECONDS,

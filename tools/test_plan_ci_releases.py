@@ -94,6 +94,21 @@ setup = ["prepare project", "check local"] # keep this
         self.plan("x86_64")
         self.assertFalse(self.patch.exists())
 
+    def test_restore_after_worker_setup_keeps_its_position(self):
+        restore = """'python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download'"""
+        text = self.project.read_text().replace(
+            '"check local"', restore + ', "check local"'
+        )
+        self.project.write_text(text)
+        self.plan("x86_64")
+        self.apply()
+        self.assertEqual(self.project.read_text(), text)
+        self.plan("x86_64")
+        self.assertFalse(self.patch.exists())
+        self.project.write_text(text.replace('"check local"', restore))
+        self.assertIn("release-setup:", self.plan("x86_64", 1).stderr)
+        self.assertFalse(self.patch.exists())
+
     def test_existing_restore_never_competes_with_a_second_installer(self):
         for line in [
             "python3 ci_tools.py --expect pin",

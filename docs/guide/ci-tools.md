@@ -134,8 +134,11 @@ python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/tools.patch"
 ```
 
 If setup already matches, the planner writes no patch. Otherwise, review the private patch.
-Check the binary hashes and the order of the setup commands. Keep the existing installer.
+Check the binary hashes. Keep the existing installer.
 Run `git apply --check "$work/tools.patch"` and then `git apply "$work/tools.patch"`.
+The planner puts a new download first. If a setup step provides Python or curl,
+move the download after that step in `[ci] setup`. Keep the command unchanged.
+Repeat the planner with a new output path. It keeps one matching command in place.
 Merge the settings first. Regenerate the workflows in the [second PR](README.md#5-the-owners-job).
 
 The planner keeps other versions, sources and existing hashes. It refuses competing restore commands.

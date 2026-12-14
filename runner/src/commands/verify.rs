@@ -226,6 +226,9 @@ struct Inputs {
     name: String,
     copy: DefaultCopy,
     merge_base: Option<String>,
+    /// A local checkout at the trusted tip can still lose a configured input.
+    /// Keep its commit for `uses` only. Scope selection must still cover every crate.
+    local_tip: Option<String>,
     history: History,
     place: Place,
     changed: Vec<PathBuf>,
@@ -290,8 +293,14 @@ fn read_inputs(
         (_, _, Some(file)) => (file, None),
         (_, _, None) => (GatesFile::load(root)?, None),
     };
+    // A trusted root commit can match HEAD even though merge_base_of marks a first run.
+    let tip = if first_run.is_none() {
+        matching_default_tip(root, &name)?
+    } else {
+        None
+    };
+    let at_tip = tip.is_some();
     let found = merge_base_of(root, place, &name, &mut first_run)?;
-    let at_tip = first_run.is_none() && at_default_tip(root, &name)?;
     // A tip with a merge base is `History::DefaultTip` below. A root-commit tip has no merge
     // base, so only `Place::CiDefaultTip` lets that run pass `check_history`.
     let place = if place == Place::Ci && at_tip && found.is_none() {
@@ -336,6 +345,7 @@ fn read_inputs(
         name,
         copy,
         merge_base,
+        local_tip: if place == Place::Local { tip } else { None },
         history,
         place,
         changed,
@@ -450,6 +460,7 @@ fn read_inputs_no_vcs(
         branch,
         quality,
         merge_base: None,
+        local_tip: None,
         history: if recover {
             History::RecoverSnapshot
         } else {
@@ -465,12 +476,12 @@ fn read_inputs_no_vcs(
     })
 }
 
-/// True when `HEAD` is the commit of the default branch `name`: a push or schedule run on the
-/// default branch itself. Such a run has no change set, so it covers every crate, and each
-/// step that reads the merge base prints a skip.
-fn at_default_tip(root: &Path, name: &str) -> Result<bool, HarnessError> {
-    let tip = git::branch_commit(root, name)?;
-    Ok(tip.is_some() && tip == git::commit_of(root, "HEAD")?)
+/// Keep the exact default commit when it matches the checkout, including a root commit.
+fn matching_default_tip(root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
+    let Some(tip) = git::branch_commit(root, name)? else {
+        return Ok(None);
+    };
+    Ok(git::commit_of(root, "HEAD")?.filter(|head| *head == tip))
 }
 
 /// Plans the run from what [`read_inputs`] found.
@@ -483,7 +494,11 @@ fn plan_run(
     plan::plan_for_project(
         &PlanInput {
             root,
-            uses_base: inputs.merge_base.as_deref().filter(|_| !inputs.from_base),
+            uses_base: inputs
+                .merge_base
+                .as_deref()
+                .or(inputs.local_tip.as_deref())
+                .filter(|_| !inputs.from_base),
             tier: options.tier,
             branch: &inputs.branch,
             baseline: inputs.copy.baseline(),

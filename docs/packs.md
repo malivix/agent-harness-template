@@ -232,11 +232,13 @@ Use `uses` to specify when a step applies. One positive match is sufficient.
 Without a match, the runner usually reports `SKIP` and gives the reason.
 
 If the merge base had a match and the current branch has none, the runner reports `UNKNOWN`.
+Before the first branch commit, a local run can compare with the [matching default tip](plans/active/production-readiness.md#can-the-first-change-remove-a-check-input).
+This includes a root commit. Keep the working copy consistent with the index for a staged run.
 The message identifies the missing input. The check rejects an empty script and common commands that do no work.
 Examples include `true`, `exit 0`, `echo ...` and `... || true`.
 
 To replace or remove a check, change the step in `harness/gates.toml`. A gate or threshold decision needs owner approval.
-Without a merge base, the runner cannot identify a deleted input from history.
+Without either reference, the runner cannot identify a deleted input from history.
 It can still report a unit that has code and has lost its last configured program check.
 
 | Entry | Holds when |

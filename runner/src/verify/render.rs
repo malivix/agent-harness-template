@@ -389,16 +389,26 @@ const ROW_MIN: usize = 4;
 /// a removed step, which has only its `GATE-DIFF` row.
 #[must_use]
 pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
-    let (kind, summary) = match &planned.verdict {
+    let id = &planned.step.id;
+    let (kind, lines) = match &planned.verdict {
         Verdict::Run | Verdict::Removed => return None,
-        Verdict::Skip(reason) => (RowKind::Skip, reason.clone()),
-        Verdict::Lost(reason) => (RowKind::Unknown, reason.clone()),
-        Verdict::Defer => (RowKind::Defer, "runs with --ci".to_owned()),
+        Verdict::Skip(reason) => (RowKind::Skip, vec![reason.clone()]),
+        Verdict::Lost(gone) => (
+            RowKind::Unknown,
+            vec![
+                format!("missing step input `{gone}`"),
+                format!(
+                    "fix: restore the input or get the owner's approval to retire or replace \
+                     `{id}` in `harness/gates.toml`"
+                ),
+            ],
+        ),
+        Verdict::Defer => (RowKind::Defer, vec!["runs with --ci".to_owned()]),
     };
     Some(Row {
-        id: planned.step.id.clone(),
+        id: id.clone(),
         kind,
-        lines: vec![summary],
+        lines,
     })
 }
 

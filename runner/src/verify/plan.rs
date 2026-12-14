@@ -138,7 +138,7 @@ pub(crate) fn plan_for_project(
                     .uses_base
                     .map(|base| lost(input.root, base, step.dir.as_deref(), &step.uses));
                 match gone.transpose()?.flatten() {
-                    Some(gone) => Verdict::Lost(lost_text(&step.id, &gone)),
+                    Some(gone) => Verdict::Lost(gone),
                     None => Verdict::Skip(reason),
                 }
             }
@@ -159,15 +159,6 @@ pub(crate) fn plan_for_project(
         }));
     }
     Ok(planned)
-}
-
-/// What the row of the step `id` says when the change took away `gone`, which it needs.
-fn lost_text(id: &str, gone: &str) -> String {
-    format!(
-        "not checked: this change takes away {gone}, which the step needs and the merge base \
-         has; put it back. To drop or replace the check on purpose, change the step `{id}` in \
-         harness/gates.toml, which the owner approves"
-    )
 }
 
 /// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow

@@ -960,6 +960,85 @@ fn default_tip_clone(name: &str) -> Fixture {
     clone
 }
 
+fn input_removal(name: &str, commits: usize) -> Fixture {
+    let repo = Fixture::new(name);
+    repo.git_init();
+    repo.write(
+        "harness/gates.toml",
+        &format!("{GATES}uses = [\"active.cfg\"]\n"),
+    );
+    repo.write("harness/quality.toml", "version = 1\n");
+    repo.write("active.cfg", "selected\n");
+    for n in 1..=commits {
+        repo.commit(&format!("base {n}"));
+    }
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    repo.git(&["switch", "--quiet", "-c", "feat/change"]);
+    repo.git(&["rm", "--quiet", "active.cfg"]);
+    repo
+}
+
+fn input_step(repo: &Fixture, flags: &[&str]) -> PlannedStep {
+    let options = parse_options(&args(flags)).unwrap();
+    let inputs = read_inputs(
+        repo.root(),
+        &options,
+        &vars(&[("GITHUB_EVENT_NAME", "push")]),
+    )
+    .unwrap();
+    assert_eq!(inputs.merge_base, None);
+    let steps = plan_run(repo.root(), &inputs, &options, &options.filter).unwrap();
+    assert_eq!(steps.len(), 1);
+    steps.into_iter().next().unwrap()
+}
+
+#[test]
+fn tip_input_removal_is_lost_before_the_first_branch_commit() {
+    let repo = input_removal("tip_input_removal_staged", 2);
+    let verdict = input_step(&repo, &["fast", "--staged", "--step", "fmt"]).verdict;
+    assert!(
+        matches!(verdict, Verdict::Lost(ref reason) if reason.contains("active.cfg")),
+        "{verdict:?}"
+    );
+}
+
+#[test]
+fn tip_input_removal_is_lost_at_a_root_commit() {
+    let repo = input_removal("tip_input_removal_root", 1);
+    repo.git(&["restore", "--staged", "active.cfg"]);
+    let step = input_step(&repo, &["fast", "--step", "fmt"]);
+    assert!(matches!(step.verdict, Verdict::Lost(_)));
+    let row = render::verdict_row(&step).unwrap();
+    assert_eq!(row.kind, RowKind::Unknown);
+    assert_eq!(row.lines.len(), 2);
+    assert_eq!(row.lines[0], "missing step input `active.cfg`");
+    assert!(row.lines[1].starts_with("fix: restore"));
+    assert!(row.lines[1].contains("`harness/gates.toml`"));
+    assert!(!row.lines[1].contains("merge base"));
+    assert!(!row.lines[1].ends_with('.'));
+}
+
+#[test]
+fn tip_input_removal_needs_a_trusted_default() {
+    let repo = input_removal("tip_input_removal_first_run", 2);
+    repo.git(&["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
+    let verdict = input_step(&repo, &["fast", "--staged", "--step", "fmt"]).verdict;
+    assert!(matches!(verdict, Verdict::Skip(_)), "{verdict:?}");
+}
+
+#[test]
+fn tip_input_removal_accepts_a_restored_input() {
+    let repo = input_removal("tip_input_removal_restore", 2);
+    repo.git(&["restore", "--staged", "--worktree", "active.cfg"]);
+    let verdict = input_step(&repo, &["fast", "--staged", "--step", "fmt"]).verdict;
+    assert_eq!(verdict, Verdict::Run);
+}
+
 #[test]
 fn ci_run_on_the_default_branch_tip_plans_every_crate() {
     let clone = default_tip_clone("ci_run_on_the_default_branch_tip");

@@ -5004,12 +5004,15 @@ At `2379949` on macOS ARM64, a suite trial used a temporary directory inside ano
 The pre-Git case found the outer repository. Its simulated person run set the parent's `core.hooksPath`.
 The trial operator restored and verified the original unset value.
 
-Run `cargo test --locked --offline --lib nested_init` in `runner/`.
-Each case creates a disposable parent on branch `outer` with its own owner and CI setup.
+In `runner/`, check both the new cases and the existing behavior.
+
+1. Run `cargo test --locked --offline --lib nested_init`. Expect `4 passed; 0 failed`.
+2. Run `cargo test --locked --offline --lib commands::init::`. Expect `41 passed; 0 failed`.
+
+The first three cases create disposable parents on branch `outer` with their own owner and CI setup.
 Before the fix, the child inherited the branch and setup. The parent's Git config changed.
 After the fix, the parent config matched byte for byte. The child used `main` and its own owner and CI.
-Run the existing person, agent and custom hook cases with `cargo test --locked --offline --lib commands::init::`.
-Keep the checkout checks for existing projects and linked worktrees.
 
-A fourth case starts with a parent on `main` and an empty `child/.git` folder.
+The fourth case starts with a parent on `main` and an empty `child/.git` folder.
 Git still finds the parent. Expect an error before any harness files appear.
+Keep the checkout checks for existing projects and linked worktrees.

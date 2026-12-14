@@ -38,14 +38,26 @@ struct Position {
 fn read(bytes: &[u8]) -> Option<CheckOutput> {
     let mut lines = std::str::from_utf8(bytes).ok()?.lines();
     let folder = record(lines.next()?)?.strip_prefix("START ")?;
-    folder.strip_prefix('"')?.strip_suffix('"')?;
+    let workspace: String = serde_json::from_str(folder).ok()?;
+    if workspace.is_empty() || workspace.contains(char::is_control) {
+        return None;
+    }
     let last = record(lines.next_back()?)?;
     let mut report = CheckOutput::default();
     let mut warnings = 0_u64;
     let mut paths = BTreeSet::new();
     for line in lines {
         let row: Diagnostic = serde_json::from_str(record(line)?).ok()?;
-        if row.filename.is_empty() || row.filename.contains(['\r', '\n']) {
+        let message = row
+            .message
+            .lines()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace('\t', " ");
+        if row.filename.is_empty()
+            || row.filename.contains(char::is_control)
+            || message.contains(char::is_control)
+        {
             return None;
         }
         paths.insert(row.filename.clone());
@@ -55,30 +67,38 @@ fn read(bytes: &[u8]) -> Option<CheckOutput> {
                 QM,
                 Some(row.filename.into()),
                 Some(row.start.line.checked_add(1)?),
-                row.message.lines().collect::<Vec<_>>().join(" "),
+                message,
             )),
             _ => return None,
         }
     }
-    let (files, errors, expected, affected) = totals(last)?;
-    if errors > 0 && report.findings.is_empty() {
+    let counts = totals(last)?;
+    if counts.errors > 0 && report.findings.is_empty() {
         report.findings.push(generic::finding(
             QM,
             None,
             None,
-            format!("svelte-check reported {errors} errors"),
+            format!("svelte-check reported {} errors", counts.errors),
         ));
     }
-    if warnings == expected
-        && errors == u64::try_from(report.findings.len()).ok()?
-        && affected == paths.len()
+    if warnings == counts.warnings
+        && counts.errors == report.findings.len()
+        && counts.affected == paths.len()
+        && u64::try_from(counts.affected).ok()? <= counts.files
     {
-        report.examined = files;
+        report.examined = counts.files;
     }
     Some(report)
 }
 
-fn totals(last: &str) -> Option<(u64, u64, u64, usize)> {
+struct Counts {
+    files: u64,
+    errors: usize,
+    warnings: u64,
+    affected: usize,
+}
+
+fn totals(last: &str) -> Option<Counts> {
     let fields = last.split_ascii_whitespace().take(10).collect::<Vec<_>>();
     let [
         "COMPLETED",
@@ -94,12 +114,12 @@ fn totals(last: &str) -> Option<(u64, u64, u64, usize)> {
     else {
         return None;
     };
-    Some((
-        files.parse().ok()?,
-        errors.parse().ok()?,
-        warnings.parse().ok()?,
-        affected.parse().ok()?,
-    ))
+    Some(Counts {
+        files: files.parse().ok()?,
+        errors: errors.parse().ok()?,
+        warnings: warnings.parse().ok()?,
+        affected: affected.parse().ok()?,
+    })
 }
 
 #[cfg(test)]
@@ -157,6 +177,39 @@ mod tests {
             let log = format!("{START}\n{row}\n{end}");
             assert_eq!(fuzz_target(log.as_bytes()).examined, 0, "{log}");
         }
+    }
+
+    #[test]
+    fn svelte_rejects_bad_headers_and_impossible_totals() {
+        let other = WARNING.replace("ok.svelte", "other.svelte");
+        for bad in [
+            format!(
+                "{START}\n{WARNING}\n{other}\n4 COMPLETED 1 FILES 0 ERRORS 2 WARNINGS 2 FILES_WITH_PROBLEMS"
+            ),
+            format!(
+                r#"1 START "bad\q"
+{END}"#
+            ),
+        ] {
+            assert_eq!(fuzz_target(bad.as_bytes()).examined, 0, "{bad}");
+        }
+    }
+
+    #[test]
+    fn svelte_rejects_terminal_controls_and_flattens_messages() {
+        let summary = "3 COMPLETED 15 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS";
+        let error = WARNING.replace("WARNING", "ERROR");
+        let read = |row| fuzz_target(format!("{START}\n{row}\n{summary}").as_bytes());
+        for dirty in [
+            error.replace("CSS", r"CSS\u001b"),
+            error.replace("ok.", r"ok\u001b."),
+        ] {
+            let report = read(dirty);
+            assert_eq!(report.examined, 0);
+            assert_eq!(report.findings.len(), 0);
+        }
+        let safe = read(error.replace("Unused CSS", r"Unused\r\nCSS"));
+        assert_eq!(safe.findings[0].message, "Unused CSS");
     }
 
     #[test]

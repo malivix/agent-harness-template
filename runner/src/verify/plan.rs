@@ -138,7 +138,7 @@ pub(crate) fn plan_for_project(
                     .uses_base
                     .map(|base| lost(input.root, base, step.dir.as_deref(), &step.uses));
                 match gone.transpose()?.flatten() {
-                    Some(gone) => Verdict::Lost(lost_text(&step.id, &gone)),
+                    Some(gone) => Verdict::Lost(gone),
                     None => Verdict::Skip(reason),
                 }
             }
@@ -159,14 +159,6 @@ pub(crate) fn plan_for_project(
         }));
     }
     Ok(planned)
-}
-
-/// What the row of the step `id` says when the change took away `gone`, which it needs.
-fn lost_text(id: &str, gone: &str) -> String {
-    format!(
-        "Missing step input. Restore {gone}. To retire or replace `{id}` in harness/gates.toml, \
-         get the owner's approval."
-    )
 }
 
 /// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow

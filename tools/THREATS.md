@@ -90,3 +90,15 @@ The digest cannot prove which source produced the binary.
 The file signature check only screens out text and empty files. Use local storage. A blocked filesystem can stall a read.
 
 Without a fingerprint, older commits without the script can still use shared Cargo folders. Isolate those jobs.
+
+## T-06
+
+| Field | Value |
+| --- | --- |
+| Paths | [Gate reader](report_gate.py) |
+| Asset | The saved result and private comparison details |
+| Attacker | A changed gate record can contain false counts or private text. |
+| STRIDE | Tampering and information disclosure |
+| Mitigation | Check counts and totals. Require a positive finding count for a partial list on PASS or REPORT. Return the line index for inspection. Keep private text out of the summary. |
+| Test | [Partial lists, malformed counts and copied records](test_report_gate.py) |
+| Last review | 2026-12-14 |

@@ -1207,14 +1207,17 @@ fn run_one(
         }
         (Action::Check(_), _) => Vec::new(),
     };
-    let (mut row, record) = render::step_row(&StepEnd {
-        step,
-        ending: &ending,
-        wall,
-        quality: input.quality,
-        log: &log,
-        tail: &tail,
-    });
+    let (mut row, record) = render::run_row(
+        &StepEnd {
+            step,
+            ending: &ending,
+            wall,
+            quality: input.quality,
+            log: &log,
+            tail: &tail,
+        },
+        check.incomplete,
+    );
     logs::write_record_in(folder, &record)?;
     if !deadline_before_start
         && row.kind.fails()

@@ -165,6 +165,8 @@ In `timing.json`, check `steps[].deadline_before_start`. A zero time alone can a
 For `test-lists`, read the row in `gate.json` for missing comparisons.
 The count covers names at the head. A missing tool or base folder can give `SKIP`.
 A finding keeps its stage. If head lists ran but gave zero names in total, HAR-09 still applies.
+A failed head command blocks the check. Other units can still report removed tests.
+The header shows up to ten reasons and counts the rest. Recheck the listed commands locally for details.
 
 Each `test-integrity` or `test-lists` base comparison uses a private worktree in the scratch folder.
 Discard interrupted workers to reclaim abandoned worktrees. Keep separate CI checkouts for reports and head builds.

@@ -59,24 +59,26 @@ pub fn run(
     for list in lists {
         match names(ctx.root, list, &ctx.root.join(&list.path), deadline)? {
             Listed::Names(names) => head.push((list, names)),
-            Listed::Missing => match taken_out(ctx.root, base, list)? {
-                Some(gone) => findings.push(not_listed(
-                    list,
-                    format!("this change takes out {gone}, which lists the tests"),
-                )),
-                None if lists.len() == 1 => {
-                    skips.push(format!("{} is not installed", program(list)));
-                }
-                None => skips.push(format!(
-                    "{} not compared, {} is not installed",
-                    list.unit,
-                    program(list)
-                )),
-            },
-            Listed::Failed(text) => findings.push(not_listed(list, text)),
+            Listed::Missing => skips.push(missing_head(
+                ctx.root,
+                base,
+                list,
+                lists.len(),
+                &mut findings,
+            )?),
+            Listed::Failed(text) => {
+                skips.push(format!(
+                    "{} not compared, head list failed",
+                    label(&list.unit)
+                ));
+                findings.push(not_listed(list, text));
+            }
         }
     }
-    if head.is_empty() || !findings.is_empty() {
+    if !findings.is_empty() {
+        check.incomplete = Some("head test collection failed");
+    }
+    if head.is_empty() {
         return Ok(list_result(None, findings, &skips));
     }
     if let Some(limit) = deadline {
@@ -91,6 +93,41 @@ pub fn run(
     Ok(list_result(Some(examined), findings, &skips))
 }
 
+/// Keep names short and on one line. Do not copy paths, arguments or command output.
+fn label(name: &str) -> &str {
+    if (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.@".contains(&c))
+    {
+        name
+    } else {
+        "[unnamed]"
+    }
+}
+
+fn missing_head(
+    root: &Path,
+    base: &str,
+    list: &TestList,
+    count: usize,
+    findings: &mut Vec<Finding>,
+) -> Result<String, HarnessError> {
+    let unit = label(&list.unit);
+    if let Some(gone) = taken_out(root, base, list)? {
+        findings.push(not_listed(
+            list,
+            format!("this change takes out {gone}, which lists the tests"),
+        ));
+        return Ok(format!("{unit} not compared, head tool removed"));
+    }
+    let missing = format!("{} is not installed", label(program(list)));
+    if count == 1 {
+        return Ok(missing);
+    }
+    Ok(format!("{unit} not compared, {missing}"))
+}
+
 /// No comparison (`None`) differs from a completed head list with zero names (HAR-09).
 /// Keep the reason beside any finding or empty count so a skip cannot clear that verdict.
 fn list_result(examined: Option<u64>, findings: Vec<Finding>, skips: &[String]) -> CheckOutput {
@@ -100,11 +137,15 @@ fn list_result(examined: Option<u64>, findings: Vec<Finding>, skips: &[String]) 
         ..CheckOutput::default()
     };
     if !skips.is_empty() {
-        let reason = Some(skips.join("; "));
+        let shown = skips.len().min(crate::verify::render::REPORT_SHOWN);
+        let mut reason = skips[..shown].join("; ");
+        if skips.len() > shown {
+            reason = format!("{reason}; {} more not compared", skips.len() - shown);
+        }
         if examined == Some(0) || !output.findings.is_empty() {
-            output.note = reason;
+            output.note = Some(format!("partial lists: {reason}"));
         } else {
-            output.skipped = reason;
+            output.skipped = Some(reason);
         }
     }
     output
@@ -177,7 +218,7 @@ fn gone_names(
         if !folder.is_dir() {
             skips.push(format!(
                 "{} not compared, no unit folder at merge base",
-                list.unit
+                label(&list.unit)
             ));
             continue;
         }
@@ -186,15 +227,15 @@ fn gone_names(
             Listed::Missing => {
                 skips.push(format!(
                     "{} not compared, {} unavailable at merge base",
-                    list.unit,
-                    program(list)
+                    label(&list.unit),
+                    label(program(list))
                 ));
                 continue;
             }
             Listed::Failed(text) => {
                 skips.push(format!(
                     "{} not compared, the merge base does not list: {text}",
-                    list.unit
+                    label(&list.unit)
                 ));
                 continue;
             }
@@ -255,22 +296,24 @@ fn names(
             return Ok(Listed::Missing);
         }
         Listing::StartError(error) => {
-            return Ok(Listed::Failed(format!("{program} did not run: {error}")));
+            return Ok(Listed::Failed(format!(
+                "{} did not run: {}",
+                label(program),
+                error.kind()
+            )));
         }
     };
-    let text = String::from_utf8_lossy(&output.stdout);
     if output.status != Some(0) {
-        let error = String::from_utf8_lossy(&output.stderr);
-        let last = [&error, &text].into_iter().find_map(|stream| {
-            let mut lines = stream.lines().map(str::trim);
-            lines.rfind(|line| !line.is_empty()).map(str::to_owned)
-        });
+        let cause = match output.status {
+            Some(code) => format!("exit {code}"),
+            None => "signal".to_owned(),
+        };
         return Ok(Listed::Failed(format!(
-            "`{}` failed: {}",
-            list.argv.join(" "),
-            last.unwrap_or_default()
+            "{} failed ({cause})",
+            label(program)
         )));
     }
+    let text = String::from_utf8_lossy(&output.stdout);
     let found = text
         .lines()
         .filter_map(|line| match &pattern {
@@ -524,6 +567,65 @@ mod tests {
             reason.contains("app not compared") && reason.contains("folder"),
             "{reason}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_gap_summary_excludes_arguments_output_and_control_characters() {
+        let fixture = Fixture::new("test_lists_private_report");
+        fixture.git_init();
+        fixture.write("tests.txt", "test keep\ntest gone\n");
+        fixture.write(
+            "diagnostic",
+            &format!("\x1b[31m{}PRIVATE-LINE", "x".repeat(65536)),
+        );
+        let base = fixture.commit("test: start");
+        fixture.write("tests.txt", "test keep\n");
+        fixture.write("head", "now");
+        let mut lists = project();
+        lists.test_list.push(TestList {
+            unit: "web\n\x1b[31mPRIVATE-UNIT".to_owned(),
+            argv: [
+                "sh",
+                "-c",
+                "if test -f head; then echo 'test web'; else cat diagnostic >&2; exit 4; fi",
+                "PRIVATE-ARG",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            ..lists.test_list[0].clone()
+        });
+        let result = check(&fixture, &lists, Some(&base));
+        assert_eq!(result.findings.len(), 1);
+        let note = result.note.unwrap();
+        assert!(note.len() < 200);
+        assert!(
+            note.contains("merge base") && note.contains("exit 4"),
+            "{note}"
+        );
+        assert!(!note.contains("PRIVATE") && !note.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn list_gaps_limit_the_header_and_count_the_remaining_units() {
+        let fixture = Fixture::new("test_lists_many_gaps");
+        fixture.git_init();
+        fixture.write("package.json", "{}");
+        let base = fixture.commit("test: start");
+        let mut lists = project();
+        lists.test_list = (0..13)
+            .map(|id| TestList {
+                unit: format!("unit-{id}"),
+                argv: vec![format!("missing-{id}")],
+                ..lists.test_list[0].clone()
+            })
+            .collect();
+        let reason = check(&fixture, &lists, Some(&base)).skipped.unwrap();
+        assert!(
+            reason.contains("unit-9 not compared") && reason.ends_with("3 more not compared"),
+            "{reason}"
+        );
+        assert!(!reason.contains("unit-10"));
     }
 
     #[test]

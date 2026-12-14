@@ -31,7 +31,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 ## Paths
 
 The [partial list trial](#can-one-unit-hide-a-missing-test-list) covers language lists, check output,
-the row renderer, CI tests, the root threat model, harness standard, design, rulings and this plan.
+check state, verification, the row renderer, CI tests, the gate reader and its tests,
+both threat models, harness standard, design, rulings and this plan.
 
 The [panic location trial](#can-a-panic-path-contain-an-xml-tag) covers the nextest parser and its tests,
 the root threat model, design, rulings and this plan.
@@ -4006,13 +4007,19 @@ Read the header in `gate.json` and the count and findings in `quality/test-lists
 | Both lists work | PASS | PASS |
 | No base file or missing head tool | SKIP | SKIP with unit |
 | Tool disappears after head or no base folder | PASS | SKIP with unit |
+| Head command exits 1 | Exit 1, zero names | Exit 1, two API names |
 | Missing head tool and both API files empty | SKIP, exit 0 | UNKNOWN, exit 1 |
 
-For the first three rows, repeat with one API name removed.
+For the first four rows, repeat with one API name removed.
 Use a tool that renames itself after startup to simulate disappearance.
-Run all 11 cases with QM-40 at report and gate. Each host gave the same 22 outcomes per version.
-Both versions kept all ten removals per host. Only R-230 named the web gap beside each affected finding.
+Remove only the web head file to make its command fail.
+Run all 13 cases with QM-40 at report and gate. Each host gave the same 26 outcomes per version.
+The control lost both API removals when the web head command failed.
+R-230 kept all 12 removals per host. Each partial comparison kept a reason in the header.
 The count measures listed names at the head. It cannot prove complete coverage.
 
 In `runner/`, run `cargo test --locked --offline --lib test_lists::` and
-`cargo test --locked --offline --test ci_base partial_inventory`.
+`cargo test --locked --offline --test ci_base inventory`.
+For the reader, run `python3 -B -m unittest tools.test_report_gate` at the root.
+On macOS, four full runs with a removal and a failed web command gave reader exit 1 for inspection.
+The reader withheld the private detail. The project fixture lacked a generated policy, so drift checks skipped.

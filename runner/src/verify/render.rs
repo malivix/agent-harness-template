@@ -108,6 +108,11 @@ fn fault_fix(step: &crate::config::gates::Step) -> String {
 /// The row and the record of one step that was planned to run.
 #[must_use]
 pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
+    run_row(end, None)
+}
+
+/// Keep successful units' counts even when a sibling failed to collect its inputs.
+pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, StepRecord) {
     let id = end.step.id.clone();
     let (kind, lines, examined, findings) = match end.ending {
         Ending::Fault(text) => {
@@ -126,7 +131,18 @@ pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
             (RowKind::Fail, fail_lines(&summary, fix, end), 0, Vec::new())
         }
         Ending::Checked(output) => {
-            let (kind, mut lines) = judge(end, Some(0), output);
+            let (mut kind, mut lines) = judge(end, Some(0), output);
+            if let Some(reason) = incomplete
+                && !kind.fails()
+            {
+                kind = RowKind::Unknown;
+                lines = unknown_lines(
+                    end,
+                    output,
+                    reason,
+                    "fix: restore the missing input and rerun the check",
+                );
+            }
             // The gate record keeps only the header of a passing row.
             if let (Some(reason), Some(summary)) = (&output.note, lines.first_mut()) {
                 summary.push_str(", ");
@@ -226,10 +242,10 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
     }
     if output.examined == 0 {
         let fix = unknown_fix(end.step.parse.parser_of(&end.step.id));
-        let mut lines = fail_lines("examined nothing", &fix, end);
-        let why = output.findings.iter().take(REPORT_SHOWN);
-        lines.splice(1..1, why.map(|finding| problem_line(id, finding)));
-        return (RowKind::Unknown, lines);
+        return (
+            RowKind::Unknown,
+            unknown_lines(end, output, "examined nothing", &fix),
+        );
     }
     let mut summary = format!("{} examined in {}", output.examined, seconds(end.wall));
     if output.findings.is_empty() {
@@ -254,6 +270,13 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
         lines.push(log_line(end.log));
     }
     (RowKind::Pass, lines)
+}
+
+fn unknown_lines(end: &StepEnd<'_>, output: &CheckOutput, reason: &str, fix: &str) -> Vec<String> {
+    let mut lines = fail_lines(reason, fix, end);
+    let why = output.findings.iter().take(REPORT_SHOWN);
+    lines.splice(1..1, why.map(|finding| problem_line(&end.step.id, finding)));
+    lines
 }
 
 /// The step ID whose QM rows judge the step: the base ID of a branch copy that the planner
@@ -346,7 +369,7 @@ pub fn stage_of(quality: &QualityFile, step: &str, qm: &str) -> Option<Stage> {
 }
 
 /// The most report findings a passing row prints before it names its log.
-const REPORT_SHOWN: usize = 10;
+pub(crate) const REPORT_SHOWN: usize = 10;
 
 /// The most lines a report pass prints, its last line included (QM-102).
 pub const PASS_MAX: usize = 30;

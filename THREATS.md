@@ -12,8 +12,8 @@ Date: 2026-12-14
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Pass the JUnit output path as an argument. Add no environment variables. Keep private data out of reports. Keep credentials off the worker. Run each job on a disposable worker. Keep [list checkouts](#t-06) private. |
-| Test | [Installer clients](runner/tests/install_tier.rs), [program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Pass the JUnit output path as an argument. Add no environment variables. Keep private data out of reports. Keep credentials off the worker. Run each job on a disposable worker. Keep [list checkouts](#t-06) private. Use short names and status codes in comparison notes. Exclude command arguments and tool output. |
+| Test | [Installer clients](runner/tests/install_tier.rs), [program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [list diagnostics and controls](runner/src/checks/test_lists.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 
 Program settings control inheritance. They cannot isolate arbitrary code.
@@ -84,11 +84,11 @@ Use isolated workers. Fixed filenames still require exclusive access.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs), [inventory checkout](runner/src/checks/inventory_checkout.rs), [Rust inventory](runner/src/checks/test_integrity.rs), [Rust listing](runner/src/checks/test_integrity/listing.rs), [language listing](runner/src/checks/test_lists.rs) |
+| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs), [inventory checkout](runner/src/checks/inventory_checkout.rs), [Rust inventory](runner/src/checks/test_integrity.rs), [Rust listing](runner/src/checks/test_integrity/listing.rs), [language listing](runner/src/checks/test_lists.rs), [coverage](runner/src/checks/check_run.rs), [check output](runner/src/checks/check_output.rs), [row header](runner/src/verify/render.rs) |
 | Asset | Active builds, test lists, offline worktree registrations and the base runner's Cargo settings. |
 | Attacker | One unit lacks a test list while a second loses a test. A project generates tests that the syntax reader cannot count. A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
 | STRIDE | Tampering, denial of service |
-| Mitigation | Resolve the runner build parent outside the checkout. Give each test inventory its own folder under project scratch. Reserve each folder exclusively. Remove only the job's own worktree without a global prune. Count selected head cases only when source parsing succeeds. Keep removal findings and report missing comparisons together. A skip cannot hide an empty head count. |
+| Mitigation | Resolve the runner build parent outside the checkout. Give each test inventory its own folder under project scratch. Reserve each folder exclusively. Remove only the job's own worktree without a global prune. Count selected head cases only when source parsing succeeds. Keep removal findings and report missing comparisons together. A skip cannot hide an empty head count. A failed head command still blocks the run. Compare units that listed successfully. |
 | Test | [Partial lists, overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs), [two active inventories](runner/src/checks/inventory_checkout.rs), [generated cases and empty lists](runner/src/checks/test_integrity/tests.rs), [language test removal](runner/src/checks/test_lists.rs) |
 | Last review | 2026-12-14 |
 

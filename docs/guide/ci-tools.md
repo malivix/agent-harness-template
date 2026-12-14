@@ -136,7 +136,8 @@ Use a read-only Git repository with the reviewed commit. Include only content th
 CI clones it into the job folder and checks the commit before it runs the helper.
 The upgrade check uses this same checkout. Without a mirror, the worker needs access to `template_repo`.
 
-To allow a source build on a miss, set `require_runner_binary = false`.
+Before rollback, confirm that each worker can clone `template_repo` directly.
+With `require_runner_binary = false`, the mirror override stops and source builds can resume.
 Keep the matching binary and checkout available until the workflow change merges.
 If the copy is missing, restore it first. The rollback PR still uses the previous settings.
 

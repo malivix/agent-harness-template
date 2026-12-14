@@ -915,7 +915,7 @@ mod tests {
         let job = ci.split_once("  upgrade-check:\n").unwrap().1;
         assert_eq!(job.matches("git clone ").count(), 1);
         assert!(job.contains("HARNESS_TEMPLATE_MIRROR"));
-        assert!(job.contains(&format!("upgrade --check --from {RUNNER_DIR}")));
+        assert!(job.contains("upgrade --check --from \"$RUNNER_TEMP/harness-runner\""));
     }
 
     #[test]

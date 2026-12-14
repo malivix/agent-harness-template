@@ -482,12 +482,17 @@ fn trailer_without_approval_reports_in_ci() {
     assert_eq!(gate_row(output), RowKind::Pass);
 }
 
-#[test]
-fn inventory_count_includes_generated_head_cases_and_keeps_removals() {
+fn generated_branch(name: &str) -> (Fixture, String) {
     let source = "macro_rules! add { ($n:ident) => { #[test] fn $n() {} } } add!(one);";
-    let (fixture, base) = branch("generated-count", &format!("{source} add!(gone);"));
+    let (fixture, base) = branch(name, &format!("{source} add!(gone);"));
     fixture.write(LIB, source);
     fixture.commit("test: drop generated case");
+    (fixture, base)
+}
+
+#[test]
+fn inventory_count_includes_generated_head_cases_and_keeps_removals() {
+    let (fixture, base) = generated_branch("generated-count");
     let mut ctx = context(&fixture, &base);
     ctx.ci = true;
     let before = listing(&["one", "gone"]);
@@ -498,12 +503,30 @@ fn inventory_count_includes_generated_head_cases_and_keeps_removals() {
     assert!(output.findings[0].message.contains("a gone"));
     assert_eq!(compare(&ctx).unwrap().examined, 0);
     assert_eq!(with_listings(&ctx, &head, None).unwrap().examined, 1);
+}
+
+#[test]
+fn inventory_count_excludes_filtered_and_base_only_cases() {
+    let (fixture, base) = generated_branch("generated-filtered");
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    let before = listing(&["one", "gone"]);
+    let head = listing(&["one"]);
     let filtered = head.replace("matches", "mismatch");
     for empty in [listing(&[]), filtered] {
         let missing = with_listings(&ctx, &empty, Some(&before)).unwrap();
         assert_eq!(missing.examined, 0);
         assert_eq!(missing.findings.len(), 2);
     }
+}
+
+#[test]
+fn inventory_count_rejects_missing_suites_on_either_side() {
+    let (fixture, base) = generated_branch("generated-no-suites");
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    let before = listing(&["one", "gone"]);
+    let head = listing(&["one"]);
     for error in [
         with_listings(&ctx, "{}", Some(&before)).unwrap_err(),
         with_listings(&ctx, &head, Some("{}")).unwrap_err(),
@@ -513,6 +536,15 @@ fn inventory_count_includes_generated_head_cases_and_keeps_removals() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn inventory_count_keeps_source_evidence_on_a_parse_error() {
+    let (fixture, base) = generated_branch("generated-broken");
+    let mut ctx = context(&fixture, &base);
+    ctx.ci = true;
+    let before = listing(&["one", "gone"]);
+    let head = listing(&["one"]);
     fixture.write(LIB, "fn broken( {");
     let broken = with_listings(&ctx, &head, Some(&before)).unwrap();
     assert_eq!(broken.examined, 0);

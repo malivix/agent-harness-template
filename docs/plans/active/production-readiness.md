@@ -3963,3 +3963,9 @@ for filtered cases, broken source and missing list fields.
 
 The larger head count is a lower bound. Source declarations and selected cases can overlap.
 This trial covers CI discovery. Local syntax checks still cannot see tests inside macros.
+
+**Scale check.** Use a stub emitter with 50,000 selected cases at the head.
+Add one case at the base. Keep the macro-only source. Alternate four pairs of debug runs.
+Check the archived count and the name of the removed case. Both versions kept the finding.
+The count moved from zero to 50,000. Median elapsed time moved from 762 to 740 ms on Linux
+and from 1,312 to 1,397 ms on macOS. This sample cannot establish a speed change.

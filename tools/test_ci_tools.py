@@ -39,7 +39,7 @@ class Restore(unittest.TestCase):
         self.assertRegex(self.pin, "^[a-f0-9]{64}$")
         self.assertFalse(self.target.exists())
 
-    def run_tool(self, arg, status=0):
+    def run_tool(self, arg, status=0, *, mode="--expect"):
         result = subprocess.run(
             [
                 sys.executable,
@@ -47,7 +47,7 @@ class Restore(unittest.TestCase):
                 "-B",
                 SCRIPT,
                 self.cache,
-                *([arg] if arg == "--fingerprint" else ["--expect", arg]),
+                *([arg] if arg == "--fingerprint" else [mode, arg]),
             ],
             cwd=self.root,
             env=self.env,
@@ -58,7 +58,38 @@ class Restore(unittest.TestCase):
         )
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertFalse((self.root / "executed").exists())
+        if mode == "--require" and status == 2:
+            self.assertIn("use the SHA-256 from the trusted build", result.stderr)
+        if mode == "--require" and status == 1:
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(self.target.exists())
+            self.assertNotIn("Run the normal installer", result.stderr)
+            return result.stderr
         return result.stdout
+
+    def test_required_image_restores_all_three(self):
+        message = self.run_tool(self.pin, mode="--require")
+        self.assertIn("restored three Rust pack tools", message)
+        for key in TOOLS:
+            self.assertEqual(
+                (self.target / "bin" / key).read_bytes(),
+                (self.cache / key).read_bytes(),
+            )
+
+    def test_required_image_refuses_a_miss_before_installation(self):
+        (self.cache / TOOLS[-1]).write_bytes(b"changed")
+        reason = self.run_tool(self.pin, 1, mode="--require")
+        self.assertIn("tool-image:", reason)
+        self.assertIn("digest", reason)
+        self.miss()
+        (self.cache / TOOLS[-1]).unlink()
+        reason = self.run_tool(self.pin, 1, mode="--require")
+        self.assertIn("FileNotFoundError", reason)
+        self.miss()
+
+    def test_empty_required_digest_is_an_input_error(self):
+        self.run_tool("", 2, mode="--require")
+        self.assertFalse((self.root / ".harness").exists())
 
     def test_only_verified_tools_get_new_records(self):
         (self.cache / "cargo").write_bytes(b"extra")

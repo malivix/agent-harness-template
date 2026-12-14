@@ -4355,9 +4355,12 @@ A separate fault trial shortened the setup limit to 0.3 s. A worker ignored TERM
 With a one-second grace, the shell exited first. The worker wrote `late` after two seconds.
 The shell command with `timeout -s KILL` passed on Debian 12. On [hosted Ubuntu 26.04](https://github.com/malivix/agent-harness-template/actions/runs/49309903511)
 the worker still printed `late`. Start Cargo in its own session. Signal its group on timeout, TERM or interrupt.
-The test failed when the installer stopped only Cargo. With group cleanup all three cases passed ten times on Debian.
+The test failed when the installer stopped only Cargo. With group cleanup all four cases passed ten times on Debian.
 On macOS and Linux, send TERM or INT to the installer after a test worker prints `ready`.
-Neither signal left a late write or job exports. Discard interrupted workers. The check covers only that process group.
+Repeat with a wrapper that sends the signal before `Popen` returns the handle.
+The first wrapper trial left a late write. Record cancellation until the installer owns the group.
+Both signals then stopped the worker in both trials without exporting paths.
+Discard interrupted workers. The check covers only that process group.
 
 On Linux, run `cargo test --locked --offline --test dogfood branch_install` in `runner/`.
 The previous command wrote to a shared path. The trial checks fast and full in the same parent folder.

@@ -216,6 +216,27 @@ echo late
             fs::remove_dir_all(&root).unwrap();
         }
 
+        #[test]
+        fn branch_install_distinguishes_a_missing_binary_from_a_cargo_error() {
+            use std::os::unix::fs::PermissionsExt;
+
+            let root = workspace();
+            let cargo = root.join("cargo");
+            fs::write(&cargo, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
+            let result = install(&root, "fast", &install_line())
+                .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+                .output()
+                .unwrap();
+            assert!(!result.status.success());
+            let error = String::from_utf8_lossy(&result.stderr);
+            assert!(error.starts_with("branch-binary:"), "{error}");
+            assert!(error.contains("\nhelp: "), "{error}");
+            assert!(!root.join("path").exists());
+            assert!(!root.join("env").exists());
+            fs::remove_dir_all(&root).unwrap();
+        }
+
         fn check_fast_paths(root: &Path, target: &Path) {
             let vars = fs::read_to_string(root.join("env")).unwrap();
             assert!(target.join("debug/harness").is_file());

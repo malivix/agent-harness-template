@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 # Isolated mode omits the trusted script directory.
@@ -53,14 +54,12 @@ def detected(result, made_object):
 
 
 def trial(root, compiler, direct):
-    sock = root / "server.sock"
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(root),
         "TMPDIR": str(root),
         "SCCACHE_CONF": str(root / "config"),
         "SCCACHE_DIR": str(root / "cache"),
-        "SCCACHE_SERVER_UDS": str(sock),
         "SCCACHE_DIRECT": str(direct).lower(),
     }
 
@@ -101,10 +100,20 @@ def trial(root, compiler, direct):
             require_hit(before, count())
         return plain
 
-    try:
-        call("sccache", "--start-server")
-        if not sock.is_socket():
-            raise ValueError("private server socket missing")
+    @contextmanager
+    def server(name):
+        sock = root / name
+        env["SCCACHE_SERVER_UDS"] = str(sock)
+        try:
+            call("sccache", "--start-server")
+            if not sock.is_socket():
+                raise ValueError("private server socket missing")
+            yield
+        finally:
+            if sock.is_socket():
+                call("sccache", "--stop-server")
+
+    with server("server.sock"):
         for name in ("one", "two"):
             folder = root / name
             folder.mkdir()
@@ -117,6 +126,7 @@ def trial(root, compiler, direct):
             original = compare(folder, relative, f"{name}/relative")
             require_change(absolute, original)
             compare(folder, relative, f"{name}/repeat", repeat=True)
+        initial = header.read_bytes()
         stamp = header.stat()
         header.write_text("const char *file = __FILE__; int value = 9;\n")
         os.utime(header, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
@@ -130,11 +140,23 @@ def trial(root, compiler, direct):
             raise ValueError("control missed the planted failure")
         if not build(folder, relative, True, fault=True):
             mismatches.append("fault")
-        print(f"8 object comparisons, 1 planted error, {count()} total hits")
+        first_hits = count()
+
+    if mismatches:
+        print(f"8 object comparisons, 1 planted error, {first_hits} total hits")
         return mismatches
-    finally:
-        if sock.is_socket():
-            call("sccache", "--stop-server")
+
+    # A new socket prevents a final request from reaching the first server.
+    header.write_bytes(initial)
+    with server("repair.sock"):
+        before = count()
+        if compare(folder, relative, "repair") != original:
+            raise ValueError("the repaired control differs from the original")
+        after = count()
+        if not mismatches:
+            require_hit(before, after)
+        print(f"9 object comparisons, 1 planted error, {first_hits + after} total hits")
+        return mismatches
 
 
 def main():
@@ -171,7 +193,7 @@ def main():
             file=sys.stderr,
         )
         return 1
-    print("Both repeated compiles hit. All controls matched.")
+    print("Both repeats and the repair hit. All controls matched.")
     return 0
 
 

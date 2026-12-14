@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [native cache trial](#can-a-cache-hit-change-a-native-object) covers the probe, its tests,
+the tools threat model, CI tools guide, rulings and this plan.
+After a compile error, require a hit on a fresh server and compare the repair with its original control.
+Compare C++ builds through Cargo on an isolated worker. Keep caches optional.
+
 The Linux release plan covers the offline planner and its tests, the Linux install trial,
 the trial workflow, the CI tools guide, the tools threat model, rulings and this plan.
 Check a private adopter configuration in a disposable copy. Keep the runner pin, user setup and all gates.
@@ -4388,3 +4393,45 @@ Four binary hashes matched. Existing setup kept its order. The second run wrote 
 Simulate the settings merge. Upgrade and sync. Check both workflows and repeat the upgrade.
 The local gates, policy and quality settings stayed byte-identical. No further update was due.
 This trial did not run the project's CI or measure its speed.
+
+## Can Cargo reuse C++ objects after a server restart?
+
+Run `python3 -B -m unittest tools.test_probe_native_cache` and the [native probe](../../guide/ci-tools.md#check-a-native-compiler-cache).
+Use canonical paths. Run five pairs per host from the R-206 trial. Use `clang++` on macOS and `g++` on Linux.
+With direct mode off, all ten repairs hit. Each run matched all nine controls.
+Direct mode on gave five mismatches in eight comparisons per run. Reject it before testing recovery.
+The first revision hid those mismatches behind a later cache miss. The revised probe keeps the original finding.
+
+**Cargo sample.** Use runner `1ddf221`, Debian 12 ARM64, four CPUs, Rust 1.100.1, GCC 12 and sccache 0.21.0.
+Build a disposable library with `cc` 1.11.3 in parallel mode. Disable debug symbols for that package.
+Use six files under `duckdb/` from the bundled archive of `libduckdb-sys` 1.20001.0.
+Check the crate SHA-256 `d1c27e11ec482b43f1e55c782835ec441b3f188a065bfa0d8962b1ba678711ed` before extraction.
+Use the base, core functions and Parquet include paths and definitions. Set `NDEBUG` and C++17.
+
+| Folder | Files |
+| --- | --- |
+| Root | `ub_src_transaction.cpp`, `ub_src_common_adbc_nanoarrow.cpp`, `ub_extension_core_functions_scalar_union.cpp` |
+| `extension/parquet` | `column_reader.cpp` |
+| `third_party/zstd/compress` | `zstd_compress_sequences.cpp` |
+| `third_party/brotli/dec` | `state.cpp` |
+
+Run the [Clippy trial](../../guide/ci-tools.md#try-c-caching-in-one-cargo-step) with `--offline --locked --all-targets --message-format=json`.
+Remove the sample target between checks. Compare each object by name and SHA-256 with the uncached build.
+Keep the cache outside the target. Restart the server for each cached run. Time verification only.
+
+| Cache | Control (s) | Fill (s) | Warm checks (s) |
+| --- | ---: | ---: | --- |
+| Local disk | 6.254 | 6.446 | 1.374, 1.528, 1.410 |
+| Loopback S3 | 5.953 | 5.972 | 1.461, 1.469, 1.506 |
+| Same store, 80 ms added per response | Same | Same | 1.689, 1.870, 1.706 |
+
+For S3, serve objects in memory on loopback. Disable network access outside the worker.
+After fill, use [read-only mode](https://github.com/mozilla/sccache/blob/main/docs/S3.md).
+Delay responses by 80, 0, 0, 80, 80 and 0 ms in that order.
+Each warm run had six hits. The server also read its check object. Seven reads transferred 696,705 body bytes. No writes occurred.
+In each store, prepend `#error native_trial_fault` to the zstd file. Clippy failed with the marker.
+The other five objects hit. After repair all six matched. A second uncached local control took 5.688 s.
+Stop the S3 store. Server startup failed.
+A separate uncached run matched all six in 7.270 s. The first experiment also tried to start the server for that control and failed.
+
+This sample covers six of 370 manifest files. It excludes server startup, TLS, R2, full linking and project tests.

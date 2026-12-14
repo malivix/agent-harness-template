@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [nextest trial](#can-a-test-outlive-nextest) covers `runner/src/verify/run_step.rs`, `runner/src/bin/step-probe.rs`,
+`runner/tests/ci_base.rs`, the harness standard, the threat model, this plan and the rulings.
+
 The [native cache trial](#can-a-cache-hit-change-a-native-object) covers `tools/probe_native_cache.py`, `tools/bounded_output.py`,
 `tools/test_probe_native_cache.py`, the CI tools guide, the tool threat model, this plan and the rulings.
 
@@ -2882,6 +2885,32 @@ The runner allows one second for the signal helper and one second per child it m
 The [runner](../../../runner/src/verify/run_step.rs) uses a separate group only for CI on Linux and macOS.
 This does not cover local interruption, Windows, detached workers or cancellation of the verifier itself.
 Keep [isolated retries](#can-a-stopped-verifier-change-a-later-result). OQ-008 remains open.
+
+### Can a test outlive nextest?
+
+Yes. At `faa22e6`, a hard stop left a test in its own group with the build lock.
+On an offline Linux ARM64 worker, nextest 0.9.152 ran one test. Each row shows six trials per test type.
+
+| Before KILL | Ordinary test released the lock | Test that ignored TERM released the lock |
+| --- | ---: | ---: |
+| No signal | 0 | 0 |
+| TERM, wait 50 ms | 6 | 0 |
+| TERM twice, wait 25 ms after each | 6 | 6 |
+
+For this comparison, signal only the runner group. Check the lock 40 ms after the runner exits.
+The [CI change](../../../runner/src/verify/run_step.rs) reserves two 50 ms slots for TERM and 900 ms for KILL.
+The original step deadline still decides the result.
+
+Repeat with two one-second steps under `verify fast --ci`. Prebuild the test with a fresh target.
+Run `cargo nextest run --locked --offline --no-tests=fail --retries 0` first.
+Have the test lock a file for eight seconds. Confirm the test and runner have different group IDs.
+Have the next step acquire the same lock. Release any survivor before the next trial.
+Both versions failed the first step in all 12 runs. The next step passed 0 times before and 12 times after.
+
+Run `cargo test --locked --offline --test ci_base ci_timeout_` in `runner/`.
+All three tests passed on macOS and Linux. Removing KILL on Linux left a resistant worker holding the lock.
+Restoring older source timestamps reused that faulty binary. A fresh build passed.
+This trial excludes external cancellation and workers whose runner cannot stop them.
 
 ### How many Git commands does the test inventory need?
 

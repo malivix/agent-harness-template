@@ -10,6 +10,7 @@
 //!   With `probe-block`, start a lock holder. An `open_pipe` marker lets the lister exit first.
 //!   With `probe-build`, check the Cargo folders for that revision.
 //! - `worker` starts a lock holder and waits for it.
+//! - `isolated` becomes a lock holder in its own Unix process group.
 //! - `next` acquires the same lock as the worker.
 //! - `lock` holds the build lock until the test releases the worker.
 
@@ -19,7 +20,7 @@ use std::time::Duration;
 use harness_runner::output;
 
 /// The usage line for a bad command line.
-const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|lock|next|nextest list --locked [--workspace] --message-format json>";
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|isolated|lock|next|nextest list --locked [--workspace] --message-format json>";
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -77,6 +78,15 @@ fn main() -> std::io::Result<ExitCode> {
             } else {
                 ExitCode::FAILURE
             })
+        }
+        #[cfg(unix)]
+        ["isolated"] => {
+            use std::os::unix::process::CommandExt;
+            Err(std::process::Command::new(std::env::current_exe()?)
+                .env_clear()
+                .arg("lock")
+                .process_group(0)
+                .exec())
         }
         ["next"] => {
             std::fs::File::open("build.lock")?.lock()?;

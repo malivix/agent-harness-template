@@ -457,7 +457,7 @@ fn timeout_result(
     let mut notes = Vec::new();
     if let Some(error) = group_error {
         notes.push(format!(
-            "ci-group-timeout: `/bin/kill` could not stop the CI group: {error}"
+            "ci-group-timeout: `/bin/kill` failed to signal the CI group. It may have exited: {error}"
         ));
     }
     if let Some(error) = child_error {
@@ -489,14 +489,30 @@ fn signal_group(child: &Child) -> std::io::Result<()> {
     if id <= 1 {
         return Err(std::io::Error::other("invalid group ID"));
     }
+    let group = format!("-{id}");
+    // Give runners such as nextest time to forward termination, then escalate
+    // to their own test groups. Never reap the leader between signals.
+    let slot = CLEANUP_LIMIT / 20;
+    let grace = (0..2).try_for_each(|_| {
+        let start = Instant::now();
+        send_signal(&group, "-TERM", slot)?;
+        std::thread::sleep(slot.saturating_sub(start.elapsed()));
+        Ok(())
+    });
+    // Always force the original group to stop, even if a request failed.
+    send_signal(&group, "-KILL", CLEANUP_LIMIT.saturating_sub(slot * 2)).and(grace)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn send_signal(group: &str, signal: &str, limit: Duration) -> std::io::Result<()> {
     let mut helper = Command::new("/bin/kill")
         .env_clear()
-        .args(["-KILL", "--", &format!("-{id}")])
+        .args([signal, "--", group])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    wait_for_signal(&mut helper, CLEANUP_LIMIT)
+    wait_for_signal(&mut helper, limit)
 }
 
 fn ended(status: ExitStatus, start: Instant) -> ProgramRun {

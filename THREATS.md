@@ -18,3 +18,17 @@ Date: 2026-12-14
 
 Program settings control inheritance. They cannot isolate arbitrary code.
 Other checks can inherit the parent environment.
+
+## T-02
+
+| Field | Value |
+| --- | --- |
+| Paths | [CI timeout](runner/src/verify/run_step.rs), [test discovery](runner/src/verify/run_step/listing.rs) |
+| Asset | Build locks and unrelated processes on the worker. |
+| Attacker | A contributor whose test ignores termination or starts a separate process group. |
+| STRIDE | Denial of service |
+| Mitigation | Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Force the original group to stop. |
+| Test | [Separate test group and resistant worker](runner/tests/ci_base.rs) |
+| Last review | 2026-12-14 |
+
+Detached workers can survive. Use disposable workers and isolate retries.

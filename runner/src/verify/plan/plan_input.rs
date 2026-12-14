@@ -11,9 +11,8 @@ use super::{Baseline, CrateScope, History, Place, Tier};
 pub struct PlanInput<'a> {
     /// The checkout, for the `uses` key of a step.
     pub root: &'a Path,
-    /// The merge-base commit, where a step that the change left with nothing to run must not
-    /// have had something. `None` in a merge-base run: the branch pass asks, since only the
-    /// branch's `harness/gates.toml` says that a step was meant to change.
+    /// Compare missing step inputs with the merge base or the matching local default tip.
+    /// The branch pass alone checks for lost inputs in a CI pull request.
     pub uses_base: Option<&'a str>,
     /// The tier to plan.
     pub tier: Tier,

@@ -164,9 +164,8 @@ pub(crate) fn plan_for_project(
 /// What the row of the step `id` says when the change took away `gone`, which it needs.
 fn lost_text(id: &str, gone: &str) -> String {
     format!(
-        "not checked: this change takes away {gone}, which the step needs and the merge base \
-         has; put it back. To drop or replace the check on purpose, change the step `{id}` in \
-         harness/gates.toml, which the owner approves"
+        "Missing step input. Restore {gone}. To retire or replace `{id}` in harness/gates.toml, \
+         get the owner's approval."
     )
 }
 

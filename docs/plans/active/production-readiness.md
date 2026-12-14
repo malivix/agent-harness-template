@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The local input trial covers verify planning, its tests, the pack guide, rulings and this plan.
+Delete a configured input before the first branch commit. Check staged and unstaged results,
+a root commit, the default tip in CI and a checkout without a trusted default.
+
 The [native cache trial](#can-a-cache-hit-change-a-native-object) covers the probe, its tests,
 the tools threat model, CI tools guide, rulings and this plan.
 After a compile error, require a hit on a fresh server and compare the repair with its original control.
@@ -4436,3 +4440,22 @@ Stop the S3 store. Server startup failed.
 A separate uncached run matched all six in 7.270 s. The first experiment also tried to start the server for that control and failed.
 
 This sample covers six of 370 manifest files. It excludes server startup, TLS, R2, full linking and project tests.
+
+## Can the first change remove a check input?
+
+In `runner/`, run `cargo test --locked --offline --lib tip_input_removal`.
+For a CLI trial, use a Git project with a single fast gate named `quick`.
+Set `uses = ["active.cfg"]`. Commit that file. Point `origin/HEAD` at `origin/main` and start a branch there.
+Run `git rm active.cfg`, then `harness verify fast --staged --step quick`.
+Repeat with one and two commits on main. Restore the file and check again.
+
+| Local result on macOS ARM64 | At `6eb6ab3` | With R-242 |
+| --- | --- | --- |
+| First change removes the file | SKIP, exit 0 | UNKNOWN, exit 1 |
+| Removal after a documentation commit | UNKNOWN, exit 1 | UNKNOWN, exit 1 |
+| Restore the file | Run | Run |
+
+The same tip still selects all packages. Checks that need a merge base retain their skip rules.
+An untrusted first run still lacks a comparison. The CI path is unchanged.
+The [staged trial](#can-a-second-checkout-confirm-a-squash-without-the-original-file) still applies.
+A program reads the working copy. A staged failure can disappear there before the run.

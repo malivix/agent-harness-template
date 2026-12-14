@@ -464,6 +464,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-15. The [nested project trial](#can-init-change-a-parent-repository) reproduced three effects on setup.
   Next, repeat in separate CI checkouts and compare the parent Git config before and after the trial.
 
+- 2026-12-15. The [suite timing trial](#can-two-runner-suites-finish-sooner) refused a filtered Rust run that exited zero.
+  Next, compare both schedules on a fresh Linux x64 worker. Count checkout and build time.
+
 ## Decision log
 
 | Date | Decision | Reason |
@@ -5016,3 +5019,24 @@ After the fix, the parent config matched byte for byte. The child used `main` an
 The fourth case starts with a parent on `main` and an empty `child/.git` folder.
 Git still finds the parent. Expect an error before any harness files appear.
 Keep the checkout checks for existing projects and linked worktrees.
+
+## Can two runner suites finish sooner?
+
+**Proposed (R-264).** At `2379949` the [main fast job](https://github.com/malivix/agent-harness-template/actions/runs/49420829743)
+took 95 seconds. Tests took 46 seconds. The library and `ci_base` were the two longest suites in a local run.
+An exploratory macOS ARM64 run took 50.65 seconds serial and 36.45 seconds concurrent on average.
+It reused one checkout and warm targets. Exclude that result from rollout decisions under [R-135](../../rulings.md).
+
+Run the [trial](../../guide/ci-tools.md#compare-runner-test-schedules). Use one checkout for the serial pair and
+two more for the concurrent pair. Compare two separate Cargo calls in each schedule.
+Start cold with serial then concurrent. Repeat warm in concurrent, serial, serial, concurrent order.
+Record the revision, architecture, toolchain, processor count and target state.
+Exclude fetching dependencies and reading the lists from command times.
+
+Each suite must have the same unique test names in both checkouts. Require each listed name to pass once.
+Reject ignored, filtered, failed, missing, extra or duplicate results. Reject concurrent calls with no overlap.
+A local two-test Rust fixture exited zero with one test filtered out. The reader refused it and a planted failure
+with exit 101. It accepted the repaired pair.
+
+Keep required CI unchanged. These runs exclude the other suites and use independent build targets.
+Measure the complete job before changing how CI runs tests.

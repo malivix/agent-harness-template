@@ -39,7 +39,7 @@ jobs:
         with:
           version: "2.105.0"
           github-token: ${{ github.token }}
-      - run: cargo install --locked --path runner
+      - run: cargo install --locked --profile harness-ci --path runner
       - run: harness tools install --skip-scheduled
       - run: harness verify fast --ci
         env:
@@ -73,7 +73,7 @@ jobs:
         with:
           version: "2.105.0"
           github-token: ${{ github.token }}
-      - run: cargo install --locked --path runner
+      - run: cargo install --locked --profile harness-ci --path runner
       - run: harness tools install --skip-scheduled
       - run: harness verify full --ci
         env:

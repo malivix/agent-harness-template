@@ -5,6 +5,7 @@ use crate::fixture::Fixture;
 
 thread_local! {
     // Count only helpers on the calling thread. Other tests create repositories in parallel.
+    pub(super) static INDEX_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(super) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -515,6 +516,39 @@ fn an_object_id_is_40_or_64_hex_digits() {
     assert!(is_object_id(EMPTY_TREE_SHA256));
     assert!(!is_object_id(&"a".repeat(41)));
     assert!(!is_object_id(&"g".repeat(40)));
+}
+
+#[test]
+fn project_bins_read_only_environment_entries_from_the_current_index() {
+    use crate::verify::run_step::{Env, resolve_program, with_project_bins};
+
+    let fixture = Fixture::new("project_bin_index");
+    fixture.git_init();
+    for index in 0..64 {
+        fixture.write(&format!("src/{index}.ts"), "");
+    }
+    fixture.write("app/node_modules-extra/file", "");
+    fixture.write("app/.venv/bin/pytest", "");
+    fixture.write("app/Node_Modules/deep/tracked", "");
+    fixture.write("node_modules", "tracked file replaced by a directory");
+    fixture.git(&["add", "-f", "."]);
+    let root = fixture.root();
+    std::fs::remove_file(root.join("node_modules")).unwrap();
+    let bin = format!("node_modules/.bin/vitest{}", std::env::consts::EXE_SUFFIX);
+    fixture.write(&bin, "");
+    fixture.write(&format!("app/{bin}"), "");
+    let tool = || {
+        INDEX_ROWS.set(usize::MAX);
+        let env = with_project_bins(Env::new(), (root, &root.join("app")), "vitest").unwrap();
+        resolve_program("vitest", &env)
+    };
+    assert_eq!(tool(), Path::new("vitest"));
+    assert_eq!(INDEX_ROWS.get(), 2);
+
+    fixture.git(&["rm", "--cached", "-f", "app/Node_Modules/deep/tracked"]);
+    assert_eq!(tool(), root.join("app").join(bin));
+    assert_eq!(INDEX_ROWS.get(), 1);
+    assert_eq!(tracked_files(root).unwrap().len(), 67);
 }
 
 #[test]

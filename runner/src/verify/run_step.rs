@@ -266,17 +266,17 @@ pub fn with_project_bins(
     (root, folder): (&Path, &Path),
     program: &str,
 ) -> Result<Env, HarnessError> {
+    let homes = PROJECT_BINS
+        .iter()
+        .filter(|(_, _, programs)| programs.contains(&program));
     let mut found: Vec<(PathBuf, PathBuf)> = folder
         .ancestors()
         .take_while(|above| above.starts_with(root))
         .flat_map(|above| {
-            PROJECT_BINS
-                .iter()
-                .filter(|(_, _, programs)| programs.contains(&program))
-                .flat_map(move |(home, bins, _)| {
-                    bins.iter()
-                        .map(move |bin| (above.join(home), above.join(home).join(bin)))
-                })
+            homes.clone().flat_map(move |(home, bins, _)| {
+                bins.iter()
+                    .map(move |bin| (above.join(home), above.join(home).join(bin)))
+            })
         })
         .filter(|(_, bin)| bin.is_dir())
         .collect();
@@ -284,7 +284,7 @@ pub fn with_project_bins(
         return Ok(env);
     }
     let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
-    let tracked: Vec<PathBuf> = crate::git::tracked_files(root)?
+    let tracked: Vec<PathBuf> = crate::git::tracked_in_folders(root, homes.map(|entry| entry.0))?
         .iter()
         .map(|path| lower(path))
         .collect();

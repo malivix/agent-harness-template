@@ -461,6 +461,39 @@ argv=['cat','cases']
 
     #[cfg(unix)]
     #[test]
+    fn literal_pathspecs_keep_the_tracked_tool_out_of_test_lists() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = language_inventory("literal-list", "gate", "vitest");
+        repo.write("api/cases", "same\n");
+        repo.write("web/cases", "keep\ngone\n");
+        let base = repo.commit("list packages");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("web/cases", "keep\n");
+        repo.write("web/node_modules/entry", "tracked");
+        repo.commit("remove a test");
+        for (path, body) in [
+            ("web/node_modules/.bin/vitest", "echo same"),
+            (".harness/tools/bin/vitest", "cat cases"),
+        ] {
+            repo.write(path, &format!("#!/bin/sh\n{body}\n"));
+            std::fs::set_permissions(repo.root.join(path), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+        }
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-lists"],
+            &[
+                ("GITHUB_EVENT_NAME", "push"),
+                ("GIT_LITERAL_PATHSPECS", "1"),
+            ],
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains("`gone`"), "{text}");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn partial_inventory_keeps_both_the_removal_and_the_uncompared_unit() {
         for (stage, code) in [("report", 0), ("gate", 1)] {
             let repo = language_inventory(&format!("partial-list-{stage}"), stage, "cat");

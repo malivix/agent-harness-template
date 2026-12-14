@@ -74,7 +74,10 @@ fn first_line(program: &str, args: &[&str], folder: &Path) -> Result<Option<Stri
 ///
 /// Returns a [`HarnessError`] when `harness/tools.toml` is bad or an installed tool cannot run.
 pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
-    let project = Project::load(root)?;
+    collect_project(root, &Project::load(root)?)
+}
+
+fn collect_project(root: &Path, project: &Project) -> Result<DoctorFacts, HarnessError> {
     // A project with no `harness/tools.toml` pins no tool.
     let file = if root.join("harness").join("tools.toml").is_file() {
         Some(ToolsFile::load(root)?)
@@ -95,7 +98,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
         });
     }
     let git = &project.git;
-    let git_on = crate::vcs::is_git(root, &project);
+    let git_on = crate::vcs::is_git(root, project);
     Ok(DoctorFacts {
         toolchain: probes(&project.doctor.probes, root)?,
         tools,
@@ -288,11 +291,25 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         });
     }
     let root = repo::main_checkout()?;
-    let facts = collect(&root)?;
+    let project = Project::load(&root)?;
+    let facts = collect_project(&root, &project)?;
     let (lines, code) = if quiet_run {
         quiet(&facts)
     } else {
-        report(&facts)
+        let mut lines = Vec::new();
+        if !project.harness.template_repo.trim().is_empty() {
+            lines.push(
+                "CI: verify worker read access to the template. For a private repository, \
+                use a read-only mirror. Local checks cannot confirm CI access."
+                    .to_owned(),
+            );
+            if let Some(Ok(pin)) = crate::sync::ci::runner_rev(&project) {
+                lines.extend(super::revision_hint(pin));
+            }
+        }
+        let (details, code) = report(&facts);
+        lines.extend(details);
+        (lines, code)
     };
     Ok(Report { lines, code })
 }

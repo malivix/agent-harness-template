@@ -519,6 +519,17 @@ fn matching_default_tip(root: &Path, name: &str) -> Result<Option<String>, Harne
     Ok(git::commit_of(root, "HEAD")?.filter(|head| *head == tip))
 }
 
+/// A local report can flag a confirmed outage. CI still executes its own steps.
+fn mark_unavailable(planned: &mut [PlannedStep], location: Place, vars: &[(OsString, OsString)]) {
+    if location == Place::Local && env_var(vars, "HARNESS_CI_UNAVAILABLE") == Some("1") {
+        for entry in planned {
+            if entry.verdict == Verdict::Defer {
+                entry.verdict = Verdict::CiUnavailable;
+            }
+        }
+    }
+}
+
 /// Plans the run from what [`read_inputs`] found.
 fn plan_run(
     root: &Path,
@@ -595,7 +606,8 @@ fn run_with_main(
             code: ExitCode::Success,
         });
     };
-    let planned = plan_run(root, &inputs, options, &filter)?;
+    let mut planned = plan_run(root, &inputs, options, &filter)?;
+    mark_unavailable(&mut planned, inputs.place, vars);
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
     let pinning = pin_policy(options, vars);
@@ -1292,7 +1304,7 @@ fn skipped_record(planned: &PlannedStep) -> StepRecord {
     StepRecord {
         step: planned.step.id.clone(),
         examined: 0,
-        state: if matches!(planned.verdict, Verdict::Lost(_)) {
+        state: if matches!(planned.verdict, Verdict::Lost(_) | Verdict::CiUnavailable) {
             crate::record::StepState::Unknown
         } else {
             crate::record::StepState::Skipped

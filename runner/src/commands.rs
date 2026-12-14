@@ -32,7 +32,31 @@ use crate::exit::{ExitCode, HarnessError};
 const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|pinned|\
                      workon|commit-msg|blocked|ratchet|bench|\
                      accept|init|sync|upgrade|workspace|lease|ledger|improve|\
-                     owner-queue|stats|upstream|trust> ...";
+                     owner-queue|stats|upstream|trust|version|help> ...";
+
+const BUILD: &str = env!("HARNESS_BUILD_REVISION");
+
+fn version() -> String {
+    format!(
+        "harness {} (build revision {BUILD})",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// Compare the build HEAD with the commit used for the render. Never infer a pin from a tag.
+pub(crate) fn revision_hint(pin: &str) -> Option<String> {
+    if BUILD == pin {
+        return None;
+    }
+    let status = if BUILD == "unknown" {
+        "runner build revision unknown".to_owned()
+    } else {
+        format!("runner build revision {BUILD} differs from the pin")
+    };
+    Some(format!(
+        "{status}. Install runner {pin} and check again before running harness sync"
+    ))
+}
 
 /// What a command prints on stdout and how it ends.
 #[derive(Debug)]
@@ -50,6 +74,14 @@ pub struct Report {
 /// Returns a [`HarnessError`] for a bad command line, a bad config or a missing tool.
 pub fn run(args: &[String]) -> Result<Report, HarnessError> {
     match args.split_first() {
+        Some((name, [])) if matches!(name.as_str(), "help" | "--help" | "-h") => Ok(Report {
+            lines: vec![USAGE.to_owned()],
+            code: ExitCode::Success,
+        }),
+        Some((name, [])) if matches!(name.as_str(), "version" | "--version") => Ok(Report {
+            lines: vec![version()],
+            code: ExitCode::Success,
+        }),
         Some((name, rest)) if name == "check-harness" => check_harness::run_harness(rest),
         Some((name, rest)) if name == "check" => check_harness::run_check(rest),
         Some((name, rest)) if name == "doctor" => doctor::run(rest),

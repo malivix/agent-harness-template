@@ -28,7 +28,12 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     }
     // The trust-bearing keys render from the run's merge base (ruling R-80), so a branch that
     // edits them and regenerates CI, CODEOWNERS or the git hooks from its own copy drifts.
-    let outputs = crate::sync::render_held(ctx.root, ctx.merge_base)?.outputs;
+    let rendered = crate::sync::render_held(ctx.root, ctx.merge_base)?;
+    let hint = rendered
+        .runner_pin
+        .as_deref()
+        .and_then(crate::commands::revision_hint);
+    let outputs = rendered.outputs;
     let mut unsettled = crate::sync::unsettled(ctx.root, &outputs)?;
     let findings = crate::sync::drift(ctx.root, &outputs)
         .into_iter()
@@ -42,6 +47,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             // Sync never writes a file it keeps as the project's own.
             fix: unsettled
                 .remove(&path)
+                .or_else(|| hint.clone())
                 .unwrap_or_else(|| "run harness sync, then commit the result".to_owned()),
         })
         .collect();
@@ -62,6 +68,47 @@ mod tests {
     const PROJECT: &str = "version = 1\n[project]\nname = \"demo\"\n[owner]\nlogin = \"owner\"\n\
                            [workspace]\nvcs = \"git\"\ndefault_branch = \"main\"\n\
                            [forge]\nkind = \"github\"\n[ci]\nsetup = []\n";
+
+    #[test]
+    fn wrong_build_preserves_drift_and_reports_the_render_pin() {
+        let fixture = Fixture::new("generated_drift_revision");
+        let pin = "b".repeat(64);
+        let text = format!("{PROJECT}\n[harness]\nrunner_rev = '{pin}'\n");
+        fixture.write(crate::config::project::FILE, &text);
+        fixture.write(
+            crate::policy::FILE,
+            include_str!("../../../template/harness/policy.toml"),
+        );
+        fixture.git_init();
+        let base = fixture.commit("pin the installer");
+        fixture.write(
+            crate::config::project::FILE,
+            &text.replace(&pin, &"a".repeat(64)),
+        );
+        let output = run(&CheckContext {
+            project: &DEFAULTS,
+            policy: &DEFAULTS,
+            root: fixture.root(),
+            merge_base: Some(&base),
+            staged: false,
+            ci: false,
+            changed_files: &[],
+            packages: &[],
+            approval: None,
+            place: crate::verify::plan::Place::Local,
+        })
+        .unwrap();
+        let issue = output
+            .findings
+            .iter()
+            .find(|f| f.path.as_deref() == Some(std::path::Path::new(".github/workflows/ci.yml")))
+            .unwrap();
+        assert!(
+            issue.fix.contains(&pin) && issue.fix.contains("runner"),
+            "{}",
+            issue.fix
+        );
+    }
 
     /// A branch that edits `[ci] setup` and writes the CI workflow from its own copy drifts
     /// from the render of the merge base's trusted keys (ruling R-80), even when the branch

@@ -11,6 +11,8 @@ pub enum Verdict {
     Lost(String),
     /// The step has `defer_to_ci = true` and the run is local.
     Defer,
+    /// The local caller confirmed CI cannot run a deferred check.
+    CiUnavailable,
     /// The branch removed this default-branch step. It does not run; the run prints only its
     /// `GATE-DIFF` row.
     Removed,

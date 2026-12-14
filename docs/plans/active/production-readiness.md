@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [delay trial](#can-a-slow-index-query-outlast-a-test-list) covers Git, tool selection, list discovery,
+CI tests, the root threat model, design, rulings and this plan.
+
 The [index trial](#how-many-index-entries-does-a-project-tool-need) covers Git queries, project tools,
 Git and CI tests, the root threat model, design, rulings and this plan.
 
@@ -4095,3 +4098,37 @@ Use 128 files per folder. Alternate the order over four pairs per cell on ARM64.
 All 48 runs kept the removal, 15 gaps and exit 1. Each small case won two pairs.
 Git still reads the index. This trial measures the list command with local scripts, including checkout time.
 It cannot predict total CI time or the cost of running Vitest.
+
+## Can a slow index query outlast a test list?
+
+At `98e5c02`, the timeout report waited for Git. Run this regression in `runner/`.
+
+```sh
+cargo test --locked --offline --test ci_base inventory_timeout_interrupts
+```
+
+The test blocks the Git query on a lock. Require proof that the worker started and released the build lock.
+A watchdog releases a stranded worker. The old runner needed the watchdog.
+
+Also run `--test ci_base inventory_rejects_a_failed_index`.
+With a merge base, a failed index query must stop a timed list. Git can also report a missing repository.
+In that case the old runner passed. Both failures now give exit 4. Neither prints the diagnostic marker.
+
+For separate timing trials, set `timeout_s=1` for `test-lists`. Put a Git wrapper first on PATH.
+For the project index query, write a marker, wait three seconds and write another.
+The old runner left both markers. The new runner left only the first on macOS and Linux ARM64.
+Both reported timeout and exit 1.
+
+For the base trial, use two untracked Vitest scripts from the [path trial](#how-often-do-test-lists-need-the-git-directory).
+Have both run `cat cases`. Remove one API test. Delay the first or third index query.
+Time the whole command, including setup and cleanup.
+
+| Linux, four CPUs | Before | R-233 |
+| --- | ---: | ---: |
+| No delay | 0.08 s | 0.09 s |
+| First head query | 3.09 s | 1.20 s |
+| First base query | 3.11 s | 1.21 s |
+
+Both hosts caught the removal without delay. Each timed case stopped the new query before the second marker.
+Only the original worktree remained. The step deadline excludes setup for the whole command.
+This change covers the index query. Other Git operations can still wait.

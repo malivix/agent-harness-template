@@ -280,10 +280,11 @@ fn names(
             message: format!("[[test_list]] `{}` has an empty `argv`", list.unit),
         });
     };
-    let path = run_step::with_project_bins(
+    let path = run_step::project_bins_before(
         commands.env.clone(),
         (commands.root, &commands.root.join(&list.path)),
         program,
+        commands.deadline,
     )?;
     let output = run_step::list_output(
         Command::new(run_step::resolve_program(program, &path))

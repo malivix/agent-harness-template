@@ -114,9 +114,12 @@ fn run_with(root: &Path, args: &[&str], index: Index) -> Result<Output, HarnessE
 }
 
 fn git_output(command: &mut Command) -> Result<Output, HarnessError> {
-    command
-        .output()
-        .map_err(|error| environment(format!("git did not run: {error}")))
+    command.output().map_err(|error| start_error(&error))
+}
+
+/// Describe a Git process that could not start.
+pub(crate) fn start_error(error: &std::io::Error) -> HarnessError {
+    environment(format!("git did not run: {error}"))
 }
 
 /// Runs git and returns stdout. A non-zero exit is an error.
@@ -161,7 +164,7 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
 }
 
 /// Splits NUL-separated git output into paths.
-fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
+pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
     text.split('\0')
         .filter(|name| !name.is_empty())
         .map(PathBuf::from)
@@ -639,6 +642,17 @@ pub(crate) fn tracked_in_folders(
     root: &Path,
     names: impl Iterator<Item = &'static str>,
 ) -> Result<BTreeSet<PathBuf>, HarnessError> {
+    let output = git_output(&mut index_command(root, names))?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() && stderr.contains("not a git repository (or any") {
+        return Ok(BTreeSet::new());
+    }
+    let text = output_text(root, &["ls-files", "-z", "--"], &output)?;
+    Ok(paths(&text).collect())
+}
+
+/// Prepare the same index query for an ordinary read or a timed check.
+pub(crate) fn index_command(root: &Path, names: impl Iterator<Item = &'static str>) -> Command {
     let args = ["ls-files", "-z", "--"];
     let mut list = command(root, Index::Drop);
     list.args(args);
@@ -655,13 +669,7 @@ pub(crate) fn tracked_in_folders(
         list.arg(format!(":(glob,icase)**/{name}"))
             .arg(format!(":(glob,icase)**/{name}/**"));
     }
-    let output = git_output(&mut list)?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() && stderr.contains("not a git repository (or any") {
-        return Ok(BTreeSet::new());
-    }
-    let text = output_text(root, &args, &output)?;
-    Ok(paths(&text).collect())
+    list
 }
 
 /// The ignore rule that matches `path`, by `git check-ignore -v --no-index`. `None` when no

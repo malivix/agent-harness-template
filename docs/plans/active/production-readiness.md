@@ -4879,8 +4879,9 @@ Four jobs restored only the tools. The upgrade job checked the full checkout and
 A saved linter had the requested version, 2.15.0, but its compiler was Go 1.26.12.
 The builder refused that file with Go 1.27.5 selected.
 
-Use the [Go image procedure](../../guide/ci-tools.md#reuse-go-tools) with the Go pack pins at `33832b3`.
-Keep the adopter runner at `2183859`. In separate fresh checkouts, time the normal installer alone and after restore.
+**Installer timings.** Use the Go pack pins at `33832b3`. Run the candidate helper separately with the
+adopter installer at `2183859`. That older template cannot generate this setup on its own.
+In separate fresh checkouts, time the normal installer alone and after restore.
 Include the restore in the second time. Check three installer records and the scheduled-only skip in both runs.
 
 | Local trial | Seconds per job | Result |
@@ -4894,6 +4895,13 @@ The Mac used a local module proxy. Run order was source, restore, restore, sourc
 The Linux tools were cross-built with Go 1.27.5 and cgo disabled. Inspect them on Linux before issuing a test digest.
 A changed binary left no installed folder. The normal installer ran and failed with downloads disabled.
 A fresh checkout recovered. The default Rust digest matched the previous helper on the same fixture.
+
+**Generated workflow.** Follow the [Go image procedure](../../guide/ci-tools.md#reuse-go-tools) in a disposable copy.
+Use the same candidate revision (`df15739`) for the helper, runner and pinned mirror.
+Sync wrote two workflows. Four setup steps used one restore command.
+On offline Linux x64 with Go already available, run the generated fast job's runner and tool restores.
+The pinned runner reported the expected revision. The installer reused all three tools.
+Configuration and all 11 generated files passed. This trial excluded the Go download and project gates.
 
 Repeat the fault checks with `python3 -B -m unittest tools.test_go_tools tools.test_ci_tools`.
 Measure the complete workflow on native Linux workers before estimating CI savings.

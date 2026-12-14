@@ -57,19 +57,19 @@ def copy_tool(source, dest):
     return value
 
 
-def go_report(arguments, limit):
+def read_go_report(arguments, limit):
     """Use the selected compiler without fetching a toolchain or loading user flags."""
     allowed = ("HOME", "PATH", "GOTOOLCHAIN", "GOPATH", "GOMODCACHE")
-    env = {name: os.environ[name] for name in allowed if name in os.environ}
-    env.update(GOENV="off", GOPROXY="off", GOWORK="off", GOTELEMETRY="off")
+    environment = {name: os.environ[name] for name in allowed if name in os.environ}
+    environment.update(GOENV="off", GOPROXY="off", GOWORK="off", GOTELEMETRY="off")
     return read_output(
-        ["go", "version", *arguments], limit, COMPILER_SECONDS, env
+        ["go", "version", *arguments], limit, COMPILER_SECONDS, environment
     ).decode()
 
 
 def check_go_build(program, pin, compiler):
     """Check trusted build inputs before issuing a pin. Never inspect unverified cache metadata."""
-    report = go_report(["-m", "-json", str(program.absolute())], MAX_GO_BUILD)
+    report = read_go_report(["-m", "-json", str(program.absolute())], MAX_GO_BUILD)
     info = json.loads(report)
     if not isinstance(info, dict) or not isinstance(info.get("Main"), dict):
         raise TypeError("missing Go module information")
@@ -94,7 +94,7 @@ def check_go_build(program, pin, compiler):
         )
 
 
-def rust_report():
+def read_rust_report():
     allowed = ("HOME", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN")
     environment = {name: os.environ[name] for name in allowed if name in os.environ}
     return read_output(
@@ -102,7 +102,7 @@ def rust_report():
     ).decode()
 
 
-def stage(folder, dest, pack, fingerprint):
+def stage(folder, dest, pack, is_fingerprinting):
     pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
     rows = tomllib.loads(pins.decode())["tool"]
     if pack == "go":
@@ -115,11 +115,13 @@ def stage(folder, dest, pack, fingerprint):
             raise TypeError("missing pack tool table")
         if row.get("install", "cargo") != kind or "url" in row:
             raise ValueError(f"expected {kind} tool pins")
-    compiler = go_report([], MAX_COMPILER_REPORT) if pack == "go" else rust_report()
+    compiler = (
+        read_go_report([], MAX_COMPILER_REPORT) if pack == "go" else read_rust_report()
+    )
     (dest / "bin").mkdir()
     (dest / "sha256").mkdir()
     digests = {key: copy_tool(folder / key, dest) for key in tools}
-    if pack == "go" and fingerprint:
+    if pack == "go" and is_fingerprinting:
         for key in tools:
             check_go_build(dest / "bin" / key, rows[key], compiler)
     identity = [
@@ -170,7 +172,8 @@ def main():
         ) as error:
             if args.fingerprint:
                 raise SystemExit(
-                    f"cannot fingerprint the {name} pack tools ({error}). Check the pins, compiler and files."
+                    f"tool-fingerprint: cannot fingerprint the {name} pack tools ({error})\n"
+                    "help: check the pins, compiler and files"
                 ) from None
             print(
                 f"tool cache miss ({type(error).__name__}). Run the normal installer."

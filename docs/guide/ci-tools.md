@@ -393,25 +393,35 @@ Keep PR jobs away from the image builder and its credentials. See [T-01](../../t
 Choose one image restore per job. It writes the entire initial tools folder.
 Keep the normal installer for version checks, other tools and cache misses.
 
-1. On a trusted builder, select the same Go release and target as the worker.
-   Use a fresh project checkout. Run `harness tools install --skip-scheduled`.
-2. From that checkout, run
+1. Pin a reviewed template commit that supports `--pack go` on both builder and worker.
+   Older helpers such as `2183859` reject this option. Check the command before changing CI.
+   Set `template` to a clean checkout of the proposed `runner_rev`.
 
    ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --help | grep -F -- '--pack {rust,go}'
+   ```
+
+2. Select the same Go release and target on the trusted builder and workers.
+   Use a compiler that supports `go version -m -json`. In a fresh checkout of the project, run
+
+   ```sh
+   harness tools install --skip-scheduled
    python3 -I -B "$template/tools/ci_tools.py" --pack go .harness/tools/bin --fingerprint
    ```
 
-3. The builder needs `go version -m -json`. A package, version, compiler or target mismatch stops the command.
-   Rebuild all three tools after a compiler change. Keep the approved digest outside the image folder.
-4. Put the three binaries in a read-only folder on each worker. For the [image procedure](#use-the-image),
-   append this command after Go setup and toolchain selection
+3. Check for one 64-character hexadecimal digest. A package, version, compiler or target mismatch stops the command.
+   Rebuild all three tools after a compiler change. Store the approved digest separately at `/etc/go-tools.sha256`.
+4. Mount the binaries read-only at `/opt/go-tools` on each worker. Test the restore in a fresh checkout.
+   Follow the [image procedure](#use-the-image). Append this command after Go setup and toolchain selection
 
    ```sh
    python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_tools.py" --pack go /opt/go-tools --expect "$(cat /etc/go-tools.sha256)"
    ```
 
-5. Expect `restored three Go pack tools` and three `already installed` lines.
-   A cache miss keeps the source install. To roll back, remove the restore command and regenerate CI.
+5. Expect `restored three Go pack tools. Run the normal installer.` and three `already installed` lines.
+   A missing binary keeps the source install. A missing or invalid digest stops setup.
+6. To roll back, remove the restore command and regenerate CI before reverting the runner pin.
+   Keep the digest available until the workflow change merges and queued jobs finish.
 
 The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
 Use a trusted compiler on PATH. The tool records do not establish builder identity.

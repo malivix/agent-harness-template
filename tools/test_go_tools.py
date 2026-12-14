@@ -33,6 +33,7 @@ class GoRestore(unittest.TestCase):
         )
         for key in KEYS:
             (self.image / key).write_text("#!/bin/sh\ntouch executed\n")
+            (self.image / key).chmod(0o755)
             (self.root / (key + ".json")).write_text(
                 json.dumps(
                     {
@@ -83,6 +84,12 @@ fi
         )
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertFalse((self.root / "executed").exists())
+        if status == 1:
+            self.assertEqual(result.stdout, "")
+            self.assertRegex(
+                result.stderr,
+                r"^tool-fingerprint: cannot fingerprint the Go pack tools[^\n]*\nhelp: check the pins, compiler and files\n$",
+            )
         if pin is None or "miss" in result.stdout:
             self.assertFalse(self.target.exists())
         return result.stdout.strip()
@@ -91,6 +98,9 @@ fi
         pin = self.invoke()
         self.assertRegex(pin, "^[0-9a-f]{64}$")
         (self.image / "other").touch()
+        records = self.image.parent / "sha256"
+        records.mkdir()
+        (records / KEYS[0]).write_text("0" * 64)
         self.assertIn("restored three Go", self.invoke(pin))
         self.assertEqual(
             sorted(p.name for p in (self.target / "bin").iterdir()), list(KEYS)

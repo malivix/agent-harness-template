@@ -4906,3 +4906,27 @@ Configuration and all 11 generated files passed. This trial excluded the Go down
 Repeat the fault checks with `python3 -B -m unittest tools.test_go_tools tools.test_ci_tools`.
 Measure the complete workflow on native Linux workers before estimating CI savings.
 The times above exclude queueing, Go setup, runner installation and verification.
+
+## Can an older runner rewrite a correct workflow?
+
+**Local trial (R-260).** Use a disposable Go adopter checkout and both verified binaries.
+Use `2183859` for the settings PR and `f8f9b68` for the workflows.
+On emulated Linux x64 without network access, move the local default branch after each change.
+Run `harness verify fast --step generated-drift` at each step.
+
+| Checkout | Result |
+| --- | --- |
+| Settings PR | Both runners passed with the old trusted settings. |
+| Settings merged | Both found two stale workflows. New branches share this gap. |
+| Workflow PR | The new runner passed. The old one found two differences. |
+| Plain sync with the old runner | Two workflows and the lock changed. The new runner failed again. |
+| Clean repeat with the new runner | Both workflows, all 11 outputs and the upgrade check passed after merge. |
+
+Prepare both diffs in a disposable checkout before the first merge. Keep the two reviews separate.
+The [pinned command](../../guide/README.md#regenerate-with-the-pinned-runner) reduces operator error.
+It cannot shorten a review queue or change what old binaries do.
+
+On macOS, the development build at `f8f9b68` with local edits refused the held settings.
+After the settings merge it produced the same diff as the Linux runner.
+Repeat the CLI cases with `cargo test --locked --offline --test first_run pinned_sync` in `runner/`.
+The live worker migration and timings remain open.

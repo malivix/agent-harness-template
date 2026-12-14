@@ -1,6 +1,7 @@
-//! `harness sync [--check [--fail-held]]`: writes the generated files ([`crate::sync`]). With `--check` it
+//! `harness sync` writes the generated files ([`crate::sync`]). With `--check` it
 //! writes nothing, lists each file that differs from what it would write, and exits 1 when one
-//! does. Add `--fail-held` to return 1 for held settings too.
+//! does. Add `--fail-held` to return 1 for held settings too. Use `--pinned` for the
+//! workflow PR after a runner upgrade.
 
 use std::path::Path;
 
@@ -8,12 +9,13 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 
-const USAGE: &str = "usage: harness sync [--check [--fail-held]]";
+const USAGE: &str = "usage: harness sync [--pinned | --check [--fail-held]]";
 
 /// Runs `sync` in the current checkout.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let mode = match args {
         [] => Mode::Write,
+        [flag] if flag == "--pinned" => return write_pinned(&repo::toplevel()?),
         [flag] if flag == "--check" => Mode::Check,
         [flag, held] if flag == "--check" && held == "--fail-held" => {
             return check(&repo::toplevel()?, Check::FilesAndSettings);
@@ -45,7 +47,7 @@ pub(super) fn note_held(lines: &mut Vec<String>, held: &[String]) {
         ));
     }
     lines.push(
-        "Settings held. Check origin/HEAD and the merge base. Run `harness sync` after the settings merge."
+        "Settings held. Check origin/HEAD and the merge base. Update your branch after the settings merge and retry."
             .to_owned(),
     );
 }
@@ -109,10 +111,54 @@ fn check(root: &Path, kind: Check) -> Result<Report, HarnessError> {
 ///
 /// Returns the config error of a bad project or policy file, or a write error.
 pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
-    if mode == Mode::Check {
-        return check(root, Check::Files);
+    match mode {
+        Mode::Check => check(root, Check::Files),
+        Mode::Write => write(root, crate::sync::render_held(root, None)?),
     }
+}
+
+/// Check the exact render that will be written, including its trusted pin.
+fn blockers(root: &Path, rendered: &crate::sync::Rendered) -> Result<Vec<String>, HarnessError> {
+    let mut lines = Vec::new();
+    if !rendered.held.is_empty() {
+        note_held(&mut lines, &rendered.held);
+        return Ok(lines);
+    }
+    if let Some(pin) = rendered.runner_pin.as_deref() {
+        lines.extend(super::revision_hint(pin));
+    } else {
+        lines.push("sync: missing or invalid `runner_rev`".to_owned());
+        lines.push("help: set `runner_rev` under `[harness]` to a full commit ID".to_owned());
+    }
+    if lines.is_empty() {
+        let kept = crate::sync::unsettled(root, &rendered.outputs)?;
+        for path in crate::sync::drift(root, &rendered.outputs) {
+            if kept.contains_key(&path) {
+                lines.push(format!("sync: local changes in `{path}`"));
+                lines.push("help: resolve the changes before retrying".to_owned());
+            }
+        }
+    }
+    Ok(lines)
+}
+
+fn write_pinned(root: &Path) -> Result<Report, HarnessError> {
     let rendered = crate::sync::render_held(root, None)?;
+    let mut lines = blockers(root, &rendered)?;
+    if !lines.is_empty() {
+        lines.push("sync: no files written".to_owned());
+        return Ok(Report {
+            lines,
+            code: ExitCode::Failed,
+        });
+    }
+    let written = write(root, rendered)?;
+    let mut checked = check(root, Check::FilesAndSettings)?;
+    checked.lines.splice(..0, written.lines);
+    Ok(checked)
+}
+
+fn write(root: &Path, rendered: crate::sync::Rendered) -> Result<Report, HarnessError> {
     let outputs = rendered.outputs;
     let notes = crate::sync::notes(root, &outputs, "sync")?;
     let done = crate::sync::write_recorded(root, &outputs)?;

@@ -466,6 +466,24 @@ Compare them with the default branch on the forge. Run `harness sync` and review
 Use `harness sync --check --fail-held` to return 1 for held keys or file differences.
 Plain `--check` returns 1 only for file differences. Neither check fetches remote changes.
 
+### Regenerate with the pinned runner
+
+**Proposed (R-260).** Use `harness sync --pinned` for the second PR when the project pins a runner commit.
+Use a clean checkout with one writer. Update the branch after the settings merge.
+The command uses the same trusted settings as ordinary sync. It does not fetch or install a runner.
+
+| Condition | Result |
+| --- | --- |
+| A setting is held | Stop before writing. Check the merge base. |
+| Missing or invalid `runner_rev`, unknown build or different commit | Stop before writing. Check `harness --version` and the trusted pin. |
+| Sync would keep a different file as the project's own | Stop before writing. Resolve the file first. |
+| Checks pass | Write the files and run the equivalent of `sync --check --fail-held`. |
+
+A failed precondition returns 1. Configuration or I/O errors can stop the command separately.
+A write error or failed final check can leave changes. Inspect the diff before retrying.
+The build revision excludes local edits. Verify the binary separately.
+For an older runner, check the exact revision first, then run plain sync and the file check.
+
 ### Run the required job on a separate worker
 
 **Proposed.** First measure the wait from the end of both checks to the start of the required job.
@@ -555,7 +573,7 @@ Review the project's rulings. Only the owner performs T4 actions.
 **Changes to settings in section 4.** Use two pull requests.
 
 1. Review and merge the change to the trusted setting.
-2. Update the branch from the default branch. Run `harness sync`.
+2. Update the branch from the default branch. [Use the pinned runner](#regenerate-with-the-pinned-runner) or run `harness sync` for an unpinned project.
 3. Review and merge the generated CI, CODEOWNERS or hook changes next.
 
 Between the merges, `generated-drift` can fail on branches from the new default branch.

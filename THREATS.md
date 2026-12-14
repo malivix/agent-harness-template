@@ -27,7 +27,7 @@ Other checks can inherit the parent environment.
 | Asset | Build locks and unrelated processes on the worker. |
 | Attacker | A contributor whose build, test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Give the merge-base Cargo build its own setup deadline. Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Stop on the first read error. Require both streams to close and the process to exit before the deadline for success. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
+| Mitigation | Give the merge-base Cargo build its own setup deadline and a [private checkout](#t-06). Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Stop on the first read error. Require both streams to close and the process to exit before the deadline for success. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
 | Test | [Deadline before reap](runner/src/child.rs), [Base build overflow, separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [registry overflow, download, package, init and doctor locks](runner/tests/install_tier.rs) |
 | Last review | 2026-12-14 |
 
@@ -79,3 +79,18 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 
 The checks cannot prove who wrote a file or prevent a replacement during a read.
 Use isolated workers. Fixed filenames still require exclusive access.
+
+## T-06
+
+| Field | Value |
+| --- | --- |
+| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs) |
+| Asset | Active builds, offline worktree registrations and the base runner's Cargo settings. |
+| Attacker | A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
+| STRIDE | Tampering, denial of service |
+| Mitigation | Resolve the parent outside the checkout. Create a fresh folder exclusively. Remove the job's own worktree without a global prune. |
+| Test | [Overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs) |
+| Last review | 2026-12-14 |
+
+Use a trusted temporary parent. A writer with the same permissions can replace files during the build.
+Discard the worker after interruption. A new job cannot know whether an older worktree is still in use.

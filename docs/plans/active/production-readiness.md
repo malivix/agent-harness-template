@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [concurrent build trial](#can-two-builds-use-the-same-temporary-folder) covers `runner/src/commands/verify/base_run.rs`,
+`runner/src/git.rs`, `runner/tests/ci_base.rs`, the root threat model, harness standard, design, rulings and this plan.
+
 The [base build trial](#can-a-base-build-stall-both-passes) covers `runner/src/commands/verify/base_run.rs`,
 `runner/tests/ci_base.rs`, the root threat model, harness standard, design, rulings and this plan.
 
@@ -3867,3 +3870,34 @@ The first revision refused to start Cargo. Starting the clock at launch let both
 The elapsed time still includes lookup. For a malformed final line, write 64 KiB of invalid UTF-8,
 an escape character and a diagnostic. Check the last 4 KiB before decoding.
 The printed diagnostic kept the final text and excluded controls.
+
+## Can two builds use the same temporary folder?
+
+Run `cargo test --locked --offline --test ci_base base_build_` in `runner/`.
+At `4c6cf20`, a second job could remove the first job's active `ci-base` worktree.
+A separate Git registration disappeared when its volume was unavailable.
+A temporary folder alias also let the base build inherit the branch's Cargo settings.
+R-226 kept both worktrees and refused the alias, including a missing child path.
+
+**Overlap trial.** Use two copies of the [stub build](#can-a-base-build-stall-both-passes) on Linux and macOS ARM64.
+Pause the first after writing the executable. Run the second. Release the first and check both exit codes.
+
+| Setup | Before | R-226 |
+| --- | --- | --- |
+| Separate temporary parents | Both passed | Both passed |
+| One parent, separate clones | Second failed | Both passed |
+| One parent, same checkout | First lost its executable | Both passed |
+
+Repeat with 12 clones per host. Give every odd index a planted failure.
+Wait for all 12 executables before releasing any. Each host had 12 distinct folders with mode `0700`.
+All six faults failed and all six controls passed on each host. No temporary worktree remained.
+
+**Interruption.** Kill the first verifier while its builder waits. Retry before releasing the builder.
+Both retries passed. The old executable kept its inode. Each abandoned checkout retained its registration.
+Dispose of the worker to recover space. These trials cover the base runner build only.
+Keep separate checkouts for test discovery, quality records and other project steps.
+
+**Failed hook.** Make the fixture's post-checkout hook print a diagnostic and exit 1.
+At `07c9d06`, Git reported failure after registering the worktree. The nonempty folder remained.
+On Linux and macOS, both attempts now returned exit 4 with the diagnostic.
+The temporary folder was empty and the original worktree list stayed intact.

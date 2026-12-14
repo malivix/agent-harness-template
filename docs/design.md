@@ -144,6 +144,8 @@ Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BU
 A step can set its own values. For recovery, use fresh target and intermediate folders for each checkout.
 Rust test discovery and the merge base runner build each use a fresh `.harness-cargo` folder
 in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.
+The base runner reserves a new path outside the checkout for each build (R-226).
+It removes only its own worktree. A stopped worker can leave files for the worker host to discard.
 The head keeps its own build for later tests.
 
 **Folder without Git.** Each tier has its own file under `.harness/state/`.

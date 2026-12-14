@@ -4,7 +4,7 @@
 //! The run reads the [`BaseFacts`] and asks [`base::plan`] what runs from the merge base. The
 //! core steps of the tier come from the default-branch tip's `harness/gates.toml`, read with
 //! `git show`: the copy the merge-base run plans from. When one runs, the run adds a detached worktree outside the checkout (see
-//! [`base_dir`]), builds `xtask` there with `cargo build --locked`
+//! [`reserve_checkout`]), builds `xtask` there with `cargo build --locked`
 //! (see [`build_profile`]), and runs that `xtask` in the branch tree with `verify <tier> --ci --from-base`
 //! and one `--step` per core step.
 //!
@@ -257,7 +257,7 @@ fn facts(
     })
 }
 
-/// Builds the merge base in [`base_dir`] and runs its core steps. The worktree is removed
+/// Builds the merge base in [`reserve_checkout`] and runs its core steps. The worktree is removed
 /// afterwards, whatever the result.
 fn gate_from_base(
     root: &Path,
@@ -265,19 +265,107 @@ fn gate_from_base(
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<Report, HarnessError> {
-    let dir = base_dir(root, vars)?;
-    git::worktree_remove(root, &dir)?;
-    git::worktree_add(root, &dir, sha)?;
+    let prefix = base_prefix(root, vars)?;
+    let dir = reserve_checkout(root, &prefix)?;
+    if let Err(error) = git::worktree_add(root, &dir, sha) {
+        if let Err(cleanup) = discard_failed_checkout(root, &dir) {
+            return Err(checkout_error(&format!(
+                "{error} (cleanup failed: {cleanup})"
+            )));
+        }
+        return Err(error);
+    }
     let result = build_then_run(root, &dir, options, vars, sha);
-    git::worktree_remove(root, &dir)?;
+    git::remove_checkout(root, &dir)?;
     result
 }
 
-/// The folder of the merge-base worktree: `ci-base` in `RUNNER_TEMP` on a GitHub runner, else
-/// `<checkout name>.ci-base` beside the checkout. The name is fixed, so the next run clears
-/// the folder a killed run left. A folder inside the checkout is refused, because the
-/// branch's cargo config would then apply to the build.
-fn base_dir(root: &Path, vars: &[(OsString, OsString)]) -> Result<PathBuf, HarnessError> {
+/// A post-checkout hook can fail after registration. Let Git verify the
+/// worktree before removal. Otherwise remove only an empty reservation.
+fn discard_failed_checkout(root: &Path, dir: &Path) -> Result<(), HarnessError> {
+    if dir.join(".git").is_file() {
+        return git::remove_checkout(root, dir);
+    }
+    match std::fs::remove_dir(dir) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(checkout_error(&format!(
+            "cannot remove reservation: {error}"
+        ))),
+    }
+}
+
+fn checkout_error(reason: &str) -> HarnessError {
+    HarnessError::Environment {
+        what: format!("base-checkout: {reason}\nhelp: check the worker's temporary folder"),
+        install: "use a writable `RUNNER_TEMP` outside the checkout".to_owned(),
+    }
+}
+
+/// Check the nearest existing parent before creating missing folders.
+fn checked_parent(root: &Path, parent: &Path) -> Result<PathBuf, HarnessError> {
+    let failed = |error: std::io::Error| {
+        checkout_error(&format!("cannot resolve the temporary folder: {error}"))
+    };
+    let root = root.canonicalize().map_err(failed)?;
+    let mut existing = parent;
+    while !existing.try_exists().map_err(failed)? {
+        if existing.file_name().is_none() {
+            return Err(checkout_error("unresolved temporary folder"));
+        }
+        existing = existing
+            .parent()
+            .ok_or_else(|| checkout_error("missing parent"))?;
+    }
+    let resolved = existing.canonicalize().map_err(failed)?;
+    if resolved.starts_with(&root) {
+        return Err(checkout_error("temporary folder is inside the checkout"));
+    }
+    if existing == parent {
+        return Ok(resolved);
+    }
+    std::fs::create_dir_all(parent).map_err(failed)?;
+    let created = parent.canonicalize().map_err(failed)?;
+    if created.starts_with(root) {
+        return Err(checkout_error("temporary folder is inside the checkout"));
+    }
+    Ok(created)
+}
+
+/// Reserve a new directory before Git starts. A process ID or timestamp alone
+/// cannot prove ownership on a shared volume.
+fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError> {
+    let parent = prefix
+        .parent()
+        .ok_or_else(|| checkout_error("missing parent"))?;
+    let failed = |error: std::io::Error| {
+        checkout_error(&format!("cannot prepare the base checkout: {error}"))
+    };
+    let resolved = checked_parent(root, parent)?;
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    let name = prefix
+        .file_name()
+        .ok_or_else(|| checkout_error("missing folder name"))?;
+    let id = std::process::id();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = resolved
+        .join(name)
+        .with_added_extension(format!("{id}-{stamp}"));
+    builder.create(&dir).map_err(failed)?;
+    Ok(dir)
+}
+
+/// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`
+/// beside the checkout. Never inherit Cargo settings from the branch.
+fn base_prefix(root: &Path, vars: &[(OsString, OsString)]) -> Result<PathBuf, HarnessError> {
     let refuse = |what: String| HarnessError::Environment {
         what,
         install: "set RUNNER_TEMP to an absolute folder outside the checkout".to_owned(),
@@ -707,23 +795,23 @@ mod tests {
     }
 
     #[test]
-    fn base_dir_sits_outside_the_checkout() {
+    fn base_prefix_sits_outside_the_checkout() {
         // An absolute folder on every host, Windows included.
         let work = Path::new(env!("CARGO_MANIFEST_DIR")).join("work");
         let root = work.join("repo");
         let temp = work.join("_temp");
         let runner = os_vars(&[("RUNNER_TEMP", temp.to_str().unwrap())]);
-        assert_eq!(base_dir(&root, &runner).unwrap(), temp.join("ci-base"));
-        assert_eq!(base_dir(&root, &[]).unwrap(), work.join("repo.ci-base"));
+        assert_eq!(base_prefix(&root, &runner).unwrap(), temp.join("ci-base"));
+        assert_eq!(base_prefix(&root, &[]).unwrap(), work.join("repo.ci-base"));
         let target = root.join("target");
         let inside = os_vars(&[("RUNNER_TEMP", target.to_str().unwrap())]);
-        let inside_error = base_dir(&root, &inside).unwrap_err();
+        let inside_error = base_prefix(&root, &inside).unwrap_err();
         assert!(
             matches!(&inside_error, HarnessError::Environment { what, .. } if what.contains("inside the checkout")),
             "{inside_error}"
         );
         let relative = os_vars(&[("RUNNER_TEMP", "temp")]);
-        let error = base_dir(&root, &relative).unwrap_err();
+        let error = base_prefix(&root, &relative).unwrap_err();
         assert!(
             matches!(&error, HarnessError::Environment { what, .. } if what.contains("not absolute")),
             "{error}"

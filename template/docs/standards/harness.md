@@ -469,6 +469,7 @@ For pull requests, CI runs the default branch versions of `commits`, `test-integ
   This includes steps the branch removes, renames or weakens (R-28, **Proposed**).
 - With a **local runner crate**, CI builds the runner at the merge base.
   Cargo has 480 seconds and 128 MiB per output stream. A timeout or excess output gives `merge-base-build` and exit 4.
+  Keep `RUNNER_TEMP` outside the checkout. Use disposable workers. An interrupted build can leave a worktree.
   The two verification passes keep their existing limits.
   The base runner runs the configured `commits`, `test-integrity` and `protected-diff` steps first.
   The branch reports those steps and runs the rest, including `test-lists` with default branch settings.

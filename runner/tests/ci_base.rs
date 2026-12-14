@@ -1365,6 +1365,28 @@ exit 45
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn base_build_cleans_up_after_a_failed_checkout_hook() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = workspace("base-hook", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let hook = ".git/hooks/post-checkout";
+        repo.write(hook, "#!/bin/sh\necho failed-hook >&2\nexit 1\n");
+        std::fs::set_permissions(repo.root.join(hook), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        for _ in 0..2 {
+            let output = repo.xtask(CORE_RUN, PULL);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(4), "{text}");
+            assert!(text.contains("failed-hook"), "{text}");
+            assert!(repo.runner_temp_is_empty(), "{text}");
+            assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        }
+    }
+
     #[test]
     fn base_build_preserves_an_unavailable_worktree_registration() {
         let repo = workspace("base-registration", &format!("{HEAD}{CORE}"));

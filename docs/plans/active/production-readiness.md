@@ -3896,3 +3896,8 @@ All six faults failed and all six controls passed on each host. No temporary wor
 Both retries passed. The old executable kept its inode. Each abandoned checkout retained its registration.
 Dispose of the worker to recover space. These trials cover the base runner build only.
 Keep separate checkouts for test discovery, quality records and other project steps.
+
+**Failed hook.** Make the fixture's post-checkout hook print a diagnostic and exit 1.
+At `07c9d06`, Git reported failure after registering the worktree. The nonempty folder remained.
+On Linux and macOS, both attempts now returned exit 4 with the diagnostic.
+The temporary folder was empty and the original worktree list stayed intact.

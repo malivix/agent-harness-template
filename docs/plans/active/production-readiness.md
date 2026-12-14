@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [Cargo worker trial](#can-cargo-workers-share-more-builds) covers `tools/probe_cargo_workers.py`,
+its tests, the tools threat model, CI tools guide, rulings and this plan.
+
 The [lockfile trial](#can-a-failed-git-query-start-an-unlocked-build) covers verification, base lockfiles,
 unit arguments, the Git tree query, verification and CI tests, harness standard, threat model, design, rulings and this plan.
 
@@ -4243,3 +4246,35 @@ Write markers at program start and end. At `6e25463` both hosts passed. Now both
 Repeat with one delay reduced to 0.1 s, then the other. Both controls passed on each host.
 At `f7e8d09` an unreadable local path could still remove the flag. A timeout before launch could report that a tool ran.
 Repeat the six lockfile tests above to cover both cases.
+
+## Can Cargo workers share more builds?
+
+Run the [three rotations](../../guide/ci-tools.md#compare-cargo-workers) on ARM64.
+Use four Linux CPUs with Cargo 1.100.1 and macOS with Cargo 1.100.0.
+Run `python3 -B -m unittest tools.test_probe_cargo_workers` on each host.
+
+Check each of 24 packages separately. A relay forwards four feature combinations to a shared library.
+Use one target folder for serial checks. Give each of four parallel workers its own folder.
+Assign six packages per worker in rotation or group them by feature set.
+Change a build script input and add a local error. Require seven E0308 errors and one E0425 on the expected packages.
+Undo both edits. All 24 must pass again.
+
+| Host | Mode | Clean ms | Fault ms | Repair ms | Clean KiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Linux | serial | 938 | 653 | 607 | 21116 |
+| Linux | alternate | 591 | 239 | 212 | 60348 |
+| Linux | grouped | 474 | 206 | 191 | 30936 |
+| macOS | serial | 2555 | 1773 | 1763 | 5116 |
+| macOS | alternate | 1520 | 794 | 714 | 12348 |
+| macOS | grouped | 1205 | 623 | 634 | 6936 |
+
+These are medians of three runs. Time includes Cargo and result checks. Disk use comes from `du -sk` after the phase.
+Across both hosts, all 144 planted failures matched. All 432 repair checks passed.
+Grouping used less space than round-robin and more than serial.
+Measure uneven package costs and total CI time on a real project before changing scheduling.
+
+**Recovery.** In separate Linux containers, limit the temporary filesystem to 42 MiB.
+Then repeat with 384 MiB. Start with serial checks. When the build script reads `12`, write a marker and pause for 850 ms.
+On the marker, send TERM to the Cargo process for that check. Verify the executable and process ID first.
+Confirm a full disk in the first case and termination in the second.
+Both returned 2 without a table. A fresh container passed all three modes.

@@ -102,3 +102,15 @@ Without a fingerprint, older commits without the script can still use shared Car
 | Mitigation | Check counts and totals. Require a positive finding count for a partial list on PASS or REPORT. Return the line index for inspection. Keep private text out of the summary. |
 | Test | [Partial lists, malformed counts and copied records](test_report_gate.py) |
 | Last review | 2026-12-14 |
+
+## T-07
+
+| Field | Value |
+| --- | --- |
+| Paths | [Cargo worker trial](probe_cargo_workers.py) |
+| Asset | Package results, timing and disk totals |
+| Attacker | A faulty tool can report the wrong library or an unrelated failure. |
+| STRIDE | Tampering and denial of service |
+| Mitigation | Use trusted tools and a private offline workspace. Bound each command and its output. Check manifests, build script identity, features, paths, errors and disk totals. Print only a complete table. |
+| Test | [Missing records, wrong targets and interruption](test_probe_cargo_workers.py) |
+| Last review | 2026-12-14 |

@@ -3,13 +3,16 @@
 import hashlib
 import io
 import os
+import select
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import tomllib
 
@@ -19,6 +22,21 @@ LAUNCH = """import sys
 sys.path.insert(0, ".")
 import ci_releases
 ci_releases.main("Linux", "x86_64")
+"""
+
+
+# Stop each child at its first real cache miss, before it can request bytes.
+WAIT_FOR_MISSES = r"""
+read_chunks = ci_releases.chunks
+def wait_for_misses(path, limit):
+    try:
+        yield from read_chunks(path, limit)
+    except FileNotFoundError:
+        ci_releases.chunks = read_chunks
+        print("miss", flush=True)
+        assert sys.stdin.readline() == "go\n"
+        raise
+ci_releases.chunks = wait_for_misses
 """
 
 
@@ -93,7 +111,7 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                 lines.append('version_args = ["llvm-cov", "--version"]')
         self.pins.write_text("\n".join(lines))
 
-    def restore(self, scheduled=False, *, download=False, error=None, store=None):
+    def write_catalog(self):
         text = CATALOG.read_text()
         for key, row in tomllib.loads(text).items():
             for field in ("archive", "binary"):
@@ -101,6 +119,9 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                     row["x86_64"][field], self.catalog[key]["x86_64"][field]
                 )
         (self.root / CATALOG.name).write_text(text)
+
+    def restore(self, scheduled=False, *, download=False, error=None, store=None):
+        self.write_catalog()
         flags = ["--download"] if download else ["--archives", str(self.cache)]
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", LAUNCH, *flags],
@@ -123,6 +144,75 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         self.assertFalse((self.root / "executed").exists())
         self.output = result.stdout
         return {p.name for p in (self.tools / "bin").glob("*")}
+
+    def test_one_publisher_response_serves_four_cold_checkouts(self):
+        self.check_cold_checkouts(is_first_request_a_failure=False)
+
+    def test_waiters_share_the_retry_after_a_failed_download(self):
+        self.check_cold_checkouts(is_first_request_a_failure=True)
+
+    def check_cold_checkouts(self, *, is_first_request_a_failure):
+        key = "cargo-deny"
+        row = self.catalog[key]
+        expected = "81813517b3878adf103a9899424baa813a5b7f2828a1bd4aaec2bc331181f0d8"
+        self.pins.write_text(
+            f'[tool.{key}]\nversion = "{row["version"]}"\n'
+            f'source = "{row["source"]}"\nsha256 = "{expected}"\n'
+        )
+        self.write_catalog()
+        self.curl.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            f"publisher = Path({str(self.root)!r})\n"
+            "with (publisher / 'requests').open('a') as log: log.write('request\\n')\n"
+            f"if {is_first_request_a_failure}:\n"
+            "    try: (publisher / 'failed').touch(exist_ok=False)\n"
+            "    except FileExistsError: pass\n"
+            "    else: sys.exit(28)\n"
+            "(publisher / 'claimed').touch(exist_ok=False)\n"
+            "sys.stdout.buffer.write((publisher / 'archives' / sys.argv[-1].split('/')[-1]).read_bytes())\n"
+        )
+        workers = self.enterContext(tempfile.TemporaryDirectory())
+        roots = [shutil.copytree(self.root, Path(workers) / str(i)) for i in range(4)]
+        barrier = Barrier(4, timeout=10)
+        launch = LAUNCH.replace(
+            "ci_releases.main", WAIT_FOR_MISSES + "ci_releases.main"
+        )
+
+        def restore(root):
+            with subprocess.Popen(
+                [sys.executable, "-I", "-B", "-c", launch, "--download"],
+                cwd=root,
+                env={"PATH": str(root), "HARNESS_RELEASE_CACHE": str(self.store)},
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            ) as process:
+                try:
+                    self.assertTrue(select.select([process.stdout], [], [], 10)[0])
+                    self.assertEqual(process.stdout.readline(), b"miss\n")
+                    barrier.wait()
+                    output, _ = process.communicate(b"go\n", timeout=20)
+                    self.assertEqual(process.returncode, 0, output)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(restore, roots))
+        self.assertEqual(
+            (self.root / "requests").read_text(),
+            "request\nrequest\n" if is_first_request_a_failure else "request\n",
+        )
+        installed = [
+            root / ".harness/tools"
+            for root in roots
+            if (root / ".harness/tools").exists()
+        ]
+        self.assertEqual(len(installed), 3 if is_first_request_a_failure else 4)
+        for tools in installed:
+            self.assertEqual((tools / "bin" / key).read_bytes(), self.data)
+            self.assertEqual((tools / "sha256" / key).read_text(), expected + "\n")
 
     def test_download_reuses_verified_archives_without_a_network(self):
         expected = {"cargo-deny", "cargo-llvm-cov"}

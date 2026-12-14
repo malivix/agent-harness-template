@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [hosted trial](#can-a-successful-install-hide-a-release-miss) covers `.github/workflows/linux-install.yml`,
+`tools/probe_linux_install.sh`, the tool threat model, CI tools guide, rulings and this plan.
+
 The [runner setup trial](#can-jobs-share-a-cargo-folder) covers `runner/ci-install.sh`,
 `runner/src/sync/ci.rs`, `tools/THREATS.md`, the CI guide, design, rulings and this plan.
 
@@ -3557,3 +3560,25 @@ Pass `x86_64` to the release helper's `restore` function. Check all four install
 The normal installer recognized three tools on the PR path and four on the scheduled path.
 The same four fault and repair cases passed. This checks tool behavior under emulation.
 Native x64 timing and hosted transfer remain open.
+
+### Can a successful install hide a release miss?
+
+Run the [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker) in a disposable worker.
+On Linux ARM64 with Rust 1.100.1, four CPUs and no network, use the four catalog archives.
+Append one byte to the deny archive in a copy. Repeat with the original folder.
+
+| Input | Observation |
+| --- | --- |
+| Changed archive | Two staged tools. The checksum step stopped the trial before a source build. |
+| Missing hash record | The first probe reached the registry. The revised probe stopped before installation. |
+| Installer that exits zero without checking tools | The first probe passed. The revised probe rejected the empty report. |
+| Original archives | Three tools for PRs and four for scheduled work. All hashes matched before and after installation. |
+| Wrong sample return value | Both nextest and coverage reported the test message. The repair passed with all lines covered. |
+| Empty license list, then a banned crate | Two distinct policy errors. Both repairs passed. |
+| Broken link | Lychee reported a missing file. The repaired link passed offline. |
+
+The [first hosted Linux x64 run](https://github.com/malivix/agent-harness-template/actions/runs/49246895177) built the runner in 13.84 s.
+PR staging took 0.627 s. Installation took 0.212 s. The log listed all three expected versions and the Lychee skip.
+That run preceded the record and report checks. Repeat with the revised probe.
+
+The probe runs the tools directly on synthetic inputs. It cannot establish the duration or correctness of an adopter's complete gates.

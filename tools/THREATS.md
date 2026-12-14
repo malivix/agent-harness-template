@@ -23,7 +23,7 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Linux release setup](ci_releases.py), [catalog](ci_releases.toml), copy and pipe helpers in T-01 |
+| Paths | [Linux release setup](ci_releases.py), [catalog](ci_releases.toml), copy and pipe helpers in T-01, [probe](probe_linux_install.sh) and [workflow](../.github/workflows/linux-install.yml) |
 | Asset | Tool bytes passed to the normal installer |
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
@@ -32,6 +32,8 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 | Last review | 2026-12-14 |
 
 Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
+The trial runs PR code and tools on a disposable worker with read access to repository contents and no saved checkout credentials.
+A PR can change the catalog, probe and workflow together. A pass cannot prove release provenance.
 The helper never runs a downloaded program. The normal installer runs the version probe.
 Use a read-only archive mount. A miss can still incur the full source install cost.
 

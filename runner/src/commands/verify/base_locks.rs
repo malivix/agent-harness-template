@@ -23,6 +23,7 @@ impl<'a> BaseLocks<'a> {
     }
 
     /// Remove the configured option only if neither checkout has a lockfile.
+    /// Return an error if the local path or base cannot be read within the deadline.
     pub(super) fn arguments(
         &mut self,
         dir: Option<&str>,
@@ -42,7 +43,17 @@ impl<'a> BaseLocks<'a> {
             None | Some("" | ".") => "Cargo.lock".to_owned(),
             Some(dir) => format!("{dir}/Cargo.lock"),
         };
-        if !self.root.join(&lock).is_file() && !self.committed(lock, deadline)? {
+        match self.root.join(&lock).symlink_metadata() {
+            Ok(_) => return Ok(args),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(HarnessError::Environment {
+                    what: format!("cargo-lock: cannot check the local `Cargo.lock`: {error}"),
+                    install: "check the step folder and its permissions".to_owned(),
+                });
+            }
+        }
+        if !self.committed(lock, deadline)? {
             let mut options = true;
             args.retain(|arg| {
                 options &= arg != "--";
@@ -61,7 +72,7 @@ impl<'a> BaseLocks<'a> {
         }
         let mut query = git::tree_path_command(self.root, base, &lock)?;
         let failed = |reason: String| HarnessError::Environment {
-            what: format!("cannot check Cargo.lock at the merge base with git ls-tree: {reason}"),
+            what: format!("cargo-lock: cannot check `Cargo.lock` at the merge base: {reason}"),
             install: "check that the base tree is available and retry".to_owned(),
         };
         let found = match capture_output(&mut query, Some(deadline))
@@ -71,8 +82,8 @@ impl<'a> BaseLocks<'a> {
             Listing::Output(output) if output.status == Some(0) => !output.stdout.is_empty(),
             Listing::Output(output) => {
                 let reason = output.status.map_or_else(
-                    || "Git stopped without an exit code".to_owned(),
-                    |code| format!("Git exited with code {code}"),
+                    || "`git ls-tree` stopped without an exit code".to_owned(),
+                    |code| format!("`git ls-tree` exited with code `{code}`"),
                 );
                 return Err(failed(reason));
             }

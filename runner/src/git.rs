@@ -621,7 +621,8 @@ pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError
     Ok(run(root, &["cat-file", "-e", &object])?.status.success())
 }
 
-/// A missing literal path gives empty output. A failed tree read is an error.
+/// Build a literal path query. Reject revisions that start with a dash.
+/// A successful query with empty output means the path is absent.
 pub(crate) fn tree_path_command(
     root: &Path,
     rev: &str,

@@ -1207,6 +1207,7 @@ fn run_one(
     let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
+    let mut ran = None;
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => {
             write_log(
@@ -1226,15 +1227,10 @@ fn run_one(
             builtin::run_check(input, id, &log, &mut check)?
         }
         (Action::Program { .. }, _) => {
-            let own = step
-                .timeout_s
-                .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
-            let deadline = run_step::Deadline {
-                start: begun,
-                limit: left.map_or(own, |time| own.min(time)),
-                place: input.place,
-            };
-            run_program_step(input, invocation, (folders, locks), deadline, &log)?
+            let (ending, launched) =
+                run_program_step(input, invocation, (folders, locks), (begun, left), &log)?;
+            ran = launched;
+            ending
         }
     };
     let ending = past_deadline(input, ending, &log)?;
@@ -1262,9 +1258,9 @@ fn run_one(
         check.incomplete,
     );
     logs::write_record_in(folder, &record)?;
-    if !deadline_before_start
-        && row.kind.fails()
-        && let Some(note) = fallback_note(input, step)?
+    if row.kind.fails()
+        && let Some(path) = ran
+        && let Some(note) = fallback_note(input, step, &path)
     {
         row.lines.splice(1..1, [note]);
     }
@@ -1285,24 +1281,21 @@ fn run_one(
 /// The note on a failing step that names no pinned `tool` and ran the copy under
 /// `.harness/tools/bin`, because the project has no copy of its own: that copy sees none of
 /// the project's dependencies, which may be the whole failure.
-fn fallback_note(input: &RunInput<'_>, step: &Step) -> Result<Option<String>, HarnessError> {
+fn fallback_note(input: &RunInput<'_>, step: &Step, ran: &Path) -> Option<String> {
     let Action::Program { program, .. } = &step.action else {
-        return Ok(None);
+        return None;
     };
     if step.tool.is_some() {
-        return Ok(None);
+        return None;
     }
-    let env = step_env(input, step)?;
-    let ran = run_step::resolve_program(program, &env);
-    Ok(ran
-        .starts_with(crate::config::tools::bin_folder(input.tools_root))
+    ran.starts_with(crate::config::tools::bin_folder(input.tools_root))
         .then(|| {
             format!(
                 "note: the project has no {program} of its own in .venv or node_modules, so \
                      the pinned copy ran; it does not see the project's dependencies. Install \
                      them with {program} in the project's own environment, such as `uv sync`"
             )
-        }))
+        })
 }
 
 /// The folder `step` runs in.
@@ -1361,12 +1354,20 @@ fn run_program_step(
     input: &RunInput<'_>,
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
-    deadline: run_step::Deadline,
+    (begun, left): (Instant, Option<Duration>),
     log: &Path,
-) -> Result<Ending, HarnessError> {
+) -> Result<(Ending, Option<PathBuf>), HarnessError> {
     let step = &invocation.planned.step;
     let Action::Program { program, args } = &step.action else {
         return Err(config(format!("step {} has no program", step.id)));
+    };
+    let own = step
+        .timeout_s
+        .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
+    let deadline = run_step::Deadline {
+        start: begun,
+        limit: left.map_or(own, |time| own.min(time)),
+        place: input.place,
     };
     let configured = locks.arguments(step.dir.as_deref(), program, args.clone(), deadline);
     if deadline.start.elapsed() >= deadline.limit {
@@ -1377,9 +1378,12 @@ fn run_program_step(
             log,
             &format!("xtask: timeout preparing program arguments\n{detail}\n"),
         )?;
-        return Ok(Ending::TimedOut {
-            limit: deadline.limit,
-        });
+        return Ok((
+            Ending::TimedOut {
+                limit: deadline.limit,
+            },
+            None,
+        ));
     }
     let (argv, report) = invocation.arguments(input, folders, configured?)?;
     let mut parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
@@ -1389,9 +1393,12 @@ fn run_program_step(
     let remaining = deadline.limit.saturating_sub(deadline.start.elapsed());
     if remaining.is_zero() {
         write_log(log, "xtask: timeout preparing the program environment\n")?;
-        return Ok(Ending::TimedOut {
-            limit: deadline.limit,
-        });
+        return Ok((
+            Ending::TimedOut {
+                limit: deadline.limit,
+            },
+            None,
+        ));
     }
     let spec = ProgramSpec {
         program,
@@ -1417,7 +1424,11 @@ fn run_program_step(
         started,
         merge_base: input.context.merge_base,
     };
-    Ok(render::program_ending(&run, limit, parser, &context))
+    let launched = run.fault.is_none().then_some(spec.program);
+    Ok((
+        render::program_ending(&run, limit, parser, &context),
+        launched,
+    ))
 }
 
 fn write_log(log: &Path, text: &str) -> Result<(), HarnessError> {

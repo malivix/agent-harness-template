@@ -1320,6 +1320,23 @@ fn a_step_never_set_up_is_skipped_on_a_branch() {
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
 }
 
+#[cfg(unix)]
+#[test]
+fn cargo_lock_does_not_treat_an_unreadable_directory_as_absent() {
+    let fixture = Fixture::new("lock_directory_loop");
+    std::os::unix::fs::symlink("app", fixture.root().join("app")).unwrap();
+    let deadline = run_step::Deadline {
+        start: Instant::now(),
+        limit: Duration::from_secs(30),
+        place: Place::Local,
+    };
+    let error = BaseLocks::new(fixture.root(), None)
+        .arguments(Some("app"), "cargo", args(&["check", "--locked"]), deadline)
+        .unwrap_err();
+    assert!(matches!(error, HarnessError::Environment { .. }));
+    assert!(error.to_string().contains("cargo-lock:"), "{error}");
+}
+
 #[test]
 fn cargo_lock_rechecks_local_files_after_a_cached_miss() {
     let fixture = Fixture::new("verify_new_lock");

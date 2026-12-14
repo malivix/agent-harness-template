@@ -716,13 +716,21 @@ exec git "$@"
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn run_lock(repo: &Repo) -> Output {
+        run_with_probe(
+            repo,
+            &["verify", "full", "--ci", "--step", "compile", "--all-units"],
+        )
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_with_probe(repo: &Repo, args: &[&str]) -> Output {
         let path = std::env::join_paths(
             std::iter::once(repo.root.join("target/bin"))
                 .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
         )
         .unwrap();
         repo.xtask(
-            &["verify", "full", "--ci", "--step", "compile", "--all-units"],
+            args,
             &[
                 ("GITHUB_EVENT_NAME", "push"),
                 ("PATH", path.to_str().unwrap()),
@@ -754,6 +762,14 @@ exec git "$@"
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(4), "{text}");
         assert!(text.contains("Cargo.lock"), "{text}");
+        assert!(
+            text.contains("cargo-lock: cannot check `Cargo.lock`"),
+            "{text}"
+        );
+        assert!(
+            text.contains("`git ls-tree` exited with code `7`"),
+            "{text}"
+        );
         assert!(!text.contains("private-marker"), "{text}");
         assert!(!repo.root.join("target/launched").exists());
     }
@@ -762,6 +778,13 @@ exec git "$@"
     #[test]
     fn cargo_lock_timeout_stops_the_query_before_launch() {
         let repo = lock_project("lock-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
+        let tools = repo.root.join(".harness/tools/bin");
+        std::fs::create_dir_all(&tools).unwrap();
+        std::fs::copy(
+            repo.root.join("target/bin/cargo-probe"),
+            tools.join("cargo-probe"),
+        )
+        .unwrap();
         std::fs::copy(
             env!("CARGO_BIN_EXE_step-probe"),
             repo.runner_temp.join("probe"),
@@ -773,6 +796,7 @@ exec git "$@"
             text.contains("FAIL      compile@first: timeout after 1 s"),
             "{text}"
         );
+        assert!(!text.contains("pinned copy ran"), "{text}");
         assert!(!repo.root.join("target/launched").exists());
     }
 
@@ -821,18 +845,7 @@ exec git "$@"
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn run_index(repo: &Repo) -> Output {
-        let bin = repo.root.join("target/bin");
-        let path = std::env::join_paths(
-            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-        )
-        .unwrap();
-        repo.xtask(
-            &["verify", "full", "--ci", "--step", "test-lists"],
-            &[
-                ("GITHUB_EVENT_NAME", "push"),
-                ("PATH", path.to_str().unwrap()),
-            ],
-        )
+        run_with_probe(repo, &["verify", "full", "--ci", "--step", "test-lists"])
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

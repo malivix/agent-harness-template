@@ -4237,3 +4237,9 @@ Use a shell program named `cargo-probe` that records its arguments. Count Git ca
 Both hosts went from 128 queries to one. All 128 commands kept `--locked`.
 With eight units, let the first invocation create a missing lockfile. All seven later calls kept the flag.
 These trials measure setup. Cargo compilation and shared target waits remain separate costs.
+
+**Shared time.** Use a two-second step. Delay a successful lookup by 1.2 s, then let the program sleep for 1.3 s.
+Write markers at program start and end. At `6e25463` both hosts passed. Now both started the program and stopped it before the end marker.
+Repeat with one delay reduced to 0.1 s, then the other. Both controls passed on each host.
+At `f7e8d09` an unreadable local path could still remove the flag. A timeout before launch could report that a tool ran.
+Repeat the six lockfile tests above to cover both cases.

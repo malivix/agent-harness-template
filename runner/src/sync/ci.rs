@@ -193,8 +193,12 @@ fn is_digest(value: &str) -> bool {
 /// Only installed runners can use a verified copy. Keep the checkout for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
 fn install_image(project: &Project, repo: &str) -> String {
-    const ERROR: &str = "echo 'runner_fingerprint requires a SHA-256, an installed harness, \
-                         template_repo and a full runner_rev' >&2 && exit 1";
+    // Split each line after the colon so YAML cannot read it as a mapping.
+    const ERROR: &str = "printf '%s%s\\n' 'runner-pin:' ' invalid installed runner settings' \
+        'help:' ' set `runner_fingerprint` to a lowercase SHA-256 digest and supply `template_repo` \
+        and a full `runner_rev` for an installed `harness`' >&2 && exit 1";
+    const ARCHIVE_ERROR: &str = "printf '%s%s\\n' 'runner-archive:' ' invalid `runner_archive`' \
+        'help:' ' use `file:SHA256` or `github:SHA256` with a lowercase digest' >&2 && exit 1";
     let Some(Ok(rev)) = runner_rev(project) else {
         return ERROR.to_owned();
     };
@@ -208,10 +212,7 @@ fn install_image(project: &Project, repo: &str) -> String {
             Some((source @ ("file" | "github"), digest)) if is_digest(digest) => {
                 format!(" {source}:{digest}")
             }
-            _ => {
-                return "echo 'runner_archive requires file:SHA256 or github:SHA256' >&2 && exit 1"
-                    .to_owned();
-            }
+            _ => return ARCHIVE_ERROR.to_owned(),
         },
     };
     let restore = format!(
@@ -819,6 +820,20 @@ mod tests {
         }
     }
 
+    fn check_install_error(command: &str, code: &str, field: &str) {
+        assert!(command.contains(code) && command.contains(field) && command.ends_with("exit 1"));
+        #[cfg(unix)]
+        {
+            let output = std::process::Command::new("sh")
+                .args(["-ec", command])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            let error = String::from_utf8(output.stderr).unwrap();
+            assert!(error.starts_with(code) && error.contains("\nhelp: "));
+        }
+    }
+
     #[test]
     fn a_runner_archive_needs_both_pins_and_a_known_source() {
         let fixture = crate::fixture::Fixture::new("runner_archive");
@@ -855,10 +870,24 @@ mod tests {
             (format!("https://example.test/{digest}"), &pin),
         ] {
             let outputs = render(&archive, fingerprint);
-            let ci = text_of(&outputs, ".github/workflows/ci.yml");
-            assert!(
-                ci.contains("exit 1") && !ci.contains("ci_runner.py") && !ci.contains(&archive)
-            );
+            let (code, field) = if fingerprint.is_empty() {
+                ("runner-pin:", "`runner_fingerprint`")
+            } else {
+                ("runner-archive:", "`runner_archive`")
+            };
+            for (file, count) in [("ci", 3), ("scheduled", 2)] {
+                let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
+                assert!(!workflow.contains("ci_runner.py") && !workflow.contains(&archive));
+                let errors = workflow
+                    .lines()
+                    .filter_map(|line| line.trim().strip_prefix("- run: "))
+                    .filter(|command| command.contains(code))
+                    .collect::<Vec<_>>();
+                assert_eq!(errors.len(), count);
+                for command in errors {
+                    check_install_error(command, code, field);
+                }
+            }
         }
     }
 

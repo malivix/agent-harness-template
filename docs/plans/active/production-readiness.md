@@ -3717,7 +3717,7 @@ Use a local SHA-256 clone. Build with `runner/ci-install.sh`. The 27.41 MB execu
 
 Run `python3 -B -m unittest tools.test_ci_runner tools.test_ci_releases` at the root.
 Run `cargo test --locked --offline --lib sync::ci` in `runner/`.
-Check that `sync --check --fail-held` reports both settings before they reach the base.
+Before the base update, `sync --check --fail-held` reported both settings for each source.
 After the base update, check all five generated commands and both workflows with Actionlint.
 
 Time the generated command from clone to path publication. Give each run a fresh job folder.
@@ -3732,7 +3732,9 @@ Check the published executable against the original. Require a failed commit che
 | Client sleeps for 45 s | Download stopped at the 15 s limit. Source build and download took 25.88 s together. |
 | Missing file and Cargo exit 33 | No job path published. |
 
-Every installed runner rejected the invalid commit. These measurements exclude real network and release service time.
+On repeat, record both start times with a monotonic clock. Cargo started 15.03 s after the client.
+The command finished in 34.26 s. Every installed runner rejected the invalid commit.
+These measurements exclude real network and release service time.
 The hosted trial uses a local archive. It cannot verify publisher identity or availability.
 
 **Memory.** The first helper expanded the entire image before writing it. A 128 MiB sample with an ELF header

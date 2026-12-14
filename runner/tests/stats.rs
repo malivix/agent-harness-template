@@ -1,18 +1,18 @@
 //! Check the counts that `harness stats` shows for local records and Git history.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use super::support::Scratch;
+    use std::path::Path;
     use std::process::Command;
 
     use harness_runner::ledger::{self, Class, Entry};
 
-    fn project(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("stats-{name}-{}", std::process::id()));
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
+    fn project(name: &str) -> Scratch {
+        let root = Scratch::new(&format!("stats-{name}-{}", std::process::id()));
         std::fs::create_dir_all(root.join("harness")).unwrap();
         std::fs::write(root.join("harness/workspace.toml"), "version = 1\n").unwrap();
         root

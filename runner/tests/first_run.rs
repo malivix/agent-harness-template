@@ -5,10 +5,14 @@
 //! reason, never `PASS`.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use harness_runner::scaffold::source::own_repo;
 
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
 
     const PROJECT: &str = r#"version = 1
@@ -104,13 +108,8 @@ tool = "git harness"
     }
 
     /// A git repository on branch `trunk` with no commit, holding a harness and a source file.
-    fn project(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-first-run-{name}-{}", std::process::id()));
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
-        std::fs::create_dir_all(&root).unwrap();
+    fn project(name: &str) -> Scratch {
+        let root = Scratch::new(&format!("harness-first-run-{name}-{}", std::process::id()));
         git(&root, &["init", "--quiet", "--initial-branch", "trunk"]);
         git(&root, &["config", "commit.gpgsign", "false"]);
         write(&root, "harness/project.toml", PROJECT);
@@ -241,10 +240,25 @@ tool = "git harness"
     }
 
     #[test]
+    fn a_finished_project_leaves_no_files_and_keeps_its_peer() {
+        let peer = project("repeat");
+        write(&peer, "marker", "live");
+        let finished = {
+            let root = project("repeat");
+            assert_eq!(peer.file_name(), root.file_name());
+            root.parent().unwrap().to_path_buf()
+        };
+        assert!(!finished.try_exists().unwrap());
+        assert_eq!(
+            std::fs::read_to_string(peer.join("marker")).unwrap(),
+            "live"
+        );
+    }
+
+    #[test]
     fn before_the_first_commit() {
         let root = project("unborn");
         assert_first_run(&root);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -252,7 +266,6 @@ tool = "git harness"
         let root = project("default");
         commit(&root, "chore: start the project");
         assert_first_run(&root);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -261,7 +274,6 @@ tool = "git harness"
         commit(&root, "chore: start the project");
         git(&root, &["switch", "--quiet", "--create", "feat/x"]);
         assert_first_run(&root);
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// Once the work branch has its own commit, it has a merge base with the project file's
@@ -277,7 +289,6 @@ tool = "git harness"
         assert!(!text.contains("first run"), "{text}");
         assert_eq!(label_of(&rows, "commits"), Some("PASS"), "{text} {rows:?}");
         assert_eq!(code, Some(0), "{text}");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A failing step still fails on a first run: the empty base hides nothing.
@@ -289,6 +300,5 @@ tool = "git harness"
         let (code, text, rows) = verify(&root);
         assert_eq!(code, Some(1), "{text}");
         assert_eq!(label_of(&rows, "check"), Some("FAIL"), "{rows:?}");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -4,7 +4,11 @@
 //! the snapshot, and the next run's change set starts there.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use harness_runner::scaffold::source::own_repo;
 
     use std::fmt::Write as _;
@@ -56,15 +60,9 @@ tool = "sh"
         std::fs::write(full, text).unwrap();
     }
 
-    /// A folder outside any git checkout, under the system temp folder.
-    fn folder(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-no-vcs-{}", std::process::id()))
-            .join(name);
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
-        std::fs::create_dir_all(&root).unwrap();
+    /// A folder with Git disabled in its project settings.
+    fn folder(name: &str) -> Scratch {
+        let root = Scratch::new(name);
         write(&root, "harness/gates.toml", GATES);
         write(&root, "harness/quality.toml", QUALITY);
         write(
@@ -283,7 +281,7 @@ ln {option} "$PWD/source.xml" "$1""#
     }
 
     #[cfg(unix)]
-    fn pinned_project(name: &str, steps: &[(&str, &str)]) -> PathBuf {
+    fn pinned_project(name: &str, steps: &[(&str, &str)]) -> Scratch {
         use std::os::unix::fs::PermissionsExt;
         let root = folder(&format!("version_probe_{name}"));
         let mut gates = String::from("version = 1\n[repo]\ndefault_branch = 'main'\n");
@@ -330,7 +328,7 @@ test "$1" != broken
     }
 
     #[cfg(unix)]
-    fn binary_project(name: &str) -> (PathBuf, String) {
+    fn binary_project(name: &str) -> (Scratch, String) {
         use harness_runner::commands::tools_install::record_path;
         use harness_runner::hash::sha256_file;
         let root = pinned_project(name, &[("lint", "fake")]);
@@ -953,7 +951,7 @@ test -f .artifacts/release";
         );
     }
 
-    fn tiers(name: &str) -> PathBuf {
+    fn tiers(name: &str) -> Scratch {
         let root = folder(name);
         let mut gates = GATES.to_owned();
         let mut quality = QUALITY.to_owned();
@@ -1280,12 +1278,7 @@ when_changed = ["src/**"]
             "python_nogit_fixture: python3 is not on PATH; install it to run this test"
         );
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/python-nogit");
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-no-vcs-{}", std::process::id()))
-            .join("python-nogit");
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
+        let root = Scratch::new("python-nogit");
         copy(&source, &root);
         let (output, lines) = verify(&root);
         assert_eq!(output.status.code(), Some(0), "{lines:?}");
@@ -1312,7 +1305,7 @@ when_changed = ["src/**"]
     }
 
     /// Two independent units. Both programs read a shared input outside their own folder.
-    fn units(name: &str) -> PathBuf {
+    fn units(name: &str) -> Scratch {
         let root = folder(name);
         let mut project = String::from(
             "[workspace]\nlayout = \"monorepo\"\nvcs = \"none\"\n[scope]\nbuild_inputs = [\"shared/**\"]\n",

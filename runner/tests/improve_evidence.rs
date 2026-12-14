@@ -1,19 +1,19 @@
 //! Verify the evidence for a planted test with the runner's command line.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use std::fmt::Write as _;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
 
     use harness_runner::ledger::{self, Class, Entry};
 
-    fn project(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("improve-{name}-{}", std::process::id()));
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
+    fn project(name: &str) -> Scratch {
+        let root = Scratch::new(&format!("improve-{name}-{}", std::process::id()));
         std::fs::create_dir_all(root.join("harness")).unwrap();
         std::fs::write(
             root.join("harness/project.toml"),

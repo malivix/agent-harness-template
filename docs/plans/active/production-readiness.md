@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [cleanup trial](#what-remains-after-the-integration-tests) covers eight suites under
+`runner/tests/`, their shared `support/mod.rs`, the rulings and this plan.
+
 The [staged trial](#can-an-unstaged-edit-hide-a-staged-failure) covers `runner/src/git{.rs,/staged.rs}`,
 `runner/src/commands/verify{.rs,/ledger_rows.rs}`, `runner/tests/first_run.rs` and `tools/probe_gate_reports.py`.
 Update the delivery skill, harness standard, pack guide, threats, rulings and this plan.
@@ -4494,3 +4497,28 @@ On macOS ARM64 with 5,007 paths the medians were 0.530 s before, 0.577 s for mat
 These timings cover a shell check and cleanup. A cold package build can cost more.
 
 Keep the [limits](../../../THREATS.md#t-07) in mind. Repeat on the committed tree before delivery.
+
+## What remains after the integration tests?
+
+In `runner/`, use a fresh absolute `CARGO_TARGET_DIR` under the checkout.
+Run twice. Count all entries under its `tmp/` after each run.
+
+```sh
+cargo test --locked --offline --test first_run --test monorepo --test no_vcs \
+  --test install_tier --test improve_evidence --test stats --test multi_repo --test ci_base
+```
+
+| macOS ARM64, first run | Entries at `423a553` | With R-244 |
+| --- | ---: | ---: |
+| Seven suites with process IDs in paths | 4,239 | 0 |
+| Reusable `ci-base` folder | 7,787 | 0 |
+
+All 145 earlier tests passed. Two new tests check a live peer and a linked worktree.
+Use the pinned Rust components. Without them, the offline Linux worker failed 13 base builds.
+On macOS, reserve `case-$$-0` with a marker before the shell starts the first-run test binary with `exec`.
+Run `--exact tests::before_the_first_commit` with Git missing, then with Git on the path.
+Both runs kept the marker and removed the new folder.
+
+An abrupt stop can leave a folder. The next test skips it.
+Keep [separate checkouts](#can-two-runner-test-processes-share-a-checkout) for the full suite.
+This trial excludes the shared unit-test fixtures and optional external tests.

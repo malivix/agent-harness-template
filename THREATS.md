@@ -12,7 +12,7 @@ Date: 2026-12-14
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Pass the JUnit output path as an argument. Add no environment variables. Keep private data out of reports. Keep credentials off the worker. Run each job on a disposable worker. |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Pass the JUnit output path as an argument. Add no environment variables. Keep private data out of reports. Keep credentials off the worker. Run each job on a disposable worker. Keep [list checkouts](#t-06) private. |
 | Test | [Installer clients](runner/tests/install_tier.rs), [program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 
@@ -27,7 +27,7 @@ Other checks can inherit the parent environment.
 | Asset | Build locks and unrelated processes on the worker. |
 | Attacker | A contributor whose build, test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Give the merge-base Cargo build its own setup deadline and a [private checkout](#t-06). Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Stop on the first read error. Require both streams to close and the process to exit before the deadline for success. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
+| Mitigation | Give the merge-base Cargo build its own setup deadline and a [private checkout](#t-06). Reserve separate paths for test discovery. Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Stop on the first read error. Require both streams to close and the process to exit before the deadline for success. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
 | Test | [Deadline before reap](runner/src/child.rs), [Base build overflow, separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [registry overflow, download, package, init and doctor locks](runner/tests/install_tier.rs) |
 | Last review | 2026-12-14 |
 
@@ -84,13 +84,13 @@ Use isolated workers. Fixed filenames still require exclusive access.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs) |
-| Asset | Active builds, offline worktree registrations and the base runner's Cargo settings. |
+| Paths | [Base checkout](runner/src/commands/verify/base_run.rs), [Git cleanup](runner/src/git.rs), [inventory checkout](runner/src/checks/inventory_checkout.rs), [Rust listing](runner/src/checks/test_integrity/listing.rs), [language listing](runner/src/checks/test_lists.rs) |
+| Asset | Active builds, test lists, offline worktree registrations and the base runner's Cargo settings. |
 | Attacker | A concurrent job shares a temporary folder. A path alias points into the branch checkout. |
 | STRIDE | Tampering, denial of service |
-| Mitigation | Resolve the parent outside the checkout. Create a fresh folder exclusively. Remove the job's own worktree without a global prune. |
-| Test | [Overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs) |
+| Mitigation | Resolve the runner build parent outside the checkout. Give each test inventory its own folder under project scratch. Reserve each folder exclusively. Remove only the job's own worktree without a global prune. |
+| Test | [Overlap, failed hook, offline registration and alias](runner/tests/ci_base.rs), [two active inventories](runner/src/checks/inventory_checkout.rs), [language test removal](runner/src/checks/test_lists.rs) |
 | Last review | 2026-12-14 |
 
-Use a trusted temporary parent. A writer with the same permissions can replace files during the build.
+Use trusted temporary and scratch folders. A writer with the same permissions can replace files during the build.
 Discard the worker after interruption. A new job cannot know whether an older worktree is still in use.

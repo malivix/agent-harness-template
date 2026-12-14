@@ -342,25 +342,10 @@ fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError>
         checkout_error(&format!("cannot prepare the base checkout: {error}"))
     };
     let resolved = checked_parent(root, parent)?;
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
     let name = prefix
         .file_name()
         .ok_or_else(|| checkout_error("missing folder name"))?;
-    let id = std::process::id();
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let dir = resolved
-        .join(name)
-        .with_added_extension(format!("{id}-{stamp}"));
-    builder.create(&dir).map_err(failed)?;
-    Ok(dir)
+    git::reserve_checkout(&resolved.join(name)).map_err(failed)
 }
 
 /// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`

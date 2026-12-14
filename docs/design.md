@@ -146,6 +146,8 @@ Rust test discovery and the merge base runner build each use a fresh `.harness-c
 in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.
 The base runner reserves a new path outside the checkout for each build (R-226).
 It removes only its own worktree. A stopped worker can leave files for the worker host to discard.
+Both test inventories reserve private worktrees in project scratch space (R-227).
+Each removes its own checkout. Never infer that a folder is stale from its commit ID.
 The head keeps its own build for later tests.
 
 **Folder without Git.** Each tier has its own file under `.harness/state/`.

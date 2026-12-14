@@ -8,6 +8,7 @@ use std::process::Command;
 
 use super::matching::Move;
 use super::{FIX, QM};
+use crate::checks::inventory_checkout::Inventory;
 use crate::checks::phases::Phase;
 use crate::config::tools;
 use crate::exit::HarnessError;
@@ -233,19 +234,6 @@ fn run_list(
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Clears `dir` for a new scratch worktree. A folder there that is not a worktree, such as
-/// one a killed run left, is deleted.
-pub(super) fn prepare_scratch(root: &Path, dir: &Path) -> Result<(), HarnessError> {
-    if git::worktree_remove(root, dir).is_ok() {
-        return Ok(());
-    }
-    std::fs::remove_dir_all(dir).map_err(|error| HarnessError::Environment {
-        what: format!("cannot remove {}: {error}", dir.display()),
-        install: "delete the folder by hand, then run the check again".to_owned(),
-    })?;
-    git::worktree_remove(root, dir)
-}
-
 /// A shared Cargo folder can leave the base binary fresh for the next head run.
 /// Override both environment and project settings inside the disposable worktree.
 fn base_command(root: &Path, dir: &Path) -> Result<Command, HarnessError> {
@@ -260,18 +248,14 @@ fn base_command(root: &Path, dir: &Path) -> Result<Command, HarnessError> {
 ///
 /// # Errors
 ///
-/// Returns the error of git, of removing a stale folder, or of `cargo nextest list`.
+/// Returns the error of git, of removing the checkout, or of `cargo nextest list`.
 pub fn merge_base_listing(
     root: &Path,
     base: &str,
     check: &mut crate::checks::CheckRun,
 ) -> Result<Option<String>, HarnessError> {
-    let dir = crate::config::project::scratch_of(root)
-        .join("xtask-merge-base")
-        .join(base);
-    check.measure(Phase::BaseCheckout, |_| {
-        prepare_scratch(root, &dir)?;
-        git::worktree_add(root, &dir, base)
+    let dir = check.measure(Phase::BaseCheckout, |_| {
+        Inventory::Rust.checkout(root, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
         check
@@ -282,7 +266,7 @@ pub fn merge_base_listing(
     } else {
         Ok(None)
     };
-    let removed = check.measure(Phase::BaseCleanup, |_| git::worktree_remove(root, &dir));
+    let removed = check.measure(Phase::BaseCleanup, |_| git::remove_checkout(root, &dir));
     let listing = listing?;
     removed?;
     Ok(listing)

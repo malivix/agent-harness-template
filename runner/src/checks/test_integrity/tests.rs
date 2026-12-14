@@ -950,7 +950,7 @@ fn a_listing_that_is_not_nextest_json_is_an_error() {
 }
 
 #[test]
-fn a_scratch_folder_that_is_not_a_worktree_is_replaced() {
+fn owned_inventory_cleanup_handles_partial_and_registered_checkouts() {
     let (fixture, base) = branch(
         "test_integrity_a_scratch_folder_that_is_not_a_worktree_is_replaced",
         KEEP,
@@ -962,13 +962,13 @@ fn a_scratch_folder_that_is_not_a_worktree_is_replaced() {
         .join(&base);
     fixture.write(
         &format!("target/xtask-merge-base/{base}/left-over.txt"),
-        "a killed run left this\n",
+        "a failed checkout left this\n",
     );
-    listing::prepare_scratch(fixture.root(), &dir).unwrap();
+    crate::checks::inventory_checkout::discard_owned(fixture.root(), &dir).unwrap();
     assert!(!dir.exists());
     git::worktree_add(fixture.root(), &dir, &base).unwrap();
     assert!(dir.join("crates/a/src/lib.rs").is_file());
-    listing::prepare_scratch(fixture.root(), &dir).unwrap();
+    crate::checks::inventory_checkout::discard_owned(fixture.root(), &dir).unwrap();
     assert!(!dir.exists());
 }
 

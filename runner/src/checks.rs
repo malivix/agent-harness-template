@@ -15,6 +15,7 @@ pub(crate) mod doc_text;
 pub mod fails_first;
 pub mod generated_drift;
 pub mod in_flight;
+mod inventory_checkout;
 pub mod links;
 pub mod members;
 pub mod protected_diff;

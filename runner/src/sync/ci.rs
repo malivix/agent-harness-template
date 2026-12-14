@@ -173,10 +173,12 @@ fn install_pinned(repository: &str, revision: &str, install: &str) -> String {
 
 const BUILD: &str = "sh ./ci-install.sh \"$root\"";
 
-/// Never publish a failed build or reuse an executable from another job.
+/// A stable build path lets isolated workers reuse compiler cache entries.
+/// Claim a fresh folder. Never use a previous job's files, even on a retry.
 fn install_privately(command: &str) -> String {
     format!(
-        "root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && {command} && \
+        "root=\"${{RUNNER_TEMP:?}}/harness-install\" && \
+         {{ mkdir -m 700 \"$root\" 2>/dev/null || root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\"); }} && {command} && \
          test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\""
     )
 }
@@ -551,6 +553,7 @@ mod tests {
         let entry = std::fs::read_to_string(path).unwrap();
         let folder = std::path::Path::new(entry.trim());
         assert!(folder.starts_with(&temporary));
+        assert_eq!(folder, temporary.join("harness-install/bin"));
         assert!(
             folder
                 .parent()
@@ -562,6 +565,50 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(installed.stdout, b"pinned\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_install_never_enters_an_occupied_path() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let job = crate::fixture::Fixture::new("occupied install");
+        let reserved = job.root().join("harness-install");
+        let existing = job.root().join("existing");
+        std::fs::create_dir(&existing).unwrap();
+        let path = job.root().join("entries");
+        let line = install_privately(
+            r#"mkdir "$root/bin" && touch "$root/bin/harness" && chmod +x "$root/bin/harness""#,
+        );
+        let run = |entries: &std::path::Path| {
+            let result = std::process::Command::new("sh")
+                .args(["-ec", &line])
+                .env("RUNNER_TEMP", job.root())
+                .env("GITHUB_PATH", entries)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+        };
+        let initial = job.root().join("initial");
+        run(&initial);
+        let entry = std::fs::read_to_string(initial).unwrap();
+        assert_eq!(std::path::Path::new(entry.trim()), reserved.join("bin"));
+        assert_eq!(reserved.metadata().unwrap().permissions().mode() & 0o077, 0);
+        std::fs::rename(&reserved, job.root().join("prior")).unwrap();
+        symlink(&existing, &reserved).unwrap();
+        run(&path);
+        run(&path);
+        assert!(reserved.is_symlink());
+        assert!(!existing.join("bin").exists());
+        let names = std::fs::read_to_string(path).unwrap();
+        let paths: Vec<_> = names.lines().map(std::path::Path::new).collect();
+        assert_eq!(paths.len(), 2);
+        assert_ne!(paths.first(), paths.last());
+        for folder in paths {
+            let root = folder.parent().unwrap();
+            assert_eq!(root.parent(), Some(job.root()));
+            assert_eq!(root.metadata().unwrap().permissions().mode() & 0o077, 0);
+            assert!(folder.join("harness").is_file());
+        }
     }
 
     /// S13: a tag can move, a commit cannot. `[harness] runner_rev` (SHA-1 or SHA-256 hex)
@@ -580,7 +627,8 @@ mod tests {
                      git -C \"$RUNNER_TEMP/harness-runner\" checkout --quiet --detach {rev} && \
                      (cd \"$RUNNER_TEMP/harness-runner\"/runner && \
                      test \"$(git rev-parse HEAD)\" = {rev} && \
-                     if test -f ci-install.sh; then root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && \
+                     if test -f ci-install.sh; then root=\"${{RUNNER_TEMP:?}}/harness-install\" && \
+                     {{ mkdir -m 700 \"$root\" 2>/dev/null || root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\"); }} && \
                      sh ./ci-install.sh \"$root\" && test -x \"$root/bin/harness\" && \
                      printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\"; \
                      else cargo install --locked --path .; fi)"

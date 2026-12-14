@@ -50,3 +50,16 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.require_change(previous, current)
         probe.require_change(b"a", b"b")
+
+    def test_limit_diagnostics_before_accepting_a_fault_marker(self):
+        import sys
+
+        from bounded_output import OutputTooLarge, run_bounded
+
+        code = (
+            'import sys; sys.stderr.write("native_cache_fault" + "x"*512); sys.exit(1)'
+        )
+        with self.assertRaises(OutputTooLarge):
+            run_bounded([sys.executable, "-c", code], 32, 5, diagnostic=True)
+        result = run_bounded([sys.executable, "-c", code], 1024, 5, diagnostic=True)
+        self.assertTrue(probe.detected(result, False))

@@ -119,7 +119,8 @@ python3 -I -B tools/probe_native_cache.py --compiler c++ --direct
 ```
 
 The first command sets `SCCACHE_DIRECT=false`. The second enables [preprocessor caching](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Local.md).
-Each starts a private local server. Neither command uses the project's sources or remote cache settings.
+Each starts a private local server. Allow 15 seconds and 128 KiB of captured output per command.
+Each object must fit in 1 MiB. Neither command uses the project's sources or remote cache settings.
 
 | Exit | Action |
 | --- | --- |

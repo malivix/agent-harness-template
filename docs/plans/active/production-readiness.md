@@ -30,7 +30,7 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
-The [native cache trial](#can-a-cache-hit-change-a-native-object) covers `tools/probe_native_cache.py`,
+The [native cache trial](#can-a-cache-hit-change-a-native-object) covers `tools/probe_native_cache.py`, `tools/bounded_output.py`,
 `tools/test_probe_native_cache.py`, the CI tools guide, the tool threat model, this plan and the rulings.
 
 The [held settings trial](#can-a-clean-sync-keep-an-older-runner) covers `runner/src/sync.rs`,

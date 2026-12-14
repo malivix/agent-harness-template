@@ -9,6 +9,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Isolated mode omits the trusted script directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bounded_output import run_bounded
+from ci_tools import chunks
+
+MAX_OBJECT = 1024 * 1024
+MAX_OUTPUT = 128 * 1024
+COMMAND_SECONDS = 15
+
 
 def hits(report, direct):
     """Count hits only when the server confirms the requested mode."""
@@ -56,9 +65,12 @@ def trial(root, compiler, direct):
     }
 
     def call(*args, cwd=root, check=True):
-        return subprocess.run(
-            args, cwd=cwd, env=env, capture_output=True, check=check, timeout=15
+        result = run_bounded(
+            args, MAX_OUTPUT, COMMAND_SECONDS, env, cwd=cwd, diagnostic=not check
         )
+        if check:
+            result.check_returncode()
+        return result
 
     def count():
         stats = call("sccache", "--show-stats", "--stats-format=json")
@@ -73,7 +85,7 @@ def trial(root, compiler, direct):
         result = call(*args, cwd=folder, check=not fault)
         if fault:
             return detected(result, obj.exists())
-        data = obj.read_bytes()
+        data = b"".join(chunks(obj, MAX_OBJECT))
         if not data:
             raise ValueError("empty object")
         return data
@@ -89,10 +101,10 @@ def trial(root, compiler, direct):
             require_hit(before, count())
         return plain
 
-    call("sccache", "--start-server")
-    if not sock.is_socket():
-        raise ValueError("private server socket missing")
     try:
+        call("sccache", "--start-server")
+        if not sock.is_socket():
+            raise ValueError("private server socket missing")
         for name in ("one", "two"):
             folder = root / name
             folder.mkdir()
@@ -106,8 +118,11 @@ def trial(root, compiler, direct):
             require_change(absolute, original)
             compare(folder, relative, f"{name}/repeat", repeat=True)
         stamp = header.stat()
-        header.write_text(header.read_text().replace("7", "9"))
+        header.write_text("const char *file = __FILE__; int value = 9;\n")
         os.utime(header, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        changed = header.stat()
+        if (stamp.st_size, stamp.st_mtime_ns) != (changed.st_size, changed.st_mtime_ns):
+            raise ValueError("could not preserve header size and modification time")
         require_change(original, compare(folder, relative, "edit/relative"))
         require_change(absolute, compare(folder, source, "edit/absolute"))
         header.write_text("#error native_cache_fault\n")
@@ -118,7 +133,8 @@ def trial(root, compiler, direct):
         print(f"8 object comparisons, 1 planted error, {count()} total hits")
         return mismatches
     finally:
-        call("sccache", "--stop-server")
+        if sock.is_socket():
+            call("sccache", "--stop-server")
 
 
 def main():
@@ -136,14 +152,15 @@ def main():
             failures = trial(
                 Path(work).resolve(), os.path.abspath(compiler), args.direct
             )
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
         print(
-            f"Incomplete trial. Check the compiler and sccache. {error}",
+            "CACHE-02 Incomplete trial. Check the compiler, sccache and trial limits.",
             file=sys.stderr,
         )
         return 2
     if failures:
-        print("Mismatch in", ", ".join(failures))
+        print("CACHE-01 Mismatch in", ", ".join(failures))
+        print("Reject this mode. Compare with the uncached compiler.")
         return 1
     print("Both repeated compiles hit. All controls matched.")
     return 0

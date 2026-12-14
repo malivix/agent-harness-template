@@ -162,28 +162,28 @@ tool = "sh"
     }
 
     #[cfg(unix)]
-    fn pinned_project(name: &str, steps: &[&str]) -> PathBuf {
+    fn pinned_project(name: &str, steps: &[(&str, &str)]) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let root = folder(name);
+        let root = folder(&format!("version_probe_{name}"));
         let mut gates = String::from("version = 1\n[repo]\ndefault_branch = 'main'\n");
         let mut quality = String::from("version = 1\n");
-        for step in steps {
+        for (step, key) in steps {
             quality.push_str(
                 &QUALITY
                     .split_once('\n')
                     .unwrap()
                     .1
                     .replace("build", step)
-                    .replace("\"sh\"", "\"fake\""),
+                    .replace("\"sh\"", &format!("\"{key}\"")),
             );
             writeln!(
                 gates,
                 r#"
 [[fast]]
 id = "{step}"
-program = "fake"
+program = "{key}"
 args = ["{step}"]
-tool = "fake"
+tool = "{key}"
 parser = "exit-code"
 measure = "QM-01"
 timeout_s = 5"#
@@ -210,8 +210,32 @@ test "$1" != broken
 
     #[cfg(unix)]
     #[test]
+    fn doctor_version_probe_cannot_read_the_review_token() {
+        let root = folder("doctor_probe");
+        write(
+            &root,
+            "harness/project.toml",
+            r#"[workspace]
+layout = "folder"
+vcs = "none"
+[doctor]
+probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo private; fi']]
+"#,
+        );
+        let output = as_person()
+            .current_dir(&root)
+            .env("GH_TOKEN", "synthetic")
+            .arg("doctor")
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&output.stdout);
+        assert!(report.contains("toolchain: private"), "{output:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn version_probe_cannot_read_the_review_token() {
-        let root = pinned_project("token", &["lint"]);
+        let root = pinned_project("token", &[("lint", "fake")]);
         let output = verify_pins(&root);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
@@ -222,8 +246,34 @@ test "$1" != broken
 
     #[cfg(unix)]
     #[test]
+    fn version_probe_checks_each_distinct_key_before_running_gates() {
+        let root = pinned_project(
+            "keys",
+            &[("lint", "fake"), ("format", "fake"), ("scan", "other")],
+        );
+        let pins = std::fs::read_to_string(root.join("harness/tools.toml")).unwrap();
+        write(
+            &root,
+            "harness/tools.toml",
+            &format!(
+                "{pins}[tool.other]\nversion = '1.2.4'\nsource = 'https://example.test/other'\n"
+            ),
+        );
+        let bin = root.join(".harness/tools/bin");
+        std::fs::copy(bin.join("fake"), bin.join("other")).unwrap();
+        let output = verify_pins(&root);
+        assert_eq!(output.status.code(), Some(4), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("step scan needs other 1.2.4"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("calls")).unwrap(),
+            "--version\n--version\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn shared_version_probe_keeps_every_gate_and_expires_after_verify() {
-        let root = pinned_project("shared", &["lint", "broken"]);
+        let root = pinned_project("shared", &[("lint", "fake"), ("broken", "fake")]);
         let output = verify_pins(&root);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(

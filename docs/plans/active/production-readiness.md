@@ -31,7 +31,7 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 ## Paths
 
 The [version trial](#can-steps-share-a-tool-version-check) covers `runner/src/commands/verify/pins.rs`,
-`runner/src/config/tools.rs`, `runner/tests/no_vcs.rs`, the harness standard, threats, rulings and this plan.
+`runner/src/config/tools.rs`, `runner/src/commands/doctor.rs`, `runner/tests/no_vcs.rs`, the harness standard, threats, rulings and this plan.
 
 The installed runner trial covers `runner/src/config/project/{extra,trusted}.rs`, `runner/src/sync.rs`,
 `runner/src/sync/{ci,codeowners}.rs`, `runner/src/commands/upgrade.rs`,
@@ -3330,7 +3330,9 @@ The trial excludes remote transfers and hosted image setup. Repeat on the adopte
 
 Yes, within one verify run. The two-step CLI test counted two probes before the change and one after it.
 Both commands ran. A bad second command failed. A new pin stopped the next run with exit 4 before either command ran.
-A synthetic parent token reached the old probe. The new probe did not see it.
+A synthetic parent token reached the old version and doctor probes. Neither saw it after the fix.
+With two keys, the second pin failed before any gate ran. Using one result for all keys missed this failure.
+Two limits remain. A version command can stall. A local override can report a different copy from the one on the step path.
 
 | Steps | Median at `733f574` | Median with R-211 |
 | ---: | ---: | ---: |

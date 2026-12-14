@@ -41,6 +41,7 @@ pub struct ToolFact {
 /// The first line of a program's stdout, when it runs and succeeds.
 fn first_line(program: &str, args: &[&str], folder: &Path) -> Option<String> {
     let output = Command::new(program)
+        .env_remove("GH_TOKEN")
         .args(args)
         .current_dir(folder)
         .output()

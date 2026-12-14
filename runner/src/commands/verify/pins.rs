@@ -101,9 +101,9 @@ pub(super) fn check(
         let ran = running_version(tools_root, tool, path)?;
         Ok(Some(format!("UNPINNED {key} {ran} (pin {})", tool.version)))
     };
-    let mut notes = BTreeMap::new();
+    let mut probe_results = BTreeMap::new();
     for (step, key) in wanted {
-        let note = match notes.entry(key) {
+        let note = match probe_results.entry(key) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => entry.insert(probe(step, key)?),
         };

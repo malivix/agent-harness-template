@@ -8,7 +8,7 @@ Date: 2026-12-14
 
 | Field | Value |
 | --- | --- |
-| Paths | [Gate settings](runner/src/config/gates.rs), [program launch](runner/src/commands/verify.rs), [step environment](runner/src/verify/run_step.rs), [test lists](runner/src/checks/test_lists.rs), [tool versions](runner/src/config/tools.rs) |
+| Paths | [Gate settings](runner/src/config/gates.rs), [program launch](runner/src/commands/verify.rs), [step environment](runner/src/verify/run_step.rs), [test lists](runner/src/checks/test_lists.rs), [tool versions](runner/src/config/tools.rs), [doctor](runner/src/commands/doctor.rs) |
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |

@@ -4,6 +4,7 @@ import hashlib
 import json
 import multiprocessing
 import os
+import shlex
 import sys
 import unittest
 from contextlib import ExitStack
@@ -539,6 +540,21 @@ test ! -f broken
         self.assertFalse((isolated / ".artifacts/substitute").exists())
         result = run(isolated, HARNESS, "verify", "fast", expected=1)
         self.assertIn("FAIL      unit:", result)
+
+    def test_commit_all_while_git_holds_the_index_lock(self):
+        hook = self.source / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f"#!/bin/sh\nexec {shlex.quote(str(HARNESS))} verify fast --staged --step unit\n")
+        hook.chmod(0o755)
+        (self.source / "note").write_text("only this")
+        run(self.source, "git", "-c", "user.name=Trial", "-c", "user.email=t@example.invalid",
+            "commit", "-qam", "docs: change one tracked file")
+        self.assertEqual(run(self.source, "git", "show", "HEAD:note"), "only this")
+        gate, = (self.source / ".artifacts/verify").glob("*/gate.json")
+        data = json.loads(gate.read_text())
+        self.assertTrue(data["staged"])
+        self.assertFalse(data["clean"])
+        self.assertTrue(data["lines"][0].startswith("PASS      unit:"))
 
     def test_staged_mode_wins_over_local_filemode_setting(self):
         gates = self.source / "harness/gates.toml"

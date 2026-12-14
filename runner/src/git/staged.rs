@@ -90,11 +90,32 @@ fn matches_index(root: &Path, index: Index) -> Result<bool, HarnessError> {
     }))
 }
 
+/// Git can hold index.lock while it calls the hook with a temporary index.
+/// Compare the normal index without asking Git to lock or write it.
+fn same_index(root: &Path, tree: &str) -> Result<bool, HarnessError> {
+    let output = super::run(
+        root,
+        &[
+            "diff-index",
+            "--cached",
+            "--quiet",
+            "--ignore-submodules=none",
+            tree,
+            "--",
+        ],
+    )?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(fault("compare the Git indexes")),
+    }
+}
+
 impl Snapshot {
     pub(crate) fn new(source: &Path) -> Result<Self, HarnessError> {
         let head = super::commit_of(source, "HEAD")?;
         let tree = tree_id(source, Index::Keep)?;
-        if matches_index(source, Index::Keep)? && tree == tree_id(source, Index::Drop)? {
+        if same_index(source, &tree)? && matches_index(source, Index::Keep)? {
             return Ok(Self {
                 private: None,
                 head,
@@ -171,7 +192,7 @@ impl Snapshot {
             return Ok(false);
         }
         let Some(root) = &self.private else {
-            return matches_index(source, Index::Keep);
+            return Ok(same_index(source, &self.tree)? && matches_index(source, Index::Keep)?);
         };
         Ok(self.head == super::commit_of(root, "HEAD")?
             && self.tree == tree_id(root, Index::Drop)?

@@ -4474,6 +4474,7 @@ Then run `python3 -B -m unittest tools.probe_gate_reports.IsolatedRepeat` at the
 | Trial | First result | After repair |
 | --- | --- | --- |
 | Relative hook index and path filter | Skip | Selected and failed |
+| Valid `git commit -a` with pre-commit active | Index lock error | Committed |
 | Matching checkout with ignored dependency | Missing in private copy | Used installed copy |
 | Program stages another file | Passed | UNKNOWN in gate and CLI |
 | Staged deletion with ignored copy | Passed | Failed |

@@ -1569,9 +1569,17 @@ fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {
     }
 }
 
-#[test]
-fn slowest_steps_keep_ties_in_plan_order_and_omit_unstarted_work() {
+fn timed_report(steps: &[StepTime]) -> Vec<String> {
     let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
+    let report = Report {
+        lines: vec!["totals".to_owned()],
+        code: ExitCode::Success,
+    };
+    step_time::with_phases(report, &ci, steps).lines
+}
+
+#[test]
+fn slowest_steps_keep_ties_in_plan_order() {
     let steps = [
         elapsed_step("first", 10),
         elapsed_step("second", 10),
@@ -1579,45 +1587,71 @@ fn slowest_steps_keep_ties_in_plan_order_and_omit_unstarted_work() {
         elapsed_step("last", 10),
         elapsed_step("short", 0),
     ];
-    let run = |values: &[StepTime]| {
-        let report = Report {
-            lines: vec!["totals".to_owned()],
-            code: ExitCode::Success,
-        };
-        step_time::with_phases(report, &ci, values).lines
-    };
     assert_eq!(
-        run(&steps),
+        timed_report(&steps),
         ["Slowest steps (ms) longest=77 first=10 second=10", "totals"]
     );
-    assert_eq!(
-        run(&[waiting_step(), elapsed_step("tiny", 0)]),
-        ["Slowest steps (ms) tiny=0", "totals"]
-    );
-    assert_eq!(run(&[waiting_step()]), ["totals"]);
 }
 
 #[test]
-fn slowest_steps_limit_names_and_keep_existing_output() {
-    let ci = parse_options(&args(&["full", "--ci"])).unwrap();
+fn slowest_steps_distinguish_zero_time_from_unstarted_work() {
+    assert_eq!(
+        timed_report(&[waiting_step(), elapsed_step("tiny", 0)]),
+        ["Slowest steps (ms) tiny=0", "totals"]
+    );
+    assert_eq!(timed_report(&[waiting_step()]), ["totals"]);
+}
+
+#[test]
+fn slowest_steps_replace_unit_names_and_long_ids_with_positions() {
     let steps = [
         elapsed_step("build@private\nname", 8),
         elapsed_step(&"x".repeat(200), 3),
         elapsed_step("test@api", 6),
     ];
-    let run = |options: &Options, code, lines| {
-        step_time::with_phases(Report { lines, code }, options, &steps).lines
-    };
-    let totals = || vec!["totals".to_owned()];
     assert_eq!(
-        run(&ci, ExitCode::Success, totals()),
+        timed_report(&steps),
         ["Slowest steps (ms) build@#1=8 test@#3=6 #2=3", "totals"]
     );
-    let full = vec!["detail".to_owned(); render::PASS_MAX];
-    assert_eq!(run(&ci, ExitCode::Success, full.clone()), full);
-    assert_eq!(run(&ci, ExitCode::Failed, totals()), totals());
-    for words in [vec!["full"], vec!["full", "--ci", "--from-base"]] {
-        let options = parse_options(&args(&words)).unwrap();
-        assert_eq!(run(&options, ExitCode::Success, totals()), totals());
-    }
+}
+
+#[test]
+fn slowest_steps_need_a_spare_line_before_the_totals() {
+    let ci = parse_options(&args(&["full", "--ci"])).unwrap();
+    let run = |lines| {
+        let report = Report {
+            lines,
+            code: ExitCode::Success,
+        };
+        step_time::with_phases(report, &ci, &[elapsed_step("build", 1)]).lines
+    };
+    let mut full = vec!["detail".to_owned(); render::PASS_MAX - 1];
+    full.push("totals".to_owned());
+    assert_eq!(run(full.clone()), full);
+    let spare = full[1..].to_vec();
+    full[render::PASS_MAX - 2] = "Slowest steps (ms) build=1".to_owned();
+    assert_eq!(run(spare), full);
+}
+
+#[test]
+fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
+    let run = |words: &[&str], code| {
+        let options = parse_options(&args(words)).unwrap();
+        let report = Report {
+            lines: vec!["totals".to_owned()],
+            code,
+        };
+        step_time::with_phases(report, &options, &[elapsed_step("lint", 5)]).lines
+    };
+    let ci = &["full", "--ci"];
+    assert_eq!(
+        run(ci, ExitCode::Success),
+        ["Slowest steps (ms) lint=5", "totals"]
+    );
+    assert_eq!(run(ci, ExitCode::Failed), ["totals"]);
+    assert_eq!(run(&["full"], ExitCode::Success), ["totals"]);
+    assert_eq!(
+        run(&["full", "--ci", "--from-base"], ExitCode::Success),
+        ["totals"]
+    );
 }

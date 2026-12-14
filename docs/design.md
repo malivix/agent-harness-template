@@ -47,6 +47,8 @@ The plan calls for prebuilt binaries after the owner publishes the repository.
 
 **Installation and version checks.** Generated CI uses `[ci] install_harness` if the project sets it.
 Otherwise, CI clones `[harness] template_repo` and installs from the commit in `[harness] runner_rev`.
+With that commit, an adopter can [verify a private worker copy](guide/ci-tools.md#reuse-the-installed-runner)
+before the source build. R-210 keeps the source checkout and the tool installer.
 An empty commit pin selects the tag `v<runner_version>` (R-30, R-81 and R-94).
 
 `harness doctor` checks the configured toolchain, pinned tools and Git hooks.

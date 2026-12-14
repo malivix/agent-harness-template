@@ -11,6 +11,34 @@ Choose one setup method. Keep the standard installer and every check.
 | Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
 | Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
 
+## Reuse the installed runner
+
+This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.
+First upgrade to a template and runner that support `ci.runner_fingerprint`.
+Keep `[ci] install_harness` and `[harness] crate_dir` empty. Use `harness` as the runner command.
+
+1. On a trusted worker, use a fresh clone at the reviewed `runner_rev` and clean Cargo output.
+   Run these commands from the clone root. Use the same OS, CPU and compatible system libraries in CI.
+
+```sh
+set -eu
+rev=$(git rev-parse HEAD)
+image=$(mktemp -d)
+(cd runner && cargo install --locked --path . --bin harness --root "$image")
+python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$image/bin/harness"
+```
+
+2. Keep the executable in a read-only worker image. Set `HARNESS_RUNNER_FILE` on the worker to its absolute path.
+   Keep the builder and its credentials out of PR jobs.
+3. Set `[ci] runner_fingerprint` to the printed digest in `harness/project.toml`.
+   Review the digest with the source commit. Follow the [two-PR procedure](README.md#5-the-owners-job).
+4. Check for `restored the pinned runner` in the install log. A miss builds the pinned source in private folders.
+   Check the [next step's PATH](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-system-path).
+
+Update the digest with each runner revision. Clear it to return to the default install.
+One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
+The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
+
 ## Use publisher releases on Linux
 
 This option needs Python 3.11 or later and an isolated x64 or ARM64 job.

@@ -71,15 +71,15 @@ pub fn install_line(project: &Project) -> String {
         return project.ci.install_harness.clone();
     }
     let repo = project.harness.template_repo.trim();
+    if !project.ci.runner_fingerprint.is_empty() {
+        return install_image(project, repo);
+    }
     let version = pinned_version(project);
     match runner_rev(project) {
         Some(Err(_)) => "echo \"[harness] runner_rev in harness/project.toml must be \
                          a full commit ID of 40 or 64 hex digits\" >&2 && exit 1"
             .to_owned(),
-        Some(Ok(rev)) if !repo.is_empty() => install_from(&format!(
-            "git clone --quiet {repo} {RUNNER_DIR} && \
-                 git -C {RUNNER_DIR} checkout --quiet --detach {rev}"
-        )),
+        Some(Ok(rev)) if !repo.is_empty() => install_from(&clone_revision(repo, rev)),
         _ if repo.is_empty() || version.is_empty() => {
             "echo \"set [harness] template_repo and [project] runner_version in \
              harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
@@ -99,6 +99,43 @@ const RUNNER_DIR: &str = "\"$RUNNER_TEMP/harness-runner\"";
 /// toolchain file and cargo settings of the project do not apply to it.
 fn install_from(clone: &str) -> String {
     format!("{clone} && (cd {RUNNER_DIR}/runner && cargo install --locked --path .)")
+}
+
+/// Only installed runners can use a worker copy. Keep the checkout for tool setup.
+/// Give the fallback build its own output too, even on a worker with Cargo settings.
+fn install_image(project: &Project, repo: &str) -> String {
+    const ERROR: &str = "echo 'runner_fingerprint requires a SHA-256, an installed harness, \
+                         template_repo and a full runner_rev' >&2 && exit 1";
+    let Some(Ok(rev)) = runner_rev(project) else {
+        return ERROR.to_owned();
+    };
+    let pin = &project.ci.runner_fingerprint;
+    if repo.is_empty()
+        || !project.harness.dir().is_empty()
+        || project.project.runner != "harness"
+        || pin.len() != 64
+        || !pin
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return ERROR.to_owned();
+    }
+    let clone = clone_revision(repo, rev);
+    format!(
+        "{clone} && (cd {RUNNER_DIR}/runner && test \"$(git rev-parse HEAD)\" = {rev} && \
+         root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\") && \
+         (python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\" || \
+         CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
+         cargo install --locked --path . --bin harness --root \"$root\") && \
+         test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\")"
+    )
+}
+
+fn clone_revision(repo: &str, rev: &str) -> String {
+    format!(
+        "git clone --quiet {repo} {RUNNER_DIR} && \
+         git -C {RUNNER_DIR} checkout --quiet --detach {rev}"
+    )
 }
 
 /// The lines that put the pinned template in `$RUNNER_TEMP/harness-template`: a clone of the
@@ -457,6 +494,42 @@ mod tests {
 
     fn text_of<'a>(outputs: &'a [Output], path: &str) -> &'a str {
         &outputs.iter().find(|out| out.path == path).unwrap().text
+    }
+
+    #[test]
+    fn only_a_commit_pin_can_restore_a_runner() {
+        let pin = "b".repeat(64);
+        let mut project: Project = toml::from_str(&format!(
+            "[ci]\nrunner_fingerprint = '{pin}'\n[harness]\ntemplate_repo = 'https://example.test/t'"
+        ))
+        .unwrap();
+        project.harness.crate_dir.clear();
+        project.project.runner_version = Some("0.1.0".to_owned());
+        assert!(install_line(&project).contains("exit 1"));
+        let fixture = crate::fixture::Fixture::new("ci_runner_image");
+        for rev in ["a".repeat(40), "c".repeat(64)] {
+            project.harness.runner_rev.clone_from(&rev);
+            let line = install_line(&project);
+            assert!(
+                line.contains(&format!("ci_runner.py {rev} {pin} ")),
+                "{line}"
+            );
+            assert!(line.contains("||") && line.contains("cargo install --locked"));
+            let outputs = workflows(fixture.root(), &project);
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+            assert_eq!(ci.matches(&line).count(), 3);
+            assert_eq!(scheduled.matches(&line).count(), 2);
+            assert_eq!(
+                ci.matches("harness tools install --skip-scheduled").count(),
+                2
+            );
+        }
+        for bad in ["echo bad", "--fingerprint", &pin[..40]] {
+            project.ci.runner_fingerprint = bad.to_owned();
+            let line = install_line(&project);
+            assert!(line.contains("exit 1") && !line.contains(bad), "{line}");
+        }
     }
 
     /// S14: a project with a pinned template gets an `upgrade --check` job that reports drift

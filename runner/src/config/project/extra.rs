@@ -95,6 +95,8 @@ pub struct Ci {
     /// The shell line that installs the runner binary. Empty (the default): the pinned runner
     /// of `[harness] template_repo` at `v<[project] runner_version>` (S13).
     pub install_harness: String,
+    /// Optional digest of the installed runner and its source commit.
+    pub runner_fingerprint: String,
     /// The gh CLI version.
     pub gh_version: String,
     /// Extra setup lines from the packs, such as a Python or Node setup; one `run:` each.
@@ -109,6 +111,7 @@ impl Default for Ci {
             rust_toolchain: "1.100.0".to_owned(),
             rust_components: strings(&["rustfmt", "clippy"]),
             install_harness: String::new(),
+            runner_fingerprint: String::new(),
             gh_version: "2.105.0".to_owned(),
             setup: Vec::new(),
             schedule: strings(&["17 3 * * *"]),

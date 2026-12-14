@@ -8,6 +8,10 @@ use crate::checks::protected_diff::core_globs;
 /// The rendered file at the first `[forge] codeowners` path.
 #[must_use]
 pub fn render(inputs: &Inputs<'_>) -> Output {
+    render_for(inputs, &inputs.project.harness.crate_dir)
+}
+
+pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
     let path = inputs
         .project
         .forge
@@ -43,7 +47,7 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
             }
         }
     }
-    let critical = critical_paths(inputs);
+    let critical = critical_paths(inputs, crate_dir);
     if !critical.is_empty() {
         lines.push("# critical paths for review".to_owned());
         for glob in critical {
@@ -72,12 +76,12 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
 /// lacks ([`core_globs`]: the compiled-in floor and the build inputs). A deleted or shortened
 /// table still leaves their owners, so `protected-diff` can find an owner to approve each
 /// critical change.
-fn critical_paths(inputs: &Inputs<'_>) -> Vec<String> {
+fn critical_paths(inputs: &Inputs<'_>, crate_dir: &str) -> Vec<String> {
     let mut paths = table_paths(inputs.policy.critical.as_ref());
     // Every core path `protected-diff` reads, the policy's `[core] paths` among them, so each
     // one has an owner who can approve it.
     let extra = table_paths(inputs.policy.core.as_ref());
-    for glob in core_globs(&inputs.project.harness.crate_dir, &extra) {
+    for glob in core_globs(crate_dir, &extra) {
         if !paths.contains(&glob) {
             paths.push(glob);
         }

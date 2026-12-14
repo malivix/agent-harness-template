@@ -107,3 +107,26 @@ Run `python3 -B -m unittest tools.test_ci_tools` to test the helper. The install
 
 Keep crate checks separate. In a three-crate trial, one package needed an undeclared dependency feature.
 Clippy failed with E0425 on that package alone. A combined run passed because its sibling enabled the feature.
+
+## Check a native compiler cache
+
+Use this optional trial on a disposable Linux or macOS worker. Use trusted tools on an absolute PATH.
+You need Python 3.11+, a C++ compiler and sccache with Unix socket support.
+
+```sh
+python3 -I -B tools/probe_native_cache.py --compiler c++
+python3 -I -B tools/probe_native_cache.py --compiler c++ --direct
+```
+
+The first command sets `SCCACHE_DIRECT=false`. The second enables [preprocessor caching](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Local.md).
+Each starts a private local server. Allow 15 seconds and 128 KiB of captured output per command.
+Each object must fit in 1 MiB. Neither command uses the project's sources or remote cache settings.
+
+| Exit | Action |
+| --- | --- |
+| 0 | All sample objects matched. Compare the real workload with a fresh build before rollout. |
+| 1 | `CACHE-01` Reject this mode. Check the named mismatches and the planted compiler error. |
+| 2 | `CACHE-02` Trial incomplete. Check the tool versions, hit counts and compiler. |
+
+See the [path trial](../plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object).
+Keep shared caches off until you test the actual worker paths, access controls and cache outages.

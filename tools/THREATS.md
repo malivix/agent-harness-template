@@ -2,7 +2,7 @@
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-13
+Date: 2026-12-14
 
 ## T-01
 
@@ -12,9 +12,9 @@ Date: 2026-12-13
 | Asset | The executable that the installer probes and the gate runs. |
 | Attacker | A cache writer who can replace a program and its hash record. |
 | STRIDE | Tampering |
-| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. |
+| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. Only the T-04 probe selects stderr for an expected failure. |
 | Test | [test_changed_binary_and_matching_sidecar](test_ci_tools.py) |
-| Last review | 2026-12-13 |
+| Last review | 2026-12-14 |
 
 The [worker setup](../docs/guide/ci-tools.md) assumes isolated workers.
 The helper cannot protect a compromised builder, compiler, host or workflow.
@@ -27,7 +27,7 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 | Asset | Tool bytes passed to the normal installer |
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
-| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. |
+| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. Downloads keep the stdout limit and deadline. The new diagnostic mode stays off. |
 | Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. |
 | Last review | 2026-12-14 |
 
@@ -48,3 +48,18 @@ Use a read-only archive mount. A miss can still incur the full source install co
 | Last review | 2026-12-14 |
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
+
+## T-04
+
+| Field | Value |
+| --- | --- |
+| Paths | [Native cache probe](probe_native_cache.py) |
+| Asset | Evidence that a local compiler cache preserves output |
+| Attacker | A previous build can leave stale output or run a conflicting server. |
+| STRIDE | Tampering and denial of service |
+| Risk | Stale objects, a different cache mode or a run without hits can mislead the reader. |
+| Mitigation | Start a private server with a fresh home, cache and socket. Check the mode, repeat hits, object bytes and a compiler error. Never run the objects. |
+| Test | [Evidence tests](test_probe_native_cache.py) and [two compiler trials](../docs/plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object) |
+| Last review | 2026-12-14 |
+
+Trust the worker, compiler and sccache. The trial cannot detect false counters from a compromised server.

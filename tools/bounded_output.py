@@ -14,26 +14,35 @@ class OutputTooLarge(ValueError):
 
 def read_output(arguments, limit_bytes, timeout_seconds, environment=None):
     """Read a bounded pipe. The same deadline covers silence, output and process exit."""
+    result = run_bounded(arguments, limit_bytes, timeout_seconds, environment)
+    result.check_returncode()
+    return result.stdout
+
+
+def run_bounded(arguments, limit_bytes, timeout_seconds, environment=None, *, cwd=None, diagnostic=False):
+    """Keep only the selected pipe. Preserve a failed exit for diagnostic checks."""
+    output = subprocess.DEVNULL if diagnostic else subprocess.PIPE
+    error = subprocess.PIPE if diagnostic else subprocess.DEVNULL
     end = monotonic() + timeout_seconds
     data = bytearray()
     with selectors.DefaultSelector() as selector, subprocess.Popen(
-        arguments, env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        arguments, env=environment, cwd=cwd, stdout=output, stderr=error
     ) as process:
+        pipe = process.stderr if diagnostic else process.stdout
         try:
-            selector.register(process.stdout, selectors.EVENT_READ)
+            selector.register(pipe, selectors.EVENT_READ)
             while True:
                 left = end - monotonic()
                 if left <= 0 or not selector.select(left):
                     raise subprocess.TimeoutExpired(arguments, timeout_seconds)
-                part = os.read(process.stdout.fileno(), min(CHUNK_BYTES, limit_bytes + 1 - len(data)))
+                part = os.read(pipe.fileno(), min(CHUNK_BYTES, limit_bytes + 1 - len(data)))
                 if not part:
                     break
                 data.extend(part)
                 if len(data) > limit_bytes:
                     raise OutputTooLarge(limit_bytes)
-            if process.wait(timeout=end - monotonic()):
-                raise subprocess.CalledProcessError(process.returncode, arguments)
+            code = process.wait(timeout=end - monotonic())
         finally:
             if process.poll() is None:
                 process.kill()
-    return data
+    return subprocess.CompletedProcess(arguments, code, None if diagnostic else data, data if diagnostic else None)

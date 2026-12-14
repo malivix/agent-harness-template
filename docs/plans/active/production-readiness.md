@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [native cache trial](#can-a-cache-hit-change-a-native-object) covers `tools/probe_native_cache.py`,
+`tools/test_probe_native_cache.py`, the CI tools guide, the tool threat model, this plan and the rulings.
+
 The [held settings trial](#can-a-clean-sync-keep-an-older-runner) covers `runner/src/sync.rs`,
 `runner/src/commands/{sync,upgrade}.rs`, `runner/src/commands/upgrade/tests.rs`, `runner/tests/first_run.rs`,
 the guide, the install runbook, the upgrade skill, this plan and the rulings.
@@ -3241,3 +3244,21 @@ cargo test --locked --offline --test first_run sync_can_fail
 In two local macOS copies, three previews per case took a median 177–188 ms before and 256–274 ms after the change.
 Both copies kept all 867 files unchanged. Only the older base held two keys.
 The check uses local Git data. Confirm the default branch and the actual runner revision in CI separately.
+
+### Can a cache hit change a native object?
+
+Yes. Run the [two commands](../../guide/ci-tools.md#check-a-native-compiler-cache) twice on each ARM64 worker.
+Use `g++` on Linux and `clang++` on macOS. Run `python3 -B -m unittest tools.test_probe_native_cache` to check the evidence rules.
+
+| Worker | sccache | Direct on, mismatches per run | Direct off, mismatches per run |
+| --- | --- | ---: | ---: |
+| Debian 12, GCC 12 | 0.21.0 | 5/8 | 0/8 |
+| macOS, Clang 23.1.1 | 0.10.0 | 5/8 | 0/8 |
+
+The source and header stored their names with `__FILE__`. In two folders, compile the same source by absolute path,
+then twice by relative path. Change a header value without changing the file size or modification time.
+Repeat both paths. Compare the bytes with an uncached compile each time.
+
+With direct mode on, both relative calls in each folder differed. The absolute call after the edit differed too.
+Both modes hit on the repeat in each folder. Both detected the planted error.
+The probe cannot qualify a shared cache, a Rust build or a different compiler.

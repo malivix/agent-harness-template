@@ -48,3 +48,16 @@ Use a read-only archive mount. A miss can still incur the full source install co
 | Last review | 2026-12-14 |
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
+
+## T-04
+
+| Field | Value |
+| --- | --- |
+| Paths | [Native cache probe](probe_native_cache.py) |
+| Asset | Evidence that a local compiler cache preserves output |
+| Risk | Stale objects, a different cache mode or a run without hits can mislead the reader. |
+| Mitigation | Start a private server with a fresh home, cache and socket. Check the mode, repeat hits, object bytes and a compiler error. Never run the objects. |
+| Test | [Evidence tests](test_probe_native_cache.py) and [two compiler trials](../docs/plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object) |
+| Last review | 2026-12-14 |
+
+Trust the worker, compiler and sccache. The trial cannot detect false counters from a compromised server.

@@ -165,7 +165,7 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
 }
 
 /// Check the exact preview and both parents, then prove that the base is
-/// still on the target branch. Event strings never become Git arguments.
+/// still on the target branch. Compare event commit IDs to Git output.
 pub(crate) fn matches_preview(
     root: &Path,
     branch: &str,

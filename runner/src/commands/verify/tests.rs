@@ -441,12 +441,12 @@ fn fast_ci_run_reads_the_head_without_github() {
     };
     // Only the head read can give this offline: the full read asks `gh` for the reviews first.
     assert_eq!(
-        approval_of(fixture.root(), &vars, None, &commits).unwrap(),
+        approval_of(fixture.root(), &vars, None, &commits, None).unwrap(),
         Some(expected)
     );
     let layers = [check_step("layers", Verdict::Run)];
     assert_eq!(
-        approval_of(fixture.root(), &vars, None, &layers).unwrap(),
+        approval_of(fixture.root(), &vars, None, &layers, None).unwrap(),
         None
     );
 }

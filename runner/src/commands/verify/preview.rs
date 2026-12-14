@@ -3,12 +3,30 @@
 
 use std::ffi::OsString;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
 use super::event;
 use crate::exit::HarnessError;
 use crate::git;
+
+/// One checked event per process. Keep the payload out of diagnostics.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Verified {
+    pub(super) base: String,
+    pub(super) branch: String,
+    pub(super) event: Arc<str>,
+}
+
+impl std::fmt::Debug for Verified {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Verified")
+            .field("base", &self.base)
+            .finish_non_exhaustive()
+    }
+}
 
 #[derive(Deserialize)]
 struct Preview {
@@ -46,8 +64,7 @@ fn unavailable(reason: &str) -> HarnessError {
 pub(super) fn resolve(
     root: &Path,
     vars: &[(OsString, OsString)],
-    branch: Option<&str>,
-) -> Result<Option<String>, HarnessError> {
+) -> Result<Option<Verified>, HarnessError> {
     let reference = event::var(vars, "GITHUB_REF").unwrap_or_default();
     if !event::is_pull_request(vars)
         || !reference.starts_with("refs/pull/")
@@ -55,10 +72,7 @@ pub(super) fn resolve(
     {
         return Ok(None);
     }
-    let path = event::var(vars, "GITHUB_EVENT_PATH")
-        .ok_or_else(|| unavailable("missing GITHUB_EVENT_PATH"))?;
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| unavailable(&format!("event file read failed, {}", error.kind())))?;
+    let text = event::read(vars)?;
     let preview: Preview = serde_json::from_str(&text).map_err(|error| {
         unavailable(&format!(
             "invalid event at line {} column {}",
@@ -69,7 +83,9 @@ pub(super) fn resolve(
     let pull = preview.pull_request;
     let sha = event::var(vars, "GITHUB_SHA").ok_or_else(|| unavailable("missing GITHUB_SHA"))?;
     if reference != format!("refs/pull/{}/merge", pull.number)
-        || branch != Some(pull.base.name.as_str())
+        || pull.base.name.is_empty()
+        || event::var(vars, "GITHUB_BASE_REF")
+            .is_some_and(|name| !name.is_empty() && name != pull.base.name)
     {
         return Err(unavailable("event and branch names disagree"));
     }
@@ -78,5 +94,9 @@ pub(super) fn resolve(
             "checkout or target history disagrees with the event",
         ));
     }
-    Ok(Some(pull.base.sha))
+    Ok(Some(Verified {
+        base: pull.base.sha,
+        branch: pull.base.name,
+        event: Arc::from(text),
+    }))
 }

@@ -10,8 +10,42 @@
 //! the default branch. Both come from GitHub, not from the checked-out tree.
 
 use std::ffi::OsString;
+use std::io::Read;
+use std::path::Path;
 
 use serde::Deserialize;
+
+use crate::exit::HarnessError;
+
+const EVENT_BYTES: u64 = 25 * 1024 * 1024;
+
+fn event_error(reason: &str) -> HarnessError {
+    HarnessError::Environment {
+        what: format!("cannot read the GitHub event ({reason})"),
+        install: "use a regular GITHUB_EVENT_PATH file of at most 25 MiB".to_owned(),
+    }
+}
+
+/// Read at most one byte past the limit, including when a file grows.
+pub(super) fn read(vars: &[(OsString, OsString)]) -> Result<String, HarnessError> {
+    let path = var(vars, "GITHUB_EVENT_PATH").ok_or_else(|| event_error("missing path"))?;
+    let read_error = |error: std::io::Error| event_error(&error.kind().to_string());
+    let info = Path::new(path).metadata().map_err(read_error)?;
+    if !info.is_file() {
+        return Err(event_error("expected a regular file"));
+    }
+    if info.len() > EVENT_BYTES {
+        return Err(event_error("event exceeds 25 MiB"));
+    }
+    let file = std::fs::File::open(path).map_err(read_error)?;
+    let mut text = String::new();
+    let mut reader = file.take(EVENT_BYTES + 1);
+    reader.read_to_string(&mut text).map_err(read_error)?;
+    if reader.limit() == 0 {
+        return Err(event_error("event exceeds 25 MiB"));
+    }
+    Ok(text)
+}
 
 /// The events that run the pull request path of `verify --ci`.
 pub(super) const PULL_REQUEST_EVENTS: &[&str] = &["pull_request", "pull_request_review"];
@@ -62,7 +96,7 @@ pub(super) fn base_ref(vars: &[(OsString, OsString)]) -> Option<String> {
     if let Some(name) = var(vars, "GITHUB_BASE_REF").filter(|name| !name.is_empty()) {
         return Some(name.to_owned());
     }
-    let text = std::fs::read_to_string(var(vars, "GITHUB_EVENT_PATH")?).ok()?;
+    let text = read(vars).ok()?;
     base_ref_in(&text)
 }
 
@@ -83,7 +117,7 @@ pub(super) fn default_branch(vars: &[(OsString, OsString)]) -> Option<String> {
             .filter(|name| !name.is_empty())
             .map(str::to_owned);
     }
-    let text = std::fs::read_to_string(var(vars, "GITHUB_EVENT_PATH")?).ok()?;
+    let text = read(vars).ok()?;
     default_branch_in(&text)
 }
 

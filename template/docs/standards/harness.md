@@ -488,6 +488,7 @@ Under Codex, start a separate read-only run with the same prompt file.
 For pull requests, CI runs the default branch versions of `commits`, `test-integrity`, `test-lists` and `protected-diff`.
 
 For a GitHub merge preview in a single repository, check out the event commit with full history.
+Use a regular event file of at most 25 MiB.
 The runner checks both parents against the event. The first parent must remain in the target branch history.
 Use that parent for the comparison even if the PR merged while the job waited.
 If the checkout disagrees with the event, start a new run from the correct checkout.

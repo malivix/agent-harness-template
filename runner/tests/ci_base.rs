@@ -248,22 +248,62 @@ mod tests {
         )
     }
 
-    #[test]
-    fn queued_preview_checks_the_original_commit_after_merge() {
-        let repo = Repo::new("queued_preview_checks_the_original_commit_after_merge");
+    fn installed_preview(name: &str, gates: &str) -> (Repo, String) {
+        let repo = Repo::new(name);
         repo.git(&["init", "--quiet", "--template="]);
-        repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
+        repo.write("harness/gates.toml", gates);
         repo.write("harness/quality.toml", "version = 1\n");
-        repo.write("harness/project.toml", "version = 1\n");
+        repo.write(
+            "harness/project.toml",
+            "version=1\n[harness]\ncrate_dir=''\ncrate=''\n",
+        );
         repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
         repo.write("README.md", "updated\n");
         repo.commit("docs: describe setup\n\nExplain how to start a local trial.");
-        let output = verify_preview(&repo, "pull_request", &prepare_preview(&repo));
+        let preview = prepare_preview(&repo);
+        (repo, preview)
+    }
+
+    #[test]
+    fn queued_preview_checks_the_original_commit_after_merge() {
+        let (repo, preview) =
+            installed_preview("queued_preview_original", &format!("{HEAD}{CORE}"));
+        let output = verify_preview(&repo, "pull_request", &preview);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(0), "{text}");
         assert!(text.contains("1 passed, 0 failed, 0 unknown"), "{text}");
+    }
+
+    #[test]
+    fn queued_preview_keeps_a_new_core_step_from_the_target_tip() {
+        let (repo, preview) = installed_preview("queued_preview_new_core", HEAD);
+        repo.git(&["switch", "--quiet", "--detach", "origin/main"]);
+        repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
+        let new_tip = repo.commit("ci: check commits");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &new_tip]);
+        repo.git(&["switch", "--quiet", "--detach", &preview]);
+        let output = verify_preview(&repo, "pull_request", &preview);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(
+            text.contains("installed runner: core steps run from the default-branch gates file"),
+            "{text}"
+        );
+        assert!(text.contains("1 passed, 0 failed, 0 unknown"), "{text}");
+    }
+
+    #[test]
+    fn queued_preview_stops_at_the_event_size_limit() {
+        let (repo, preview) = installed_preview("queued_preview_size", &format!("{HEAD}{CORE}"));
+        let path = repo.root.join("target/event.json");
+        let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_len(26_214_401).unwrap();
+        let output = verify_preview(&repo, "pull_request", &preview);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("event exceeds 25 MiB"), "{text}");
     }
 
     #[test]

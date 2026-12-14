@@ -4667,7 +4667,11 @@ The range from that commit to the PR head is empty.
 | PR changes the local runner and includes a planted fault | PASS | FAIL from the original runner |
 | PR removes an incompatible version pin | UNKNOWN in the commit check | Exit 4 at the version check |
 | Wrong first parent or unrelated target | No preview check | Exit 4 before the build |
+| Target adds a commit check after merge | UNKNOWN | PASS from the new check |
+| Event file exceeds 25 MiB | No size check | Exit 4 before parsing |
 
 Run `cargo test --locked --offline --test ci_base queued_preview` in `runner/`.
-The tests cover PR and review events. Direct branch comparisons keep the usual merge base.
+The six tests cover PR and review events. Direct branch comparisons keep the usual merge base.
+Each process reads the preview event once. The input bound allows room for a
+[25 MB webhook payload](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
 An older runner built from the base still uses its own comparison logic until that base contains the fix.

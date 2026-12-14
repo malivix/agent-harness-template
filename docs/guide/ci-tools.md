@@ -104,7 +104,8 @@ On a disposable Linux x64 or ARM64 worker, use the runner from this checkout and
 Run `bash tools/probe_linux_install.sh` for downloads. Append an archive folder for local files.
 Read the first real time per tier for staging and the second for the installer.
 
-The trial stops on a missing release before the installer can rebuild it. Normal jobs keep the fallback.
+The trial checks each executable and hash record before and after the install. It also checks the installer report.
+A missing release or record stops the trial before a source build. Normal jobs keep the fallback.
 Check the [expected results](../plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
 
 ## Prepare a worker image

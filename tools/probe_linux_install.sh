@@ -22,13 +22,21 @@ import platform, sys, tomllib
 pins = Path("harness/tools.toml")
 text = pins.read_text()
 catalog = tomllib.loads(Path(sys.argv[1]).read_text())
-for name in ("cargo-deny", "cargo-nextest", "cargo-llvm-cov", "lychee"):
+records = Path("records")
+records.mkdir()
+for name in ("cargo-deny", "cargo-llvm-cov", "cargo-nextest", "lychee"):
     table = f"[tool.{name}]"
     digest = catalog[name][platform.machine()]["binary"]
     text = text.replace(table, f'{table}\nsha256 = "{digest}"')
     if name != "lychee" or sys.argv[2] == "scheduled":
+        status = "already installed"
+        (records / name).write_text(digest + "\n")
         with open("expected", "a") as out:
             print(digest, ".harness/tools/bin/" + name, file=out)
+    else:
+        status = "skipped, only the scheduled tier uses it"
+    with open("report", "a") as out:
+        print(f"{name} {catalog[name]['version']}: {status}", file=out)
 pins.write_text(text)
 PY
     local tier=()
@@ -37,9 +45,12 @@ PY
     time env -u GITHUB_JOB python3 -I -B "$template/tools/ci_releases.py" "${source_args[@]}" "${tier[@]}"
     shift
     sha256sum --check expected
+    diff -ru records .harness/tools/sha256
     echo "Check staged tools"
-    time "$runner" tools install "$@"
+    time "$runner" tools install "$@" | tee actual
+    diff -u report actual
     sha256sum --check expected
+    diff -ru records .harness/tools/sha256
 }
 prepare pr --skip-scheduled
 test ! -e .harness/tools/bin/lychee

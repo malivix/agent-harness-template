@@ -16,9 +16,11 @@ Choose one setup method. Keep the standard installer and every check.
 For a workspace with a committed `Cargo.lock`, check the merged files.
 [Both branches can pass](../plans/active/production-readiness.md#can-a-clean-merge-break-a-rust-lockfile) while the merge fails.
 
-Use a **disposable clone** with the pinned toolchain and a populated Cargo cache.
-Set `BASE` and `HEAD_SHA` to the full reviewed target and pull request commit IDs.
-Start at the root with `BASE` checked out. The following commands leave a local merge in progress.
+1. Use a **disposable clone** with the pinned toolchain and a populated Cargo cache.
+2. Set `BASE` and `HEAD_SHA` to the full reviewed target and pull request commit IDs.
+3. Start at the repository root with `BASE` checked out. For a nested workspace,
+   add `--manifest-path runner/Cargo.toml` to the Cargo command, using the project's path.
+4. Run this in a script. It leaves a local merge in progress.
 
 ```sh
 set -eu
@@ -31,9 +33,14 @@ git write-tree
 cargo metadata --locked --offline --format-version 1 >/dev/null
 ```
 
-Discard the clone after the trial. If Cargo lacks a package, populate the cache and repeat.
-If Cargo needs to update the lockfile, repair it on the branch and review the diff.
-Keep all CI checks. Compare the printed tree ID with the CI preview and repeat if either commit changes.
+5. Expect exit 0. In a clone with the CI preview commit, set `PREVIEW_SHA` to its ID.
+   Compare `git rev-parse "$PREVIEW_SHA^{tree}"` with the printed tree ID. Both must match.
+6. Discard the trial clone. Keep all CI checks. Repeat if either commit changes.
+
+| Cargo error | Action |
+| --- | --- |
+| `no matching package named` | Check the package name and cache. Populate missing entries and retry. |
+| `cannot update the lock file` | Incorporate the reviewed target into the PR branch. Repair the combined lockfile, review the diff and repeat. |
 
 ## Build the pinned runner
 

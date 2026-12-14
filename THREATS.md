@@ -27,8 +27,8 @@ Other checks can inherit the parent environment.
 | Asset | Build locks and unrelated processes on the worker. |
 | Attacker | A contributor whose test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
-| Test | [Deadline before reap](runner/src/child.rs), [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [download, package, init and doctor locks](runner/tests/install_tier.rs) |
+| Mitigation | Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Stop on the first read error. Require both streams to close and the process to exit before the deadline for success. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
+| Test | [Deadline before reap](runner/src/child.rs), [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [registry overflow, download, package, init and doctor locks](runner/tests/install_tier.rs) |
 | Last review | 2026-12-14 |
 
 Detached workers can survive. Use disposable workers and isolate retries.

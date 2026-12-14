@@ -460,11 +460,10 @@ argv=['cat','cases']
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
-    fn inventory_timeout_interrupts_the_project_index_query() {
+    fn index_inventory(name: &str, action: &str) -> Repo {
         use std::os::unix::fs::PermissionsExt;
 
-        let repo = language_inventory("index-timeout", "gate", "vitest");
+        let repo = language_inventory(name, "gate", "vitest");
         repo.write(
             "harness/gates.toml",
             &format!("{HEAD}[[full]]\nid='test-lists'\ncheck='test-lists'\ntimeout_s=1\n"),
@@ -475,41 +474,79 @@ argv=['cat','cases']
         repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
         repo.write("web/cases", "keep\n");
         repo.commit("remove a test");
-        repo.write("web/node_modules/.bin/entry", "");
+        let tool = "web/node_modules/.bin/vitest";
+        repo.write(tool, "#!/bin/sh\necho same\n");
+        std::fs::set_permissions(repo.root.join(tool), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
         repo.write(
             "target/bin/git",
-            r#"#!/bin/sh
+            &format!(
+                r#"#!/bin/sh
 if [ "$1" = ls-files ] && [ "$2" = -z ] && [ "$3" = -- ]; then
-    touch target/started
-    sleep 3
-    touch target/completed
+    {action}
 fi
-PATH=${PATH#*:}
+PATH=${{PATH#*:}}
 export PATH
 exec git "$@"
-"#,
+"#
+            ),
         );
         let bin = repo.root.join("target/bin");
         std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        repo
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_index(repo: &Repo) -> Output {
+        let bin = repo.root.join("target/bin");
         let path = std::env::join_paths(
             std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
         )
         .unwrap();
-        let output = repo.xtask(
+        repo.xtask(
             &["verify", "full", "--ci", "--step", "test-lists"],
             &[
                 ("GITHUB_EVENT_NAME", "push"),
                 ("PATH", path.to_str().unwrap()),
             ],
-        );
+        )
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_interrupts_the_project_index_query() {
+        let repo = index_inventory("index-timeout", r#"cd "$RUNNER_TEMP" && exec ./probe lock"#);
+        std::fs::copy(
+            env!("CARGO_BIN_EXE_step-probe"),
+            repo.runner_temp.join("probe"),
+        )
+        .unwrap();
+        let (output, ()) = blocked_result(&repo, || (run_index(&repo), ()));
         let text = stdout(&output);
-        assert!(repo.root.join("target/started").is_file(), "{text}");
-        assert!(!repo.root.join("target/completed").exists(), "{text}");
-        assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(
             text.contains("FAIL      test-lists: timeout after 1 s"),
             "{text}"
         );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_rejects_a_failed_index_query_without_printing_its_output() {
+        for (name, detail) in [
+            (
+                "index-missing",
+                "not a git repository (or any of the parent directories)",
+            ),
+            ("index-failed", "broken index"),
+        ] {
+            let repo =
+                index_inventory(name, &format!("echo 'private-marker {detail}' >&2; exit 7"));
+            let output = run_index(&repo);
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(4), "{text}");
+            assert!(text.contains("git ls-files"), "{text}");
+            assert!(!text.contains("private-marker"), "{text}");
+        }
     }
 
     #[cfg(unix)]
@@ -982,8 +1019,40 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
 
     // Exercise the real child process and a grandchild that holds the simulated Cargo lock.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn blocked_inventory(name: &str, step: &str, mode: &str) {
+    fn blocked_result<T>(repo: &Repo, run: impl FnOnce() -> (Output, T)) -> (Output, T) {
         use std::sync::mpsc;
+
+        let lock = repo.runner_temp.join("build.lock");
+        std::fs::write(&lock, "").unwrap();
+        let release = std::fs::File::create(repo.runner_temp.join("release.lock")).unwrap();
+        release.lock().unwrap();
+        let (done, guard) = mpsc::sync_channel(1);
+        std::thread::scope(|scope| {
+            // Release a stranded worker even on a broken runner.
+            let watchdog = scope.spawn(move || {
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                drop(release);
+                signal
+            });
+            let result = run();
+            assert!(
+                repo.runner_temp.join("held").is_file(),
+                "{}",
+                stdout(&result.0)
+            );
+            assert_eq!(result.0.status.code(), Some(1), "{}", stdout(&result.0));
+            std::fs::File::open(lock)
+                .unwrap()
+                .try_lock()
+                .expect("surviving worker");
+            done.send(()).expect("the guard had to release the worker");
+            watchdog.join().unwrap().unwrap();
+            result
+        })
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn blocked_inventory(name: &str, step: &str, mode: &str) {
         let phase = if mode == "open_pipe" {
             "head_list"
         } else {
@@ -1013,33 +1082,7 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
             repo.write("probe-block", mode);
         }
         repo.commit("change which listing blocks");
-        let lock = repo.runner_temp.join("build.lock");
-        std::fs::write(&lock, "").unwrap();
-        let release = std::fs::File::create(repo.runner_temp.join("release.lock")).unwrap();
-        release.lock().unwrap();
-        let (done, guard) = mpsc::sync_channel(1);
-        let (output, dir) = std::thread::scope(|scope| {
-            // Release a stranded worker even on a broken runner.
-            let watchdog = scope.spawn(move || {
-                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
-                drop(release);
-                signal
-            });
-            let result = run_inventory_step(&repo, step);
-            assert!(
-                repo.runner_temp.join("held").is_file(),
-                "{}",
-                stdout(&result.0)
-            );
-            assert_eq!(result.0.status.code(), Some(1), "{}", stdout(&result.0));
-            std::fs::File::open(lock)
-                .unwrap()
-                .try_lock()
-                .expect("surviving worker");
-            done.send(()).expect("the guard had to release the worker");
-            watchdog.join().unwrap().unwrap();
-            result
-        });
+        let (output, dir) = blocked_result(&repo, || run_inventory_step(&repo, step));
         let text = stdout(&output);
         assert!(
             text.contains(&format!("FAIL      {step}: timeout after 1 s")),

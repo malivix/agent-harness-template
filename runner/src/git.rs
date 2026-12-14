@@ -164,7 +164,7 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
 }
 
 /// Splits NUL-separated git output into paths.
-fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
+pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
     text.split('\0')
         .filter(|name| !name.is_empty())
         .map(PathBuf::from)
@@ -643,7 +643,12 @@ pub(crate) fn tracked_in_folders(
     names: impl Iterator<Item = &'static str>,
 ) -> Result<BTreeSet<PathBuf>, HarnessError> {
     let output = git_output(&mut index_command(root, names))?;
-    tracked_paths(root, output.status.code(), &output.stdout, &output.stderr)
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() && stderr.contains("not a git repository (or any") {
+        return Ok(BTreeSet::new());
+    }
+    let text = output_text(root, &["ls-files", "-z", "--"], &output)?;
+    Ok(paths(&text).collect())
 }
 
 /// Prepare the same index query for an ordinary read or a timed check.
@@ -665,31 +670,6 @@ pub(crate) fn index_command(root: &Path, names: impl Iterator<Item = &'static st
             .arg(format!(":(glob,icase)**/{name}/**"));
     }
     list
-}
-
-/// Read NUL-separated paths. Outside a repository the set is empty.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] for any other Git failure.
-pub(crate) fn tracked_paths(
-    root: &Path,
-    status: Option<i32>,
-    stdout: &[u8],
-    stderr: &[u8],
-) -> Result<BTreeSet<PathBuf>, HarnessError> {
-    if status != Some(0) {
-        let detail = String::from_utf8_lossy(stderr);
-        if detail.contains("not a git repository (or any") {
-            return Ok(BTreeSet::new());
-        }
-        return Err(environment(format!(
-            "git ls-files -z -- failed in {}: {}",
-            root.display(),
-            detail.trim()
-        )));
-    }
-    Ok(paths(&String::from_utf8_lossy(stdout)).collect())
 }
 
 /// The ignore rule that matches `path`, by `git check-ignore -v --no-index`. `None` when no

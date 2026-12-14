@@ -264,7 +264,13 @@ fn project_index(
         Listing::Output(output) => output,
         Listing::StartError(error) => return Err(crate::git::start_error(&error)),
     };
-    crate::git::tracked_paths(root, output.status, &output.stdout, &output.stderr)
+    if output.status != Some(0) {
+        return Err(HarnessError::Environment {
+            what: "test discovery: `git ls-files` failed".to_owned(),
+            install: "check the Git index in a clean checkout".to_owned(),
+        });
+    }
+    Ok(crate::git::paths(&String::from_utf8_lossy(&output.stdout)).collect())
 }
 
 /// `env` with the folders that hold the project's own copy of `program` first on its `PATH`:

@@ -4107,7 +4107,14 @@ At `98e5c02`, the timeout report waited for Git. Run this regression in `runner/
 cargo test --locked --offline --test ci_base inventory_timeout_interrupts
 ```
 
-Set `timeout_s=1` for `test-lists`. Put a Git wrapper first on PATH.
+The test blocks the Git query on a lock. Require proof that the worker started and released the build lock.
+A watchdog releases a stranded worker. The old runner needed the watchdog.
+
+Also run `--test ci_base inventory_rejects_a_failed_index`.
+With a merge base, a failed index query must stop a timed list. Git can also report a missing repository.
+In that case the old runner passed. Both failures now give exit 4. Neither prints the diagnostic marker.
+
+For separate timing trials, set `timeout_s=1` for `test-lists`. Put a Git wrapper first on PATH.
 For the project index query, write a marker, wait three seconds and write another.
 The old runner left both markers. The new runner left only the first on macOS and Linux ARM64.
 Both reported timeout and exit 1.

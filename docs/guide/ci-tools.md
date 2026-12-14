@@ -189,7 +189,14 @@ Share a writable folder only between jobs with the same trust level. Remove old 
 
 The helper checks the project pin, archive and executable on each hit.
 It fetches missing or damaged archives and replaces each file after verification.
-A failed cache write leaves the staged tool available. Concurrent jobs can download the same file.
+A failed cache write leaves the staged tool available.
+
+On a miss, Linux jobs share a download per archive digest when the folder supports advisory locks.
+Each job checks the bytes before it stages a tool. Other archives can download in parallel.
+The wait uses up to five seconds of the 15-second download budget.
+If the lock stays busy or locking fails, the job can fetch its own copy.
+The [four-job trial](../plans/active/production-readiness.md#can-four-jobs-share-one-download) measured both the savings and the extra wait.
+
 Unset the variable to disable reuse. The local `--archives` option ignores it.
 
 ## Test a fresh Linux worker

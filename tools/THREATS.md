@@ -43,7 +43,9 @@ T-05 also uses this download function for a pinned runner. The helper never runs
 Use a read-only mount for `--archives`. A miss can still incur the full source install cost.
 For `--download`, trust the worker to isolate the cache folder and its parents from project writes.
 Treat each file as untrusted. Read bounded regular files by archive digest. Replace a verified file atomically.
-The [tests](test_ci_releases.py) cover corrupt and oversized files, changed pins and failed writes.
+An advisory lock on a directory per digest coordinates fills. Never accept a file on the strength of the lock.
+Open the lock directory without following links. Recheck the archive and executable after waiting.
+The [tests](test_ci_releases.py) cover concurrent fills, corrupt and oversized files, changed pins and failed writes.
 
 ## T-03
 

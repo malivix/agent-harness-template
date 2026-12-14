@@ -10,7 +10,9 @@ import sys
 import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from pathlib import Path
+from time import monotonic, sleep
 
 import tomllib
 
@@ -21,6 +23,7 @@ from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks, copy_tool
 
 MAX_ARCHIVE = 16 * 1024 * 1024
 SECONDS = 15
+CONNECT_SECONDS = 5
 
 
 class RejectedRelease(ValueError):
@@ -47,15 +50,15 @@ def matches(key, row, release, arch):
     return row == expected
 
 
-def fetch(release, package, folder):
+def fetch(release, package, folder, deadline):
     name = package["file"]
     if folder is not None:
         return b"".join(chunks(folder / name, MAX_ARCHIVE))
     url = f"{release['source']}/releases/download/{release['tag']}/{name}"
-    return download(url)
+    return download(url, deadline)
 
 
-def download(url):
+def download(url, deadline=None):
     """Fetch one public release with the job's credentials removed."""
     return read_output(
         [
@@ -71,13 +74,13 @@ def download(url):
             "--proto-redir",
             "=https",
             "--connect-timeout",
-            "5",
+            str(CONNECT_SECONDS),
             "--max-time",
             str(SECONDS),
             url,
         ],
         MAX_ARCHIVE,
-        SECONDS,
+        SECONDS if deadline is None else max(0, deadline - monotonic()),
         {"PATH": os.environ["PATH"]},
     )
 
@@ -115,20 +118,64 @@ def worker_cache(root):
     return None
 
 
+@contextmanager
+def fill_slot(entry):
+    """Wait for one digest only. A dead worker releases its advisory lock."""
+    import fcntl
+
+    lock = entry.with_suffix(".lock")
+    start = monotonic()
+    fd = None
+    owned = False
+    try:
+        with suppress(OSError):
+            lock.mkdir(exist_ok=True)
+            fd = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            while monotonic() - start < CONNECT_SECONDS:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    # The publisher removes its directory before releasing the lock.
+                    # Readers of that generation can unpack concurrently.
+                    owned = os.path.samestat(os.fstat(fd), lock.lstat())
+                    break
+                except BlockingIOError:
+                    sleep(0.05)
+        if fd is not None and not owned:
+            os.close(fd)
+            fd = None
+        yield start + SECONDS
+    finally:
+        if fd is not None:
+            if owned:
+                with suppress(OSError):
+                    if os.path.samestat(os.fstat(fd), lock.lstat()):
+                        lock.rmdir()
+            os.close(fd)
+
+
+def cached(entry, package, target):
+    try:
+        unpack(b"".join(chunks(entry, MAX_ARCHIVE)), package, target)
+    except (OSError, ValueError):
+        return False
+    print(f"{target.name} release cache hit")
+    return True
+
+
 def stage_release(release, package, target, folder, cache):
-    entry = cache / f"harness-{package['archive']}.tar.gz" if cache else None
-    if entry:
-        try:
-            unpack(b"".join(chunks(entry, MAX_ARCHIVE)), package, target)
-            print(f"{target.name} release cache hit")
+    if not cache:
+        unpack(fetch(release, package, folder, None), package, target)
+        return
+    entry = cache / f"harness-{package['archive']}.tar.gz"
+    if cached(entry, package, target):
+        return
+    with fill_slot(entry) as deadline:
+        if cached(entry, package, target):
             return
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError):
+        if os.path.lexists(entry):
             print(f"{target.name} release cache rejected")
-    data = fetch(release, package, folder)
-    unpack(data, package, target)
-    if entry:
+        data = fetch(release, package, folder, deadline)
+        unpack(data, package, target)
         try:
             with tempfile.TemporaryDirectory(dir=entry.parent) as work:
                 source = Path(work) / "archive"

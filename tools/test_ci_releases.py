@@ -9,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import tomllib
@@ -93,7 +94,7 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                 lines.append('version_args = ["llvm-cov", "--version"]')
         self.pins.write_text("\n".join(lines))
 
-    def restore(self, scheduled=False, *, download=False, error=None, store=None):
+    def write_catalog(self):
         text = CATALOG.read_text()
         for key, row in tomllib.loads(text).items():
             for field in ("archive", "binary"):
@@ -101,6 +102,9 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                     row["x86_64"][field], self.catalog[key]["x86_64"][field]
                 )
         (self.root / CATALOG.name).write_text(text)
+
+    def restore(self, scheduled=False, *, download=False, error=None, store=None):
+        self.write_catalog()
         flags = ["--download"] if download else ["--archives", str(self.cache)]
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", LAUNCH, *flags],
@@ -123,6 +127,45 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         self.assertFalse((self.root / "executed").exists())
         self.output = result.stdout
         return {p.name for p in (self.tools / "bin").glob("*")}
+
+    def test_one_publisher_response_serves_four_cold_checkouts(self):
+        key = "cargo-deny"
+        self.pins.write_text(self.pins.read_text().split("[tool.cargo-llvm-cov]")[0])
+        self.write_catalog()
+        self.curl.write_text(
+            f"#!{sys.executable}\n"
+            "import sys, time\n"
+            "from pathlib import Path\n"
+            f"publisher = Path({str(self.root)!r})\n"
+            "with (publisher / 'requests').open('a') as log: log.write('request\\n')\n"
+            "(publisher / 'claimed').touch(exist_ok=False)\n"
+            "time.sleep(0.3)\n"
+            "sys.stdout.buffer.write((publisher / 'archives' / sys.argv[-1].split('/')[-1]).read_bytes())\n"
+        )
+        with tempfile.TemporaryDirectory() as workers:
+            roots = [
+                shutil.copytree(self.root, Path(workers) / str(i)) for i in range(4)
+            ]
+
+            def restore(root):
+                return subprocess.run(
+                    [sys.executable, "-I", "-B", "-c", LAUNCH, "--download"],
+                    cwd=root,
+                    env={"PATH": str(root), "HARNESS_RELEASE_CACHE": str(self.store)},
+                    capture_output=True,
+                    timeout=20,
+                    check=True,
+                )
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(restore, roots))
+            self.assertEqual((self.root / "requests").read_text(), "request\n")
+            for root in roots:
+                tools = root / ".harness/tools"
+                self.assertEqual((tools / "bin" / key).read_bytes(), self.data)
+                self.assertEqual(
+                    (tools / "sha256" / key).read_text(), digest(self.data) + "\n"
+                )
 
     def test_download_reuses_verified_archives_without_a_network(self):
         expected = {"cargo-deny", "cargo-llvm-cov"}

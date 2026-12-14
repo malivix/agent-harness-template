@@ -1,5 +1,6 @@
 //! The same bounded version command for verification and setup.
 
+use std::io::{self, IsTerminal};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -10,15 +11,14 @@ use crate::verify::plan::{Place, Tier};
 use crate::verify::run_step::{Deadline, Listing, capture_output};
 
 /// Setup has no tier clock. Use the existing fast limit for unassigned tools
-/// and diagnostics. Group cleanup on CI follows the same rule as verification.
+/// and diagnostics. Preserve terminal signals in interactive sessions. For
+/// unattended setup, use the same group cleanup as CI verification.
 pub(super) fn setup_deadline(seconds: Option<u32>) -> Deadline {
-    let ci = ["CI", "GITHUB_ACTIONS"]
-        .iter()
-        .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
+    let terminal = io::stdin().is_terminal();
     Deadline {
         start: Instant::now(),
         limit: Duration::from_secs(u64::from(seconds.unwrap_or(FAST_DEADLINE_S))),
-        place: if ci { Place::Ci } else { Place::Local },
+        place: if terminal { Place::Local } else { Place::Ci },
     }
 }
 

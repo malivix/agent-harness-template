@@ -3394,21 +3394,23 @@ At `d51af99`, both `tools install --skip-scheduled` and `doctor --quiet` passed 
 A version worker held a build lock and a pipe. The step allowed one second.
 Run `cargo test --locked --offline --test install_tier stalled_probe` in `runner/`.
 With R-213 both commands returned 4, released the lock and passed after repair on macOS and Linux.
-Three more Linux runs passed. Each pair took 1.17 to 1.18 seconds.
+At `7eba94f`, unattended init left the worker running and gave no recovery steps.
+The lock file already existed. After repair, follow the message and run the installer and doctor.
+All three cases passed on macOS and Linux. Three Linux repeats took 1.21 to 1.23 seconds each.
 
 | Offline Linux ARM64 trial | Result with R-213 |
 | --- | --- |
-| New binary, one second | Exit 4 in 1.15 s. No hash record. |
-| Same binary, full tier, four seconds | Passed in 2.05 s. Record written. |
-| Cached binary, fast tier or doctor | Exit 4 in 1.12 to 1.15 s. Record unchanged. |
+| New binary, one second | Exit 4 in 1.14 s. No hash record. |
+| Same binary, full tier, four seconds | Passed in 2.06 s. Record written. |
+| Cached binary, fast tier or doctor | Exit 4 in 1.12 to 1.14 s. Record unchanged. |
 | Doctor command with 128 MiB plus one byte on stderr | Exit 4. The control reported success. |
 
 Use Rust 1.100.1 debug builds, four CPUs and `GITHUB_ACTIONS=true`.
 Replace curl with a local copy of a pinned script. Print the version on stderr.
 Close both streams and wait two seconds. Set fast and full limits as above.
-The control wrote a record after 2.06 seconds on a fresh install.
+The control wrote a record after 2.05 seconds on a fresh install.
 For the output trial, print a good first line and send the excess bytes to stderr.
 
 For healthy scripts, alternate 13 pairs of cached installs with `--skip-scheduled`.
-Median time rose from 18.71 to 20.73 ms for one key and from 186.10 to 204.48 ms for 16 keys.
+Median time rose from 17.94 to 23.91 ms for one key and from 174.78 to 195.05 ms for 16 keys.
 This trial excludes network and package builds. Each probe has its own clock.

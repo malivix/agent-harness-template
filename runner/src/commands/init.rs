@@ -208,11 +208,34 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         settings.vcs
     ));
     lines.extend(ci_runner_line(&settings));
-    lines.extend(tools_lines(root, &settings.vcs)?);
+    lines.extend(tools_lines(root, &settings.vcs).map_err(|error| after_install(root, error))?);
     Ok(Report {
         lines,
         code: ExitCode::Success,
     })
+}
+
+/// The lock is in place. A second init would fail before the probe.
+fn after_install(root: &Path, error: HarnessError) -> HarnessError {
+    match error {
+        HarnessError::Environment { what, install } => {
+            let runner = project_runner(root);
+            HarnessError::Environment {
+                what: format!("files installed but tool check failed\n{what}"),
+                install: format!(
+                    "{install}\nthen run `{runner} tools install` and `{runner} doctor`"
+                ),
+            }
+        }
+        other @ (HarnessError::Config { .. }
+        | HarnessError::PendingCopy(_)
+        | HarnessError::Usage(_)) => other,
+    }
+}
+
+fn project_runner(root: &Path) -> String {
+    crate::config::project::Project::load(root)
+        .map_or_else(|_| "harness".to_owned(), |project| project.project.runner)
 }
 
 /// `error` of a file of the project's, with the step that follows its fix.
@@ -304,8 +327,7 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
     if missing.is_empty() {
         return Ok(Vec::new());
     }
-    let runner = crate::config::project::Project::load(root)
-        .map_or_else(|_| "harness".to_owned(), |project| project.project.runner);
+    let runner = project_runner(root);
     let mut lines = Vec::new();
     if quick {
         lines.push(format!(

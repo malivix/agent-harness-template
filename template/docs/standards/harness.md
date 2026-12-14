@@ -135,6 +135,9 @@ For each tool version command, `init`, `tools install` and `doctor` use the firs
 With `--tier`, use only that tier. Otherwise, check fast, full and scheduled in order.
 Use the fast tier limit for a tool without a matching step and for each other doctor probe.
 A timeout or excess output stops setup with exit 4. These limits exclude downloads and builds.
+With no terminal on standard input, setup stops the process group on Linux and macOS.
+If `init` reports installed files and a failed tool check, fix the cause.
+Run `harness tools install` and `harness doctor`. Keep the lock file.
 
 For pinned steps, `PATH` starts with the main checkout's `.harness/tools/bin`. Other steps can use project tools first.
 

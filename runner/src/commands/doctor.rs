@@ -49,7 +49,7 @@ fn first_line(program: &str, args: &[&str], folder: &Path) -> Result<Option<Stri
     let deadline = tool_probe::setup_deadline(None);
     let result = capture_output(&mut command, Some(deadline)).map_err(|error| {
         HarnessError::Environment {
-            what: format!("doctor probe {program} failed: {error}"),
+            what: format!("doctor probe `{program}` failed: {error}"),
             install: "check the command time and output size".to_owned(),
         }
     })?;

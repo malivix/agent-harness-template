@@ -272,8 +272,8 @@ def compare_checkouts(read, attempt, pr, pair, tree):
             raise CheckoutError("read", f"cannot read `{tier}` job `{job['id']}`",
                                 "check log access and retention") from None
         reports[tier] = read_job(log, tier, job["steps"], pair[0])
-    preview = reports["fast"][0]
-    if reports["full"][0] != preview:
+    preview = reports["fast"].checkout
+    if reports["full"].checkout != preview:
         raise CheckoutError("mismatch", "different checkout commits", "compare both job logs")
     if pr["merged_at"] is None:
         if preview != pr["merge_commit_sha"]:
@@ -282,9 +282,11 @@ def compare_checkouts(read, attempt, pr, pair, tree):
         raise CheckoutError("tree", "the checkout tree differs from the squash", "compare both trees")
     print(f"CI checkout for fast and full {preview}")
     print("Printed passes include REPORT. Totals cannot identify individual steps.")
-    for tier, (_, base, branch) in reports.items():
-        print(f"{tier} base printed {base}")
-        print(f"{tier} branch printed {branch}")
+    for tier, report in reports.items():
+        if report.build is not None:
+            print(f"{tier} base build {report.build}")
+        print(f"{tier} base printed {report.base}")
+        print(f"{tier} branch printed {report.branch}")
 
 
 def save_or_verify_record(args, read, pr, attempt, pair):

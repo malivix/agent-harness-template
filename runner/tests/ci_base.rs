@@ -780,6 +780,57 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
         blocked_inventory("limit-pipe", "test-integrity", "open_pipe");
     }
 
+    /// A test runner can put a test in a group of its own. The first request
+    /// starts shutdown. The second tells the runner to stop a resistant test.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn ci_timeout_allows_the_runner_to_stop_a_separate_test_group() {
+        let repo = timed_runner(
+            "ci-forward",
+            r"trap 'if test -f first; then : > forwarded; exit 0; fi; : > first' TERM
+step-probe isolated &
+wait
+while test ! -f forwarded; do /bin/sleep 3 & wait; done
+",
+        );
+        assert!(repo.root.join("forwarded").is_file());
+    }
+
+    /// The leader can exit before a child that ignores both requests.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn ci_timeout_forces_a_resistant_worker_to_stop() {
+        timed_runner(
+            "ci-resistant",
+            "trap '' TERM\nstep-probe lock & trap - TERM; wait\n",
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn timed_runner(name: &str, script: &str) -> Repo {
+        let gates = r#"[[fast]]
+id = "worker"
+program = "sh"
+args = ["runner.sh"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 1
+
+[[fast]]
+id = "next"
+program = "step-probe"
+args = ["next"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 1
+"#;
+        let repo = workspace(name, &format!("{HEAD}{gates}"));
+        repo.write("runner.sh", script);
+        repo.commit("add a test runner");
+        check_worker_lock(&repo);
+        repo
+    }
+
     /// As with cargo-clippy, the program that holds the lock is a child of the step.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
@@ -802,6 +853,11 @@ timeout_s = 1
         );
         repo.write("README.md", "change\n");
         repo.commit("change");
+        check_worker_lock(&repo);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn check_worker_lock(repo: &Repo) {
         let bin = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();

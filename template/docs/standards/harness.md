@@ -143,6 +143,9 @@ Other built-in work can continue until it returns. The runner rejects late resul
 A full-tier check without `timeout_s` has no step deadline. Both discovery checks omit it by default.
 
 On Linux and macOS, `--ci` uses `/bin/kill` to stop the timed-out program's process group.
+It sends up to two TERM requests so the program can stop its own test groups.
+It then sends KILL to the original group. The timeout stays a failure.
+If the group already exited, the last signal can report an error.
 Other hosts and local runs stop only the direct child. Detached workers can survive.
 After `ci-group-timeout`, `step-reap-timeout` or an interrupted verifier, retry in a fresh checkout.
 Use separate build and report folders.

@@ -187,6 +187,61 @@ timeout_s = 5
     }
 
     #[cfg(unix)]
+    fn nextest_report(total: &str, cases: &str) -> (Output, Vec<String>) {
+        let root = folder("nextest-report");
+        write(
+            &root,
+            "harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "test"
+program = "sh"
+args = ["write.sh"]
+timeout_s = 5
+"#,
+        );
+        let quality = QUALITY.replace("build", "test").replace("QM-01", "QM-38");
+        write(&root, "harness/quality.toml", &quality);
+        write(
+            &root,
+            "write.sh",
+            &format!(
+                r#"set -eu
+mkdir -p target/nextest/default
+cat > target/nextest/default/junit.xml <<EOF
+<testsuites {total} timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)">
+<testsuite name="example">{cases}</testsuite>
+</testsuites>
+EOF
+"#
+            ),
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "test"]);
+        (output, lines)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_total_must_match_the_cases_that_ran() {
+        let case = r#"<testcase classname="sample" name="one"/>"#;
+        let (valid, accepted) = nextest_report(r#"tests="1""#, case);
+        assert!(valid.status.success(), "{valid:?}");
+        assert!(
+            accepted[0].starts_with("PASS      test: 1 examined"),
+            "{accepted:?}"
+        );
+        let (partial, lines) = nextest_report(r#"tests="2""#, case);
+        assert_eq!(partial.status.code(), Some(1), "{lines:?}");
+        assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        assert!(
+            lines[1].contains("target/nextest/default/junit.xml"),
+            "{lines:?}"
+        );
+    }
+
+    #[cfg(unix)]
     #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");

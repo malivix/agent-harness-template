@@ -81,6 +81,9 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 | Test | [Runner](runner/tests/no_vcs.rs), [late writer](tools/probe_interruption.py), [retry cases](runner/src/parsers/generic.rs) and [panic paths](runner/src/parsers/test.rs) |
 | Last review | 2026-12-14 |
 
+For nextest, [check the root counts and case identities](runner/src/parsers/test.rs) before accepting a pass.
+The [command trial](runner/tests/no_vcs.rs) rejects a partial report with a successful exit.
+This check does not compare the report with a separate inventory. A consistent omission can go undetected.
 The checks cannot prove who wrote a file or prevent a replacement during a read.
 Use isolated workers. Fixed filenames still require exclusive access.
 

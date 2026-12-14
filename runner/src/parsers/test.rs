@@ -11,10 +11,9 @@
 //! an earlier run's report stays. So a report is not read when its file time or its root
 //! `timestamp` is older than the step's start.
 //!
-//! `examined` is the `tests` count of the root `testsuites` element: the tests run across all
-//! packages of the step. A missing, old or cut report gives `examined = 0`. The XML is read by
-//! hand, so no XML crate joins the dependency list. Only the root count and timestamp are read,
-//! and each `testcase` with a failure or error in any attempt.
+//! The root total must match the cases that ran. Each case needs a distinct binary and
+//! test name pair. A missing, old, incomplete or inconsistent report gives `examined = 0`.
+//! A count mismatch keeps findings from the individual cases.
 //! A test that passed only on a retry is a finding, because QM-38 allows no retry.
 //!
 //! nextest exits with 4, `NO_TESTS_RUN` in nextest-metadata, when `--no-tests=fail` finds no
@@ -22,6 +21,7 @@
 //!
 //! [nextest `JUnit` support]: https://nexte.st/docs/machine-readable/junit/
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -52,6 +52,9 @@ pub(crate) enum FailureKind {
 /// The report of the `default` profile, under the root. nextest keeps its store at
 /// `target/nextest` under the workspace root, even when `CARGO_TARGET_DIR` moves the build.
 pub(crate) const REPORT: &str = "target/nextest/default/junit.xml";
+
+/// What to check when nextest exits successfully without usable results.
+pub(super) const REPORT_FIX: &str = "check target/nextest/default/junit.xml for a fresh report with matching totals and distinct test names per binary";
 
 /// How much older than the step's start the report may look, for file systems that keep
 /// coarse times.
@@ -264,6 +267,32 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
     Some(cases)
 }
 
+/// A summary cannot establish a pass without matching case results.
+fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
+    let total = attribute(tag, "tests")?.parse::<u64>().ok()?;
+    if total != u64::try_from(cases.len()).ok()? {
+        return None;
+    }
+    let mut seen = HashSet::with_capacity(cases.len());
+    for case in cases {
+        let binary = attribute(case.tag, "classname")?;
+        let name = attribute(case.tag, "name")?;
+        if binary.is_empty() || name.is_empty() || !seen.insert((binary, name)) {
+            return None;
+        }
+    }
+    if cases.iter().all(|case| case.failure.is_none()) {
+        for field in ["failures", "errors"] {
+            if let Some(value) = attribute(tag, field)
+                && value.parse::<u64>() != Ok(0)
+            {
+                return None;
+            }
+        }
+    }
+    Some(total)
+}
+
 /// The count and findings of a whole report, or `None` for a cut, foreign or old one.
 fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let (tag, rest) = report_root(text)?;
@@ -272,8 +301,9 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     {
         return None;
     }
-    let examined = attribute(tag, "tests")?.parse().ok()?;
-    let findings = test_cases(tag, rest)?
+    let cases = test_cases(tag, rest)?;
+    let examined = verified_count(tag, &cases).unwrap_or(0);
+    let findings = cases
         .into_iter()
         .filter_map(|case| {
             let (kind, body) = case.failure?;
@@ -568,6 +598,27 @@ bad sum</system-err>",
             parsed.findings[0].message,
             "error[E0425]: cannot find value `missing` in this scope"
         );
+    }
+
+    #[test]
+    fn nextest_counts_each_case_once_per_binary() {
+        let same_name = CLEAN_XML.replace("tests::adds_zero", "tests::adds");
+        let other_binary =
+            same_name.replacen("classname=\"fixture-pass\"", "classname=\"other\"", 1);
+        for (report, expected) in [(other_binary, 2), (same_name, 0)] {
+            let fixture = checkout("parsers-case-identity", Some(&report));
+            assert_eq!(parsed(&fixture, 0, CLEAN).examined, expected);
+        }
+    }
+
+    #[test]
+    fn nextest_rejects_a_summary_that_lost_a_failure() {
+        for field in ["failures", "errors"] {
+            let xml = CLEAN_XML.replacen(&format!("{field}=\"0\""), &format!("{field}=\"1\""), 1);
+            let fixture = checkout("parsers-lost-failure", Some(&xml));
+            let report = parsed(&fixture, 0, CLEAN);
+            assert_eq!(report.examined, 0, "{field}");
+        }
     }
 
     #[test]

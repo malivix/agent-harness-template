@@ -91,6 +91,9 @@ both threat models, harness standard, design, rulings and this plan.
 The [panic location trial](#can-a-panic-path-contain-an-xml-tag) covers the nextest parser and its tests,
 the root threat model, design, rulings and this plan.
 
+The [nextest count trial](#can-a-summary-hide-a-missing-test-result) covers the nextest parser,
+the parser registry, the command test, the root threat model, design, rulings and this plan.
+
 The [generated test trial](#can-nextest-find-tests-when-the-source-count-is-zero) covers Rust test integrity,
 its listing reader, unit and CI tests, the root threat model, harness standard, design, rulings and this plan.
 
@@ -4581,3 +4584,27 @@ The first group made 14 local requests. Four fresh checkouts made none.
 With one damaged archive and the publisher offline, three tools remained.
 Recovery fetched only the damaged archive. The next run made no requests.
 The target project's job time remains unmeasured.
+
+## Can a summary hide a missing test result?
+
+On macOS ARM64, the command trial used a successful exporter and a fresh nextest report.
+The control at `d232ab9` reported two examined tests for a single passing case.
+The new runner returned `UNKNOWN` and exited 1. The matching report passed.
+
+| Input to the full test step | Control | Candidate |
+| --- | --- | --- |
+| Missing, extra, repeated or absent case | PASS | UNKNOWN |
+| Only a skipped case or a case without an identity | PASS | UNKNOWN |
+| Root reports failures or errors without a failing case | PASS | UNKNOWN |
+| Same test name in two binaries | PASS | PASS |
+| Failed attempt with a conflicting root count | FAIL | FAIL |
+
+The public command also accepted a report from 1,128 library tests with nextest 0.9.152.
+Two Linux ARM64 integration tests passed together. A missing service setting produced two findings.
+The local full step replayed both reports with a fresh timestamp. The original test runs used the fast step.
+The check cannot detect a missing result if the exporter also lowers the total.
+Fixed paths still need exclusive access. See [OQ-010](../../owner-queue.md#open).
+
+1. In `runner/`, run `cargo test --locked --offline --test no_vcs nextest_total_must_match` on Unix.
+   Expect one pass. The test checks the exit code and saved rows.
+2. Run `cargo test --locked --offline --lib parsers::test::`. Expect zero failures.

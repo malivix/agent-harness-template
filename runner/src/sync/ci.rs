@@ -256,6 +256,18 @@ pub(super) fn runs_on(inputs: &Inputs<'_>) -> String {
     format!("[{}]", inputs.project.forge.ci_runner.join(", "))
 }
 
+/// Keep the existing workflow text unless the project selects a result worker.
+fn required_runs_on(inputs: &Inputs<'_>) -> String {
+    let Some(labels) = &inputs.project.forge.required_runner else {
+        return runs_on(inputs);
+    };
+    let quoted = labels
+        .iter()
+        .map(|label| format!("'{}'", label.replace('\'', "''")))
+        .collect::<Vec<_>>();
+    format!("[{}]", quoted.join(", "))
+}
+
 /// The install command of the job that runs the scheduled tier.
 const INSTALL_TOOLS: &str = "tools install";
 
@@ -336,7 +348,7 @@ fn ci(inputs: &Inputs<'_>) -> String {
         job(inputs, "full", 120),
         upgrade_job(inputs),
         job_header(required, "always() && "),
-        runs_on(inputs),
+        required_runs_on(inputs),
     )
 }
 

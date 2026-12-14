@@ -466,6 +466,19 @@ Compare them with the default branch on the forge. Run `harness sync` and review
 Use `harness sync --check --fail-held` to return 1 for held keys or file differences.
 Plain `--check` returns 1 only for file differences. Neither check fetches remote changes.
 
+### Run the final check on a separate worker
+
+**Proposed.** First measure the wait from the end of both checks to the start of the result job.
+If the wait is long, test spare capacity. Keep the same build workers.
+
+1. Upgrade the runner first. Older versions reject `required_runner`.
+2. Confirm that an available worker matches **all** the labels. Otherwise the job can stay queued.
+   Check custom labels in the actionlint configuration too.
+3. Use the two pull requests in section 5. For example, add `required_runner = ["ubuntu-latest"]` under `[forge]`
+   only if the project can use that worker. Use literal labels without outer spaces.
+4. After sync, check the workflow and its hash. Only the final job's `runs-on` line should change in CI.
+   Compare the wait, total run time and cost. Remove the key with the same procedure to restore `ci_runner`.
+
 ### Report one Git check
 
 Use the [reader](../../tools/report_gate.py) in a trusted template clone on macOS or Linux.

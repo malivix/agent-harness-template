@@ -145,42 +145,131 @@ tool = "git harness"
         git(&root, &["cat-file", "-e", ":broken"]);
     }
 
-    #[test]
-    fn sync_can_fail_on_held_settings_without_writing_files() {
-        let root = project("sync-held");
+    fn sync_project(name: &str) -> Scratch {
+        let root = project(name);
         write(
             &root,
             "harness/policy.toml",
             include_str!("../../template/harness/policy.toml"),
         );
-        let sync = |args: &[&str], code| {
-            let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
-                .arg("sync")
-                .args(args)
-                .current_dir(&root)
-                .output()
-                .unwrap();
-            assert_eq!(output.status.code(), Some(code), "{output:?}");
+        root
+    }
+
+    fn assert_sync(root: &Path, args: &[&str], code: i32) {
+        let output = workflow_sync(root, args);
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+    }
+
+    fn workflow_sync(root: &Path, args: &[&str]) -> std::process::Output {
+        own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .arg("sync")
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn only_the_required_job_can_use_the_result_worker() {
+        let root = sync_project("sync-result-worker");
+        let project_file = "harness/project.toml";
+        let initial = format!(
+            "{PROJECT}\n[forge]\nkind='github'\nci_runner=['self-hosted','linux','build']\nrequired_job='check'\n"
+        );
+        write(&root, project_file, &initial);
+        let read = |file: &str| {
+            std::fs::read_to_string(root.join(".github/workflows").join(file)).unwrap()
         };
+        assert_sync(&root, &[], 0);
+        let original = read("ci.yml");
+        let scheduled = read("scheduled.yml");
+        let (build, result) = original.split_once("\n  check:\n").unwrap();
+        let labels = "runs-on: [self-hosted, linux, build]";
+        assert!(build.matches(labels).count() >= 2 && scheduled.contains(labels));
+        assert!(result.contains(labels) && result.contains("needs: [fast, full]"));
+        assert!(result.contains("test \"$RESULTS\" = \"success success\""));
+        commit(&root, "original worker pool");
+        git(&root, &["switch", "-q", "-c", "trial"]);
+        let edited =
+            format!("{initial}required_runner=['self-hosted', 'linux', \"team's results\"]\n");
+        write(&root, project_file, &edited);
+        commit(&root, "route the result job");
         let strict = ["--check", "--fail-held"];
-        sync(&[], 0);
+        assert_sync(&root, &strict, 1);
+        assert_sync(&root, &[], 0);
+        assert_eq!(read("ci.yml"), original);
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        assert_sync(&root, &strict, 1);
+        assert_sync(&root, &[], 0);
+        assert_sync(&root, &strict, 0);
+        let expected = result.replace(
+            labels,
+            "runs-on: ['self-hosted', 'linux', 'team''s results']",
+        );
+        assert_eq!(read("ci.yml"), format!("{build}\n  check:\n{expected}"));
+        assert_eq!(read("scheduled.yml"), scheduled);
+        commit(&root, "apply the label");
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        write(&root, project_file, &initial);
+        commit(&root, "return to the shared pool");
+        assert_sync(&root, &strict, 1);
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        assert_sync(&root, &[], 0);
+        assert_sync(&root, &strict, 0);
+        assert_eq!(read("ci.yml"), original);
+    }
+
+    #[test]
+    fn sync_refuses_invalid_result_worker_labels_before_writing() {
+        let root = sync_project("sync-invalid-result-worker");
+        let file = root.join(".github/workflows/ci.yml");
+        for labels in [
+            "[]",
+            "['']",
+            "['self-hosted', '   ']",
+            "['linux', ' other']",
+            "['${{ github.ref }}']",
+            "['pool-${{ vars.TEAM }}']",
+            r#"["worker\nnext"]"#,
+            r#"["worker\u2028next"]"#,
+        ] {
+            write(
+                &root,
+                "harness/project.toml",
+                &format!("{PROJECT}\n[forge]\nrequired_runner={labels}\n"),
+            );
+            let out = workflow_sync(&root, &[]);
+            assert_eq!(out.status.code(), Some(3), "accepted labels {labels}");
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("required_runner"),
+                "{out:?}"
+            );
+            assert!(!file.exists(), "wrote a workflow for {labels}");
+        }
+    }
+
+    #[test]
+    fn sync_can_fail_on_held_settings_without_writing_files() {
+        let root = sync_project("sync-held");
+        let strict = ["--check", "--fail-held"];
+        assert_sync(&root, &[], 0);
         commit(&root, "base");
         git(&root, &["switch", "-q", "-c", "trial"]);
-        sync(&strict, 0);
+        assert_sync(&root, &strict, 0);
         write(
             &root,
             "harness/project.toml",
             &format!("{PROJECT}\n[ci]\nsetup = [\"echo trial\"]\n"),
         );
         commit(&root, "change setup");
-        sync(&["--check"], 0);
-        sync(&strict, 1);
+        assert_sync(&root, &["--check"], 0);
+        assert_sync(&root, &strict, 1);
         git(&root, &["branch", "-f", "trunk", "HEAD"]);
-        sync(&strict, 1);
-        sync(&["--fail-held"], 2);
+        assert_sync(&root, &strict, 1);
+        assert_sync(&root, &["--fail-held"], 2);
         git(&root, &["diff", "--exit-code"]);
-        sync(&[], 0);
-        sync(&strict, 0);
+        assert_sync(&root, &[], 0);
+        assert_sync(&root, &strict, 0);
     }
 
     /// A `(label, id, detail)` row of `gate.json`.

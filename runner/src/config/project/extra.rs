@@ -64,12 +64,35 @@ pub struct Forge {
     pub kind: String,
     /// The places a CODEOWNERS file may sit; `sync` writes the first.
     pub codeowners: Vec<String>,
-    /// The `runs-on` labels of every CI job.
+    /// The default `runs-on` labels of CI jobs.
     pub ci_runner: Vec<String>,
+    /// Optional labels for the job that combines the fast and full results.
+    #[serde(deserialize_with = "required_runner")]
+    pub required_runner: Option<Vec<String>>,
     /// The one job the branch ruleset requires.
     pub required_job: String,
     /// The rulesets the owner sets in forge settings (T4); documentation only.
     pub rulesets: Vec<String>,
+}
+
+/// An omitted list inherits the build pool. Each supplied label must be
+/// literal. YAML quotes alone do not turn off GitHub expressions.
+fn required_runner<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Vec<String>>, D::Error> {
+    let labels = Vec::<String>::deserialize(from)?;
+    if labels.is_empty()
+        || labels.iter().any(|label| {
+            label.is_empty()
+                || label.trim() != label
+                || label.contains("${{")
+                || label.contains(char::is_control)
+                || label.contains(['\u{2028}', '\u{2029}', '\u{fffe}', '\u{ffff}'])
+        })
+    {
+        return Err(serde::de::Error::custom(
+            "forge.required_runner needs one or more literal, single-line labels without outer spaces",
+        ));
+    }
+    Ok(Some(labels))
 }
 
 impl Default for Forge {
@@ -78,6 +101,7 @@ impl Default for Forge {
             kind: "github".to_owned(),
             codeowners: strings(&[".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]),
             ci_runner: strings(&["ubuntu-latest"]),
+            required_runner: None,
             required_job: "required".to_owned(),
             rulesets: strings(&["linear-history", "signed-commits"]),
         }

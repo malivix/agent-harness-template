@@ -115,7 +115,7 @@ pub(in crate::checks::test_integrity) fn running(
     })?;
     let Named(suites) = report
         .suites
-        .ok_or_else(|| invalid("has no rust-suites object"))?;
+        .ok_or_else(|| invalid("has no `rust-suites` object"))?;
     // Nextest counts all cases, including ignored tests and filter mismatches.
     if let Some(total) = report.total {
         let count = suites

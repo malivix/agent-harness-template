@@ -532,7 +532,7 @@ fn inventory_count_rejects_missing_suites_on_either_side() {
         with_listings(&ctx, &head, Some("{}")).unwrap_err(),
     ] {
         assert!(
-            error.to_string().contains("no rust-suites object"),
+            error.to_string().contains("no `rust-suites` object"),
             "{error}"
         );
     }
@@ -1074,7 +1074,8 @@ fn a_listed_move_needs_a_confirmed_move() {
 fn a_listing_that_is_not_nextest_json_is_an_error() {
     match no_longer_listed(Some("{}"), LIST_HEAD, &[], &BTreeMap::new()) {
         Err(HarnessError::Environment { what, .. }) => {
-            assert!(what.contains("has no rust-suites object"), "{what}");
+            assert!(what.starts_with("test-inventory: "), "{what}");
+            assert!(what.contains("has no `rust-suites` object"), "{what}");
         }
         other => panic!("expected an environment error, got {other:?}"),
     }

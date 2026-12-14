@@ -31,7 +31,7 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 ## Paths
 
 The [Rust list trial](#can-an-incomplete-list-hide-a-test) covers the test integrity check,
-its list reader and tests, `runner/tests/ci_base.rs`, the design, rulings and this plan.
+its list reader and tests, `runner/tests/ci_base.rs`, [T-06](../../../THREATS.md#t-06), the design, rulings and this plan.
 
 The [cleanup trial](#what-remains-after-the-integration-tests) covers eight suites under
 `runner/tests/`, their shared `support/mod.rs`, the rulings and this plan.

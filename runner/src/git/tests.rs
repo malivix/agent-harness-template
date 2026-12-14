@@ -5,7 +5,6 @@ use crate::fixture::Fixture;
 
 thread_local! {
     // Count only helpers on the calling thread. Other tests create repositories in parallel.
-    pub(super) static INDEX_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(super) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -538,16 +537,22 @@ fn project_bins_read_only_environment_entries_from_the_current_index() {
     fixture.write(&bin, "");
     fixture.write(&format!("app/{bin}"), "");
     let tool = || {
-        INDEX_ROWS.set(usize::MAX);
         let env = with_project_bins(Env::new(), (root, &root.join("app")), "vitest").unwrap();
         resolve_program("vitest", &env)
     };
     assert_eq!(tool(), Path::new("vitest"));
-    assert_eq!(INDEX_ROWS.get(), 2);
+    let entries = || tracked_in_folders(root, std::iter::once("node_modules")).unwrap();
+    assert_eq!(
+        entries(),
+        BTreeSet::from([
+            PathBuf::from("node_modules"),
+            PathBuf::from("app/Node_Modules/deep/tracked"),
+        ])
+    );
 
     fixture.git(&["rm", "--cached", "-f", "app/Node_Modules/deep/tracked"]);
     assert_eq!(tool(), root.join("app").join(bin));
-    assert_eq!(INDEX_ROWS.get(), 1);
+    assert_eq!(entries(), BTreeSet::from([PathBuf::from("node_modules")]));
     assert_eq!(tracked_files(root).unwrap().len(), 67);
 }
 

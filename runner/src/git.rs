@@ -110,8 +110,11 @@ fn run(root: &Path, args: &[&str]) -> Result<Output, HarnessError> {
 }
 
 fn run_with(root: &Path, args: &[&str], index: Index) -> Result<Output, HarnessError> {
-    command(root, index)
-        .args(args)
+    git_output(command(root, index).args(args))
+}
+
+fn git_output(command: &mut Command) -> Result<Output, HarnessError> {
+    command
         .output()
         .map_err(|error| environment(format!("git did not run: {error}")))
 }
@@ -628,6 +631,10 @@ pub fn tracked_files(root: &Path) -> Result<BTreeSet<PathBuf>, HarnessError> {
 
 /// Limit the index output to the named folders and their contents at any depth.
 /// Use only fixed ASCII folder names from the packs. No names means the full index.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] on Git failure. Outside a repository the set is empty.
 pub(crate) fn tracked_in_folders(
     root: &Path,
     names: impl Iterator<Item = &'static str>,
@@ -648,16 +655,12 @@ pub(crate) fn tracked_in_folders(
         list.arg(format!(":(glob,icase)**/{name}"))
             .arg(format!(":(glob,icase)**/{name}/**"));
     }
-    let output = list
-        .output()
-        .map_err(|error| environment(format!("git did not run: {error}")))?;
+    let output = git_output(&mut list)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() && stderr.contains("not a git repository (or any") {
         return Ok(BTreeSet::new());
     }
     let text = output_text(root, &args, &output)?;
-    #[cfg(test)]
-    tests::INDEX_ROWS.set(text.matches('\0').count());
     Ok(paths(&text).collect())
 }
 

@@ -1,7 +1,11 @@
 //! Exercise the installer without a network or a package manager.
 
 #[cfg(all(test, unix))]
+mod support;
+
+#[cfg(all(test, unix))]
 mod tests {
+    use super::support::Scratch;
     use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
@@ -12,9 +16,8 @@ mod tests {
     use harness_runner::hash::sha256_file;
     use harness_runner::scaffold::source::own_repo;
 
-    fn project(name: &str, gates: &str, keys: &[&str]) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("install-{}-{name}", std::process::id()));
+    fn project(name: &str, gates: &str, keys: &[&str]) -> Scratch {
+        let root = Scratch::new(&format!("install-{}-{name}", std::process::id()));
         std::fs::create_dir_all(root.join("harness")).unwrap();
         std::fs::create_dir_all(root.join(".harness/tools/bin")).unwrap();
         std::fs::create_dir_all(root.join(".harness/tools/sha256")).unwrap();

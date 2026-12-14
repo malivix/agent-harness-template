@@ -10,7 +10,11 @@
 //! question.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -92,17 +96,13 @@ mod tests {
     }
 
     /// A copy of the fixture with repo-a under git and a bare origin. Returns (home, root).
-    fn setup() -> (PathBuf, PathBuf) {
+    fn setup() -> (Scratch, PathBuf) {
         let python = Command::new("python3").arg("--version").output();
         assert!(
             python.is_ok_and(|out| out.status.success()),
             "multi_repo: python3 is not on PATH; install it to run this test"
         );
-        let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-multi-repo-{}", std::process::id()));
-        if base.exists() {
-            std::fs::remove_dir_all(&base).unwrap();
-        }
+        let base = Scratch::new(&format!("harness-multi-repo-{}", std::process::id()));
         let root = base.join("ws");
         copy(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/multi-repo"),

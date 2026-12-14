@@ -2,11 +2,16 @@
 //! what runs from the merge base in a pull request run (harness.md section 15.1, option B):
 //! the core steps from the merge-base build, then every step from the branch build.
 
+#[cfg(test)]
+mod support;
+
 /// The helpers sit in a test module, so the test allowances of `clippy.toml` cover them.
 #[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+    use std::rc::Rc;
 
     #[cfg(not(windows))]
     const NULL_DEVICE: &str = "/dev/null";
@@ -64,27 +69,23 @@ mod tests {
     const FAILING: &str =
         "[[fast]]\nid = \"fmt\"\nprogram = \"nexo-missing-program\"\ntimeout_s = 10\n";
 
-    /// A git repository under `<cargo target tmp>/ci-base/<name>/`, with the folder that
-    /// stands for `RUNNER_TEMP` beside it.
+    /// A Git repository and its sibling `RUNNER_TEMP` share one lifetime.
     struct Repo {
+        scratch: Rc<Scratch>,
         root: PathBuf,
         runner_temp: PathBuf,
     }
 
     impl Repo {
         fn new(name: &str) -> Self {
-            let parent = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ci-base");
-            let root = parent.join(name);
-            let runner_temp = parent.join(format!("{name}.runner"));
-            for folder in [&root, &runner_temp] {
-                if folder.exists() {
-                    std::fs::remove_dir_all(folder).unwrap();
-                }
-                std::fs::create_dir_all(folder).unwrap();
-            }
+            let scratch = Rc::new(Scratch::new(name));
+            let root = scratch.canonicalize().unwrap();
+            let runner_temp = root.with_file_name(format!("{name}.runner"));
+            std::fs::create_dir(&runner_temp).unwrap();
             Self {
-                root: root.canonicalize().unwrap(),
-                runner_temp: runner_temp.canonicalize().unwrap(),
+                scratch,
+                root,
+                runner_temp,
             }
         }
 
@@ -537,6 +538,7 @@ timeout_s=10
     #[cfg(unix)]
     fn linked_head(repo: &Repo) -> Repo {
         let linked = Repo {
+            scratch: Rc::clone(&repo.scratch),
             root: repo.runner_temp.join("linked"),
             runner_temp: repo.runner_temp.clone(),
         };
@@ -548,6 +550,19 @@ timeout_s=10
             "HEAD",
         ]);
         linked
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_checkout_keeps_the_main_repository_until_both_close() {
+        let main = workspace("lifetime", HEAD);
+        let parent = main.root.parent().unwrap().to_path_buf();
+        let linked = linked_head(&main);
+        let head = main.git(&["rev-parse", "HEAD"]);
+        drop(main);
+        assert_eq!(linked.git(&["rev-parse", "HEAD"]), head);
+        drop(linked);
+        assert!(!parent.try_exists().unwrap());
     }
 
     #[cfg(unix)]

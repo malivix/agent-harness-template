@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [cleanup trial](#what-remains-after-the-integration-tests) covers eight suites under
+`runner/tests/`, their shared `support/mod.rs`, the rulings and this plan.
+
 The [staged trial](#can-an-unstaged-edit-hide-a-staged-failure) covers `runner/src/git{.rs,/staged.rs}`,
 `runner/src/commands/verify{.rs,/ledger_rows.rs}`, `runner/tests/first_run.rs` and `tools/probe_gate_reports.py`.
 Update the delivery skill, harness standard, pack guide, threats, rulings and this plan.
@@ -4494,3 +4497,36 @@ On macOS ARM64 with 5,007 paths the medians were 0.530 s before, 0.577 s for mat
 These timings cover a shell check and cleanup. A cold package build can cost more.
 
 Keep the [limits](../../../THREATS.md#t-07) in mind. Repeat on the committed tree before delivery.
+
+## What remains after the integration tests?
+
+1. Start in `runner/` in a disposable checkout. Install all pinned Rust components before disconnecting the worker.
+   Use an ignored path. Otherwise, R-32 can reject a test project that has Git disabled.
+2. Run the tests twice. Expect `test result: ok.` for each suite and `Empty test folder` after each run.
+
+   ```sh
+   mkdir -p target || exit 1
+   CARGO_TARGET_DIR=$(mktemp -d "$PWD/target/trial.XXXXXXXX") || exit 1
+   export CARGO_TARGET_DIR
+   for run in 1 2; do
+     cargo test --locked --offline --test first_run --test monorepo --test no_vcs \
+       --test install_tier --test improve_evidence --test stats --test multi_repo --test ci_base || exit 1
+     files=$(ls -A "$CARGO_TARGET_DIR/tmp") || exit 1
+     test -z "$files" || exit 1
+     echo 'Empty test folder'
+   done
+   ```
+
+| macOS ARM64, first run | Entries at `423a553` | With R-244 |
+| --- | ---: | ---: |
+| Seven suites with process IDs in paths | 4,239 | 0 |
+| Reusable `ci-base` folder | 7,787 | 0 |
+
+All 145 earlier tests passed. Three new cases cover a live peer, a linked worktree and 100 occupied names.
+On macOS, a missing Git command caused a panic. The test removed its own folder and kept an older marker.
+Without the pinned components, the offline Linux worker failed 13 base builds.
+
+An abrupt stop can leave a folder. The next test skips it.
+After 100 collisions the helper returns `AlreadyExists`.
+Keep [separate checkouts](#can-two-runner-test-processes-share-a-checkout) for the full suite.
+This trial excludes the shared unit-test fixtures and optional external tests.

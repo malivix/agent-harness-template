@@ -4,10 +4,14 @@
 //! change set comes from the snapshot of the last green run.
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
+    use super::support::Scratch;
     use harness_runner::scaffold::source::own_repo;
 
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
 
     const PROJECT: &str = r#"version = 1
@@ -84,13 +88,8 @@ tool = "harness"
         std::fs::write(full, text).unwrap();
     }
 
-    fn folder(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-monorepo-{}", std::process::id()))
-            .join(name);
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
+    fn folder(name: &str) -> Scratch {
+        let root = Scratch::new(name);
         write(&root, "harness/project.toml", PROJECT);
         write(&root, "harness/gates.toml", GATES);
         write(&root, "harness/quality.toml", QUALITY);
@@ -366,7 +365,7 @@ tool = "harness"
         )
         .unwrap();
         let path = std::env::join_paths(
-            std::iter::once(root.clone())
+            std::iter::once(root.to_path_buf())
                 .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
         )
         .unwrap();

@@ -154,28 +154,38 @@ pub fn session_of(vars: &[(OsString, OsString)]) -> Option<String> {
 /// else the main checkout of a git repo, else `checkout` itself.
 #[must_use]
 pub fn root_for(checkout: &Path) -> PathBuf {
-    let main = if checkout.join(".git").exists() {
-        crate::git::main_checkout_of(checkout).unwrap_or_else(|_| checkout.to_path_buf())
-    } else {
-        checkout.to_path_buf()
-    };
-    crate::workspace::enclosing(&main).map_or(main, |(workspace, _)| workspace.root)
+    location_for(checkout, None).0
 }
 
 /// The repo name of the checkout `checkout`: the workspace repo name, else the folder name of
 /// its main checkout.
 #[must_use]
 pub fn repo_name(checkout: &Path) -> String {
-    let main = if checkout.join(".git").exists() {
-        crate::git::main_checkout_of(checkout).unwrap_or_else(|_| checkout.to_path_buf())
-    } else {
-        checkout.to_path_buf()
-    };
-    if let Some((_, repo)) = crate::workspace::enclosing(&main) {
-        return repo.name;
+    location_for(checkout, None).1
+}
+
+/// Resolve both ledger fields from the same checkout and workspace.
+/// A workspace member without its own Git metadata keeps its identity
+/// even if it borrows the outer repository's tools.
+pub(crate) fn location_for(checkout: &Path, resolved: Option<&Path>) -> (PathBuf, String) {
+    if !checkout.join(".git").exists() {
+        return location_at(checkout);
     }
-    main.file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    if let Some(main) = resolved {
+        return location_at(main);
+    }
+    let main = crate::git::main_checkout_of(checkout).ok();
+    location_at(main.as_deref().unwrap_or(checkout))
+}
+
+fn location_at(main: &Path) -> (PathBuf, String) {
+    if let Some((workspace, repo)) = crate::workspace::enclosing(main) {
+        return (workspace.root, repo.name);
+    }
+    let name = main
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    (main.to_path_buf(), name)
 }
 
 fn kind_path(root: &Path, kind: &str) -> Result<PathBuf, HarnessError> {

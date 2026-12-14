@@ -37,6 +37,7 @@ pub(super) fn run_check(
             "step {id} names no xtask check; name an entry of CHECKS"
         ))
     })?;
+    check.tools_root = Some(input.tools_root.to_path_buf());
     let result = (entry.run)(input.context, check);
     finish_check(log, id, check, result, Instant::now())
 }

@@ -81,11 +81,11 @@ pub fn run(
 ) -> Result<CheckOutput, HarnessError> {
     match (ctx.ci, ctx.merge_base) {
         (true, Some(base)) => {
-            let head = check.measure(Phase::HeadList, |deadline| {
-                listing::list_with_deadline(ctx.root, ctx.root, deadline)
+            let head = check.measure(Phase::HeadList, |deadline, main| {
+                listing::list_with_deadline(ctx.root, main, deadline)
             })?;
             let base_listing = listing::merge_base_listing(ctx.root, base, check)?;
-            check.measure(Phase::Compare, |_| {
+            check.measure(Phase::Compare, |_, _| {
                 with_listings(ctx, &head, base_listing.as_deref())
             })
         }

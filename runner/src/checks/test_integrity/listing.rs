@@ -168,9 +168,18 @@ pub fn nextest(root: &Path) -> Result<Command, HarnessError> {
 
 /// [`nextest`] with the `PATH` given, so a test can plant a `cargo`.
 pub(super) fn nextest_on(root: &Path, path: &OsStr) -> Result<Command, HarnessError> {
-    let tools_root = git::main_checkout_of(root)?;
-    let harness =
-        [root, tools_root.as_path()].map(|dir| real_path::canonical(&dir.join(".harness")));
+    nextest_at(root, &git::main_checkout_of(root)?, path)
+}
+
+fn nextest_for_list(root: &Path, main: Option<&Path>) -> Result<Command, HarnessError> {
+    match main {
+        Some(dir) => nextest_at(root, dir, &std::env::var_os("PATH").unwrap_or_default()),
+        None => nextest(root),
+    }
+}
+
+fn nextest_at(root: &Path, tools_root: &Path, path: &OsStr) -> Result<Command, HarnessError> {
+    let harness = [root, tools_root].map(|dir| real_path::canonical(&dir.join(".harness")));
     let file = format!("cargo{}", std::env::consts::EXE_SUFFIX);
     let cargo = std::env::split_paths(path)
         .filter(|folder| {
@@ -183,7 +192,7 @@ pub(super) fn nextest_on(root: &Path, path: &OsStr) -> Result<Command, HarnessEr
             what: "no cargo on PATH outside .harness/".to_owned(),
             install: "install rustup, so its cargo is on PATH".to_owned(),
         })?;
-    let mut command = Command::new(tools::binary_path(&tools_root, "cargo-nextest"));
+    let mut command = Command::new(tools::binary_path(tools_root, "cargo-nextest"));
     command.arg("nextest").env("CARGO", cargo).env_remove(TOKEN);
     Ok(command)
 }
@@ -195,15 +204,15 @@ pub(super) fn nextest_on(root: &Path, path: &OsStr) -> Result<Command, HarnessEr
 ///
 /// Returns [`HarnessError::Environment`] when cargo-nextest cannot run or fails.
 pub fn nextest_list(root: &Path, dir: &Path) -> Result<String, HarnessError> {
-    list_with_deadline(root, dir, None)
+    run_list(nextest(root)?, dir, None)
 }
 
 pub(super) fn list_with_deadline(
     root: &Path,
-    dir: &Path,
+    main: Option<&Path>,
     deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
-    run_list(nextest(root)?, dir, deadline)
+    run_list(nextest_for_list(root, main)?, root, deadline)
 }
 
 fn run_list(
@@ -245,8 +254,8 @@ fn run_list(
 
 /// A shared Cargo folder can leave the base binary fresh for the next head run.
 /// Override both environment and project settings inside the disposable worktree.
-fn base_command(root: &Path, dir: &Path) -> Result<Command, HarnessError> {
-    let mut command = nextest(root)?;
+fn base_command(root: &Path, main: Option<&Path>, dir: &Path) -> Result<Command, HarnessError> {
+    let mut command = nextest_for_list(root, main)?;
     crate::verify::base::isolate_cargo(&mut command, dir, "base-test-build")?;
     Ok(command)
 }
@@ -263,19 +272,19 @@ pub fn merge_base_listing(
     base: &str,
     check: &mut crate::checks::CheckRun,
 ) -> Result<Option<String>, HarnessError> {
-    let dir = check.measure(Phase::BaseCheckout, |_| {
+    let dir = check.measure(Phase::BaseCheckout, |_, _| {
         Inventory::Rust.checkout(root, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
         check
-            .measure(Phase::BaseList, |deadline| {
-                run_list(base_command(root, &dir)?, &dir, deadline)
+            .measure(Phase::BaseList, |deadline, main| {
+                run_list(base_command(root, main, &dir)?, &dir, deadline)
             })
             .map(Some)
     } else {
         Ok(None)
     };
-    let removed = check.measure(Phase::BaseCleanup, |_| git::remove_checkout(root, &dir));
+    let removed = check.measure(Phase::BaseCleanup, |_, _| git::remove_checkout(root, &dir));
     let listing = listing?;
     removed?;
     Ok(listing)

@@ -12,13 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
 
-use super::RecordPaths;
+use super::{RecordPaths, RunInput};
 use crate::config::gates::Action;
 use crate::exit::HarnessError;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
 use crate::record::{StepRecord, StepState};
-use crate::verify::plan::{PlannedStep, Tier};
+use crate::verify::plan::Tier;
 use crate::verify::render::{Row, RowKind};
 
 /// The facts of the run the records share.
@@ -28,26 +28,18 @@ pub(super) struct RunFacts<'a> {
     pub paths: &'a RecordPaths<'a>,
     /// The tier name.
     pub tier: &'a str,
-    /// The planned steps.
-    pub planned: &'a [PlannedStep],
-    /// The process environment.
-    pub vars: &'a [(OsString, OsString)],
+    /// The original plan, main checkout and process environment.
+    pub run: &'a RunInput<'a>,
     /// The clock, in Unix seconds.
     pub now: u64,
 }
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
-pub(super) fn record_run(
-    paths: &RecordPaths<'_>,
-    tier: Tier,
-    (planned, vars): (&[PlannedStep], &[(OsString, OsString)]),
-    rows: &[Row],
-) {
+pub(super) fn record_run(paths: &RecordPaths<'_>, tier: Tier, run: &RunInput<'_>, rows: &[Row]) {
     let facts = RunFacts {
         paths,
         tier: tier.name(),
-        planned,
-        vars,
+        run,
         now: crate::clock::now(),
     };
     record(&facts, rows);
@@ -57,6 +49,7 @@ pub(super) fn record_run(
 /// config fault, `tool-missing` for a missing tool or setting. A usage error writes nothing.
 pub(super) fn record_error(
     root: &Path,
+    main: Option<&Path>,
     tier: Tier,
     error: &HarnessError,
     vars: &[(OsString, OsString)],
@@ -67,7 +60,8 @@ pub(super) fn record_error(
         HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
-    entry.repo = ledger::repo_name(root);
+    let (ledger_root, repo) = ledger::location_for(root, main);
+    entry.repo = repo;
     entry.session = ledger::session_of(vars);
     entry.summary = error
         .to_string()
@@ -75,14 +69,13 @@ pub(super) fn record_error(
         .collect::<Vec<_>>()
         .join(" ");
     // The ledger is a report: a write fault never changes the run.
-    let _ignored = ledger::append(&ledger::root_for(root), &entry).is_ok();
+    let _ignored = ledger::append(&ledger_root, &entry).is_ok();
 }
 
 /// Writes the records of `rows`, ignoring any fault.
 pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
-    let ledger_root = ledger::root_for(facts.paths.root);
-    let repo = ledger::repo_name(facts.paths.root);
-    let session = ledger::session_of(facts.vars);
+    let (ledger_root, repo) = ledger::location_for(facts.paths.root, Some(facts.run.tools_root));
+    let session = ledger::session_of(facts.run.parent_env);
     let head = clean_head(facts.paths.root);
     let mut earlier = BTreeMap::new();
     if head.is_some() {
@@ -163,6 +156,7 @@ fn clean_head(root: &Path) -> Option<String> {
 /// The record of a failing or unknown row.
 fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
     let step = facts
+        .run
         .planned
         .iter()
         .find(|planned| planned.step.id == row.id)

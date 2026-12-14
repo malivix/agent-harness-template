@@ -1,5 +1,7 @@
 //! Runtime state for a single built-in check.
 
+use std::path::{Path, PathBuf};
+
 use super::{Phases, phases::Phase};
 use crate::exit::HarnessError;
 use crate::verify::run_step::Deadline;
@@ -8,6 +10,8 @@ use crate::verify::run_step::Deadline;
 #[derive(Debug, Default)]
 pub struct CheckRun {
     pub(crate) phases: Phases,
+    /// Main checkout resolved by verify. Standalone checks resolve it on demand.
+    pub(crate) tools_root: Option<PathBuf>,
     /// Why the check cannot pass even if some units returned results.
     pub(crate) incomplete: Option<&'static str>,
     pub(crate) deadline: Option<Deadline>,
@@ -18,13 +22,14 @@ impl CheckRun {
     pub(crate) fn measure<T>(
         &mut self,
         phase: Phase,
-        work: impl FnOnce(Option<Deadline>) -> Result<T, HarnessError>,
+        work: impl FnOnce(Option<Deadline>, Option<&Path>) -> Result<T, HarnessError>,
     ) -> Result<T, HarnessError> {
         if phase != Phase::BaseCleanup
             && let Some(deadline) = self.deadline
         {
             deadline.check()?;
         }
-        self.phases.measure(phase, || work(self.deadline))
+        self.phases
+            .measure(phase, || work(self.deadline, self.tools_root.as_deref()))
     }
 }

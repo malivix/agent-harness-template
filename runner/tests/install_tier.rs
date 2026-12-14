@@ -234,6 +234,39 @@ mod tests {
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
+    fn registry_overflow_stops_a_worker_holding_stdout_open() {
+        let root = project("registry-overflow", "", &[]);
+        std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();
+        // A valid reply cannot excuse an extra byte on stderr. The worker keeps
+        // stdout open after the registry client exits.
+        client(
+            &root,
+            "curl",
+            &format!(
+                "{SOURCE}\n./worker lock 2>&- &\n\
+                 while ! test -f held; do /bin/sleep 0.01; done\n\
+                 exec /usr/bin/head -c 134217729 /dev/zero >&2"
+            ),
+        );
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), root.join("worker")).unwrap();
+        let build = std::fs::File::create(root.join("build.lock")).unwrap();
+        while_worker_is_blocked(&root, || {
+            let text = fresh_install(&root, &["--timeout-s", "5"]);
+            assert!(root.join("held").is_file(), "{text}");
+            assert!(
+                text.contains("curl") && text.contains("exceeded 128 MiB"),
+                "{text}"
+            );
+            build.try_lock().expect("surviving registry worker");
+            assert_eq!(
+                std::fs::read_to_string(root.join("starts")).unwrap(),
+                "curl\n"
+            );
+        });
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
     fn install_build_timeout_stops_the_worker_and_removes_the_partial_binary() {
         let root = project("build-timeout", "", &[]);
         std::fs::write(root.join("harness/tools.toml"), CARGO).unwrap();

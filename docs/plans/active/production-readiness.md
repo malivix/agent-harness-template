@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [registry trial](#can-an-open-pipe-hide-a-read-error) covers `runner/src/verify/run_step/listing.rs`,
+`runner/tests/install_tier.rs`, the root threat model, rulings and this plan.
+
 The [runner archive trial](#can-ci-restore-a-compressed-runner) covers the CI settings and generator,
 `tools/ci_runner.py`, its tests, `tools/ci_releases.py`, the Linux install workflow, both threat models,
 the design, CI tools guide, rulings and this plan.
@@ -3741,3 +3744,29 @@ The hosted trial uses a local archive. It cannot verify publisher identity or av
 failed under a 64 MiB process address limit. After streaming, the same sample passed.
 One extra output byte and a compressed file over 16 MiB both failed with matching pins.
 Apply the limit to the Python helper only. Never run the synthetic image.
+
+## Can an open pipe hide a read error?
+
+Run `cargo test --locked --offline --test install_tier registry_overflow` in `runner/`.
+The fake registry sends a valid reply. A worker holds stdout and a lock.
+The client writes 128 MiB plus one byte to stderr.
+On `6d26b95` both hosts reported a timeout. With R-222 both reported the limit,
+released the lock and kept Cargo from starting.
+
+For timing, use a six-second sleeper to hold stdout and `tools install --timeout-s 3`.
+These are medians of three local failure runs on ARM64 with debug binaries.
+
+| Host | Before | R-222 |
+| --- | ---: | ---: |
+| Linux container | 3.120 s | 0.169 s |
+| macOS | 3.088 s | 0.157 s |
+
+Repeat on Linux with `MALLOC_ARENA_MAX=1` and `prlimit --as=204472320`.
+With exactly 128 MiB on stderr, the old reader requested 256 MiB and ran out of memory.
+The new reader reached the fake Cargo failure. One extra byte stopped it before Cargo.
+This limit applies to each captured stream. It does not bound total process memory.
+
+Both hosts also caught overflow on stdout and a process that slept after closing both streams.
+Small valid replies reached Cargo in either closing order.
+On macOS the final signal can report that the group may have exited.
+These trials do not measure a successful installation.

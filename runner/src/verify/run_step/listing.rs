@@ -2,7 +2,7 @@
 
 use std::io::{self, Read};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, SyncSender};
 
 use super::{Deadline, prepare_group, stop_unreaped, wait};
 use crate::checks::ProgramOutput;
@@ -15,51 +15,87 @@ pub(crate) enum Listing {
     StartError(io::Error),
 }
 
-const STREAM_BYTES: u64 = 128 * 1024 * 1024;
+const STREAM_BYTES: usize = 128 * 1024 * 1024;
 
-type Stream = Receiver<io::Result<Vec<u8>>>;
-
-/// Both pipes must drain concurrently. Only the caller holds the child handle.
-fn reader(pipe: Option<impl Read + Send + 'static>, mode: OutputMode) -> io::Result<Stream> {
-    let pipe = pipe.ok_or_else(|| io::Error::other("missing output pipe"))?;
-    let (send, receive) = mpsc::sync_channel(1);
-    std::thread::Builder::new().spawn(move || {
-        if mode == OutputMode::Stream {
-            let result = output::relay_diagnostics(pipe);
-            drop(send.try_send(result.map(|()| Vec::new())));
-            return;
-        }
-        let mut bytes = Vec::new();
-        let result = match pipe.take(STREAM_BYTES + 1).read_to_end(&mut bytes) {
-            Err(error) => Err(error),
-            Ok(count) if count as u64 > STREAM_BYTES => Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "an output stream exceeded 128 MiB",
-            )),
-            Ok(_) => Ok(bytes),
-        };
-        drop(send.try_send(result));
-    })?;
-    Ok(receive)
+enum Pipe {
+    Stdout,
+    Stderr,
 }
 
+/// Both pipes must drain concurrently. Only the caller holds the child handle.
+fn reader(
+    pipe: Option<impl Read + Send + 'static>,
+    name: Pipe,
+    mode: OutputMode,
+    send: SyncSender<io::Result<(Pipe, Vec<u8>)>>,
+) -> io::Result<()> {
+    let pipe = pipe.ok_or_else(|| io::Error::other("missing output pipe"))?;
+    std::thread::Builder::new().spawn(move || {
+        let result = read_pipe(pipe, mode).map(|data| (name, data));
+        drop(send.send(result));
+    })?;
+    Ok(())
+}
+
+fn read_pipe(pipe: impl Read, mode: OutputMode) -> io::Result<Vec<u8>> {
+    if mode == OutputMode::Stream {
+        output::relay_diagnostics(pipe)?;
+        return Ok(Vec::new());
+    }
+    // Reading through EOF with read_to_end can double a full 128 MiB
+    // buffer just to discover that the stream ended. Probe in a fixed block.
+    let mut pipe = pipe.take(STREAM_BYTES as u64 + 1);
+    let mut block = [0; 8192];
+    let mut bytes = Vec::new();
+    loop {
+        let count = match pipe.read(&mut block) {
+            Ok(0) => return Ok(bytes),
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        let len = bytes.len() + count;
+        if len > STREAM_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "an output stream exceeded 128 MiB",
+            ));
+        }
+        if len > bytes.capacity() {
+            bytes
+                .try_reserve_exact(len.next_power_of_two() - bytes.len())
+                .map_err(|error| io::Error::new(io::ErrorKind::OutOfMemory, error))?;
+        }
+        bytes.extend_from_slice(&block[..count]);
+    }
+}
+
+/// Report the first failed read even if the other pipe stays open. On
+/// success keep stdout and stderr in their original roles, in either order.
 fn streams(
     child: &mut Child,
     deadline: Deadline,
     mode: OutputMode,
 ) -> io::Result<(Vec<u8>, Vec<u8>)> {
-    let out = reader(child.stdout.take(), mode)?;
-    let err = reader(child.stderr.take(), mode)?;
-    let receive = |stream: Stream| {
+    let (send, receive) = mpsc::sync_channel(2);
+    reader(child.stdout.take(), Pipe::Stdout, mode, send.clone())?;
+    reader(child.stderr.take(), Pipe::Stderr, mode, send)?;
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    for _ in 0..2 {
         let left = deadline.limit.saturating_sub(deadline.start.elapsed());
-        stream.recv_timeout(left).map_err(|error| match error {
+        let result = receive.recv_timeout(left).map_err(|error| match error {
             mpsc::RecvTimeoutError::Disconnected => io::Error::other("output reader stopped"),
             mpsc::RecvTimeoutError::Timeout => {
                 io::Error::new(io::ErrorKind::TimedOut, "command timed out before EOF")
             }
-        })?
-    };
-    Ok((receive(out)?, receive(err)?))
+        })??;
+        match result {
+            (Pipe::Stdout, data) => stdout = data,
+            (Pipe::Stderr, data) => stderr = data,
+        }
+    }
+    Ok((stdout, stderr))
 }
 
 /// A list command with no configured deadline can use the normal process wait.

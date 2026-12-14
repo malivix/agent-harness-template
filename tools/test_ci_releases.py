@@ -156,31 +156,45 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         self.assertEqual(self.restore(download=True, store=self.store), expected)
         self.assertEqual(self.output.count("release cache rejected"), 2)
 
-    def test_project_folder_and_archive_mode_do_not_use_the_cache(self):
+    def test_project_folder_cannot_be_a_worker_cache(self):
         project = self.root.resolve()
         self.assertIn("cargo-deny", self.restore(download=True, store=project))
         self.assertIn("release cache unavailable", self.output)
         self.assertFalse(list(project.glob("*.tar.gz")))
-        shutil.rmtree(self.tools)
-        self.restore(store=self.store)
-        self.assertFalse(list(self.store.iterdir()))
 
-    def test_failed_write_keeps_the_tool_and_bad_download_stays_out(self):
-        entry = (
-            self.store
-            / f"harness-{digest(self.files['cargo-deny'].read_bytes())}.tar.gz"
+    def entry(self, key):
+        return self.store / f"harness-{self.catalog[key]['x86_64']['archive']}.tar.gz"
+
+    def warm_cache(self):
+        self.restore(download=True, store=self.store)
+        self.assertTrue(self.entry("cargo-deny").is_file())
+        shutil.rmtree(self.tools)
+
+    def test_offline_mode_ignores_a_warm_worker_cache(self):
+        self.warm_cache()
+        self.files["cargo-deny"].write_bytes(b"partial")
+        (self.root / "requested").unlink()
+        self.assertEqual(
+            self.restore(store=self.store), {"cargo-llvm-cov", "cargo-nextest"}
         )
+        self.assertFalse((self.root / "requested").exists())
+
+    def test_failed_write_keeps_the_tool(self):
+        entry = self.entry("cargo-deny")
         entry.mkdir()
-        self.files["cargo-llvm-cov"].write_bytes(b"partial")
-        self.assertEqual(self.restore(download=True, store=self.store), {"cargo-deny"})
+        self.assertIn("cargo-deny", self.restore(download=True, store=self.store))
         self.assertIn("cargo-deny release cache write failed", self.output)
-        self.assertEqual(list(self.store.iterdir()), [entry])
         self.assertTrue(entry.is_dir())
 
+    def test_bad_download_stays_out_of_the_worker_cache(self):
+        self.files["cargo-llvm-cov"].write_bytes(b"partial")
+        self.assertEqual(self.restore(download=True, store=self.store), {"cargo-deny"})
+        self.assertEqual(list(self.store.iterdir()), [self.entry("cargo-deny")])
+
     def test_warm_cache_cannot_override_a_changed_project_pin(self):
-        self.restore(download=True, store=self.store)
-        shutil.rmtree(self.tools)
-        self.pins.write_text(self.pins.read_text().replace("0.21.0", "0.21.1"))
+        self.warm_cache()
+        version = self.catalog["cargo-deny"]["version"]
+        self.pins.write_text(self.pins.read_text().replace(version, version + "-new"))
         self.assertEqual(
             self.restore(download=True, store=self.store), {"cargo-llvm-cov"}
         )

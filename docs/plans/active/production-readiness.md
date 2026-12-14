@@ -4566,9 +4566,8 @@ The time excludes compilation, Git and source analysis. It cannot predict the co
 
 ## Can a worker reuse Linux tool archives?
 
-Run `python3 -B -m unittest tools.test_ci_releases`. Repeat the [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker).
-On Linux ARM64 with Rust 1.100.0, substitute a local copy of each catalog archive for the publisher.
-Block both requests during the outage. Restore the publisher before the scheduled install.
+The [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker) ran on ARM64 with Rust 1.100.0.
+Local copies supplied the catalog archives. The outage blocked the download and the registry request.
 
 | Case | Result |
 | --- | --- |
@@ -4576,8 +4575,9 @@ Block both requests during the outage. Restore the publisher before the schedule
 | Outage | Three hits. Only Lychee needed a download. The normal installer reported the registry failure. |
 | Recovery | Four matching binaries and records. All five planted faults were detected. Each repair passed. |
 
-On macOS ARM64, stage four Linux x64 archives in each of four concurrent checkouts with one empty folder.
-Check all executable hashes without running the tools. Repeat with four fresh checkouts.
-The first group made 14 local requests. The second made none. Damage one archive and block the publisher.
-Three tools remained. Recovery fetched only the damaged archive. The next run made no requests.
-This trial measures reuse. Measure job time separately on the target worker.
+On macOS ARM64, four concurrent checkouts staged four Linux x64 archives each from one empty cache.
+All executable hashes matched. The trial did not run the binaries.
+The first group made 14 local requests. Four fresh checkouts made none.
+With one damaged archive and the publisher offline, three tools remained.
+Recovery fetched only the damaged archive. The next run made no requests.
+The target project's job time remains unmeasured.

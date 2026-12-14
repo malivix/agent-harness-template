@@ -9,6 +9,11 @@ runner=$(realpath "$(command -v harness)")
 source_args=(--download)
 if [[ $# == 1 ]]; then source_args=(--archives "$(realpath "$1")"); fi
 
+check_tools() {
+    sha256sum --check expected
+    diff -ru records .harness/tools/sha256
+}
+
 prepare() {
     mkdir "$work/$1"
     cd "$work/$1"
@@ -48,13 +53,11 @@ PY
     echo "Stage $1 tools"
     time env -u GITHUB_JOB python3 -I -B "$template/tools/ci_releases.py" "${source_args[@]}" "${tier[@]}"
     shift
-    sha256sum --check expected
-    diff -ru records .harness/tools/sha256
+    check_tools
     echo "Check staged tools"
     time "$runner" tools install "$@" | tee actual
     diff -u report actual
-    sha256sum --check expected
-    diff -ru records .harness/tools/sha256
+    check_tools
 }
 check_outage() (
     mv .harness/tools "$work/first-tools"
@@ -65,8 +68,7 @@ check_outage() (
     python3 -I -B "$template/tools/ci_releases.py" --download --scheduled | tee outage
     test "$(wc -l < requested)" -eq 1
     grep -Fq 'lychee release miss' outage
-    sha256sum --check expected
-    diff -ru records .harness/tools/sha256
+    check_tools
     if "$runner" tools install --timeout-s 15 > installer 2>&1; then exit 1; fi
     grep -Fq "cannot install \`lychee\`" installer
     test "$(wc -l < requested)" -eq 2

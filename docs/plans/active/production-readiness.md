@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [index trial](#how-many-index-entries-does-a-project-tool-need) covers Git queries, project tools,
+Git and CI tests, the root threat model, design, rulings and this plan.
+
 The [path lookup trial](#how-often-do-test-lists-need-the-git-directory) covers language lists,
 Git tests, the root threat model, design, rulings and this plan.
 
@@ -4064,3 +4067,31 @@ Moving it aside during the head call selected the fallback only at the base.
 
 These are short local trials. Project tools can require fresh Git checks for tracked files.
 Run `cargo test --locked --offline --lib language_inventory_keeps` in `runner/` for the plain case.
+
+## How many index entries does a project tool need?
+
+Run these checks in `runner/` with `cargo test --locked --offline`.
+
+| Arguments | Before | R-232 |
+| --- | --- | --- |
+| `--lib project_bins_read_only` | 68 entries | Two. After an index edit, one. The full query still returns 67. |
+| `--test ci_base literal_pathspecs` | A trial filter with inherited literal mode missed the removal. | The pinned tool found it. Exit 1. |
+
+Use [Git pathspecs](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-pathspec).
+Check both the environment entry and its descendants. Use only the fixed names in `PROJECT_BINS`.
+Keep the final path comparison in Rust. Recheck the index for each command.
+
+**Local timing.** Repeat the [path trial](#how-often-do-test-lists-need-the-git-directory) with 16 units.
+Use an ignored `node_modules/.bin/vitest` script in each unit. Have it run `cat cases`.
+Keep the API removal and 15 missing base files. Repeat with 8,192 tracked TypeScript files on both sides.
+Use 128 files per folder. Alternate the order over four pairs per cell on ARM64.
+
+| Median ms | No extra files, old → new | 8,192 extra files, old → new | Faster pairs at 8,192 |
+| --- | ---: | ---: | ---: |
+| Linux debug | 58 → 62 | 436 → 391 | 3/4 |
+| Linux `harness-ci` | 133 → 118 | 509 → 393 | 4/4 |
+| macOS debug | 1,279 → 1,262 | 2,994 → 2,801 | 4/4 |
+
+All 48 runs kept the removal, 15 gaps and exit 1. Each small case won two pairs.
+Git still reads the index. This trial measures the list command with local scripts, including checkout time.
+It cannot predict total CI time or the cost of running Vitest.

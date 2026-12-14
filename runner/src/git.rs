@@ -110,8 +110,11 @@ fn run(root: &Path, args: &[&str]) -> Result<Output, HarnessError> {
 }
 
 fn run_with(root: &Path, args: &[&str], index: Index) -> Result<Output, HarnessError> {
-    command(root, index)
-        .args(args)
+    git_output(command(root, index).args(args))
+}
+
+fn git_output(command: &mut Command) -> Result<Output, HarnessError> {
+    command
         .output()
         .map_err(|error| environment(format!("git did not run: {error}")))
 }
@@ -623,8 +626,36 @@ pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError
 /// Returns [`HarnessError::Environment`] when git cannot run, or fails for any other reason,
 /// such as a broken `.git` file.
 pub fn tracked_files(root: &Path) -> Result<BTreeSet<PathBuf>, HarnessError> {
-    let args = ["ls-files", "-z"];
-    let output = run(root, &args)?;
+    tracked_in_folders(root, std::iter::empty())
+}
+
+/// Limit the index output to the named folders and their contents at any depth.
+/// Use only fixed ASCII folder names from the packs. No names means the full index.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] on Git failure. Outside a repository the set is empty.
+pub(crate) fn tracked_in_folders(
+    root: &Path,
+    names: impl Iterator<Item = &'static str>,
+) -> Result<BTreeSet<PathBuf>, HarnessError> {
+    let args = ["ls-files", "-z", "--"];
+    let mut list = command(root, Index::Drop);
+    list.args(args);
+    // Inherited literal mode would turn the patterns into ordinary filenames.
+    for name in [
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    ] {
+        list.env_remove(name);
+    }
+    for name in names {
+        list.arg(format!(":(glob,icase)**/{name}"))
+            .arg(format!(":(glob,icase)**/{name}/**"));
+    }
+    let output = git_output(&mut list)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() && stderr.contains("not a git repository (or any") {
         return Ok(BTreeSet::new());

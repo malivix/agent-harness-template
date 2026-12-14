@@ -518,6 +518,45 @@ fn an_object_id_is_40_or_64_hex_digits() {
 }
 
 #[test]
+fn project_bins_read_only_environment_entries_from_the_current_index() {
+    use crate::verify::run_step::{Env, resolve_program, with_project_bins};
+
+    let fixture = Fixture::new("project_bin_index");
+    fixture.git_init();
+    for index in 0..64 {
+        fixture.write(&format!("src/{index}.ts"), "");
+    }
+    fixture.write("app/node_modules-extra/file", "");
+    fixture.write("app/.venv/bin/pytest", "");
+    fixture.write("app/Node_Modules/deep/tracked", "");
+    fixture.write("node_modules", "tracked file replaced by a directory");
+    fixture.git(&["add", "-f", "."]);
+    let root = fixture.root();
+    std::fs::remove_file(root.join("node_modules")).unwrap();
+    let bin = format!("node_modules/.bin/vitest{}", std::env::consts::EXE_SUFFIX);
+    fixture.write(&bin, "");
+    fixture.write(&format!("app/{bin}"), "");
+    let tool = || {
+        let env = with_project_bins(Env::new(), (root, &root.join("app")), "vitest").unwrap();
+        resolve_program("vitest", &env)
+    };
+    assert_eq!(tool(), Path::new("vitest"));
+    let entries = || tracked_in_folders(root, std::iter::once("node_modules")).unwrap();
+    assert_eq!(
+        entries(),
+        BTreeSet::from([
+            PathBuf::from("node_modules"),
+            PathBuf::from("app/Node_Modules/deep/tracked"),
+        ])
+    );
+
+    fixture.git(&["rm", "--cached", "-f", "app/Node_Modules/deep/tracked"]);
+    assert_eq!(tool(), root.join("app").join(bin));
+    assert_eq!(entries(), BTreeSet::from([PathBuf::from("node_modules")]));
+    assert_eq!(tracked_files(root).unwrap().len(), 67);
+}
+
+#[test]
 fn language_inventory_keeps_git_calls_constant_across_plain_units() {
     use crate::checks::{CheckContext, CheckRun, test_lists};
     use crate::config::project::{DEFAULTS, TestList};

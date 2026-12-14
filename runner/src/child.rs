@@ -3,7 +3,7 @@
 use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
 
-/// How often the runner asks whether the step has ended.
+/// Time between checks after the first interval.
 const POLL: Duration = Duration::from_millis(10);
 
 /// Maximum time for the OS helper to signal a group or for a killed child to exit.
@@ -28,15 +28,30 @@ pub(crate) fn poll_before_reap(
     start: Instant,
     limit: Duration,
 ) -> std::io::Result<Option<ExitStatus>> {
+    poll_until(
+        || limit.saturating_sub(start.elapsed()),
+        || child.try_wait(),
+        std::thread::sleep,
+    )
+}
+
+fn poll_until<T>(
+    mut remaining: impl FnMut() -> Duration,
+    mut try_wait: impl FnMut() -> std::io::Result<Option<T>>,
+    mut pause: impl FnMut(Duration),
+) -> std::io::Result<Option<T>> {
+    // Check short commands at 1 and 4 ms within the first 10 ms interval.
+    // Longer builds cost only two extra checks, regardless of duration.
+    let mut first = [1, 3, 6].map(Duration::from_millis).into_iter();
     loop {
-        let left = limit.saturating_sub(start.elapsed());
+        let left = remaining();
         if left.is_zero() {
             return Ok(None);
         }
-        if let Some(status) = child.try_wait()? {
+        if let Some(status) = try_wait()? {
             return Ok(Some(status));
         }
-        std::thread::sleep(POLL.min(left));
+        pause(first.next().unwrap_or(POLL).min(left));
     }
 }
 
@@ -55,5 +70,47 @@ pub(crate) fn stop_child(child: &mut Child) -> std::io::Result<()> {
         Err(error) => Err(std::io::Error::other(format!(
             "could not reap the child: {error}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, poll_until};
+    use std::cell::Cell;
+
+    // A logical clock keeps the deadline independent of host load.
+    fn finish_at(exit_ms: u64, limit_ms: u64) -> (Result<Option<u128>, std::io::ErrorKind>, usize) {
+        let clock = Cell::new(Duration::ZERO);
+        let mut attempts = 0;
+        let result = poll_until(
+            || Duration::from_millis(limit_ms).saturating_sub(clock.get()),
+            || {
+                attempts += 1;
+                let now = clock.get();
+                Ok((now >= Duration::from_millis(exit_ms)).then_some(now.as_millis()))
+            },
+            |wait| {
+                clock.set(clock.get() + wait);
+                assert!(clock.get() <= Duration::from_millis(limit_ms));
+            },
+        );
+        (result.map_err(|error| error.kind()), attempts)
+    }
+
+    #[test]
+    fn short_commands_can_finish_before_the_first_ten_milliseconds() {
+        assert_eq!(finish_at(1, 5), (Ok(Some(1)), 2));
+        assert_eq!(finish_at(3, 5), (Ok(Some(4)), 3));
+    }
+
+    #[test]
+    fn long_commands_keep_the_ten_millisecond_interval() {
+        assert_eq!(finish_at(999, 1100), (Ok(Some(1000)), 103));
+    }
+
+    #[test]
+    fn expiry_reserves_the_child_for_cleanup() {
+        assert_eq!(finish_at(3, 3), (Ok(None), 2));
+        assert_eq!(finish_at(4, 4), (Ok(None), 2));
     }
 }

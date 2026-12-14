@@ -30,6 +30,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [child wait trial](#can-short-commands-finish-sooner) covers `runner/src/child.rs`, the root threat model, rulings and this plan.
+
 The [hosted trial](#can-a-successful-install-hide-a-release-miss) covers `.github/workflows/linux-install.yml`,
 `tools/probe_linux_install.sh`, the tool threat model, CI tools guide, rulings and this plan.
 
@@ -3582,3 +3584,29 @@ PR staging took 0.627 s. Installation took 0.212 s. The log listed all three exp
 That run preceded the record and report checks. Repeat with the revised probe.
 
 The probe runs the tools directly on synthetic inputs. It cannot establish the duration or correctness of an adopter's complete gates.
+
+### Can short commands finish sooner?
+
+At `4d58e0e`, a child that exited after 1 ms could go unnoticed until the first 10 ms wait ended.
+Use a simulated clock with a 5 ms deadline. The old loop reported expiry. The new loop observed exit at 1 ms.
+It left the child for cleanup at expiry. Removing the cap on the final wait failed the 3 ms case.
+
+Run `cargo test --locked --offline --lib child::tests` in `runner/`.
+Repeat with `--test ci_base --test install_tier timeout` in place of `--lib child::tests`.
+After restoring the capped wait with its old file time, Linux Cargo reused the failing test binary.
+Use fresh target and intermediate folders for both builds. See the [restored edit trial](#can-all-units-pass-with-an-old-test-binary).
+
+Run `python3 -B tools/probe_units.py --binary PATH --units 128 --files 32` with both debug builds.
+Alternate order over five pairs. Use two pairs at 512 units with one file each.
+The table gives median seconds for a shared edit with a fault in the last unit.
+
+| ARM64 host | Units | Old | New |
+| --- | ---: | ---: | ---: |
+| Linux, four CPUs | 128 | 1.72 | 0.52 |
+| Linux, four CPUs | 512 | 6.41 | 1.67 |
+| macOS | 128 | 2.02 | 1.26 |
+| macOS | 512 | 7.63 | 4.50 |
+
+Both versions selected the same units, identified the fault and kept the successful snapshot.
+One macOS pair at 128 units took 2.02 s before and 2.20 s after the change.
+The programs check a file and print a path. Measure long builds separately.

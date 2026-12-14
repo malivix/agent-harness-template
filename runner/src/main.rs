@@ -15,6 +15,10 @@ fn main() -> std::io::Result<ExitCode> {
     if args.first().is_some_and(|name| name == "hook") {
         return Ok(ExitCode::SUCCESS);
     }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(status) = harness_runner::verify::cancellation::supervise(&args)? {
+        return Ok(status);
+    }
     name_runner();
     match commands::run(&args) {
         Ok(report) => {

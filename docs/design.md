@@ -340,6 +340,11 @@ Each new item starts as a report in CI or a scheduled job.
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
      Examples include nexo's `xtask` and this repository's `runner/`.
      Cargo has a separate setup deadline for the base build (R-225). The two verification passes keep their own clocks.
+     On Linux and macOS, the CLI starts one verifier in a separate process group (R-251).
+     A private socket tells the verifier when the CLI exits. On cancellation, stop active program,
+     test discovery and merge-base groups before reaping their leaders. Keep the existing clocks.
+     Untimed CI lists and the base report use the same stream limits as timed CI commands.
+     Discard the worker after interruption. A service outside the group needs its own cleanup.
      The base build uses `release` by default. To select `harness-ci`, the base crate manifest
      must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
      Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.

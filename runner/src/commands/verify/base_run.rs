@@ -498,10 +498,15 @@ fn build_then_run(
         .env_clear()
         .envs(vars.iter().map(|(key, value)| (key, value)))
         .args(base_args(options));
-    let ran = gate.output().map_err(|error| HarnessError::Environment {
-        what: format!("the merge-base xtask did not start: {error}"),
-        install: "install the pinned toolchain from rust-toolchain.toml".to_owned(),
-    })?;
+    let ran = match crate::verify::run_step::capture_output(&mut gate, None) {
+        Ok(Listing::Output(output)) => output,
+        Ok(Listing::StartError(error)) | Err(error) => {
+            return Err(HarnessError::Environment {
+                what: format!("could not run the merge-base xtask: {error}"),
+                install: "check the pinned toolchain and the CI job log".to_owned(),
+            });
+        }
+    };
     lines.push(format!("merge-base run: {sha}"));
     let mut output = text_lines(&ran.stdout);
     let summary = output.pop();
@@ -510,7 +515,7 @@ fn build_then_run(
     lines.extend(summary);
     Ok(Report {
         lines,
-        code: exit_code(ran.status.code()),
+        code: exit_code(ran.status),
     })
 }
 

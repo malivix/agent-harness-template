@@ -2,6 +2,7 @@
 //! merge-base run (harness.md sections 4.3 and 15.1).
 
 pub mod base;
+pub mod cancellation;
 pub mod crates;
 pub(crate) mod failure;
 pub mod gate_record;

@@ -471,7 +471,7 @@ fn wait(
     start: Instant,
     stop_group: Option<StopGroup>,
 ) -> (ProgramRun, Option<String>) {
-    match poll_before_reap(&mut child, start, timeout) {
+    match poll_before_reap(&mut child, start, timeout, super::cancellation::cancelled) {
         Ok(Some(status)) => (ended(status, start), None),
         Ok(None) => stop_unreaped(&mut child, start, stop_group),
         Err(error) => {
@@ -492,8 +492,21 @@ fn stop_unreaped(
     start: Instant,
     group: Option<StopGroup>,
 ) -> (ProgramRun, Option<String>) {
+    let cancelled = super::cancellation::cancelled();
     let group_error = group.and_then(|stop| stop(child).err());
     let child_error = stop_child(child).err();
+    if cancelled {
+        let mut notes = vec!["CI verification cancelled".to_owned()];
+        if let Some(error) = group_error {
+            notes.push(format!(
+                "Group signal failed or group already exited: {error}"
+            ));
+        }
+        if let Some(error) = child_error {
+            notes.push(format!("Could not reap the program: {error}"));
+        }
+        return (faulted(notes.join(". "), start.elapsed()), None);
+    }
     timeout_result(start.elapsed(), group_error, child_error)
 }
 

@@ -14,6 +14,7 @@ pub(crate) struct Deadline {
 impl Deadline {
     /// Do not start another phase after the limit. Cleanup is unconditional.
     pub(crate) fn check(self) -> Result<(), HarnessError> {
+        crate::verify::cancellation::check()?;
         if self.start.elapsed() >= self.limit {
             return Err(HarnessError::Environment {
                 what: "check deadline reached".to_owned(),

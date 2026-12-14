@@ -15,14 +15,14 @@ Each step runs what the project set up, and is a SKIP row in a project that does
 | `ts-test` | `npm test` | a `test` script in `package.json` | QM-38 | gate |
 | `ts-lint` | `npm run lint` | a `lint` script | QM-05 | gate |
 | `ts-eslint` | `eslint --max-warnings 0` | an eslint config and no `lint` script | QM-05 | gate |
-| `ts-types` | `tsc --noEmit` | `tsconfig.json` with no `references` or declared `svelte-check` | QM-05 (type part, **Proposed**) | gate |
+| `ts-types` | `tsc --noEmit` | `tsconfig.json` with no `references` | QM-05 (type part, **Proposed**) | gate |
 | `ts-types-build` | `tsc --build`, which writes what the project builds | `tsconfig.json` with `references` | QM-05 (type part, **Proposed**) | gate |
 | `ts-svelte` | `svelte-check` with the unit config | The unit lists `svelte-check` in dependencies or devDependencies. | QM-05 | gate |
 | `ts-format` | `prettier --check` | a prettier config, or a script that calls prettier | QM-01 | gate |
 | `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
 | `test-lists` | `vitest list` | vitest | QM-40 | report |
 
-The fast steps can use up to 180 seconds, or 205 seconds with both a reference build and a Svelte check.
+The fast steps can use up to 180 seconds, or 205 seconds with a Svelte check. Keep the TypeScript compiler step.
 
 Generate imported types before you run `ts-svelte`. Include components and code in `tsconfig.json`.
 For a JavaScript unit, set the config path in the gate to its `jsconfig.json`.

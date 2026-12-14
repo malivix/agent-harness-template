@@ -373,9 +373,9 @@ mod tests {
         demo.write(
             checker,
             r#"#!/bin/sh
-test "$*" = "--tsconfig ./tsconfig.json --output machine" || exit 2
+test "$*" = "--tsconfig ./tsconfig.json --output machine-verbose" || exit 2
 echo '0 START "."'
-echo '1 ERROR "src/Trial view.svelte" 2:5 "Type mismatch"'
+echo '1 {"type":"ERROR","filename":"src/Trial view.svelte","start":{"line":1},"message":"Type mismatch"}'
 echo '2 COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS'
 exit 1
 "#,

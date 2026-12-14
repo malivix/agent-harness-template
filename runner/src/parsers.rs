@@ -34,7 +34,7 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
     ("sarif", generic::sarif),
     ("lines", generic::lines),
     ("test-output", test_output::parse),
-    ("svelte-check", svelte::parse),
+    ("svelte-check", |output, _| Ok(svelte::parse(output))),
     ("fmt", fmt::parse),
     ("clippy", clippy::parse),
     ("test", test::parse),

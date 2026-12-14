@@ -29,8 +29,8 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. Only one lint command runs. A reference build can run
-# before the Svelte check. Their combined fast budget is then 205 seconds.
+# ---- Gate steps. Only one lint command runs. The Svelte check adds up to
+# 25 seconds to the existing 180 seconds of fast steps.
 
 # QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
 # A project uses prettier when it has settings for it or a script that calls it.
@@ -84,7 +84,7 @@ parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
-uses = ["tsconfig.json", "!tsconfig.json#references", "!package.json#devDependencies.svelte-check", "!package.json#dependencies.svelte-check"]
+uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
 
 # QM-05: the same for every project that tsconfig.json references, by the command that builds
@@ -104,7 +104,7 @@ timeout_s = 25
 [[gates.fast]]
 id = "ts-svelte"
 program = "svelte-check"
-args = ["--tsconfig", "./tsconfig.json", "--output", "machine"]
+args = ["--tsconfig", "./tsconfig.json", "--output", "machine-verbose"]
 parser = "svelte-check"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["package.json#devDependencies.svelte-check", "package.json#dependencies.svelte-check"]

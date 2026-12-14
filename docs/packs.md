@@ -229,9 +229,10 @@ A test script that generates types can run too late.
 | Unit | Type checks |
 | --- | --- |
 | Standard TypeScript | `tsc --noEmit` |
-| Svelte with TypeScript | `svelte-check --tsconfig ./tsconfig.json --output machine` |
+| Svelte with TypeScript | `tsc --noEmit` and `svelte-check --tsconfig ./tsconfig.json --output machine-verbose` |
 | TypeScript references | `tsc --build` first, then the Svelte check if declared |
 
+Keep [both tools](research/measurement/2026-12-14-svelte.md). Each can catch errors the other misses.
 Use a config that includes both components and code. Check each component project in a reference tree.
 For a JavaScript unit, set the config argument to its `jsconfig.json` in the local gate.
 The default requires `tsconfig.json`. Without a config the tool can miss a broken TypeScript file.

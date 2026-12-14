@@ -47,20 +47,24 @@ def main():
     if len(sys.argv) != 4 or not re.fullmatch(
         r"[a-f0-9]{40}([a-f0-9]{24})?", sys.argv[1]
     ):
-        raise SystemExit("use REV --fingerprint BINARY or REV DIGEST PRIVATE_ROOT")
+        raise SystemExit(
+            "runner-usage: missing arguments or invalid revision\nhelp: use `REV --fingerprint BINARY` or `REV DIGEST PRIVATE_ROOT`"
+        )
     _, revision, mode, path = sys.argv
     if mode == "--fingerprint":
         try:
             print(fingerprint(revision, Path(path)))
         except (OSError, ValueError):
             raise SystemExit(
-                "use a regular native runner from the trusted build"
+                "runner-image: cannot read a native executable\nhelp: use the regular file from the trusted build"
             ) from None
         return
     try:
         restore(revision, mode, Path(path))
     except (OSError, KeyError, ValueError):
-        raise SystemExit("runner cache miss. Build from the pinned source.") from None
+        raise SystemExit(
+            "runner-miss: no matching worker copy\nhelp: build from the pinned source"
+        ) from None
     print("restored the pinned runner")
 
 

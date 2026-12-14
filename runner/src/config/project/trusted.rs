@@ -31,10 +31,8 @@ pub const TRUST_KEYS: &[(&str, Option<&str>)] = &[
     ("workspace", Some("default_branch")),
 ];
 
-/// The keys `harness sync` renders from the head copy although they are trust-bearing:
-/// `[harness] crate_dir` only picks the crate paths CODEOWNERS lists. The merge-base build and
-/// `protected-diff` read it from the merge base, and the forge reads CODEOWNERS from the base
-/// branch, so the head value never changes what judges the branch.
+/// Only CODEOWNERS uses the branch crate path. Do not list it as held in sync.
+/// Workflows, the merge-base build and `protected-diff` use the trusted directory.
 pub const RENDERED_FROM_HEAD: &[(&str, &str)] = &[("harness", "crate_dir")];
 
 /// The project file with its trust-bearing keys taken from a trusted copy.

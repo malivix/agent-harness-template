@@ -30,7 +30,8 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
-The installed runner trial covers `runner/src/config/project/extra.rs`, `runner/src/sync/ci.rs`,
+The installed runner trial covers `runner/src/config/project/{extra,trusted}.rs`, `runner/src/sync.rs`,
+`runner/src/sync/{ci,codeowners}.rs`, `runner/src/commands/upgrade.rs`,
 `tools/ci_runner.py`, `tools/test_ci_runner.py`, the tool threat model, CI tools guide,
 design, rulings and this plan. Compare a clean source install with a private copy.
 Plant a wrong binary and an old revision. Check the generated commands and the next step.

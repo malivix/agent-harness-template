@@ -66,7 +66,9 @@ class Runner(unittest.TestCase):
     def test_missing_linked_and_special_files(self):
         self.image.unlink()
         self.miss()
-        self.image.symlink_to(SCRIPT)
+        approved = self.root / "approved"
+        approved.write_bytes(GOOD)
+        self.image.symlink_to(approved)
         self.miss()
         self.image.unlink()
         os.mkfifo(self.image)

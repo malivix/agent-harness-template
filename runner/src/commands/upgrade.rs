@@ -144,7 +144,7 @@ fn run_with(
             Some(text) => text,
             None => crate::config::read(&root.join(crate::config::project::FILE))?,
         };
-        let (settings, _) = crate::sync::render_settings(root, &text, None)?;
+        let (settings, _, _) = crate::sync::render_settings(root, &text, None)?;
         lines.extend(defaults.iter().map(SeedChange::preview));
         lines.extend(pending_copy_notice(root, &lock));
         lines.extend(notice);

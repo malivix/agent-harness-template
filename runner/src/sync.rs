@@ -321,7 +321,7 @@ pub struct Rendered {
 /// As [`render`], and the error of git.
 pub fn render_held(root: &Path, trusted: Option<&str>) -> Result<Rendered, HarnessError> {
     let text = crate::config::read(&root.join(PROJECT_FILE))?;
-    let (merged, git) = render_settings(root, &text, trusted)?;
+    let (merged, git, owner_dir) = render_settings(root, &text, trusted)?;
     let policy = Policy::load(root)?;
     let inputs = Inputs {
         root,
@@ -331,7 +331,7 @@ pub fn render_held(root: &Path, trusted: Option<&str>) -> Result<Rendered, Harne
         git,
     };
     Ok(Rendered {
-        outputs: render_with(&inputs)?,
+        outputs: render_for(&inputs, &owner_dir)?,
         held: merged.held,
     })
 }
@@ -342,7 +342,7 @@ pub(crate) fn render_settings(
     root: &Path,
     text: &str,
     trusted: Option<&str>,
-) -> Result<(trusted::Trusted, bool), HarnessError> {
+) -> Result<(trusted::Trusted, bool, String), HarnessError> {
     let head = Project::parse(text, &root.join(PROJECT_FILE))?;
     let git = crate::vcs::is_git(root, &head);
     let rev = match trusted {
@@ -350,8 +350,14 @@ pub(crate) fn render_settings(
         None if git => trusted::rev(root, &head, None)?,
         None => None,
     };
-    let merged = trusted::merge(root, text, rev.as_deref(), trusted::RENDERED_FROM_HEAD)?;
-    Ok((merged, git))
+    // Only CODEOWNERS follows the branch crate path. CI must see the trusted
+    // path even when CODEOWNERS and the workflow are rendered in one sync.
+    let mut merged = trusted::merge(root, text, rev.as_deref(), &[])?;
+    merged.held.retain(|key| {
+        key.split_once('.')
+            .is_none_or(|parts| !trusted::RENDERED_FROM_HEAD.contains(&parts))
+    });
+    Ok((merged, git, head.harness.crate_dir))
 }
 
 /// [`render`] from loaded inputs.
@@ -360,6 +366,10 @@ pub(crate) fn render_settings(
 ///
 /// Returns [`HarnessError::Config`] for a placeholder the project file lacks.
 pub fn render_with(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
+    render_for(inputs, &inputs.project.harness.crate_dir)
+}
+
+fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, HarnessError> {
     let mut out = Vec::new();
     out.extend(agents_md::render(inputs)?);
     if inputs.has_agent("claude") {
@@ -371,7 +381,7 @@ pub fn render_with(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     if inputs.git {
         out.extend(hooks::git_hooks(inputs));
         if inputs.project.forge.kind == "github" {
-            out.push(codeowners::render(inputs));
+            out.push(codeowners::render_for(inputs, owner_dir));
             out.extend(ci::render(inputs));
         }
     }
@@ -679,6 +689,45 @@ mod tests {
             .iter()
             .find(|output| output.path == path)
             .map_or_else(String::new, |output| output.text.clone())
+    }
+
+    #[test]
+    fn only_codeowners_uses_the_branch_crate_directory() {
+        let fixture = Fixture::new("runner_image_trust");
+        let project = format!(
+            "{BASE_PROJECT}runner_fingerprint = '{}'\n[harness]\ncrate_dir = ''\n\
+             template_repo = 'https://example.test/t'\nrunner_rev = '{}'\n",
+            "b".repeat(64),
+            "a".repeat(40)
+        );
+        fixture.write(PROJECT_FILE, &project);
+        fixture.write(
+            crate::policy::FILE,
+            include_str!("../../template/harness/policy.toml"),
+        );
+        fixture.git_init();
+        fixture.commit("pin the installed runner");
+        let before = render(fixture.root()).unwrap();
+        fixture.git(&["switch", "--quiet", "-c", "feat/runner"]);
+        fixture.write(
+            PROJECT_FILE,
+            &project.replace("crate_dir = ''", "crate_dir = 'branch'"),
+        );
+        fixture.commit("add a branch crate");
+        let after = render_held(fixture.root(), None).unwrap();
+        assert!(after.held.is_empty(), "{:?}", after.held);
+        assert!(text_of(&after.outputs, ".github/CODEOWNERS").contains("/branch/"));
+        for path in [
+            ".github/workflows/ci.yml",
+            ".github/workflows/scheduled.yml",
+        ] {
+            let expected = text_of(&before, path);
+            assert!(expected.contains("ci_runner.py"));
+            assert!(
+                text_of(&after.outputs, path) == expected,
+                "branch changed {path}"
+            );
+        }
     }
 
     /// Blocker 3: a branch that edits the trust-bearing keys cannot make `sync` write its CI

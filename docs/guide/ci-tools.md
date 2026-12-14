@@ -131,7 +131,14 @@ rust_components = [] # Only for a project that needs no Rust components.
 Keep `runner_fingerprint` and any `runner_archive` pin. Clear `install_harness`.
 CI checks the copy with the helper from the pinned checkout.
 A missing or incorrect binary stops setup before the job changes PATH.
+For a private template, set `HARNESS_TEMPLATE_MIRROR` to an absolute path on the worker.
+Use a read-only Git repository with the reviewed commit. Include only content the job can read.
+CI clones it into the job folder and checks the commit before it runs the helper.
+The upgrade check uses this same checkout. Without a mirror, the worker needs access to `template_repo`.
+
 To allow a source build on a miss, set `require_runner_binary = false`.
+Keep the matching binary and checkout available until the workflow change merges.
+If the copy is missing, restore it first. The rollback PR still uses the previous settings.
 
 | Job | Rust setup with a required binary |
 | --- | --- |

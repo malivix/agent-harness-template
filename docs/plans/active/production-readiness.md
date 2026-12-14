@@ -4752,8 +4752,8 @@ Read the error before changing dependencies. This check covers dependency resolu
 ### Can Go CI require a binary and skip the runner build?
 
 **Proposed (R-254), 2026-12-14.** Yes, in a local workflow trial.
-Use [the binary settings](../../guide/ci-tools.md#require-a-verified-runner) in a new Go repository.
-Check both generated files with actionlint. Run the five identical install commands with fresh job folders.
+For the initial trial, use [the binary settings](../../guide/ci-tools.md#require-a-verified-runner) in a new Go repository.
+Check both generated files with actionlint. Check that all five jobs use the same command. Repeat it with fresh job folders.
 
 | Worker input | Result |
 | --- | --- |

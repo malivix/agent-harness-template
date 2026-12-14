@@ -113,7 +113,8 @@ const INVALID_CLONE: &str = "echo 'check the literal `template_repo` and `runner
 pub fn install_line(project: &Project) -> String {
     if !project.ci.install_harness.trim().is_empty() {
         if project.ci.require_runner_binary {
-            return "echo 'clear install_harness when require_runner_binary is true' >&2 && exit 1"
+            return "printf '%s%s\\n' 'runner-install:' ' required binary conflicts with a custom install' \
+                'help:' ' clear `install_harness` when `require_runner_binary` is true' >&2 && exit 1"
                 .to_owned();
         }
         return project.ci.install_harness.clone();
@@ -224,7 +225,20 @@ fn install_image(project: &Project, repo: &str) -> String {
     };
     let verify = format!("python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\"{archive}");
     if project.ci.require_runner_binary {
-        return install_pinned(repo, rev, &install_privately(&verify));
+        // A worker can carry a private template without giving the job forge access.
+        // Use the Git transport even for a local mirror. Avoid shared hard links.
+        let install = install_pinned(
+            "--no-local --no-checkout \"$repository\"",
+            rev,
+            &install_privately(&verify),
+        );
+        return format!(
+            "repository={repo} && case \"${{HARNESS_TEMPLATE_MIRROR:-}}\" in \
+             '') ;; /*) repository=\"$HARNESS_TEMPLATE_MIRROR\" ;; \
+             *) printf '%s%s\\n' 'runner-mirror:' ' invalid mirror path' \
+             'help:' ' use an absolute path for HARNESS_TEMPLATE_MIRROR' >&2 && exit 1 ;; \
+             esac && {install}"
+        );
     }
     let restore = format!(
         "({verify} || \
@@ -399,17 +413,25 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         return String::new();
     }
     let runner = &project.project.runner;
+    let (clone, source) = if project.ci.require_runner_binary {
+        (String::new(), RUNNER_DIR)
+    } else {
+        (
+            clone_template(project, repo, version),
+            "\"$RUNNER_TEMP/harness-template\"",
+        )
+    };
     format!(
         "{}    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
          {}\
          \x20     - run: {}\n{}\
-         \x20     - run: {runner} upgrade --check --from \"$RUNNER_TEMP/harness-template\"\n\n",
+         \x20     - run: {runner} upgrade --check --from {source}\n\n",
         job_header("upgrade-check", ""),
         runs_on(inputs),
         toolchain(project, None),
         install_step(project),
-        clone_template(project, repo, version),
+        clone,
     )
 }
 
@@ -879,6 +901,34 @@ mod tests {
             let error = String::from_utf8(output.stderr).unwrap();
             assert!(error.starts_with(code) && error.contains("\nhelp: "));
         }
+    }
+
+    #[test]
+    fn required_binary_reuses_the_worker_checkout_for_upgrade() {
+        let fixture = crate::fixture::Fixture::new("ci_worker_checkout");
+        let mut project = pinned("https://example.test/t", Some("0.1.0"));
+        project.harness.runner_rev = "a".repeat(64);
+        project.ci.runner_fingerprint = "b".repeat(64);
+        project.ci.require_runner_binary = true;
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let job = ci.split_once("  upgrade-check:\n").unwrap().1;
+        assert_eq!(job.matches("git clone ").count(), 1);
+        assert!(job.contains("HARNESS_TEMPLATE_MIRROR"));
+        assert!(job.contains(&format!("upgrade --check --from {RUNNER_DIR}")));
+    }
+
+    #[test]
+    fn required_binary_rejects_a_custom_install_with_a_corrective_action() {
+        let mut project = pinned("https://example.test/t", Some("0.1.0"));
+        project.harness.runner_rev = "a".repeat(64);
+        project.ci.runner_fingerprint = "b".repeat(64);
+        project.ci.require_runner_binary = true;
+        project.ci.install_harness = "cargo install bad".into();
+        let line = install_line(&project);
+        assert!(line.contains("runner-install:") && line.contains("help:"));
+        assert!(line.contains("clear `install_harness`") && line.contains("exit 1"));
+        assert!(!line.contains("cargo install"));
     }
 
     #[test]

@@ -563,7 +563,9 @@ fn language_inventory_keeps_git_calls_constant_across_plain_units() {
         }
         CALLS.get()
     };
-    assert_eq!(calls(8), calls(1));
+    // One Git directory lookup, one worktree add and one removal.
+    assert_eq!(calls(1), 3);
+    assert_eq!(calls(8), 3);
 }
 
 #[test]

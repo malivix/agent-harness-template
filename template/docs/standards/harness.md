@@ -124,6 +124,8 @@ harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-u
 
 The runner passes arguments directly. npm scripts can use a shell.
 The runner clears the environment and adds permitted variables and `env`.
+Before the steps start, each verify run checks each selected tool key once.
+Tool version commands do not inherit `GH_TOKEN`. Each step still runs its own command.
 For pinned steps, `PATH` starts with the main checkout's `.harness/tools/bin`. Other steps can use project tools first.
 
 Local runs in one checkout share `.artifacts/verify.lock`. A second run waits.

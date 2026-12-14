@@ -236,7 +236,11 @@ fn parse_version_token(text: &str) -> Option<String> {
 fn run_version(path: &Path, args: &[String]) -> std::io::Result<std::process::Output> {
     let mut tries = 0;
     loop {
-        match Command::new(path).args(args).output() {
+        match Command::new(path)
+            .env_remove("GH_TOKEN")
+            .args(args)
+            .output()
+        {
             Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 5 => {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(20));

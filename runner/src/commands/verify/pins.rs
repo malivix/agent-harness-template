@@ -12,7 +12,7 @@
 //! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
 //! decision log, an owner-reversible ruling).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -62,18 +62,18 @@ pub(super) fn check(
     policy: Policy,
     path: Option<&OsStr>,
 ) -> Result<Unpinned, HarnessError> {
-    let wanted: Vec<(&str, &str)> = planned
+    let mut wanted = planned
         .iter()
         .filter(|entry| entry.verdict == Verdict::Run)
         .filter(|entry| matches!(entry.step.action, Action::Program { .. }))
         .filter_map(|entry| Some((entry.step.id.as_str(), entry.step.tool.as_deref()?)))
-        .collect();
+        .peekable();
     let mut unpinned = Unpinned::new();
-    if wanted.is_empty() {
+    if wanted.peek().is_none() {
         return Ok(unpinned);
     }
     let file = ToolsFile::load(root)?;
-    for (step, key) in wanted {
+    let probe = |step: &str, key: &str| -> Result<Option<String>, HarnessError> {
         let tool = file.tool(key).ok_or_else(|| HarnessError::Config {
             path: Path::new("harness").join("gates.toml"),
             line: None,
@@ -83,7 +83,7 @@ pub(super) fn check(
             ),
         })?;
         let found = match tools::probe_installed(tools_root, tool)? {
-            Installed::Version(version) if version == tool.version => continue,
+            Installed::Version(version) if version == tool.version => return Ok(None),
             Installed::Version(version) => format!("reports {version}"),
             Installed::Unreadable => "reports no version".to_owned(),
             Installed::Absent => "is missing".to_owned(),
@@ -99,10 +99,17 @@ pub(super) fn check(
             });
         }
         let ran = running_version(tools_root, tool, path)?;
-        unpinned.insert(
-            step.to_owned(),
-            format!("UNPINNED {key} {ran} (pin {})", tool.version),
-        );
+        Ok(Some(format!("UNPINNED {key} {ran} (pin {})", tool.version)))
+    };
+    let mut notes = BTreeMap::new();
+    for (step, key) in wanted {
+        let note = match notes.entry(key) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(probe(step, key)?),
+        };
+        if let Some(note) = note {
+            unpinned.insert(step.to_owned(), note.clone());
+        }
     }
     Ok(unpinned)
 }
@@ -317,7 +324,10 @@ mod tests {
         std::fs::write(&copy, "#!/bin/sh\necho 'fake 0.9.0'\n").unwrap();
         std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = std::env::join_paths([tools::bin_folder(fixture.root()), global]).unwrap();
-        let planned = [program("step", Some("fake"), Verdict::Run)];
+        let planned = [
+            program("step", Some("fake"), Verdict::Run),
+            program("other", Some("fake"), Verdict::Run),
+        ];
         let unpinned = check(
             fixture.root(),
             fixture.root(),
@@ -326,6 +336,7 @@ mod tests {
             Some(&path),
         )
         .unwrap();
+        assert_eq!(unpinned.get("other"), unpinned.get("step"));
         assert_eq!(
             unpinned.get("step").map(String::as_str),
             Some("UNPINNED fake 0.9.0 (pin 1.2.3)")

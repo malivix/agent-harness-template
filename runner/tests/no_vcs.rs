@@ -139,6 +139,107 @@ tool = "sh"
         (output, lines, advisory)
     }
 
+    #[cfg(unix)]
+    fn verify_pins(root: &Path) -> std::process::Output {
+        std::fs::write(root.join("calls"), "").unwrap();
+        as_person()
+            .env("XDG_CONFIG_HOME", config_home(root))
+            .current_dir(root)
+            .env("GH_TOKEN", "synthetic")
+            .env("CI", "true")
+            .args(["verify", "fast"])
+            .output()
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn pin_fake(root: &Path, version: &str) {
+        write(
+            root,
+            "harness/tools.toml",
+            &format!("[tool.fake]\nversion = '{version}'\nsource = 'https://example.test/fake'\n"),
+        );
+    }
+
+    #[cfg(unix)]
+    fn pinned_project(name: &str, steps: &[&str]) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let root = folder(name);
+        let mut gates = String::from("version = 1\n[repo]\ndefault_branch = 'main'\n");
+        let mut quality = String::from("version = 1\n");
+        for step in steps {
+            quality.push_str(
+                &QUALITY
+                    .split_once('\n')
+                    .unwrap()
+                    .1
+                    .replace("build", step)
+                    .replace("\"sh\"", "\"fake\""),
+            );
+            writeln!(
+                gates,
+                r#"
+[[fast]]
+id = "{step}"
+program = "fake"
+args = ["{step}"]
+tool = "fake"
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5"#
+            )
+            .unwrap();
+        }
+        write(&root, "harness/gates.toml", &gates);
+        write(&root, "harness/quality.toml", &quality);
+        pin_fake(&root, "1.2.3");
+        let path = ".harness/tools/bin/fake";
+        write(
+            &root,
+            path,
+            r#"#!/bin/sh
+if [ "${GH_TOKEN+x}" = x ]; then echo exposed >> calls; fi
+echo "$1" >> calls
+echo fake 1.2.3
+test "$1" != broken
+"#,
+        );
+        std::fs::set_permissions(root.join(path), std::fs::Permissions::from_mode(0o755)).unwrap();
+        root
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn version_probe_cannot_read_the_review_token() {
+        let root = pinned_project("token", &["lint"]);
+        let output = verify_pins(&root);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("calls")).unwrap(),
+            "--version\nlint\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shared_version_probe_keeps_every_gate_and_expires_after_verify() {
+        let root = pinned_project("shared", &["lint", "broken"]);
+        let output = verify_pins(&root);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("FAIL      broken"),
+            "{output:?}"
+        );
+        let calls = || std::fs::read_to_string(root.join("calls")).unwrap();
+        assert_eq!(calls(), "--version\nlint\nbroken\n");
+
+        pin_fake(&root, "1.2.4");
+        let rerun = verify_pins(&root);
+        assert_eq!(rerun.status.code(), Some(4), "{rerun:?}");
+        assert!(String::from_utf8_lossy(&rerun.stderr).contains("step lint needs fake 1.2.4"));
+        assert_eq!(calls(), "--version\n");
+    }
+
     #[test]
     fn only_the_selected_program_inherits_the_test_address() {
         let root = folder("scoped_env");

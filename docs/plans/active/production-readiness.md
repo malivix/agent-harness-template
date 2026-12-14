@@ -129,6 +129,9 @@ The [child wait trial](#can-short-commands-finish-sooner) covers `runner/src/chi
 The [hosted trial](#can-a-successful-install-hide-a-release-miss) covers `.github/workflows/linux-install.yml`,
 `tools/probe_linux_install.sh`, the tool threat model, CI tools guide, rulings and this plan.
 
+The [archive trial](#can-a-worker-reuse-linux-tool-archives) covers `tools/ci_releases.py`, its tests,
+the Linux probe, the tool threat model, CI tools guide, rulings and this plan.
+
 The [runner setup trial](#can-jobs-share-a-cargo-folder) covers `runner/ci-install.sh`,
 `runner/src/sync/ci.rs`, `tools/THREATS.md`, the CI guide, design, rulings and this plan.
 
@@ -4560,3 +4563,21 @@ Measure peak process memory with `/usr/bin/time -l`. Rotate the order over six r
 | R-245 | 305 ms | 29.6 MB |
 
 The time excludes compilation, Git and source analysis. It cannot predict the cost of a cold build.
+
+## Can a worker reuse Linux tool archives?
+
+Run `python3 -B -m unittest tools.test_ci_releases`. Repeat the [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker).
+On Linux ARM64 with Rust 1.100.0, substitute a local copy of each catalog archive for the publisher.
+Block both requests during the outage. Restore the publisher before the scheduled install.
+
+| Case | Result |
+| --- | --- |
+| First install | Three matching binaries and records. Lychee stayed out. |
+| Outage | Three hits. Only Lychee needed a download. The normal installer reported the registry failure. |
+| Recovery | Four matching binaries and records. All five planted faults were detected. Each repair passed. |
+
+On macOS ARM64, stage four Linux x64 archives in each of four concurrent checkouts with one empty folder.
+Check all executable hashes without running the tools. Repeat with four fresh checkouts.
+The first group made 14 local requests. The second made none. Damage one archive and block the publisher.
+Three tools remained. Recovery fetched only the damaged archive. The next run made no requests.
+This trial measures reuse. Measure job time separately on the target worker.

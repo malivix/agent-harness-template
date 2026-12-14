@@ -43,6 +43,7 @@ class Releases(unittest.TestCase):
         self.root = Path(work.name)
         self.cache = self.root / "archives"
         self.cache.mkdir()
+        self.store = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.tools = self.root / ".harness/tools"
         self.pins = self.root / "harness/tools.toml"
         self.pins.parent.mkdir()
@@ -92,7 +93,7 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                 lines.append('version_args = ["llvm-cov", "--version"]')
         self.pins.write_text("\n".join(lines))
 
-    def restore(self, scheduled=False, *, download=False, error=None):
+    def restore(self, scheduled=False, *, download=False, error=None, store=None):
         text = CATALOG.read_text()
         for key, row in tomllib.loads(text).items():
             for field in ("archive", "binary"):
@@ -107,6 +108,7 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
             env={
                 "PATH": str(self.root),
                 "INTERNAL": "private",
+                **({"HARNESS_RELEASE_CACHE": str(store)} if store else {}),
                 "GITHUB_JOB": "scheduled" if scheduled else "fast",
             },
             check=False,
@@ -121,6 +123,68 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         self.assertFalse((self.root / "executed").exists())
         self.output = result.stdout
         return {p.name for p in (self.tools / "bin").glob("*")}
+
+    def test_download_reuses_verified_archives_without_a_network(self):
+        expected = {"cargo-deny", "cargo-llvm-cov"}
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        shutil.rmtree(self.tools)
+        self.curl.unlink()
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        self.assertEqual(len(list(self.store.iterdir())), 2)
+
+    def test_corrupt_cache_retries_one_download_and_recovers(self):
+        expected = {"cargo-deny", "cargo-llvm-cov"}
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        original = self.files["cargo-deny"].read_bytes()
+        (cached,) = [f for f in self.store.iterdir() if f.read_bytes() == original]
+        cached.write_bytes(b"partial")
+        shutil.rmtree(self.tools)
+        self.files["cargo-llvm-cov"].unlink()
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        self.assertIn("cargo-deny release cache rejected", self.output)
+        self.assertIn("cargo-llvm-cov release cache hit", self.output)
+        self.assertEqual(cached.read_bytes(), original)
+        self.assertNotIn(str(self.store), self.output)
+
+    def test_oversized_cache_entry_still_tries_the_publisher(self):
+        expected = {"cargo-deny", "cargo-llvm-cov"}
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        shutil.rmtree(self.tools)
+        for file in self.store.iterdir():
+            with file.open("wb") as stream:
+                stream.truncate(16 * 1024 * 1024 + 1)
+        self.assertEqual(self.restore(download=True, store=self.store), expected)
+        self.assertEqual(self.output.count("release cache rejected"), 2)
+
+    def test_project_folder_and_archive_mode_do_not_use_the_cache(self):
+        project = self.root.resolve()
+        self.assertIn("cargo-deny", self.restore(download=True, store=project))
+        self.assertIn("release cache unavailable", self.output)
+        self.assertFalse(list(project.glob("*.tar.gz")))
+        shutil.rmtree(self.tools)
+        self.restore(store=self.store)
+        self.assertFalse(list(self.store.iterdir()))
+
+    def test_failed_write_keeps_the_tool_and_bad_download_stays_out(self):
+        entry = (
+            self.store
+            / f"harness-{digest(self.files['cargo-deny'].read_bytes())}.tar.gz"
+        )
+        entry.mkdir()
+        self.files["cargo-llvm-cov"].write_bytes(b"partial")
+        self.assertEqual(self.restore(download=True, store=self.store), {"cargo-deny"})
+        self.assertIn("cargo-deny release cache write failed", self.output)
+        self.assertEqual(list(self.store.iterdir()), [entry])
+        self.assertTrue(entry.is_dir())
+
+    def test_warm_cache_cannot_override_a_changed_project_pin(self):
+        self.restore(download=True, store=self.store)
+        shutil.rmtree(self.tools)
+        self.pins.write_text(self.pins.read_text().replace("0.21.0", "0.21.1"))
+        self.assertEqual(
+            self.restore(download=True, store=self.store), {"cargo-llvm-cov"}
+        )
+        self.assertIn("cargo-deny release miss (pin or target)", self.output)
 
     def test_only_verified_release_files_get_installer_records(self):
         self.assertEqual(

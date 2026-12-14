@@ -15,6 +15,7 @@ Choose one setup method. Keep the standard installer and every check.
 
 Use the [two-PR procedure](README.md#5-the-owners-job) with a full `runner_rev`.
 For the installed `harness`, leave `ci.install_harness` and `harness.crate_dir` empty.
+Use literal clone settings. The workflow rejects options, expressions, line breaks and YAML comment or mapping separators.
 The generated step has eight minutes for the clone, restore and build together.
 Job limits, tag installs and custom commands stay unchanged.
 

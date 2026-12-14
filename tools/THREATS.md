@@ -72,7 +72,7 @@ Trust the worker, compiler and sccache. The trial cannot detect false counters f
 | Asset | The executable that grades the project |
 | Attacker | A cache writer who swaps the runner and its sidecar for another build with the same version. |
 | STRIDE | Tampering |
-| Mitigation | Check the clone commit. Hash a private copy with the revision, OS and CPU. Compare with the reviewed digest before installation. Use private build and install folders with the pinned script. Update the job path only on success. |
+| Mitigation | Quote clone arguments. Reject options, workflow expressions and YAML line breaks. Check the clone commit. Hash a private copy with the revision, OS and CPU. Compare with the reviewed digest before installation. Use private build and install folders with the pinned script. Update the job path only on success. |
 | Test | [Runner tests](test_ci_runner.py), [job isolation](../docs/plans/active/production-readiness.md#can-jobs-share-a-cargo-folder) and [install trial](../docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) |
 | Last review | 2026-12-14 |
 

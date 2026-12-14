@@ -79,6 +79,30 @@ fn install_step(project: &Project) -> String {
     line
 }
 
+/// Keep each clone argument in one shell word. Actions evaluates expressions
+/// before the shell starts. A plain YAML value cannot contain a comment or map.
+fn quote_clone_argument(value: &str) -> Option<String> {
+    if value.starts_with('-')
+        || value.contains("${{")
+        || value.contains(": ")
+        || value.contains(" #")
+        || value
+            .chars()
+            .any(|letter| letter.is_control() || matches!(letter, '\u{2028}' | '\u{2029}'))
+    {
+        return None;
+    }
+    if value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"/:_.@+-".contains(&byte))
+    {
+        return Some(value.to_owned());
+    }
+    Some(format!("'{}'", value.replace('\'', "'\\''")))
+}
+
+const INVALID_CLONE: &str = "echo 'check the literal `template_repo` and `runner_version` in `harness/project.toml`' >&2 && exit 1";
+
 /// The shell line that installs the runner (S13): `[ci] install_harness` when set, else the
 /// runner of `[harness] template_repo` at the commit `[harness] runner_rev`, else at the tag
 /// `v<[project] runner_version>`, which the template repo could move. Without a repo and a
@@ -89,7 +113,10 @@ pub fn install_line(project: &Project) -> String {
     if !project.ci.install_harness.trim().is_empty() {
         return project.ci.install_harness.clone();
     }
-    let repo = project.harness.template_repo.trim();
+    let Some(repository) = quote_clone_argument(project.harness.template_repo.trim()) else {
+        return INVALID_CLONE.to_owned();
+    };
+    let repo = repository.as_str();
     if !project.ci.runner_fingerprint.is_empty() {
         return install_image(project, repo);
     }
@@ -115,9 +142,12 @@ pub fn install_line(project: &Project) -> String {
              harness/project.toml, or [ci] install_harness\" >&2 && exit 1"
                 .to_owned()
         }
-        _ => install_from(&format!(
-            "git clone --quiet --depth 1 --branch v{version} {repo} {RUNNER_DIR}"
-        )),
+        _ => match quote_clone_argument(version) {
+            Some(tag) => install_from(&format!(
+                "git clone --quiet --depth 1 --branch v{tag} {repo} {RUNNER_DIR}"
+            )),
+            None => INVALID_CLONE.to_owned(),
+        },
     }
 }
 
@@ -188,14 +218,20 @@ fn clone_revision(repo: &str, rev: &str) -> String {
 /// commit `runner_rev`, else of the tag `v<version>`.
 fn clone_template(project: &Project, repo: &str, version: &str) -> String {
     let dir = "\"$RUNNER_TEMP/harness-template\"";
+    let Some(repository) = quote_clone_argument(repo) else {
+        return format!("      - run: {INVALID_CLONE}\n");
+    };
     match runner_rev(project) {
         Some(Ok(rev)) => format!(
-            "      - run: git clone --quiet {repo} {dir}\n\
+            "      - run: git clone --quiet {repository} {dir}\n\
              \x20     - run: git -C {dir} checkout --quiet --detach {rev}\n"
         ),
-        Some(Err(_)) | None => {
-            format!("      - run: git clone --quiet --depth 1 --branch v{version} {repo} {dir}\n")
-        }
+        Some(Err(_)) | None => match quote_clone_argument(version) {
+            Some(tag) => format!(
+                "      - run: git clone --quiet --depth 1 --branch v{tag} {repository} {dir}\n"
+            ),
+            None => format!("      - run: {INVALID_CLONE}\n"),
+        },
     }
 }
 
@@ -447,7 +483,7 @@ mod tests {
 
     #[cfg(unix)]
     fn check_pinned_install(name: &str, fingerprint: &str) {
-        let template = crate::fixture::Fixture::new(&format!("{name}_template"));
+        let template = crate::fixture::Fixture::new(&format!("{name} team's template"));
         template.git_init();
         template.write(
             "runner/Cargo.toml",
@@ -618,6 +654,28 @@ mod tests {
 
     fn text_of<'a>(outputs: &'a [Output], path: &str) -> &'a str {
         &outputs.iter().find(|out| out.path == path).unwrap().text
+    }
+
+    #[test]
+    fn reject_unsafe_clone_arguments_before_writing_workflow_commands() {
+        let fixture = crate::fixture::Fixture::new("ci_clone_input");
+        for bad in [
+            "--local",
+            "folder # hidden",
+            "repo: next",
+            "repo\nnext",
+            "${{ github.ref }}",
+        ] {
+            let mut project = pinned(bad, Some("0.1.0"));
+            project.harness.runner_rev = "a".repeat(64);
+            let tag = pinned("https://example.test/t", Some(bad));
+            for configuration in [project, tag] {
+                for output in workflows(fixture.root(), &configuration) {
+                    assert!(!output.text.contains("git clone"), "{bad:?}");
+                    assert!(output.text.contains("exit 1"), "{bad:?}");
+                }
+            }
+        }
     }
 
     #[test]

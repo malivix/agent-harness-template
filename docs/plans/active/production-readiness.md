@@ -3545,3 +3545,7 @@ Check that it stays absent. Put an older executable first on PATH. Use a separat
 Read the single entry in `GITHUB_PATH`. Prepend it before running the commit check.
 Run `cargo test --locked --offline --lib sync::ci` from `runner/` for the regression tests.
 These trials exclude network, queue time and hosted timeout enforcement. Measure the complete adopter job.
+
+At `d407426`, a template path with spaces and an apostrophe broke both install commands.
+Run the same tests with that path. The clone must select the pinned commit after the branch moves.
+Reject option-like values and workflow expressions in the generated clone arguments.

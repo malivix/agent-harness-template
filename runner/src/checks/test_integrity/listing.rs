@@ -252,8 +252,11 @@ fn base_command(root: &Path, dir: &Path) -> Result<Command, HarnessError> {
     let mut command = nextest(root)?;
     let build = dir.join(".harness-cargo");
     std::fs::create_dir(&build).map_err(|error| HarnessError::Environment {
-        what: format!("cannot create {}: {error}", build.display()),
-        install: "keep .harness-cargo free in the merge base and check write access".to_owned(),
+        what: format!(
+            "base-test-build: cannot create `.harness-cargo` in the merge base ({error})\n\
+             help: check for a tracked path or a write restriction"
+        ),
+        install: "use a writable worktree with `.harness-cargo` free".to_owned(),
     })?;
     command
         .env("CARGO_TARGET_DIR", &build)

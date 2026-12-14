@@ -348,6 +348,54 @@ mod tests {
         }
     }
 
+    /// A component edit needs the project's checker, even with no change to a .ts file.
+    #[cfg(unix)]
+    #[test]
+    fn svelte_component() {
+        use std::os::unix::fs::PermissionsExt;
+        let demo = Demo::new(
+            "svelte",
+            &[
+                (
+                    "package.json",
+                    r#"{"devDependencies":{"svelte-check":"4"}}"#,
+                ),
+                ("tsconfig.json", "{}"),
+                ("src/Trial view.svelte", "<div/>"),
+                (".gitignore", "node_modules/\n"),
+            ],
+        );
+        demo.init();
+        demo.commit("build: install the harness");
+        demo.ok("git", &["switch", "-qc", "feat/view"]);
+        demo.plant_other("svelte-check");
+        let checker = "node_modules/.bin/svelte-check";
+        demo.write(
+            checker,
+            r#"#!/bin/sh
+test "$*" = "--tsconfig ./tsconfig.json --output machine-verbose" || exit 2
+echo '0 START "."'
+echo '1 {"type":"ERROR","filename":"src/Trial view.svelte","start":{"line":1},"message":"Type mismatch"}'
+echo '2 COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS'
+exit 1
+"#,
+        );
+        std::fs::set_permissions(demo.path(checker), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        demo.write(
+            "src/Trial view.svelte",
+            "<script lang='ts'>\nlet x: string = 1;\n</script>",
+        );
+        let result = demo.harness(&["verify", "fast", "--step", "ts-svelte"]);
+        let report = text(&result);
+        assert!(report.contains("FAIL      ts-svelte"), "{report}");
+        assert!(
+            report.contains("src/Trial view.svelte:2: ts-svelte: Type mismatch"),
+            "{report}"
+        );
+        assert_eq!(result.status.code(), Some(1));
+    }
+
     /// A `tsconfig.json` that only references other projects.
     fn typescript_references(demo: &Demo, cart: &str) {
         // The layout that Vite makes: the root file only names the real ones.

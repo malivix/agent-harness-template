@@ -231,7 +231,7 @@ const PROJECT_BINS: &[ProjectBin] = &[
     (
         "node_modules",
         &[".bin"],
-        &["prettier", "eslint", "tsc", "vitest"],
+        &["prettier", "eslint", "tsc", "svelte-check", "vitest"],
     ),
 ];
 

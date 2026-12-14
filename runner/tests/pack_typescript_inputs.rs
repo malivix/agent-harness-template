@@ -24,7 +24,7 @@ mod tests {
             };
             let merged = merge(&[app], "main").unwrap();
             let gates = GatesFile::from_toml(&merged.gates).unwrap();
-            for base in ["ts-types", "ts-types-build"] {
+            for base in ["ts-types", "ts-types-build", "ts-svelte"] {
                 let id = format!("{base}{suffix}");
                 let step = gates.fast.iter().find(|step| step.id == id).unwrap();
                 let matches = |file: &str| {
@@ -32,7 +32,9 @@ mod tests {
                         .iter()
                         .any(|glob| walk::glob_matches(glob, file))
                 };
-                for ext in ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"] {
+                for ext in [
+                    "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "svelte",
+                ] {
                     let file = format!("{prefix}src/index.{ext}");
                     assert!(matches(&file), "{id} skipped {file}");
                 }

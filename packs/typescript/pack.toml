@@ -8,14 +8,14 @@ version = 1
 [pack]
 name = "typescript"
 version = "0.1.0"
-description = "TypeScript and JavaScript: the project's own test and lint scripts, prettier, eslint, tsc, npm audit."
+description = "TypeScript and JavaScript: the project's own test and lint scripts, prettier, eslint, tsc, svelte-check, npm audit."
 detect = ["tsconfig.json", "package.json"]
 per_unit = true
 build_inputs = ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig*.json", "eslint.config.*", ".prettierrc*", "vitest.config.*"]
 
 [project]
-code_globs = ["src/**", "**/*.ts", "**/*.tsx"]
-path_extensions = [".ts", ".tsx", ".js", ".mjs"]
+code_globs = ["src/**", "**/*.ts", "**/*.tsx", "**/*.svelte"]
+path_extensions = [".ts", ".tsx", ".js", ".mjs", ".svelte"]
 doctor_probes = [["node", "--version"], ["npm", "--version"]]
 ci_setup = ["cd {{unit}} && if test -f pnpm-lock.yaml; then corepack enable && pnpm install --frozen-lockfile; elif test -f yarn.lock; then corepack enable && yarn install --immutable; elif test -f package-lock.json; then npm ci; else npm install; fi"]
 
@@ -29,10 +29,8 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. ts-lint and ts-eslint never both run, and neither do ts-types and
-# ts-types-build, so the fast-tier timeouts of a run sum to 180 s of the 480 s fast tier
-# (Proposed, ruling R-97). Beside the rust pack's 390 s a run that plans every step says that it
-# may pass the deadline.
+# ---- Gate steps. Only one lint command runs. The Svelte check adds up to
+# 25 seconds to the existing 180 seconds of fast steps.
 
 # QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
 # A project uses prettier when it has settings for it or a script that calls it.
@@ -85,7 +83,7 @@ args = ["--noEmit", "--pretty", "false", "-p", "."]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
 
@@ -98,8 +96,18 @@ args = ["--build", "--pretty", "false"]
 parser = "lines"
 pattern = '^(?P<path>[^(\s]+)\((?P<line>\d+),\d+\): error (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["tsconfig.json#references"]
+timeout_s = 25
+
+# The unit declares its checker and supplies the config. See R-207.
+[[gates.fast]]
+id = "ts-svelte"
+program = "svelte-check"
+args = ["--tsconfig", "./tsconfig.json", "--output", "machine-verbose"]
+parser = "svelte-check"
+when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+uses = ["package.json#devDependencies.svelte-check", "package.json#dependencies.svelte-check"]
 timeout_s = 25
 
 # QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
@@ -178,6 +186,16 @@ stage = "gate"
 threshold = "0"
 direction = "down"
 tool = "tsc"
+
+[[quality]]
+qm = "QM-05"
+step = "ts-svelte"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "svelte-check"
 
 [[quality]]
 qm = "QM-38"

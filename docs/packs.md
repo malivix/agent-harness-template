@@ -166,7 +166,7 @@ The installer cannot identify every program that a script calls.
 The option changes only installation. Verification and version checks stay in effect.
 
 Without a `tool` field, the runner looks for pytest and mypy in `.venv` or `venv`.
-It looks for Prettier, ESLint, tsc and Vitest in `node_modules`.
+It looks for Prettier, ESLint, tsc, svelte-check and Vitest in `node_modules`.
 The search starts in the step folder and stops at the project root.
 Git must not track the tool folder. Otherwise the runner uses a pinned copy or a program on `PATH`.
 
@@ -218,6 +218,30 @@ If a shared file affects all units, include it in `[scope] build_inputs`.
 For example, add `"shared/**"` to the list for a common library outside the unit folders.
 A change there selects the programs in all unit folders. An edit within one unit still uses its path filters.
 The TypeScript compiler steps include `.mts`, `.cts` and JavaScript inputs for projects that use `checkJs`.
+
+### Check Svelte components
+
+The TypeScript pack uses a unit's own [svelte-check](https://github.com/sveltejs/language-tools/tree/master/packages/svelte-check) when its package declares that tool.
+Install the locked dependencies first. Generate the types that the unit imports before verification.
+For example, if the unit has an API generator, run its script after installation in CI and locally.
+A test script that generates types can run too late.
+
+| Unit | Type checks |
+| --- | --- |
+| Standard TypeScript | `tsc --noEmit` |
+| Svelte with TypeScript | `tsc --noEmit` and `svelte-check --tsconfig ./tsconfig.json --output machine-verbose` |
+| TypeScript references | `tsc --build` first, then the Svelte check if declared |
+
+Keep [both tools](research/measurement/2026-12-14-svelte.md). Each can catch errors the other misses.
+Use a config that includes both components and code. Check each component project in a reference tree.
+For a JavaScript unit, set the config argument to its `jsconfig.json` in the local gate.
+The default requires `tsconfig.json`. Without a config the tool can miss a broken TypeScript file.
+A checker installed only at the workspace root needs an explicit gate in a child that does not declare it.
+
+On upgrade, merge the three type steps and the new QM-05 row together. Keep local settings.
+Run `harness verify fast --step ts-svelte`. Append the unit suffix if needed.
+Check that a bad component and a bad TypeScript file each fail. Repair both and repeat.
+An empty, repeated or cut final report cannot prove a pass.
 
 ## Owner classes of what a pack installs
 

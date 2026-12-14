@@ -250,6 +250,39 @@ fn a_unit_pack_moves_its_steps_under_the_unit() {
     );
 }
 
+#[test]
+fn svelte_checks_each_unit_and_keeps_reference_builds() {
+    use crate::verify::uses::{Uses, uses};
+    let fixture = Fixture::new("svelte_unit");
+    let app = Application {
+        pack: &pack("typescript"),
+        unit: unit("web", "apps/web"),
+        new: false,
+    };
+    let gates = GatesFile::from_toml(&merge(&[app], "main").unwrap().gates).unwrap();
+    let active = || {
+        gates
+            .fast
+            .iter()
+            .filter(|step| uses(fixture.root(), step) == Uses::Yes)
+            .map(|step| step.id.as_str())
+            .collect::<Vec<_>>()
+    };
+    fixture.write("package.json", r#"{"dependencies":{"svelte-check":"4"}}"#);
+    fixture.write("apps/web/tsconfig.json", "{}");
+    assert_eq!(active(), ["ts-types-web"]);
+    for key in ["dependencies", "devDependencies"] {
+        let manifest = format!(r#"{{"{key}":{{"svelte-check":"4"}}}}"#);
+        fixture.write("apps/web/package.json", &manifest);
+        assert_eq!(active(), ["ts-types-web", "ts-svelte-web"]);
+    }
+    fixture.write(
+        "apps/web/tsconfig.json",
+        r#"{"references":[{"path":"lib"}]}"#,
+    );
+    assert_eq!(active(), ["ts-types-build-web", "ts-svelte-web"]);
+}
+
 /// The typescript format step checks the unit's code, not every file prettier knows: the
 /// markdown and JSON the harness installs are not prettier's style, so `prettier --check .`
 /// failed a new folder project on its own AGENTS.md.
@@ -389,7 +422,15 @@ fn a_new_unit_gets_the_strict_steps_at_once() {
 #[test]
 fn every_language_step_tool_is_pinned() {
     const PROJECT_OWN: &[&str] = &[
-        "go", "gofmt", "npm", "prettier", "eslint", "tsc", "pytest", "mypy",
+        "go",
+        "gofmt",
+        "npm",
+        "prettier",
+        "eslint",
+        "tsc",
+        "svelte-check",
+        "pytest",
+        "mypy",
     ];
     for name in ["python", "typescript", "go"] {
         let (language, core) = (pack(name), pack("core"));

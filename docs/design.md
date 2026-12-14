@@ -202,7 +202,7 @@ A pack can supply gate steps, quality rows, tool pins, additional standards and 
 | --- | --- |
 | `core` | Common checks for all languages. This pack is always active. |
 | `rust` | The nexo Rust setup, including lints, Clippy, cargo-deny, nextest, planted lint cases, `unsafe-scope` and `test-integrity`. |
-| `python`, `typescript`, `go` | Baseline steps with generic parsers. |
+| `python`, `typescript`, `go` | Baseline steps with generic parsers and a [Svelte check](packs.md#check-svelte-components). |
 
 To add a language, use [`harness upgrade --packs`](packs.md#add-a-pack-later).
 Keep existing tool settings. Keep Cargo package selection for a root Rust pack unless the project specifies a provider.

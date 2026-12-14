@@ -131,6 +131,8 @@ struct Options {
     /// rows print as `REPORT`, and their records go to `target/quality-report/`, so the
     /// merge-base records in `target/quality/` stay. Empty on every other run; no flag sets it.
     core_reports: Vec<String>,
+    /// Leave room for failure details when the branch passes after a base failure.
+    base_result: Option<ExitCode>,
 }
 
 fn usage(text: &str) -> HarnessError {
@@ -151,6 +153,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         rows: Rows::Gate,
         level: Level::Top,
         core_reports: Vec::new(),
+        base_result: None,
     };
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {

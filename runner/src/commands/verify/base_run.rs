@@ -93,6 +93,7 @@ pub(super) fn run(
             let gate = gate_from_base(root, &core, vars, &sha)?;
             let branch = Options {
                 core_reports: steps,
+                base_result: Some(gate.code),
                 ..options.clone()
             };
             // A fresh clock: the release build above must not use up the pass's deadline.
@@ -749,6 +750,7 @@ mod tests {
             rows: Rows::Gate,
             level: Level::Top,
             core_reports: Vec::new(),
+            base_result: None,
         };
         assert_eq!(
             base_args(&options),

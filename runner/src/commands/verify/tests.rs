@@ -1559,3 +1559,65 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
         ]
     );
 }
+
+fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {
+    StepTime {
+        step: id.to_owned(),
+        wall_ms,
+        deadline_before_start: false,
+        phases: crate::checks::Phases::default(),
+    }
+}
+
+#[test]
+fn slowest_steps_keep_ties_in_plan_order_and_omit_unstarted_work() {
+    let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
+    let steps = [
+        elapsed_step("first", 10),
+        elapsed_step("second", 10),
+        elapsed_step("longest", 77),
+        elapsed_step("last", 10),
+        elapsed_step("short", 0),
+    ];
+    let run = |values: &[StepTime]| {
+        let report = Report {
+            lines: vec!["totals".to_owned()],
+            code: ExitCode::Success,
+        };
+        step_time::with_phases(report, &ci, values).lines
+    };
+    assert_eq!(
+        run(&steps),
+        ["Slowest steps (ms) longest=77 first=10 second=10", "totals"]
+    );
+    assert_eq!(
+        run(&[waiting_step(), elapsed_step("tiny", 0)]),
+        ["Slowest steps (ms) tiny=0", "totals"]
+    );
+    assert_eq!(run(&[waiting_step()]), ["totals"]);
+}
+
+#[test]
+fn slowest_steps_limit_names_and_keep_existing_output() {
+    let ci = parse_options(&args(&["full", "--ci"])).unwrap();
+    let steps = [
+        elapsed_step("build@private\nname", 8),
+        elapsed_step(&"x".repeat(200), 3),
+        elapsed_step("test@api", 6),
+    ];
+    let run = |options: &Options, code, lines| {
+        step_time::with_phases(Report { lines, code }, options, &steps).lines
+    };
+    let totals = || vec!["totals".to_owned()];
+    assert_eq!(
+        run(&ci, ExitCode::Success, totals()),
+        ["Slowest steps (ms) build@#1=8 test@#3=6 #2=3", "totals"]
+    );
+    let full = vec!["detail".to_owned(); render::PASS_MAX];
+    assert_eq!(run(&ci, ExitCode::Success, full.clone()), full);
+    assert_eq!(run(&ci, ExitCode::Failed, totals()), totals());
+    for words in [vec!["full"], vec!["full", "--ci", "--from-base"]] {
+        let options = parse_options(&args(&words)).unwrap();
+        assert_eq!(run(&options, ExitCode::Success, totals()), totals());
+    }
+}

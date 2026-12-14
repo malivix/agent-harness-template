@@ -200,6 +200,12 @@ Comparison includes reading the lists and checking source. Only phases that ran 
 A successful gate prints times before the totals if space permits. On a check error, look for `failed_phases` in the step log.
 The log can contain partial times without a gate result.
 
+On a successful CI gate, read `Slowest steps (ms)` before the totals if space permits.
+It shows up to three started steps from the branch run. Equal times keep plan order.
+For `test@#4`, read the fourth entry in `timing.json` for the unit name.
+An ID longer than 32 characters appears as its position, such as `#4`.
+Read the merge-base build time separately.
+
 **Summary**
 
 `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`

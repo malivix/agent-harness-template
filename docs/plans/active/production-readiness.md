@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [timing trial](#which-steps-take-the-most-time-in-ci) covers the verification command, CI dispatcher,
+step times, verification and CI tests, harness standard, root threat model, rulings and this plan.
+
 The [linked worktree trial](#can-verification-reuse-the-main-checkout) covers verification, workspace runs,
 check state, both test inventories, the ledger, CI tests, the root threat model, rulings and this plan.
 
@@ -4174,3 +4177,33 @@ An error before checkout resolution still uses the ordinary ledger lookup.
 Put a workspace below a Git root. Give its member a name and set `vcs = "git"`.
 Run the probe with `--all-repos`. Repeat with a missing tool pin.
 At `083e74c`, both records went to the outer checkout. Both belong in the workspace under the member name.
+
+## Which steps take the most time in CI?
+
+Take the latest 12 successful first attempts of the pull request workflow through
+[run 49290739232](https://github.com/malivix/agent-harness-template/actions/runs/49290739232).
+Count each run, including revisions. Compare job and step timestamps. Read the base build line in each fast log.
+The fast job finished after the full job in all 12 runs. Each fast branch reported seven passes.
+
+| Sample | Median seconds |
+| --- | ---: |
+| Workflow creation through required | 112 |
+| Fast job | 104.5 |
+| Runner install in fast | 13.5 |
+| Verification in fast | 74.5 |
+| Base build within fast verification | 15.8 |
+
+A local fast run at `5ec5b54` spent 119 of 138 seconds on the runner test step, including compilation.
+The hosted logs could not confirm the same split. This sample excludes failed runs.
+
+Run these tests in `runner/`.
+
+- `cargo test --locked --offline --lib slowest_steps`
+- `cargo test --locked --offline --test ci_base -- inventory_times_both base_gate_fails_what`
+
+On Linux and macOS ARM64, run `harness verify full --ci` with a synthetic push and a merge base.
+Include the core checks. Add 1, 8 and 64 program steps that run `sh -c 'exit 0'`.
+Sort the started entries in `timing.json` by descending `wall_ms`. Keep file order for ties.
+The three displayed times matched the first three entries for all six runs.
+Repeat the eight-step case with the second program returning 7. Both hosts kept the failure and log path.
+Neither printed the extra line. The timing line supplies no evidence of a passing check.

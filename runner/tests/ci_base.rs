@@ -237,6 +237,7 @@ mod tests {
             text.contains("stub xtask verify fast --ci --from-base --step commits"),
             "{text}"
         );
+        assert!(!text.contains("Slowest steps"), "{text}");
         assert_base_fail(&text);
         assert!(
             repo.root
@@ -1132,6 +1133,11 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
             line.contains("head_list=") && line.contains("base_list="),
             "{line}"
         );
+        let elapsed = step["wall_ms"].as_u64().unwrap();
+        let expected = format!("Slowest steps (ms) test-integrity={elapsed}");
+        let mut lines = text.lines().skip_while(|row| *row != line);
+        assert_eq!(lines.nth(1), Some(expected.as_str()), "{text}");
+        assert!(lines.next().unwrap().contains(" skipped. Logs: "), "{text}");
     }
 
     #[test]

@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [version trial](#can-steps-share-a-tool-version-check) covers `runner/src/commands/verify/pins.rs`,
+`runner/src/config/tools.rs`, `runner/src/commands/doctor.rs`, `runner/tests/no_vcs.rs`, the harness standard, threats, rulings and this plan.
+
 The installed runner trial covers `runner/src/config/project/{extra,trusted}.rs`, `runner/src/sync.rs`,
 `runner/src/sync/{ci,codeowners}.rs`, `runner/src/commands/upgrade.rs`,
 `tools/ci_runner.py`, `tools/test_ci_runner.py`, the tool threat model, CI tools guide,
@@ -3322,3 +3325,25 @@ Change a lowercase summary to one with an uppercase first word.
 An empty executable returned success in Bash. The helper now rejects empty and text files.
 Run `python3 -B -m unittest tools.test_ci_runner` and `cargo test --locked --offline --lib only_a_commit_pin` in the repository and runner folders respectively.
 The trial excludes remote transfers and hosted image setup. Repeat on the adopter's workers.
+
+### Can steps share a tool version check?
+
+Yes, within one verify run. The two-step CLI test counted two probes before the change and one after it.
+Both commands ran. A bad second command failed. A new pin stopped the next run with exit 4 before either command ran.
+A synthetic parent token reached the old version and doctor probes. Neither saw it after the fix.
+With two keys, the second pin failed before any gate ran. Using one result for all keys missed this failure.
+Two limits remain. A version command can stall. A local override can report a different copy from the one on the step path.
+
+| Steps | Median at `733f574` | Median with R-211 |
+| ---: | ---: | ---: |
+| 1 | 46 ms | 42 ms |
+| 64 | 992 ms | 926 ms |
+
+Use offline Linux ARM64, four CPUs, Rust 1.100.1 and release builds.
+In a core project, install the pinned Linux release of cargo-nextest 0.9.152.
+Run `CI=true harness verify fast` with one then 64 program steps.
+Each step names the same tool and runs `cargo-nextest --version` with the exit-code parser.
+Alternate the build order over five pairs per size. Check each step ID in the record.
+Both builds also caught an invalid flag on step 64. That single pair took 1.03 and 1.43 seconds.
+These times include three core checks. They exclude installation and real test workloads.
+Run `cargo test --locked --offline --test no_vcs version_probe` in the runner folder for the CLI tests.

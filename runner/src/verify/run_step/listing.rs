@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 use super::{Deadline, prepare_group, stop_unreaped, wait};
 use crate::checks::ProgramOutput;
 use crate::exit::HarnessError;
-use crate::output::Relay;
+use crate::output;
 
 /// Only a spawn failure can mean that an optional tool is missing.
 pub(crate) enum Listing {
@@ -20,12 +20,12 @@ const STREAM_BYTES: u64 = 128 * 1024 * 1024;
 type Stream = Receiver<io::Result<Vec<u8>>>;
 
 /// Both pipes must drain concurrently. Only the caller holds the child handle.
-fn reader(pipe: Option<impl Read + Send + 'static>, relay: Option<Relay>) -> io::Result<Stream> {
+fn reader(pipe: Option<impl Read + Send + 'static>, mode: OutputMode) -> io::Result<Stream> {
     let pipe = pipe.ok_or_else(|| io::Error::other("missing output pipe"))?;
     let (send, receive) = mpsc::sync_channel(1);
     std::thread::Builder::new().spawn(move || {
-        if let Some(target) = relay {
-            let result = target.copy(pipe);
+        if mode == OutputMode::Stream {
+            let result = output::relay_diagnostics(pipe);
             drop(send.try_send(result.map(|()| Vec::new())));
             return;
         }
@@ -48,14 +48,8 @@ fn streams(
     deadline: Deadline,
     mode: OutputMode,
 ) -> io::Result<(Vec<u8>, Vec<u8>)> {
-    let out = reader(
-        child.stdout.take(),
-        (mode == OutputMode::Stream).then_some(Relay::Stdout),
-    )?;
-    let err = reader(
-        child.stderr.take(),
-        (mode == OutputMode::Stream).then_some(Relay::Stderr),
-    )?;
+    let out = reader(child.stdout.take(), mode)?;
+    let err = reader(child.stderr.take(), mode)?;
     let receive = |stream: Stream| {
         let left = deadline.limit.saturating_sub(deadline.start.elapsed());
         stream.recv_timeout(left).map_err(|error| match error {

@@ -194,11 +194,11 @@ mod tests {
             .args(args)
             .output()
             .unwrap();
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
+        assert!(
+            output.stdout.is_empty(),
+            "package progress on stdout: {output:?}"
         );
+        let text = String::from_utf8_lossy(&output.stderr).into_owned();
         assert_eq!(output.status.code(), Some(4), "{text}");
         assert!(!record_path(root, "fake").exists(), "{text}");
         text
@@ -287,6 +287,45 @@ mod tests {
             );
             assert!(!binary_path(&root, "fake").exists(), "{text}");
         });
+    }
+
+    #[test]
+    fn install_rename_failure_removes_the_executable_part() {
+        let root = project("rename-failure", "", &[]);
+        let hash = "a".repeat(64);
+        let pin = format!("{CARGO}url='https://example.test/download'\nsha256='{hash}'\n");
+        std::fs::write(root.join("harness/tools.toml"), pin).unwrap();
+        client(&root, "shasum", &format!("echo {hash}"));
+        client(
+            &root,
+            "curl",
+            "echo script > .harness/tools/bin/fake.part\n/bin/mkdir .harness/tools/bin/fake",
+        );
+        let text = fresh_install(&root, &[]);
+        assert!(text.contains("rename failed"), "{text}");
+        assert!(
+            !root.join(".harness/tools/bin/fake.part").exists(),
+            "{text}"
+        );
+        assert!(binary_path(&root, "fake").is_dir());
+    }
+
+    #[test]
+    fn install_reports_a_part_cleanup_failure() {
+        let root = project("cleanup-failure", "", &[]);
+        let pin = format!(
+            "{CARGO}url='https://example.test/download'\nsha256='{}'\n",
+            "a".repeat(64)
+        );
+        std::fs::write(root.join("harness/tools.toml"), pin).unwrap();
+        client(
+            &root,
+            "curl",
+            "/bin/mkdir .harness/tools/bin/fake.part\nexit 33",
+        );
+        let text = fresh_install(&root, &[]);
+        assert!(text.contains("33") && text.contains("fake.part"), "{text}");
+        assert!(root.join(".harness/tools/bin/fake.part").is_dir());
     }
 
     #[test]

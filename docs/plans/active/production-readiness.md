@@ -3498,6 +3498,8 @@ The trial set it on the parent. It shows no real credential exposure.
 Run `cargo test --locked --offline --test install_tier` in `runner/` on Linux or macOS.
 The download closes both pipes and holds a lock. A package worker keeps the pipes after its parent exits.
 Each test checks the lock and partial files before releasing the worker.
+At `40fb018`, a failed rename left an executable partial file. Another test found a missing cleanup error.
+Check both paths with a directory in the way. Check stderr separately for package progress.
 
 For the timings, use four CPUs, Rust 1.100.1 and a debug runner with no terminal or network.
 Use a folder project and a fake tool at version 1.2.3. Replace curl and the package managers on PATH with scripts.
@@ -3505,3 +3507,7 @@ Return the pinned source from the registry. Copy the script for a successful bui
 Use `tools install --skip-scheduled --timeout-s 1`. Omit the timeout option for the control.
 Check the recorded digest against Python hashlib. Clear the tool scripts and markers before each manager.
 These single trials exclude remote transfers and real package compilation. The job still needs a total limit.
+
+**Open risk.** A separate macOS test failed once at `40fb018` during the full runner suite.
+The next step could not take the lock after a test moved to a separate process group.
+Four focused repeats passed. The cause remains open. See the [separate group trial](#can-a-test-outlive-nextest).

@@ -8,7 +8,11 @@ use std::io::Write;
 ///
 /// Returns the error of a failed write.
 pub fn line(text: &str) -> std::io::Result<()> {
-    let mut out = stdout().lock();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is the one output module of xtask (CODE-41)"
+    )]
+    let mut out = std::io::stdout().lock();
     writeln!(out, "{}", crate::runner_name::rename(text))
 }
 
@@ -34,12 +38,9 @@ pub fn error_line(text: &str) -> std::io::Result<()> {
     writeln!(err, "{}", crate::runner_name::rename(text))
 }
 
-fn stdout() -> std::io::Stdout {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "this is the one output module of xtask (CODE-41)"
-    )]
-    std::io::stdout()
+/// Hold no lock across a read. Both client pipes send diagnostics concurrently.
+pub(crate) fn relay_diagnostics(mut pipe: impl std::io::Read) -> std::io::Result<()> {
+    std::io::copy(&mut pipe, &mut stderr()).and_then(|_| stderr().flush())
 }
 
 fn stderr() -> std::io::Stderr {
@@ -48,18 +49,4 @@ fn stderr() -> std::io::Stderr {
         reason = "this is the one output module of xtask (CODE-41)"
     )]
     std::io::stderr()
-}
-
-pub(crate) enum Relay {
-    Stdout,
-    Stderr,
-}
-
-impl Relay {
-    pub(crate) fn copy(self, mut pipe: impl std::io::Read) -> std::io::Result<()> {
-        match self {
-            Self::Stdout => std::io::copy(&mut pipe, &mut stdout()).and_then(|_| stdout().flush()),
-            Self::Stderr => std::io::copy(&mut pipe, &mut stderr()).and_then(|_| stderr().flush()),
-        }
-    }
 }

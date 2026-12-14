@@ -146,13 +146,15 @@ fn remove_part_on_error<T>(
     part: &Path,
     result: Result<T, HarnessError>,
 ) -> Result<T, HarnessError> {
-    if result.is_err() {
-        match std::fs::remove_file(part) {
-            // A missing file is normal after a hash mismatch, which deletes it already.
-            Ok(()) | Err(_) => {}
+    result.map_err(|mut error| {
+        if let Err(cause) = std::fs::remove_file(part)
+            && cause.kind() != std::io::ErrorKind::NotFound
+            && let HarnessError::Environment { what, .. } = &mut error
+        {
+            *what = format!("{what}. Cannot remove `{}`: {cause}", part.display());
         }
-    }
-    result
+        error
+    })
 }
 
 fn install_binary(
@@ -168,10 +170,13 @@ fn install_binary(
     let expected = tool.sha256.as_deref().unwrap_or_default();
     let fetched = run_program("curl", &curl_args(url, &part), &[], deadline)
         .and_then(|()| verify_before(&part, expected, deadline))
-        .and_then(|()| make_executable(&part));
-    remove_part_on_error(&part, fetched)?;
-    std::fs::rename(&part, binary_path(root, &tool.key))
-        .map_err(|error| environment(format!("rename failed: {error}"), "check folder rights"))
+        .and_then(|()| make_executable(&part))
+        .and_then(|()| {
+            std::fs::rename(&part, binary_path(root, &tool.key)).map_err(|error| {
+                environment(format!("rename failed: {error}"), "check folder rights")
+            })
+        });
+    remove_part_on_error(&part, fetched)
 }
 
 /// The crates.io API address of the crate `key`.

@@ -144,7 +144,7 @@ A timeout or excess captured output stops setup with exit 4.
 Each missing tool gets a separate 480 s for the registry request, download and build together.
 To change this limit, put `--timeout-s` last. Use 1 to 3600 seconds.
 For example, run `harness tools install --tier fast --timeout-s 120`.
-Package output streams live. Each captured registry stream can supply up to 128 MiB.
+Send package output to stderr as it arrives. Each captured registry stream can supply up to 128 MiB.
 Version checks keep their own limits. Keep a job timeout for the whole installation.
 With no terminal on standard input, setup stops the process group on Linux and macOS.
 If `init` reports installed files and a failed tool check, fix the cause.

@@ -28,6 +28,21 @@ Use `harness` from [the next step's PATH](https://docs.github.com/en/actions/ref
 The [CI profile](https://doc.rust-lang.org/cargo/commands/cargo-install.html#compilation-options) skips optimization.
 Measure verification as well as setup. For repeated runs, try a verified release build below.
 
+## Check a Rust compiler cache
+
+Generated jobs leave compiler caches off unless the worker configures one.
+The pinned install creates `$RUNNER_TEMP/harness-install`. If that fails, it requests a fresh random folder.
+Use isolated workers. Give each job a private temporary folder at the same absolute path.
+Keep the checkout, registry and compiler paths consistent across workers.
+
+For a trial, compare a clean build with a repeat on a fresh worker. Record the install time, Rust hits,
+bytes transferred and binary SHA-256. Plant a compile error. Repeat without the cache after a miss or outage.
+Keep the merge-base build separate. See the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
+
+- Check [Rust cache limits](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Rust.md) before changing path handling.
+- For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
+  Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
+
 ## Reuse the installed runner
 
 This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.

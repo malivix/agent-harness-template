@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [Rust cache trial](#can-separate-jobs-use-the-same-build-path) covers `runner/src/sync/ci.rs`,
+both threat models, the CI tools guide, rulings and this plan.
+
 The [review event trial](#can-a-review-comment-replace-required-checks) covers `runner/src/sync/ci.rs`,
 `.github/workflows/ci.yml`, the root threat model, harness standard, adoption guide, rulings and this plan.
 
@@ -3645,3 +3648,40 @@ Check the returned job names, conclusions and worker IDs.
 
 This trial did not send reviews or test branch rules. On a team PR, check for cancellation during a comment.
 After a dismissal, confirm that both tiers run and the approval result reflects the change.
+
+### Can separate jobs use the same build path?
+
+Yes, if each job creates a private folder. Use a disposable worker for each job.
+Run `cargo test --locked --offline --lib sync::ci` in `runner/`. Check both generated workflows with Actionlint.
+
+**Install trial.** Use Linux ARM64, four CPUs, Rust 1.100.1, sccache 0.21.0 and an offline Cargo registry.
+Use a local SHA-256 clone. Generate all five installs with the same commit pin.
+For the control, use the random folder command from `1b36f30`. Keep the source identical.
+Time the generated command from clone to path publication. Exclude cache server startup and verification.
+
+1. Install without a wrapper. Save the binary SHA-256. Set `RUSTC_WRAPPER` to sccache for the other installs.
+2. Fill a local S3 test store with one install. Start a new server and recreate the job folder for each run.
+3. Switch to read-only access. Delay each response by 50 ms. Alternate the order over three pairs.
+4. Compare the binary with the control. Run `harness verify fast --ci --step commits` on a valid commit.
+
+| Path | Rust hits / misses | Seconds | Median | GET body, MB |
+| --- | --- | --- | ---: | ---: |
+| Random | 24 / 12 | 10.617, 11.165, 12.419 | 11.165 | 18.82 |
+| Stable | 36 / 0 | 4.235, 4.303, 4.143 | 4.235 | 36.31 |
+
+The uncached install took 10.824 s. The fill took 11.432 s without delay.
+Each warm run issued 40 GETs. All six binaries matched. All six checks passed.
+The stable path saved 6.93 s at the median but transferred 17.50 MB more per job.
+A slow link can remove that gain. This loopback trial excludes TLS, a real R2 service and queue time.
+See the [trial guide](../../guide/ci-tools.md#check-a-rust-compiler-cache).
+
+**Failure tests.** In a separate build, replace the first line of `runner/src/lib.rs` with a padded `compile_error!`.
+Preserve size and modification time. The stable path gave 35 hits, the expected compiler error and no binary.
+After repair the binary matched the clean build.
+
+On Linux and macOS, run just the private install fragment 64 times with 12 workers and one temporary parent.
+Use a stub that writes the job number as the executable. Each job got its own marker and private folder.
+Only one got the stable name. Exit 33 published no path. The full jobs still require isolated checkout folders.
+
+Repeat the full install with a marker in the reserved folder. It used a random path and left the marker alone.
+With the stable path free, a repeat hit 36 entries and rejected the commit `docs: Invalid first word`.

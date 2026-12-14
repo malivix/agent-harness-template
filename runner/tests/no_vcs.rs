@@ -140,6 +140,79 @@ tool = "sh"
     }
 
     #[test]
+    fn only_the_selected_program_inherits_the_test_address() {
+        let root = folder("scoped_env");
+        let project = "[workspace]\nlayout = 'folder'\nvcs = 'none'\n[repo]\nenv_passthrough = ['SHARED_*', 'GH_*']\n";
+        write(&root, "harness/project.toml", project);
+        let gates = r#"version = 1
+[repo]
+default_branch = "main"
+
+[[fast]]
+id = "database"
+program = "sh"
+args = ['-c', 'if printenv GH_TOKEN; then exit 1; fi; (printenv TEST_ENDPOINT || echo unset) > database.out; test "$MODE" = fixed && test "$SHARED_MODE" = trial && ! printenv TEST_EXTRA']
+env_passthrough = ["TEST_ENDPOINT", "MODE"]
+env = { MODE = "fixed" }
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+
+[[fast]]
+id = "build"
+program = "sh"
+args = ['-c', 'if printenv GH_TOKEN; then exit 1; fi; (printenv TEST_ENDPOINT || echo unset) > build.out; test "$SHARED_MODE" = trial && ! printenv TEST_EXTRA']
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 5
+"#;
+        write(&root, "harness/gates.toml", gates);
+        let row = QUALITY
+            .split_once('\n')
+            .unwrap()
+            .1
+            .replace("build", "database");
+        write(&root, "harness/quality.toml", &format!("{QUALITY}{row}"));
+        let mut command = as_person();
+        command
+            .current_dir(&root)
+            .args(["verify", "fast"])
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .env("SHARED_MODE", "trial")
+            .env("GH_TOKEN", "synthetic-review-marker")
+            .env("MODE", "parent")
+            .env("TEST_EXTRA", "other");
+        for (address, expected) in [(Some("loopback"), "loopback\n"), (None, "unset\n")] {
+            command.env_remove("TEST_ENDPOINT");
+            if let Some(value) = address {
+                command.env("TEST_ENDPOINT", value);
+            }
+            let run = command.output().unwrap();
+            for bytes in [&run.stdout, &run.stderr] {
+                assert!(!String::from_utf8_lossy(bytes).contains("synthetic-review-marker"));
+            }
+            assert!(run.status.success(), "{run:?}");
+            assert_eq!(
+                std::fs::read_to_string(root.join("database.out")).unwrap(),
+                expected
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join("build.out")).unwrap(),
+                "unset\n"
+            );
+        }
+        for folder in std::fs::read_dir(root.join(".artifacts/verify")).unwrap() {
+            for file in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+                let path = file.unwrap().path();
+                if path.is_file() {
+                    let bytes = std::fs::read(path).unwrap();
+                    assert!(!String::from_utf8_lossy(&bytes).contains("synthetic-review-marker"));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_scratch_edit_takes_effect_on_the_next_run() {
         let root = folder("scratch_edit");
         let config = "[workspace]\nlayout = \"folder\"\nvcs = \"none\"\n[paths]\n";

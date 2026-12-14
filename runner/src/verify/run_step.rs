@@ -86,7 +86,7 @@ pub struct ProgramSpec {
 ///
 /// The environment is cleared, then refilled with [`ALLOWED`], on Windows also with
 /// [`WINDOWS_ALLOWED`], plus each `GITHUB_*` variable when `place` is a CI run,
-/// then the step's own `env`. `GH_TOKEN` never passes, because only xtask reads the reviews.
+/// then the step's own `env`. The parent `GH_TOKEN` stays with the runner for review queries.
 /// `PATH` is [`tools::pinned_path`]: `<tools_root>/.harness/tools/bin`,
 /// then the `PATH` of the step's `env` or of `parent`. `tools_root` is the main checkout,
 /// where `tools install` puts the pinned tools, also for a step that runs in a linked worktree.
@@ -124,9 +124,7 @@ pub fn step_env_with(
             env.insert(name.clone(), value.clone());
         }
     }
-    for (name, value) in own {
-        env.insert(OsString::from(name), OsString::from(value));
-    }
+    apply_fixed(&mut env, own, System::current());
     let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
     env.insert(
         OsString::from("PATH"),
@@ -135,11 +133,29 @@ pub fn step_env_with(
     Ok(env)
 }
 
-/// True when `[repo] env_passthrough` names the variable `name`.
+/// Keep built-in names in the spelling the path and program lookups use.
+fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
+    if system == System::Windows && !own.is_empty() {
+        env.retain(|name, _| {
+            !own.keys()
+                .any(|key| name.eq_ignore_ascii_case(OsStr::new(key)))
+        });
+    }
+    for (name, value) in own {
+        let key = passes_on(OsStr::new(name), Place::Local, system)
+            .unwrap_or_else(|| OsString::from(name));
+        env.insert(key, OsString::from(value));
+    }
+}
+
+/// Match the extra project and step names. Keep the review token out of both lists.
 fn passes_through(name: &OsStr, passthrough: &[String]) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
+    if name.eq_ignore_ascii_case("GH_TOKEN") {
+        return false;
+    }
     passthrough
         .iter()
         .any(|entry| match entry.strip_suffix('*') {
@@ -652,6 +668,33 @@ mod tests {
             write_log(&spec, &run, None).unwrap();
             assert_eq!(std::fs::read(&spec.log).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn fixed_values_replace_equivalent_parent_names() {
+        let mut env = Env::from([("test_endpoint".into(), "parent".into())]);
+        let own = BTreeMap::from([("TEST_ENDPOINT".to_owned(), "fixed".to_owned())]);
+        apply_fixed(&mut env, &own, System::Other);
+        assert_eq!(env[OsStr::new("test_endpoint")], "parent");
+        assert_eq!(env[OsStr::new("TEST_ENDPOINT")], "fixed");
+        apply_fixed(&mut env, &own, System::Windows);
+        assert_eq!(env, Env::from([("TEST_ENDPOINT".into(), "fixed".into())]));
+    }
+
+    #[test]
+    fn windows_fixed_names_keep_the_path_and_cargo_lookups() {
+        let own = BTreeMap::from([
+            ("Cargo".to_owned(), "fixed-cargo".to_owned()),
+            ("Path".to_owned(), "fixed-path".to_owned()),
+        ]);
+        let mut env = Env::from([
+            ("CARGO".into(), "parent".into()),
+            ("PATH".into(), "old".into()),
+        ]);
+        apply_fixed(&mut env, &own, System::Windows);
+        assert_eq!(resolve_program("cargo", &env), PathBuf::from("fixed-cargo"));
+        assert_eq!(env[OsStr::new("PATH")], "fixed-path");
+        assert_eq!(env.len(), 2);
     }
 
     #[test]

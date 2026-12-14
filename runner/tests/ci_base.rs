@@ -412,6 +412,34 @@ tool='syn'
         repo
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn language_test_listing_does_not_inherit_the_review_token() {
+        let repo = inventory("list-token", None);
+        repo.write(
+            "harness/gates.toml",
+            &format!("{HEAD}[[full]]\nid='test-lists'\ncheck='test-lists'\n"),
+        );
+        repo.write("harness/project.toml", "version=1
+[[test_list]]
+unit='sample'
+argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo withheld; fi | tee observed']
+");
+        let base = repo.commit("list tests");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("change", "head");
+        repo.commit("change head");
+        let output = repo.xtask(
+            &["verify", "full", "--ci", "--step", "test-lists"],
+            &[("GITHUB_EVENT_NAME", "push"), ("GH_TOKEN", "review-marker")],
+        );
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("observed")).unwrap(),
+            "withheld\n"
+        );
+    }
+
     fn inventory_run(repo: &Repo) -> (Output, PathBuf) {
         run_inventory_step(repo, "test-integrity")
     }

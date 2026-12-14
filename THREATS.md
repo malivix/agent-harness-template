@@ -1,0 +1,20 @@
+# Runner threats
+
+Status: Proposed
+Owner: agent
+Date: 2026-12-14
+
+## T-01
+
+| Field | Value |
+| --- | --- |
+| Paths | [Gate settings](runner/src/config/gates.rs), [program launch](runner/src/commands/verify.rs), [step environment](runner/src/verify/run_step.rs), [test lists](runner/src/checks/test_lists.rs) |
+| Asset | The parent review token and temporary service settings. |
+| Attacker | A project contributor who changes a program or a test list command. |
+| STRIDE | Information disclosure |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
+| Test | [Program inputs and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
+| Last review | 2026-12-14 |
+
+Program settings control inheritance. They cannot isolate arbitrary code.
+Other checks can inherit the parent environment.

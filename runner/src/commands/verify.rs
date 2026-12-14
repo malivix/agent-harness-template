@@ -1266,12 +1266,14 @@ fn step_folder(input: &RunInput<'_>, step: &Step) -> PathBuf {
 /// The environment of `step`. One that names no pinned `tool` runs the project's own programs
 /// first ([`run_step::with_project_bins`]).
 fn step_env(input: &RunInput<'_>, step: &Step) -> Result<run_step::Env, HarnessError> {
+    let mut passthrough = input.context.project.repo.env_passthrough.clone();
+    passthrough.extend_from_slice(&step.env_passthrough);
     let env = run_step::step_env_with(
         input.parent_env,
         input.tools_root,
         input.place,
         &step.env,
-        &input.context.project.repo.env_passthrough,
+        &passthrough,
     )?;
     let Action::Program { program, .. } = &step.action else {
         return Ok(env);

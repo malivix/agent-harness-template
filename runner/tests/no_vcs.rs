@@ -141,6 +141,55 @@ tool = "sh"
 
     #[cfg(unix)]
     #[test]
+    fn junit_path_requires_a_single_file_component() {
+        let root = folder("junit-separated-name");
+        write(
+            &root,
+            "harness/project.toml",
+            r#"[workspace]
+layout = "monorepo"
+vcs = "none"
+[[unit]]
+name = "ui/web"
+path = "src"
+"#,
+        );
+        write(
+            &root,
+            "harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "build"
+program = "sh"
+args = ["write.sh", "{packages}", "{junit}"]
+scope = "changed-units"
+parser = "junit"
+measure = "QM-01"
+timeout_s = 5
+"#,
+        );
+        write(&root, "write.sh", "echo started > started");
+        let output = as_person()
+            .current_dir(&root)
+            .env_remove("CI")
+            .env_remove("GITHUB_ACTIONS")
+            .env("XDG_CONFIG_HOME", config_home(&root))
+            .args(["verify", "fast"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            text.contains("junit-path:") && text.contains("help: use a unit name"),
+            "{text}"
+        );
+        assert!(!root.join("started").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");
         write(
@@ -182,7 +231,11 @@ timeout_s = 5
         attempt(pass, 0, "PASS      build: 1 examined");
         for option in ["-s", ""] {
             attempt(
-                &format!(r#"ln {option} "$(head -1 paths)" "$1""#),
+                &format!(
+                    r#"{pass}
+mv "$1" source.xml
+ln {option} "$PWD/source.xml" "$1""#
+                ),
                 1,
                 "UNKNOWN   build:",
             );

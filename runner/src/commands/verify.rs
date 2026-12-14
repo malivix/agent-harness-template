@@ -1113,6 +1113,7 @@ fn run_steps_in(
     let folders = input.expansion.folders();
     for invocation in expanded {
         let planned = &invocation.planned;
+        junit::check_id(&planned.step)?;
         let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
             &records.report
         } else {

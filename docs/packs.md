@@ -289,6 +289,7 @@ Replace the fixed filename with a separate argument. Keep the other flags.
 | pytest | `"--junitxml", "{junit}"` |
 | gotestsum | `"--junitfile", "{junit}"` |
 
+Use unit names without slashes, colons or control characters.
 The runner passes one absolute path under the current run folder.
 Look in `.junit-<step>/report.xml`. Keep the XML free of secrets.
 Normal log retention applies. Hidden folders can be absent from CI uploads.

@@ -2,8 +2,23 @@
 
 use std::path::Path;
 
-use crate::config::gates::JUNIT_PATH;
+use crate::config::gates::{JUNIT_PATH, Step};
 use crate::exit::HarnessError;
+
+/// Reject separators before any report, log or record uses the expanded ID.
+pub(super) fn check_id(step: &Step) -> Result<(), HarnessError> {
+    if step.parse.parser.as_deref() == Some("junit")
+        && step.parse.report.is_none()
+        && (step.id.contains(['/', '\\', ':']) || step.id.chars().any(char::is_control))
+    {
+        return Err(super::config(
+            "junit-path: the unit name cannot be a file component\n\
+             help: use a unit name without slashes, colons or control characters"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// Bind only a configured argument. Unit names inserted later are literal.
 pub(super) fn prepare(

@@ -73,7 +73,7 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 | Asset | The result of the current test attempt. |
 | Attacker | A worker that overwrites a result, hides a failed attempt or prints a misleading panic location. |
 | STRIDE | Tampering |
-| Mitigation | Check the expanded ID before using it as a file component. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. Read failure and error elements for all attempts. Ignore examples in captured output when counting failures. Read nextest locations from failure text or stderr. Ignore attributes and stdout. Require a path and positive coordinates. |
+| Mitigation | Check the expanded ID before using it as a file component. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. Read failure and error elements for all attempts. Only built-in checks can mark a comparison incomplete. External JUnit steps keep their exit and attempt checks. Ignore examples in captured output when counting failures. Read nextest locations from failure text or stderr. Ignore attributes and stdout. Require a path and positive coordinates. |
 | Test | [Runner](runner/tests/no_vcs.rs), [late writer](tools/probe_interruption.py), [retry cases](runner/src/parsers/generic.rs) and [panic paths](runner/src/parsers/test.rs) |
 | Last review | 2026-12-14 |
 

@@ -4023,3 +4023,8 @@ In `runner/`, run `cargo test --locked --offline --lib test_lists::` and
 For the reader, run `python3 -B -m unittest tools.test_report_gate` at the root.
 On macOS, four full runs with a removal and a failed web command gave reader exit 1 for inspection.
 The reader withheld the private detail. The project fixture lacked a generated policy, so drift checks skipped.
+
+**64-unit check.** Add 62 more units like web, each with a missing base file and one head test.
+Remove the API test. Both hosts retained the removal, showed ten gaps and counted 53 more.
+The report and gate runs took 0.31 and 0.28 seconds on Linux, 3.81 and 5.55 seconds on macOS.
+These are single observations with small files and local commands.

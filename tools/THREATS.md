@@ -34,7 +34,7 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
 The trial runs PR code and tools on a disposable worker with read access to repository contents and no saved checkout credentials.
 A PR can change the catalog, probe and workflow together. A pass cannot prove release provenance.
-The helper never runs a downloaded program. The normal installer runs the version probe.
+T-05 also uses this download function for a pinned runner. The helper never runs a downloaded program. The normal installer runs the version probe.
 Use a read-only archive mount. A miss can still incur the full source install cost.
 
 ## T-03
@@ -70,13 +70,18 @@ Trust the worker, compiler and sccache. The trial cannot detect false counters f
 
 | Field | Value |
 | --- | --- |
-| Paths | [Installed runner](ci_runner.py), [generated install](../runner/src/sync/ci.rs), [source build](../runner/ci-install.sh) |
+| Paths | [Installed runner](ci_runner.py), [generated install](../runner/src/sync/ci.rs), [source build](../runner/ci-install.sh), [settings](../runner/src/config/project/extra.rs), release helper and workflow in T-02 |
 | Asset | The executable that grades the project |
 | Attacker | A cache writer who replaces the runner and its sidecar. An earlier job can leave a folder or link at the install path. |
 | STRIDE | Tampering |
 | Mitigation | Quote clone arguments. Reject options, workflow expressions and YAML line breaks. Check the clone commit. Hash a private copy with the revision, OS and CPU. Compare with the reviewed digest before installation. Create the private install folder exclusively. On collision, create a random one. Give the pinned script private build folders. Update the job path only on success. |
-| Test | [Runner tests](test_ci_runner.py), [folder collisions](../docs/plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path), [job isolation](../docs/plans/active/production-readiness.md#can-jobs-share-a-cargo-folder) and [install trial](../docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) |
+| Test | [Archive and fallback](../docs/plans/active/production-readiness.md#can-ci-restore-a-compressed-runner), [runner tests](test_ci_runner.py), [folder collisions](../docs/plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path), [job isolation](../docs/plans/active/production-readiness.md#can-jobs-share-a-cargo-folder) and [install trial](../docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) |
 | Last review | 2026-12-14 |
+
+An archive writer can supply oversized, incomplete or substituted data.
+Use a fixed GitHub release location only on explicit selection. Send no credentials.
+Apply the T-02 download limits. Verify the archive hash before expanding one bounded gzip member.
+Keep the executable fingerprint independent of the archive. A public request discloses the archive hash.
 
 Trust the builder, reviewed workflow, pinned clone and isolated worker.
 Protect the temporary parent folder throughout the job. A concurrent writer can replace a new folder.

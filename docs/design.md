@@ -49,6 +49,8 @@ The plan calls for prebuilt binaries after the owner publishes the repository.
 Otherwise, CI clones `[harness] template_repo` and installs from the commit in `[harness] runner_rev`.
 With that commit, an adopter can [verify a private worker copy](guide/ci-tools.md#reuse-the-installed-runner)
 before the source build. R-210 keeps the source checkout and the tool installer.
+For a [compressed copy](guide/ci-tools.md#restore-a-compressed-runner), R-221 also checks the archive hash.
+Only the explicit `github:` mode requests a runner release.
 For the installed `harness`, the generated commit install uses the fast setup limit.
 Use [the pinned script](../runner/ci-install.sh) for a private `harness-ci` build when present.
 An older commit keeps its original build command. See R-216.

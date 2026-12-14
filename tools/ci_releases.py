@@ -52,6 +52,11 @@ def fetch(release, package, folder):
     if folder is not None:
         return b"".join(chunks(folder / name, MAX_ARCHIVE))
     url = f"{release['source']}/releases/download/{release['tag']}/{name}"
+    return download(url)
+
+
+def download(url):
+    """Fetch one public release with the job's credentials removed."""
     return read_output(
         [
             "curl",

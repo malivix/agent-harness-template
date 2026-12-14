@@ -3,12 +3,20 @@
 import hashlib
 import os
 import re
+import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bounded_output import CHUNK_BYTES
+from ci_releases import MAX_ARCHIVE, download
 from ci_tools import MAX_EXECUTABLE, chunks
+
+RELEASE = (
+    "https://github.com/malivix/agent-harness-template/releases/download/runner-cache"
+)
 
 
 def fingerprint(revision, binary):
@@ -27,15 +35,54 @@ def fingerprint(revision, binary):
     return digest.hexdigest()
 
 
-def restore(revision, expected, root):
+def local_image():
     source = Path(os.environ["HARNESS_RUNNER_FILE"])
     if not source.is_absolute():
         raise ValueError("use an absolute image path")
+    return source
+
+
+def verified_archive(archive):
+    pin = re.fullmatch(r"(github|file):([a-f0-9]{64})", archive)
+    if not pin:
+        raise ValueError("invalid archive pin")
+    source, digest = pin.groups()
+    if source == "github":
+        data = download(f"{RELEASE}/{digest}.gz")
+    else:
+        data = b"".join(chunks(local_image(), MAX_ARCHIVE))
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("runner archive mismatch")
+    return data
+
+
+def expand(data):
+    """Stream one gzip member. Bound the input and output of each call."""
+    member = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    left = MAX_EXECUTABLE
+    for start in range(0, len(data), CHUNK_BYTES):
+        block = data[start : start + CHUNK_BYTES]
+        while block:
+            part = member.decompress(block, min(CHUNK_BYTES, left + 1))
+            left -= len(part)
+            if left < 0 or member.unused_data:
+                raise ValueError("oversized runner or trailing data")
+            yield part
+            block = member.unconsumed_tail
+    if not member.eof:
+        raise ValueError("incomplete gzip member")
+
+
+def restore(revision, expected, root, archive=None):
     with tempfile.TemporaryDirectory(dir=root) as work:
         candidate = Path(work) / "harness"
         with candidate.open("xb") as out:
-            for part in chunks(source, MAX_EXECUTABLE):
-                out.write(part)
+            parts = (
+                chunks(local_image(), MAX_EXECUTABLE)
+                if archive is None
+                else expand(verified_archive(archive))
+            )
+            out.writelines(parts)
         if fingerprint(revision, candidate) != expected:
             raise ValueError("runner fingerprint mismatch")
         candidate.chmod(0o755)
@@ -44,14 +91,13 @@ def restore(revision, expected, root):
 
 
 def main():
-    if len(sys.argv) != 4 or not re.fullmatch(
+    usage = "runner-usage: invalid arguments\nhelp: use `REV --fingerprint BINARY` or `REV DIGEST PRIVATE_ROOT [ARCHIVE]`"
+    if len(sys.argv) not in (4, 5) or not re.fullmatch(
         r"[a-f0-9]{40}([a-f0-9]{24})?", sys.argv[1]
     ):
-        raise SystemExit(
-            "runner-usage: missing arguments or invalid revision\nhelp: use `REV --fingerprint BINARY` or `REV DIGEST PRIVATE_ROOT`"
-        )
-    _, revision, mode, path = sys.argv
-    if mode == "--fingerprint":
+        raise SystemExit(usage)
+    _, revision, mode, path, *archive = sys.argv
+    if mode == "--fingerprint" and not archive:
         try:
             print(fingerprint(revision, Path(path)))
         except (OSError, ValueError):
@@ -59,11 +105,13 @@ def main():
                 "runner-image: cannot read a native executable\nhelp: use the regular file from the trusted build"
             ) from None
         return
+    if not re.fullmatch(r"[a-f0-9]{64}", mode):
+        raise SystemExit(usage)
     try:
-        restore(revision, mode, Path(path))
-    except (OSError, KeyError, ValueError):
+        restore(revision, mode, Path(path), *archive)
+    except (OSError, KeyError, ValueError, zlib.error, subprocess.SubprocessError):
         raise SystemExit(
-            "runner-miss: no matching worker copy\nhelp: build from the pinned source"
+            "runner-miss: no verified runner\nhelp: build from the pinned source"
         ) from None
     print("restored the pinned runner")
 

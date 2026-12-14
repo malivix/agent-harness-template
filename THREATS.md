@@ -63,4 +63,4 @@ Use isolated workers. A Cargo source build has no fixed binary digest.
 
 Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
 The owner controls required checks and review rules on the forge.
-For the generated install path, see [T-05](tools/THREATS.md#t-05).
+For the generated install path and archive settings, see [T-05](tools/THREATS.md#t-05).

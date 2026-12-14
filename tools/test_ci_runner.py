@@ -1,5 +1,6 @@
 """Check the installed runner before any candidate can run."""
 
+import gzip
 import hashlib
 import os
 import subprocess
@@ -28,14 +29,29 @@ class Runner(unittest.TestCase):
         self.image.write_bytes(GOOD)
         self.pin = digest(REV)
 
-    def call(self, revision=REV, pin=None):
+    def call(self, revision=REV, pin=None, archive=None):
+        args = [
+            sys.executable,
+            "-I",
+            "-B",
+            SCRIPT,
+            revision,
+            pin or self.pin,
+            self.root,
+        ]
+        if archive is not None:
+            args.append(archive)
         return subprocess.run(
-            [sys.executable, "-I", "-B", SCRIPT, revision, pin or self.pin, self.root],
+            args,
             cwd=self.root,
             capture_output=True,
             timeout=5,
             check=False,
-            env={"HARNESS_RUNNER_FILE": str(self.image)},
+            env={
+                "HARNESS_RUNNER_FILE": str(self.image),
+                "PATH": str(self.root),
+                "GH_TOKEN": "canary",
+            },
         )
 
     def test_only_the_approved_copy_reaches_bin(self):
@@ -54,6 +70,67 @@ class Runner(unittest.TestCase):
 
     def test_same_version_different_commit(self):
         self.miss(revision="b" * 64)
+
+    def test_only_one_complete_pinned_gzip_member_can_supply_the_runner(self):
+        data = gzip.compress(GOOD, mtime=0)
+        archive = "file:" + hashlib.sha256(data).hexdigest()
+        self.image.write_bytes(data)
+        self.miss(archive="file:" + "0" * 64)
+        self.miss(archive=archive, revision="b" * 64)
+        self.miss(archive=archive, pin="c" * 64)
+        for invalid in (
+            data[:-1],
+            data + b"#",
+            data + gzip.compress(b""),
+            gzip.compress(GOOD + b"#"),
+            GOOD,
+        ):
+            self.image.write_bytes(invalid)
+            self.miss(archive="file:" + hashlib.sha256(invalid).hexdigest())
+        self.image.write_bytes(data)
+        result = self.call(archive=archive)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "bin/harness").read_bytes(), GOOD)
+        self.assertEqual(self.image.read_bytes(), data)
+
+    def test_release_is_an_explicit_bounded_download_without_job_credentials(self):
+        data = gzip.compress(GOOD, mtime=0)
+        digest = hashlib.sha256(data).hexdigest()
+        curl = self.root / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            f"""import os,sys
+from pathlib import Path
+Path("requested").touch()
+args = sys.argv[1:]
+assert args[0] == "-q"
+assert "GH_TOKEN" not in os.environ and "HARNESS_RUNNER_FILE" not in os.environ
+assert args[args.index("--proto") + 1] == "=https"
+assert args[args.index("--proto-redir") + 1] == "=https"
+assert args[args.index("--max-time") + 1] == "15"
+assert args[-1] == "https://github.com/malivix/agent-harness-template/releases/download/runner-cache/{digest}.gz"
+sys.stdout.buffer.write(Path("payload").read_bytes())
+if Path("timeout").exists():
+    sys.exit(28)
+"""
+        )
+        curl.chmod(0o755)
+        pin = "github:" + digest
+        self.miss(archive=pin + "/other")
+        self.miss(archive="file:" + digest)
+        self.assertFalse((self.root / "requested").exists())
+        payload = self.root / "payload"
+        payload.write_bytes(data + b"#")
+        self.miss(archive=pin)
+        self.assertTrue((self.root / "requested").exists())
+        payload.write_bytes(data)
+        marker = self.root / "timeout"
+        marker.touch()
+        self.miss(archive=pin)
+        marker.unlink()
+        result = self.call(archive=pin)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "bin/harness").read_bytes(), GOOD)
 
     def test_replaced_binary_and_matching_sidecar(self):
         self.image.write_bytes(GOOD + b"#")

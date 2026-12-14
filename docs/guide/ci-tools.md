@@ -71,6 +71,36 @@ Update the digest with each runner revision. Clear it to return to the default i
 One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
 The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
 
+## Restore a compressed runner
+
+**Proposed.** Use the [worker build](#reuse-the-installed-runner) and keep its `runner_fingerprint`.
+Use a pinned revision that supports `ci.runner_archive`. Upgrade older readers first.
+From the same trusted build, create one gzip member. Record the SHA-256 of those exact bytes.
+
+```sh
+gzip -1nc "$image/bin/harness" > "$image/harness.gz"
+python3 -I -B -c 'import hashlib,sys; print(hashlib.file_digest(sys.stdin.buffer, "sha256").hexdigest())' < "$image/harness.gz"
+```
+
+Set `runner_archive` under `[ci]`. Replace `HASH` with that lowercase SHA-256.
+Review both hashes with the source commit. Follow the [two-PR procedure](README.md#5-the-owners-job).
+
+| Value | Source |
+| --- | --- |
+| Empty or omitted | Original executable at `HARNESS_RUNNER_FILE` when the fingerprint is set. |
+| `file:HASH` | Set `HARNESS_RUNNER_FILE` to the absolute path of the staged gzip file. No runner download. |
+| `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
+
+Only use the GitHub option after the owner publishes and verifies that asset.
+The public request sends the archive hash. It uses no job token. Keep private builds on isolated workers.
+For a private object store, stage the file outside the PR job and use `file:HASH`.
+
+The helper accepts up to 16 MiB compressed and 128 MiB expanded.
+It checks the archive before expansion and the private executable before installation.
+A missing file, bad hash or download timeout (15 s) starts the pinned source build.
+Check for `restored the pinned runner` in the log. A successful build alone can hide a miss.
+Clear both fields to disable reuse. See the [fault tests](../plans/active/production-readiness.md#can-ci-restore-a-compressed-runner).
+
 ## Use publisher releases on Linux
 
 This option needs Python 3.11 or later and an isolated x64 or ARM64 job.
@@ -112,7 +142,8 @@ See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pin
 ## Test a fresh Linux worker
 
 Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
-It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the release helper or its catalog.
+It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the release helper, its catalog or the runner helper and its tests.
+The job compresses a local build, restores it, compares the bytes and uses that copy to check the tools.
 It leaves the required jobs unchanged.
 
 On a disposable Linux x64 or ARM64 worker, use the runner from this checkout and the Rust components in the workflow.

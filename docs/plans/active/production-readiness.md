@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [runner archive trial](#can-ci-restore-a-compressed-runner) covers the CI settings and generator,
+`tools/ci_runner.py`, its tests, `tools/ci_releases.py`, the Linux install workflow, both threat models,
+the design, CI tools guide, rulings and this plan.
+
 The [Rust cache trial](#can-separate-jobs-use-the-same-build-path) covers `runner/src/sync/ci.rs`,
 both threat models, the CI tools guide, rulings and this plan.
 
@@ -3704,3 +3708,36 @@ After eviction all 40 reads missed. The rebuilt binary matched and rejected the 
 **Test review.** The collision test initially passed on the random-only installer.
 First check the reservation and its permissions. Then move it aside and insert a symlink.
 The revised test failed on the old command and on a change from `mkdir` to `mkdir -p`.
+
+### Can CI restore a compressed runner?
+
+Use the [archive setup](../../guide/ci-tools.md#restore-a-compressed-runner) with a disposable Linux ARM64 worker,
+four CPUs, Rust 1.100.1, Python 3.11 and an offline Cargo registry.
+Use a local SHA-256 clone. Build with `runner/ci-install.sh`. The 27.41 MB executable compressed to 7.74 MB at level 1.
+
+Run `python3 -B -m unittest tools.test_ci_runner tools.test_ci_releases` at the root.
+Run `cargo test --locked --offline --lib sync::ci` in `runner/`.
+Before the base update, `sync --check --fail-held` reported both settings for each source.
+After the base update, check all five generated commands and both workflows with Actionlint.
+
+Time the generated command from clone to path publication. Give each run a fresh job folder.
+For GitHub mode, put a test client first on PATH. Supply the gzip bytes on stdout.
+Check the published executable against the original. Require a failed commit check on `docs: Invalid first word`.
+
+| Input | Observation |
+| --- | --- |
+| Local archive, three runs | Identical copies. Median 0.172 s. |
+| Test client, three runs | Identical copies. Median 0.181 s. |
+| Added byte, missing file, client exit 22 | Rebuilt from source in 9.88, 12.26 and 12.69 s. |
+| Client sleeps for 45 s | Download stopped at the 15 s limit. Source build and download took 25.88 s together. |
+| Missing file and Cargo exit 33 | No job path published. |
+
+On repeat, record both start times with a monotonic clock. Cargo started 15.03 s after the client.
+The command finished in 34.26 s. Every installed runner rejected the invalid commit.
+These measurements exclude real network and release service time.
+The hosted trial uses a local archive. It cannot verify publisher identity or availability.
+
+**Memory.** The first helper expanded the entire image before writing it. A 128 MiB sample with an ELF header
+failed under a 64 MiB process address limit. After streaming, the same sample passed.
+One extra output byte and a compressed file over 16 MiB both failed with matching pins.
+Apply the limit to the Python helper only. Never run the synthetic image.

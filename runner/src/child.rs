@@ -41,18 +41,25 @@ fn poll_until<T>(
     mut pause: impl FnMut(Duration),
 ) -> std::io::Result<Option<T>> {
     // Check short commands at 1 and 4 ms within the first 10 ms interval.
-    // Longer builds cost only two extra checks, regardless of duration.
-    let mut first = [1, 3, 6].map(Duration::from_millis).into_iter();
-    loop {
-        let left = remaining();
-        if left.is_zero() {
-            return Ok(None);
-        }
+    // Longer builds cost at most two extra checks, regardless of duration.
+    let initial = remaining();
+    let mut first = [Duration::from_millis(1), Duration::from_millis(4), POLL].into_iter();
+    while !remaining().is_zero() {
         if let Some(status) = try_wait()? {
             return Ok(Some(status));
         }
-        pause(first.next().unwrap_or(POLL).min(left));
+        let left = remaining();
+        if left.is_zero() {
+            break;
+        }
+        // A late wake can pass more than one checkpoint.
+        let elapsed = initial.saturating_sub(left);
+        let wait = first
+            .find(|&at| at > elapsed)
+            .map_or(POLL, |at| at.saturating_sub(elapsed));
+        pause(wait.min(left));
     }
+    Ok(None)
 }
 
 /// Signal and reap the program without an unbounded wait.
@@ -112,5 +119,44 @@ mod tests {
     fn expiry_reserves_the_child_for_cleanup() {
         assert_eq!(finish_at(3, 3), (Ok(None), 2));
         assert_eq!(finish_at(4, 4), (Ok(None), 2));
+    }
+
+    #[test]
+    fn checking_the_child_can_use_the_last_millisecond() {
+        let left = Cell::new(Duration::from_millis(1));
+        let mut pauses = 0;
+        let mut attempts = 0;
+        let result = poll_until(
+            || left.get(),
+            || {
+                attempts += 1;
+                left.set(Duration::ZERO);
+                Ok(None::<()>)
+            },
+            |_| pauses += 1,
+        );
+        assert_eq!(result.map_err(|error| error.kind()), Ok(None));
+        assert_eq!(attempts, 1);
+        assert_eq!(pauses, 0);
+    }
+
+    #[test]
+    fn late_wake_skips_missed_checks_in_the_first_interval() {
+        let clock = Cell::new(Duration::ZERO);
+        let mut pauses = Vec::new();
+        let result = poll_until(
+            || Duration::from_secs(1).saturating_sub(clock.get()),
+            || Ok((clock.get() >= Duration::from_millis(10)).then_some(clock.get())),
+            |wait| {
+                pauses.push(wait.as_millis());
+                let delay = if pauses.len() == 1 { 8 } else { 0 };
+                clock.set(clock.get() + wait + Duration::from_millis(delay));
+            },
+        );
+        assert_eq!(pauses, [1, 1]);
+        assert_eq!(
+            result.map_err(|error| error.kind()),
+            Ok(Some(Duration::from_millis(10)))
+        );
     }
 }

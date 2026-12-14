@@ -3610,3 +3610,13 @@ The table gives median seconds for a shared edit with a fault in the last unit.
 Both versions selected the same units, identified the fault and kept the successful snapshot.
 One macOS pair at 128 units took 2.02 s before and 2.20 s after the change.
 The programs check a file and print a path. Measure long builds separately.
+
+**Deadline repeat.** The table above measures the first change. Review found that the status call itself could use the final millisecond.
+A simulated clock reproduced an extra pause. Recheck the time before sleeping. Keep the test before each attempt to reap.
+
+With both changes, repeat three pairs at 128 units. Linux medians were 1.80 and 0.60 s.
+On a busy Mac, they were 2.99 and 3.17 s. A second macOS set after the Linux trials gave 2.44 and 2.75 s.
+The macOS results varied with load. The trials cannot establish a speedup for every worker.
+
+**Late wake.** A simulated 8 ms delay on the first wake pushed the next check to 12 ms.
+Count time from the start of polling. Skip missed checks. The repeat checked at 10 ms.

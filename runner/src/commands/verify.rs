@@ -203,8 +203,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
         return base_run::run(&root, &options, &vars, started);
     }
-    run_in(&root, &options, &vars, started)
-        .inspect_err(|error| ledger_rows::record_error(&root, options.tier, error, &vars))
+    run_recorded(&root, &options, &vars, started)
 }
 
 /// What the run reads before it plans.
@@ -504,6 +503,30 @@ fn run_in(
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
+    run_with_main(root, options, vars, started, &mut None)
+}
+
+/// Keep the resolved checkout for the error record even when a step fails.
+/// The separate PR dispatcher handles its own errors without these records.
+fn run_recorded(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    started: Instant,
+) -> Result<Report, HarnessError> {
+    let mut main = None;
+    run_with_main(root, options, vars, started, &mut main).inspect_err(|error| {
+        ledger_rows::record_error(root, main.as_deref(), options.tier, error, vars);
+    })
+}
+
+fn run_with_main(
+    root: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    started: Instant,
+    main: &mut Option<PathBuf>,
+) -> Result<Report, HarnessError> {
     let inputs = read_inputs(root, options, vars)?;
     let merge_base = inputs.merge_base.as_deref();
     let Some(filter) = run_filter(options, &inputs) else {
@@ -514,10 +537,10 @@ fn run_in(
     };
     let planned = plan_run(root, &inputs, options, &filter)?;
     check_parsers(&planned, PARSERS)?;
-    let (vcs, tools_root) = vcs_and_tools_root(root, &inputs)?;
+    let (vcs, tools_root) = vcs_and_tools_root(root, &inputs, main)?;
     let pinning = pin_policy(options, vars);
     let runtime = pins::Runtime::new(path_var(vars), options.tier, started, inputs.place);
-    let unpinned = pins::check(root, &tools_root, &planned, pinning, &runtime)?;
+    let unpinned = pins::check(root, tools_root, &planned, pinning, &runtime)?;
     let records = RecordPaths::new(root, &inputs.project);
     let measured = start_records(&records, options, vcs)?;
     let run_dir = logs::create_run(root, SystemTime::now())?;
@@ -548,7 +571,7 @@ fn run_in(
     let reason = inputs.gate_diff_reason();
     let run = RunInput {
         root,
-        tools_root: &tools_root,
+        tools_root,
         run_dir: &run_dir,
         planned: &planned,
         context: &context,
@@ -727,12 +750,17 @@ fn end_gate_run(
 
 /// The version control of the run, and the checkout whose `.harness/tools` holds the pinned
 /// tools: the main checkout with git, the root itself with no VCS.
-fn vcs_and_tools_root(root: &Path, inputs: &Inputs) -> Result<(Vcs, PathBuf), HarnessError> {
-    Ok(if inputs.snapshot.is_none() {
+fn vcs_and_tools_root<'a>(
+    root: &Path,
+    inputs: &Inputs,
+    main: &'a mut Option<PathBuf>,
+) -> Result<(Vcs, &'a Path), HarnessError> {
+    let (vcs, path) = if inputs.snapshot.is_none() {
         (Vcs::Git, git::main_checkout_of(root)?)
     } else {
         (Vcs::None, root.to_path_buf())
-    })
+    };
+    Ok((vcs, main.insert(path)))
 }
 
 /// The `PATH` of the process environment `vars`.

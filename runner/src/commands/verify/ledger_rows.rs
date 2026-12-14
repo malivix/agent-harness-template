@@ -49,6 +49,7 @@ pub(super) fn record_run(paths: &RecordPaths<'_>, tier: Tier, run: &RunInput<'_>
 /// config fault, `tool-missing` for a missing tool or setting. A usage error writes nothing.
 pub(super) fn record_error(
     root: &Path,
+    main: Option<&Path>,
     tier: Tier,
     error: &HarnessError,
     vars: &[(OsString, OsString)],
@@ -59,7 +60,7 @@ pub(super) fn record_error(
         HarnessError::Usage(_) | HarnessError::PendingCopy(_) => return,
     };
     let mut entry = Entry::new("verify", tier.name(), class, crate::clock::now());
-    let (ledger_root, repo) = ledger::location_for(root);
+    let (ledger_root, repo) = main.map_or_else(|| ledger::location_for(root), ledger::location_at);
     entry.repo = repo;
     entry.session = ledger::session_of(vars);
     entry.summary = error

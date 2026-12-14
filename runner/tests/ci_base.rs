@@ -460,7 +460,7 @@ argv=['cat','cases']
     }
 
     #[cfg(unix)]
-    fn check_linked_inventory(repo: &Repo, step: &str, code: i32, finding: &str) {
+    fn linked_head(repo: &Repo) -> Repo {
         let linked = Repo {
             root: repo.runner_temp.join("linked"),
             runner_temp: repo.runner_temp.clone(),
@@ -472,6 +472,12 @@ argv=['cat','cases']
             linked.root.to_str().unwrap(),
             "HEAD",
         ]);
+        linked
+    }
+
+    #[cfg(unix)]
+    fn check_linked_inventory(repo: &Repo, step: &str, code: i32, finding: &str) {
+        let linked = linked_head(repo);
         let trace = repo.runner_temp.join("git.jsonl");
         let output = linked.xtask(
             &["verify", "full", "--ci", "--step", step],
@@ -540,8 +546,6 @@ argv=['cat','cases']
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn index_inventory(name: &str, action: &str) -> Repo {
-        use std::os::unix::fs::PermissionsExt;
-
         let repo = language_inventory(name, "gate", "vitest");
         repo.write(
             "harness/gates.toml",
@@ -553,6 +557,14 @@ argv=['cat','cases']
         repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
         repo.write("web/cases", "keep\n");
         repo.commit("remove a test");
+        install_index_probe(&repo, action, "");
+        repo
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn install_index_probe(repo: &Repo, action: &str, guard: &str) {
+        use std::os::unix::fs::PermissionsExt;
+
         let tool = "web/node_modules/.bin/vitest";
         repo.write(tool, "#!/bin/sh\necho same\n");
         std::fs::set_permissions(repo.root.join(tool), std::fs::Permissions::from_mode(0o755))
@@ -561,6 +573,7 @@ argv=['cat','cases']
             "target/bin/git",
             &format!(
                 r#"#!/bin/sh
+{guard}
 if [ "$1" = ls-files ] && [ "$2" = -z ] && [ "$3" = -- ]; then
     {action}
 fi
@@ -572,7 +585,6 @@ exec git "$@"
         );
         let bin = repo.root.join("target/bin");
         std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        repo
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -589,6 +601,33 @@ exec git "$@"
                 ("PATH", path.to_str().unwrap()),
             ],
         )
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn linked_inventory_records_index_errors_without_another_lookup() {
+        let repo = index_inventory("linked-error", "exit 7");
+        let linked = linked_head(&repo);
+        let guard = r#"if [ "$3" = --git-common-dir ]; then
+    echo lookup >> "$RUNNER_TEMP/calls"
+    mkdir "$RUNNER_TEMP/first" || exit 8
+fi
+"#;
+        install_index_probe(&linked, "exit 7", guard);
+        let output = run_index(&linked);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("git ls-files"), "{text}");
+        let ledger = ".harness/ledger/verify.jsonl";
+        assert!(!linked.root.join(ledger).exists(), "error in linked ledger");
+        let entry: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(repo.root.join(ledger)).unwrap()).unwrap();
+        assert_eq!(entry["repo"], "linked-error");
+        assert!(entry["summary"].as_str().unwrap().contains("git ls-files"));
+        assert_eq!(
+            std::fs::read_to_string(repo.runner_temp.join("calls")).unwrap(),
+            "lookup\n"
+        );
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

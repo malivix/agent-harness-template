@@ -22,7 +22,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::time::Instant;
 
-use super::{Options, parse_options, run_in, run_lock};
+use super::{Options, parse_options, run_lock, run_recorded};
 use crate::commands::Report;
 use crate::config::gates::GatesFile;
 use crate::exit::{ExitCode, HarnessError};
@@ -169,9 +169,12 @@ fn skipped(repo: &RepoAt, why: &str) -> Section {
 
 /// Runs one repo's verify in process; an error becomes that repo's `FAIL` section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
-    // run_in loads and validates the project after the lock is held.
+    // Load and validate the project only after the lock is held.
     let result = run_lock::acquire(&repo.dir)
-        .and_then(|_lock| run_in(&repo.dir, options, vars, Instant::now()));
+        .inspect_err(|error| {
+            super::ledger_rows::record_error(&repo.dir, None, options.tier, error, vars);
+        })
+        .and_then(|_lock| run_recorded(&repo.dir, options, vars, Instant::now()));
     match result {
         Ok(report) => Section {
             advisory: report
@@ -182,15 +185,12 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
             code: report.code,
             ran: true,
         },
-        Err(error) => {
-            super::ledger_rows::record_error(&repo.dir, options.tier, &error, vars);
-            Section {
-                lines: vec![format!("FAIL  {}: {error}", repo.name)],
-                code: worst(ExitCode::Failed, error.exit_code()),
-                ran: true,
-                advisory: false,
-            }
-        }
+        Err(error) => Section {
+            lines: vec![format!("FAIL  {}: {error}", repo.name)],
+            code: worst(ExitCode::Failed, error.exit_code()),
+            ran: true,
+            advisory: false,
+        },
     }
 }
 

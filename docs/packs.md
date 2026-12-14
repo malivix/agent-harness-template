@@ -226,6 +226,15 @@ env_passthrough = ["TEST_SERVICE_URL"]
 Stop the service after the job. Discard the worker after cancellation.
 A service in another job cannot supply a loopback address to this job.
 
+## Check staged files
+
+Use `harness verify fast --staged`. Git supplies the paths and the staged tree.
+A matching checkout can use ignored build folders. Other edits can trigger a private copy.
+The copy has the staged files, history and access to pinned tools. It has no local build folders.
+If a dependency is missing, repeat in a prepared checkout with matching files. Keep unrelated edits.
+An index change during a gate can give `UNKNOWN`. Check the files and retry.
+Use a clean committed run for delivery.
+
 ## Steps a project may not use
 
 Use `uses` to specify when a step applies. One positive match is sufficient.
@@ -233,7 +242,7 @@ Without a match, the runner usually reports `SKIP` and gives the reason.
 
 If the merge base had a match and the current branch has none, the runner reports `UNKNOWN`.
 Before the first branch commit, a local run can compare with the [matching default tip](plans/active/production-readiness.md#can-the-first-change-remove-a-check-input).
-This includes a root commit. Keep the working copy consistent with the index for a staged run.
+This includes a root commit. See [staged checks](#check-staged-files) for partial edits.
 The message identifies the missing input. The check rejects an empty script and common commands that do no work.
 Examples include `true`, `exit 0`, `echo ...` and `... || true`.
 

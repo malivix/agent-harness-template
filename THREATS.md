@@ -99,3 +99,19 @@ Use isolated workers. Fixed filenames still require exclusive access.
 Use trusted temporary and scratch folders. A writer with the same permissions can replace files during the build.
 Discard the worker after interruption. A new job cannot know whether an older worktree is still in use.
 The count assumes accurate nextest output. A list cannot prove that a test ran or that every case appeared.
+
+## T-07
+
+| Field | Value |
+| --- | --- |
+| Paths | [Staged tree](runner/src/git/staged.rs), [verification](runner/src/commands/verify.rs) |
+| Asset | The files selected by the pre-commit hook and the result of the check. |
+| Attacker | A second writer changes the working files or stages a different version. |
+| STRIDE | Tampering |
+| Mitigation | Read the hook index. Use a private checkout for divergent files. Disable checkout hooks. Recheck the tree and head. Keep staged runs out of clean commit evidence. |
+| Test | [CLI](runner/tests/first_run.rs), [Git cases](tools/probe_gate_reports.py) |
+| Last review | 2026-12-14 |
+
+A private copy shares Git objects. Use trusted local programs and a trusted temporary folder.
+A forced stop can leave the folder behind. A matching checkout can expose ignored inputs.
+Checks at the start and end can miss a temporary edit. A local pass cannot replace CI.

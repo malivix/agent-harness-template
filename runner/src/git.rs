@@ -15,6 +15,7 @@ mod commit;
 pub use commit::Commit;
 
 mod ignore_rule;
+pub(crate) mod staged;
 pub mod worktree;
 pub use ignore_rule::IgnoreRule;
 
@@ -31,7 +32,7 @@ const REPO_VARIABLES: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_ATTR_SOURCE"]
 /// Whether a git call keeps the caller's `GIT_INDEX_FILE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Index {
-    /// Keep it. Only the staged diff reads the index a pre-commit hook names.
+    /// Keep it. Read the index a pre-commit hook names.
     Keep,
     /// Remove it, so git reads the index of the checkout at the root.
     Drop,
@@ -557,11 +558,30 @@ pub fn changed_files(
     base: Option<&str>,
     changes: Changes,
 ) -> Result<Vec<PathBuf>, HarnessError> {
+    changes_with_index(root, base, changes, Index::Keep)
+}
+
+/// Verification already materialized the hook's index in the selected checkout.
+/// A relative hook path in a private copy would read a second, empty index.
+pub(crate) fn checkout_changes(
+    root: &Path,
+    base: Option<&str>,
+    changes: Changes,
+) -> Result<Vec<PathBuf>, HarnessError> {
+    changes_with_index(root, base, changes, Index::Drop)
+}
+
+fn changes_with_index(
+    root: &Path,
+    base: Option<&str>,
+    changes: Changes,
+    index: Index,
+) -> Result<Vec<PathBuf>, HarnessError> {
     let diff = ["diff", "--name-only", "-z", "--no-renames"];
     let mut found = BTreeSet::new();
     if changes == Changes::Staged {
         let args = [&diff[..], &["--cached", "--"]].concat();
-        let text = output_text(root, &args, &run_with(root, &args, Index::Keep)?)?;
+        let text = output_text(root, &args, &run_with(root, &args, index)?)?;
         found.extend(paths(&text));
         return Ok(found.into_iter().collect());
     }

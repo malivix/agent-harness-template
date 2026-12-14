@@ -76,7 +76,11 @@ pub(super) fn record_error(
 pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
     let (ledger_root, repo) = ledger::location_for(facts.paths.root, Some(facts.run.tools_root));
     let session = ledger::session_of(facts.run.parent_env);
-    let head = clean_head(facts.paths.root);
+    let head = if facts.run.context.staged {
+        None
+    } else {
+        clean_head(facts.paths.root)
+    };
     let mut earlier = BTreeMap::new();
     if head.is_some() {
         let candidates: BTreeSet<_> = rows

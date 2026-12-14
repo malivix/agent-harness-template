@@ -4,6 +4,7 @@ import hashlib
 import json
 import multiprocessing
 import os
+import shlex
 import sys
 import unittest
 from contextlib import ExitStack
@@ -540,6 +541,135 @@ test ! -f broken
         result = run(isolated, HARNESS, "verify", "fast", expected=1)
         self.assertIn("FAIL      unit:", result)
 
+    def test_commit_all_while_git_holds_the_index_lock(self):
+        hook = self.source / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f"#!/bin/sh\nexec {shlex.quote(str(HARNESS))} verify fast --staged --step unit\n")
+        hook.chmod(0o755)
+        (self.source / "note").write_text("only this")
+        run(self.source, "git", "-c", "user.name=Trial", "-c", "user.email=t@example.invalid",
+            "commit", "-qam", "docs: change one tracked file")
+        self.assertEqual(run(self.source, "git", "show", "HEAD:note"), "only this")
+        gate, = (self.source / ".artifacts/verify").glob("*/gate.json")
+        data = json.loads(gate.read_text())
+        self.assertTrue(data["staged"])
+        self.assertFalse(data["clean"])
+        self.assertTrue(data["lines"][0].startswith("PASS      unit:"))
+
+    def test_staged_mode_wins_over_local_filemode_setting(self):
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "test -x script"))
+        script = self.source / "script"
+        script.touch(mode=0o755)
+        run(self.source, "git", "config", "core.filemode", "false")
+        run(self.source, "git", "add", "harness/gates.toml", "script")
+        run(self.source, "git", "update-index", "--chmod=-x", "--", "script")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", "--step", "unit", expected=1)
+        self.assertIn("FAIL      unit:", result)
+        self.assertTrue(os.access(script, os.X_OK))
+
+    def test_step_recreating_deleted_input_invalidates_private_copy(self):
+        marker = self.source / "broken"
+        marker.touch()
+        run(self.source, "git", "add", "broken")
+        commit(self.source, "test: add an input")
+        gates = self.source / "harness/gates.toml"
+        steps = gates.read_text().replace("test ! -f broken", "touch broken")
+        steps = steps.replace('"-c", "true"', '"-c", "test -f broken"', 1)
+        gates.write_text(steps.replace('when_changed = ["web/**"]', 'when_changed = ["broken"]'))
+        run(self.source, "git", "rm", "broken")
+        run(self.source, "git", "add", "--", "harness/gates.toml")
+        (self.source / "note").write_text("private change")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", expected=1)
+        self.assertIn("UNKNOWN   staged:", result)
+        self.assertFalse(marker.exists())
+        gate, = (self.source / ".artifacts/verify").glob("*/gate.json")
+        lines = json.loads(gate.read_text())["lines"]
+        for step in ("unit", "build"):
+            self.assertTrue(any(line.startswith(f"PASS      {step}:") for line in lines))
+
+    def test_first_index_keeps_its_object_format(self):
+        new = self.work / "first change"
+        new.mkdir()
+        run(new, "git", "init", "--template=", "-q", "-b", "trunk", "--object-format=sha256")
+        fixture(new)
+        (new / "harness/project.toml").write_text('[workspace]\nlayout="folder"\nvcs="git"\n')
+        gates = new / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace('"-c", "true"', '"-c", "test ! -f src/broken"'))
+        run(new, "git", "add", ".")
+        (new / "src/broken").unlink()
+        result = run(new, HARNESS, "verify", "fast", "--staged", "--step", "quick", expected=1)
+        self.assertIn("FAIL      quick:", result)
+        self.assertFalse((new / "src/broken").exists())
+
+    def test_ignored_copy_cannot_replace_a_staged_deletion(self):
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "test -f broken"))
+        marker = self.source / "broken"
+        marker.touch()
+        run(self.source, "git", "add", "--", "broken", "harness/gates.toml")
+        commit(self.source, "test: require an input")
+        with (self.source / ".gitignore").open("a") as ignore:
+            ignore.write("broken\n")
+        run(self.source, "git", "add", ".gitignore")
+        run(self.source, "git", "rm", "--cached", "broken")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", "--step", "unit", expected=1)
+        self.assertIn("FAIL      unit:", result)
+        self.assertTrue(marker.exists())
+
+    def test_staged_report_keeps_its_records(self):
+        (self.source / "broken").touch()
+        run(self.source, HARNESS, "verify", "fast", "--staged", "--report-only")
+        report = self.source / ".harness/out/quality-report/unit.json"
+        self.assertEqual(json.loads(report.read_text()), {
+            "step": "unit", "examined": 1, "state": "ok", "findings": [],
+        })
+        self.assertFalse(list((self.source / ".artifacts/verify").glob("*/gate.json")))
+
+    def test_hook_index_selects_the_same_file_the_program_reads(self):
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace('id = "unit"', 'id = "unit"\nwhen_changed = ["broken"]'))
+        run(self.source, "git", "add", "--", "harness/gates.toml")
+        commit(self.source, "test: select the new file")
+        run(self.source, "git", "update-ref", "refs/heads/main", "HEAD")
+        (self.source / "note").write_text("two")
+        run(self.source, "git", "add", "--", "note")
+        commit(self.source, "docs: update the note")
+        hook = ("env", "GIT_INDEX_FILE=.git/hook-index")
+        run(self.source, *hook, "git", "read-tree", "HEAD")
+        marker = self.source / "broken"
+        marker.touch()
+        run(self.source, *hook, "git", "add", "broken")
+        marker.unlink()
+        result = run(self.source, *hook, HARNESS, "verify", "fast", "--staged", "--step", "unit", expected=1)
+        self.assertIn("FAIL      unit:", result)
+        self.assertFalse(marker.exists())
+        self.assertEqual(run(self.source, "git", "diff", "--cached", "--name-only"), "")
+        self.assertEqual(run(self.source, *hook, "git", "diff", "--cached", "--name-only"), "broken\n")
+
+    def test_index_changed_by_program_cannot_pass(self):
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "touch broken && git add broken"))
+        run(self.source, "git", "add", "--", "harness/gates.toml")
+        result = run(self.source, HARNESS, "verify", "fast", "--staged", expected=1)
+        self.assertIn("UNKNOWN   staged:", result)
+        run(self.source, "git", "cat-file", "-e", ":broken")
+        gate, = (self.source / ".artifacts/verify").glob("*/gate.json")
+        data = json.loads(gate.read_text())
+        self.assertEqual(data["code"], 1)
+        self.assertTrue(data["staged"])
+        self.assertFalse(data["clean"])
+
+    def test_matching_index_reuses_ignored_dependencies(self):
+        cache = self.source / "target"
+        cache.mkdir(exist_ok=True)
+        (cache / "installed").touch()
+        gates = self.source / "harness/gates.toml"
+        gates.write_text(gates.read_text().replace("test ! -f broken", "test -f target/installed"))
+        run(self.source, "git", "add", "--", "harness/gates.toml")
+        result = run(self.source, HARNESS, "verify", "fast", "--step", "unit", "--staged")
+        self.assertIn("1 passed", result)
+
     def test_staged_input_can_differ_from_the_file_a_program_reads(self):
         marker = self.source / "broken"
         marker.write_text("staged fault\n")
@@ -552,6 +682,8 @@ test ! -f broken
         marker.unlink()
         self.assertEqual(run(self.source, "git", "show", ":broken"), "staged fault\n")
         self.assertEqual(run(self.source, *compare, expected=1), "")
+        self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))
+        self.assertFalse(marker.exists())
         marker.write_text(run(self.source, "git", "show", ":broken"))
         self.assertEqual(run(self.source, *compare), "")
         self.assertIn("FAIL      unit:", run(self.source, *command, expected=1))

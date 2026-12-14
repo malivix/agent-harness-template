@@ -421,7 +421,7 @@ fn changed_of(
     } else {
         merge_base
     };
-    git::changed_files(root, base, changes)
+    git::checkout_changes(root, base, changes)
 }
 
 /// Reads the inputs of a checkout with no version control (design D-4): the gates and quality
@@ -542,12 +542,16 @@ fn run_recorded(
 }
 
 fn run_with_main(
-    root: &Path,
+    source: &Path,
     options: &Options,
     vars: &[(OsString, OsString)],
     started: Instant,
     main: &mut Option<PathBuf>,
 ) -> Result<Report, HarnessError> {
+    let staged = (options.staged && source.join(".git").exists())
+        .then(|| git::staged::Snapshot::new(source))
+        .transpose()?;
+    let root = staged.as_ref().map_or(source, |view| view.root(source));
     let inputs = read_inputs(root, options, vars)?;
     let merge_base = inputs.merge_base.as_deref();
     let Some(filter) = run_filter(options, &inputs) else {
@@ -558,13 +562,19 @@ fn run_with_main(
     };
     let planned = plan_run(root, &inputs, options, &filter)?;
     check_parsers(&planned, PARSERS)?;
-    let (vcs, tools_root) = vcs_and_tools_root(root, &inputs, main)?;
+    let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
     let pinning = pin_policy(options, vars);
     let runtime = pins::Runtime::new(path_var(vars), options.tier, started, inputs.place);
     let unpinned = pins::check(root, tools_root, &planned, pinning, &runtime)?;
-    let records = RecordPaths::new(root, &inputs.project);
+    // Keep reports after the private tree is gone. Never use a staged
+    // scratch setting to clear a different folder in the caller's checkout.
+    let records = if source == root {
+        RecordPaths::new(source, &inputs.project)
+    } else {
+        RecordPaths::new(source, &Project::load(source)?)
+    };
     let measured = start_records(&records, options, vcs)?;
-    let run_dir = logs::create_run(root, SystemTime::now())?;
+    let run_dir = logs::create_run(source, SystemTime::now())?;
     let expansion = expansion(
         root,
         &run_dir,
@@ -609,25 +619,60 @@ fn run_with_main(
         report_only: options.rows == Rows::ReportOnly,
         report_steps: &options.core_reports,
     };
-    let expanded = per_unit::split(&run);
+    execute_plan(
+        &run,
+        &records,
+        options,
+        &inputs,
+        (measured, staged.as_ref()),
+    )
+}
+
+/// Keep an index change visible in both the final status and the saved gate.
+fn execute_plan(
+    run: &RunInput<'_>,
+    records: &RecordPaths<'_>,
+    options: &Options,
+    inputs: &Inputs,
+    (measured, staged): ((Option<String>, bool), Option<&git::staged::Snapshot>),
+) -> Result<Report, HarnessError> {
+    let expanded = per_unit::split(run);
     let over = over_budget(options.tier, &expanded);
-    let result = run_steps_in(&run, &records, &expanded)?;
-    write_timing(&run_dir, options.tier, &result)?;
+    let result = run_steps_in(run, records, &expanded)?;
+    write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
-        let (lines, code) = render::render_report(&as_reports(result.rows), &run_dir);
+        let (lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
         return Ok(Report { lines, code });
     }
     let mut rows = result.rows;
-    rows.extend(unchecked_row(root, options, &inputs, &rows)?);
-    let report = end_gate_run(
-        (&records, options),
-        &run,
+    rows.extend(unchecked_row(run.root, options, inputs, &rows)?);
+    if let Some(view) = staged
+        && !view.unchanged(records.root)?
+    {
+        rows.push(Row {
+            id: "staged".to_owned(),
+            kind: RowKind::Unknown,
+            lines: vec![
+                "the staged inputs changed during verification".to_owned(),
+                "fix: review the changes and repeat the staged check".to_owned(),
+            ],
+        });
+    }
+    let mut report = end_gate_run(
+        (records, options),
+        run,
         rows,
         inputs.snapshot.as_ref(),
         measured,
     )?;
+    if run.root != records.root {
+        prepend_notes(
+            &mut report,
+            vec!["used a private copy of the index without local build folders".to_owned()],
+        );
+    }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     Ok(step_time::with_phases(report, options, &result.walls))
 }
@@ -894,7 +939,10 @@ fn start_records(
 ) -> Result<(Option<String>, bool), HarnessError> {
     let root = records.root;
     let (head, clean) = match vcs {
-        Vcs::Git => (git::commit_of(root, "HEAD")?, git::is_clean(root)?),
+        Vcs::Git => (
+            git::commit_of(root, "HEAD")?,
+            !options.staged && git::is_clean(root)?,
+        ),
         Vcs::None => (None, false),
     };
     match options.rows {

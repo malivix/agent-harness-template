@@ -4843,6 +4843,8 @@ The [worker option](../../guide/ci-tools.md#restore-only-the-template-tools) use
 
 Use a disposable copy of the Go adopter at `c8f27d0`. Enable the required binary in the trial base.
 Generate both workflows with the candidate runner. Keep the helper and binary at `2183859`.
+This trial measures installer time only. The older binary generates different workflows.
+Use the same revision for the generator and installed runner before you check workflow drift.
 Check both workflows with actionlint. Use a read-only bare mirror and the matching gzip archive.
 Run the installers as a non-root user in an offline Linux x64 container on an ARM64 Mac. Omit Rust from PATH.
 
@@ -4860,3 +4862,8 @@ With the option on, the upgrade installer kept its full checkout at the pinned c
 Missing and incorrect archives, absent and relative mirrors, a missing commit, an occupied directory and an invalid mode all failed before PATH changed.
 A fresh retry passed. These times exclude queueing, deployment and project checks.
 Repeat the local fixture with `cargo test --locked --offline --lib tools_only_restores` in `runner/`.
+
+After adding the log message, repeat under load from the pack tests.
+The three full-clone medians rose to 1615, 1940 and 2076 ms. Tools only took 810, 878 and 1073 ms.
+All 24 restores passed. Only the 12 jobs that skipped the clone printed the new message.
+The upgrade checkout and the failure cases gave the same results.

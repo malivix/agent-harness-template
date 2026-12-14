@@ -208,7 +208,7 @@ fn is_digest(value: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-/// Only installed runners can use a verified copy. Keep the checkout for tool setup.
+/// Only installed runners can use a verified copy. Keep the scripts for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
 fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
     // Split each line after the colon so YAML cannot read it as a mapping.
@@ -249,19 +249,21 @@ fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
 
 /// Only routine jobs can use the tools snapshot. Upgrades need a Git checkout.
 /// Use the reviewed commit even when the mirror has advanced.
-fn install_binary(repo: &str, rev: &str, arguments: &str, usage: TemplateUse) -> String {
-    let clone = clone_revision("--no-local --no-checkout \"$repository\"", rev);
-    let checkout = format!("{clone} && test \"$(git -C {RUNNER_DIR} rev-parse HEAD)\" = {rev}");
+fn install_binary(template: &str, revision: &str, arguments: &str, usage: TemplateUse) -> String {
+    let clone = clone_revision("--no-local --no-checkout \"$repository\"", revision);
+    let checkout =
+        format!("{clone} && test \"$(git -C {RUNNER_DIR} rev-parse HEAD)\" = {revision}");
     let prepare = match usage {
         TemplateUse::Full => checkout,
         TemplateUse::Tools => format!(
             "case \"${{HARNESS_TEMPLATE_TOOLS_ONLY:-}}\" in \
              ''|0) {checkout} ;; \
              1) test -n \"${{HARNESS_TEMPLATE_MIRROR:-}}\" && \
-             dir=\"${{RUNNER_TEMP:?}}/harness-runner\" && mkdir -m 700 \"$dir\" && \
-             test \"$(git --no-replace-objects --git-dir=\"$repository\" rev-parse --verify '{rev}^{{commit}}')\" = {rev} && \
-             GIT_INDEX_FILE=\"$dir/index\" git --no-replace-objects --git-dir=\"$repository\" \
-             --work-tree=\"$dir\" restore --source={rev} --worktree -- tools || \
+             directory=\"${{RUNNER_TEMP:?}}/harness-runner\" && mkdir -m 700 \"$directory\" && \
+             test \"$(git --no-replace-objects --git-dir=\"$repository\" rev-parse --verify '{revision}^{{commit}}')\" = {revision} && \
+             GIT_INDEX_FILE=\"$directory/index\" git --no-replace-objects --git-dir=\"$repository\" \
+             --work-tree=\"$directory\" restore --source={revision} --worktree -- tools && \
+             printf '%s\\n' 'restored pinned tools without a clone' || \
              {{ printf '%s%s\\n' 'runner-tools:' ' cannot restore pinned tools' \
              'help:' ' check the bare mirror, revision and fresh job folder' >&2 && exit 1; }} ;; \
              *) printf '%s%s\\n' 'runner-tools-mode:' ' invalid tools mode' \
@@ -270,7 +272,7 @@ fn install_binary(repo: &str, rev: &str, arguments: &str, usage: TemplateUse) ->
     };
     let install = install_privately(&format!("python3 -I -B tools/ci_runner.py {arguments}"));
     format!(
-        "repository={repo} && case \"${{HARNESS_TEMPLATE_MIRROR:-}}\" in \
+        "repository={template} && case \"${{HARNESS_TEMPLATE_MIRROR:-}}\" in \
          '') ;; /*) repository=\"$HARNESS_TEMPLATE_MIRROR\" ;; \
          *) printf '%s%s\\n' 'runner-mirror:' ' invalid mirror path' \
          'help:' ' use an absolute path for HARNESS_TEMPLATE_MIRROR' >&2 && exit 1 ;; \
@@ -946,13 +948,42 @@ mod tests {
              target.write_bytes(Path(__file__).with_name('support').read_bytes())\n\
              target.chmod(0o700)\n",
         );
-        let mut project = pinned("https://example.invalid/template", Some("0.1.0"));
+        let mut project = pinned(source.root().to_str().unwrap(), Some("0.1.0"));
         project.harness.runner_rev = source.commit("pin");
         project.ci.runner_fingerprint = "b".repeat(64);
         project.ci.require_runner_binary = true;
         source.write("tools/support", "wrong revision");
         source.commit("advance the mirror");
         project
+    }
+
+    #[cfg(unix)]
+    fn run_worker_install(
+        job: &crate::fixture::Fixture,
+        line: &str,
+        name: &str,
+        mode: &str,
+        mirror: &std::path::Path,
+    ) -> (std::path::PathBuf, std::process::Output) {
+        let directory = job.root().join(name);
+        std::fs::create_dir(&directory).unwrap();
+        let mut command = std::process::Command::new("sh");
+        crate::fixture::isolate(&mut command, job.root());
+        let result = command
+            .args(["-ec", line])
+            .current_dir(job.root())
+            .env("RUNNER_TEMP", &directory)
+            .env("GITHUB_PATH", directory.join("path"))
+            .env("HARNESS_TEMPLATE_MIRROR", mirror)
+            .env("HARNESS_TEMPLATE_TOOLS_ONLY", mode)
+            .output()
+            .unwrap();
+        assert_eq!(
+            result.status.success(),
+            directory.join("path").exists(),
+            "{result:?}"
+        );
+        (directory, result)
     }
 
     #[cfg(unix)]
@@ -972,39 +1003,23 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(commands.len(), 5);
         let job = Fixture::new("tools only worker");
-        let run = |index: usize, name: &str, mode: &str, mirror: &std::path::Path| {
-            let dir = job.root().join(name);
-            std::fs::create_dir(&dir).unwrap();
-            let mut command = std::process::Command::new("sh");
-            crate::fixture::isolate(&mut command, job.root());
-            let result = command
-                .args(["-ec", commands[index]])
-                .current_dir(job.root())
-                .env("RUNNER_TEMP", &dir)
-                .env("GITHUB_PATH", dir.join("path"))
-                .env("HARNESS_TEMPLATE_MIRROR", mirror)
-                .env("HARNESS_TEMPLATE_TOOLS_ONLY", mode)
-                .output()
-                .unwrap();
-            assert_eq!(
-                result.status.success(),
-                dir.join("path").exists(),
-                "{result:?}"
-            );
-            (dir, result)
-        };
         let mirror = source.root().join(".git");
         for (index, name) in ["fast", "full", "upgrade", "scheduled", "improve"]
             .iter()
             .enumerate()
         {
-            let (dir, result) = run(index, name, "1", &mirror);
+            let (directory, result) = run_worker_install(&job, commands[index], name, "1", &mirror);
             assert!(result.status.success(), "{result:?}");
             assert_eq!(
-                std::fs::read(dir.join("harness-install/bin/harness")).unwrap(),
+                std::fs::read(directory.join("harness-install/bin/harness")).unwrap(),
                 b"pinned"
             );
-            let checkout = dir.join("harness-runner");
+            let output = String::from_utf8(result.stdout).unwrap();
+            assert_eq!(
+                output.contains("restored pinned tools without a clone"),
+                *name != "upgrade"
+            );
+            let checkout = directory.join("harness-runner");
             assert_eq!(checkout.join(".git").exists(), *name == "upgrade", "{name}");
             assert_eq!(
                 checkout.join("runner/unused").exists(),
@@ -1012,15 +1027,27 @@ mod tests {
                 "{name}"
             );
         }
-        let (dir, default_run) = run(0, "default", "", &mirror);
-        assert!(default_run.status.success() && dir.join("harness-runner/.git").exists());
-        for (name, mode, path) in [
-            ("bad-mode", "2", mirror),
-            ("no-mirror", "1", std::path::PathBuf::new()),
-            ("absent", "1", job.root().join("absent.git")),
+        let (directory, default_run) =
+            run_worker_install(&job, commands[0], "default", "", &mirror);
+        assert!(default_run.status.success() && directory.join("harness-runner/.git").exists());
+        assert_eq!(default_run.stdout, b"");
+        for (name, mode, path, diagnostic) in [
+            ("bad-mode", "2", mirror, "runner-tools-mode:"),
+            ("no-mirror", "1", std::path::PathBuf::new(), "runner-tools:"),
+            (
+                "absent",
+                "1",
+                job.root().join("absent.git"),
+                "runner-tools:",
+            ),
         ] {
-            let (_, result) = run(0, name, mode, &path);
+            let (_, result) = run_worker_install(&job, commands[0], name, mode, &path);
             assert!(!result.status.success(), "{result:?}");
+            let error = String::from_utf8(result.stderr).unwrap();
+            assert!(
+                error.contains(diagnostic) && error.contains("help:"),
+                "{error}"
+            );
         }
     }
 

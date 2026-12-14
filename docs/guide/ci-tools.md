@@ -191,14 +191,21 @@ The [Go pack](../../packs/go/standards/go.md#3-tools) pins both tools and the li
 Fast, full, scheduled and improve can read only the pinned `tools/` folder.
 Upgrade-check still clones the template. All jobs keep the same binary checks.
 
-1. Use a read-only bare Git mirror. Set `HARNESS_TEMPLATE_MIRROR` to its absolute path.
+1. Upgrade to a runner that generates this option. Use the same revision in CI.
+   [Sync both workflows](README.md#5-the-owners-job). Check for `HARNESS_TEMPLATE_TOOLS_ONLY` in both files.
+2. Set `HARNESS_TEMPLATE_MIRROR` to the absolute path of a read-only bare Git mirror.
    Check that the worker has `git restore` and that the mirror has the reviewed commit.
-2. Check the setup commands. Leave the option off if they need Git history or other template files.
-3. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` on one worker. Run both workflows with fresh job folders.
-   Confirm that each installer prints `restored the pinned runner`.
-   Confirm that the upgrade job uses the full checkout.
+3. Check the setup commands. Leave the option off if they need Git history or other template files.
+4. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` on one worker. Run both workflows with fresh job folders.
+   Expect `restored the pinned runner` in all five install logs.
 
-The tools stay in `$RUNNER_TEMP/harness-runner/tools`.
+Check the install step output and the contents of `$RUNNER_TEMP/harness-runner`.
+
+| Jobs | Extra output | Expected files |
+| --- | --- | --- |
+| Fast, full, scheduled and improve | `restored pinned tools without a clone` | `tools/` only |
+| Upgrade-check | None | Full checkout including `.git/`, `tools/` and `runner/` |
+
 Set the variable to `0` or unset it to resume full clones.
 A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
 See the [local comparison](../plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).

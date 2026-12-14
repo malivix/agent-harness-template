@@ -158,14 +158,16 @@ fn end_of_report(mut rest: &str) -> Option<()> {
         if rest.is_empty() {
             return Some(());
         }
-        let end = if rest.starts_with("<!--") {
-            "-->"
-        } else if rest.starts_with("<?") {
-            "?>"
+        if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.split_once("-->")?.1;
         } else {
-            return None;
-        };
-        rest = rest.split_once(end)?.1;
+            let (instruction, tail) = rest.strip_prefix("<?")?.split_once("?>")?;
+            let target = instruction.split_ascii_whitespace().next()?;
+            if target.eq_ignore_ascii_case("xml") {
+                return None;
+            }
+            rest = tail;
+        }
     }
 }
 
@@ -466,7 +468,12 @@ mod tests {
 
     #[test]
     fn nextest_rejects_an_appended_report() {
-        for tail in [FAILING_XML, "<testsuites", "data"] {
+        for tail in [
+            FAILING_XML,
+            "<testsuites",
+            "data",
+            r#"<?xml version="1.0"?>"#,
+        ] {
             let xml = format!("{CLEAN_XML}{tail}");
             let fixture = checkout("parsers-appended", Some(&xml));
             assert_eq!(parsed(&fixture, 0, CLEAN).examined, 0);

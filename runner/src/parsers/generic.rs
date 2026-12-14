@@ -420,6 +420,8 @@ mod tests {
             second,
             "<testsuite",
             "data",
+            r#"<?xml version="1.0"?>"#,
+            "<?XmL?>",
             "<!--unfinished",
             "<![CDATA[bad]]>",
         ] {
@@ -428,7 +430,8 @@ mod tests {
                 "{tail}"
             );
         }
-        let xml = format!("{first}  <!-- <failure/> -->\n<?test ok?>");
+        let xml =
+            format!("{first}  <!-- <failure/> -->\n<?test ok?><?xml-stylesheet href='style.xsl'?>");
         let result = read_junit(&xml, "QM-38", Path::new(".")).unwrap();
         assert_eq!(result.examined, 1);
         assert_eq!(result.findings, []);

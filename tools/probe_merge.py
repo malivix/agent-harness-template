@@ -322,50 +322,65 @@ def save_or_verify_record(args, read, pr, attempt, pair):
         print("Saved PR link matches the job. The squash tree matches the preview.")
 
 
+def audit_merged(read, attempt, pr, pair, is_linked, is_timely):
+    tree = merge_tree(read, pr["merge_commit_sha"], pair[:1])
+    compare_checkouts(read, attempt, pr, pair, tree)
+    is_history_linked = check_history(read, attempt.run, pr)
+    print("The checkout tree matches the squash. No pre-merge record checked.")
+    if not is_timely:
+        raise RecordError("time", "`required` did not finish before merge",
+                          "inspect the push and the merge time")
+    if not is_linked:
+        raise RecordError("run-link", "no matching PR link in the run",
+                          "use the original pre-merge record if available")
+    if not is_history_linked:
+        raise RecordError("history-link", "no matching PR link in the run history",
+                          "use the original pre-merge record if available")
+
+
 def compare(args, pr, run, jobs, read):
     merged = pr["merged_at"]
+    if args.audit_merged and merged is None:
+        raise RecordError("open", "the PR must be merged before this audit",
+                          "select a completed squash")
     is_checking = args.check is not None or args.check_digest is not None
-    require(not (is_checking or args.audit_merged) or merged is not None,
-            "The PR must be merged before comparison.")
+    require(not is_checking or merged is not None, "The PR must be merged before comparison.")
     pair = check_pr(args, pr)
     check_run(args.run, pr, run)
     job = required_job(jobs, run)
     require(not args.save or merged is None, "Save only while the PR is open.")
-    linked = run["pull_requests"] != []
+    is_linked = run["pull_requests"] != []
     result = outcome(job)
     details = [f"PR {args.pr}", f"run {args.run} attempt {run['run_attempt']} {outcome(run)}",
                f"required {result}"]
-    if not linked:
+    if not is_linked:
         details.append("no matching PR link in the run")
-    timely = True
+    is_timely = True
     if job["status"] == "completed":
         finished = timestamp(job["completed_at"])
         if merged is not None:
             seconds = int((finished - timestamp(merged)).total_seconds())
-            timely = seconds < 0
+            is_timely = seconds < 0
             if seconds:
-                order = "before" if timely else "after"
+                order = "before" if is_timely else "after"
                 details.append(f"{abs(seconds)} s {order} merge")
             else:
                 details.append("same second as merge")
     print(", ".join(details))
-    if linked:
+    if is_linked:
         check_links(run, pr)
     if result != "success" or outcome(run) != "success":
+        if args.audit_merged:
+            raise RecordError("result", "the run or `required` job did not succeed",
+                              "inspect the selected attempt")
         return False
-    if args.save or is_checking or args.audit_merged:
-        require(type(job["id"]) is int and job["id"] > 0, "Invalid job ID. Inspect the run.")
+    if (args.save or is_checking or args.audit_merged) and (type(job["id"]) is not int or job["id"] <= 0):
+        raise RecordError("job", "invalid job ID", "inspect the run")
     attempt = Attempt(run, jobs["jobs"], job)
     if args.audit_merged:
-        tree = merge_tree(read, pr["merge_commit_sha"], pair[:1])
-        compare_checkouts(read, attempt, pr, pair, tree)
-        history_linked = check_history(read, run, pr)
-        print("The checkout tree matches the squash. No pre-merge record checked.")
-        if not history_linked:
-            raise RecordError("history-link", "no matching PR link in the run history",
-                              "use the original pre-merge record if available")
-        return timely and linked
-    if not timely or (not linked and not is_checking):
+        audit_merged(read, attempt, pr, pair, is_linked, is_timely)
+        return True
+    if not is_timely or (not is_linked and not is_checking):
         return False
     if args.save or is_checking:
         save_or_verify_record(args, read, pr, attempt, pair)
@@ -405,6 +420,9 @@ def main(argv=None, read=github):
     except (KeyError, TypeError, json.JSONDecodeError):
         print("Incomplete record. Inspect the GitHub response.")
     except ValueError as error:
+        if args.audit_merged and not isinstance(error, (RecordError, CheckoutError)):
+            problem = "cannot confirm this squash. " + str(error).rstrip(".")
+            error = RecordError("comparison", problem, "compare the PR and run again")
         print(error)
     return 1
 

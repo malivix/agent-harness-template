@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [binary cache trial](#can-a-binary-change-without-a-version-change) covers
+`runner/src/commands/{tool_probe,tools_install,verify/pins}.rs`,
+`runner/src/config/{tools,tools/tool}.rs`, `runner/src/{hash,hash/sha256}.rs`,
+`runner/tests/no_vcs.rs`, the harness standard, threats, rulings and this plan.
+
 The [setup probe trial](#can-a-setup-probe-block-ci) covers `runner/src/commands.rs`,
 `runner/src/commands/{doctor,init,tool_probe,tools_install,verify/pins}.rs`,
 `runner/tests/install_tier.rs`, the harness standard, threats, rulings and this plan.
@@ -3414,3 +3419,41 @@ For the output trial, print a good first line and send the excess bytes to stder
 For healthy scripts, alternate 13 pairs of cached installs with `--skip-scheduled`.
 Median time rose from 17.94 to 23.91 ms for one key and from 174.78 to 195.05 ms for 16 keys.
 This trial excludes network and package builds. Each probe has its own clock.
+
+### Can a binary change without a version change?
+
+Yes. At `f82ea1e`, install, doctor and verification accepted A after the project pinned B.
+A had a matching local record. Both files reported version 1.2.3.
+One check before the version command still let a replacement run the gate.
+
+| Offline Linux ARM64 trial | Result with R-214 |
+| --- | --- |
+| Pin B and keep A | Doctor and verification returned 4 before A ran. Install ran only B and recorded its digest. |
+| Bad download or replacement during a fresh install | Exit 4. No new record. |
+| Replace the file during a cached version check | All three commands returned 4. The replacement never ran. |
+| Two-second hash command, one-second step | Exit 4 in 1.03 to 1.13 s. No version command ran. |
+| Synthetic parent token | Two hash helpers saw it on a fresh install before the change. None saw it after. |
+
+Run these commands in `runner/` on Linux or macOS.
+
+```sh
+cargo test --locked --offline --lib --test no_vcs binary_digest_change
+cargo test --locked --offline --lib hash_command_preserves
+cargo test --locked --offline --test install_tier
+```
+
+For the CLI trial, use four CPUs, Rust 1.100.1 debug builds and a folder without Git.
+Set `GITHUB_ACTIONS=true`. Use a one-second lint step. Pin a shell script with a URL and SHA-256.
+Replace curl with a local copy. Record each invocation in the fixture.
+For the replacement case, rename a second script over the first from its version command.
+For the timeout case, delay the system hash helper. Check the record against Python hashlib.
+
+| Median of nine alternating pairs, 8 MiB script | Control | R-214 |
+| --- | ---: | ---: |
+| Cached install with `--skip-scheduled` | 66 ms | 109 ms |
+| Doctor | 30 ms | 102 ms |
+| `verify fast --step lint` | 83 ms | 158 ms |
+
+Use a valid script with an 8 MiB comment for the timing pairs.
+These are local costs for one direct binary. They exclude downloads and production workloads.
+A later write can still change the executable. Use a private worker with a trusted system path.

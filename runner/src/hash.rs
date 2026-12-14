@@ -5,6 +5,7 @@ use std::path::Path;
 use crate::exit::HarnessError;
 
 mod sha256;
+pub(crate) use sha256::{digest_in, hash_command};
 
 fn environment(what: String) -> HarnessError {
     HarnessError::Environment {

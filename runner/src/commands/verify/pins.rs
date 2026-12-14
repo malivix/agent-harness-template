@@ -12,7 +12,7 @@
 //! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
 //! decision log, an owner-reversible ruling).
 
-use super::super::tool_probe::probe_before;
+use super::super::tool_probe::{pinned_before, probe_before};
 use crate::verify::run_step::Deadline;
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::OsStr;
@@ -117,7 +117,8 @@ pub(super) fn check(
             runtime.place,
         );
         let binary = tools::binary_path(tools_root, key);
-        let found = match probe_before(&binary, tool, deadline)? {
+        let recover = || recovery(root, tools_root, tool);
+        let found = match pinned_before(&binary, tool, deadline, recover)? {
             Installed::Version(version) if version == tool.version => return Ok(None),
             Installed::Version(version) => format!("reports {version}"),
             Installed::Unreadable => "reports no version".to_owned(),
@@ -161,7 +162,16 @@ fn recovery(root: &Path, tools_root: &Path, tool: &tools::Tool) -> String {
     };
     let key = &tool.key;
     let reason = match shared.tool(key) {
-        Some(pin) if pin.version == tool.version => return INSTALL.to_owned(),
+        Some(pin) if pin.version == tool.version => {
+            if tool.binary_digest().is_none()
+                || pin
+                    .binary_digest()
+                    .is_some_and(|digest| tool.accepts_digest(digest))
+            {
+                return INSTALL.to_owned();
+            }
+            format!("The main checkout has a different SHA-256 pin for {key}.")
+        }
         Some(pin) => format!("The main checkout pins {key} {}.", pin.version),
         None => format!("The main checkout has no pin for {key}."),
     };
@@ -347,6 +357,29 @@ mod tests {
         let invalid = reason();
         assert!(invalid.contains("main checkout"), "{invalid}");
         assert!(!invalid.contains(INSTALL), "{invalid}");
+    }
+
+    #[test]
+    fn binary_digest_change_in_a_worktree_needs_a_separate_clone() {
+        let current = fixture("linked_digest_current");
+        let main = fixture("linked_digest_main");
+        let recipe = |byte: &str| {
+            format!(
+                "{TOOLS}url='https://example.test/tool'\nsha256='{}'\n",
+                byte.repeat(64)
+            )
+        };
+        current.write("harness/tools.toml", &recipe("a"));
+        main.write("harness/tools.toml", &recipe("b"));
+        let file = ToolsFile::load(current.root()).unwrap();
+        let tool = file.tool("fake").unwrap();
+        let reason = recovery(current.root(), main.root(), tool);
+        assert!(
+            reason.contains("separate clone") && reason.contains("SHA-256"),
+            "{reason}"
+        );
+        main.write("harness/tools.toml", &recipe("A"));
+        assert_eq!(recovery(current.root(), main.root(), tool), INSTALL);
     }
 
     #[test]

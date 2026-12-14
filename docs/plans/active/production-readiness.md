@@ -4634,6 +4634,10 @@ Run these commands in `runner/` on Unix.
 Run `python3 -B -m unittest tools.test_ci_releases.Releases.test_one_publisher_response_serves_four_cold_checkouts`.
 The publisher serves one copy. At `bb0429e` four requests left three checkouts without the tool.
 With R-249, one request supplied all four. Each checkout recorded the expected hash.
+Run `python3 -B -m unittest tools.test_ci_releases.Releases.test_waiters_share_the_retry_after_a_failed_download`.
+All four jobs report an empty cache before the publisher can respond.
+If the first download fails, its job uses the normal installer. One retry supplies the other three jobs.
+Both cases passed 15 consecutive runs.
 
 The Linux ARM64 trial used four CPUs, four fresh checkouts and four scheduled release archives.
 Each group shared a new cache. Alternate the old and new helpers for three pairs.
@@ -4641,10 +4645,12 @@ Measure the slowest checkout in each group. Check each executable and its instal
 
 | Simulated publisher | Cold requests | Median before | Median after |
 | --- | ---: | ---: | ---: |
-| Local files with 200 ms delay per request | 16 → 4 | 1.19 s | 1.31 s |
-| Shared link at 32 MiB/s | 16 → 4 | 3.00 s | 1.48 s |
+| Local files with 200 ms delay per request | 16 → 4 | 1.18 s | 1.06 s |
+| Shared link at 32 MiB/s | 16 → 4 | 3.06 s | 1.30 s |
 
 The link model serialized delays proportional to archive size. It excluded network setup and the normal installer.
+An earlier version increased local time from 1.19 s to 1.31 s. The local samples overlap.
+Use request counts to assess reuse. Measure actual job time on the target workers.
 Warm runs made no requests. Repairing one damaged archive took one request instead of four.
 Killing the publisher job released its lock. With a held lock, a second job fetched its own copy after five seconds.
 A stalled download after that wait ended about 15 seconds from the start. No worker setting changed.

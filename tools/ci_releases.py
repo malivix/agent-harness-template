@@ -10,7 +10,8 @@ import sys
 import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
+from enum import Enum, auto
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -24,6 +25,7 @@ from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks, copy_tool
 MAX_ARCHIVE = 16 * 1024 * 1024
 SECONDS = 15
 CONNECT_SECONDS = 5
+LOCK_WAIT_SECONDS = 5
 
 
 class RejectedRelease(ValueError):
@@ -118,48 +120,90 @@ def worker_cache(root):
     return None
 
 
-@contextmanager
-def fill_slot(entry):
-    """Wait for one digest only. A dead worker releases its advisory lock."""
+class CacheResult(Enum):
+    HIT = auto()
+    ABSENT = auto()
+    REJECTED = auto()
+
+
+class Claim(Enum):
+    OWNER = auto()
+    RECHECK = auto()
+    UNAVAILABLE = auto()
+
+
+def claim_download(descriptor, lock, until):
     import fcntl
 
+    while monotonic() < until:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sleep(0.05)
+            continue
+        if os.path.samestat(os.fstat(descriptor), lock.lstat()):
+            return Claim.OWNER
+        return Claim.RECHECK
+    print("release cache lock timeout, using download")
+    return Claim.UNAVAILABLE
+
+
+@contextmanager
+def coordinate_download(entry, until):
+    """The owner removes the directory before it releases the lock."""
     lock = entry.with_suffix(".lock")
-    start = monotonic()
-    fd = None
-    owned = False
+    descriptor = None
+    claim = Claim.UNAVAILABLE
     try:
-        with suppress(OSError):
+        try:
             lock.mkdir(exist_ok=True)
-            fd = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            while monotonic() - start < CONNECT_SECONDS:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    # The publisher removes its directory before releasing the lock.
-                    # Readers of that generation can unpack concurrently.
-                    owned = os.path.samestat(os.fstat(fd), lock.lstat())
-                    break
-                except BlockingIOError:
-                    sleep(0.05)
-        if fd is not None and not owned:
-            os.close(fd)
-            fd = None
-        yield start + SECONDS
+            descriptor = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            claim = claim_download(descriptor, lock, until)
+        except FileNotFoundError:
+            # Another job finished while we opened or waited on its directory.
+            if monotonic() < until and entry.parent.is_dir():
+                claim = Claim.RECHECK
+            else:
+                print("release cache lock unavailable, using download")
+        except OSError:
+            print("release cache lock unavailable, using download")
+        if descriptor is not None and claim is not Claim.OWNER:
+            # Release the old directory so readers can verify in parallel.
+            os.close(descriptor)
+            descriptor = None
+        yield claim
     finally:
-        if fd is not None:
-            if owned:
-                with suppress(OSError):
-                    if os.path.samestat(os.fstat(fd), lock.lstat()):
-                        lock.rmdir()
-            os.close(fd)
+        if descriptor is not None:
+            try:
+                if claim is Claim.OWNER and os.path.samestat(
+                    os.fstat(descriptor), lock.lstat()
+                ):
+                    lock.rmdir()
+            except OSError:
+                print("release cache lock cleanup failed")
+            finally:
+                os.close(descriptor)
 
 
-def cached(entry, package, target):
+def read_cache(entry, package, target):
     try:
         unpack(b"".join(chunks(entry, MAX_ARCHIVE)), package, target)
+    except FileNotFoundError:
+        return CacheResult.ABSENT
     except (OSError, ValueError):
-        return False
+        return CacheResult.REJECTED
     print(f"{target.name} release cache hit")
-    return True
+    return CacheResult.HIT
+
+
+def publish_archive(entry, data, target):
+    try:
+        with tempfile.TemporaryDirectory(dir=entry.parent) as work:
+            source = Path(work) / "archive"
+            source.write_bytes(data)
+            source.replace(entry)
+    except OSError:
+        print(f"{target.name} release cache write failed")
 
 
 def stage_release(release, package, target, folder, cache):
@@ -167,22 +211,23 @@ def stage_release(release, package, target, folder, cache):
         unpack(fetch(release, package, folder, None), package, target)
         return
     entry = cache / f"harness-{package['archive']}.tar.gz"
-    if cached(entry, package, target):
+    if read_cache(entry, package, target) is CacheResult.HIT:
         return
-    with fill_slot(entry) as deadline:
-        if cached(entry, package, target):
+    start = monotonic()
+    while True:
+        with coordinate_download(entry, start + LOCK_WAIT_SECONDS) as claim:
+            result = read_cache(entry, package, target)
+            if result is CacheResult.HIT:
+                return
+            if claim is Claim.RECHECK:
+                # The last owner did not publish. Compete for the next attempt.
+                continue
+            if result is CacheResult.REJECTED:
+                print(f"{target.name} release cache rejected")
+            data = fetch(release, package, folder, start + SECONDS)
+            unpack(data, package, target)
+            publish_archive(entry, data, target)
             return
-        if os.path.lexists(entry):
-            print(f"{target.name} release cache rejected")
-        data = fetch(release, package, folder, deadline)
-        unpack(data, package, target)
-        try:
-            with tempfile.TemporaryDirectory(dir=entry.parent) as work:
-                source = Path(work) / "archive"
-                source.write_bytes(data)
-                source.replace(entry)
-        except OSError:
-            print(f"{target.name} release cache write failed")
 
 
 def restore(root, folder, arch, scheduled):

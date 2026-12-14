@@ -961,6 +961,19 @@ pub fn is_checkout(root: &Path) -> Result<bool, HarnessError> {
     Ok(run(root, &["rev-parse", "--git-dir"])?.status.success())
 }
 
+/// Git also finds an enclosing repository from a new project folder.
+/// Only an empty prefix inside a worktree identifies the checkout root.
+pub(crate) fn is_checkout_root(root: &Path) -> Result<bool, HarnessError> {
+    if !root.join(".git").exists() {
+        return Ok(false);
+    }
+    let output = run(
+        root,
+        &["rev-parse", "--show-prefix", "--is-inside-work-tree"],
+    )?;
+    Ok(output.status.success() && output.stdout == b"\ntrue\n")
+}
+
 /// Where git runs the repository's own hooks from today, when that is not `wanted`: the
 /// repository's `core.hooksPath`, else its hooks folder with the names of the hooks in it that
 /// can run. `None` when it has no hooks.

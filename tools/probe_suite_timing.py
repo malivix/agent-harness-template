@@ -1,0 +1,198 @@
+"""Measure two runner suites in disposable Git checkouts on Linux or macOS."""
+
+import hashlib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from time import monotonic
+
+if __package__:
+    from .bounded_output import run_bounded
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from bounded_output import run_bounded
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITES = {"lib": ["--lib"], "ci_base": ["--test", "ci_base"]}
+LIMIT_BYTES = 2 * 1024 * 1024
+
+
+def describe_failure(error):
+    """Report a few failed test names without dumping the process log."""
+    if isinstance(error, subprocess.CalledProcessError) and error.stdout:
+        names = re.findall(
+            rb"^test ([a-zA-Z0-9_:]+) \.\.\. FAILED$", error.stdout, re.MULTILINE
+        )
+        if names:
+            return f"exit `{error.returncode}` with failed tests " + ", ".join(
+                f"`{name.decode()}`" for name in names[:4]
+            )
+    return str(error)
+
+
+def lines(result):
+    result.check_returncode()
+    return [line for line in result.stdout.decode().splitlines() if line]
+
+
+def inventory(result):
+    rows = lines(result)
+    count = len(rows) - 1
+    if count < 1 or rows[-1] != f"{count} tests, 0 benchmarks":
+        raise ValueError("invalid test list total")
+    names = {row[:-6] for row in rows[:-1] if re.fullmatch(r"\S+: test", row)}
+    if len(names) != count:
+        raise ValueError("invalid or duplicate test name")
+    return names
+
+
+def verify(result, expected):
+    rows = lines(result)
+    count = len(expected)
+    if not count or len(rows) != count + 2 or rows[0] != f"running {count} tests":
+        raise ValueError("incomplete test run")
+    if set(rows[1:-1]) != {f"test {name} ... ok" for name in expected}:
+        raise ValueError("test results differ from the inventory")
+    if not re.fullmatch(
+        rf"test result: ok\. {count} passed; 0 failed; 0 ignored; 0 measured; "
+        r"0 filtered out; finished in [0-9]+(?:\.[0-9]+)?s",
+        rows[-1],
+    ):
+        raise ValueError("invalid test summary")
+
+
+def overlap_seconds(intervals):
+    if len(intervals) == 2:
+        duration = min(end for _, end in intervals) - max(
+            start for start, _ in intervals
+        )
+        if duration > 0:
+            return duration
+    raise ValueError("two overlapping commands required")
+
+
+def git(folder, *arguments):
+    result = run_bounded(["git", *arguments], LIMIT_BYTES, 30, cwd=folder)
+    result.check_returncode()
+    return result.stdout.decode().strip()
+
+
+def checkout(parent, name, revision):
+    folder = parent / name
+    git(
+        ROOT,
+        "clone",
+        "--quiet",
+        "--no-checkout",
+        "--no-hardlinks",
+        "--no-tags",
+        str(ROOT),
+        str(folder),
+    )
+    git(folder, "checkout", "--quiet", "--detach", revision)
+    if git(folder, "rev-parse", "HEAD") != revision:
+        raise ValueError("checkout differs from the requested revision")
+    return folder / "runner"
+
+
+def cargo(folder, suite, *extra):
+    target = str(folder / "target")
+    environment = dict(
+        os.environ,
+        CARGO_NET_OFFLINE="true",
+        CARGO_TARGET_DIR=target,
+        CARGO_BUILD_TARGET_DIR=target,
+        CARGO_BUILD_BUILD_DIR=target,
+    )
+    command = ["cargo", "test", "--offline", "--locked", *SUITES[suite], "--", *extra]
+    return run_bounded(command, LIMIT_BYTES, 120, environment, cwd=folder)
+
+
+def measure(folders, parallel):
+    def run(suite):
+        start = monotonic()
+        result = cargo(folders[suite], suite)
+        end = monotonic()
+        result.check_returncode()
+        return result, (start, end)
+
+    start = monotonic()
+    with ThreadPoolExecutor(max_workers=2 if parallel else 1) as pool:
+        samples = dict(zip(SUITES, pool.map(run, SUITES), strict=True))
+    duration = monotonic() - start
+    intervals = [interval for _, interval in samples.values()]
+    overlap = overlap_seconds(intervals) if parallel else 0
+    return samples, {
+        "seconds": round(duration, 3),
+        "suite_seconds": {
+            suite: round(end - start, 3) for suite, (_, (start, end)) in samples.items()
+        },
+        "overlap_seconds": round(overlap, 3),
+    }
+
+
+def compare(folder, revision):
+    started = monotonic()
+    single = checkout(folder, "serial", revision)
+    serial = dict.fromkeys(SUITES, single)
+    serial_setup = monotonic() - started
+    started = monotonic()
+    split = {suite: checkout(folder, suite, revision) for suite in SUITES}
+    split_setup = monotonic() - started
+    report = {
+        "checkout_seconds": {
+            "serial": round(serial_setup, 3),
+            "split": round(split_setup, 3),
+        }
+    }
+    expected = {}
+    # Reverse the warm order to expose drift in machine load.
+    for warm, order in ((False, (False, True)), (True, (True, False, False, True))):
+        for parallel in order:
+            folders = split if parallel else serial
+            name = ("warm_" if warm else "cold_") + ("split" if parallel else "serial")
+            print(f"running {name}", file=sys.stderr, flush=True)
+            samples, times = measure(folders, parallel)
+            for suite, (result, _) in samples.items():
+                if not warm:
+                    found = inventory(cargo(folders[suite], suite, "--list"))
+                    if expected.setdefault(suite, found) != found:
+                        raise ValueError(f"{suite} inventories differ across checkouts")
+                verify(result, expected[suite])
+            report.setdefault(name, []).append(times)
+    report["suites"] = {
+        suite: {
+            "passed": len(names),
+            "sha256": hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest(),
+        }
+        for suite, names in expected.items()
+    }
+    return report
+
+
+def main():
+    revision = git(ROOT, "rev-parse", "HEAD")
+    with tempfile.TemporaryDirectory(prefix="suite-trial-") as folder:
+        report = compare(Path(folder), revision)
+    print(
+        json.dumps(
+            {"revision": revision, "machine": platform.machine(), **report},
+            sort_keys=True,
+        )
+    )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(
+            f"suite trial failed: {describe_failure(error)}\nhelp: check the listed tests and run each suite separately"
+        )

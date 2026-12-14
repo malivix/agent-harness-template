@@ -161,3 +161,56 @@ fn git_may_come_after_init() {
         );
     }
 }
+
+fn make_nested_project(name: &str, who: Who) -> (Fixture, String, Report) {
+    let parent = Fixture::new(name);
+    parent.git_init();
+    parent.git(&["switch", "-c", "outer"]);
+    let outer = Options {
+        owner: Some("outer-owner".to_owned()),
+        ..options()
+    };
+    run_in(parent.root(), &outer, Who::Agent).unwrap();
+    let settings = read(&parent, PROJECT).replace("setup = []", "setup = ['echo outer-only']");
+    assert!(settings.contains("echo outer-only"));
+    parent.write(PROJECT, &settings);
+    parent.commit("outer settings");
+    parent.write("child/README.md", "child\n");
+    let config = read(&parent, ".git/config");
+    let answers = Options {
+        vcs: Some("git".to_owned()),
+        ..options()
+    };
+    let report = run_in(&parent.root().join("child"), &answers, who).unwrap();
+    (parent, config, report)
+}
+
+#[test]
+fn nested_init_leaves_parent_hooks_alone() {
+    let (parent, original, report) = make_nested_project("init_nested_hooks", Who::Person);
+    assert_eq!(read(&parent, ".git/config"), original);
+    assert!(
+        report
+            .lines
+            .iter()
+            .any(|line| line.contains("after `git init`")),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn nested_init_uses_the_child_branch_default() {
+    let (parent, _, _) = make_nested_project("init_nested_branch", Who::Agent);
+    let project = crate::config::project::Project::load(&parent.root().join("child")).unwrap();
+    assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
+}
+
+#[test]
+fn nested_init_keeps_the_parent_out_of_generated_ci() {
+    let (parent, _, _) = make_nested_project("init_nested_ci", Who::Agent);
+    let child = parent.root().join("child");
+    let ci = std::fs::read_to_string(child.join(CI)).unwrap();
+    assert!(ci.contains("harness verify fast --ci") && !ci.contains("outer-only"));
+    let owners = std::fs::read_to_string(child.join(".github/CODEOWNERS")).unwrap();
+    assert!(owners.contains("@me") && !owners.contains("outer-owner"));
+}

@@ -351,6 +351,36 @@ The [four-job trial](../plans/active/production-readiness.md#can-four-jobs-share
 
 Unset the variable to disable reuse. The local `--archives` option ignores it.
 
+## Compare runner test schedules
+
+**Proposed (R-263).** Run [Linux suite timing](../../.github/workflows/suite-timing.yml)
+on demand. A PR that changes the trial, its tests or the output reader also runs it.
+Required jobs stay unchanged. Use separate Git checkouts for concurrent suites (R-135).
+
+To repeat on a disposable Linux worker with Rust 1.100.0 and Python 3.11 or later,
+run these commands from the template root. The [probe](../../tools/probe_suite_timing.py)
+uses committed files at the current Git revision.
+
+```sh
+(cd runner && cargo fetch --locked)
+python3 -B -m unittest tools.test_probe_suite_timing
+CARGO_INCREMENTAL=0 timeout -k 5s 390s python3 -I -B tools/probe_suite_timing.py
+```
+
+Expect one JSON report. Check `revision`, CPU architecture and the count and name digest for each suite.
+Read the timing fields in seconds.
+
+| Field | Includes |
+| --- | --- |
+| `checkout_seconds` | One checkout, then two checkouts |
+| `cold_serial`, `cold_split` | Build and test with empty targets and a populated registry |
+| `warm_serial`, `warm_split` | Two repeats per schedule with the same targets |
+| `overlap_seconds` | Time both Cargo commands were active. This includes lock waits |
+
+Compare cold times plus checkout costs for a fresh job. Compare warm times for repeats.
+The trial runs only the library and `ci_base` suites. It cannot predict whole-job savings.
+If the probe stops, discard the worker. Check the toolchain and run each suite separately on a fresh checkout.
+
 ## Test a fresh Linux worker
 
 Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.

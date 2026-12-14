@@ -293,7 +293,7 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
         return Ok(Vec::new());
     }
     let file = ToolsFile::load(root)?;
-    let tools_root = if vcs == "git" {
+    let tools_root = if vcs == "git" && crate::git::is_checkout_root(root)? {
         crate::git::main_checkout_of(root).unwrap_or_else(|_| root.to_path_buf())
     } else {
         root.to_path_buf()
@@ -378,7 +378,7 @@ fn answers(root: &Path, options: &Options) -> Result<Settings, HarnessError> {
             "`--owner` needs a GitHub login\n{USAGE}"
         )));
     }
-    let default_branch = if vcs == "git" {
+    let default_branch = if vcs == "git" && crate::git::is_checkout_root(root)? {
         crate::git::current_branch(root).ok().flatten()
     } else {
         None
@@ -557,9 +557,30 @@ fn write_seeds(root: &Path, merged: &Merged, lock: &mut Lock) -> Result<Vec<Stri
     Ok(lines)
 }
 
+/// Before `git init`, a new project has no merge base. A parent checkout
+/// must not supply its settings. Keep the regular trusted render for an
+/// existing checkout, including a linked worktree with a `.git` file.
+fn render_initial(root: &Path) -> Result<Vec<crate::sync::Output>, HarnessError> {
+    if root.join(".git").exists() {
+        return crate::sync::render(root);
+    }
+    let project = crate::config::project::Project::load(root)?;
+    if !crate::vcs::is_git(root, &project) {
+        return crate::sync::render(root);
+    }
+    let path = root.join(PROJECT);
+    crate::sync::render_with(&crate::sync::Inputs {
+        root,
+        project: &project,
+        raw: &crate::config::parse_toml(&crate::config::read(&path)?, &path)?,
+        policy: &crate::policy::Policy::load(root)?,
+        git: true,
+    })
+}
+
 /// Runs `harness sync`, records the generated files, and writes the lock.
 fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
-    let outputs = crate::sync::render(root)?;
+    let outputs = render_initial(root)?;
     let notes = crate::sync::notes(root, &outputs, "init")?;
     // An existing CI workflow or git hook is the project's own: it stays, and the generated
     // copy goes next to it (finding 10). The lock records the generated text, so a later sync
@@ -638,7 +659,7 @@ fn hooks_line(root: &Path, vcs: &str, who: Who) -> Result<String, HarnessError> 
     if vcs != "git" {
         return Ok("init: no git, so no git hooks".to_owned());
     }
-    if !crate::git::is_checkout(root)? {
+    if !crate::git::is_checkout_root(root)? {
         return Ok(format!(
             "init: no git repository yet; after `git init`, the owner runs: git config \
              core.hooksPath {hooks}"

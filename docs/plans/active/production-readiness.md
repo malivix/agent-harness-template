@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [branch install trial](#can-the-branch-install-use-the-same-profile) covers `harness/project.toml`, this plan,
+the design, the rulings and the next sync of `.github/workflows/ci.yml` and `.github/workflows/scheduled.yml`.
+
 The [Linux release trial](#can-linux-use-pinned-tool-releases) covers `tools/ci_releases.py`, its TOML catalog,
 `tools/test_ci_releases.py`, `tools/THREATS.md`, `docs/guide/ci-tools.md`, the rulings and this plan.
 
@@ -3187,4 +3190,29 @@ The compiler traces showed level 3 for the controls and level 0 for the trials.
 Both invalid headers failed the base check. Both valid headers passed. Each worktree was removed.
 The branch install took 34.01 seconds once. README edits excluded the Rust suite.
 The host also ran other tasks. These results cannot predict total job time.
-Check the profile in both hosted build logs on the next PR. The PR that adds the profile still uses the old base.
+The [next PR](https://github.com/malivix/agent-harness-template/actions/runs/49186041132) used `harness-ci` for both base builds.
+Fast took 19.9 s and full took 13.1 s for this step. Installing the branch runner still took 57 s and 37 s.
+
+### Can the branch install use the same profile?
+
+Repeat the Linux trial at `1815b67` with the original manifest for both builds.
+Clear the installed binaries and both build folders between runs. Run `cargo install --locked --path runner` for the control.
+Add `--profile harness-ci` for the trial. Run the installed `harness tools install --skip-scheduled` before verification.
+
+| Order | Branch profile | Commit | Install (s) | Fast CI (s) |
+| --- | --- | --- | ---: | ---: |
+| 1 | release | Lowercase passed | 21.85 | 9.34 |
+| 2 | harness-ci | Uppercase failed | 9.11 | 9.58 |
+| 3 | harness-ci | Lowercase passed | 9.37 | 10.16 |
+| 4 | release | Uppercase failed | 24.63 | 8.67 |
+
+Each fast run included a fresh base build with `harness-ci`. Compiler traces for the same five targets confirmed the profiles.
+The base rejected both bad summaries. Each branch reported four passes and three skips for the README edit.
+The installed harness grew from 11.0 to 27.1 MB. These times exclude downloads and tool setup.
+A job that runs the binary many times can lose the build savings.
+
+**Rollout.** Use the [two pull requests](../../guide/README.md#5-the-owners-job) in R-80.
+In a clean copy the first change held the command at its previous value.
+After that setting became the base, `generated-drift` reported both workflows.
+Run `harness sync` and compare the files. Only four install lines should change.
+Run `actionlint` and `harness sync --check`. Repeat the hosted check with a runner change to include the Rust suite.

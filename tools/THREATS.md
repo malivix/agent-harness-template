@@ -2,7 +2,7 @@
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-13
+Date: 2026-12-14
 
 ## T-01
 
@@ -12,9 +12,9 @@ Date: 2026-12-13
 | Asset | The executable that the installer probes and the gate runs. |
 | Attacker | A cache writer who can replace a program and its hash record. |
 | STRIDE | Tampering |
-| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. |
+| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. Only the T-04 probe selects stderr for an expected failure. |
 | Test | [test_changed_binary_and_matching_sidecar](test_ci_tools.py) |
-| Last review | 2026-12-13 |
+| Last review | 2026-12-14 |
 
 The [worker setup](../docs/guide/ci-tools.md) assumes isolated workers.
 The helper cannot protect a compromised builder, compiler, host or workflow.
@@ -27,7 +27,7 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 | Asset | Tool bytes passed to the normal installer |
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
-| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. |
+| Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. Downloads keep the stdout limit and deadline. The new diagnostic mode stays off. |
 | Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. |
 | Last review | 2026-12-14 |
 

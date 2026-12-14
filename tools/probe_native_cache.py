@@ -146,7 +146,9 @@ def main():
     args = parser.parse_args()
     compiler = shutil.which(args.compiler)
     if compiler is None:
-        parser.error("C++ compiler missing")
+        parser.error(
+            "CACHE-02 missing C++ compiler\nhelp: set `--compiler` to an installed compiler"
+        )
     try:
         with tempfile.TemporaryDirectory(dir="/tmp") as work:
             failures = trial(
@@ -154,13 +156,20 @@ def main():
             )
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
         print(
-            "CACHE-02 Incomplete trial. Check the compiler, sccache and trial limits.",
+            "CACHE-02 incomplete trial\nhelp: check the compiler, `sccache` and trial limits",
             file=sys.stderr,
         )
         return 2
     if failures:
-        print("CACHE-01 Mismatch in", ", ".join(failures))
-        print("Reject this mode. Compare with the uncached compiler.")
+        print(
+            "CACHE-01 mismatch in",
+            ", ".join(f"`{case}`" for case in failures),
+            file=sys.stderr,
+        )
+        print(
+            "help: reject this mode and compare with the uncached compiler",
+            file=sys.stderr,
+        )
         return 1
     print("Both repeated compiles hit. All controls matched.")
     return 0

@@ -125,8 +125,8 @@ Each object must fit in 1 MiB. Neither command uses the project's sources or rem
 | Exit | Action |
 | --- | --- |
 | 0 | All sample objects matched. Compare the real workload with a fresh build before rollout. |
-| 1 | Reject this mode. Check the named mismatches and the planted compiler error. |
-| 2 | Trial incomplete. Check the tool versions, hit counts and compiler. |
+| 1 | `CACHE-01` Reject this mode. Check the named mismatches and the planted compiler error. |
+| 2 | `CACHE-02` Trial incomplete. Check the tool versions, hit counts and compiler. |
 
 See the [path trial](../plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object).
 Keep shared caches off until you test the actual worker paths, access controls and cache outages.

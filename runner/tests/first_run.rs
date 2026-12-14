@@ -248,6 +248,125 @@ tool = "git harness"
         }
     }
 
+    fn workflow_project(revision: &str) -> String {
+        format!(
+            "{PROJECT}\n[forge]\nkind='github'\n[harness]\ncrate_dir=''\n\
+             template_repo='https://example.test/t'\nrunner_rev='{revision}'\n"
+        )
+    }
+
+    #[test]
+    fn pinned_sync_requires_a_valid_matching_revision_before_any_write() {
+        let root = sync_project("sync-revision");
+        let project = "harness/project.toml";
+        for pin in ["", "not-a-commit", &"1".repeat(40), &"2".repeat(64)] {
+            write(&root, project, &workflow_project(pin));
+            let result = workflow_sync(&root, &["--pinned"]);
+            assert_eq!(result.status.code(), Some(1), "{result:?}");
+            let text = String::from_utf8(result.stdout).unwrap();
+            assert!(text.contains("no files written"), "{text}");
+            if pin.len() >= 40 {
+                assert!(text.contains(pin) && text.contains("revision"), "{text}");
+            } else {
+                assert!(text.contains("runner_rev"), "{text}");
+            }
+            assert!(!root.join(".github").exists());
+            assert_eq!(
+                std::fs::read_to_string(root.join("AGENTS.md")).unwrap(),
+                AGENTS
+            );
+        }
+    }
+
+    #[test]
+    fn pinned_sync_does_not_send_the_upgrade_back_to_the_old_runner() {
+        let root = sync_project("sync-stale");
+        let project = "harness/project.toml";
+        write(&root, project, &workflow_project(&"1".repeat(40)));
+        assert_sync(&root, &[], 0);
+        commit(&root, "old runner");
+        git(&root, &["switch", "-q", "-c", "trial"]);
+        let next = workflow_project(&"2".repeat(64));
+        write(&root, project, &next);
+        commit(&root, "upgrade");
+        let held = workflow_sync(&root, &["--pinned"]);
+        assert_eq!(held.status.code(), Some(1), "{held:?}");
+        let text = String::from_utf8(held.stdout).unwrap();
+        assert!(text.contains("harness.runner_rev"), "{text}");
+        assert!(!text.contains("Install runner"), "{text}");
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        let stale = workflow_sync(&root, &["--pinned"]);
+        assert_eq!(stale.status.code(), Some(1), "{stale:?}");
+        assert!(
+            String::from_utf8(stale.stdout)
+                .unwrap()
+                .contains(&"2".repeat(64))
+        );
+        git(&root, &["diff", "--exit-code"]);
+    }
+
+    #[test]
+    fn pinned_sync_waits_for_the_settings_merge_and_checks_the_result() {
+        let root = sync_project("sync-migration");
+        let build = env!("HARNESS_BUILD_REVISION");
+        let project = "harness/project.toml";
+        let initial = workflow_project(build);
+        write(&root, project, &initial);
+        write(
+            &root,
+            "harness/harness.lock",
+            "version=1\ntemplate_version='0.1.0'\n",
+        );
+        let pinned = ["--pinned"];
+        if build == "unknown" {
+            assert_sync(&root, &pinned, 1);
+            return;
+        }
+        assert_sync(&root, &pinned, 0);
+        commit(&root, "current settings");
+        git(&root, &["switch", "-q", "-c", "trial"]);
+        write(
+            &root,
+            project,
+            &format!("{initial}\n[ci]\nsetup=['echo trial-marker']\n"),
+        );
+        commit(&root, "change setup");
+        let ci = ".github/workflows/ci.yml";
+        let scheduled = ".github/workflows/scheduled.yml";
+        let before = std::fs::read(root.join(scheduled)).unwrap();
+        std::fs::remove_file(root.join(scheduled)).unwrap();
+        let held = workflow_sync(&root, &pinned);
+        assert_eq!(held.status.code(), Some(1), "{held:?}");
+        let text = String::from_utf8(held.stdout).unwrap();
+        assert!(
+            text.contains("ci.setup") && !text.contains("trial-marker"),
+            "{text}"
+        );
+        assert!(!root.join(scheduled).exists());
+        git(&root, &["branch", "-f", "trunk", "HEAD"]);
+        let original = std::fs::read(root.join(ci)).unwrap();
+        write(&root, ci, "local edits\n");
+        assert_sync(&root, &pinned, 1);
+        assert!(!root.join(scheduled).exists());
+        assert_eq!(std::fs::read(root.join(ci)).unwrap(), b"local edits\n");
+        git(
+            &root,
+            &["diff", "--exit-code", "--", "harness/harness.lock"],
+        );
+        std::fs::write(root.join(ci), original).unwrap();
+        assert_sync(&root, &pinned, 0);
+        assert_ne!(std::fs::read(root.join(scheduled)).unwrap(), before);
+        assert!(
+            std::fs::read_to_string(root.join(ci))
+                .unwrap()
+                .contains("trial-marker")
+        );
+        assert_sync(&root, &["--check", "--fail-held"], 0);
+        commit(&root, "regenerate workflows");
+        assert_sync(&root, &pinned, 0);
+        git(&root, &["diff", "--exit-code"]);
+    }
+
     #[test]
     fn sync_can_fail_on_held_settings_without_writing_files() {
         let root = sync_project("sync-held");

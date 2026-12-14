@@ -202,8 +202,9 @@ env_passthrough = ["TEST_SERVICE_URL"]
 - Fixed step `env` values take precedence. Built-in checks do not accept this option.
 - Project `[repo] env_passthrough` and built-in variables still apply to all programs.
   Remove any project rule that already shares this address, including prefix rules.
-- The runner withholds the parent `GH_TOKEN` even for a project prefix match.
-  Keep secrets off the worker. A program can pass its environment to child processes.
+- The runner withholds the parent `GH_TOKEN` from program steps and test list commands.
+  Built-in checks can inherit other variables. Programs can pass values to their children.
+  Use public test data only. See [T-01](../THREATS.md#t-01).
 
 Stop the service after the job. Discard the worker after cancellation.
 A service in another job cannot supply a loopback address to this job.

@@ -124,15 +124,25 @@ pub fn step_env_with(
             env.insert(name.clone(), value.clone());
         }
     }
-    for (name, value) in own {
-        env.insert(OsString::from(name), OsString::from(value));
-    }
+    apply_fixed(&mut env, own, System::current());
     let tail = env.remove(OsStr::new("PATH")).unwrap_or_default();
     env.insert(
         OsString::from("PATH"),
         tools::pinned_path(tools_root, &tail)?,
     );
     Ok(env)
+}
+
+fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
+    if system == System::Windows && !own.is_empty() {
+        env.retain(|name, _| {
+            !own.keys()
+                .any(|key| name.eq_ignore_ascii_case(OsStr::new(key)))
+        });
+    }
+    for (name, value) in own {
+        env.insert(OsString::from(name), OsString::from(value));
+    }
 }
 
 /// Match the extra project and step names. Keep the review token out of both lists.
@@ -655,6 +665,17 @@ mod tests {
             write_log(&spec, &run, None).unwrap();
             assert_eq!(std::fs::read(&spec.log).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn fixed_values_replace_equivalent_parent_names() {
+        let mut env = Env::from([("test_endpoint".into(), "parent".into())]);
+        let own = BTreeMap::from([("TEST_ENDPOINT".to_owned(), "fixed".to_owned())]);
+        apply_fixed(&mut env, &own, System::Other);
+        assert_eq!(env[OsStr::new("test_endpoint")], "parent");
+        assert_eq!(env[OsStr::new("TEST_ENDPOINT")], "fixed");
+        apply_fixed(&mut env, &own, System::Windows);
+        assert_eq!(env, Env::from([("TEST_ENDPOINT".into(), "fixed".into())]));
     }
 
     #[test]

@@ -233,6 +233,7 @@ fn names(
         Command::new(run_step::resolve_program(program, &path))
             .args(args)
             .envs(&path)
+            .env_remove("GH_TOKEN")
             .current_dir(folder),
         deadline,
     )?;

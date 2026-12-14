@@ -81,9 +81,9 @@ mod tests {
                 "version = 4\n\n[[package]]\nname='harness'\nversion='0.1.0'\n",
             )
             .unwrap();
-            fs::write(
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("ci-branch.sh"),
                 root.join("runner/ci-branch.sh"),
-                include_str!("../ci-branch.sh"),
             )
             .unwrap();
             fs::write(
@@ -92,6 +92,16 @@ mod tests {
             )
             .unwrap();
             root
+        }
+
+        // A restored checkout can be older than the test executable. Read both inputs at run time.
+        fn install_line() -> String {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../harness/project.toml");
+            let project = super::table(&fs::read_to_string(path).unwrap());
+            project["ci"]["install_harness"]
+                .as_str()
+                .unwrap()
+                .to_owned()
         }
 
         fn install(root: &Path, job: &str, line: &str) -> Command {
@@ -127,11 +137,10 @@ mod tests {
         #[test]
         fn branch_install_shares_only_the_fast_jobs_own_target() {
             let root = workspace();
-            let project = super::table(super::PROJECT);
-            let line = project["ci"]["install_harness"].as_str().unwrap();
+            let line = install_line();
             let mut targets = Vec::new();
             for (job, expected) in [("fast", "true\n"), ("full", "false\n")] {
-                let result = install(&root, job, line).output().unwrap();
+                let result = install(&root, job, &line).output().unwrap();
                 assert!(result.status.success(), "{result:?}");
                 assert!(!root.join("shared").exists(), "used shared Cargo output");
                 let path = fs::read_to_string(root.join("path")).unwrap();
@@ -149,12 +158,19 @@ mod tests {
             }
             assert_ne!(targets[0], targets[1]);
             assert!(!root.join("env").exists());
+            fs::remove_dir_all(&root).unwrap();
+        }
+
+        #[test]
+        fn branch_install_exports_nothing_on_compiler_error() {
+            let root = workspace();
+            let line = install_line();
             fs::write(
                 root.join("runner/src/main.rs"),
                 "compile_error!(\"planted\");",
             )
             .unwrap();
-            let failure = install(&root, "fast", line).output().unwrap();
+            let failure = install(&root, "fast", &line).output().unwrap();
             assert!(!failure.status.success());
             assert!(String::from_utf8_lossy(&failure.stderr).contains("planted"));
             assert!(!root.join("path").exists());
@@ -168,15 +184,15 @@ mod tests {
 
             let root = workspace();
             let cargo = root.join("cargo");
-            // Keep the output pipe open. If the shell exits alone, output() sees the late write.
+            // The FIFO has no writer. Bound the reader even if only the installer shell dies.
             fs::write(
                 &cargo,
-                "#!/bin/sh\ntrap '' TERM\necho started\nsleep 2\necho late\n",
+                "#!/bin/sh\ntrap '' TERM\nmkfifo wait || exit 1\necho started\n\
+                 timeout --foreground -s KILL 3 cat wait\necho late\n",
             )
             .unwrap();
             fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
-            let project = super::table(super::PROJECT);
-            let line = project["ci"]["install_harness"].as_str().unwrap();
+            let line = install_line();
             let short = line.replace(" 480 ", " 0.3 ");
             assert_ne!(short, line);
             let result = install(&root, "fast", &short)

@@ -4357,3 +4357,6 @@ On Linux, run `cargo test --locked --offline --test dogfood branch_install` in `
 The previous command wrote to a shared path. The trial checks fast and full in the same parent folder.
 It plants a compiler error and requires a failed install with no path or environment output.
 After the setting merges, run `harness sync`. Only the four install lines in the two workflows should change.
+The regression uses a FIFO with a bounded reader. Restore the earlier command and its timestamp after compiling the test.
+A compiled copy of the setting kept the earlier result. Read the current command and script at test time.
+The same executable caught the old command and passed all three cases on ten runs with the repair.

@@ -8,6 +8,8 @@ use crate::verify::run_step::Deadline;
 #[derive(Debug, Default)]
 pub struct CheckRun {
     pub(crate) phases: Phases,
+    /// Why the check cannot pass even if some units returned results.
+    pub(crate) incomplete: Option<&'static str>,
     pub(crate) deadline: Option<Deadline>,
 }
 

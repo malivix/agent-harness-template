@@ -87,6 +87,26 @@ class GateReport(unittest.TestCase):
         self.assertIn("REPORT style was FAIL 3 failing findings", result)
         self.assertIn("exit 0", result)
 
+    def test_partial_lists_require_private_review_without_losing_the_count(self):
+        gate = self.verify()
+        prefix = "PASS      test-lists: 2 examined in 0.1 s, 1 findings on rows that do not gate"
+        for label in (prefix, "REPORT    test-lists: 1 findings, 2 examined in 0.1 s"):
+            gate["lines"][3] = label + ", partial lists: web not compared, PRIVATE-TOOL is not installed"
+            self.path.write_text(json.dumps(gate))
+            report = self.read_report(1)
+            self.assertIn("1 findings", report)
+            self.assertIn("inspect gate.json lines[3] privately", report)
+            self.assertNotIn("PRIVATE", report)
+        gate["lines"][3] = ("REPORT    test-lists: was UNKNOWN: head test collection failed, "
+                            "partial lists: web not compared, head list failed")
+        self.path.write_text(json.dumps(gate))
+        self.assertIn("was UNKNOWN", self.read_report(1))
+        for bad in (prefix + ", partial lists: ", prefix + ", unknown detail",
+                    prefix.replace("2 examined", "0 examined") + ", partial lists: web not compared, missing"):
+            gate["lines"][3] = bad
+            self.path.write_text(json.dumps(gate))
+            self.read_report(2)
+
     def test_rejects_bad_record(self):
         gate = self.verify()
         lines = gate["lines"]

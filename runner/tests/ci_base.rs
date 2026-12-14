@@ -413,6 +413,144 @@ tool='syn'
     }
 
     #[cfg(unix)]
+    fn language_inventory(name: &str, stage: &str, web: &str) -> Repo {
+        let repo = workspace(
+            name,
+            &format!("{HEAD}[[full]]\nid='test-lists'\ncheck='test-lists'\n"),
+        );
+        repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
+        repo.write(
+            "harness/quality.toml",
+            &format!(
+                "version=1
+[[row]]
+qm='QM-40'
+step='test-lists'
+tier='full (CI)'
+mode='{stage}'
+stage='{stage}'
+threshold='0'
+direction='down'
+tool='cat'
+"
+            ),
+        );
+        repo.write(
+            "harness/project.toml",
+            &format!(
+                "version=1
+[[test_list]]
+unit='web'
+path='web'
+argv=['{web}','cases']
+[[test_list]]
+unit='api'
+path='api'
+argv=['cat','cases']
+"
+            ),
+        );
+        repo.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        repo.write("web/README.md", "old project");
+        repo
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_inventory_keeps_both_the_removal_and_the_uncompared_unit() {
+        for (stage, code) in [("report", 0), ("gate", 1)] {
+            let repo = language_inventory(&format!("partial-list-{stage}"), stage, "cat");
+            repo.write("api/cases", "keep\ngone\n");
+            let base = repo.commit("list packages");
+            repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+            repo.write("api/cases", "keep\n");
+            repo.write("web/cases", "present\n");
+            repo.commit("change both packages");
+            let (output, dir) = run_inventory_step(&repo, "test-lists");
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(code), "{text}");
+            let record: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(dir.join("quality/test-lists.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(record["examined"], 2, "{record}");
+            assert_eq!(record["findings"].as_array().unwrap().len(), 1);
+            assert!(
+                record["findings"][0]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("`gone`")
+            );
+            assert!(text.contains("`gone`"), "{text}");
+            let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
+            for evidence in [&text, &gate] {
+                assert!(
+                    evidence.contains("web not compared") && evidence.contains("merge base"),
+                    "{evidence}"
+                );
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_inventory_cannot_hide_an_empty_head_list() {
+        let repo = language_inventory("empty-and-skipped", "report", "missing-web-tool");
+        repo.write("api/cases", "");
+        let base = repo.commit("list packages");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("README.md", "head");
+        repo.commit("change head");
+        let (output, dir) = run_inventory_step(&repo, "test-lists");
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
+        for evidence in [&text, &gate] {
+            assert!(
+                evidence.contains("UNKNOWN") && evidence.contains("web not compared"),
+                "{evidence}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_head_inventory_still_compares_the_other_unit() {
+        for (stage, verdict) in [("report", "UNKNOWN"), ("gate", "FAIL")] {
+            let repo = language_inventory(&format!("failed-head-{stage}"), stage, "cat");
+            repo.write("api/cases", "keep\ngone\n");
+            repo.write("web/cases", "same\n");
+            let base = repo.commit("list packages");
+            repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+            repo.write("api/cases", "keep\n");
+            std::fs::remove_file(repo.root.join("web/cases")).unwrap();
+            repo.commit("change both packages");
+            let (output, dir) = run_inventory_step(&repo, "test-lists");
+            let text = stdout(&output);
+            assert_eq!(output.status.code(), Some(1), "{text}");
+            let record: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(dir.join("quality/test-lists.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(record["examined"], 1, "{record}");
+            assert_eq!(record["findings"].as_array().unwrap().len(), 2);
+            let gate = std::fs::read_to_string(dir.join("gate.json")).unwrap();
+            for evidence in [&text, &gate] {
+                assert!(
+                    evidence.contains(verdict)
+                        && evidence.contains("web not compared")
+                        && evidence.contains("`gone`"),
+                    "{evidence}"
+                );
+            }
+        }
+    }
+
+    #[cfg(unix)]
     #[test]
     fn language_test_listing_does_not_inherit_the_review_token() {
         let repo = inventory("list-token", None);

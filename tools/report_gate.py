@@ -69,6 +69,15 @@ def describe(label, reason, index):
             require(prior in LABELS and prior != "REPORT" and detail.strip(), "bad original status")
             summary, is_uncertain = describe(prior, detail, index)
             return f"was {prior} {summary}".rstrip(), is_uncertain or prior != "PASS"
+    summary, marker, gaps = reason.partition(", partial lists: ")
+    if marker and label in ("PASS", "REPORT"):
+        require(gaps.isascii() and gaps.isprintable() and " not compared, " in gaps,
+                "invalid list comparison note")
+        count, _ = describe(label, summary, index)
+        require(re.fullmatch(r"[1-9][0-9]* findings", count),
+                "expected findings with a partial list")
+        return f"{count}, inspect gate.json lines[{index}] privately", True
+    if label == "REPORT":
         match = re.fullmatch(r"([0-9]+ findings), " + EXAMINED, reason)
         require(match, "invalid report count")
         return match[1], False

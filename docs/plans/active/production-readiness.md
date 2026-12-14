@@ -30,6 +30,10 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [partial list trial](#can-one-unit-hide-a-missing-test-list) covers language lists, check output,
+check state, verification, the row renderer, CI tests, the gate reader and its tests,
+both threat models, harness standard, design, rulings and this plan.
+
 The [panic location trial](#can-a-panic-path-contain-an-xml-tag) covers the nextest parser and its tests,
 the root threat model, design, rulings and this plan.
 
@@ -3990,3 +3994,37 @@ Read the archived `quality/test-all.json`. Restore 4 and repeat.
 
 Run `cargo test --locked --offline --lib panic_path_` in `runner/` for the five parser cases.
 The location is a diagnostic hint. The reader does not verify the file or combine separate XML text segments.
+
+## Can one unit hide a missing test list?
+
+Yes. Compare `95d4750` and R-230 on Linux and macOS ARM64.
+Use a disposable feature branch with two `[[test_list]]` commands, each running `cat cases`.
+Give `api` two names and `web` one. Run `harness verify full --ci --step test-lists`.
+Read the header in `gate.json` and the count and findings in `quality/test-lists.json`.
+
+| Web condition | Before, no removal | R-230, no removal |
+| --- | --- | --- |
+| Both lists work | PASS | PASS |
+| No base file or missing head tool | SKIP | SKIP with unit |
+| Tool disappears after head or no base folder | PASS | SKIP with unit |
+| Head command exits 1 | Exit 1, zero names | Exit 1, two API names |
+| Missing head tool and both API files empty | SKIP, exit 0 | UNKNOWN, exit 1 |
+
+For the first four rows, repeat with one API name removed.
+Use a tool that renames itself after startup to simulate disappearance.
+Remove only the web head file to make its command fail.
+Run all 13 cases with QM-40 at report and gate. Each host gave the same 26 outcomes per version.
+The control lost both API removals when the web head command failed.
+R-230 kept all 12 removals per host. Each partial comparison kept a reason in the header.
+The count measures listed names at the head. It cannot prove complete coverage.
+
+In `runner/`, run `cargo test --locked --offline --lib test_lists::` and
+`cargo test --locked --offline --test ci_base inventory`.
+For the reader, run `python3 -B -m unittest tools.test_report_gate` at the root.
+On macOS, four full runs with a removal and a failed web command gave reader exit 1 for inspection.
+The reader withheld the private detail. The project fixture lacked a generated policy, so drift checks skipped.
+
+**64-unit check.** Add 62 more units like web, each with a missing base file and one head test.
+Remove the API test. Both hosts retained the removal, showed ten gaps and counted 53 more.
+The report and gate runs took 0.31 and 0.28 seconds on Linux, 3.81 and 5.55 seconds on macOS.
+These are single observations with small files and local commands.

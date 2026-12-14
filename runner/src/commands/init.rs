@@ -286,7 +286,7 @@ fn tools_lines(root: &Path, vcs: &str) -> Result<Vec<String>, HarnessError> {
         let absent = if later {
             !crate::config::tools::binary_path(&tools_root, &tool.key).is_file()
         } else {
-            !super::tools_install::trusted_install(&tools_root, tool)?
+            !super::tools_install::trusted_for(&tools_root, tool, gates.as_ref(), None)?
         };
         if absent {
             quick |= gates.as_ref().is_some_and(|gates| {

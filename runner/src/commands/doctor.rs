@@ -3,13 +3,14 @@
 use std::path::Path;
 use std::process::Command;
 
-use super::Report;
 use super::tools_install::only_scheduled;
+use super::{Report, tool_probe};
 use crate::config::gates::GatesFile;
 use crate::config::project::Project;
-use crate::config::tools::{Installed, ToolsFile, probe_installed};
+use crate::config::tools::{Installed, ToolsFile};
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
+use crate::verify::run_step::{Listing, capture_output};
 
 mod doctor_facts;
 pub use doctor_facts::DoctorFacts;
@@ -39,19 +40,32 @@ pub struct ToolFact {
 }
 
 /// The first line of a program's stdout, when it runs and succeeds.
-fn first_line(program: &str, args: &[&str], folder: &Path) -> Option<String> {
-    let output = Command::new(program)
+fn first_line(program: &str, args: &[&str], folder: &Path) -> Result<Option<String>, HarnessError> {
+    let mut command = Command::new(program);
+    command
         .env_remove("GH_TOKEN")
         .args(args)
-        .current_dir(folder)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let line = text.lines().next()?.trim();
-    (!line.is_empty()).then(|| line.to_owned())
+        .current_dir(folder);
+    let deadline = tool_probe::setup_deadline(None);
+    let result = capture_output(&mut command, Some(deadline)).map_err(|error| {
+        HarnessError::Environment {
+            what: format!("doctor probe {program} failed: {error}"),
+            install: "check the command time and output size".to_owned(),
+        }
+    })?;
+    let line = match result {
+        Listing::Output(output) if output.status == Some(0) => {
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .next()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+        }
+        Listing::Output(_) | Listing::StartError(_) => None,
+    };
+    deadline.check()?;
+    Ok(line)
 }
 
 /// Reads the facts from the machine. No tool is installed or changed.
@@ -73,7 +87,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
         tools.push(ToolFact {
             key: tool.key.clone(),
             pinned: tool.version.clone(),
-            installed: probe_installed(root, tool)?,
+            installed: tool_probe::installed(root, tool, gates.as_ref(), None)?,
             ci_only: tool.ci_only,
             scheduled_only: gates
                 .as_ref()
@@ -83,10 +97,10 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
     let git = &project.git;
     let git_on = crate::vcs::is_git(root, &project);
     Ok(DoctorFacts {
-        toolchain: probes(&project.doctor.probes, root),
+        toolchain: probes(&project.doctor.probes, root)?,
         tools,
         hooks_path: if git_on {
-            first_line("git", &["config", "core.hooksPath"], root)
+            first_line("git", &["config", "core.hooksPath"], root)?
         } else {
             None
         },
@@ -101,17 +115,18 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
 
 /// The first line of each `[doctor] probes` argv, joined by `; `. A probe that does not run
 /// says `<program> not found`. `None` when no probe runs.
-fn probes(probes: &[Vec<String>], root: &Path) -> Option<String> {
-    let lines: Vec<String> = probes
-        .iter()
-        .filter_map(|argv| {
-            let (program, args) = argv.split_first()?;
+fn probes(probes: &[Vec<String>], root: &Path) -> Result<Option<String>, HarnessError> {
+    let mut lines = Vec::new();
+    for argv in probes {
+        if let Some((program, args)) = argv.split_first() {
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            Some(first_line(program, &args, root).unwrap_or_else(|| format!("{program} not found")))
-        })
-        .collect();
+            lines.push(
+                first_line(program, &args, root)?.unwrap_or_else(|| format!("{program} not found")),
+            );
+        }
+    }
     let ran = lines.iter().any(|line| !line.ends_with(" not found"));
-    (ran || lines.len() > 1).then(|| lines.join("; "))
+    Ok((ran || lines.len() > 1).then(|| lines.join("; ")))
 }
 
 /// True when the hook at `path` is a file git can run. On unix, all three execute bits are set.
@@ -238,15 +253,15 @@ pub fn quiet(facts: &DoctorFacts) -> (Vec<String>, ExitCode) {
 }
 
 /// The report of a folder with no project, such as right after the runner is installed.
-fn no_project(folder: &Path) -> Vec<String> {
-    let git = first_line("git", &["--version"], folder);
-    vec![
+fn no_project(folder: &Path) -> Result<Vec<String>, HarnessError> {
+    let git = first_line("git", &["--version"], folder)?;
+    Ok(vec![
         format!("runner: {}", env!("CARGO_PKG_VERSION")),
         git.unwrap_or_else(|| "git: not found; a project with no VCS needs none".to_owned()),
         "doctor: ok; no harness project here. Next: run `harness init` in a project folder, \
          then `harness doctor` again"
             .to_owned(),
-    ]
+    ])
 }
 
 /// Runs the command for the main checkout. `--quiet` prints the [`quiet`] report.
@@ -265,7 +280,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         let lines = if quiet_run {
             Vec::new()
         } else {
-            no_project(&here)
+            no_project(&here)?
         };
         return Ok(Report {
             lines,

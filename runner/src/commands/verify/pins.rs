@@ -12,7 +12,8 @@
 //! and a CI runner, where `GITHUB_ACTIONS` or `CI` is set, never honour the variable (plan 3
 //! decision log, an owner-reversible ruling).
 
-use crate::verify::run_step::{Deadline, Listing, capture_output};
+use super::super::tool_probe::probe_before;
+use crate::verify::run_step::Deadline;
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::OsStr;
 use std::path::Path;
@@ -146,29 +147,6 @@ pub(super) fn check(
         }
     }
     Ok(unpinned)
-}
-
-/// Check the deadline again after parsing, even for an absent tool.
-fn probe_before(
-    path: &Path,
-    tool: &tools::Tool,
-    deadline: Option<Deadline>,
-) -> Result<Installed, HarnessError> {
-    let result = tools::probe_with(path, tool, |command| {
-        match capture_output(command, deadline)? {
-            Listing::StartError(error) => Err(error),
-            Listing::Output(output) => tools::reported_version(
-                output.status,
-                &output.stdout,
-                &output.stderr,
-                deadline.map(|d| d.start + d.limit),
-            ),
-        }
-    })?;
-    if let Some(limit) = deadline {
-        limit.check()?;
-    }
-    Ok(result)
 }
 
 /// Check the shared recipe only after a pin fails. A reinstall cannot resolve

@@ -15,6 +15,7 @@ mod pinned;
 pub mod ratchet_update;
 mod stats;
 pub mod sync;
+mod tool_probe;
 pub mod tools_install;
 mod trust_cmd;
 pub mod upgrade;

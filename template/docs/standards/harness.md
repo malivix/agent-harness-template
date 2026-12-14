@@ -130,6 +130,12 @@ The first selected step for each key supplies the version check's `timeout_s`.
 The check and any local fallback share that limit and the remaining fast tier time.
 Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.
 Each step keeps its own command and time limit.
+
+For each tool version command, `init`, `tools install` and `doctor` use the first applicable `timeout_s`.
+With `--tier`, use only that tier. Otherwise, check fast, full and scheduled in order.
+Use the fast tier limit for a tool without a matching step and for each other doctor probe.
+A timeout or excess output stops setup with exit 4. These limits exclude downloads and builds.
+
 For pinned steps, `PATH` starts with the main checkout's `.harness/tools/bin`. Other steps can use project tools first.
 
 Local runs in one checkout share `.artifacts/verify.lock`. A second run waits.

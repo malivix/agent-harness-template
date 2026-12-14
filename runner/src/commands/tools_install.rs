@@ -4,11 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::Report;
+use super::{Report, tool_probe};
 use crate::config::gates::{Action, GatesFile, Step};
-use crate::config::tools::{
-    Install, Installed, Tool, ToolsFile, bin_folder, binary_path, probe_installed,
-};
+use crate::config::tools::{Install, Installed, Tool, ToolsFile, bin_folder, binary_path};
 use crate::exit::{ExitCode, HarnessError};
 use crate::hash::sha256_file;
 use crate::repo;
@@ -551,6 +549,16 @@ pub fn record_path(root: &Path, key: &str) -> PathBuf {
 ///
 /// Returns the error of hashing the copy or of running it.
 pub fn trusted_install(root: &Path, tool: &Tool) -> Result<bool, HarnessError> {
+    let gates = GatesFile::load(root).ok();
+    trusted_for(root, tool, gates.as_ref(), None)
+}
+
+pub(super) fn trusted_for(
+    root: &Path,
+    tool: &Tool,
+    gates: Option<&GatesFile>,
+    tier: Option<Tier>,
+) -> Result<bool, HarnessError> {
     let program = binary_path(root, &tool.key);
     let Ok(recorded) = std::fs::read_to_string(record_path(root, &tool.key)) else {
         return Ok(false);
@@ -558,7 +566,7 @@ pub fn trusted_install(root: &Path, tool: &Tool) -> Result<bool, HarnessError> {
     if !program.is_file() || sha256_file(&program)? != recorded.trim() {
         return Ok(false);
     }
-    Ok(probe_installed(root, tool)? == Installed::Version(tool.version.clone()))
+    Ok(tool_probe::installed(root, tool, gates, tier)? == Installed::Version(tool.version.clone()))
 }
 
 /// Writes the record of the copy of `tool` that install just wrote.
@@ -664,7 +672,8 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     } else if skip_scheduled {
         Some(GatesFile::load(&root)?)
     } else {
-        None
+        // A complete install also works before the project has valid gates.
+        GatesFile::load(&root).ok()
     };
     let mut lines = Vec::new();
     let mut deferred = Vec::new();
@@ -686,13 +695,16 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             ));
             continue;
         }
-        if trusted_install(&root, tool)? {
+        if trusted_for(&root, tool, gates.as_ref(), tier)? {
             lines.push(format!("{} {}: already installed", tool.key, tool.version));
             continue;
         }
         remove_untrusted(&root, tool)?;
         install_one(&root, tool)?;
-        verify_installed(tool, &probe_installed(&root, tool)?)?;
+        verify_installed(
+            tool,
+            &tool_probe::installed(&root, tool, gates.as_ref(), tier)?,
+        )?;
         write_record(&root, tool)?;
         lines.push(format!("{} {}: installed", tool.key, tool.version));
     }

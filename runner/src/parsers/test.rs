@@ -21,6 +21,7 @@
 //!
 //! [nextest `JUnit` support]: https://nexte.st/docs/machine-readable/junit/
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -54,7 +55,7 @@ pub(crate) enum FailureKind {
 pub(crate) const REPORT: &str = "target/nextest/default/junit.xml";
 
 /// What to check when nextest exits successfully without usable results.
-pub(super) const REPORT_FIX: &str = "check target/nextest/default/junit.xml for a fresh report with matching totals and distinct test names per binary";
+pub(super) const REPORT_FIX: &str = "check `target/nextest/default/junit.xml` for a fresh report with matching totals and distinct test names per binary";
 
 /// How much older than the step's start the report may look, for file systems that keep
 /// coarse times.
@@ -267,28 +268,91 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
     Some(cases)
 }
 
+/// Read selected attributes on field boundaries. A repeated field is ambiguous.
+fn fields<'a, const N: usize>(tag: &'a str, keys: [&str; N]) -> Option<[Option<&'a str>; N]> {
+    let mut values = [None; N];
+    let mut rest = tag.get(element_name(tag)?.len()..)?;
+    loop {
+        let next = rest.trim_ascii_start();
+        if matches!(next, "" | "/") {
+            return Some(values);
+        }
+        if next.len() == rest.len() {
+            return None;
+        }
+        let (key, assignment) = next.split_once('=')?;
+        let key = key.trim_ascii_end();
+        if key.is_empty() || key.contains(char::is_whitespace) {
+            return None;
+        }
+        let quoted = assignment.trim_ascii_start();
+        let quote = quoted.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+        let (value, tail) = quoted[1..].split_once(quote)?;
+        if let Some(index) = keys.iter().position(|&k| k == key)
+            && values[index].replace(value).is_some()
+        {
+            return None;
+        }
+        rest = tail;
+    }
+}
+
+/// Decode an identity once, so literal and escaped names compare equally.
+fn identity(value: &str) -> Option<Cow<'_, str>> {
+    if value.contains(['<', '\r', '\n', '\t']) || value.trim().is_empty() {
+        return None;
+    }
+    if !value.contains('&') {
+        return Some(Cow::Borrowed(value));
+    }
+    let mut decoded = String::new();
+    let mut rest = value;
+    while let Some((before, reference)) = rest.split_once('&') {
+        let (entity, after) = reference.split_once(';')?;
+        decoded.push_str(before);
+        decoded.push(match entity {
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "apos" => '\'',
+            "quot" => '"',
+            _ => {
+                let number = entity.strip_prefix('#')?;
+                let code = if let Some(hex) = number.strip_prefix('x') {
+                    u32::from_str_radix(hex, 16).ok()?
+                } else {
+                    number.parse().ok()?
+                };
+                char::from_u32(code)?
+            }
+        });
+        rest = after;
+    }
+    decoded.push_str(rest);
+    (!decoded.trim().is_empty()).then_some(Cow::Owned(decoded))
+}
+
 /// A summary cannot establish a pass without matching case results.
 fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
-    let total = attribute(tag, "tests")?.parse::<u64>().ok()?;
+    let [total, failures, errors] = fields(tag, ["tests", "failures", "errors"])?;
+    let total = total?.parse::<u64>().ok()?;
     if total != u64::try_from(cases.len()).ok()? {
         return None;
     }
     let mut seen = HashSet::with_capacity(cases.len());
     for case in cases {
-        let binary = attribute(case.tag, "classname")?;
-        let name = attribute(case.tag, "name")?;
-        if binary.is_empty() || name.is_empty() || !seen.insert((binary, name)) {
+        let [binary, name] = fields(case.tag, ["classname", "name"])?;
+        if !seen.insert((identity(binary?)?, identity(name?)?)) {
             return None;
         }
     }
-    if cases.iter().all(|case| case.failure.is_none()) {
-        for field in ["failures", "errors"] {
-            if let Some(value) = attribute(tag, field)
-                && value.parse::<u64>() != Ok(0)
-            {
-                return None;
-            }
-        }
+    if cases.iter().all(|case| case.failure.is_none())
+        && [failures, errors]
+            .into_iter()
+            .flatten()
+            .any(|value| value.parse::<u64>() != Ok(0))
+    {
+        return None;
     }
     Some(total)
 }

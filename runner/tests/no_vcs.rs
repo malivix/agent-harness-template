@@ -243,6 +243,30 @@ EOF
 
     #[cfg(unix)]
     #[test]
+    fn nextest_cannot_hide_a_failure_with_xml_spacing_or_quotes() {
+        let case = r#"<testcase classname="sample" name="one"/>"#;
+        for field in ["failures='1'", "\nerrors=\"1\"", "failures = \"1\""] {
+            let (output, lines) = nextest_report(&format!("tests=\"1\" {field}"), case);
+            assert_eq!(output.status.code(), Some(1), "{field}: {lines:?}");
+            assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_needs_distinct_nonblank_xml_identities() {
+        for name in ["&#111;ne", "&#x6F;ne", "  ", "&#32;"] {
+            let cases = format!(
+                r#"<testcase classname="a" name="one"/><testcase classname="a" name="{name}"/>"#
+            );
+            let (output, lines) = nextest_report(r#"tests="2""#, &cases);
+            assert_eq!(output.status.code(), Some(1), "{name}: {lines:?}");
+            assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");
         write(

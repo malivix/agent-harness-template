@@ -4777,15 +4777,17 @@ The upgrade job used the same checkout. Check direct repository access before yo
 **Proposed (R-255), 2026-12-14.** Yes, in an offline Linux x64 container on an ARM64 Mac.
 With one file the second build missed. With a [worker directory](../../guide/ci-tools.md#run-two-runner-revisions-on-one-worker), both builds restored.
 
-Use the candidate helper with separate locked Rust 1.100.0 musl builds of `3f35b57` and `fde86b3`.
+Use the helper at `765632d` with separate locked Rust 1.100.0 musl builds of `3f35b57` and `fde86b3`.
+Copy each archive to a separate file outside the directory. Check both file hashes.
+With the directory unset, confirm that only the first build restores from the first file.
 Run as a non-root user. Repeat three times with a fresh directory.
 
 | Trial per repeat | Result across three repeats |
 | --- | --- |
 | Four concurrent staging commands, two per build | 12 succeeded. Each directory held two complete archives. |
-| Twelve alternating jobs, four at a time | All 36 matched the original executable bytes and ran `doctor`. Median restore times were 421, 420 and 397 ms. |
+| Twelve alternating jobs, four at a time | All 36 matched the original executable bytes and ran `doctor`. Median restore times were 474, 484 and 468 ms. |
 | Swap the two archive pins | Six refusals. No installed file. |
-| Remove each archive while the single file remains available | Six refusals. The other build and each retry after repair passed. |
+| Remove each archive. Restore from its separate copy with the directory unset. Retry with both paths set. | All six direct restores passed. All six directory misses stopped. The other build and each retry after repair passed. |
 
 Time the helper only. Exclude checkout, byte comparison and `doctor`. These local times cannot predict hosted CI.
 The old builds supply test inputs. Existing workflows use their own pinned helper.

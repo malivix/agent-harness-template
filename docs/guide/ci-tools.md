@@ -119,23 +119,26 @@ The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-ru
 
 ## Run two runner revisions on one worker
 
-Use a separate file for each build. Keep the old file until its last job and the rollback window end.
+Keep the previous files and pins until the last job and the rollback window end.
+Older helpers ignore `HARNESS_RUNNER_DIR`. Keep `HARNESS_RUNNER_FILE` and its original bytes for those jobs.
 
-1. On a trusted builder, use the [reviewed build](#reuse-the-installed-runner) for each revision.
+1. For each new build, use a trusted checkout whose helper supports `--stage`.
+   Use the [reviewed build](#reuse-the-installed-runner) on the worker OS and CPU.
    Set `store` to an existing absolute directory on a local disk that supports hard links.
-   Run the helper on the worker OS and CPU.
 
    ```sh
    python3 -I -B tools/ci_runner.py "$rev" --stage "$image/bin/harness" "$store"
    ```
 
 2. Review the printed `runner_fingerprint` and `runner_archive` with that commit.
-   Put them under `[ci]`. Set `[harness] runner_rev` to the same commit.
+   If the previous helper supports the directory, copy its pinned file into the directory under the name below.
+   Recompression can change the archive hash.
+3. Before changing CI, make the directory read-only to jobs. Set `HARNESS_RUNNER_DIR` to its absolute path on each worker.
+   Keep both commits in any private mirror. Test both pinned helpers with their own files in separate job folders.
+   Check for `restored the pinned runner` on both revisions.
+4. Put the new pins under `[ci]`. Set `[harness] runner_rev` to the same commit.
    Follow the [two-PR procedure](README.md#5-the-owners-job).
-3. Make the directory read-only to jobs. Set `HARNESS_RUNNER_DIR` to its absolute path on each worker.
-   Keep both commits in any private mirror. Keep `HARNESS_RUNNER_FILE` for older helpers.
-4. Check the install log for `restored the pinned runner` on both revisions.
-   To roll back, use the earlier revision and both of its pins.
+   To roll back, use the earlier revision and its original pins.
 
 | Input | File in `HARNESS_RUNNER_DIR` |
 | --- | --- |
@@ -198,7 +201,7 @@ Review both hashes with the source commit. Follow the [two-PR procedure](README.
 
 | Value | Source |
 | --- | --- |
-| Empty or omitted | Original executable at `HARNESS_RUNNER_FILE` when the fingerprint is set. |
+| Empty or omitted | Native copy in the [worker directory](#run-two-runner-revisions-on-one-worker) or, if unset, at `HARNESS_RUNNER_FILE`. |
 | `file:HASH` | Use the [worker directory](#run-two-runner-revisions-on-one-worker) or set `HARNESS_RUNNER_FILE` to the absolute gzip path. |
 | `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
 

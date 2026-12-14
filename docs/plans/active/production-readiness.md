@@ -30,6 +30,9 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [retry trial](#can-one-report-hide-a-failed-attempt) covers the generic and nextest parsers,
+their tests, the root threat model, design, rulings and this plan.
+
 The [JUnit trial](#can-the-runner-assign-junit-paths) covers gate settings, verification, argument expansion,
 the generic parser, their tests, `no_vcs`, the interruption and gate report probes, the root threat model,
 the harness standard, pack guide, design, rulings and this plan.
@@ -3797,3 +3800,32 @@ Both failures belonged to the last unit. All 385 files per host remained distinc
 On macOS, pytest 9.2.0 and gotestsum built from v1.13.0 each ran one test.
 Each produced a pass, a failure and a pass after repair.
 These checks do not prove that every expected test ran or that XML contents are original.
+
+## Can one report hide a failed attempt?
+
+In `runner/`, run `cargo test --locked --offline --lib parsers::`.
+The [Surefire format](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html#output-flaky-re-run-information-in-test-report-xml)
+records failures and errors before a successful retry. When all attempts fail, the first failure or error remains.
+We tested each marker separately with synthetic XML. We did not run Maven.
+
+On Linux and macOS ARM64, use a shell step that copies one report and exits zero.
+Run `harness verify fast --step quick` with a fixed path and again with `{junit}`.
+
+| One test case | Generic parser on `7c0d70e` | R-224 |
+| --- | --- | --- |
+| No failed attempt | Pass | Pass |
+| `failure` or `error` | Fail | Fail |
+| `flakyFailure`, `flakyError`, `rerunFailure` or `rerunError` | Pass | Fail |
+
+Each failing case gave one finding. The nextest reader also missed the two retry error markers.
+On macOS, pytest and gotestsum each passed, failed on a fault and passed after repair.
+
+For a size check, copy 50,000 cases in one 2.29 MB report to the fixed path.
+Alternate debug runners for six pairs on macOS. Median step commands took 294 and 305 ms for a clean report.
+With a `flakyError` in the last case, the old runner passed six times. The new runner caught all six.
+This reader checks selected elements. It cannot verify the full XML schema or detect omitted attempts.
+
+**Review.** Append a failing suite to a passing one. Repeat with a partial start tag.
+The first revision stopped after the pass. On both hosts, each path now gives `UNKNOWN` and exit 1.
+Trailing whitespace, a comment and a processing instruction still permit a pass.
+A printed failure tag no longer changes the nextest retry message.

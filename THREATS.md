@@ -69,12 +69,12 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 
 | Field | Value |
 | --- | --- |
-| Paths | [Gate settings](runner/src/config/gates.rs), [unit expansion](runner/src/commands/verify/per_unit.rs), [report paths](runner/src/commands/verify/junit.rs), [program launch](runner/src/commands/verify.rs), [parser](runner/src/parsers/generic.rs) |
+| Paths | [Gate settings](runner/src/config/gates.rs), [unit expansion](runner/src/commands/verify/per_unit.rs), [report paths](runner/src/commands/verify/junit.rs), [program launch](runner/src/commands/verify.rs), [JUnit parser](runner/src/parsers/generic.rs), [shared case reader](runner/src/parsers/test.rs) |
 | Asset | The result of the current test attempt. |
-| Attacker | A worker that writes an earlier report after the next test finishes. |
+| Attacker | A worker that overwrites a later result or reports success after a failed attempt. |
 | STRIDE | Tampering |
-| Mitigation | Check the expanded ID before using it as a file component. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. |
-| Test | [Runner](runner/tests/no_vcs.rs) and [late writer](tools/probe_interruption.py) |
+| Mitigation | Check the expanded ID before using it as a file component. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. Read failure and error elements for all attempts. Ignore examples in captured output. |
+| Test | [Runner](runner/tests/no_vcs.rs), [late writer](tools/probe_interruption.py) and [retry cases](runner/src/parsers/generic.rs) |
 | Last review | 2026-12-14 |
 
 The checks cannot prove who wrote a file or prevent a replacement during a read.

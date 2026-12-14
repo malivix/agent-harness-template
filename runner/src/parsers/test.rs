@@ -14,8 +14,8 @@
 //! `examined` is the `tests` count of the root `testsuites` element: the tests run across all
 //! packages of the step. A missing, old or cut report gives `examined = 0`. The XML is read by
 //! hand, so no XML crate joins the dependency list. Only the root count and timestamp are read,
-//! and each `testcase` element with a `failure`, `error`, `flakyFailure` or `rerunFailure`
-//! child. A test that passed only on a retry is a finding, because QM-38 allows no retry.
+//! and each `testcase` with a failure or error in any attempt.
+//! A test that passed only on a retry is a finding, because QM-38 allows no retry.
 //!
 //! nextest exits with 4, `NO_TESTS_RUN` in nextest-metadata, when `--no-tests=fail` finds no
 //! test. Its finding asks for a test in the changed crate.
@@ -42,8 +42,12 @@ const NO_TEST_FIX: &str = "add a test to the changed crate";
 /// nextest's exit code when no test ran.
 const NO_TESTS_RUN: i32 = 4;
 
-/// The child elements that mark a failed attempt of a test case.
-const FAILED_ATTEMPTS: &[&str] = &["<failure", "<error", "<flakyFailure", "<rerunFailure"];
+/// A regular failure takes precedence over a retry marker in the same case.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FailureKind {
+    Regular,
+    Retry,
+}
 
 /// The report of the `default` profile, under the root. nextest keeps its store at
 /// `target/nextest` under the workspace root, even when `CARGO_TARGET_DIR` moves the build.
@@ -96,49 +100,167 @@ fn earliest(started: SystemTime) -> SystemTime {
     started.checked_sub(CLOCK_SLACK).unwrap_or(started)
 }
 
-/// The root `testsuites` start tag of a whole report stamped no earlier than `started`, and
-/// the text from that tag on. `None` for a cut, foreign or old report.
-pub(crate) fn report_root(text: &str, started: SystemTime) -> Option<(&str, &str)> {
-    let rest = &text[text.find("<testsuites")?..];
-    let tag = &rest[..rest.find('>')?];
-    if !tag.ends_with('/') && !rest.contains("</testsuites>") {
-        return None;
+/// The first element and the text after its start tag.
+pub(crate) fn report_root(mut text: &str) -> Option<(&str, &str)> {
+    let mut tag = next_tag(&mut text)?;
+    if tag.starts_with("!DOCTYPE ") {
+        tag = next_tag(&mut text)?;
     }
-    let stamp = rfc3339(&attribute(tag, "timestamp")?)?;
-    if stamp < earliest(started) {
-        return None;
-    }
-    Some((tag, rest))
+    Some((tag, text))
 }
 
-/// Each `testcase` of `rest` that ran: its start tag, and its body when one of its attempts
-/// failed. A case with a `skipped` child is left out. `None` for a case cut in the middle.
-pub(crate) fn test_cases(rest: &str) -> Option<Vec<(&str, Option<&str>)>> {
-    let mut cases = Vec::new();
-    for (start, _) in rest.match_indices("<testcase ") {
-        let case = &rest[start..];
-        let case_tag = &case[..case.find('>')?];
-        if case_tag.ends_with('/') {
-            cases.push((case_tag, None));
+/// Read one tag without its brackets. Skip examples in comments and CDATA.
+/// Return `None` at EOF or if a tag is incomplete.
+fn next_tag<'a>(rest: &mut &'a str) -> Option<&'a str> {
+    while let Some((_, start)) = rest.split_once('<') {
+        let skip = if start.starts_with("![CDATA[") {
+            Some("]]>")
+        } else if start.starts_with("!--") {
+            Some("-->")
+        } else if start.starts_with('?') {
+            Some("?>")
+        } else {
+            None
+        };
+        if let Some(end) = skip {
+            *rest = start.split_once(end)?.1;
             continue;
         }
-        let body = &case[case_tag.len()..case.find("</testcase>")?];
-        if body.contains("<skipped") {
-            continue;
-        }
-        let failed = FAILED_ATTEMPTS.iter().any(|child| body.contains(child));
-        cases.push((case_tag, failed.then_some(body)));
+        let index = tag_end(start)?;
+        *rest = &start[index + 1..];
+        return Some(&start[..index]);
     }
+    None
+}
+
+/// An attribute can contain a literal greater-than sign.
+fn tag_end(start: &str) -> Option<usize> {
+    let mut quote = None;
+    for (index, byte) in start.bytes().enumerate() {
+        match quote {
+            Some(open) if open == byte => quote = None,
+            None if matches!(byte, b'\'' | b'"') => quote = Some(byte),
+            None if byte == b'>' => return Some(index),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn element_name(tag: &str) -> Option<&str> {
+    Some(tag.split_ascii_whitespace().next()?.trim_end_matches('/'))
+}
+
+/// A second report, even a partial one, makes the first result ambiguous.
+fn end_of_report(mut rest: &str) -> Option<()> {
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        if rest.is_empty() {
+            return Some(());
+        }
+        if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.split_once("-->")?.1;
+        } else {
+            let (instruction, tail) = rest.strip_prefix("<?")?.split_once("?>")?;
+            let target = instruction.split_ascii_whitespace().next()?;
+            if target.eq_ignore_ascii_case("xml") {
+                return None;
+            }
+            rest = tail;
+        }
+    }
+}
+
+pub(crate) struct TestCase<'a> {
+    pub(crate) tag: &'a str,
+    pub(crate) failure: Option<(FailureKind, &'a str)>,
+}
+
+/// Keep the final failure if the exporter also lists individual retries.
+fn failure_kind(name: &str, previous: Option<FailureKind>) -> Option<FailureKind> {
+    match name {
+        "failure" | "error" => Some(FailureKind::Regular),
+        "flakyFailure" | "flakyError" | "rerunFailure" | "rerunError" => {
+            previous.or(Some(FailureKind::Retry))
+        }
+        _ => previous,
+    }
+}
+
+/// Read direct children only. A skip cannot erase a failed attempt.
+fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>) -> Option<()> {
+    if tag.ends_with('/') {
+        cases.push(TestCase { tag, failure: None });
+        return Some(());
+    }
+    let body = *rest;
+    let mut kind = None;
+    let mut is_skipped = false;
+    let mut depth = 0_usize;
+    loop {
+        let child = next_tag(rest)?;
+        let name = element_name(child)?;
+        if name == "/testcase" {
+            (depth == 0).then_some(())?;
+            break;
+        }
+        if name.starts_with('/') {
+            depth = depth.checked_sub(1)?;
+            continue;
+        }
+        if depth == 0 {
+            kind = failure_kind(name, kind);
+            is_skipped |= name == "skipped";
+        }
+        depth += usize::from(!child.ends_with('/'));
+    }
+    if kind.is_some() || !is_skipped {
+        let failure = kind.map(|value| (value, &body[..body.len() - rest.len()]));
+        cases.push(TestCase { tag, failure });
+    }
+    Some(())
+}
+
+/// Each case that ran, with at most one finding per case.
+pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCase<'a>>> {
+    let suite = element_name(root)?;
+    let close = match suite {
+        "testsuites" => "/testsuites",
+        "testsuite" => "/testsuite",
+        _ => return None,
+    };
+    let mut suites = usize::from(!root.ends_with('/'));
+    let mut cases = Vec::new();
+    while suites > 0 {
+        let tag = next_tag(&mut rest)?;
+        let element = element_name(tag)?;
+        if element == close {
+            suites -= 1;
+        } else if element == suite && !tag.ends_with('/') {
+            suites += 1;
+        } else if element == "testcase" {
+            read_case(tag, &mut rest, &mut cases)?;
+        }
+    }
+    end_of_report(rest)?;
     Some(cases)
 }
 
 /// The count and findings of a whole report, or `None` for a cut, foreign or old one.
 fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
-    let (tag, rest) = report_root(text, context.started)?;
+    let (tag, rest) = report_root(text)?;
+    if element_name(tag)? != "testsuites"
+        || rfc3339(&attribute(tag, "timestamp")?)? < earliest(context.started)
+    {
+        return None;
+    }
     let examined = attribute(tag, "tests")?.parse().ok()?;
-    let findings = test_cases(rest)?
+    let findings = test_cases(tag, rest)?
         .into_iter()
-        .filter_map(|(case_tag, body)| Some(failure(context, case_tag, &unescape(body?))))
+        .filter_map(|case| {
+            let (kind, body) = case.failure?;
+            Some(failure(context, case.tag, kind, &unescape(body)))
+        })
         .collect();
     Some(CheckOutput {
         examined,
@@ -150,7 +272,7 @@ fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
 
 /// The finding of one test case with a failed attempt, placed at its panic when the output
 /// names one.
-fn failure(context: &ParseContext<'_>, tag: &str, body: &str) -> Finding {
+fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str) -> Finding {
     let name = attribute(tag, "name").unwrap_or_default();
     let binary = attribute(tag, "classname").unwrap_or_default();
     let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
@@ -161,11 +283,9 @@ fn failure(context: &ParseContext<'_>, tag: &str, body: &str) -> Finding {
         .into_iter()
         .flatten();
     let (_column, line, path) = (parts.next(), parts.next(), parts.next());
-    let failed = body.contains("<failure") || body.contains("<error");
-    let mut message = if failed {
-        format!("test {binary} {name} failed")
-    } else {
-        format!("test {binary} {name} failed and then passed on a retry")
+    let mut message = match kind {
+        FailureKind::Regular => format!("test {binary} {name} failed"),
+        FailureKind::Retry => format!("test {binary} {name} failed before or on a retry"),
     };
     if let Some(reason) = lines.next().filter(|reason| !reason.trim().is_empty()) {
         message = format!("{message}: {}", reason.trim());
@@ -344,6 +464,43 @@ mod tests {
             parsed.findings[0].message,
             "error[E0425]: cannot find value `missing` in this scope"
         );
+    }
+
+    #[test]
+    fn nextest_rejects_an_appended_report() {
+        for tail in [
+            FAILING_XML,
+            "<testsuites",
+            "data",
+            r#"<?xml version="1.0"?>"#,
+        ] {
+            let xml = format!("{CLEAN_XML}{tail}");
+            let fixture = checkout("parsers-appended", Some(&xml));
+            assert_eq!(parsed(&fixture, 0, CLEAN).examined, 0);
+        }
+    }
+
+    #[test]
+    fn printed_failure_does_not_change_the_retry_message() {
+        let xml = FLAKY_XML.replace("<system-out>", "<system-out>&lt;failure/&gt;");
+        let fixture = checkout("parsers-retry-text", Some(&xml));
+        let result = parsed(&fixture, 0, CLEAN);
+        assert_eq!(result.findings.len(), 1);
+        assert!(result.findings[0].message.contains("on a retry"));
+    }
+
+    #[test]
+    fn retry_errors_remain_findings_after_a_zero_exit() {
+        for tag in ["flakyError", "rerunError"] {
+            let xml = FLAKY_XML.replace("flakyFailure", tag);
+            let fixture = checkout(&format!("parsers-test-{tag}"), Some(&xml));
+            let result = parsed(&fixture, 0, CLEAN);
+            assert_eq!(result.examined, 2);
+            assert_eq!(result.findings.len(), 1, "{tag}");
+            assert_eq!(result.findings[0].qm, "QM-38");
+            assert!(result.findings[0].message.contains("tests::adds"));
+            assert!(!result.findings[0].message.contains("passed"));
+        }
     }
 
     #[test]

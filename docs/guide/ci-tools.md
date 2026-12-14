@@ -371,7 +371,7 @@ Check the [expected results](../plans/active/production-readiness.md#can-a-succe
 ## Prepare a worker image
 
 Use isolated Linux or macOS workers with Python 3.11 or later.
-This option restores cargo-deny, cargo-llvm-cov and cargo-nextest.
+By default, the helper restores cargo-deny, cargo-llvm-cov and cargo-nextest. For Go, use [the Go option](#reuse-go-tools).
 Other tools keep their usual installation and schedule.
 
 1. Use a clean, trusted build of the project. Run `harness tools install` with the approved pins.
@@ -386,6 +386,35 @@ python3 -I -B "$template/tools/ci_tools.py" .harness/tools/bin --fingerprint
 The digest covers the three file hashes, the complete tools file, OS, CPU, compiler report and recipe ID.
 The build supplies provenance. The digest only checks identity. Never take the digest from the restore folder or a PR.
 Keep PR jobs away from the image builder and its credentials. See [T-01](../../tools/THREATS.md#t-01).
+
+### Reuse Go tools
+
+**Proposed (R-259).** The Go option covers `golangci-lint`, `gotestsum` and `govulncheck`.
+Choose one image restore per job. It writes the entire initial tools folder.
+Keep the normal installer for version checks, other tools and cache misses.
+
+1. On a trusted builder, select the same Go release and target as the worker.
+   Use a fresh project checkout. Run `harness tools install --skip-scheduled`.
+2. From that checkout, run
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --pack go .harness/tools/bin --fingerprint
+   ```
+
+3. The builder needs `go version -m -json`. A package, version, compiler or target mismatch stops the command.
+   Rebuild all three tools after a compiler change. Keep the approved digest outside the image folder.
+4. Put the three binaries in a read-only folder on each worker. For the [image procedure](#use-the-image),
+   append this command after Go setup and toolchain selection
+
+   ```sh
+   python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_tools.py" --pack go /opt/go-tools --expect "$(cat /etc/go-tools.sha256)"
+   ```
+
+5. Expect `restored three Go pack tools` and three `already installed` lines.
+   A cache miss keeps the source install. To roll back, remove the restore command and regenerate CI.
+
+The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
+Use a trusted compiler on PATH. The tool records do not establish builder identity.
 
 ## Use the image
 

@@ -11,6 +11,10 @@ on:
       - tools/test_ci_releases.py
       - tools/plan_ci_releases.py
       - tools/test_plan_ci_releases.py
+      - tools/bounded_output.py
+      - tools/ci_tools.py
+      - tools/test_ci_tools.py
+      - tools/test_go_tools.py
       - tools/ci_runner.py
       - tools/test_ci_runner.py
 
@@ -33,6 +37,8 @@ jobs:
         with:
           toolchain: "1.100.0"
           components: rustfmt, clippy, llvm-tools
+      - name: Check worker image restores
+        run: python3 -B -m unittest tools.test_ci_tools tools.test_go_tools
       - name: Build a private runner
         working-directory: runner
         run: |

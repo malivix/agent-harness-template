@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [branch build trial](#can-tests-reuse-the-branch-build) covers this repository's CI install command, the branch installer, dogfood tests,
+both generated workflows, the threat model, design, rulings and this plan.
+Check the installed profile, private paths, a failed build and the complete test list before rollout.
+Keep the base runner separate. Sync the workflows after the trusted command lands.
+
 The [CI environment trial](#can-a-fresh-worker-write-less-test-data) covers program settings, gate loading,
 pack rendering, verification, test fixtures, this repository's gates, the threat model, design, rulings,
 pack guide, harness standard and this plan.
@@ -4318,3 +4323,49 @@ Add a local program that records `MODE`. Set `env = { MODE = "local" }`.
 With the new runner, preview the upgrade and apply it. Both kept the local gates file.
 Add `ci_env = { MODE = "worker" }`. The old runner rejected the key with exit 3 before launch.
 The new runner wrote `local` without `--ci` and `worker` with it. Another upgrade kept the file and the CI result.
+
+## Can tests reuse the branch build?
+
+Use Linux ARM64, four CPUs, Cargo 1.100.1, Clippy and an offline registry.
+Start each run with the runner at `e5d96e2` and fresh install, target and intermediate folders.
+Use a default branch push in a disposable repository. Copy [the installer](../../../runner/ci-branch.py) into both cases.
+
+1. For the control, install with `cargo install --locked --profile harness-ci --path runner --root "$root"`.
+   Give verification a separate empty target. Clear the checkout's Cargo output before each run.
+2. For reuse, run `python3 -I -B runner/ci-branch.py 480` with `GITHUB_JOB=fast` and a private `RUNNER_TEMP`.
+   Give `GITHUB_PATH` and `GITHUB_ENV` empty files. Apply their contents before verification.
+3. Run the installed `harness verify fast --ci --step runner-clippy --step runner-test`.
+   Count Cargo's compile lines in test stderr. Compare sorted passed and ignored test names with the control.
+
+The initial comparison used a shell script with the same Cargo settings and a five-second cleanup grace.
+No timeout fired. These times exclude setup, base checks, formatting and runner queues.
+
+| Order | Mode | Install (s) | Install and checks (s) | Compile lines in test step |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Reuse | 9.70 | 40.94 | 1 |
+| 2 | Control | 8.13 | 46.17 | 28 |
+| 3 | Control | 8.25 | 45.91 | 28 |
+| 4 | Reuse | 9.36 | 40.74 | 1 |
+
+All four lists matched with 1,328 passes and 41 ignored tests. The dev build enables debug assertions.
+Full, scheduled and merge-base builds keep their previous profiles. No job imports another job's output.
+An earlier control reused the checkout's target. Exclude its 0.038 s install.
+
+A separate fault trial shortened the setup limit to 0.3 s. A worker ignored TERM.
+With a one-second grace, the shell exited first. The worker wrote `late` after two seconds.
+The shell command with `timeout -s KILL` passed on Debian 12. On [hosted Ubuntu 26.04](https://github.com/malivix/agent-harness-template/actions/runs/49309903511)
+the worker still printed `late`. Start Cargo in its own session. Signal its group on timeout, TERM or interrupt.
+The test failed when the installer stopped only Cargo. With group cleanup all four cases passed ten times on Debian.
+On macOS and Linux, send TERM or INT to the installer after a test worker prints `ready`.
+Repeat with a wrapper that sends the signal before `Popen` returns the handle.
+The first wrapper trial left a late write. Record cancellation until the installer owns the group.
+Both signals then stopped the worker in both trials without exporting paths.
+Discard interrupted workers. The check covers only that process group.
+
+On Linux, run `cargo test --locked --offline --test dogfood branch_install` in `runner/`.
+The previous command wrote to a shared path. The trial checks fast and full in the same parent folder.
+It plants a compiler error and requires a failed install with no path or environment output.
+After the setting merges, run `harness sync`. Only the four install lines in the two workflows should change.
+The regression uses a FIFO with a bounded reader. Restore the earlier command and its timestamp after compiling the test.
+A compiled copy of the setting kept the earlier result. Read the current command and script at test time.
+The same executable caught the old command and passed after the repair.

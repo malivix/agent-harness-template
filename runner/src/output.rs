@@ -34,10 +34,19 @@ pub fn ask(question: &str) -> std::io::Result<bool> {
 ///
 /// Returns the error of a failed write.
 pub fn error_line(text: &str) -> std::io::Result<()> {
+    let mut err = stderr().lock();
+    writeln!(err, "{}", crate::runner_name::rename(text))
+}
+
+/// Hold no lock across a read. Both client pipes send diagnostics concurrently.
+pub(crate) fn relay_diagnostics(mut pipe: impl std::io::Read) -> std::io::Result<()> {
+    std::io::copy(&mut pipe, &mut stderr()).and_then(|_| stderr().flush())
+}
+
+fn stderr() -> std::io::Stderr {
     #[expect(
         clippy::disallowed_methods,
         reason = "this is the one output module of xtask (CODE-41)"
     )]
-    let mut err = std::io::stderr().lock();
-    writeln!(err, "{}", crate::runner_name::rename(text))
+    std::io::stderr()
 }

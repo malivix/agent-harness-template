@@ -8,12 +8,12 @@ Date: 2026-12-14
 
 | Field | Value |
 | --- | --- |
-| Paths | [Gate settings](runner/src/config/gates.rs), [program launch](runner/src/commands/verify.rs), [step environment](runner/src/verify/run_step.rs), [test lists](runner/src/checks/test_lists.rs), [tool versions](runner/src/config/tools.rs), [doctor](runner/src/commands/doctor.rs), [setup probes](runner/src/commands/tool_probe.rs), [hash command](runner/src/hash/sha256.rs) |
+| Paths | [Installer](runner/src/commands/tools_install.rs), [gate settings](runner/src/config/gates.rs), [program launch](runner/src/commands/verify.rs), [step environment](runner/src/verify/run_step.rs), [test lists](runner/src/checks/test_lists.rs), [tool versions](runner/src/config/tools.rs), [doctor](runner/src/commands/doctor.rs), [setup probes](runner/src/commands/tool_probe.rs), [hash command](runner/src/hash/sha256.rs) |
 | Asset | The parent review token and temporary service settings. |
 | Attacker | A project contributor who changes a program, a test list command or a tool version command. |
 | STRIDE | Information disclosure |
-| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each hash, version or doctor command, including retries. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
-| Test | [Program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
+| Mitigation | Exclude the parent review token from program steps and test list commands. Remove it before each download, package install, hash, version or doctor command, including retries. Use exact variable names on each program step. Keep credentials off the worker. Run each job on a disposable worker. |
+| Test | [Installer clients](runner/tests/install_tier.rs), [program inputs, version probes and logs](runner/tests/no_vcs.rs), [test list command](runner/tests/ci_base.rs), [project prefix](runner/tests/verify_runner.rs) |
 | Last review | 2026-12-14 |
 
 Program settings control inheritance. They cannot isolate arbitrary code.
@@ -27,8 +27,8 @@ Other checks can inherit the parent environment.
 | Asset | Build locks and unrelated processes on the worker. |
 | Attacker | A contributor whose test or version command keeps a pipe open, ignores termination or starts another group. |
 | STRIDE | Denial of service |
-| Mitigation | Share each CLI version deadline with its file hashes. Check the clock after parsing. Wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
-| Test | [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [installer, init and doctor locks](runner/tests/install_tier.rs) |
+| Mitigation | Share a deadline across the registry request, download and build of each missing tool. Stream build logs through the [output module](runner/src/output.rs). Share each CLI version deadline with its file hashes. Check the clock after parsing. Wait for both streams and exit under one deadline. Keep the group leader until the final signal. Use `/bin/kill` with an empty environment. Bound the time for the test runner to stop its workers. Stop the original group in CI verification and in setup without a terminal on standard input. |
+| Test | [Separate test group, resistant worker and stalled version command](runner/tests/ci_base.rs), [download, package, init and doctor locks](runner/tests/install_tier.rs) |
 | Last review | 2026-12-14 |
 
 Detached workers can survive. Use disposable workers and isolate retries.
@@ -41,8 +41,8 @@ Detached workers can survive. Use disposable workers and isolate retries.
 | Asset | The executable for a pinned program step. |
 | Attacker | A cache writer who supplies an older binary with its local record and the same version. |
 | STRIDE | Tampering |
-| Mitigation | For a direct binary, compare the file with the project SHA-256 before and after the version command. Use the original path bytes. Give the worker a trusted system path and one writer. |
-| Test | [Digest change and replacement](runner/tests/no_vcs.rs), [linked checkout](runner/src/commands/verify/pins.rs), [path bytes](runner/src/hash/sha256.rs) |
+| Mitigation | For a direct binary, compare the file with the project SHA-256 before and after the version command. Use the original path bytes. On a failed fetch, remove the partial executable and its record. Give the worker a trusted system path and one writer. |
+| Test | [Incomplete downloads and builds](runner/tests/install_tier.rs), [digest change and replacement](runner/tests/no_vcs.rs), [linked checkout](runner/src/commands/verify/pins.rs), [path bytes](runner/src/hash/sha256.rs) |
 | Last review | 2026-12-14 |
 
 The project pin and the system hash program must be trustworthy.

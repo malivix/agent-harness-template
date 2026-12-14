@@ -130,7 +130,7 @@ Check before and after the version command. Both hashes share its deadline.
 A mismatch stops verification with exit 4. Run `harness tools install`.
 Use a separate clone if the main checkout pins a different binary.
 A Cargo release digest applies only to the prebuilt copy. A source build can differ.
-Hash and version commands do not inherit `GH_TOKEN`.
+Hash commands, version commands, installer downloads and package managers do not inherit `GH_TOKEN`.
 The first selected step for each key supplies the version check's `timeout_s`.
 The check and any local fallback share that limit and the remaining fast tier time.
 Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.
@@ -139,7 +139,13 @@ Each step keeps its own command and time limit.
 For each tool version command, `init`, `tools install` and `doctor` use the first applicable `timeout_s`.
 With `--tier`, use only that tier. Otherwise, check fast, full and scheduled in order.
 Use the fast tier limit for a tool without a matching step and for each other doctor probe.
-A timeout or excess output stops setup with exit 4. These limits exclude downloads and builds.
+A timeout or excess captured output stops setup with exit 4.
+
+Each missing tool gets a separate 480 s for the registry request, download and build together.
+To change this limit, put `--timeout-s` last. Use 1 to 3600 seconds.
+For example, run `harness tools install --tier fast --timeout-s 120`.
+Send package output to stderr as it arrives. Each captured registry stream can supply up to 128 MiB.
+Version checks keep their own limits. Keep a job timeout for the whole installation.
 With no terminal on standard input, setup stops the process group on Linux and macOS.
 If `init` reports installed files and a failed tool check, fix the cause.
 Run `harness tools install` and `harness doctor`. Keep the lock file.

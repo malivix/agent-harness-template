@@ -32,7 +32,7 @@ use crate::verify::plan::Place;
 mod deadline;
 pub(crate) use deadline::Deadline;
 mod listing;
-pub(crate) use listing::{Listing, capture_output, list_output};
+pub(crate) use listing::{Listing, OutputMode, bounded_output, capture_output, list_output};
 
 mod program_run;
 pub use program_run::ProgramRun;

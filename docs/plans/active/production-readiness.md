@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The [installer trial](#can-an-installer-client-stall) covers
+`runner/src/commands/tools_install.rs`, `runner/src/config/gates.rs`, `runner/src/output.rs`,
+`runner/src/verify/run_step.rs`, `runner/src/verify/run_step/listing.rs`,
+`runner/tests/install_tier.rs`, the harness standard, threats, rulings and this plan.
+
 The [binary cache trial](#can-a-binary-change-without-a-version-change) covers
 `runner/src/commands/{tool_probe,tools_install,verify/pins}.rs`,
 `runner/src/config/{tools,tools/tool}.rs`, `runner/src/{hash,hash/sha256}.rs`,
@@ -3476,3 +3481,33 @@ Reject a missing file. Both tools passed these checks.
 
 Both systems had the commands in `/usr/bin`. These timings exclude the runner and use warm files.
 Keep the existing helper. Check other worker images, failure behavior and the full CLI before proposing a change.
+
+### Can an installer client stall?
+
+At `7385fb9`, a one-second lint limit allowed a two-second download, registry lookup or build.
+These phases had no installer deadline. A synthetic `GH_TOKEN` reached curl, Cargo, Go, npm, uv and pipx.
+The trial set it on the parent. It shows no real credential exposure.
+
+| Offline Linux ARM64 case | R-215 result |
+| --- | --- |
+| Two-second delay in each phase separately, one-second install limit | Exit 4 in 1.14–1.16 s including cleanup. No record. |
+| Registry and build each take 0.65 s, same limit | Exit 4 during the build. |
+| Two-second build, three-second install limit, one-second lint | Installed the correct bytes in 2.04 s. |
+| Five package managers return 33 | All reported 33 and returned 4. No record. None of the six clients saw the marker. |
+
+Run `cargo test --locked --offline --test install_tier` in `runner/` on Linux or macOS.
+The download closes both pipes and holds a lock. A package worker keeps the pipes after its parent exits.
+Each test checks the lock and partial files before releasing the worker.
+At `40fb018`, a failed rename left an executable partial file. Another test found a missing cleanup error.
+Check both paths with a directory in the way. Check stderr separately for package progress.
+
+For the timings, use four CPUs, Rust 1.100.1 and a debug runner with no terminal or network.
+Use a folder project and a fake tool at version 1.2.3. Replace curl and the package managers on PATH with scripts.
+Return the pinned source from the registry. Copy the script for a successful build or download.
+Use `tools install --skip-scheduled --timeout-s 1`. Omit the timeout option for the control.
+Check the recorded digest against Python hashlib. Clear the tool scripts and markers before each manager.
+These single trials exclude remote transfers and real package compilation. The job still needs a total limit.
+
+**Open risk.** A separate macOS test failed once at `40fb018` during the full runner suite.
+The next step could not take the lock after a test moved to a separate process group.
+Four focused repeats passed. The cause remains open. See the [separate group trial](#can-a-test-outlive-nextest).

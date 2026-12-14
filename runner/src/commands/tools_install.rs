@@ -10,9 +10,9 @@ use crate::config::tools::{Install, Installed, Tool, ToolsFile, bin_folder, bina
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 use crate::verify::plan::Tier;
+use crate::verify::run_step::{Deadline, Listing, OutputMode, bounded_output};
 
-const USAGE: &str =
-    "usage: cargo xtask tools install [--skip-scheduled | --tier <fast|full|scheduled>]";
+const USAGE: &str = "usage: cargo xtask tools install [--skip-scheduled | --tier <fast|full|scheduled>] [--timeout-s <seconds>]";
 /// Leaves out the tools that only the scheduled tier's steps name.
 const SKIP_SCHEDULED: &str = "--skip-scheduled";
 /// A generic client name for outside requests.
@@ -67,7 +67,11 @@ pub fn curl_args(url: &str, dest: &Path) -> Vec<String> {
 ///
 /// Returns [`HarnessError::Environment`] on a mismatch or when the hash cannot be read.
 pub fn verify_download(file: &Path, expected: &str) -> Result<(), HarnessError> {
-    let actual = tool_probe::digest_before(file, Some(tool_probe::setup_deadline(None)))?;
+    verify_before(file, expected, tool_probe::setup_deadline(None))
+}
+
+fn verify_before(file: &Path, expected: &str, deadline: Deadline) -> Result<(), HarnessError> {
+    let actual = tool_probe::digest_before(file, Some(deadline))?;
     if actual.eq_ignore_ascii_case(expected) {
         return Ok(());
     }
@@ -85,29 +89,44 @@ pub fn verify_download(file: &Path, expected: &str) -> Result<(), HarnessError> 
     ))
 }
 
-fn run_program(program: &str, args: &[String]) -> Result<(), HarnessError> {
-    run_program_with(program, args, &[])
+/// Keep package diagnostics live. Only registry responses need to be parsed.
+fn run_client(
+    command: &mut Command,
+    deadline: Deadline,
+    mode: OutputMode,
+) -> Result<Vec<u8>, HarnessError> {
+    command.env_remove("GH_TOKEN");
+    let result = bounded_output(command, deadline, mode);
+    let failed = |why: String| {
+        environment(
+            format!(
+                "installer `{}` failed: {why}",
+                command.get_program().to_string_lossy()
+            ),
+            "check the package, network and `--timeout-s` before retrying",
+        )
+    };
+    match result {
+        Err(error) | Ok(Listing::StartError(error)) => Err(failed(error.to_string())),
+        Ok(Listing::Output(output)) if output.status == Some(0) => Ok(output.stdout),
+        Ok(Listing::Output(output)) => Err(failed(output.status.map_or_else(
+            || "process stopped without a status".to_owned(),
+            |status| format!("exit status `{status}`"),
+        ))),
+    }
 }
 
-/// [`run_program`] with the extra environment `env`.
-fn run_program_with(
+fn run_program(
     program: &str,
     args: &[String],
     env: &[(&str, PathBuf)],
+    deadline: Deadline,
 ) -> Result<(), HarnessError> {
-    let status = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
-        .envs(env.iter().map(|(key, value)| (*key, value.as_os_str())))
-        .status()
-        .map_err(|error| environment(format!("{program} did not run: {error}"), program))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(environment(
-            format!("{program} exited with {status}"),
-            "read the output above and run the command again",
-        ))
-    }
+        .envs(env.iter().map(|(key, value)| (*key, value.as_os_str())));
+    run_client(&mut command, deadline, OutputMode::Stream).map(|_| ())
 }
 
 #[cfg(unix)]
@@ -127,27 +146,37 @@ fn remove_part_on_error<T>(
     part: &Path,
     result: Result<T, HarnessError>,
 ) -> Result<T, HarnessError> {
-    if result.is_err() {
-        match std::fs::remove_file(part) {
-            // A missing file is normal after a hash mismatch, which deletes it already.
-            Ok(()) | Err(_) => {}
+    result.map_err(|mut error| {
+        if let Err(cause) = std::fs::remove_file(part)
+            && cause.kind() != std::io::ErrorKind::NotFound
+            && let HarnessError::Environment { what, .. } = &mut error
+        {
+            *what = format!("{what}. Cannot remove `{}`: {cause}", part.display());
         }
-    }
-    result
+        error
+    })
 }
 
-fn install_binary(root: &Path, tool: &Tool, url: &str) -> Result<(), HarnessError> {
+fn install_binary(
+    root: &Path,
+    tool: &Tool,
+    url: &str,
+    deadline: Deadline,
+) -> Result<(), HarnessError> {
     let folder = bin_folder(root);
     std::fs::create_dir_all(&folder)
         .map_err(|error| environment(format!("no tools folder: {error}"), "check folder rights"))?;
     let part = folder.join(format!("{}.part", tool.key));
     let expected = tool.sha256.as_deref().unwrap_or_default();
-    let fetched = run_program("curl", &curl_args(url, &part))
-        .and_then(|()| verify_download(&part, expected))
-        .and_then(|()| make_executable(&part));
-    remove_part_on_error(&part, fetched)?;
-    std::fs::rename(&part, binary_path(root, &tool.key))
-        .map_err(|error| environment(format!("rename failed: {error}"), "check folder rights"))
+    let fetched = run_program("curl", &curl_args(url, &part), &[], deadline)
+        .and_then(|()| verify_before(&part, expected, deadline))
+        .and_then(|()| make_executable(&part))
+        .and_then(|()| {
+            std::fs::rename(&part, binary_path(root, &tool.key)).map_err(|error| {
+                environment(format!("rename failed: {error}"), "check folder rights")
+            })
+        });
+    remove_part_on_error(&part, fetched)
 }
 
 /// The crates.io API address of the crate `key`.
@@ -226,18 +255,13 @@ fn curl_get_url_args(url: &str) -> Vec<String> {
     .collect()
 }
 
-fn fetch_crate_source(tool: &Tool) -> Result<(), HarnessError> {
-    let output = Command::new("curl")
-        .args(curl_get_args(&tool.key))
-        .output()
-        .map_err(|error| environment(format!("curl did not run: {error}"), "install curl"))?;
-    if !output.status.success() {
-        return Err(environment(
-            format!("crates.io lookup for {} failed", tool.key),
-            "run the command again",
-        ));
-    }
-    check_crate_source(tool, &tool.source, &String::from_utf8_lossy(&output.stdout))
+fn fetch_crate_source(tool: &Tool, deadline: Deadline) -> Result<(), HarnessError> {
+    let answer = run_client(
+        Command::new("curl").args(curl_get_args(&tool.key)),
+        deadline,
+        OutputMode::Capture,
+    )?;
+    check_crate_source(tool, &tool.source, &String::from_utf8_lossy(&answer))
 }
 
 /// The folder of the npm, uv and pipx installs of `kind` under `root`.
@@ -323,12 +347,22 @@ fn link_program(_root: &Path, key: &str, _target: &Path) -> Result<(), HarnessEr
     ))
 }
 
-fn install_npm(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
-    fetch_registry_source(tool, &npm_api_url(package, &tool.version), npm_repository)?;
+fn install_npm(
+    root: &Path,
+    tool: &Tool,
+    package: &str,
+    deadline: Deadline,
+) -> Result<(), HarnessError> {
+    fetch_registry_source(
+        tool,
+        &npm_api_url(package, &tool.version),
+        npm_repository,
+        deadline,
+    )?;
     let prefix = npm_prefix(root, &tool.key);
     std::fs::create_dir_all(&prefix)
         .map_err(|error| environment(format!("no npm folder: {error}"), "check folder rights"))?;
-    run_program("npm", &npm_install_args(root, tool, package))?;
+    run_program("npm", &npm_install_args(root, tool, package), &[], deadline)?;
     let program = prefix.join("node_modules").join(".bin").join(format!(
         "{}{}",
         tool.key,
@@ -346,11 +380,17 @@ fn install_npm(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessErr
     link_program(root, &tool.key, &program)
 }
 
-fn install_pypi(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
+fn install_pypi(
+    root: &Path,
+    tool: &Tool,
+    package: &str,
+    deadline: Deadline,
+) -> Result<(), HarnessError> {
     fetch_registry_source(
         tool,
         &pypi_api_url(package, &tool.version),
         pypi_repositories,
+        deadline,
     )?;
     let bin = bin_folder(root);
     std::fs::create_dir_all(&bin)
@@ -361,14 +401,14 @@ fn install_pypi(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessEr
             ("UV_TOOL_DIR", kind_folder(root, "uv")),
             ("UV_TOOL_BIN_DIR", bin),
         ];
-        return run_program_with("uv", &args, &env);
+        return run_program("uv", &args, &env, deadline);
     }
     if tool_on_path("pipx") {
         let env = [
             ("PIPX_HOME", kind_folder(root, "pipx")),
             ("PIPX_BIN_DIR", bin),
         ];
-        return run_program_with("pipx", &args, &env);
+        return run_program("pipx", &args, &env, deadline);
     }
     Err(environment(
         format!(
@@ -379,13 +419,23 @@ fn install_pypi(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessEr
     ))
 }
 
-fn install_go(root: &Path, tool: &Tool, package: &str) -> Result<(), HarnessError> {
+fn install_go(
+    root: &Path,
+    tool: &Tool,
+    package: &str,
+    deadline: Deadline,
+) -> Result<(), HarnessError> {
     // `go install` checks each module against the Go checksum database (sum.golang.org), so
     // no registry lookup runs here.
     let bin = bin_folder(root);
     std::fs::create_dir_all(&bin)
         .map_err(|error| environment(format!("no tools folder: {error}"), "check folder rights"))?;
-    run_program_with("go", &go_install_args(tool, package), &[("GOBIN", bin)])
+    run_program(
+        "go",
+        &go_install_args(tool, package),
+        &[("GOBIN", bin)],
+        deadline,
+    )
 }
 
 /// The npm registry address of `package` at `version`.
@@ -485,30 +535,26 @@ fn fetch_registry_source(
     tool: &Tool,
     url: &str,
     read: fn(&str) -> Vec<String>,
+    deadline: Deadline,
 ) -> Result<(), HarnessError> {
-    let output = Command::new("curl")
-        .args(curl_get_url_args(url))
-        .output()
-        .map_err(|error| environment(format!("curl did not run: {error}"), "install curl"))?;
-    if !output.status.success() {
-        return Err(environment(
-            format!("registry lookup of {} at {url} failed", tool.key),
-            "check the package and version in harness/tools.toml, then run the command again",
-        ));
-    }
-    check_registry_source(tool, &read(&String::from_utf8_lossy(&output.stdout)))
+    let answer = run_client(
+        Command::new("curl").args(curl_get_url_args(url)),
+        deadline,
+        OutputMode::Capture,
+    )?;
+    check_registry_source(tool, &read(&String::from_utf8_lossy(&answer)))
 }
 
-fn install_one(root: &Path, tool: &Tool) -> Result<(), HarnessError> {
+fn install_one(root: &Path, tool: &Tool, deadline: Deadline) -> Result<(), HarnessError> {
     match &tool.install {
         Install::Cargo => {
-            fetch_crate_source(tool)?;
-            run_program("cargo", &cargo_install_args(root, tool))
+            fetch_crate_source(tool, deadline)?;
+            run_program("cargo", &cargo_install_args(root, tool), &[], deadline)
         }
-        Install::Binary { url } => install_binary(root, tool, url),
-        Install::Npm { package } => install_npm(root, tool, package),
-        Install::Pypi { package } => install_pypi(root, tool, package),
-        Install::Go { package } => install_go(root, tool, package),
+        Install::Binary { url } => install_binary(root, tool, url, deadline),
+        Install::Npm { package } => install_npm(root, tool, package, deadline),
+        Install::Pypi { package } => install_pypi(root, tool, package, deadline),
+        Install::Go { package } => install_go(root, tool, package, deadline),
     }
 }
 
@@ -668,9 +714,38 @@ fn calls(gates: &GatesFile, step: &Step, key: &str) -> bool {
     }
 }
 
+/// A slow package build can need more time than a lint. Share this clock
+/// across the registry request, download and build for one missing tool.
+fn fetch_tool(root: &Path, tool: &Tool, timeout: Option<u32>) -> Result<(), HarnessError> {
+    let deadline = tool_probe::setup_deadline(timeout);
+    let result = install_one(root, tool, deadline).and_then(|()| deadline.check());
+    if let Err(mut error) = result {
+        let cleanup = remove_untrusted(root, tool);
+        if let HarnessError::Environment { what, .. } = &mut error {
+            *what = format!("cannot install `{}`: {what}", tool.key);
+            if let Err(cause) = cleanup {
+                *what = format!("{what}. Cleanup failed: {cause}");
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// Runs the command for the main checkout. It downloads; an agent may run it, under the
 /// owner's decision of 2026-11-29.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    let (args, timeout) = match args {
+        [rest @ .., flag, value] if flag == "--timeout-s" => {
+            let seconds = value
+                .parse::<u32>()
+                .ok()
+                .filter(|s| (1..=crate::config::gates::MAX_TIMEOUT_S).contains(s))
+                .ok_or_else(|| HarnessError::Usage(USAGE.to_owned()))?;
+            (rest, Some(seconds))
+        }
+        _ => (args, None),
+    };
     let (skip_scheduled, tier) = match args {
         [install] if install == "install" => (false, None),
         [install, flag] if install == "install" && flag == SKIP_SCHEDULED => (true, None),
@@ -716,7 +791,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             continue;
         }
         remove_untrusted(&root, tool)?;
-        install_one(&root, tool)?;
+        fetch_tool(&root, tool, timeout)?;
         verify_installed(
             tool,
             &tool_probe::installed(&root, tool, gates.as_ref(), tier)?,
@@ -766,6 +841,10 @@ mod tests {
     fn an_unknown_argument_is_a_usage_error() {
         for args in [
             &["install", "--fast"][..],
+            &["install", "--timeout-s"],
+            &["install", "--timeout-s", "0"],
+            &["install", "--timeout-s", "3601"],
+            &["install", "--timeout-s", "1", "--timeout-s", "2"],
             &["install", "--tier"],
             &["install", "--tier", "debug"],
             &["install", "--tier", "fast", "--skip-scheduled"],

@@ -53,7 +53,7 @@ mod tests {
         assert_eq!(stage("QM-108.core-local").as_deref(), Some("report"));
     }
 
-    /// The hosted install command uses Linux timeout and a runner temporary folder.
+    /// The hosted job uses Linux process groups and a private temporary folder.
     #[cfg(target_os = "linux")]
     mod branch {
         use std::{
@@ -82,8 +82,8 @@ mod tests {
             )
             .unwrap();
             fs::copy(
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("ci-branch.sh"),
-                root.join("runner/ci-branch.sh"),
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("ci-branch.py"),
+                root.join("runner/ci-branch.py"),
             )
             .unwrap();
             fs::write(
@@ -187,13 +187,23 @@ mod tests {
             // The FIFO has no writer. Bound the reader even if only the installer shell dies.
             fs::write(
                 &cargo,
-                "#!/bin/sh\ntrap '' TERM\nmkfifo wait || exit 1\necho started\n\
-                 timeout --foreground -s KILL 3 cat wait\necho late\n",
+                r#"#!/bin/sh
+if [ "$#" -gt 0 ]; then
+    sh "$0" &
+    wait
+    exit 1
+fi
+trap '' TERM
+mkfifo wait || exit 1
+echo started
+timeout --foreground -s KILL 3 cat wait
+echo late
+"#,
             )
             .unwrap();
             fs::set_permissions(&cargo, fs::Permissions::from_mode(0o700)).unwrap();
             let line = install_line();
-            let short = line.replace(" 480 ", " 0.3 ");
+            let short = line.replace(" 480", " 0.3");
             assert_ne!(short, line);
             let result = install(&root, "fast", &short)
                 .env("PATH", format!("{}:/usr/bin:/bin", root.display()))

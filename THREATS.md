@@ -63,7 +63,7 @@ Use isolated workers. A Cargo source build has no fixed binary digest.
 
 Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
 The owner controls required checks and review rules on the forge.
-[Branch builds](runner/ci-branch.sh) can inherit shared Cargo output. Reserve a new job folder.
+[Branch builds](runner/ci-branch.py) can inherit shared Cargo output. Reserve a new job folder.
 Pass its target to later fast steps only after installation. Keep the merge-base build separate.
 The [Linux test](runner/tests/dogfood.rs) checks conflicting paths, a broken build and a child that ignores TERM.
 The branch controls its own script. Review changes and discard the worker after the job.

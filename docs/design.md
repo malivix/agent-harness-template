@@ -334,7 +334,7 @@ Each new item starts as a report in CI or a scheduled job.
      Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.
      This repository selects that profile for the base runner (R-202), full and scheduled jobs.
      The fast job installs the branch with the dev profile. Clippy and tests can reuse its dependencies (R-239).
-     Each [branch install](../runner/ci-branch.sh) has a private folder and the R-216 setup limit.
+     Each [branch install](../runner/ci-branch.py) has a private folder and the R-216 setup limit.
      Local installs and project commands keep their settings.
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
      The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.

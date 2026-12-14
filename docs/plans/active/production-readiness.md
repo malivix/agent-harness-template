@@ -4328,13 +4328,17 @@ The new runner wrote `local` without `--ci` and `worker` with it. Another upgrad
 
 Use Linux ARM64, four CPUs, Cargo 1.100.1, Clippy and an offline registry.
 Start each run with the runner at `e5d96e2` and fresh install, target and intermediate folders.
-Use a default branch push in a disposable repository. Copy [the installer](../../../runner/ci-branch.sh) into both cases.
+Use a default branch push in a disposable repository. Copy [the installer](../../../runner/ci-branch.py) into both cases.
 
 1. For the control, install with `cargo install --locked --profile harness-ci --path runner --root "$root"`.
    Give verification a separate empty target. Clear the checkout's Cargo output before each run.
-2. For reuse, run the script with `GITHUB_JOB=fast` and a private `RUNNER_TEMP`. Read the new path and environment files.
+2. For reuse, run `python3 -I -B runner/ci-branch.py 480` with `GITHUB_JOB=fast` and a private `RUNNER_TEMP`.
+   Give `GITHUB_PATH` and `GITHUB_ENV` empty files. Apply their contents before verification.
 3. Run the installed `harness verify fast --ci --step runner-clippy --step runner-test`.
    Count Cargo's compile lines in test stderr. Compare sorted passed and ignored test names with the control.
+
+The initial comparison used a shell script with the same Cargo settings and a five-second cleanup grace.
+No timeout fired. These times exclude setup, base checks, formatting and runner queues.
 
 | Order | Mode | Install (s) | Install and checks (s) | Compile lines in test step |
 | --- | --- | ---: | ---: | ---: |
@@ -4346,12 +4350,14 @@ Use a default branch push in a disposable repository. Copy [the installer](../..
 All four lists matched with 1,328 passes and 41 ignored tests. The dev build enables debug assertions.
 Full, scheduled and merge-base builds keep their previous profiles. No job imports another job's output.
 An earlier control reused the checkout's target. Exclude its 0.038 s install.
-The timing trial used a five-second cleanup grace. No timeout fired.
+
 A separate fault trial shortened the setup limit to 0.3 s. A worker ignored TERM.
 With a one-second grace, the shell exited first. The worker wrote `late` after two seconds.
-Stop the install process group with KILL at the setup limit. The worker printed only `started`.
-The test covers processes in that group. Discard interrupted workers.
-These times exclude setup, base checks, formatting and runner queues.
+The shell command with `timeout -s KILL` passed on Debian 12. On [hosted Ubuntu 26.04](https://github.com/malivix/agent-harness-template/actions/runs/49309903511)
+the worker still printed `late`. Start Cargo in its own session. Signal its group on timeout, TERM or interrupt.
+The test failed when the installer stopped only Cargo. With group cleanup all three cases passed ten times on Debian.
+On macOS and Linux, send TERM or INT to the installer after a test worker prints `ready`.
+Neither signal left a late write or job exports. Discard interrupted workers. The check covers only that process group.
 
 On Linux, run `cargo test --locked --offline --test dogfood branch_install` in `runner/`.
 The previous command wrote to a shared path. The trial checks fast and full in the same parent folder.
@@ -4359,4 +4365,4 @@ It plants a compiler error and requires a failed install with no path or environ
 After the setting merges, run `harness sync`. Only the four install lines in the two workflows should change.
 The regression uses a FIFO with a bounded reader. Restore the earlier command and its timestamp after compiling the test.
 A compiled copy of the setting kept the earlier result. Read the current command and script at test time.
-The same executable caught the old command and passed all three cases on ten runs with the repair.
+The same executable caught the old command and passed after the repair.

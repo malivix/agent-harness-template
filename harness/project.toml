@@ -144,4 +144,4 @@ probes = []
 [ci]
 setup = []
 # Stop the entire install group at the setup limit (FAST_DEADLINE_S).
-install_harness = "timeout -s KILL 480 sh runner/ci-branch.sh"
+install_harness = "python3 -I -B runner/ci-branch.py 480"

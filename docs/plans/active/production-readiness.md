@@ -4603,7 +4603,8 @@ The public command also accepted a report from 1,128 library tests with nextest 
 Two Linux ARM64 integration tests passed together. A missing service setting produced two findings.
 The local full step replayed both reports with a fresh timestamp. The original test runs used the fast step.
 Five alternating pairs timed the full command with debug builds and synthetic reports.
-At 1,000 cases the median rose from 88 to 91 ms. At 25,000 it rose from 179 to 252 ms.
+At 1,000 cases the median rose from 116 to 128 ms. At 25,000 it rose from 283 to 356 ms.
+One candidate run took 1,246 ms. Other checks ran on the same host.
 These totals include the exporter and file operations. They exclude test execution.
 
 The check cannot detect a missing result if the exporter also lowers the total.
@@ -4612,6 +4613,6 @@ Fixed paths still need exclusive access. See [OQ-010](../../owner-queue.md#open)
 Run these commands in `runner/` on Unix.
 
 1. Run `cargo test --locked --offline --test no_vcs nextest_`.
-   Expect `3 passed; 0 failed`. Check the saved rows for a missing case, XML spacing and equivalent names.
+   Expect `4 passed; 0 failed`. The cases cover missing results, XML spacing, equivalent names and failed retries.
 2. Run `cargo test --locked --offline --lib parsers::test::`.
    Expect `18 passed; 0 failed`.

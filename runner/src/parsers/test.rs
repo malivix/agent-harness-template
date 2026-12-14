@@ -332,6 +332,13 @@ fn identity(value: &str) -> Option<Cow<'_, str>> {
     (!decoded.trim().is_empty()).then_some(Cow::Owned(decoded))
 }
 
+/// Use the same binary and name in the count and the diagnostic.
+fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
+    fields(tag, ["classname", "name"])
+        .unwrap_or_default()
+        .map(|field| field.and_then(identity))
+}
+
 /// A summary cannot establish a pass without matching case results.
 fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
     let [total, failures, errors] = fields(tag, ["tests", "failures", "errors"])?;
@@ -341,8 +348,8 @@ fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
     }
     let mut seen = HashSet::with_capacity(cases.len());
     for case in cases {
-        let [binary, name] = fields(case.tag, ["classname", "name"])?;
-        if !seen.insert((identity(binary?)?, identity(name?)?)) {
+        let [binary, name] = case_identity(case.tag);
+        if !seen.insert((binary?, name?)) {
             return None;
         }
     }
@@ -360,9 +367,8 @@ fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
 /// The count and findings of a whole report, or `None` for a cut, foreign or old one.
 fn read_report(text: &str, context: &ParseContext<'_>) -> Option<CheckOutput> {
     let (tag, rest) = report_root(text)?;
-    if element_name(tag)? != "testsuites"
-        || rfc3339(&attribute(tag, "timestamp")?)? < earliest(context.started)
-    {
+    let [timestamp] = fields(tag, ["timestamp"])?;
+    if element_name(tag)? != "testsuites" || rfc3339(timestamp?)? < earliest(context.started) {
         return None;
     }
     let cases = test_cases(tag, rest)?;
@@ -398,8 +404,7 @@ fn panic_location(place: &str) -> Option<(&str, u32)> {
 /// The finding of one test case with a failed attempt, placed at its panic when the output
 /// names one.
 fn failure(context: &ParseContext<'_>, tag: &str, kind: FailureKind, body: &str) -> Finding {
-    let name = attribute(tag, "name").unwrap_or_default();
-    let binary = attribute(tag, "classname").unwrap_or_default();
+    let [binary, name] = case_identity(tag).map(Option::unwrap_or_default);
     let panic = body.split_once("panicked at ").map(|(_, rest)| rest);
     let mut lines = panic.map(str::lines).into_iter().flatten();
     let place = lines.next().and_then(panic_location);

@@ -211,7 +211,7 @@ timeout_s = 5
                 r#"set -eu
 mkdir -p target/nextest/default
 cat > target/nextest/default/junit.xml <<EOF
-<testsuites {total} timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)">
+<testsuites {total} timestamp='$(date -u +%Y-%m-%dT%H:%M:%SZ)'>
 <testsuite name="example">{cases}</testsuite>
 </testsuites>
 EOF
@@ -263,6 +263,22 @@ EOF
             assert_eq!(output.status.code(), Some(1), "{name}: {lines:?}");
             assert!(lines[0].starts_with("UNKNOWN   test:"), "{lines:?}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_preserves_a_failed_retry_despite_a_bad_count() {
+        let case = "<testcase classname='sample' name='&#111;ne'><flakyFailure/></testcase>";
+        let (output, lines) = nextest_report("tests='2'", case);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(
+            lines[0].starts_with("FAIL      test: 1 failing"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("test sample one failed before or on a retry"),
+            "{lines:?}"
+        );
     }
 
     #[cfg(unix)]

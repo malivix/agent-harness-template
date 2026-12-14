@@ -30,6 +30,11 @@ Keep the [owner queue](../../owner-queue.md) separate from routine experiments.
 
 ## Paths
 
+The Linux release plan covers the offline planner and its tests, the Linux install trial,
+the trial workflow, the CI tools guide, the tools threat model, rulings and this plan.
+Check a private adopter configuration in a disposable copy. Keep the runner pin, user setup and all gates.
+Test both CPU choices, wrong pins, setup conflicts, repeat runs and failed installs.
+
 The [branch build trial](#can-tests-reuse-the-branch-build) covers this repository's CI install command, the branch installer, dogfood tests,
 both generated workflows, the threat model, design, rulings and this plan.
 Check the installed profile, private paths, a failed build and the complete test list before rollout.
@@ -4369,3 +4374,17 @@ After the setting merges, run `harness sync`. Only the four install lines in the
 The regression uses a FIFO with a bounded reader. Restore the earlier command and its timestamp after compiling the test.
 A compiled copy of the setting kept the earlier result. Read the current command and script at test time.
 The same executable caught the old command and passed after the repair.
+
+## Can a project plan Linux release setup offline?
+
+Run `python3 -B -m unittest tools.test_plan_ci_releases`. Apply each valid patch to a fresh fixture.
+The first planner accepted a second restore, an oversized result and the revision of an enclosing repository.
+The revised planner stopped before writing a patch. Both CPU choices passed.
+Repeat the [Linux trial](../../guide/ci-tools.md#test-a-fresh-linux-worker) to check real releases.
+
+On a disposable copy of an existing project, the old runner pin stopped the plan.
+Set the candidate revision in the copy. Apply the patch and repeat the plan.
+Four binary hashes matched. Existing setup kept its order. The second run wrote no patch.
+Simulate the settings merge. Upgrade and sync. Check both workflows and repeat the upgrade.
+The local gates, policy and quality settings stayed byte-identical. No further update was due.
+This trial did not run the project's CI or measure its speed.

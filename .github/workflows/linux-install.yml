@@ -8,6 +8,9 @@ on:
       - tools/probe_linux_install.sh
       - tools/ci_releases.toml
       - tools/ci_releases.py
+      - tools/test_ci_releases.py
+      - tools/plan_ci_releases.py
+      - tools/test_plan_ci_releases.py
       - tools/ci_runner.py
       - tools/test_ci_runner.py
 
@@ -38,7 +41,7 @@ jobs:
           sh ci-install.sh "$RUNNER_TEMP/trial"
       - name: Check the compressed runner against the local build
         run: |
-          python3 -B -m unittest tools.test_ci_runner tools.test_ci_releases
+          python3 -B -m unittest tools.test_ci_runner tools.test_ci_releases tools.test_plan_ci_releases
           rev=$(git rev-parse HEAD)
           binary="$RUNNER_TEMP/trial/bin/harness"
           pin=$(python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$binary")

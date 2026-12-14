@@ -23,13 +23,16 @@ The helper cannot protect a compromised builder, compiler, host or workflow.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Linux release setup](ci_releases.py), [catalog](ci_releases.toml), copy and pipe helpers in T-01, [probe](probe_linux_install.sh) and [workflow](../.github/workflows/linux-install.yml) |
+| Paths | [Linux release setup](ci_releases.py), [planner](plan_ci_releases.py), [catalog](ci_releases.toml), copy and pipe helpers in T-01, [probe](probe_linux_install.sh) and [workflow](../.github/workflows/linux-install.yml) |
 | Asset | Tool bytes passed to the normal installer |
 | Attacker | A cache writer can replace an archive and its checksum. A project can change pins. |
 | STRIDE | Tampering |
 | Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. Downloads keep the stdout limit and deadline. The new diagnostic mode stays off. |
-| Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. |
+| Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. [Plan tests](test_plan_ci_releases.py) check the revision, patch and setup order. |
 | Last review | 2026-12-14 |
+
+Run the planner from a clean, reviewed template clone. It checks the Git revision only.
+It reads local settings and writes a new private patch. Keep the patch local. Its context can contain project data.
 
 Trust the reviewed template clone, publisher build, system tools and worker. Use an isolated checkout with one writer.
 The trial runs PR code and tools on a disposable worker with read access to repository contents and no saved checkout credentials.

@@ -15,19 +15,19 @@ prepare() {
     git init -q -b main
     "$runner" init --from "$template" --name sample --owner example \
         --packs core,rust --layout repo --vcs git --yes
-    python3 -I -B - "$template/tools/ci_releases.toml" "$1" <<'PY'
+    python3 -I -B - "$template/tools/ci_releases.toml" "$1" "$(git -C "$template" rev-parse HEAD)" <<'PY'
 from pathlib import Path
 import platform, sys, tomllib
 
-pins = Path("harness/tools.toml")
-text = pins.read_text()
+# A detached preview can lack a published branch. Pin only this disposable fixture.
+project = Path("harness/project.toml")
+text = project.read_text().replace('runner_rev = ""', f'runner_rev = "{sys.argv[3]}"', 1)
+project.write_text(text.replace('template_repo = ""', 'template_repo = "https://example.invalid/team/template.git"', 1))
 catalog = tomllib.loads(Path(sys.argv[1]).read_text())
 records = Path("records")
 records.mkdir()
 for name in ("cargo-deny", "cargo-llvm-cov", "cargo-nextest", "lychee"):
-    table = f"[tool.{name}]"
     digest = catalog[name][platform.machine()]["binary"]
-    text = text.replace(table, f'{table}\nsha256 = "{digest}"')
     if name != "lychee" or sys.argv[2] == "scheduled":
         status = "already installed"
         (records / name).write_text(digest + "\n")
@@ -37,8 +37,12 @@ for name in ("cargo-deny", "cargo-llvm-cov", "cargo-nextest", "lychee"):
         status = "skipped, only the scheduled tier uses it"
     with open("report", "a") as out:
         print(f"{name} {catalog[name]['version']}: {status}", file=out)
-pins.write_text(text)
 PY
+    python3 -I -B "$template/tools/plan_ci_releases.py" "$(uname -m)" "$work/$1.patch"
+    git apply --check "$work/$1.patch"
+    git apply "$work/$1.patch"
+    "$runner" sync
+    "$runner" sync --check --fail-held
     local tier=()
     if [[ $1 == scheduled ]]; then tier=(--scheduled); fi
     echo "Stage $1 tools"

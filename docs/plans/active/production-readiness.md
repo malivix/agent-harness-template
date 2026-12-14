@@ -4500,11 +4500,14 @@ Keep the [limits](../../../THREATS.md#t-07) in mind. Repeat on the committed tre
 
 ## What remains after the integration tests?
 
-1. Set a fresh target in `runner/` with `export CARGO_TARGET_DIR="$(mktemp -d "$PWD/target-trial.XXXXXXXX")"`.
-   Use a disposable checkout. Install all pinned Rust components before disconnecting the worker.
+1. Start in `runner/` in a disposable checkout. Install all pinned Rust components before disconnecting the worker.
+   Use an ignored path. Otherwise, R-32 can reject a test project that has Git disabled.
 2. Run the tests twice. Expect `test result: ok.` for each suite and `Empty test folder` after each run.
 
    ```sh
+   mkdir -p target || exit 1
+   CARGO_TARGET_DIR=$(mktemp -d "$PWD/target/trial.XXXXXXXX") || exit 1
+   export CARGO_TARGET_DIR
    for run in 1 2; do
      cargo test --locked --offline --test first_run --test monorepo --test no_vcs \
        --test install_tier --test improve_evidence --test stats --test multi_repo --test ci_base || exit 1

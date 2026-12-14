@@ -247,6 +247,39 @@ class Checkouts(unittest.TestCase):
         )
         self.invoke("--save", 1, "full")
 
+    def test_step_times_leave_both_reports_and_the_record_unchanged(self):
+        self.api["actions/jobs/97/logs"] = path_report(6)
+        expected = self.invoke("--save", 0, "fast branch printed 1 passed")
+        record = self.file.read_bytes()
+        self.file.unlink()
+        for number, times in [(96, "runner-test=56570 runner-clippy=15000 runner-fmt=575"),
+                              (97, "check@#2=0 #3=0")]:
+            key = f"actions/jobs/{number}/logs"
+            self.api[key] = self.api[key].replace(
+                "core steps report", f"core steps report\n{STAMP}Slowest steps (ms) {times}"
+            )
+        self.assertEqual(self.invoke("--save", 0, "fast branch printed 1 passed"), expected)
+        self.assertEqual(self.file.read_bytes(), record)
+
+    def test_reject_unexpected_step_times(self):
+        prefix = "Slowest steps (ms) "
+        for values in ("", "x=-1", "x=1 y=2", "x=1 /private", "x=1 y=1 z=1 w=1",
+                       "x=1\n" + STAMP + prefix + "y=0", "x=1\n" + STAMP + "FAIL test",
+                       "x@#0=1", "x=1 x=1", "x" * 33 + "=1", "x=1\n" + STAMP + COUNT + "/other"):
+            with self.subTest(values=values):
+                self.api["actions/jobs/96/logs"] = log("fast").replace(
+                    "core steps report", f"core steps report\n{STAMP}{prefix}{values}"
+                )
+                self.invoke("--save", 1, "checkout-report")
+
+    def test_reject_step_times_outside_the_branch(self):
+        for marker in (COUNT + "/private/base", "merge-base run:", "Post job cleanup."):
+            with self.subTest(marker=marker):
+                self.api["actions/jobs/96/logs"] = log("fast").replace(
+                    marker, "Slowest steps (ms) x=1\n" + STAMP + marker
+                )
+                self.invoke("--save", 1, "checkout-report")
+
     def test_report_only_the_build_time_printed_for_each_job(self):
         for number, name, seconds in [(96, "fast", "12.3"), (97, "full", "11.1")]:
             self.api[f"actions/jobs/{number}/logs"] = log(name).replace(

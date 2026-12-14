@@ -45,8 +45,8 @@ Use a read-only archive mount. A miss can still incur the full source install co
 | Asset | The reported base build time and private text in the job log |
 | Attacker | A job can print a false time, repeat a line or add private text. |
 | STRIDE | Tampering and information disclosure |
-| Mitigation | Require one complete timing line when present. Match the reviewed base and the next run header. Print only the validated duration and optional profile. Use fixed errors for malformed lines. |
-| Test | [Checkout tests](test_ci_checkouts.py) include `test_a_partial_or_unexpected_build_line_cannot_supply_a_time` and `test_a_build_line_must_precede_its_run`. |
+| Mitigation | Require one complete timing line when present. Match the reviewed base and the next run header. Print only the validated duration and optional profile. Accept one optional list of up to three step times just before the branch totals. Check labels and order. Omit the list from the record and output. Use fixed errors for malformed lines. |
+| Test | [Checkout tests](test_ci_checkouts.py) include `test_reject_unexpected_step_times`, `test_a_partial_or_unexpected_build_line_cannot_supply_a_time` and `test_a_build_line_must_precede_its_run`. |
 | Last review | 2026-12-14 |
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.

@@ -111,6 +111,6 @@ Without a fingerprint, older commits without the script can still use shared Car
 | Asset | Package results, timing and disk totals |
 | Attacker | A faulty tool can report the wrong library or an unrelated failure. |
 | STRIDE | Tampering and denial of service |
-| Mitigation | Use trusted tools and a private offline workspace. Bound each command and its output. Check targets, features, output paths and error codes. Print only a complete table. |
+| Mitigation | Use trusted tools and a private offline workspace. Bound each command and its output. Check manifests, build script identity, features, paths, errors and disk totals. Print only a complete table. |
 | Test | [Missing records, wrong targets and interruption](test_probe_cargo_workers.py) |
 | Last review | 2026-12-14 |

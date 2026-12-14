@@ -4261,12 +4261,12 @@ Undo both edits. All 24 must pass again.
 
 | Host | Mode | Clean ms | Fault ms | Repair ms | Clean KiB |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Linux | serial | 1044 | 712 | 627 | 21116 |
-| Linux | alternate | 706 | 241 | 235 | 60348 |
-| Linux | grouped | 529 | 220 | 212 | 30936 |
-| macOS | serial | 2438 | 1911 | 1836 | 5116 |
-| macOS | alternate | 1864 | 727 | 761 | 12348 |
-| macOS | grouped | 1283 | 645 | 628 | 6936 |
+| Linux | serial | 938 | 653 | 607 | 21116 |
+| Linux | alternate | 591 | 239 | 212 | 60348 |
+| Linux | grouped | 474 | 206 | 191 | 30936 |
+| macOS | serial | 2555 | 1773 | 1763 | 5116 |
+| macOS | alternate | 1520 | 794 | 714 | 12348 |
+| macOS | grouped | 1205 | 623 | 634 | 6936 |
 
 These are medians of three runs. Time includes Cargo and result checks. Disk use comes from `du -sk` after the phase.
 Across both hosts, all 144 planted failures matched. All 432 repair checks passed.
@@ -4274,6 +4274,7 @@ Grouping used less space than round-robin and more than serial.
 Measure uneven package costs and total CI time on a real project before changing scheduling.
 
 **Recovery.** In separate Linux containers, limit the temporary filesystem to 42 MiB.
-Then repeat with 384 MiB and stop Cargo during the changed build script.
+Then repeat with 384 MiB. Start with serial checks. When the build script reads `12`, write a marker and pause for 850 ms.
+On the marker, send TERM to the Cargo process for that check. Verify the executable and process ID first.
 Confirm a full disk in the first case and termination in the second.
 Both returned 2 without a table. A fresh container passed all three modes.

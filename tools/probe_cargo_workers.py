@@ -76,6 +76,9 @@ def validate(result, root, name, fault):
         selected = (target["name"] == name and target["kind"] == ["lib"]
                     and row["manifest_path"] == str(root / name / "Cargo.toml"))
         if reason == "compiler-artifact":
+            library = target["name"]
+            if library in ("support", "relay") and row["manifest_path"] != str(root / library / "Cargo.toml"):
+                raise ValueError("unexpected dependency manifest")
             artifacts += int(selected)
         elif reason == "compiler-message":
             message = row["message"]
@@ -94,11 +97,12 @@ def validate(result, root, name, fault):
 def check_outputs(events, folder, features):
     """Check Cargo's reported output paths and feature sets for this worker."""
     folder = folder.resolve()
-    scripts = 0
+    scripts = []
+    support_id = None
     libraries = []
     for row in events:
         if row["reason"] == "build-script-executed":
-            scripts += 1
+            scripts.append(row["package_id"])
             paths = [row["out_dir"]]
         elif row["reason"] == "compiler-artifact":
             paths = row["filenames"]
@@ -107,11 +111,15 @@ def check_outputs(events, folder, features):
                 if row["target"]["kind"] != ["lib"] or row["features"] != list(features):
                     raise ValueError("unexpected dependency features")
                 libraries.append(name)
+                if name == "support":
+                    support_id = row["package_id"]
         else:
             continue
         if not paths or any(folder not in Path(path).resolve().parents for path in paths):
             raise ValueError("unexpected worker output")
-    if scripts != 1 or sorted(libraries) != ["relay", "support"]:
+    if not support_id or scripts != [support_id]:
+        raise ValueError("unexpected build script")
+    if sorted(libraries) != ["relay", "support"]:
         raise ValueError("missing or duplicate dependency")
 
 
@@ -142,6 +150,15 @@ def fixture(root):
 def call(root, env, *args):
     """Use one bounded command. Discard external diagnostics."""
     return run_bounded(args, 1024 * 1024, 30, env, cwd=root)
+
+
+def disk_kib(output, target):
+    """Require one nonnegative du total for the requested directory."""
+    line, = output.splitlines()
+    amount, path = line.split(maxsplit=1)
+    if not amount.isdigit() or path != os.fsencode(target):
+        raise ValueError("unexpected disk total")
+    return int(amount)
 
 
 def measure(root, env, keys, workers, target, phase):
@@ -176,7 +193,7 @@ def measure(root, env, keys, workers, target, phase):
         raise ValueError("incomplete package coverage")
     disk = call(root, env, "du", "-sk", str(target))
     disk.check_returncode()
-    return phase, len(checked), len(expected), elapsed, int(disk.stdout.split()[0])
+    return phase, len(checked), len(expected), elapsed, disk_kib(disk.stdout, target)
 
 
 def trial(root, first):

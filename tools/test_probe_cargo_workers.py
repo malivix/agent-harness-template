@@ -1,12 +1,12 @@
 """Check placement and evidence in the optional Cargo scheduling experiment."""
 
-from contextlib import redirect_stderr, redirect_stdout
-import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
-from unittest.mock import patch
 
 if __package__:
     from . import probe_cargo_workers as probe
@@ -36,6 +36,16 @@ class Workers(unittest.TestCase):
             with self.subTest(events=events), self.assertRaises(ValueError):
                 self.read(0, events, None)
 
+    def test_dependency_must_come_from_the_fixture(self):
+        app = {"reason": "compiler-artifact", "target": {"name": "app0", "kind": ["lib"]},
+               "manifest_path": "/trial/app0/Cargo.toml"}
+        done = {"reason": "build-finished", "success": True}
+        for dep in self.dependencies():
+            path = "/trial/" + dep["target"]["name"] + "/Cargo.toml"
+            self.read(0, [dict(dep, manifest_path=path), app, done], None)
+            with self.assertRaises(ValueError):
+                self.read(0, [dict(dep, manifest_path="/other" + path), app, done], None)
+
     def test_unrelated_errors_cannot_confirm_a_fault(self):
         error = {"reason": "compiler-message", "target": {"name": "app0", "kind": ["lib"]},
                  "manifest_path": "/trial/app0/Cargo.toml",
@@ -49,7 +59,7 @@ class Workers(unittest.TestCase):
             with self.subTest(events=events, code=code), self.assertRaises(ValueError):
                 self.read(code, events, "E0308")
 
-    script = {"reason": "build-script-executed", "out_dir": "/tmp/worker/build/out"}
+    script = {"reason": "build-script-executed", "package_id": "support-id", "out_dir": "/tmp/worker/build/out"}
 
     def test_require_the_transitive_features_on_both_libraries(self):
         support, relay = self.dependencies()
@@ -75,21 +85,46 @@ class Workers(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read_outputs([support, relay])
 
+    def test_reject_another_packages_build_script(self):
+        with self.assertRaises(ValueError):
+            self.read_outputs([dict(self.script, package_id="relay-id"), *self.dependencies()])
+
+    def test_disk_total_must_match_the_measured_directory(self):
+        target = Path("/tmp/one worker")
+        self.assertEqual(probe.disk_kib(b"4\t/tmp/one worker\n", target), 4)
+        for data in (b"-4 /tmp/one worker", b"4 /tmp/other", b"4 /tmp/one worker\n8 /tmp/other"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                probe.disk_kib(data, target)
+
     def test_suppress_partial_table_on_last_phase_error(self):
-        out, err = io.StringIO(), io.StringIO()
-        failure = subprocess.TimeoutExpired("private path", 30)
-        with (patch("sys.argv", ["probe"]), patch.object(probe, "call"),
-              patch.object(probe, "measure", side_effect=[()] * 8 + [failure]) as measure,
-              redirect_stdout(out), redirect_stderr(err)):
-            self.assertEqual(probe.main(), 2)
-        self.assertEqual(measure.call_count, 9)
-        self.assertEqual(out.getvalue(), "")
-        self.assertIn("incomplete trial", err.getvalue())
-        self.assertNotIn("private path", err.getvalue())
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            command = folder / "du"
+            command.write_text("""#!/bin/sh
+set -eu
+file=${0%/*}/calls
+echo x >> "$file"
+if [ "$(wc -l < "$file")" -eq 9 ]; then
+    echo "private path" >&2
+    exit 7
+fi
+PATH=${PATH#*:}
+exec du "$@"
+""")
+            command.chmod(0o700)
+            env = dict(os.environ, PATH=work + os.pathsep + os.environ["PATH"])
+            env.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
+            result = subprocess.run([sys.executable, "-I", "-B", probe.__file__],
+                                    env=env, capture_output=True, timeout=120)
+            self.assertEqual((folder / "calls").read_text().splitlines(), ["x"] * 9)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"incomplete trial", result.stderr)
+            self.assertNotIn(b"private path", result.stderr)
 
     def dependencies(self):
         return [{"reason": "compiler-artifact", "target": {"name": name, "kind": ["lib"]},
-                 "features": ["active"], "filenames": [f"/tmp/worker/{name}"]}
+                 "package_id": name + "-id", "features": ["active"], "filenames": [f"/tmp/worker/{name}"]}
                 for name in ("support", "relay")]
 
     def read_outputs(self, events):

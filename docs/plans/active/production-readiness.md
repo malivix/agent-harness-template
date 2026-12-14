@@ -4706,10 +4706,10 @@ The trial stopped the caller. It did not kill every process at once.
 A worker crash, an older nested verifier or a detached process can still require isolation.
 Check cancellation on the target worker and verify service cleanup before rollout.
 
-### How long can the result job wait?
+### How long can the required job wait?
 
-In one project, 11 completed runs ended in failure. Four result jobs waited over ten minutes.
-Subtract the later of the fast and full finish times from the result job's start time.
+In one project, 11 completed runs ended in failure. Four required jobs waited over ten minutes.
+Subtract the later of the fast and full finish times from the required job's start time.
 Measure execution separately. These times include dispatch delays.
 
 | Interval | Median | Longest |
@@ -4719,10 +4719,10 @@ Measure execution separately. These times include dispatch delays.
 
 In `runner/`, run `cargo test --locked --offline --test first_run result_worker`.
 Check that a branch edit stays held. After merge and sync, compare the workflow with the original.
-Only the result job's worker labels should change. Remove the key and repeat to restore the original.
+Only the required job's `runs-on` line must change. Remove the key and repeat to restore the original.
 
 In a disposable checkout, try a hosted label and a custom pool.
 Check the workflow with actionlint. An unknown custom label failed the check.
 For each version, pass all pairs of success, failure, skipped and cancelled to the result step.
-Only two successes passed in 16 pairs. This tests the shell rule locally.
+Only the `success, success` pair passed in each set of 16. This tests the shell rule locally.
 It does not measure worker availability or a live speed gain.

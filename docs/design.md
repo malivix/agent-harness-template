@@ -310,7 +310,7 @@ A pull request that changes its CI workflow can then omit `protected-diff` and s
 In Git, `harness sync` normally reads trusted project keys from the merge base.
 These keys control CI, ownership and the commands that Git hooks call. R-80 lists the keys and fallback cases.
 
-**Result job (R-252, Proposed).** The required job compares the fast and full results.
+**Required job (R-252, Proposed).** The required job compares the fast and full results.
 It uses the build workers unless `[forge] required_runner` selects other labels.
 Both checks must succeed. The job name and dependencies stay the same.
 

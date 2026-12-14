@@ -478,7 +478,8 @@ Under Codex, start a separate read-only run with the same prompt file.
 | scheduled | `harness verify scheduled --ci` nightly and weekly. Opens an issue on failure |
 
 - The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
-- See `[forge] ci_runner` in `harness/project.toml` for job labels.
+- See `[forge] ci_runner` in `harness/project.toml` for default job labels.
+  Optional `required_runner` labels apply only to the required job.
 - Actions use commit IDs. Checkout includes full history for the merge base.
 - Only the owner changes default branch rules. Require `required` and linear history (`ruleset:linear-history`).
   The owner can require signed commits.

@@ -239,6 +239,9 @@ For Cargo, read the local lockfile state for each invocation (R-236).
 Reuse a successful merge-base lookup for that path within the pass. Charge the query to the program deadline.
 Rust also has a separate `test-integrity` check.
 In CI, Rust lists the entire workspace on both revisions. Acceptance tests use the same package scope.
+Check each nextest list in its own phase (R-245). Stop before checkout if the head list is invalid.
+Reject repeated suite or case names within the same object. Require a known filter status for each case.
+If the list gives a total, compare it with all cases before filtering.
 When Rust source parses, CI reports the larger head count from source functions and selected nextest cases (R-228).
 This lower bound avoids double counting. Keep the source count on a parse error.
 A move must link one missing test to one new test in the expected packages (R-198).

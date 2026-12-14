@@ -82,29 +82,39 @@ pub fn run(
     match (ctx.ci, ctx.merge_base) {
         (true, Some(base)) => {
             let head = check.measure(Phase::HeadList, |deadline, main| {
-                listing::list_with_deadline(ctx.root, main, deadline)
+                let text = listing::list_with_deadline(ctx.root, main, deadline)?;
+                listing::running(&text)
             })?;
-            let base_listing = listing::merge_base_listing(ctx.root, base, check)?;
+            let base_cases =
+                listing::merge_base_with(ctx.root, base, check, |text| listing::running(&text))?;
             check.measure(Phase::Compare, |_, _| {
-                with_listings(ctx, &head, base_listing.as_deref())
+                compare_listings(ctx, &head, base_cases.as_ref())
             })
         }
         _ => compare(ctx),
     }
 }
 
-/// The check with the head and merge-base `cargo nextest list` output given, so a test can
-/// pass fake listings. A listing finding points at its package manifest, the merge-base one
-/// when the package is gone, so its code owners can approve it.
+#[cfg(test)]
 fn with_listings(
     ctx: &CheckContext<'_>,
     head: &str,
     base: Option<&str>,
 ) -> Result<CheckOutput, HarnessError> {
-    let mut manifests = BTreeMap::new();
     let head = listing::running(head)?;
+    let base = base.map(listing::running).transpose()?;
+    compare_listings(ctx, &head, base.as_ref())
+}
+
+/// Use the merge-base manifest for a removed package so code owners can review the finding.
+fn compare_listings(
+    ctx: &CheckContext<'_>,
+    head: &BTreeSet<listing::Listed>,
+    base: Option<&BTreeSet<listing::Listed>>,
+) -> Result<CheckOutput, HarnessError> {
+    let mut manifests = BTreeMap::new();
     let (mut output, moves) = compare_with_moves(ctx, Some(&mut manifests), head.len())?;
-    let mut listed = listing::missing(base, &head, &moves, &manifests)?;
+    let mut listed = listing::missing(base, head, &moves, &manifests);
     mark_approved(ctx, &mut listed);
     if let Some(rev) = ctx.merge_base
         && ctx.ci

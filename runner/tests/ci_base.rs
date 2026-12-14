@@ -1408,6 +1408,70 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn inventory_rejects_an_invalid_byte_instead_of_changing_the_name() {
+        let repo = inventory(
+            "inventory-encoding",
+            Some(r#"{"rust-suites":{"xtask":{"testcases":{}}}}"#),
+        );
+        let tool = harness_runner::config::tools::binary_path(&repo.root, "cargo-nextest");
+        std::fs::write(tool, "#!/bin/sh\ncat probe-list.json\n").unwrap();
+        let data = b"{\"rust-suites\":{\"x\":{\"testcases\":{\"bad\xff\":{\"filter-match\":{\"status\":\"matches\"}}}}}}";
+        std::fs::write(repo.root.join("probe-list.json"), data).unwrap();
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("UTF-8"), "{text}");
+        assert!(!dir.join("gate.json").exists());
+    }
+
+    #[test]
+    fn inventory_invalid_base_records_the_failed_list_and_removes_the_checkout() {
+        let repo = inventory(
+            "inventory-invalid-base",
+            Some(r#"{"test-count":1,"rust-suites":{}}"#),
+        );
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("test-count"), "{text}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("test-integrity.log")).unwrap())
+                .unwrap();
+        assert_eq!(report["failed_phases"], serde_json::json!(["base_list"]));
+        assert!(report["phases_ms"]["base_cleanup"].is_u64());
+        assert!(report["phases_ms"].get("compare").is_none());
+        assert!(!dir.join("gate.json").exists());
+        assert_inventory_clean(&repo);
+    }
+
+    #[test]
+    fn inventory_invalid_head_stops_before_a_base_checkout() {
+        let repo = inventory(
+            "inventory-invalid-head",
+            Some(r#"{"rust-suites":{"xtask":{"testcases":{}}}}"#),
+        );
+        repo.write(
+            "probe-list.json",
+            r#"{"rust-suites":{"xtask":{"testcases":{
+                "kept":{"filter-match":{"status":"matches"}},
+                "generated":{}
+            }}}}"#,
+        );
+        let (output, dir) = inventory_run(&repo);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("filter-match"), "{text}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("test-integrity.log")).unwrap())
+                .unwrap();
+        assert_eq!(report["failed_phases"], serde_json::json!(["head_list"]));
+        assert_eq!(report["phases_ms"].as_object().unwrap().len(), 1);
+        assert!(!repo.root.join("target/xtask-merge-base").exists());
+        assert!(!dir.join("gate.json").exists());
+    }
+
     #[test]
     fn inventory_head_error_stops_before_a_base_checkout() {
         let repo = inventory("inventory-broken-head", None);

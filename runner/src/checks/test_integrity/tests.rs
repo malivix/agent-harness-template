@@ -532,7 +532,7 @@ fn inventory_count_rejects_missing_suites_on_either_side() {
         with_listings(&ctx, &head, Some("{}")).unwrap_err(),
     ] {
         assert!(
-            error.to_string().contains("no rust-suites object"),
+            error.to_string().contains("no `rust-suites` object"),
             "{error}"
         );
     }
@@ -715,6 +715,48 @@ fn listing_removal_follows_owner_approval() {
 
 const LIST_BASE: &str = include_str!("../../../tests/data/parsers/nextest-list-base.json");
 const LIST_HEAD: &str = include_str!("../../../tests/data/parsers/nextest-list-head.json");
+
+#[test]
+fn inventory_diagnostic_keeps_invalid_values_out_of_the_log() {
+    let bad = r#"{"test-count":"fixture-marker","rust-suites":{}}"#;
+    let message = listing::running_names(bad).unwrap_err().to_string();
+    assert!(!message.contains("fixture-marker"), "{message}");
+    assert!(message.contains("cargo nextest list"), "{message}");
+    assert!(message.contains("line 1"), "{message}");
+}
+
+#[test]
+fn inventory_rejects_ambiguous_names_and_partial_counts_on_both_sides() {
+    let both = listing(&["kept", "gone"]);
+    let kept = listing(&["kept"]);
+    let mut invalid = Vec::new();
+    for count in ["0", "1", "3", "null", r#""2""#] {
+        invalid.push(both.replacen('{', &format!(r#"{{"test-count":{count},"#), 1));
+    }
+    invalid.extend([
+        both.replace("gone", "kept"),
+        both.replace("gone", r"k\u0065pt"),
+        both.replace("matches", "unknown"),
+        both.replace(r#""package-name": "a""#, r#""package-name": false"#),
+        r#"{"rust-suites":{"a":{"testcases":{}},"a":{"testcases":{}}}}"#.to_owned(),
+        r#"{"rust-suites":{},"rust-suites":{}}"#.to_owned(),
+        r#"{"rust-suites":{"a":{"testcases":{"gone":{"filter-match":{"status":"matches","status":"mismatch"}}}}}}"#.to_owned(),
+        r#"{"rust-suites":{"a":{"testcases":{"gone":{"filter-match":{},"filter-match":{"status":"matches"}}}}}}"#.to_owned(),
+        r#"{"rust-suites":{"a":{"testcases":{"gone":[{"status":"matches"}]}}}}"#.to_owned(),
+        r#"{"rust-suites":{"a":{"testcases":{"gone":{"filter-match":["matches"]}}}}}"#.to_owned(),
+    ]);
+    for text in invalid {
+        for (base, head) in [(&text, &kept), (&kept, &text)] {
+            let result = no_longer_listed(Some(base), head, &[], &BTreeMap::new());
+            assert!(
+                matches!(result, Err(HarnessError::Environment { .. })),
+                "{text}: {result:?}"
+            );
+        }
+    }
+    assert_eq!(listing::running_names(LIST_HEAD).unwrap(), ["tests::adds"]);
+    assert_eq!(listing::running_names(&both).unwrap(), ["gone", "kept"]);
+}
 
 #[test]
 fn planted_test_integrity_no_longer_listed() {
@@ -1032,7 +1074,8 @@ fn a_listed_move_needs_a_confirmed_move() {
 fn a_listing_that_is_not_nextest_json_is_an_error() {
     match no_longer_listed(Some("{}"), LIST_HEAD, &[], &BTreeMap::new()) {
         Err(HarnessError::Environment { what, .. }) => {
-            assert!(what.contains("has no rust-suites object"), "{what}");
+            assert!(what.starts_with("test-inventory: "), "{what}");
+            assert!(what.contains("has no `rust-suites` object"), "{what}");
         }
         other => panic!("expected an environment error, got {other:?}"),
     }

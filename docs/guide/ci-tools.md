@@ -11,6 +11,30 @@ Choose one setup method. Keep the standard installer and every check.
 | Linux x64 and ARM64 | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
 | Linux or macOS with a trusted image | [Worker image](#prepare-a-worker-image) |
 
+## Check a Rust merge before a long build
+
+For a workspace with a committed `Cargo.lock`, check the merged files.
+[Both branches can pass](../plans/active/production-readiness.md#can-a-clean-merge-break-a-rust-lockfile) while the merge fails.
+
+Use a **disposable clone** with the pinned toolchain and a populated Cargo cache.
+Set `BASE` and `HEAD_SHA` to the full reviewed target and pull request commit IDs.
+Start at the root with `BASE` checked out. The following commands leave a local merge in progress.
+
+```sh
+set -eu
+test "$(git rev-parse HEAD)" = "$BASE"
+changes=$(git status --porcelain)
+test -z "$changes"
+git merge --no-commit --no-ff "$HEAD_SHA"
+test "$(git rev-parse MERGE_HEAD)" = "$HEAD_SHA"
+git write-tree
+cargo metadata --locked --offline --format-version 1 >/dev/null
+```
+
+Discard the clone after the trial. If Cargo lacks a package, populate the cache and repeat.
+If Cargo needs to update the lockfile, repair it on the branch and review the diff.
+Keep all CI checks. Compare the printed tree ID with the CI preview and repeat if either commit changes.
+
 ## Build the pinned runner
 
 Use the [two-PR procedure](README.md#5-the-owners-job) with a full `runner_rev`.

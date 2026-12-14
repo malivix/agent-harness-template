@@ -142,7 +142,7 @@ description: Use before the first edit and again for delivery. Select the steps 
 | Input | Procedure |
 | --- | --- |
 | Local edits | Get exclusive access. Compare intended files with an independent copy. Repeat locally. |
-| `--staged` | Also compare index and working files. Programs can read unstaged edits. Run `git diff --quiet --` at root. Expect silence and exit 0. Investigate differences and untracked inputs before retry. |
+| `--staged` | Run `git diff --quiet --` at root. Exit 1 means the files differ. A private copy excludes local build folders. Check ignored inputs and repeat on the commit. |
 | CI | Repeat affected jobs in CI. Confirm commits and attempt. |
 | Local Git commit | Record both IDs before review. Compare with the review before delivery. Use the procedure below. |
 

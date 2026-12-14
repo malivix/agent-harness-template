@@ -128,6 +128,25 @@ tool = "git harness"
     }
 
     #[test]
+    fn staged_fault_survives_an_unstaged_deletion() {
+        let root = project("staged-fault");
+        commit(&root, "base");
+        write(&root, "broken", "fault");
+        git(&root, &["add", "broken"]);
+        std::fs::remove_file(root.join("broken")).unwrap();
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .args(["verify", "fast", "--staged", "--step", "check"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("FAIL      check:"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("private copy of the index"));
+        assert!(!root.join("broken").exists());
+        git(&root, &["cat-file", "-e", ":broken"]);
+    }
+
+    #[test]
     fn sync_can_fail_on_held_settings_without_writing_files() {
         let root = project("sync-held");
         write(

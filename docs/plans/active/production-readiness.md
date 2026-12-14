@@ -4458,4 +4458,32 @@ Repeat with one and two commits on main. Restore the file and check again.
 The same tip still selects all packages. Checks that need a merge base retain their skip rules.
 An untrusted first run still lacks a comparison. The CI path is unchanged.
 The [staged trial](#can-a-second-checkout-confirm-a-squash-without-the-original-file) still applies.
-A program reads the working copy. A staged failure can disappear there before the run.
+At this revision a program could read a working copy that hid a staged failure. See the [repeat](#can-an-unstaged-edit-hide-a-staged-failure).
+
+## Can an unstaged edit hide a staged failure?
+
+At `a127944`, yes. Stage a file that fails a shell check. Delete only the working file.
+The same staged run then passed. With R-243 both attempts fail. The deletion stays in place.
+Run the [CLI test](../../../runner/tests/first_run.rs) with `cargo test --locked --offline --test first_run staged_fault` in `runner/`.
+Then run `python3 -B -m unittest tools.probe_gate_reports.IsolatedRepeat` at the root.
+
+| Trial | First result | After repair |
+| --- | --- | --- |
+| Relative hook index and path filter | Skip | Selected and failed |
+| Matching checkout with ignored dependency | Missing in private copy | Used installed copy |
+| Program stages another file | Passed | UNKNOWN in gate and CLI |
+| Staged deletion with ignored copy | Passed | Failed |
+| First SHA-256 index on Git 2.39.5 | Wrong object format | Failed at the intended check |
+| Report in a private copy | Lost on cleanup | Saved in project scratch |
+
+Test both object formats on macOS and Linux ARM64. Include a real pre-commit hook in a disposable repository.
+Stage a fault, remove the working file and attempt a commit. Require the failed check and the original index tree.
+Repeat with a relative link. In a separate trial, stage another file while a check waits. Require exit 1.
+
+**Local cost.** Use `prepare` from the report probe. Commit 50 folders with 100 identical text files each.
+Stage a change to `note`. Run `verify fast --staged --step unit` with the old and new debug builds.
+For the third case edit one tracked text file after staging. Rotate the first case over three rounds.
+On macOS ARM64 with 5,007 paths the medians were 0.530 s before, 0.577 s for matching files and 1.628 s for a private copy.
+These timings cover a shell check and cleanup. A cold package build can cost more.
+
+Keep the [limits](../../../THREATS.md#t-07) in mind. Repeat on the committed tree before delivery.

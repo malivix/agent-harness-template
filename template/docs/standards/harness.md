@@ -113,7 +113,8 @@ harness workon --remove [<repo>] <type>/<name>
 harness verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... [--all-units]
 ```
 
-- `--staged` treats staged files as changed (pre-commit).
+- `--staged` selects staged files for pre-commit. With Git, other edits can trigger a private copy of the index.
+  A matching checkout can use ignored build folders. A staged run gives no proof for a clean commit.
 - `--ci` runs `defer_to_ci` steps (section 12.1).
 - `--step` selects steps by ID. For `lint@api`, use `--step lint`.
   Examine each unit's result. A successful retry can include SKIP or DEFER.

@@ -117,6 +117,36 @@ Update the digest with each runner revision. Clear it to return to the default i
 One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
 The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
 
+## Run two runner revisions on one worker
+
+Use a separate file for each build. Keep the old file until its last job and the rollback window end.
+
+1. On a trusted builder, use the [reviewed build](#reuse-the-installed-runner) for each revision.
+   Set `store` to an existing absolute directory on a local disk that supports hard links.
+   Run the helper on the worker OS and CPU.
+
+   ```sh
+   python3 -I -B tools/ci_runner.py "$rev" --stage "$image/bin/harness" "$store"
+   ```
+
+2. Review the printed `runner_fingerprint` and `runner_archive` with that commit.
+   Put them under `[ci]`. Set `[harness] runner_rev` to the same commit.
+   Follow the [two-PR procedure](README.md#5-the-owners-job).
+3. Make the directory read-only to jobs. Set `HARNESS_RUNNER_DIR` to its absolute path on each worker.
+   Keep both commits in any private mirror. Keep `HARNESS_RUNNER_FILE` for older helpers.
+4. Check the install log for `restored the pinned runner` on both revisions.
+   To roll back, use the earlier revision and both of its pins.
+
+| Input | File in `HARNESS_RUNNER_DIR` |
+| --- | --- |
+| `runner_archive = "file:HASH"` | `HASH.gz` from `--stage` |
+| Native copy without an archive | Executable named with its `runner_fingerprint` |
+
+An explicit directory takes precedence for local copies. A missing file there is a miss.
+Unset the directory to use the single file again. GitHub downloads keep their explicit source.
+Identical archives can share a file. If the contents conflict, staging stops. Check the build and directory before retrying.
+Use [binary mode](#require-a-verified-runner) to stop on a miss.
+
 ## Require a verified runner
 
 **Proposed (R-254).** First use [the worker image procedure](#reuse-the-installed-runner).
@@ -169,7 +199,7 @@ Review both hashes with the source commit. Follow the [two-PR procedure](README.
 | Value | Source |
 | --- | --- |
 | Empty or omitted | Original executable at `HARNESS_RUNNER_FILE` when the fingerprint is set. |
-| `file:HASH` | Set `HARNESS_RUNNER_FILE` to the absolute path of the staged gzip file. No runner download. |
+| `file:HASH` | Use the [worker directory](#run-two-runner-revisions-on-one-worker) or set `HARNESS_RUNNER_FILE` to the absolute gzip path. |
 | `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
 
 Only use the GitHub option after the owner publishes and verifies that asset.

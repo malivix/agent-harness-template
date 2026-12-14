@@ -97,6 +97,8 @@ pub struct Ci {
     pub install_harness: String,
     /// Optional digest of the installed runner and its source commit.
     pub runner_fingerprint: String,
+    /// Optional gzip source and SHA-256 for the same runner (`file:` or `github:`).
+    pub runner_archive: String,
     /// The gh CLI version.
     pub gh_version: String,
     /// Extra setup lines from the packs, such as a Python or Node setup; one `run:` each.
@@ -112,6 +114,7 @@ impl Default for Ci {
             rust_components: strings(&["rustfmt", "clippy"]),
             install_harness: String::new(),
             runner_fingerprint: String::new(),
+            runner_archive: String::new(),
             gh_version: "2.105.0".to_owned(),
             setup: Vec::new(),
             schedule: strings(&["17 3 * * *"]),

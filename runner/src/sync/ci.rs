@@ -118,7 +118,7 @@ pub fn install_line(project: &Project) -> String {
         return INVALID_CLONE.to_owned();
     };
     let repo = repository.as_str();
-    if !project.ci.runner_fingerprint.is_empty() {
+    if !project.ci.runner_fingerprint.is_empty() || !project.ci.runner_archive.is_empty() {
         return install_image(project, repo);
     }
     let version = pinned_version(project);
@@ -183,7 +183,14 @@ fn install_privately(command: &str) -> String {
     )
 }
 
-/// Only installed runners can use a worker copy. Keep the checkout for tool setup.
+fn is_digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// Only installed runners can use a verified copy. Keep the checkout for tool setup.
 /// Give the fallback build its own output too, even on a worker with Cargo settings.
 fn install_image(project: &Project, repo: &str) -> String {
     const ERROR: &str = "echo 'runner_fingerprint requires a SHA-256, an installed harness, \
@@ -192,17 +199,23 @@ fn install_image(project: &Project, repo: &str) -> String {
         return ERROR.to_owned();
     };
     let pin = &project.ci.runner_fingerprint;
-    if repo.is_empty()
-        || !is_installed_runner(project)
-        || pin.len() != 64
-        || !pin
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    {
+    if repo.is_empty() || !is_installed_runner(project) || !is_digest(pin) {
         return ERROR.to_owned();
     }
+    let archive = match project.ci.runner_archive.as_str() {
+        "" => String::new(),
+        value => match value.split_once(':') {
+            Some((source @ ("file" | "github"), digest)) if is_digest(digest) => {
+                format!(" {source}:{digest}")
+            }
+            _ => {
+                return "echo 'runner_archive requires file:SHA256 or github:SHA256' >&2 && exit 1"
+                    .to_owned();
+            }
+        },
+    };
     let restore = format!(
-        "(python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\" || \
+        "(python3 -I -B ../tools/ci_runner.py {rev} {pin} \"$root\"{archive} || \
          if test -f ci-install.sh; then {BUILD}; else \
          CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
          cargo install --locked --path . --bin harness --root \"$root\"; fi)"
@@ -803,6 +816,49 @@ mod tests {
         for output in workflows(fixture.root(), &project) {
             assert!(output.text.contains("- run: echo custom\n"));
             assert!(!output.text.contains("timeout-minutes: 8\n"));
+        }
+    }
+
+    #[test]
+    fn a_runner_archive_needs_both_pins_and_a_known_source() {
+        let fixture = crate::fixture::Fixture::new("runner_archive");
+        let rev = "a".repeat(64);
+        let pin = "b".repeat(64);
+        let digest = "c".repeat(64);
+        let render = |archive: &str, fingerprint: &str| {
+            let project: Project = toml::from_str(&format!(
+                "[project]\nrunner_version = '0.1.0'\n\
+                 [ci]\nrunner_archive = '{archive}'\nrunner_fingerprint = '{fingerprint}'\n\
+                 [harness]\ncrate_dir = ''\ntemplate_repo = 'https://example.test/t'\nrunner_rev = '{rev}'"
+            ))
+            .unwrap();
+            workflows(fixture.root(), &project)
+        };
+        for source in ["file", "github"] {
+            let archive = format!("{source}:{digest}");
+            let outputs = render(&archive, &pin);
+            let command = format!("ci_runner.py {rev} {pin} \"$root\" {archive} ||");
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+            assert_eq!(ci.matches(&command).count(), 3);
+            assert_eq!(scheduled.matches(&command).count(), 2);
+            assert_eq!(ci.matches("sh ./ci-install.sh").count(), 3);
+            assert_eq!(
+                ci.matches("harness tools install --skip-scheduled").count(),
+                2
+            );
+        }
+        for (archive, fingerprint) in [
+            (format!("github:{digest}"), ""),
+            (format!("github:{digest};echo wrong"), pin.as_str()),
+            (format!("file:{}", digest.to_uppercase()), &pin),
+            (format!("https://example.test/{digest}"), &pin),
+        ] {
+            let outputs = render(&archive, fingerprint);
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            assert!(
+                ci.contains("exit 1") && !ci.contains("ci_runner.py") && !ci.contains(&archive)
+            );
         }
     }
 

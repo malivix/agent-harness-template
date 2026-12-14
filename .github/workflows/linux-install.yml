@@ -8,6 +8,8 @@ on:
       - tools/probe_linux_install.sh
       - tools/ci_releases.toml
       - tools/ci_releases.py
+      - tools/ci_runner.py
+      - tools/test_ci_runner.py
 
 permissions:
   contents: read
@@ -34,5 +36,17 @@ jobs:
           uname -m
           rustc -Vv
           sh ci-install.sh "$RUNNER_TEMP/trial"
+      - name: Check the compressed runner against the local build
+        run: |
+          python3 -B -m unittest tools.test_ci_runner tools.test_ci_releases
+          rev=$(git rev-parse HEAD)
+          binary="$RUNNER_TEMP/trial/bin/harness"
+          pin=$(python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$binary")
+          export HARNESS_RUNNER_FILE="$RUNNER_TEMP/harness.gz"
+          gzip -1nc "$binary" > "$HARNESS_RUNNER_FILE"
+          archive=$(sha256sum < "$HARNESS_RUNNER_FILE")
+          mkdir -m 700 "$RUNNER_TEMP/restored"
+          time python3 -I -B tools/ci_runner.py "$rev" "$pin" "$RUNNER_TEMP/restored" "file:${archive%% *}"
+          cmp "$binary" "$RUNNER_TEMP/restored/bin/harness"
       - name: Check both installs and the four tools
-        run: PATH="$RUNNER_TEMP/trial/bin:$PATH" bash tools/probe_linux_install.sh
+        run: PATH="$RUNNER_TEMP/restored/bin:$PATH" bash tools/probe_linux_install.sh

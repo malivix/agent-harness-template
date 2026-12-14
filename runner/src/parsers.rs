@@ -13,6 +13,7 @@ pub mod diff_coverage;
 pub mod doctest;
 pub mod fmt;
 pub mod generic;
+mod svelte;
 pub mod test;
 pub mod test_output;
 
@@ -33,6 +34,7 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
     ("sarif", generic::sarif),
     ("lines", generic::lines),
     ("test-output", test_output::parse),
+    ("svelte-check", svelte::parse),
     ("fmt", fmt::parse),
     ("clippy", clippy::parse),
     ("test", test::parse),
@@ -46,6 +48,10 @@ pub const PARSERS: &[(&str, ParserFn)] = &[
 /// The fix line of the `UNKNOWN` row of a step whose parser examined nothing, for the steps
 /// whose usual cause is known.
 pub const EMPTY_FIXES: &[(&str, &str)] = &[
+    (
+        "svelte-check",
+        "check the config and the final file count in the svelte-check machine log",
+    ),
     (
         "doctest",
         "add a doc example to a public item of the changed crate; if it has one, the output was \

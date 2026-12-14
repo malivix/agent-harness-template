@@ -30,6 +30,7 @@ const CODE: &[(&str, Option<&str>)] = &[
     ("tsx", Some("typescript")),
     ("mts", Some("typescript")),
     ("cts", Some("typescript")),
+    ("svelte", Some("typescript")),
     ("c", None),
     ("cc", None),
     ("cpp", None),
@@ -222,7 +223,7 @@ mod tests {
 
     #[test]
     fn typescript_modules_need_a_code_check() {
-        for ext in ["mts", "cts"] {
+        for ext in ["mts", "cts", "svelte"] {
             let fixture = Fixture::new(ext);
             let name = format!("app/main.{ext}");
             fixture.write(&name, "export const x = 1;\n");

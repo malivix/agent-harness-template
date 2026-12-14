@@ -159,7 +159,9 @@ pub fn classify(facts: &RowFacts<'_>) -> Class {
         Class::PolicyDeny
     } else if has(FMT_WORDS) {
         Class::Fmt
-    } else if has(LINT_WORDS) || matches!(facts.parser, "lines" | "sarif" | "clippy") {
+    } else if has(LINT_WORDS)
+        || matches!(facts.parser, "lines" | "sarif" | "clippy" | "svelte-check")
+    {
         Class::Lint
     } else if has(TEST_WORDS) || matches!(facts.parser, "junit" | "test" | "nextest") {
         Class::TestFail
@@ -202,6 +204,10 @@ mod tests {
         assert_eq!(class("fmt", "fmt", "2 failing findings"), Class::Fmt);
         assert_eq!(class("py-format", "exit-code", "exit 1"), Class::Fmt);
         assert_eq!(class("clippy", "clippy", "1 failing findings"), Class::Lint);
+        assert_eq!(
+            class("ts-svelte-web", "svelte-check", "1 failing findings"),
+            Class::Lint
+        );
         assert_eq!(class("style", "lines", "1 failing findings"), Class::Lint);
         assert_eq!(class("unit", "exit-code", "exit 1"), Class::TestFail);
         assert_eq!(class("test@web", "exit-code", "exit 1"), Class::TestFail);

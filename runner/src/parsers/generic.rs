@@ -55,7 +55,12 @@ fn measure(context: &ParseContext<'_>) -> Result<String, HarnessError> {
         .ok_or_else(|| config(context, "the step has no `measure`"))
 }
 
-fn finding(qm: &str, path: Option<PathBuf>, line: Option<u32>, message: String) -> Finding {
+pub(super) fn finding(
+    qm: &str,
+    path: Option<PathBuf>,
+    line: Option<u32>,
+    message: String,
+) -> Finding {
     Finding {
         qm: qm.to_owned(),
         path,

@@ -250,6 +250,83 @@ fn a_unit_pack_moves_its_steps_under_the_unit() {
     );
 }
 
+#[test]
+fn svelte_checks_each_unit_and_keeps_reference_builds() {
+    use crate::verify::uses::{Uses, uses};
+    let fixture = Fixture::new("svelte_unit");
+    let app = Application {
+        pack: &pack("typescript"),
+        unit: unit("web", "apps/web"),
+        new: false,
+    };
+    let gates = GatesFile::from_toml(&merge(&[app], "main").unwrap().gates).unwrap();
+    let active = || {
+        gates
+            .fast
+            .iter()
+            .filter(|step| uses(fixture.root(), step) == Uses::Yes)
+            .map(|step| step.id.as_str())
+            .collect::<Vec<_>>()
+    };
+    fixture.write("package.json", r#"{"dependencies":{"svelte-check":"4"}}"#);
+    fixture.write("apps/web/tsconfig.json", "{}");
+    assert_eq!(active(), ["ts-types-web"]);
+    for key in ["dependencies", "devDependencies"] {
+        let manifest = format!(r#"{{"{key}":{{"svelte-check":"4"}}}}"#);
+        fixture.write("apps/web/package.json", &manifest);
+        assert_eq!(active(), ["ts-svelte-web"]);
+    }
+    fixture.write(
+        "apps/web/tsconfig.json",
+        r#"{"references":[{"path":"lib"}]}"#,
+    );
+    assert_eq!(active(), ["ts-types-build-web", "ts-svelte-web"]);
+}
+
+#[test]
+fn svelte_needs_one_complete_report_with_inputs() {
+    use crate::parsers::{self, sample};
+    let app = Application {
+        pack: &pack("typescript"),
+        unit: root(),
+        new: false,
+    };
+    let gates = GatesFile::from_toml(&merge(&[app], "main").unwrap().gates).unwrap();
+    let step = gates
+        .fast
+        .iter()
+        .find(|step| step.id == "ts-svelte")
+        .unwrap();
+    let parser = parsers::find_in(parsers::PARSERS, step.parse.parser_of(&step.id)).unwrap();
+    let mut context = sample::context(Path::new("."));
+    context.spec = &step.parse;
+    let read = |log: &str| parser(&sample::output(0, log.as_bytes(), b""), &context).unwrap();
+    let start = "1 START \".\"";
+    let summary = "2 COMPLETED 15 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS";
+    for invalid in [
+        String::new(),
+        summary.to_owned(),
+        format!("{start}\n2 COMPLETED 15 FILES"),
+        format!("{start}\n{}", summary.replace("15 FILES", "0 FILES")),
+        format!("{start}\n{summary}\n{summary}"),
+        format!("{start}\n{start}\n{summary}"),
+        format!("{start}\n{summary}\n3 START \".\""),
+    ] {
+        assert_eq!(read(&invalid).examined, 0, "{invalid}");
+    }
+    let valid = read(&format!("{start}\r\n{summary}\r\n"));
+    assert_eq!(valid.examined, 15);
+    assert_eq!(valid.findings.len(), 0);
+    let failed = format!("{start}\n{}", summary.replace("0 ERRORS", "1 ERRORS"));
+    assert_eq!(read(&failed).findings.len(), 1);
+    let warning = "2 WARNING \"ok.svelte\" 1:1 \"Unused CSS\"";
+    let warnings = read(&format!(
+        "{start}\n{warning}\n3 COMPLETED 15 FILES 0 ERRORS 1 WARNINGS 1 FILES_WITH_PROBLEMS"
+    ));
+    assert_eq!(warnings.examined, 15);
+    assert_eq!(warnings.findings.len(), 0);
+}
+
 /// The typescript format step checks the unit's code, not every file prettier knows: the
 /// markdown and JSON the harness installs are not prettier's style, so `prettier --check .`
 /// failed a new folder project on its own AGENTS.md.
@@ -389,7 +466,15 @@ fn a_new_unit_gets_the_strict_steps_at_once() {
 #[test]
 fn every_language_step_tool_is_pinned() {
     const PROJECT_OWN: &[&str] = &[
-        "go", "gofmt", "npm", "prettier", "eslint", "tsc", "pytest", "mypy",
+        "go",
+        "gofmt",
+        "npm",
+        "prettier",
+        "eslint",
+        "tsc",
+        "svelte-check",
+        "pytest",
+        "mypy",
     ];
     for name in ["python", "typescript", "go"] {
         let (language, core) = (pack(name), pack("core"));

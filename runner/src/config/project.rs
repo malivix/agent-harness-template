@@ -17,7 +17,10 @@ use serde::Deserialize;
 use crate::exit::HarnessError;
 
 mod extra;
+mod next_ci;
 pub use extra::{Ci, Forge, Owner, Quality, TestList};
+pub use next_ci::NextCi;
+pub(crate) use next_ci::is_digest;
 
 pub mod trusted;
 
@@ -76,6 +79,8 @@ pub struct Project {
     pub forge: Forge,
     /// `[ci]`.
     pub ci: Ci,
+    /// A pending change to the CI runner and its setup.
+    pub next_ci: Option<NextCi>,
     /// `[quality]`.
     pub quality: Quality,
     /// `[hooks]`: limits of the agent hooks that ruling R-93 deleted; kept so an older file loads.
@@ -727,6 +732,9 @@ impl Project {
     /// Returns [`HarnessError::Config`] for a TOML fault, an unknown key or a bad value.
     pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
         let mut project: Self = crate::config::parse_toml(text, path)?;
+        if let Some(next) = &project.next_ci {
+            next.validate(&project, path)?;
+        }
         if let Some(files) = project.agents.agent_files.clone() {
             project.docs.agent_files = files;
         }

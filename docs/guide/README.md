@@ -466,6 +466,32 @@ Compare them with the default branch on the forge. Run `harness sync` and review
 Use `harness sync --check --fail-held` to return 1 for held keys or file differences.
 Plain `--check` returns 1 only for file differences. Neither check fetches remote changes.
 
+### Stage a CI change
+
+**Proposed (R-262).** Keep the default branch in sync during a runner or setup change.
+Both runners must support `[next_ci]`. For an older runner, first use the [standard procedure](#5-the-owners-job).
+Use Git, the installed `harness` and the default installer.
+
+| PR | Change in `harness/project.toml` | Check |
+| --- | --- | --- |
+| 1 | Add `[next_ci]`. Leave active settings and workflows unchanged. | Review every proposed value. Run `harness sync --check --fail-held`. |
+| 2 | From the merged base, move the proposed values to the sections below. Remove `[next_ci]`. | Run [pinned sync](#regenerate-with-the-pinned-runner) with the target runner. Commit the settings, workflows and lock together. |
+
+Put the full lowercase commit ID in `[next_ci] runner_rev`. Move it to `[harness]` in PR 2.
+The optional keys below move to `[ci]`. Omit a key to keep its active value.
+
+| Key | Value |
+| --- | --- |
+| `runner_fingerprint` | Use a new [fingerprint](ci-tools.md) when a pinned binary changes revision. |
+| `runner_archive` | Use the archive pin for that binary. |
+| `require_runner_binary` | Keep both binaries available until queued jobs finish. |
+| `setup` | Supply the complete ordered list of commands. |
+
+Run required CI and obtain an independent review for each PR. Verify each merge.
+To cancel before activation, remove only the proposal. To roll back after activation, stage the old values.
+Use an explicit default such as `false` when you need to restore a previously omitted switch.
+If the proposal changes, update the activation branch and check it again.
+
 ### Regenerate with the pinned runner
 
 **Proposed (R-260).** Use `harness sync --pinned` for the second PR when the project pins a runner commit.
@@ -577,6 +603,7 @@ Review the project's rulings. Only the owner performs T4 actions.
 3. Review and merge the generated CI, CODEOWNERS or hook changes next.
 
 Between the merges, `generated-drift` can fail on branches from the new default branch.
+For supported runners, [stage a CI change](#stage-a-ci-change) to avoid this gap.
 
 **Without Git**, review the policy, gates and quality files.
 Run `harness trust` at a terminal to pin their digests in your configuration folder (R-31).

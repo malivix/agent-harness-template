@@ -675,8 +675,32 @@ mod tests {
 
     /// A git project on `main` whose generated files `sync` wrote, then the branch `feat/x`.
     fn synced(test: &str) -> Fixture {
-        let fixture = Fixture::new(test);
-        fixture.write(PROJECT_FILE, BASE_PROJECT);
+        let fixture = synced_main(test, BASE_PROJECT);
+        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        fixture
+    }
+
+    fn migration() -> (String, String, String) {
+        let active = format!(
+            "{BASE_PROJECT}[harness]\ncrate_dir = ''\ntemplate_repo = 'https://example.test/t'\nrunner_rev = '{}'\n",
+            "a".repeat(40)
+        );
+        let revision = "b".repeat(64);
+        let settings = format!(
+            "setup = ['echo next']\nrunner_fingerprint = '{}'\nrunner_archive = 'file:{}'\nrequire_runner_binary = true",
+            "c".repeat(64),
+            "d".repeat(64)
+        );
+        let staged = format!("{active}[next_ci]\nrunner_rev = '{revision}'\n{settings}\n");
+        let target = active
+            .replace(&"a".repeat(40), &revision)
+            .replace("setup = []", &settings);
+        (active, staged, target)
+    }
+
+    fn synced_main(name: &str, project: &str) -> Fixture {
+        let fixture = Fixture::new(name);
+        fixture.write(PROJECT_FILE, project);
         fixture.write(
             crate::policy::FILE,
             include_str!("../../template/harness/policy.toml"),
@@ -685,8 +709,120 @@ mod tests {
         fixture.commit("base");
         write(fixture.root(), &render(fixture.root()).unwrap()).unwrap();
         fixture.commit("sync");
-        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
         fixture
+    }
+
+    #[test]
+    fn next_ci_keeps_both_merges_in_sync() {
+        let (active, staged, target) = migration();
+        let fixture = synced_main("next_ci_merges", &active);
+        let root = fixture.root();
+        fixture.git(&["switch", "-qc", "stage"]);
+        fixture.write(PROJECT_FILE, &staged);
+        fixture.commit("propose");
+        let unchanged = || {
+            let old = render_held(root, None).unwrap();
+            assert_eq!(old.held, Vec::<String>::new());
+            assert_eq!(old.runner_pin, Some("a".repeat(40)));
+            assert_eq!(drift(root, &old.outputs), Vec::<String>::new());
+        };
+        unchanged();
+        fixture.git(&["switch", "-q", "main"]);
+        fixture.git(&["merge", "--ff-only", "stage"]);
+        unchanged();
+        fixture.git(&["switch", "-qc", "activate"]);
+        unchanged();
+        fixture.write(PROJECT_FILE, &target);
+        let next = render_held(root, None).unwrap();
+        assert_eq!(next.runner_pin, Some("b".repeat(64)));
+        assert_eq!(next.held, Vec::<String>::new());
+        assert_eq!(drift(root, &next.outputs).len(), 2);
+        for path in [
+            ".github/workflows/ci.yml",
+            ".github/workflows/scheduled.yml",
+        ] {
+            let text = text_of(&next.outputs, path);
+            assert!(text.contains("echo next") && text.contains(&"b".repeat(64)));
+        }
+        write(root, &next.outputs).unwrap();
+        fixture.commit("apply");
+        fixture.git(&["switch", "-q", "main"]);
+        fixture.git(&["merge", "--ff-only", "activate"]);
+        assert_eq!(drift(root, &render(root).unwrap()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn next_ci_needs_an_exact_proposal_at_the_merge_base() {
+        let (active, staged, target) = migration();
+        let fixture = synced_main("next_ci_refusals", &active);
+        let root = fixture.root();
+        let base = fixture.git(&["rev-parse", "HEAD"]);
+        fixture.write(PROJECT_FILE, &staged);
+        fixture.commit("stage");
+        fixture.git(&["switch", "-qc", "activate"]);
+        for wrong in [
+            target.replace("echo next", "echo other"),
+            target.replace(&"b".repeat(64), &"e".repeat(64)),
+            target.replace(
+                "require_runner_binary = true",
+                "require_runner_binary = false",
+            ),
+            target.replace("login = \"owner\"", "login = \"other\""),
+            target.replace("setup = ", "rust_components = []\nsetup = "),
+            staged.replace("setup = []", "setup = ['echo next']"),
+        ] {
+            fixture.write(PROJECT_FILE, &wrong);
+            let error = render_held(root, None).unwrap_err();
+            assert!(
+                matches!(error, HarnessError::Config { ref message, .. } if message.contains("proposal at the merge base")),
+                "{error}"
+            );
+        }
+        fixture.write(PROJECT_FILE, &active);
+        assert_eq!(drift(root, &render(root).unwrap()), Vec::<String>::new());
+        fixture.write(PROJECT_FILE, &target);
+        let stale = render_held(root, Some(base.trim())).unwrap();
+        assert_eq!(stale.runner_pin, Some("a".repeat(40)));
+        assert!(stale.held.iter().any(|key| key == "ci.setup"));
+        assert_eq!(drift(root, &stale.outputs), Vec::<String>::new());
+    }
+
+    #[test]
+    fn next_ci_rejects_unknown_keys_and_obsolete_binary_pins() {
+        let (active, staged, target) = migration();
+        let path = Path::new(PROJECT_FILE);
+        for wrong in [
+            staged.replace(&"b".repeat(64), "1234"),
+            staged.replace(&"c".repeat(64), "invalid"),
+            staged.replace("file:", "other:"),
+            staged.replace("crate_dir = ''", "crate_dir = 'runner'"),
+            format!("{staged}install_harness = 'other'\n"),
+            format!("{staged}schedule = []\n"),
+            format!("{target}[next_ci]\nrunner_rev = '{}'\n", "e".repeat(40)),
+            format!(
+                "{active}[next_ci]\nrunner_rev = '{}'\nrequire_runner_binary = true\n",
+                "c".repeat(40)
+            ),
+        ] {
+            assert!(Project::parse(&wrong, path).is_err(), "accepted {wrong}");
+        }
+    }
+
+    #[test]
+    fn next_ci_setup_alone_preserves_the_installed_runner() {
+        let (_, _, current) = migration();
+        let staged = format!(
+            "{current}[next_ci]\nrunner_rev = '{}'\nsetup = ['echo later']\n",
+            "b".repeat(64)
+        );
+        let fixture = synced_main("next_ci_setup", &staged);
+        fixture.git(&["switch", "-qc", "setup"]);
+        fixture.write(PROJECT_FILE, &current.replace("echo next", "echo later"));
+        let next = render_held(fixture.root(), None).unwrap();
+        assert_eq!(next.held, Vec::<String>::new());
+        let ci = text_of(&next.outputs, ".github/workflows/ci.yml");
+        assert!(ci.contains("echo later") && ci.contains(&"c".repeat(64)));
+        assert!(ci.contains(&format!("file:{}", "d".repeat(64))));
     }
 
     fn text_of(outputs: &[Output], path: &str) -> String {

@@ -5,7 +5,7 @@
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
-use crate::config::project::Project;
+use crate::config::project::{Project, is_digest};
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
@@ -199,13 +199,6 @@ fn install_privately(command: &str) -> String {
          {{ mkdir -m 700 \"$root\" 2>/dev/null || root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\"); }} && {command} && \
          test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\""
     )
-}
-
-fn is_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 /// Only installed runners can use a verified copy. Keep the scripts for tool setup.

@@ -9,7 +9,8 @@
 //! with the default branch ([`rev`]). Every other key comes from the head copy. A change to a
 //! trust-bearing key takes effect once it is merged: the pull request that changes the key is
 //! a core change (`harness/project.toml` is on the compiled-in core floor), and the `harness
-//! sync` after the merge renders the generated files from it.
+//! sync` after the merge renders the generated files from it. R-262 also lets a project
+//! stage a CI proposal at the merge base before it changes the active settings.
 
 use std::path::{Path, PathBuf};
 
@@ -165,6 +166,47 @@ pub fn rev(
     git::branch_commit(root, &name)
 }
 
+/// A proposal is inert until the branch removes it and adopts its exact
+/// settings. Read every proposed value from the merge base. A branch may
+/// also withdraw a proposal without changing any active settings.
+fn resolve_ci(
+    head: &toml::Table,
+    mut base: toml::Table,
+    keep: &[(&str, &str)],
+    path: &Path,
+) -> Result<(toml::Table, Vec<String>), HarnessError> {
+    let current = overlay(head, &base, keep);
+    if current.1.is_empty() || (!head.contains_key("next_ci") && !base.contains_key("next_ci")) {
+        return Ok(current);
+    }
+    let mismatch = || HarnessError::Config {
+        path: path.to_owned(),
+        line: None,
+        message: "keep active settings unchanged or remove [next_ci] and apply exactly \
+                  the proposal at the merge base"
+            .to_owned(),
+    };
+    if head.contains_key("next_ci") {
+        return Err(mismatch());
+    }
+    let Some(toml::Value::Table(proposal)) = base.remove("next_ci") else {
+        return Err(mismatch());
+    };
+    for (key, value) in proposal {
+        let section = if key == "runner_rev" { "harness" } else { "ci" };
+        base.entry(section)
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+            .ok_or_else(mismatch)?
+            .insert(key, value);
+    }
+    let next = overlay(head, &base, keep);
+    if !next.1.is_empty() {
+        return Err(mismatch());
+    }
+    Ok(next)
+}
+
 /// The project file at `root` (its text `text`), with the trust-bearing keys from the copy at
 /// `rev`, except the keys of `keep`. With no `rev`, or no project file at it (the first
 /// scaffold), the head copy is the trusted one.
@@ -185,7 +227,11 @@ pub fn merge(
         Some(rev) => git::show(root, rev, FILE)?
             .map(|found| {
                 let named = PathBuf::from(format!("{rev}:{FILE}"));
-                crate::config::parse_toml::<toml::Table>(&found, &named)
+                let base = crate::config::parse_toml::<toml::Table>(&found, &named)?;
+                if base.contains_key("next_ci") {
+                    Project::parse(&found, &named)?;
+                }
+                Ok::<_, HarnessError>(base)
             })
             .transpose()?,
         None => None,
@@ -197,7 +243,7 @@ pub fn merge(
             held: Vec::new(),
         });
     };
-    let (raw, held) = overlay(&head_raw, &trusted, keep);
+    let (raw, held) = resolve_ci(&head_raw, trusted, keep, &path)?;
     let merged = toml::to_string(&raw).map_err(|error| HarnessError::Config {
         path: path.clone(),
         line: None,

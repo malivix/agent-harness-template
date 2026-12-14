@@ -4967,3 +4967,27 @@ The revised tests stopped before installation. An incomplete pair, relative path
 and wrong digest also stopped the affected case.
 On emulated Linux x64 without network access, a wrong Go digest allowed fallback with `--expect`
 and stopped with `--require`. A fresh retry restored all three tools. Their bytes matched the image.
+
+## Can both CI merges stay in sync?
+
+**Local Git trial (R-262).** Start with `0c760e9` plus the candidate changes.
+Run `cargo test --locked --offline --lib next_ci` in `runner/`.
+Check the old pin before activation, the new pin after it, and both workflow contents.
+Test a stale base, withdrawal, an extra owner change, a partial proposal and an obsolete binary fingerprint.
+
+On macOS ARM64, replay a Go project snapshot with one candidate runner for all renders.
+Use the same settings and workflow changes in both procedures.
+Make the default binary switch explicit and refresh the initial lock before testing rollback.
+
+| Procedure | Main between merges | Final main |
+| --- | --- | --- |
+| Change active settings first | Two workflow differences | Clean after regeneration |
+| [Stage the proposal](../../guide/README.md#stage-a-ci-change) | Clean, including a new branch | Clean in both directions |
+
+The staged trial checked the baseline and five states in each direction.
+All 11 runs passed strict sync and generated drift. Each changed setup command stopped sync.
+Omitting regeneration failed both workflows. Both regenerated pairs passed actionlint.
+The final Git tree matched the normalized baseline.
+
+The snapshot's two original runners predate this feature. This trial tested rendering with the candidate.
+Repeat with two supported, independently built runner revisions on native workers before rollout.

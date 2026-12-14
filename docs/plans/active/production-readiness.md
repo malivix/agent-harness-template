@@ -4132,3 +4132,31 @@ Time the whole command, including setup and cleanup.
 Both hosts caught the removal without delay. Each timed case stopped the new query before the second marker.
 Only the original worktree remained. The step deadline excludes setup for the whole command.
 This change covers the index query. Other Git operations can still wait.
+
+## Can verification reuse the main checkout?
+
+Run `cargo test --locked --offline --test ci_base linked_inventory` in `runner/`.
+Each test starts in a linked worktree. Only the main checkout has the pinned tool.
+Count Git starts with `--git-common-dir` from the start of verification through the ledger write.
+
+| CI push, one step | At `d55ac55` | R-234 |
+| --- | ---: | ---: |
+| Language lists | 4 | 1 |
+| Rust nextest lists | 5 | 1 |
+
+Both hosts found the removed test and recorded the run under the main checkout name there.
+The language gate failed. The Rust report showed the finding and returned success.
+The tests passed five more times on Linux ARM64.
+
+Repeat the [index delay trial](#can-a-slow-index-query-outlast-a-test-list) with the same two units.
+Delay the second `git rev-parse --path-format=absolute --git-common-dir` by two seconds.
+Leave the one-second step limit in place.
+
+| Whole command, one run | Earlier timeout | R-234 found the removal |
+| --- | ---: | ---: |
+| Linux ARM64 | 2.07 s | 0.06 s |
+| macOS ARM64 | 2.96 s | 1.38 s |
+
+The second call never started. Both runners returned 1 and removed the temporary checkout.
+Delaying the first call still added time before the step. The new totals were 2.11 s and 3.54 s.
+These trials measure a planted delay. They do not predict typical job times.

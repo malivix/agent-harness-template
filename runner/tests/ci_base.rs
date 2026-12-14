@@ -459,6 +459,85 @@ argv=['cat','cases']
         repo
     }
 
+    #[cfg(unix)]
+    fn check_linked_inventory(repo: &Repo, step: &str, code: i32, finding: &str) {
+        let linked = Repo {
+            root: repo.runner_temp.join("linked"),
+            runner_temp: repo.runner_temp.clone(),
+        };
+        repo.git(&[
+            "worktree",
+            "add",
+            "--detach",
+            linked.root.to_str().unwrap(),
+            "HEAD",
+        ]);
+        let trace = repo.runner_temp.join("git.jsonl");
+        let output = linked.xtask(
+            &["verify", "full", "--ci", "--step", step],
+            &[
+                ("GITHUB_EVENT_NAME", "push"),
+                ("GIT_TRACE2_EVENT", trace.to_str().unwrap()),
+            ],
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(code), "{text}");
+        assert!(text.contains(finding), "{text}");
+        let ledger = ".harness/ledger/run.jsonl";
+        assert!(!linked.root.join(ledger).exists());
+        let entry: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(repo.root.join(ledger)).unwrap()).unwrap();
+        assert_eq!(
+            entry["repo"],
+            repo.root.file_name().unwrap().to_str().unwrap()
+        );
+        let starts = std::fs::read_to_string(trace)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|event| {
+                event["event"] == "start"
+                    && event["argv"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|arg| arg == "--git-common-dir")
+            })
+            .count();
+        assert_eq!(starts, 1, "{step} must reuse the main checkout");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_inventory_reuses_main_for_language_tools_and_ledger() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = language_inventory("linked-language", "gate", "vitest");
+        repo.write("api/cases", "same\n");
+        repo.write("web/cases", "keep\ngone\n");
+        let base = repo.commit("list packages");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("web/cases", "keep\n");
+        repo.commit("remove a test");
+        let tool = ".harness/tools/bin/vitest";
+        repo.write(tool, "#!/bin/sh\ncat cases\n");
+        std::fs::set_permissions(repo.root.join(tool), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        check_linked_inventory(&repo, "test-lists", 1, "`gone`");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_inventory_reuses_main_for_nextest_and_ledger() {
+        let repo = inventory(
+            "linked-rust",
+            Some(
+                r#"{"rust-suites":{"xtask":{"testcases":{"gone":{"filter-match":{"status":"matches"}}}}}}"#,
+            ),
+        );
+        check_linked_inventory(&repo, "test-integrity", 0, "xtask gone");
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn index_inventory(name: &str, action: &str) -> Repo {
         use std::os::unix::fs::PermissionsExt;

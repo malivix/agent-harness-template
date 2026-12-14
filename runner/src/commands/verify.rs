@@ -578,10 +578,10 @@ fn run_in(
     let mut rows = result.rows;
     rows.extend(unchecked_row(root, options, &inputs, &rows)?);
     let report = end_gate_run(
-        (&records, options, vars),
-        &planned,
+        (&records, options),
+        &run,
         rows,
-        (&run_dir, inputs.snapshot.as_ref()),
+        inputs.snapshot.as_ref(),
         measured,
     )?;
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
@@ -706,16 +706,17 @@ fn first_run_note(mut report: Report, first_run: Option<&str>) -> Report {
 /// Ends a gate run: the core steps of a merge-base run as reports, the `THEIRS` rows
 /// ([`theirs`]), the completed gate ([`finish_run`]), then the ledger records ([`ledger_rows`]).
 fn end_gate_run(
-    (records, options, vars): (&RecordPaths<'_>, &Options, &[(OsString, OsString)]),
-    planned: &[PlannedStep],
+    (records, options): (&RecordPaths<'_>, &Options),
+    run: &RunInput<'_>,
     rows: Vec<Row>,
-    (run_dir, taken): (&Path, Option<&snapshot::Snapshot>),
+    taken: Option<&snapshot::Snapshot>,
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
+    let planned = run.planned;
     let rows = core_as_reports(rows, &options.core_reports);
-    let (rows, theirs) = theirs::attribute(records, rows, options, vars);
-    let report = finish_run((records, options), run_dir, &rows, taken, (head, clean))?;
-    ledger_rows::record_run(records, options.tier, (planned, vars), &rows);
+    let (rows, theirs) = theirs::attribute(records, rows, options, run.parent_env);
+    let report = finish_run((records, options), run.run_dir, &rows, taken, (head, clean))?;
+    ledger_rows::record_run(records, options.tier, run, &rows);
     let mut report = with_key_notes(records.root, theirs::note(report, theirs), planned);
     if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
     {

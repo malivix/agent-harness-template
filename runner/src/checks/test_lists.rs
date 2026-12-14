@@ -53,7 +53,7 @@ pub fn run(
     let Some(base) = ctx.merge_base else {
         return Ok(skipped("no merge base to compare with"));
     };
-    let commands = ListCommands::new(ctx.root, deadline)?;
+    let commands = ListCommands::new(ctx.root, check)?;
     let mut head = Vec::new();
     let mut skips = Vec::new();
     let mut findings = Vec::new();
@@ -340,14 +340,20 @@ struct ListCommands<'a> {
 }
 
 impl<'a> ListCommands<'a> {
-    fn new(root: &'a Path, deadline: Option<Deadline>) -> Result<Self, HarnessError> {
+    fn new(root: &'a Path, check: &super::CheckRun) -> Result<Self, HarnessError> {
         let tail = std::env::var_os("PATH").unwrap_or_default();
-        let tools_root = git::main_checkout_of(root)?;
-        let path = crate::config::tools::pinned_path(&tools_root, &tail)?;
+        let resolved;
+        let tools_root = if let Some(main) = &check.tools_root {
+            main
+        } else {
+            resolved = git::main_checkout_of(root)?;
+            &resolved
+        };
+        let path = crate::config::tools::pinned_path(tools_root, &tail)?;
         Ok(Self {
             root,
             env: run_step::Env::from([("PATH".into(), path)]),
-            deadline,
+            deadline: check.deadline,
         })
     }
 }

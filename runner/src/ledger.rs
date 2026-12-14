@@ -154,28 +154,35 @@ pub fn session_of(vars: &[(OsString, OsString)]) -> Option<String> {
 /// else the main checkout of a git repo, else `checkout` itself.
 #[must_use]
 pub fn root_for(checkout: &Path) -> PathBuf {
-    let main = if checkout.join(".git").exists() {
-        crate::git::main_checkout_of(checkout).unwrap_or_else(|_| checkout.to_path_buf())
-    } else {
-        checkout.to_path_buf()
-    };
-    crate::workspace::enclosing(&main).map_or(main, |(workspace, _)| workspace.root)
+    location_for(checkout).0
 }
 
 /// The repo name of the checkout `checkout`: the workspace repo name, else the folder name of
 /// its main checkout.
 #[must_use]
 pub fn repo_name(checkout: &Path) -> String {
-    let main = if checkout.join(".git").exists() {
-        crate::git::main_checkout_of(checkout).unwrap_or_else(|_| checkout.to_path_buf())
-    } else {
-        checkout.to_path_buf()
-    };
-    if let Some((_, repo)) = crate::workspace::enclosing(&main) {
-        return repo.name;
+    location_for(checkout).1
+}
+
+/// Resolve both ledger fields from the same checkout and workspace.
+pub(crate) fn location_for(checkout: &Path) -> (PathBuf, String) {
+    if checkout.join(".git").exists()
+        && let Ok(main) = crate::git::main_checkout_of(checkout)
+    {
+        return location_at(&main);
     }
-    main.file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    location_at(checkout)
+}
+
+/// Use the main checkout already resolved by verification.
+pub(crate) fn location_at(main: &Path) -> (PathBuf, String) {
+    if let Some((workspace, repo)) = crate::workspace::enclosing(main) {
+        return (workspace.root, repo.name);
+    }
+    let name = main
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    (main.to_path_buf(), name)
 }
 
 fn kind_path(root: &Path, kind: &str) -> Result<PathBuf, HarnessError> {

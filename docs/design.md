@@ -303,7 +303,8 @@ Each new item starts as a report in CI or a scheduled job.
      Examples include nexo's `xtask` and this repository's `runner/`.
      The base build uses `release` by default. To select `harness-ci`, the base crate manifest
      must declare both `[workspace]` and `[profile.harness-ci]` with `inherits = "release"`.
-     This repository uses that profile only for the disposable base runner (R-202).
+     Manifests over 1 MiB use `release`. Cargo reads the full manifest for each build.
+     This repository uses the profile only for the disposable base runner (R-202).
    - The branch binary builds first and starts the merge-base run. This process does not isolate branch code.
      The `QM-108.core` report treats engine changes as core changes. D-6 describes owner approval and its limits.
    - A pull request must not change the check that grades it.

@@ -330,11 +330,39 @@ fn build_vars_on(vars: &[(OsString, OsString)], system: System) -> Vec<(OsString
         .collect()
 }
 
+/// Limit only the optional profile lookup. Cargo reads the full manifest for the build.
+fn profile_manifest(path: &Path) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind, Read};
+
+    const PROFILE_BYTES: u64 = 1024 * 1024;
+    let mut bytes = Vec::new();
+    let count = std::fs::File::open(path)?
+        .take(PROFILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if count as u64 > PROFILE_BYTES {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error))
+}
+
 /// A standalone runner workspace can opt into a disposable release profile.
 /// Read only the merge base. A member manifest cannot set its parent's profiles.
 fn build_profile(crate_dir: &Path) -> Result<&'static str, HarnessError> {
     let path = crate_dir.join(CRATE_MANIFEST);
-    let manifest: toml::Table = crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
+    let text = match profile_manifest(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => return Ok("release"),
+        Err(error) => {
+            return Err(HarnessError::Config {
+                path,
+                line: None,
+                message: format!(
+                    "base-profile: cannot read `Cargo.toml` ({error})\nhelp: check the base manifest and read access"
+                ),
+            });
+        }
+    };
+    let manifest: toml::Table = crate::config::parse_toml(&text, &path)?;
     let parent = manifest
         .get("profile")
         .and_then(|profiles| profiles.get("harness-ci"))
@@ -479,6 +507,24 @@ mod tests {
     use super::*;
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
+
+    #[test]
+    fn only_a_small_workspace_with_a_release_profile_opts_in() {
+        let fixture = crate::fixture::Fixture::new("base-build-manifest");
+        let workspace = "[workspace]\n";
+        let profile = "[profile.harness-ci]\ninherits='release'\n";
+        let valid = format!("{workspace}{profile}");
+        for manifest in [
+            profile.to_owned(),
+            valid.replace("release", "dev"),
+            format!("{valid}#{}", "x".repeat(1024 * 1024)),
+        ] {
+            fixture.write(CRATE_MANIFEST, &manifest);
+            assert_eq!(build_profile(fixture.root()).unwrap(), "release");
+        }
+        fixture.write(CRATE_MANIFEST, &valid);
+        assert_eq!(build_profile(fixture.root()).unwrap(), "harness-ci");
+    }
 
     #[test]
     fn two_full_reports_keep_both_summaries_and_fixes() {

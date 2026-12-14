@@ -96,6 +96,7 @@ tool = "sh"
         for (key, _) in std::env::vars_os() {
             let name = key.to_string_lossy();
             if name == "CLAUDECODE"
+                || name == "HARNESS_CI_UNAVAILABLE"
                 || name == "HARNESS_AGENT"
                 || name.starts_with("CLAUDE_CODE_")
                 || name.starts_with("CODEX_")

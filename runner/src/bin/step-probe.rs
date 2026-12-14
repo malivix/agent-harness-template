@@ -10,8 +10,7 @@
 //!   With `probe-block`, start a lock holder. An `open_pipe` marker lets the lister exit first.
 //!   With `probe-build`, check the Cargo folders for that revision.
 //! - `worker` starts a lock holder and waits for it.
-//! - `isolated` starts a lock holder in a separate Unix process group.
-//! - `until-forwarded` holds the lock until the runner or the test releases it.
+//! - `isolated` becomes a lock holder in its own Unix process group.
 //! - `next` acquires the same lock as the worker.
 //! - `lock` holds the build lock until the test releases the worker.
 
@@ -21,7 +20,7 @@ use std::time::Duration;
 use harness_runner::output;
 
 /// The usage line for a bad command line.
-const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|isolated|until-forwarded|lock|next|nextest list --locked [--workspace] --message-format json>";
+const USAGE: &str = "usage: step-probe <sleep <ms>|lines <n>|exit <code>|empty|worker|isolated|lock|next|nextest list --locked [--workspace] --message-format json>";
 
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -69,11 +68,26 @@ fn main() -> std::io::Result<ExitCode> {
             };
             inventory(file)
         }
-        ["worker"] => worker("lock"),
+        ["worker"] => {
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .env_clear()
+                .arg("lock")
+                .status()?;
+            Ok(if status.success() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
         #[cfg(unix)]
-        ["isolated"] => worker("until-forwarded"),
-        #[cfg(unix)]
-        ["until-forwarded"] => until_forwarded(),
+        ["isolated"] => {
+            use std::os::unix::process::CommandExt;
+            Err(std::process::Command::new(std::env::current_exe()?)
+                .env_clear()
+                .arg("lock")
+                .process_group(0)
+                .exec())
+        }
         ["next"] => {
             std::fs::File::open("build.lock")?.lock()?;
             std::fs::write("acquired", b"ready")?;
@@ -89,37 +103,6 @@ fn main() -> std::io::Result<ExitCode> {
         ["empty"] => Ok(ExitCode::SUCCESS),
         _ => usage(),
     }
-}
-
-fn worker(mode: &str) -> std::io::Result<ExitCode> {
-    let mut command = std::process::Command::new(std::env::current_exe()?);
-    #[cfg(unix)]
-    if mode == "until-forwarded" {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    Ok(if command.env_clear().arg(mode).status()?.success() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
-}
-
-#[cfg(unix)]
-fn until_forwarded() -> std::io::Result<ExitCode> {
-    let build = std::fs::File::open("build.lock")?;
-    build.lock()?;
-    std::fs::write("held", b"ready")?;
-    // If the assertion fails, dropping the test's lock releases this worker too.
-    let release = std::fs::File::open("release.lock")?;
-    while !std::path::Path::new("forwarded").exists() {
-        match release.try_lock() {
-            Ok(()) => break,
-            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
-            Err(std::fs::TryLockError::Error(error)) => return Err(error),
-        }
-    }
-    Ok(ExitCode::SUCCESS)
 }
 
 fn usage() -> std::io::Result<ExitCode> {

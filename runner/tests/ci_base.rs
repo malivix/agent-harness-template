@@ -787,11 +787,22 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
     fn ci_timeout_allows_the_runner_to_stop_a_separate_test_group() {
         let repo = timed_runner(
             "ci-forward",
-            r"trap 'if test -f first; then : > forwarded; exit 0; fi; : > first' TERM
+            r#"stop_test() {
+    if test -f first; then
+        test -f held && /bin/kill -0 -- "-$worker" || exit 1
+        kill -TERM "$worker" || exit 1
+        wait "$worker"
+        test "$?" -gt 128 && : > forwarded
+        exit 0
+    fi
+    : > first
+}
+trap stop_test TERM
 step-probe isolated &
-wait
-while test ! -f forwarded; do /bin/sleep 3 & wait; done
-",
+worker=$!
+wait "$worker"
+wait "$worker"
+"#,
         );
         assert!(repo.root.join("forwarded").is_file());
     }

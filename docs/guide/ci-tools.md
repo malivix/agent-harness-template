@@ -43,6 +43,21 @@ Keep the merge-base build separate. See the [measurements](../plans/active/produ
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
   Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
 
+## Compare Cargo workers
+
+Use a disposable Linux or macOS worker with Python 3.11+, Rust 1.100 and `du`.
+Use a trusted temporary directory outside any Cargo project. For rustup, run the first line.
+
+```sh
+export RUSTUP_HOME="$(rustup show home)"
+for first in serial alternate grouped; do
+  python3 -I -B tools/probe_cargo_workers.py --first "$first" || exit 1
+done
+```
+
+Each run creates an offline workspace. Compare the [medians and disk use](../plans/active/production-readiness.md#can-cargo-workers-share-more-builds).
+Discard incomplete runs. The command limit is 30 seconds per process. A child process can outlive Cargo.
+
 ## Reuse the installed runner
 
 This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.

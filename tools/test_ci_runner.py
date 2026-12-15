@@ -304,3 +304,122 @@ class WorkerRollout(unittest.TestCase):
             stream.truncate(128 * 1024 * 1024 + 1)
         self.assertNotEqual(self.stage(image).returncode, 0)
         self.assertEqual(list(self.store.iterdir()), [])
+
+class WorkerImage(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.store = self.root / "private-worker"
+        self.store.mkdir()
+        self.project = self.root / "project.toml"
+        self.path_file = self.root / "job-path"
+        self.write_pins()
+
+    def write_pins(self, archive="", revision=REV):
+        self.project.write_text(
+            f'[harness]\nrunner_rev = "{revision}"\n[ci]\n'
+            f'runner_fingerprint = "{digest(revision)}"\nrunner_archive = "{archive}"\n'
+        )
+
+    def run_helper(self, *arguments, **variables):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, *arguments],
+            cwd=self.root, capture_output=True, timeout=5, check=False,
+            env={"PATH": str(self.root), "RUNNER_TEMP": str(self.root),
+                 "GITHUB_PATH": str(self.path_file), **variables},
+        )
+        self.assertNotIn(b"private-worker", result.stderr + result.stdout)
+        self.assertNotIn(b"Traceback", result.stderr)
+        self.assertFalse(self.path_file.exists())
+        return result
+
+    def check_image(self, reason=None, **variables):
+        original = set(self.root.iterdir())
+        result = self.run_helper("--check-image", self.project, **variables)
+        self.assertEqual(set(self.root.iterdir()), original)
+        if reason is None:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b"local copy matches the project pins", result.stdout)
+            self.assertNotIn(b"restored", result.stdout)
+        else:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+            self.assertEqual(result.stdout, b"")
+
+    def test_check_image_copies_but_never_executes_or_keeps_the_candidate(self):
+        image = self.store / "native"
+        image.write_bytes(GOOD)
+        image.chmod(0o755)
+        self.check_image(HARNESS_RUNNER_FILE=str(image))
+        self.write_pins(revision=REV[:40])
+        self.check_image(HARNESS_RUNNER_FILE=str(image))
+        image.write_bytes(GOOD + b"changed")
+        self.check_image(b"fingerprint", HARNESS_RUNNER_FILE=str(image))
+
+    def test_check_image_uses_the_same_directory_and_archive_as_ci(self):
+        data = gzip.compress(GOOD, mtime=0)
+        expected = hashlib.sha256(data).hexdigest()
+        self.write_pins(archive="file:" + expected)
+        legacy = self.root / "legacy"
+        legacy.write_bytes(data)
+        variables = {"HARNESS_RUNNER_DIR": str(self.store), "HARNESS_RUNNER_FILE": str(legacy)}
+        self.check_image(b"image-missing", **variables)
+        target = self.store / (expected + ".gz")
+        target.write_bytes(data)
+        self.check_image(**variables)
+        target.write_bytes(data + b"extra")
+        self.check_image(b"archive-digest", **variables)
+        self.assertEqual(target.read_bytes(), data + b"extra")
+
+    def test_check_image_rejects_remote_sources_without_a_request(self):
+        curl = self.root / "curl"
+        curl.write_text("#!/bin/sh\n: > requested\n")
+        curl.chmod(0o755)
+        self.write_pins(archive="github:" + "a" * 64)
+        self.check_image(b"local-only")
+        self.assertFalse((self.root / "requested").exists())
+        for data in (b"", b"private-worker =", b"ci=42", b"\xff", b"x" * (1024 * 1024 + 1)):
+            self.project.write_bytes(data)
+            self.check_image(b"project-pins")
+
+    def test_check_image_matches_the_generator_for_a_padded_revision(self):
+        image = self.store / digest(REV)
+        image.write_bytes(GOOD)
+        self.project.write_text(self.project.read_text().replace(REV, f" {REV} "))
+        self.check_image(HARNESS_RUNNER_DIR=str(self.store))
+
+    def test_check_image_reports_a_special_file_without_following_it(self):
+        image = self.store / digest(REV)
+        image.symlink_to(self.project)
+        self.check_image(b"image-read", HARNESS_RUNNER_DIR=str(self.store))
+        image.unlink()
+        os.mkfifo(image)
+        self.check_image(b"image-read", HARNESS_RUNNER_DIR=str(self.store))
+
+    def test_check_image_refuses_invalid_file_and_revision_pins(self):
+        for archive in ("file:bad", "url:private-worker", "0" * 64):
+            self.write_pins(archive=archive)
+            self.check_image(b"project-pins")
+        self.write_pins(revision="private-worker")
+        self.check_image(b"project-pins")
+
+    def test_restore_diagnoses_misses_without_printing_worker_data(self):
+        image = self.store / "input"
+        image.write_bytes(GOOD)
+        invalid = b"private-worker"
+        bad_archive = "file:" + hashlib.sha256(invalid).hexdigest()
+        cases = [
+            ({}, [], b"image-unset"),
+            ({"HARNESS_RUNNER_DIR": "private-worker"}, [], b"image-path"),
+            ({"HARNESS_RUNNER_DIR": str(self.store)}, [], b"image-missing"),
+            ({"HARNESS_RUNNER_FILE": str(image)}, ["file:" + "0" * 64], b"archive-digest"),
+        ]
+        for variables, trailing, expected in cases:
+            result = self.run_helper(REV, digest(REV), self.root, *trailing, **variables)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(expected, result.stderr)
+        image.write_bytes(invalid)
+        result = self.run_helper(REV, digest(REV), self.root, bad_archive, HARNESS_RUNNER_FILE=str(image))
+        self.assertIn(b"archive-format", result.stderr)
+        self.assertFalse((self.root / "bin").exists())

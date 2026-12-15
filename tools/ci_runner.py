@@ -7,16 +7,45 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from enum import Enum
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_output import CHUNK_BYTES
 from ci_releases import MAX_ARCHIVE, download
-from ci_tools import MAX_EXECUTABLE, chunks
+from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
 RELEASE = (
     "https://github.com/malivix/agent-harness-template/releases/download/runner-cache"
 )
+
+
+REVISION = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
+DIGEST = re.compile(r"[a-f0-9]{64}")
+ARCHIVE_PIN = re.compile(rf"(github|file):({DIGEST.pattern})")
+
+
+class Miss(Enum):
+    """Fixed messages only. The underlying exception can contain private job data."""
+
+    PROJECT = ("project-pins", "check runner_rev, runner_fingerprint and runner_archive in the project file")
+    REMOTE = ("local-only", "check a native copy or a file archive on the worker")
+    UNSET = ("image-unset", "set HARNESS_RUNNER_DIR or HARNESS_RUNNER_FILE on the worker")
+    PATH = ("image-path", "use an absolute worker directory or file path")
+    MISSING = ("image-missing", "stage the pinned runner at the selected worker location")
+    READ = ("image-read", "check worker read access, file type and size")
+    ARCHIVE = ("archive-digest", "compare the gzip file with the reviewed archive digest")
+    FORMAT = ("archive-format", "stage one complete gzip member within the size limits")
+    BUILD = ("fingerprint", "check the executable, revision, OS and CPU against the trusted build")
+    RESTORE = ("restore", "check the private install folder and the configured source")
+
+
+class ImageError(Exception):
+    """Report only a fixed reason and a repair at the CLI boundary."""
+
+    def __init__(self, reason: Miss):
+        code, repair = reason.value
+        super().__init__(f"runner-miss: no verified runner ({code})\nhelp: {repair}")
 
 
 def fingerprint(revision, binary):
@@ -43,25 +72,37 @@ def local_image(name):
     if "HARNESS_RUNNER_DIR" in os.environ:
         directory = Path(os.environ["HARNESS_RUNNER_DIR"])
         if not directory.is_absolute():
-            raise ValueError("use an absolute runner directory")
+            raise ImageError(Miss.PATH) from None
         return directory / name
+    if "HARNESS_RUNNER_FILE" not in os.environ:
+        raise ImageError(Miss.UNSET) from None
     source = Path(os.environ["HARNESS_RUNNER_FILE"])
     if not source.is_absolute():
-        raise ValueError("use an absolute image path")
+        raise ImageError(Miss.PATH) from None
     return source
 
 
+def read_local_image(name, limit):
+    source = local_image(name)
+    try:
+        yield from chunks(source, limit)
+    except FileNotFoundError:
+        raise ImageError(Miss.MISSING) from None
+    except (OSError, ValueError):
+        raise ImageError(Miss.READ) from None
+
+
 def verified_archive(archive):
-    pin = re.fullmatch(r"(github|file):([a-f0-9]{64})", archive)
+    pin = ARCHIVE_PIN.fullmatch(archive)
     if not pin:
         raise ValueError("invalid archive pin")
     source, digest = pin.groups()
     if source == "github":
         data = download(f"{RELEASE}/{digest}.gz")
     else:
-        data = b"".join(chunks(local_image(f"{digest}.gz"), MAX_ARCHIVE))
+        data = b"".join(read_local_image(f"{digest}.gz", MAX_ARCHIVE))
     if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError("runner archive mismatch")
+        raise ImageError(Miss.ARCHIVE) from None
     return data
 
 
@@ -117,27 +158,69 @@ def restore(revision, expected, root, archive=None):
         candidate = Path(work) / "harness"
         with candidate.open("xb") as out:
             parts = (
-                chunks(local_image(expected), MAX_EXECUTABLE)
+                read_local_image(expected, MAX_EXECUTABLE)
                 if archive is None
                 else expand(verified_archive(archive))
             )
-            out.writelines(parts)
-        if fingerprint(revision, candidate) != expected:
-            raise ValueError("runner fingerprint mismatch")
+            try:
+                out.writelines(parts)
+            except (ValueError, zlib.error):
+                raise ImageError(Miss.FORMAT) from None
+        try:
+            actual = fingerprint(revision, candidate)
+        except ValueError:
+            raise ImageError(Miss.BUILD) from None
+        if actual != expected:
+            raise ImageError(Miss.BUILD)
         candidate.chmod(0o755)
         (root / "bin").mkdir()
         candidate.rename(root / "bin/harness")
 
 
-def main():
+def read_local_pins(project):
+    """Read only the three pins needed to check the local bytes."""
+    import tomllib
+
+    try:
+        data = b"".join(chunks(project, MAX_PINS))
+        settings = tomllib.loads(data.decode("utf-8"))
+        revision = settings["harness"]["runner_rev"]
+        if not isinstance(revision, str):
+            raise ImageError(Miss.PROJECT)
+        revision = revision.strip()
+        expected = settings["ci"]["runner_fingerprint"]
+        archive = settings["ci"].get("runner_archive", "")
+        if not REVISION.fullmatch(revision) or not DIGEST.fullmatch(expected):
+            raise ImageError(Miss.PROJECT) from None
+        if archive != "":
+            pin = ARCHIVE_PIN.fullmatch(archive)
+            if not pin:
+                raise ImageError(Miss.PROJECT) from None
+            if pin[1] != "file":
+                raise ImageError(Miss.REMOTE) from None
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        raise ImageError(Miss.PROJECT) from None
+    return revision, expected, archive or None
+
+
+def check_image(project):
+    """Use the same restore in a disposable folder. Never download or run the copy."""
+    revision, expected, archive = read_local_pins(project)
+    with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as root:
+        restore(revision, expected, Path(root), archive)
+    print("runner-image: local copy matches the project pins")
+
+
+def run_command():
+    if len(sys.argv) == 3 and sys.argv[1] == "--check-image":
+        check_image(Path(sys.argv[2]))
+        return
     usage = (
         "runner-usage: invalid arguments\n"
-        "help: use `REV --fingerprint BINARY`, `REV --stage BINARY DIRECTORY` "
+        "help: use `--check-image PROJECT`, `REV --fingerprint BINARY`, `REV --stage BINARY DIRECTORY` "
         "or `REV DIGEST PRIVATE_ROOT [ARCHIVE]`"
     )
-    if len(sys.argv) not in (4, 5) or not re.fullmatch(
-        r"[a-f0-9]{40}([a-f0-9]{24})?", sys.argv[1]
-    ):
+    if len(sys.argv) not in (4, 5) or not REVISION.fullmatch(sys.argv[1]):
         raise SystemExit(usage)
     _, revision, mode, path, *extra = sys.argv
     if mode == "--fingerprint" and not extra:
@@ -159,16 +242,16 @@ def main():
             ) from None
         print(f'runner_fingerprint = "{pin}"\nrunner_archive = "file:{digest}"')
         return
-    if not re.fullmatch(r"[a-f0-9]{64}", mode):
+    if not DIGEST.fullmatch(mode):
         raise SystemExit(usage)
-    try:
-        restore(revision, mode, Path(path), *extra)
-    except (OSError, KeyError, ValueError, zlib.error, subprocess.SubprocessError):
-        raise SystemExit(
-            "runner-miss: no verified runner\nhelp: stage the pinned runner for this commit, OS and CPU"
-        ) from None
+    restore(revision, mode, Path(path), *extra)
     print("restored the pinned runner")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        run_command()
+    except ImageError as error:
+        raise SystemExit(str(error)) from None
+    except (OSError, KeyError, ValueError, zlib.error, subprocess.SubprocessError):
+        raise SystemExit(str(ImageError(Miss.RESTORE))) from None

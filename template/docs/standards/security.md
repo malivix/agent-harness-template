@@ -43,7 +43,7 @@ First rotate a leaked secret at its provider. Git history retains the secret.
 
 ## 4. Dependencies
 
-Commit the lockfile. Use the locked set for every build and test command. The only exceptions are the SEC-05 update forms in the pack supplement. The pack's deny policy covers advisories, licences ([LIC-03](licensing.md#lic-03-every-dependency-licence-is-on-the-allow-list)), bans and sources. It permits sources only from the pack's registry ([QM-61](quality-measures.md#37-supply-chain-and-security)). The `deps-policy` step checks licences, bans and sources. A scheduled `audit` checks advisories with a fresh database. It opens an issue for a new advisory on the default branch ([QM-64](quality-measures.md#37-supply-chain-and-security)).
+Commit the lockfile. Use the locked set for every build and test command. The only exceptions are the SEC-05 update forms in the pack supplement. The pack's deny policy covers advisories, licences ([LIC-03](licensing.md#lic-03-every-dependency-licence-is-on-the-allow-list)), bans and sources. It permits sources only from the pack's registry ([QM-61](quality-measures.md#37-supply-chain-and-security)). The `deps-policy` step checks licences, bans and sources. A scheduled `audit` checks advisories with a fresh database. On the default branch, CI reports a new advisory in the failed run and opens an issue when enabled ([QM-64](quality-measures.md#37-supply-chain-and-security)).
 
 ### 4.1 The allowlist row
 

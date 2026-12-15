@@ -335,7 +335,7 @@ These checks cover PERF-02, PERF-04, PERF-05, PERF-06, PERF-07. The owner adds a
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, opens an issue) | gate | 0 | `links` |
+| QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, job summary and issue when enabled) | gate | 0 | `links` |
 
 Reviewers identify links that authors delete instead of repairing.
 
@@ -476,7 +476,7 @@ On failure, it prints at most [40 lines](harness.md#33-verify-fast-and-verify-fu
 ### 4.2 Scheduled steps
 
 At installation, the core pack supplies one scheduled step. For QM-82, the `links-online` step uses lychee to check external links.
-Failures open issues and never block pull requests.
+Failures do not block pull requests. See [the reporting rules](harness.md#7-quality-gate).
 
 ## 5. Ratchet files
 

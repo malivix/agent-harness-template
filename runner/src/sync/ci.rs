@@ -1,7 +1,7 @@
 //! The CI workflows, from `[ci]`, `[forge]` and `[workspace]` of `harness/project.toml`.
 //! They hold no gate logic: they install the toolchain, the runner and the packs' tools, then
 //! call `verify` (harness.md section 15). Every action is pinned by full SHA (SEC-09), the
-//! job token reaches only the gh setup and the verify steps, and caches are left to the
+//! job token reaches only gh setup, verification and issue reporting. Caches are left to the
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
@@ -544,6 +544,22 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
     )
 }
 
+// A checkout can fail before verification. Use the event repository even then.
+// Only a successful lookup can rule out an issue notification.
+const SCHEDULED_REPORT: &str = r#"      - if: failure()
+        run: |
+          printf 'Scheduled job failed. [Open the run](%s)\n' "$RUN_URL" >> "$GITHUB_STEP_SUMMARY" ||
+            echo '::warning::Could not write the job summary.'
+          if enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues) && [ "$enabled" = false ]; then
+            echo '::notice::Issues are disabled. See the failed step in this run.'
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "scheduled verify failed" --body "$RUN_URL"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+"#;
+
 fn scheduled(inputs: &Inputs<'_>) -> String {
     let runner = &inputs.project.project.runner;
     let crons: Vec<String> = inputs
@@ -556,13 +572,13 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
     let crons = crons.concat();
     format!(
         "# Written by `harness sync` from harness/project.toml [ci]; do not edit. The scheduled tier\n\
-         # never blocks a pull request; a failure opens an issue.\n\
+         # reports failures in the job summary and opens an issue when enabled.\n\
          name: scheduled\n\non:\n  workflow_dispatch:\n  schedule:\n{crons}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
          jobs:\n{}  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
          \x20     - run: {runner} verify scheduled --ci\n\
-         \x20     - if: failure()\n        run: gh issue create --title \"scheduled verify failed\" --body \"$RUN_URL\"\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n          RUN_URL: ${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}\n",
+         {SCHEDULED_REPORT}",
         improve_job(inputs),
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", Tools::Scheduled),
@@ -1577,6 +1593,71 @@ mod tests {
             "{scheduled}"
         );
         assert!(!scheduled.contains("contents: write"), "{scheduled}");
+    }
+
+    #[test]
+    fn scheduled_failure_reports_even_without_issues() {
+        let fixture = crate::fixture::Fixture::new("ci_scheduled_failure");
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let workflow = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let (_, report) = workflow
+            .split_once("run: harness verify scheduled --ci\n      - if: failure()\n        run: ")
+            .unwrap();
+        let (script, env) = report.split_once("\n        env:\n").unwrap();
+        assert!(env.contains("GH_TOKEN: ${{ github.token }}"));
+        assert!(env.contains("RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"));
+        let url = "https://example.test/org/project/actions/runs/42";
+        // The API can return an error after partial output. Only trust a successful read.
+        let mock = r#"
+gh() {
+  case "$*" in
+    'api repos/org/project --jq .has_issues') printf '%s\n' "$SETTING"; return "$READ" ;;
+    'issue create '*)
+      printf '%s\n' "$@" >> calls
+      return "$CREATE" ;;
+    *) exit 99 ;;
+  esac
+}
+"#;
+        let issue = format!(
+            "issue\ncreate\n--repo\norg/project\n--title\nscheduled verify failed\n--body\n{url}\n"
+        );
+        for (setting, read, create, calls) in [
+            ("false", "0", "0", ""),
+            ("true", "0", "0", issue.as_str()),
+            ("false", "1", "0", issue.as_str()),
+            ("", "0", "1", issue.as_str()),
+        ] {
+            fixture.write("calls", "");
+            fixture.write("summary", "");
+            let result = std::process::Command::new("sh")
+                .current_dir(fixture.root())
+                .env_clear()
+                .env("SETTING", setting)
+                .env("READ", read)
+                .env("CREATE", create)
+                .env("RUN_URL", url)
+                .env("GITHUB_REPOSITORY", "org/project")
+                .env("GITHUB_STEP_SUMMARY", "summary")
+                .args([
+                    "-ec",
+                    &format!("{mock}{}", script.trim_start_matches("|\n")),
+                ])
+                .output()
+                .unwrap();
+            assert_eq!(
+                std::fs::read_to_string(fixture.root().join("calls")).unwrap(),
+                calls,
+                "{setting} {read}"
+            );
+            assert_eq!(result.status.success(), create == "0", "{result:?}");
+            let summary = std::fs::read_to_string(fixture.root().join("summary")).unwrap();
+            assert!(
+                summary.contains(url) && summary.contains("failed"),
+                "{summary}"
+            );
+        }
     }
 
     /// Keep read access during migration for runners at an older merge base.

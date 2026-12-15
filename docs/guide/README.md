@@ -18,13 +18,26 @@ The tasks already specified a regression test and required the project checks.
 
 If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a disposable copy.
 
-1. Identify the command that checks the project. The example uses `make check`.
-2. Run the command on a healthy copy. Confirm that the expected tests ran.
-3. Change one expected test value. Repeat the command. Require a nonzero exit and the full ID of the failed test.
-4. Restore the original value. Confirm that the same tests pass.
+1. Identify the project command. The example uses `make check`.
+2. Run it on a healthy copy. Match the test IDs to the affected packages.
+   If a package is missing, find its test command and run it too.
+   For example, keep `make check` for formatting and use `make test` for tests.
+3. Change one expected value. Run the command that covers that test.
+   Require a nonzero exit and the full ID of the failed test.
+4. Restore the original value. Run the same command and confirm the test passes.
    For shared code, repeat steps 3 and 4 for each affected package in turn.
-5. If the folder has no agent instructions, copy the example to `AGENTS.md`.
-   Use the command from step 1. Preserve existing project rules and approvals.
+5. For a folder with no instructions, copy the example to `AGENTS.md`.
+   Use the command from step 1. List any separate test commands from step 2.
+   Keep local rules and approvals.
+6. In the disposable copy, add a unique label to `AGENTS.md`. Start each client
+   in that folder. Ask for the label without tools. If Claude Code misses it,
+   add `@AGENTS.md` on its own line in `CLAUDE.md`. Keep any existing notes.
+   Start a fresh session and check again. Remove the label.
+
+Reuse a test that exposes the failure. Run the project command after repair.
+Check the test IDs. Run any affected tests it missed. If results are missing
+or disputed, repeat the check in isolation. In a [local trial](../research/measurement/results/2026-12-15-local-checks.md),
+this example reduced duplicate runs. The small repairs took longer overall.
 
 If `make check` reports that `check` is up to date, a file with that name can prevent the tests from running.
 For a command target in GNU Make, use [`.PHONY: check`](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html).

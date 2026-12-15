@@ -311,7 +311,7 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 - [x] Check paired scoring with seeded errors. Run `python3 -B -m unittest tools.test_score_reviews`.
 - [x] Check the installed core and a broken link. Run `python3 -B tools/probe_template.py`.
 - [x] Repeat review with fresh changes across files and matching controls. Use the [separate grade files](../../research/measurement/2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files).
-- [x] Compare the three local setups. Check the example against the trial input with `cmp docs/guide/short-agent-map.txt "$SHORT_INPUT"`.
+- [x] Compare the three local setups. Check the example against the trial input with `git show 54dd43e:docs/guide/short-agent-map.txt | cmp - "$SHORT_INPUT"`.
 - [x] Repeat the [two builds](../../research/measurement/2026-12-13-ci-builds.md#repeat-the-short-comparison) on Linux with a valid change and a fault.
 - [x] Compare [review histories](#can-two-matching-diffs-omit-a-change). Run `python3 -B -m unittest tools.test_probe_local_checks.ReviewHistoryTest`.
 - [x] Check [index changes during recovery](#can-the-index-change-during-recovery). Run `python3 -B -m unittest tools.test_probe_local_checks.IndexRecoveryTest`.

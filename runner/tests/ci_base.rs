@@ -234,27 +234,27 @@ mod tests {
         preview
     }
 
-    fn verify_preview(repo: &Repo, event: &str, preview: &str) -> Output {
-        verify_preview_in(repo, event, preview, Some("example/project"))
+    fn verify_preview(fixture: &Repo, event: &str, preview: &str) -> Output {
+        verify_preview_in(fixture, event, preview, Some("example/project"))
     }
 
     fn verify_preview_in(
-        repo: &Repo,
+        fixture: &Repo,
         event: &str,
         preview: &str,
         repository: Option<&str>,
     ) -> Output {
-        let path = repo.root.join("target/event.json");
-        let mut vars = vec![
+        let path = fixture.root.join("target/event.json");
+        let mut variables = vec![
             ("GITHUB_EVENT_NAME", event),
             ("GITHUB_SHA", preview),
             ("GITHUB_REF", "refs/pull/7/merge"),
             ("GITHUB_EVENT_PATH", path.to_str().unwrap()),
         ];
         if let Some(name) = repository {
-            vars.push(("GITHUB_REPOSITORY", name));
+            variables.push(("GITHUB_REPOSITORY", name));
         }
-        repo.xtask(CORE_RUN, &vars)
+        fixture.xtask(CORE_RUN, &variables)
     }
 
     fn installed_preview(name: &str, gates: &str) -> (Repo, String) {
@@ -277,34 +277,35 @@ mod tests {
 
     #[test]
     fn queued_preview_reports_missing_repository_instead_of_a_branch_merge() {
-        let (repo, preview) =
+        let (fixture, preview) =
             installed_preview("preview_missing_repository", &format!("{HEAD}{CORE}"));
-        let output = verify_preview_in(&repo, "pull_request", &preview, None);
+        let output = verify_preview_in(&fixture, "pull_request", &preview, None);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
+        assert!(text.contains("`GITHUB_REPOSITORY`"), "{text}");
+        assert!(text.contains("`owner/name`"), "{text}");
         assert!(!text.contains("rebase the branch"), "{text}");
-        assert!(!repo.root.join(".artifacts/verify").exists());
+        assert!(!fixture.root.join(".artifacts/verify").exists());
     }
 
     #[test]
     fn queued_preview_rejects_malformed_repository_before_base_build() {
-        let repo = workspace("preview_bad_repository", &format!("{HEAD}{CORE}"));
-        repo.write("README.md", "updated\n");
-        repo.commit("docs: describe setup");
-        let preview = prepare_preview(&repo);
+        let fixture = workspace("preview_bad_repository", &format!("{HEAD}{CORE}"));
+        fixture.write("README.md", "updated\n");
+        fixture.commit("docs: describe setup");
+        let preview = prepare_preview(&fixture);
         let output = verify_preview_in(
-            &repo,
+            &fixture,
             "pull_request_review",
             &preview,
             Some("invalid/repository/path"),
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
+        assert!(text.contains("`GITHUB_REPOSITORY`"), "{text}");
         assert!(!text.contains("invalid/repository/path"), "{text}");
         assert!(!text.contains("merge-base build:"), "{text}");
-        assert!(repo.runner_temp_is_empty());
+        assert!(fixture.runner_temp_is_empty());
     }
 
     #[test]

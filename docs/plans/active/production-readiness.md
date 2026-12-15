@@ -5077,8 +5077,11 @@ The complete local job includes the other targets and reuses the branch build.
 1. Use the tree at `965aaf5`, Linux ARM64, four CPUs, Rust 1.100.0 and an offline Cargo registry.
    Create a local PR preview that changes `runner/NOTES.md`. Set the event, repository and both parents.
 2. Start the clock before the fresh local clone. Use separate job folders and empty targets.
-   Run the fast branch installer, tool installer and `harness verify fast --ci`. Stop after verification.
-3. Run the table top to bottom, then bottom to top. Change only the test command in disposable copies.
+   Set `GITHUB_JOB=fast`. Run `python3 -I -B runner/ci-branch.py 480`.
+   Prepend the directory from `GITHUB_PATH` to `PATH`. Export each assignment from `GITHUB_ENV`.
+3. Run `harness tools install --skip-scheduled` and `harness verify fast --ci`. Stop the clock.
+   Expect one base pass, six branch passes and one branch report of the passed commit check.
+4. Run the table top to bottom, then bottom to top. Change only the test command in disposable copies.
    For eight threads append `-- --test-threads=8`. For the split use the following Cargo calls.
 
 | Checkout | Arguments after `cargo test --locked --offline` |

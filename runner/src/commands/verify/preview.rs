@@ -95,9 +95,10 @@ pub(super) fn resolve(
     let repository = event::var(vars, "GITHUB_REPOSITORY").unwrap_or_default();
     if PullRequest::from_ref(reference, repository).is_none() {
         return Err(HarnessError::Environment {
-            what: "cannot verify the pull request preview (missing or invalid GITHUB_REPOSITORY)"
+            what: "cannot verify the pull request preview (missing or invalid `GITHUB_REPOSITORY`)"
                 .to_owned(),
-            install: "set GITHUB_REPOSITORY to the target repository in owner/name form".to_owned(),
+            install: "set `GITHUB_REPOSITORY` to the target repository in `owner/name` form"
+                .to_owned(),
         });
     }
     if !git::matches_preview(root, &pull.base.name, sha, &pull.base.sha, &pull.head.sha)? {

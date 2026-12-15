@@ -173,7 +173,8 @@ def workflow_history(read, head):
     require(isinstance(rows, list) and type(page["total_count"]) is int and len(rows) == page["total_count"],
             "Run list incomplete. Inspect all pages.")
     remedy = "inspect the CI runs for this head"
-    if any(not isinstance(row["event"], str) or not row["event"].strip() for row in rows):
+    if any(not isinstance(row["event"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", row["event"])
+           for row in rows):
         raise RecordError("selection", "invalid workflow event", remedy)
     for key in ("id", "run_number"):
         values = [row[key] for row in rows]
@@ -203,6 +204,7 @@ def check_selection(rows, run, pr):
     """Reject competing runs and report whether history still links the PR."""
     selected = [r for r in rows if r["id"] == run["id"]]
     require(len(selected) == 1 and outcome(selected[0]) == "success"
+            and type(run["run_number"]) is int
             and type(selected[0]["run_attempt"]) is int
             and all(selected[0][key] == run[key] for key in
                     ("head_sha", "run_attempt", "run_number", "run_started_at", "event")),

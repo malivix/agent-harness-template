@@ -118,22 +118,24 @@ class Checkouts(unittest.TestCase):
             )
 
     def test_select_same_record_before_and_after_a_squash(self):
+        # SHA-256 of the explicit run 42 record at 97dc96a.
+        digest = "37307c7133c48a587a23887d9d1c0d5efb7d4a274b6770bf26bb728f52cf299f"
         self.invoke("--save", 0, "tree saved")
-        original = self.file.read_bytes()
+        self.assertEqual(sha256(self.file.read_bytes()).hexdigest(), digest)
         self.file.unlink()
-        older = dict(self.run, id=41, run_number=11, run_started_at="2026-01-01T09:30:00Z")
+        older = dict(self.run, id=44, run_number=11, run_started_at="2026-01-01T09:30:00Z")
         push = dict(self.run, event="push", id=43, run_number=13)
         history = self.api[HISTORY]
         history.update(total_count=3, workflow_runs=[older, self.run, push])
         args = ["7", "--checkouts"]
         self.compare_output(args + ["--reviewed", BASE, HEAD, "--save", str(self.file)], 0, "run 42 attempt 2")
-        self.assertEqual(self.file.read_bytes(), original)
+        self.assertEqual(sha256(self.file.read_bytes()).hexdigest(), digest)
         self.merge_pr()
         self.run["pull_requests"] = []
         history["workflow_runs"].reverse()
         self.compare_output(args + ["--check", str(self.file)], 0, "tree matches")
         self.file.unlink()
-        self.compare_output(args + ["--check-digest", sha256(original).hexdigest()], 0, "tree matches")
+        self.compare_output(args + ["--check-digest", digest], 0, "tree matches")
         self.compare_output(["7", "--audit-merged"], 1, "record-run-link")
 
     def test_select_installed_review_run_and_keep_both_log_checks(self):
@@ -167,6 +169,7 @@ class Checkouts(unittest.TestCase):
             ([self.run, dict(later, event="push", id=42)], 2, "ambiguous"),
             ([dict(self.run, run_number=True)], 1, "invalid"),
             ([self.run, dict(later, event=None)], 2, "invalid"),
+            ([self.run, dict(later, event="pull_request ", conclusion="failure")], 2, "invalid"),
             ([dict(self.run, id=42.0)], 1, "invalid"),
             ([dict(self.run, pull_requests=[])], 1, "link"),
             ([dict(self.run, run_attempt=1)], 1, "attempt"),
@@ -177,6 +180,14 @@ class Checkouts(unittest.TestCase):
                 self.api[HISTORY].update(workflow_runs=rows, total_count=total)
                 self.compare_output(args, 1, problem)
                 self.assertFalse(self.file.exists())
+
+    def test_selection_needs_integer_run_numbers_in_the_direct_response(self):
+        self.merge_pr()
+        for listed, direct in ((1, True), (12, 12.0)):
+            self.api[HISTORY]["workflow_runs"][0]["run_number"] = listed
+            self.run["run_number"] = direct
+            with self.subTest(direct=direct):
+                self.compare_output(["7", "--audit-merged"], 1, "attempt changed")
 
     def test_selection_rechecks_history_after_reading_logs(self):
         class NewRun(dict):

@@ -4,8 +4,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import Future
+from time import monotonic
 from pathlib import Path
 
 RUNNER = Path(__file__).resolve().parents[1] / "runner"
@@ -37,14 +41,38 @@ class BuildRevision(unittest.TestCase):
         self.command("git", "add", "src", "build.rs", "Cargo.toml")
 
     def command(self, *args):
-        # A regular file also works on hosts where selectors cannot read pipes.
-        with tempfile.TemporaryFile() as output:
-            subprocess.run(args, cwd=self.crate, env=self.env, stdout=output,
-                           timeout=COMMAND_SECONDS, check=True)
-            output.seek(0)
-            data = output.read(MAX_OUTPUT + 1)
-        self.assertLessEqual(len(data), MAX_OUTPUT)
-        return data.decode().strip()
+        # Windows selectors cannot watch a pipe. Give one reader ownership
+        # of it so a descendant holding stdout cannot block cleanup.
+        end = monotonic() + COMMAND_SECONDS
+        output = Future()
+        process = subprocess.Popen(args, cwd=self.crate, env=self.env, stdout=subprocess.PIPE)
+
+        def read():
+            with process.stdout as pipe:
+                try:
+                    output.set_result(pipe.read(MAX_OUTPUT + 1))
+                except OSError as error:
+                    output.set_exception(error)
+
+        try:
+            threading.Thread(target=read, daemon=True).start()
+            data = output.result(timeout=end - monotonic())
+            if len(data) > MAX_OUTPUT:
+                raise OverflowError(MAX_OUTPUT)
+            code = process.wait(timeout=end - monotonic())
+            if code:
+                raise subprocess.CalledProcessError(code, args)
+            return data.decode().strip()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=COMMAND_SECONDS)
+
+    def test_limit_applies_before_command_exit(self):
+        # The overflow must take precedence over a later nonzero exit.
+        code = f"import sys; sys.stdout.buffer.write(b'x' * {MAX_OUTPUT + 1}); sys.exit(42)"
+        with self.assertRaises(OverflowError):
+            self.command(sys.executable, "-c", code)
 
     def stamp(self):
         return self.command("cargo", "run", "--offline", "--quiet")

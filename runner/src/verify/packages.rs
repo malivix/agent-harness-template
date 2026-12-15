@@ -83,10 +83,12 @@ pub fn changed_packages(
                 .iter()
                 .filter(|unit| unit.owns(path))
                 .collect();
+            // A `**` file glob cannot be probed with a file name, so it counts as holding one.
             let holds_crate = |unit: &&Unit| {
-                workspace
-                    .iter()
-                    .any(|krate| unit.owns(&krate.dir.join("_")))
+                (unit.is_glob() && !unit.is_folder_glob())
+                    || workspace
+                        .iter()
+                        .any(|krate| unit.owns(&krate.dir.join("_")))
             };
             !owning.is_empty() && !owning.iter().any(holds_crate)
         };
@@ -375,6 +377,7 @@ mod tests {
                 "Cargo.lock".to_owned(),
                 "apps/web/pnpm-lock.yaml".to_owned(),
                 "services/.cargo/**".to_owned(),
+                "clippy.toml".to_owned(),
             ];
             changed_packages(fixture.root(), &project, &workspace, &[PathBuf::from(path)])
         };
@@ -403,6 +406,8 @@ mod tests {
             ["api"]
         );
         assert_eq!(changed(&[("all", "**")], "Cargo.lock"), ["api"]);
+        // A `**` file glob can own a root input and yet not match a probe file in a crate.
+        assert_eq!(changed(&[("config", "**/*.toml")], "clippy.toml"), ["api"]);
         assert_eq!(
             changed(
                 &[("all", "**"), ("web", "apps/web")],

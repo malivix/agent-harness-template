@@ -171,26 +171,46 @@ pub fn rev(
 /// also withdraw a proposal without changing any active settings.
 fn resolve_ci(
     head: &toml::Table,
-    mut base: toml::Table,
     keep: &[(&str, &str)],
-    path: &Path,
+    root: &Path,
+    rev: &str,
+    text: &str,
 ) -> Result<(toml::Table, Vec<String>), HarnessError> {
+    let named = PathBuf::from(format!("{rev}:{FILE}"));
+    let mut base = crate::config::parse_toml::<toml::Table>(text, &named)?;
+    if base.contains_key("next_ci") {
+        Project::parse(text, &named)?;
+    }
     let current = overlay(head, &base, keep);
-    if current.1.is_empty() || (!head.contains_key("next_ci") && !base.contains_key("next_ci")) {
+    if current.1.is_empty() {
+        return Ok(current);
+    }
+
+    // Only changes to trusted keys need a second Git read. Check even a
+    // fingerprint-only change: accepting half a proposal would break main.
+    let (name, proposal) = if let Some(pins) = super::runner_upgrade::proposal(root, rev, text)? {
+        (
+            super::runner_upgrade::SECTION,
+            Some(toml::Value::Table(pins)),
+        )
+    } else {
+        ("next_ci", base.remove("next_ci"))
+    };
+    if proposal.is_none() && !head.contains_key("next_ci") {
         return Ok(current);
     }
     let mismatch = || HarnessError::Config {
-        path: path.to_owned(),
+        path: root.join(FILE),
         line: None,
-        message: "active settings conflict with `[next_ci]`\nhelp: keep active settings unchanged \
-                  or remove `[next_ci]` and apply exactly \
-                  the proposal at the merge base"
-            .to_owned(),
+        message: format!(
+            "active settings conflict with `[{name}]`\nhelp: keep active settings unchanged \
+                  or remove `[{name}]` and apply exactly the proposal at the merge base"
+        ),
     };
     if head.contains_key("next_ci") {
         return Err(mismatch());
     }
-    let Some(toml::Value::Table(proposal)) = base.remove("next_ci") else {
+    let Some(toml::Value::Table(proposal)) = proposal else {
         return Err(mismatch());
     };
     for (key, value) in proposal {
@@ -225,26 +245,17 @@ pub fn merge(
     let head_raw: toml::Table = crate::config::parse_toml(text, &path)?;
     let head = Project::parse(text, &path)?;
     let trusted = match rev {
-        Some(rev) => git::show(root, rev, FILE)?
-            .map(|found| {
-                let named = PathBuf::from(format!("{rev}:{FILE}"));
-                let base = crate::config::parse_toml::<toml::Table>(&found, &named)?;
-                if base.contains_key("next_ci") {
-                    Project::parse(&found, &named)?;
-                }
-                Ok::<_, HarnessError>(base)
-            })
-            .transpose()?,
+        Some(rev) => git::show(root, rev, FILE)?.map(|found| (rev, found)),
         None => None,
     };
-    let Some(trusted) = trusted else {
+    let Some((base_rev, found)) = trusted else {
         return Ok(Trusted {
             raw: head_raw,
             project: head,
             held: Vec::new(),
         });
     };
-    let (raw, held) = resolve_ci(&head_raw, trusted, keep, &path)?;
+    let (raw, held) = resolve_ci(&head_raw, keep, root, base_rev, &found)?;
     let merged = toml::to_string(&raw).map_err(|error| HarnessError::Config {
         path: path.clone(),
         line: None,

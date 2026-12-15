@@ -470,7 +470,8 @@ Plain `--check` returns 1 only for file differences. Neither check fetches remot
 
 **Proposed (R-262).** Keep the default branch in sync during a runner or setup change.
 Both runners must support `[next_ci]` and match `[project] runner_version` if set.
-For an older runner or a version change, first use the [standard procedure](#5-the-owners-job).
+For an older runner, check the [binary upgrade procedure](#upgrade-an-older-binary).
+For a version change, use the [standard procedure](#5-the-owners-job).
 Use Git, the installed `harness` and the default installer.
 
 | PR | Change in `harness/project.toml` | Check |
@@ -494,6 +495,31 @@ Run required CI and obtain an independent review for each PR. Verify each merge.
 To cancel before activation, remove only the proposal. To roll back after activation, stage the old values.
 Use an explicit default such as `false` when you need to restore a previously omitted switch.
 If the proposal changes, update the activation branch and check it again.
+
+### Upgrade an older binary
+
+**Proposed (R-284).** Use this once if the installed runner rejects `[next_ci]`.
+The old runner must accept the policy table below. The target must support R-284.
+Keep the same runner version and default installer. Prepare [verified binaries](ci-tools.md#reuse-the-installed-runner) for both revisions.
+
+1. In PR 1, add only `[core.runner_upgrade]` to `harness/policy.toml`. Use the fields below.
+   Review the values. The old runner ignores them. Check `harness sync --check --fail-held` and `harness verify fast`.
+2. After merge, start a fresh branch. Remove that table. Apply its values to `harness/project.toml`.
+3. With the target binary, run `harness sync --pinned`, then `harness sync --check --fail-held`.
+   Check the workflows, lock and both verification tiers. Commit all changes together in PR 2.
+4. Require independent review and green required CI for each PR. Verify both merges.
+   To cancel before activation, remove just the proposal. For later upgrades, use [staged CI settings](#stage-a-ci-change).
+
+| Policy field | Value | PR 2 destination |
+| --- | --- | --- |
+| `from` | Exact active runner commit | Remove |
+| `runner_rev` | Full lowercase target commit | `[harness]` |
+| `runner_fingerprint` | New binary fingerprint | `[ci]` |
+| `runner_archive` | New archive pin with a different digest | `[ci]` |
+| `rust_on_runner_miss` | Optional boolean | `[ci]` |
+
+Keep every other trusted setting unchanged. Do not mix the two proposal formats.
+If the old runner rejects the policy table, use the [standard procedure](#5-the-owners-job).
 
 ### Regenerate with the pinned runner
 

@@ -712,6 +712,8 @@ mod tests {
         fixture
     }
 
+    mod runner_upgrade;
+
     #[test]
     fn next_ci_keeps_both_merges_in_sync() {
         let (active, staged, target) = make_migration();

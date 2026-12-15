@@ -5537,3 +5537,21 @@ Include a symbolic link, unusual names and repeated positions. Accept 4,096 byte
 Reject one more byte or position. The decoder recovered all 206 valid lists.
 It rejected 406 invalid cases with no stdout, including 200 edits and 200 cuts.
 Verify a real hosted scheduled failure before relying on the copy path.
+
+## First upgrade from an older runner
+
+**Proposed (R-284).** Use a disposable Git clone of a Go project.
+Give the old and target runners the same version. Use distinct binary pins.
+Run the [two PRs](../../guide/README.md#upgrade-an-older-binary) with a local default branch and fresh topic branches.
+
+| Trial | Result |
+| --- | --- |
+| Previous live settings change | Both generated workflows failed drift checks between merges. |
+| Old runner at `2183859` | Rejected `[next_ci]` with exit 3. Accepted the inactive policy table. |
+| Local replay of `b783621` | Strict sync, generated drift and check-harness passed at baseline, proposal, first merge, activation, second merge and a fresh branch. |
+| Omit workflow generation during activation | Both workflows failed drift checks. |
+
+Run `cargo test --locked --offline --lib runner_upgrade` in `runner/`.
+Check a stale base, a branch-only proposal, a retained proposal and partial changes.
+A fingerprint-only edit exposed a gap in the first implementation. Require an exact match for any change to trusted settings.
+The local replay measures generation. It does not prove a hosted rollout.

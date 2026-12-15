@@ -21,11 +21,16 @@ pub struct NextCi {
 }
 
 impl NextCi {
-    pub(super) fn validate(&self, project: &Project, path: &Path) -> Result<(), HarnessError> {
+    pub(super) fn validate(
+        &self,
+        project: &Project,
+        path: &Path,
+        section: &str,
+    ) -> Result<(), HarnessError> {
         let invalid = |help: &str| HarnessError::Config {
             path: path.to_owned(),
             line: None,
-            message: format!("invalid CI proposal in `[next_ci]`\nhelp: {help}"),
+            message: format!("invalid CI proposal in `[{section}]`\nhelp: {help}"),
         };
         if !project.harness.dir().is_empty()
             || project.project.runner != "harness"

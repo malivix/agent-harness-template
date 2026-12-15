@@ -2,7 +2,9 @@
 
 import hashlib
 import io
+import json
 import os
+import platform
 import select
 import shutil
 import subprocess
@@ -120,10 +122,12 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                 )
         (self.root / CATALOG.name).write_text(text)
 
-    def restore(self, scheduled=False, *, download=False, error=None, store=None):
+    def run_restore(self, scheduled, download, store, go):
         self.write_catalog()
         flags = ["--download"] if download else ["--archives", str(self.cache)]
-        result = subprocess.run(
+        if go is not None:
+            flags.extend(["--go-tools", *go])
+        return subprocess.run(
             [sys.executable, "-I", "-B", "-c", LAUNCH, *flags],
             cwd=self.root,
             env={
@@ -137,6 +141,11 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
             capture_output=True,
             timeout=20,
         )
+
+    def restore(
+        self, scheduled=False, *, download=False, error=None, store=None, go=None
+    ):
+        result = self.run_restore(scheduled, download, store, go)
         self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
         if error:
             self.assertIn(error, result.stderr)
@@ -144,6 +153,89 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
         self.assertFalse((self.root / "executed").exists())
         self.output = result.stdout
         return {p.name for p in (self.tools / "bin").glob("*")}
+
+    def go_image(self):
+        image = self.root / "go tools"
+        image.mkdir()
+        compiler = "go version go1.27.5 linux/amd64\n"
+        go = self.root / "go"
+        go.write_text(
+            f"#!/bin/sh\ntest \"$*\" = version || exit 1\necho '{compiler.strip()}'\n"
+        )
+        go.chmod(0o755)
+        self.go_files = {}
+        for key in ("golangci-lint", "gotestsum", "govulncheck"):
+            data = self.data + f"# {key}\n".encode()
+            (image / key).write_bytes(data)
+            self.go_files[key] = digest(data)
+        lychee = self.pins.read_text().split("[tool.lychee]")[1].split("[tool.")[0]
+        self.pins.write_text(
+            "[tool.lychee]"
+            + lychee
+            + "".join(
+                f'\n[tool.{key}]\nversion = "1.0.0"\ninstall = "go"\n'
+                for key in self.go_files
+            )
+        )
+        identity = [
+            "go-pack-install-v1",
+            platform.system(),
+            platform.machine(),
+            compiler,
+            digest(self.pins.read_bytes()),
+            self.go_files,
+        ]
+        return image, digest(json.dumps(identity, sort_keys=True).encode())
+
+    def test_scheduled_go_and_lychee_have_separate_verified_records(self):
+        image, pin = self.go_image()
+        expected = {**self.go_files, "lychee": digest(self.data)}
+        self.assertEqual(self.restore(True, go=(image, pin)), set(expected))
+        self.assertEqual(
+            {p.name for p in (self.tools / "sha256").iterdir()}, set(expected)
+        )
+        for key, value in expected.items():
+            self.assertEqual(digest((self.tools / "bin" / key).read_bytes()), value)
+            self.assertEqual((self.tools / "sha256" / key).read_text(), value + "\n")
+
+    def test_bad_go_copy_keeps_lychee_without_any_go_records(self):
+        image, pin = self.go_image()
+        (image / "gotestsum").write_bytes(b"changed")
+        self.assertEqual(self.restore(True, go=(image, pin)), {"lychee"})
+        self.assertIn("tool cache miss (digest)", self.output)
+        self.assertEqual(
+            [p.name for p in (self.tools / "sha256").iterdir()], ["lychee"]
+        )
+
+    def test_missing_last_go_tool_discards_partial_copy_and_allows_retry(self):
+        image, pin = self.go_image()
+        last = image / "govulncheck"
+        last.rename(self.root / last.name)
+        self.assertEqual(self.restore(go=(image, pin)), set())
+        self.assertFalse(self.tools.exists())
+        (self.root / last.name).rename(last)
+        self.assertEqual(self.restore(go=(image, pin)), set(self.go_files))
+        self.assertFalse((self.root / "requested").exists())
+
+    def test_bad_lychee_keeps_only_verified_go_tools(self):
+        image, pin = self.go_image()
+        self.files["lychee"].write_bytes(b"changed")
+        self.assertEqual(self.restore(True, go=(image, pin)), set(self.go_files))
+        self.assertFalse((self.tools / "sha256/lychee").exists())
+
+    def test_go_restore_binds_the_complete_manifest(self):
+        image, pin = self.go_image()
+        self.pins.write_text(self.pins.read_text() + "\n# new revision\n")
+        self.assertEqual(self.restore(True, go=(image, pin)), {"lychee"})
+        self.assertIn("tool cache miss (digest)", self.output)
+
+    def test_go_and_release_restore_rejects_bad_digest_before_download(self):
+        image, _ = self.go_image()
+        result = self.run_restore(True, True, None, (image, "invalid"))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("SHA-256", result.stderr)
+        self.assertFalse((self.root / "requested").exists())
+        self.assertFalse(self.tools.exists())
 
     def test_one_publisher_response_serves_four_cold_checkouts(self):
         self.check_cold_checkouts(is_first_request_a_failure=False)

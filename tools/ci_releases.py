@@ -20,7 +20,14 @@ import tomllib
 # With -I, load helpers only from the pinned template.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_output import read_output
-from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks, copy_tool
+from ci_tools import (
+    MAX_EXECUTABLE,
+    MAX_PINS,
+    check_digest,
+    chunks,
+    copy_tool,
+    verified_copy,
+)
 
 MAX_ARCHIVE = 16 * 1024 * 1024
 SECONDS = 15
@@ -230,7 +237,21 @@ def stage_release(release, package, target, folder, cache):
             return
 
 
-def restore(root, folder, arch, scheduled):
+def staging_folder(work, pins, go_tools):
+    """Keep a partial or mismatched Go image out of the release directory."""
+    if go_tools:
+        folder, expected = go_tools
+        candidate = work / "go"
+        candidate.mkdir()
+        if verified_copy(Path(folder), candidate, "go", expected, pins=pins):
+            return candidate, True
+    staging = work / "tools"
+    (staging / "bin").mkdir(parents=True)
+    (staging / "sha256").mkdir()
+    return staging, False
+
+
+def restore(root, folder, arch, scheduled, go_tools=None):
     state = root / ".harness"
     if state.is_symlink() or os.path.lexists(state / "tools"):
         raise SystemExit(
@@ -250,9 +271,7 @@ def restore(root, folder, arch, scheduled):
     cache = worker_cache(root) if folder is None else None
     state.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state) as work:
-        staging = Path(work) / "tools"
-        (staging / "bin").mkdir(parents=True)
-        (staging / "sha256").mkdir()
+        staging, has_go = staging_folder(Path(work), pins, go_tools)
 
         def prepare(item):
             key, release = item
@@ -290,8 +309,10 @@ def restore(root, folder, arch, scheduled):
                 raise SystemExit(
                     f"release-copy: `{key}` changed during staging\nhelp: check the worker and retry in an isolated checkout"
                 )
-        if ready:
+        if ready or has_go:
             staging.rename(state / "tools")
+        if has_go:
+            print("restored three Go pack tools. Run the normal installer.")
         print(f"staged {len(ready)} releases. Run the normal installer.")
 
 
@@ -303,13 +324,21 @@ def main(system, machine):
         "--download", action="store_true", help="fetch from GitHub with curl"
     )
     parser.add_argument("--scheduled", action="store_true", help="also stage Lychee")
+    parser.add_argument(
+        "--go-tools",
+        nargs=2,
+        metavar=("DIR", "SHA256"),
+        help="also restore the Go image with its independently trusted digest",
+    )
     args = parser.parse_args()
+    if args.go_tools:
+        check_digest(parser, args.go_tools[1])
     if system != "Linux" or machine not in ("x86_64", "aarch64"):
         print("no releases for this host. Run the normal installer.")
         return
     scheduled = args.scheduled or os.environ.get("GITHUB_JOB") == "scheduled"
     try:
-        restore(Path.cwd(), args.archives, machine, scheduled)
+        restore(Path.cwd(), args.archives, machine, scheduled, args.go_tools)
     except (OSError, KeyError, ValueError) as error:
         raise SystemExit(
             f"release-setup: cannot prepare tools ({type(error).__name__})\nhelp: check folder access and the pinned catalog"

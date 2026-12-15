@@ -192,6 +192,20 @@ An earlier restore helper can still download all tools. Measure restore and inst
 2. Run `actionlint .github/workflows/ci.yml`. Test both jobs with empty tool folders.
 3. Compare the tool versions, steps, test counts and elapsed time. Restore shared installation on a missing tool.
 
+### Retry a changed pull request
+
+If `pr-inputs` stops verification, retry the job in a fresh checkout. Give each job
+its own checkout. Keep other processes from fetching or switching branches there.
+
+A base report covers only the selected core checks. Read the final branch
+`gate.json` and the job result together. A failed base makes the combined
+result fail even if all branch checks pass. Earlier runners could save zero
+in the branch record after a base failure.
+
+A [temporary target change](../plans/active/2026-12-15-feedback.md#can-two-passes-disagree)
+can escape detection while the base still uses an older runner. Keep the
+checkout private throughout the upgrade.
+
 ### Cancelled runs and reviews
 
 On a busy queue, [move the required job to an available pool](README.md#run-the-required-job-on-a-separate-worker).

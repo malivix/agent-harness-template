@@ -509,6 +509,154 @@ mod tests {
         }
     }
 
+    fn pr_gate_records(repo: &Repo) -> Vec<serde_json::Value> {
+        let path = repo.root.join(".artifacts/verify");
+        if !path.exists() {
+            return Vec::new();
+        }
+        std::fs::read_dir(path)
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("gate.json"))
+            .filter(|file| file.exists())
+            .map(|file| serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap())
+            .collect()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn move_target_in_base(name: &str, gate: &str) -> (Repo, String, Output) {
+        let repo = workspace(name, &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change\n");
+        repo.commit("docs: add a sample\n\nExercise both passes.");
+        let later = repo.git(&["commit-tree", "main^{tree}", "-p", "main", "-m", "later"]);
+        repo.git(&["update-ref", "refs/heads/later", &later]);
+        std::fs::create_dir_all(repo.root.join("target")).unwrap();
+        std::os::unix::fs::symlink(
+            env!("CARGO_BIN_EXE_harness"),
+            repo.root.join("target/current"),
+        )
+        .unwrap();
+        let script = r#"#!/bin/sh
+set -eu
+if test "$1" != build; then PATH="${PATH#*:}" exec cargo "$@"; fi
+mkdir -p "$CARGO_TARGET_DIR/release"
+gate="$CARGO_TARGET_DIR/release/xtask"
+cat > "$gate" <<'GATE'
+#!/bin/sh
+set -eu
+git update-ref refs/remotes/origin/main refs/heads/later
+GATE_BODY
+GATE
+chmod +x "$gate"
+"#;
+        let output = run_fake_build(&repo, &script.replace("GATE_BODY", gate));
+        (repo, later, output)
+    }
+
+    // Use this build for the nested verifier. Restore the ref before the parent resumes.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_reject_a_temporary_change_inside_the_base_pass() {
+        let (repo, _, output) = move_target_in_base(
+            "pr-inputs-temporary",
+            r#"trap 'git update-ref -d refs/remotes/origin/main' EXIT
+./target/current "$@""#,
+        );
+        let text = stdout(&output);
+        assert_eq!(repo.git(&["branch", "-r"]), "");
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("pr-inputs: pull request inputs changed")
+                && text.contains("retry in a fresh checkout"),
+            "{text}"
+        );
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 1, "{text}");
+        assert_eq!(records[0]["code"], 4, "{records:?}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[test]
+    fn pr_inputs_record_a_failed_base_even_when_the_branch_passes() {
+        let check = "[[full]]\nid='check'\nprogram='cargo'\nargs=['check']\ntimeout_s=10\n";
+        let repo = workspace("pr-inputs-failure", &format!("{HEAD}{CORE}{check}"));
+        write_maps(&repo);
+        repo.write(".gitignore", "/.artifacts/\n/target/\n/.harness/\n");
+        repo.write("planted.txt", "fault\n");
+        repo.commit("docs: add a sample\n\nExercise the base verdict.");
+        let output = repo.xtask(&["verify", "fast", "--ci"], PULL);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        let last = std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap();
+        assert!(last.contains("merge-base run exited with code 1"), "{last}");
+        assert_base_fail(&text);
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 1, "{text}");
+        assert_eq!(records[0]["clean"], true, "{records:?}");
+        assert_eq!(records[0]["code"], 1, "{records:?}");
+        assert!(
+            records[0]["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|line| line
+                    .as_str()
+                    .unwrap()
+                    .contains("merge-base run exited with code 1")),
+            "{records:?}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_detect_a_target_change_between_passes() {
+        let (repo, later, output) =
+            move_target_in_base("pr-inputs-between", r#"echo "PASS      planted: clean""#);
+        let text = stdout(&output);
+        assert_eq!(repo.git(&["rev-parse", "origin/main"]), later);
+        assert!(text.contains("PASS      planted: clean"), "{text}");
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("pr-inputs: pull request inputs changed")
+                && text.contains("retry in a fresh checkout"),
+            "{text}"
+        );
+        assert!(pr_gate_records(&repo).is_empty(), "{text}");
+        assert!(repo.runner_temp_is_empty());
+        repo.git(&["update-ref", "-d", "refs/remotes/origin/main"]);
+        let retry = repo.xtask(CORE_RUN, PULL);
+        assert!(retry.status.success(), "{}", stdout(&retry));
+        assert_eq!(pr_gate_records(&repo)[0]["code"], 0);
+    }
+
+    #[test]
+    fn pr_inputs_recheck_the_target_before_publishing_a_pass() {
+        let step = r#"[[fast]]
+id = "record"
+program = "git"
+args = ["update-ref", "refs/remotes/origin/main", "HEAD"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 10
+"#;
+        let repo = make_installed_branch("pr-inputs-before-publish", &format!("{HEAD}{step}"));
+        repo.write("harness/quality.toml", "version=1\n[[row]]\nqm='QM-01'\nstep='record'\ntier='fast'\nmode='gate'\nstage='gate'\nthreshold='0'\ndirection='down'\ntool='git'\n");
+        let head = repo.commit("docs: add an example\n\nExercise the last check.");
+        let output = repo.xtask(&["verify", "fast", "--ci", "--step", "record"], PULL);
+        let text = stdout(&output);
+        assert_eq!(repo.git(&["rev-parse", "origin/main"]), head);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("pr-inputs: pull request inputs changed")
+                && text.contains("retry in a fresh checkout"),
+            "{text}"
+        );
+        assert!(pr_gate_records(&repo).is_empty(), "{text}");
+    }
+
     #[test]
     fn base_gate_fails_what_the_branch_check_would_pass() {
         let repo = workspace(

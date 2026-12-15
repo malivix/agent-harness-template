@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::{Options, event};
+use super::{Options, PrInputs, Row, RowKind, event, render};
 use crate::commands::Report;
 use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
 use crate::config::project::{HarnessCrate, Project};
@@ -75,10 +75,11 @@ const BRANCH_HEADER: &str = "branch run: the branch's own steps gate; core steps
 pub(super) fn run(
     root: &Path,
     options: &Options,
+    pr: &PrInputs,
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
-    let facts = facts(root, options, vars)?;
+    let facts = facts(root, options, pr)?;
     match base::plan(&facts) {
         BasePlan::BranchOnly { reason } => {
             let mut report = super::run_in(root, options, vars, started)?;
@@ -218,24 +219,44 @@ fn worse(first: ExitCode, second: ExitCode) -> ExitCode {
     }
 }
 
-/// The facts of the plan: the merge base, its two marker files and the core steps of the tier
-/// in the default-branch tip's gates file.
-fn facts(
-    root: &Path,
-    options: &Options,
-    vars: &[(OsString, OsString)],
-) -> Result<BaseFacts, HarnessError> {
-    let gates = GatesFile::load(root)?;
-    let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
-    let branch = options.target_branch(root, &gates.default_branch, place, vars)?;
-    let target = git::branch_tip(root, branch.name())?;
-    let found = options.comparison_base(root, target.as_ref())?;
-    let Some(merge_base) = super::effective_merge_base(root, found)? else {
+/// Keep a failed base visible in the final summary and the saved gate.
+/// The console already has the base findings. Only the record needs an extra row.
+pub(super) fn record(
+    rows: &[Row],
+    dir: &Path,
+    summary: Option<&mut String>,
+    code: ExitCode,
+    base: Option<ExitCode>,
+) -> (Vec<String>, ExitCode) {
+    let Some(failure) = base.filter(|result| *result != ExitCode::Success) else {
+        return (render::record_lines(rows, dir), code);
+    };
+    let reason = format!("merge-base run exited with code {}", failure as u8);
+    if let Some(last) = summary {
+        *last = format!("{reason}. Branch checks finished with {last}");
+    }
+    let mut combined = rows.to_vec();
+    combined.push(Row {
+        id: "merge-base".to_owned(),
+        kind: RowKind::Fail,
+        report_findings: None,
+        lines: vec![
+            reason,
+            "fix: inspect the merge-base run in the CI log".to_owned(),
+        ],
+    });
+    (render::record_lines(&combined, dir), worse(code, failure))
+}
+
+/// Check branch configuration before building. Use the same comparison and target as the passes.
+fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, HarnessError> {
+    GatesFile::load(root)?;
+    let Some(merge_base) = pr.effective_base() else {
         return Ok(BaseFacts::default());
     };
     // The core steps come from the default-branch tip, the copy the merge-base run plans
     // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
-    let text = match target {
+    let text = match &pr.target {
         Some(tip) => git::show(root, tip.as_str(), GATES_FILE)?,
         None => None,
     };
@@ -499,6 +520,10 @@ fn build_then_run(
         .env_clear()
         .envs(vars.iter().map(|(key, value)| (key, value)))
         .args(base_args(options));
+    if let Some(pr) = &options.pr {
+        pr.check(root)?;
+        pr.bind(&mut gate);
+    }
     let ran = match crate::verify::run_step::capture_output(&mut gate, None) {
         Ok(Listing::Output(output)) => output,
         Ok(Listing::StartError(error)) | Err(error) => {
@@ -757,7 +782,7 @@ mod tests {
             level: Level::Top,
             core_reports: Vec::new(),
             base_result: None,
-            preview: None,
+            pr: None,
         };
         assert_eq!(
             base_args(&options),

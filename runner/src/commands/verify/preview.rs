@@ -15,7 +15,9 @@ use crate::github::PullRequest;
 /// One checked event per process. Keep the payload out of diagnostics.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Verified {
-    pub(super) base: String,
+    pub(super) base: git::ObjectId,
+    pub(super) checkout: git::ObjectId,
+    pub(super) target: git::ObjectId,
     pub(super) branch: String,
     pub(super) event: Arc<str>,
 }
@@ -101,13 +103,18 @@ pub(super) fn resolve(
                 .to_owned(),
         });
     }
-    if !git::matches_preview(root, &pull.base.name, sha, &pull.base.sha, &pull.head.sha)? {
+    let Some(target) =
+        git::preview_target(root, &pull.base.name, sha, &pull.base.sha, &pull.head.sha)?
+    else {
         return Err(unavailable(
             "checkout or target history disagrees with the event",
         ));
-    }
+    };
     Ok(Some(Verified {
-        base: pull.base.sha,
+        checkout: git::ObjectId::parse(sha).ok_or_else(|| unavailable("invalid preview ID"))?,
+        target,
+        base: git::ObjectId::parse(&pull.base.sha)
+            .ok_or_else(|| unavailable("invalid first parent"))?,
         branch: pull.base.name,
         event: Arc::from(text),
     }))

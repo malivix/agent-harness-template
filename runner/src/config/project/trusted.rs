@@ -272,14 +272,25 @@ pub fn merge(
 ///
 /// Returns the error of [`Project::load`], of git, or of [`merge`].
 pub fn load(root: &Path, preferred: Option<&str>) -> Result<Project, HarnessError> {
+    load_with(root, |head| rev(root, head, preferred))
+}
+
+/// Keep the same first-adoption and no-VCS rules for a preselected comparison.
+pub(crate) fn load_at(root: &Path, revision: Option<&str>) -> Result<Project, HarnessError> {
+    load_with(root, |_| Ok(revision.map(str::to_owned)))
+}
+
+fn load_with(
+    root: &Path,
+    select: impl FnOnce(&Project) -> Result<Option<String>, HarnessError>,
+) -> Result<Project, HarnessError> {
     let head = Project::load(root)?;
-    let path = root.join(FILE);
-    if !path.is_file() || !crate::vcs::is_git(root, &head) {
+    if !root.join(FILE).is_file() || !crate::vcs::is_git(root, &head) {
         return Ok(head);
     }
-    let found = rev(root, &head, preferred)?;
-    let text = crate::config::read(&path)?;
-    Ok(merge(root, &text, found.as_deref(), &[])?.project)
+    let revision = select(&head)?;
+    let text = crate::config::read(&root.join(FILE))?;
+    Ok(merge(root, &text, revision.as_deref(), &[])?.project)
 }
 
 #[cfg(test)]

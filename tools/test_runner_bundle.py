@@ -106,6 +106,16 @@ class Bundle(unittest.TestCase):
             self.assertEqual(target["tier"], 2)
             self.assertEqual(target["job"], "Runner bundles / build")
 
+    def test_doctor_must_report_the_version_and_probe_git(self):
+        from tools.runner_bundle import doctor_ok
+
+        report = "runner: 0.2.0\ngit version 2.50\ndoctor: ok; no harness project here. Next: init"
+        self.assertTrue(doctor_ok(report, "0.2.0"))
+        self.assertFalse(doctor_ok("", "0.2.0"))
+        self.assertFalse(doctor_ok(report, "0.1.0"))
+        self.assertFalse(doctor_ok(report.replace("git version", "missing"), "0.2.0"))
+        self.assertFalse(doctor_ok(report.replace("doctor: ok", "error"), "0.2.0"))
+
     def test_wrong_revision_leaves_no_bundle(self):
         result = self.run_bundle(sys.executable)
         self.assertNotEqual(result.returncode, 0)

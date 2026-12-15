@@ -122,6 +122,75 @@ exec du "$@"
             self.assertIn(b"incomplete trial", result.stderr)
             self.assertNotIn(b"private path", result.stderr)
 
+    def test_one_batched_call_names_each_package_once(self):
+        for step, extra in (("check", "--keep-going"), ("test", "--no-fail-fast")):
+            single = probe.cargo_args(step, ["app0"])
+            batch = probe.cargo_args(step, ["app0", "app1", "app2"])
+            self.assertEqual(single[:2], ["cargo", step])
+            self.assertIn(extra, single)
+            self.assertEqual(batch[len(single) - 2:], ["-p", "app0", "-p", "app1", "-p", "app2"])
+            self.assertEqual(batch[:len(single) - 2], single[:-2])
+
+    def test_blame_the_package_that_owns_each_check_error(self):
+        def row(reason, name, **more):
+            return dict({"reason": reason, "target": {"name": name, "kind": ["lib"]},
+                         "manifest_path": f"/trial/{name}/Cargo.toml"}, **more)
+        events = [row("compiler-artifact", "support", fresh=True, features=["active", "audit"]),
+                  row("compiler-artifact", "app1", fresh=False, features=[]),
+                  row("compiler-message", "app2", message={"level": "error", "code": {"code": "E0425"}}),
+                  row("compiler-message", "app2", message={"level": "error", "code": None}),
+                  row("compiler-message", "app1", message={"level": "warning", "code": None}),
+                  {"reason": "build-finished", "success": False}]
+        data = b"\n".join(json.dumps(event).encode() for event in events)
+        result = subprocess.CompletedProcess(["cargo"], 101, data, None)
+        self.assertEqual(probe.blamed("check", result, Path("/trial")),
+                         ({"app2": ["E0425"]}, {"app1"}, {("active", "audit")}))
+        outside = json.dumps(row("compiler-message", "app2", manifest_path="/other/app2/Cargo.toml",
+                                 message={"level": "error", "code": {"code": "E0425"}})).encode()
+        with self.assertRaises(ValueError):
+            probe.blamed("check", subprocess.CompletedProcess(["cargo"], 101, outside, None), Path("/trial"))
+
+    def test_blame_the_package_that_cargo_test_names(self):
+        text = (b"   Compiling app3 v0.1.0 (/trial/app3)\n    Finished `test` profile\n"
+                b"     Running unittests src/lib.rs (target/debug/deps/app0-1)\n"
+                b"error: 1 target failed:\n    `-p app3 --lib`\n")
+        result = subprocess.CompletedProcess(["cargo"], 101, None, text)
+        self.assertEqual(probe.blamed("test", result, Path("/trial")), ({"app3": ["test"]}, {"app3"}, set()))
+
+    def test_summary_pairs_each_repetition_and_counts_right_reports(self):
+        def row(rep, mode, ms, faults):
+            return {"rep": rep, "step": "check", "scenario": "fault", "mode": mode, "ms": ms,
+                    "faults": faults, "planted": {"app2": ["E0425"]}}
+        rows = [row(0, "serial", 1000, {"app2": ["E0425"]}), row(0, "batched", 100, {"app2": ["E0425"]}),
+                row(1, "serial", 2000, {"app2": ["E0425"]}), row(1, "batched", 1000, {}),
+                row(2, "serial", 3000, {"app2": ["E0425"]}), {**row(2, "batched", None, {}), "timeout": True}]
+        self.assertEqual(probe.summarize(rows), [
+            {"step": "check", "scenario": "fault", "mode": "serial", "n": 3, "median_ms": 2000,
+             "min_ms": 1000, "max_ms": 3000, "right": 3, "saving_pct": None},
+            {"step": "check", "scenario": "fault", "mode": "batched", "n": 2, "median_ms": 550,
+             "min_ms": 100, "max_ms": 1000, "right": 1, "saving_pct": 70}])
+
+    def test_batched_trial_shows_the_fault_and_the_feature_union(self):
+        env = dict(os.environ)
+        env.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
+        result = subprocess.run([sys.executable, "-I", "-B", probe.__file__, "--batched", "1", "--packages", "3"],
+                                env=env, capture_output=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        cells = {(row["step"], row["scenario"], row["mode"]): row for row in rows if "rep" in row}
+        self.assertEqual(len(cells), 18)
+        for (step, scenario, mode), row in cells.items():
+            with self.subTest(step=step, scenario=scenario, mode=mode):
+                self.assertEqual(row["calls"], 1 if mode == "batched" else 3)
+                if scenario != "unify":
+                    self.assertEqual(row["faults"], row["planted"])
+                if scenario == "warm":
+                    self.assertEqual(row["built"], [])
+        serial, batch = (cells["check", "unify", mode] for mode in ("serial", "batched"))
+        self.assertEqual(serial["faults"], serial["planted"])
+        self.assertEqual(batch["faults"], {})
+        self.assertEqual((serial["features"], batch["features"]), ([[], ["active"]], [["active"]]))
+
     def dependencies(self):
         return [{"reason": "compiler-artifact", "target": {"name": name, "kind": ["lib"]},
                  "package_id": name + "-id", "features": ["active"], "filenames": [f"/tmp/worker/{name}"]}

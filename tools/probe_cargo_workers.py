@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import random
+import re
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -33,6 +35,10 @@ pub const WIDTH: usize = env!("WIDTH").len();
 pub const WIDTH: usize = 1;
 """
 SOURCE = "const _: [u8; 1] = [0; relay::WIDTH];\n"
+PAIR = ("serial", "batched")
+STEPS = {"check": ["--message-format=json", "--keep-going"], "test": ["--no-fail-fast"]}
+TESTED = SOURCE + "#[test]\nfn width() { assert_eq!(relay::WIDTH, 1); }\n"
+PLANTS = {"check": ("pub fn bad() { missing(); }\n", "E0425"), "test": ("#[test]\nfn planted() { panic!(); }\n", "test")}
 
 
 def pack(keys, count):
@@ -196,11 +202,129 @@ def measure(root, env, keys, workers, target, phase):
     return phase, len(checked), len(expected), elapsed, disk_kib(disk.stdout, target)
 
 
-def trial(root, first):
+def cargo_args(step, names):
+    """Build one Cargo call. Name each package with its own -p."""
+    return ["cargo", step, "--locked", "--offline", "--lib", *STEPS[step],
+            *(part for name in names for part in ("-p", name))]
+
+
+def blamed(step, result, root):
+    """Return the errors per package, the packages built again and the shared feature sets."""
+    faults, built, features = {}, set(), set()
+    if step == "test":
+        text = result.stderr.decode()
+        for name in re.findall(r"`-p (\S+) --lib`", text):
+            faults[name] = ["test"]
+        return faults, set(re.findall(r"^\s*Compiling (\S+) v", text, re.M)), features
+    for line in result.stdout.splitlines():
+        row = json.loads(line)
+        if row["reason"] not in ("compiler-artifact", "compiler-message"):
+            continue
+        name = row["target"]["name"]
+        library = row["target"]["kind"] == ["lib"]
+        if library and row["manifest_path"] != str(root / name / "Cargo.toml"):
+            raise ValueError("unexpected manifest")
+        if not library:
+            continue
+        if row["reason"] == "compiler-artifact":
+            if not row["fresh"]:
+                built.add(name)
+            if name == "support":
+                features.add(tuple(row["features"]))
+        elif row["message"]["level"] == "error" and row["message"]["code"]:
+            faults.setdefault(name, []).append(row["message"]["code"]["code"])
+    return faults, built, features
+
+
+def cell(root, env, step, names, batched):
+    """Time the Cargo calls only. Record what Cargo reported. A timeout is a failed cell."""
+    groups = [names] if batched else [[name] for name in names]
+    faults, built, features, failed, spent = {}, set(), set(), 0, 0
+    for group in groups:
+        start = monotonic()
+        try:
+            result = run_bounded(cargo_args(step, group), 1024 * 1024, 30, env, cwd=root, diagnostic=step == "test")
+        except subprocess.TimeoutExpired:
+            return {"calls": len(groups), "timeout": True, "ms": None, "faults": {}}
+        spent += monotonic() - start
+        found, again, sets = blamed(step, result, root)
+        if bool(found) != bool(result.returncode) or not set(found) <= set(group):
+            raise ValueError("exit status and blamed packages disagree")
+        faults.update(found)
+        built |= again
+        features |= sets
+        failed += bool(result.returncode)
+    return {"calls": len(groups), "ms": round(1000 * spent), "failed": failed, "faults": faults,
+            "built": sorted(built), "features": sorted(features)}
+
+
+def compare(root, reps, count):
+    """Compare one call per package with one call for all packages. Keep one target folder per mode."""
+    env, keys = prepare(root)
+    names = list(keys)[:count]
+    edited, broken = names[0], names[-1]
+    direct = next(name for name in names if not keys[name])
+    (root / "support/width").write_text("1")
+
+    def write(name, more=""):
+        (root / name / "src/lib.rs").write_text(TESTED + more)
+
+    for name in keys:
+        write(name)
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        cell(root, dict(env, CARGO_TARGET_DIR=work), "check", names, False)
+    rows = []
+    for rep in range(reps):
+        for step in STEPS:
+            plant, code = PLANTS[step]
+            scenes = [("cold", None, "", {}), ("warm", None, "", {}), ("edit", edited, "pub fn extra() {}\n", {}),
+                      ("fault", broken, plant, {broken: [code]})]
+            if step == "check":
+                scenes.append(("unify", direct, "pub fn gated() { relay::only(); }\n", {direct: ["E0425"]}))
+            for mode in PAIR[::-1 if rep % 2 else 1]:
+                with tempfile.TemporaryDirectory(dir=root) as work:
+                    settings = dict(env, CARGO_TARGET_DIR=work, CARGO_BUILD_BUILD_DIR=str(Path(work) / "build"))
+                    for scenario, name, more, planted in scenes:
+                        if scenario == "unify":
+                            write(broken)
+                        if name:
+                            write(name, more)
+                        rows.append({"rep": rep, "step": step, "scenario": scenario, "mode": mode, "planted": planted,
+                                     **cell(root, settings, step, names, mode == "batched")})
+                for name in {edited, broken, direct}:
+                    write(name)
+    return rows
+
+
+def summarize(rows):
+    """Give the median and range per cell. Pair the modes by repetition for the saving."""
+    cells = {}
+    for row in rows:
+        cells.setdefault((row["step"], row["scenario"], row["mode"]), {})[row["rep"]] = row
+    table = []
+    for (step, scenario, mode), group in cells.items():
+        times = [row["ms"] for row in group.values() if row["ms"] is not None]
+        base = cells.get((step, scenario, "serial"), {})
+        pairs = [100 * (base[rep]["ms"] - row["ms"]) / base[rep]["ms"] for rep, row in group.items()
+                 if mode == "batched" and row["ms"] is not None and base.get(rep, {}).get("ms")]
+        table.append({"step": step, "scenario": scenario, "mode": mode, "n": len(times),
+                      "median_ms": round(median(times)) if times else None,
+                      "min_ms": min(times, default=None), "max_ms": max(times, default=None),
+                      "right": sum(row["faults"] == row["planted"] for row in group.values()),
+                      "saving_pct": round(median(pairs)) if pairs else None})
+    return table
+
+
+def prepare(root):
     env = {key: os.environ[key] for key in ("PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN") if key in os.environ}
     env.update(HOME=str(root), CARGO_HOME=str(root / "home"), TMPDIR=str(root), CARGO_NET_OFFLINE="true")
     keys = fixture(root)
     call(root, env, "cargo", "generate-lockfile", "--offline").check_returncode()
+    return env, keys
+
+
+def trial(root, first):
+    env, keys = prepare(root)
     plans = {"serial": [list(keys)], "alternate": [list(keys)[i::4] for i in range(4)],
              "grouped": pack(keys, 4)}
     table = []
@@ -215,13 +339,22 @@ def trial(root, first):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--first", choices=MODES, default=MODES[0])
+    parser.add_argument("--batched", type=int, metavar="REPS", help="compare one call per package with one call")
+    parser.add_argument("--packages", type=int, default=24, choices=range(2, 25), metavar="2..24")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as work:
-            table = trial(Path(work).resolve(), args.first)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
+            if args.batched:
+                table = compare(Path(work).resolve(), args.batched, args.packages)
+            else:
+                table = trial(Path(work).resolve(), args.first)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration, subprocess.SubprocessError):
         print("cargo-workers: incomplete trial. Check the toolchain, disk and package results.", file=sys.stderr)
         return 2
+    if args.batched:
+        for row in table + summarize(table):
+            print(json.dumps(row))
+        return 0
     print("mode phase packages detected ms KiB")
     for row in table:
         print(*row)

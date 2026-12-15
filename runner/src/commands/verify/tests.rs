@@ -1833,3 +1833,6 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
         ["verify", "verify", "run"].map(|kind| (kind.to_owned(), started))
     );
 }
+
+#[cfg(unix)]
+mod link_locations;

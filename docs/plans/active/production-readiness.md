@@ -5491,3 +5491,26 @@ With twelve competing loops, the next step acquired the lock in 3/6 runs with a 
 and 5/6 with a 500 ms pause. Both requests reached the shell in the remaining failure.
 A fixed delay can exceed the available CPU time even after both helpers return.
 Keep retries isolated under R-166. These trials cannot establish recovery on a shared production worker.
+
+## Can a team locate all scheduled link failures?
+
+On macOS, use the [scheduled CI command](../../guide/ci-tools.md#find-failed-links-in-a-scheduled-run)
+with pinned Lychee 0.24.2. Add `--offline` to the step in a disposable repository.
+Commit 307 Markdown links on alternate lines of one file. Cycle through seven missing local files.
+Ignore the tool and output folders. Compare each line and column with the source.
+
+| Runner | Locations in the console | Result |
+| --- | ---: | --- |
+| a258e42 | 17 of 307 | Failed |
+| R-282, five runs | 307 of 307 each time | Failed each time |
+
+The median focused run took 366 ms. One 149,890-byte report gave 1,913 bytes of positions and IDs.
+A separate loopback trial returned two errors for one repeated 404 and one timeout.
+Responses 200, 403 and 429 passed under the existing policy.
+Next verify a hosted scheduled failure and compare the actual source positions with the checkout.
+The location list cannot establish whether a private URL exists.
+
+Repeat in an offline Linux ARM64 container with a SHA-256 Git repository.
+The median of five focused runs was 63 ms. Add 25,000 tracked empty text files in 250 directories.
+The median rose to 133 ms. Each of the ten runs failed with all 307 positions at the correct tree entry.
+An uncommitted source edit kept the failure and suppressed the list.

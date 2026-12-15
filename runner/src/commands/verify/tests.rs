@@ -1680,14 +1680,52 @@ fn budget_note_fits_a_full_failure_report_and_keeps_the_log_path() {
     let report = notes(
         report,
         None,
-        Some(budget_note(600, 480)),
+        Some(budget_note(600, 480, "lint 2 x 300 s")),
         &vec![waiting_step(); 45],
     );
     assert_eq!(report.lines.len(), render::RUN_MAX);
     assert!(report.lines[0].contains("600 s"));
+    assert!(report.lines[0].contains("Largest: lint 2 x 300 s."));
     assert!(report.lines[0].starts_with("FAIL      lint: timeout"));
     assert!(report.lines[0].contains("45 did not start"));
     assert_eq!(report.lines.last().unwrap(), last);
+}
+
+#[test]
+fn budget_note_names_the_two_largest_totals_in_plan_order() {
+    let fixture = Fixture::new("budget_note_names_the_two_largest_totals_in_plan_order");
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let mut planned = [
+        check_step("fmt", Verdict::Run),
+        check_step("lint", Verdict::Run),
+        check_step("build", Verdict::Run),
+        check_step("test", Verdict::Run),
+    ];
+    for (entry, timeout) in planned.iter_mut().zip([200, 300, 400, 300]) {
+        entry.step.timeout_s = Some(timeout);
+    }
+    // Two units run `fmt`, so its total equals the single `build` limit.
+    planned[0].step.scope = crate::config::gates::Scope::ChangedCrates;
+    planned[0].step.action = Action::Program {
+        program: "fmt".to_owned(),
+        args: args(&["{packages}"]),
+    };
+    let mut project = Project::default();
+    project.workspace.layout = crate::config::project::Layout::Monorepo;
+    let mut context = context(fixture.root());
+    context.project = &project;
+    let expansion = Expansion {
+        packages: args(&["api", "web"]),
+        ..Expansion::default()
+    };
+    let mut run = input(fixture.root(), &planned, &context, &quality, &[]);
+    run.expansion = &expansion;
+    let note = over_budget(Some(Duration::from_secs(480)), &per_unit::split(&run)).unwrap();
+    assert_eq!(
+        note,
+        "budget: the planned fast steps allow 1400 s, over the 480 s deadline. \
+         Largest: fmt 2 x 200 s, build 1 x 400 s. Check actual step times in timing.json."
+    );
 }
 
 #[test]
@@ -1721,7 +1759,12 @@ fn full_failure_keeps_the_codex_note_and_unit_budget() {
         code: ExitCode::Failed,
     };
     let report = with_key_notes(fixture.root(), report, &planned);
-    let report = notes(report, None, Some(budget_note(600, 480)), &[]);
+    let report = notes(
+        report,
+        None,
+        Some(budget_note(600, 480, "lint 2 x 300 s")),
+        &[],
+    );
     let text = report.lines.join("\n");
     assert!(
         text.contains("sandbox_mode") && text.contains("600 s"),

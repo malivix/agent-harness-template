@@ -851,7 +851,34 @@ fn prepend_notes(report: &mut Report, mut notes: Vec<String>) {
 fn over_budget(limit: Option<Duration>, planned: &[per_unit::Invocation<'_>]) -> Option<String> {
     let seconds = limit?.as_secs();
     let total = planned_budget(planned);
-    (total > seconds).then(|| budget_note(total, seconds))
+    (total > seconds).then(|| budget_note(total, seconds, &largest_steps(planned)))
+}
+
+/// Up to two configured steps with the largest totals (N x `timeout_s`), ties in plan order.
+/// A step ID has no length limit, so the count keeps the note short. No unit name appears.
+fn largest_steps(planned: &[per_unit::Invocation<'_>]) -> String {
+    let mut groups: Vec<(&str, u64, u64)> = Vec::new();
+    for entry in planned.iter().map(|invocation| &invocation.planned) {
+        let (Verdict::Run, Some(timeout)) = (&entry.verdict, entry.step.timeout_s) else {
+            continue;
+        };
+        let id = entry
+            .step
+            .id
+            .split_once('@')
+            .map_or(&*entry.step.id, |(id, _)| id);
+        match groups.iter_mut().find(|group| group.0 == id) {
+            Some(group) => group.1 += 1,
+            None => groups.push((id, 1, u64::from(timeout))),
+        }
+    }
+    groups.sort_by_key(|&(_, count, timeout)| std::cmp::Reverse(count * timeout));
+    let named: Vec<String> = groups
+        .iter()
+        .take(2)
+        .map(|(id, count, timeout)| format!("{id} {count} x {timeout} s"))
+        .collect();
+    named.join(", ")
 }
 
 /// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
@@ -866,10 +893,10 @@ fn planned_budget(planned: &[per_unit::Invocation<'_>]) -> u64 {
 }
 
 /// The sum of the limits can exceed the deadline even on a short run (R-19).
-fn budget_note(total: u64, seconds: u64) -> String {
+fn budget_note(total: u64, seconds: u64, largest: &str) -> String {
     format!(
         "budget: the planned fast steps allow {total} s, over the {seconds} s deadline. \
-         Check actual step times in timing.json."
+         Largest: {largest}. Check actual step times in timing.json."
     )
 }
 

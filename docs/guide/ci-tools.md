@@ -166,12 +166,14 @@ Measure verification as well as setup. For repeated runs, try a verified release
 
 Generated jobs leave compiler caches off unless the worker configures one.
 The pinned install creates `$RUNNER_TEMP/harness-install`. If that fails, it requests a fresh random folder.
+The template branch install uses `$RUNNER_TEMP/branch.build` with the same fresh directory rule.
+Only the runner is installed. The test job still builds the test helper.
 Use isolated workers. Give each job a private temporary folder at the same absolute path.
 Keep the checkout, registry and compiler paths consistent across workers.
 
 For a trial, compare a clean build with a repeat on a fresh worker. Record the install time, Rust hits,
 bytes transferred and binary SHA-256. Plant a compile error. Repeat without the cache after a miss or outage.
-Keep the merge-base build separate. See the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
+Keep the merge-base build separate. Check the [branch trial](../plans/active/production-readiness.md#does-the-branch-build-path-matter) and the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
 
 - Check [Rust cache limits](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Rust.md) before changing path handling.
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
@@ -370,6 +372,23 @@ Set the variable to `0` or unset it to resume full clones.
 A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
 See the [local comparison](../plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
 
+## Prepare a runner bundle
+
+**Proposed.** Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit.
+The workflow also tests packaging changes on PRs. Keep PR artifacts for tests only.
+Each job builds the locked release, checks the native target and runs the restored binary.
+The workflow keeps artifacts for seven days. It cannot publish a release.
+
+| Platform | Artifact | Use |
+| --- | --- | --- |
+| Linux and macOS, x64 and ARM64 | `HASH.gz`, `pins.toml` | Select one platform per CI pin. Stage the archive for `file:HASH`. |
+| Windows x64 | `harness.exe` | Standalone CLI. The CI restore helper needs Unix. |
+
+1. Check the trusted run, commit and target. Compare `manifest.json` with that build and its lock file.
+2. Check `SHA256SUMS` against the trusted job log. Verify the files with `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`. These hashes do not prove who built the files.
+3. On Unix, stage the reviewed values with the [two-PR procedure](README.md#5-the-owners-job). Set `require_runner_binary = true` under `[ci]` to prohibit a source build. Run `harness sync` when you activate the settings. Review the generated workflows.
+4. For public use, the owner publishes the reviewed gzip file under its exact name on the `runner-cache` release. Verify that download before changing `file:` to `github:`.
+
 ## Restore a compressed runner
 
 **Proposed.** Use the [worker build](#reuse-the-installed-runner) and keep its `runner_fingerprint`.
@@ -391,6 +410,10 @@ Review both hashes with the source commit. Follow the [two-PR procedure](README.
 | `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
 
 Only use the GitHub option after the owner publishes and verifies that asset.
+For `github:`, set `HARNESS_RELEASE_CACHE` to an existing absolute directory outside the project, template and job install directory.
+Use a separate cache for each trust boundary. Jobs check both hashes on every hit.
+On a miss, one job can fill the cache while the others wait up to five seconds.
+A slow or unavailable cache can cause a second download within the download budget.
 The public request sends the archive hash. It uses no job token. Keep private builds on isolated workers.
 For a private object store, stage the file outside the PR job and use `file:HASH`.
 

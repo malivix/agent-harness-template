@@ -108,7 +108,7 @@ def unpack(data, package, target):
     target.write_bytes(binary)
 
 
-def worker_cache(root):
+def worker_cache(root, *excluded):
     name = os.environ.get("HARNESS_RELEASE_CACHE")
     if not name:
         return None
@@ -117,7 +117,9 @@ def worker_cache(root):
         if (
             folder.is_absolute()
             and folder.resolve(strict=True) == folder
-            and not folder.is_relative_to(root.resolve())
+            and not any(
+                folder.is_relative_to(path.resolve()) for path in (root, *excluded)
+            )
             and folder.is_dir()
         ):
             return folder
@@ -192,9 +194,9 @@ def coordinate_download(entry, until):
                 os.close(descriptor)
 
 
-def read_cache(entry, package, target):
+def read_cache(entry, target, accept):
     try:
-        unpack(b"".join(chunks(entry, MAX_ARCHIVE)), package, target)
+        accept(b"".join(chunks(entry, MAX_ARCHIVE)))
     except FileNotFoundError:
         return CacheResult.ABSENT
     except (OSError, ValueError):
@@ -217,13 +219,22 @@ def stage_release(release, package, target, folder, cache):
     if not cache:
         unpack(fetch(release, package, folder, None), package, target)
         return
-    entry = cache / f"harness-{package['archive']}.tar.gz"
-    if read_cache(entry, package, target) is CacheResult.HIT:
+    cached_download(
+        cache / f"harness-{package['archive']}.tar.gz",
+        target,
+        lambda deadline: fetch(release, package, folder, deadline),
+        lambda data: unpack(data, package, target),
+    )
+
+
+def cached_download(entry, target, request, accept):
+    """Reuse only accepted bytes. Charge lock contention to the original download budget."""
+    if read_cache(entry, target, accept) is CacheResult.HIT:
         return
     start = monotonic()
     while True:
         with coordinate_download(entry, start + LOCK_WAIT_SECONDS) as claim:
-            result = read_cache(entry, package, target)
+            result = read_cache(entry, target, accept)
             if result is CacheResult.HIT:
                 return
             if claim is Claim.RECHECK:
@@ -231,8 +242,8 @@ def stage_release(release, package, target, folder, cache):
                 continue
             if result is CacheResult.REJECTED:
                 print(f"{target.name} release cache rejected")
-            data = fetch(release, package, folder, start + SECONDS)
-            unpack(data, package, target)
+            data = request(start + SECONDS)
+            accept(data)
             publish_archive(entry, data, target)
             return
 

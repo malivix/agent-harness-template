@@ -1,0 +1,123 @@
+"""Release candidates must match the checkout, platform and restored bytes."""
+
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import tomllib
+
+SCRIPT = Path(__file__).with_name("runner_bundle.py").resolve()
+REV = "a" * 64
+TARGET = {
+    "darwin": "aarch64-apple-darwin"
+    if platform.machine() == "arm64"
+    else "x86_64-apple-darwin",
+    "linux": "aarch64-unknown-linux-gnu"
+    if platform.machine() == "aarch64"
+    else "x86_64-unknown-linux-gnu",
+    "win32": "x86_64-pc-windows-msvc",
+}[sys.platform]
+
+
+class Bundle(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        self.bundle = self.root / "out"
+
+    def run_bundle(self, program, revision=REV, target=TARGET):
+        return subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                SCRIPT,
+                revision,
+                target,
+                program,
+                self.bundle,
+            ],
+            timeout=20,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_check_bytes_before_running_the_program(self):
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True
+        ).strip()
+        foreign = self.root / "wrong-cpu"
+        # A 64-bit little-endian ELF header for a different CPU (RISC-V).
+        foreign.write_bytes(b"\x7fELF\x02\x01".ljust(18, b"\0") + b"\xf3\x00")
+        result = self.run_bundle(foreign, revision)
+        self.assertIn(b"runner-architecture", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.bundle.exists())
+
+    def test_wrong_revision_leaves_no_bundle(self):
+        result = self.run_bundle(sys.executable)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"runner-revision", result.stderr)
+        self.assertFalse(self.bundle.exists())
+
+    def test_unknown_platform_leaves_no_bundle(self):
+        result = self.run_bundle(sys.executable, target="unknown")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"runner-platform", result.stderr)
+        self.assertFalse(self.bundle.exists())
+
+    def test_refuse_an_existing_directory(self):
+        self.bundle.mkdir()
+        (self.bundle / "marker").write_text("keep")
+        result = self.run_bundle(sys.executable)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"runner-output", result.stderr)
+        self.assertEqual((self.bundle / "marker").read_text(), "keep")
+
+    def test_real_runner_round_trip(self):
+        binary = os.environ.get("TEST_HARNESS_BINARY")
+        if not binary:
+            self.skipTest("set TEST_HARNESS_BINARY to the build from this checkout")
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True
+        ).strip()
+        target = os.environ["TEST_HARNESS_TARGET"]
+        result = self.run_bundle(binary, revision, target)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        info = json.loads((self.bundle / "manifest.json").read_text())
+        self.assertEqual(info["revision"], revision)
+        self.assertEqual(info["target"], target)
+        self.assertEqual(
+            info["binary_sha256"], hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+        )
+        if sys.platform != "win32":
+            pins = tomllib.loads((self.bundle / "pins.toml").read_text())
+            self.assertEqual(pins["harness"]["runner_rev"], revision)
+            (archive,) = self.bundle.glob("*.gz")
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            self.assertEqual(archive.name, digest + ".gz")
+            self.assertEqual(pins["ci"]["runner_archive"], "file:" + digest)
+            self.assertEqual(
+                pins["ci"]["runner_fingerprint"], info["runner_fingerprint"]
+            )
+        else:
+            self.assertEqual(
+                (self.bundle / "harness.exe").read_bytes(), Path(binary).read_bytes()
+            )
+        rows = (self.bundle / "SHA256SUMS").read_text().splitlines()
+        self.assertEqual(
+            [row.split("  ")[1] for row in rows],
+            sorted(f.name for f in self.bundle.iterdir() if f.name != "SHA256SUMS"),
+        )
+        for row in rows:
+            digest, name = row.split("  ")
+            self.assertEqual(
+                digest, hashlib.sha256((self.bundle / name).read_bytes()).hexdigest()
+            )

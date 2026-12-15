@@ -82,6 +82,16 @@ parser = "exit-code"
 measure = "QM-05"
 env = { RUSTDOCFLAGS = "-D warnings" }
 
+# Check documentation edits without building the five release targets.
+[[full]]
+id = "release-guide"
+program = "python3"
+args = ["-B", "-m", "unittest", "tools.test_release_assets.InstallGuide"]
+when_changed = ["RELEASE.md"]
+timeout_s = 25
+parser = "exit-code"
+measure = "QM-38"
+
 [[full]]
 id = "protected-diff"
 check = "protected-diff"

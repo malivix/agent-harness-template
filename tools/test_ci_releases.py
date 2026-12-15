@@ -122,14 +122,12 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
                 )
         (self.root / CATALOG.name).write_text(text)
 
-    def restore(
-        self, scheduled=False, *, download=False, error=None, store=None, go=None
-    ):
+    def run_restore(self, scheduled, download, store, go):
         self.write_catalog()
         flags = ["--download"] if download else ["--archives", str(self.cache)]
         if go is not None:
             flags.extend(["--go-tools", *go])
-        result = subprocess.run(
+        return subprocess.run(
             [sys.executable, "-I", "-B", "-c", LAUNCH, *flags],
             cwd=self.root,
             env={
@@ -143,6 +141,11 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
             capture_output=True,
             timeout=20,
         )
+
+    def restore(
+        self, scheduled=False, *, download=False, error=None, store=None, go=None
+    ):
+        result = self.run_restore(scheduled, download, store, go)
         self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
         if error:
             self.assertIn(error, result.stderr)
@@ -228,28 +231,9 @@ sys.stdout.buffer.write((Path("archives") / url.split("/")[-1]).read_bytes())
 
     def test_go_and_release_restore_rejects_bad_digest_before_download(self):
         image, _ = self.go_image()
-        self.write_catalog()
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-I",
-                "-B",
-                "-c",
-                LAUNCH,
-                "--download",
-                "--scheduled",
-                "--go-tools",
-                image,
-                "invalid",
-            ],
-            cwd=self.root,
-            check=False,
-            env={"PATH": str(self.root)},
-            capture_output=True,
-            timeout=10,
-        )
+        result = self.run_restore(True, True, None, (image, "invalid"))
         self.assertEqual(result.returncode, 2)
-        self.assertIn(b"SHA-256", result.stderr)
+        self.assertIn("SHA-256", result.stderr)
         self.assertFalse((self.root / "requested").exists())
         self.assertFalse(self.tools.exists())
 

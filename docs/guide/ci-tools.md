@@ -576,23 +576,24 @@ Use a trusted compiler on PATH. The tool records do not establish builder identi
 
 ### Restore Go tools and Lychee together
 
-**Proposed (R-285).** On Linux, both helpers need an empty tools folder.
-For a job that needs both groups, use one command after Go setup.
+**Proposed (R-285).** Start each Linux job in a fresh checkout without a `.harness/tools` directory.
+The generated jobs share the `[ci]` setup list. Use one restore command for both groups.
 
 1. Prepare the [Go image](#reuse-go-tools) with the final project pins.
    Include the [Lychee executable hash](#set-the-hashes-by-hand) before you compute the Go digest.
+   Mount the image and separate digest only on workers that reuse the Go tools.
 2. Pin a reviewed template commit that supports `--go-tools`. Use the [staged CI change](README.md#stage-a-ci-change).
-   Replace both restore calls in the scheduled job with the command below. Keep `harness tools install`.
+   Replace the two restore entries in `setup` with this single list item after Go setup. Keep the installer.
 
-```sh
-python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download \
-  --go-tools /opt/go-tools "$(cat /etc/go-tools.sha256)"
+```toml
+'set -- --download; if [ -f /etc/go-tools.sha256 ]; then set -- "$@" --go-tools /opt/go-tools "$(cat /etc/go-tools.sha256)"; fi; python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" "$@"',
 ```
 
-3. Expect the Go restore message, one staged release and four `already installed` lines for the Go and core packs.
+3. With the Go and core packs, check the scheduled job for `restored three Go pack tools`,
+   `staged 1 releases` and four `already installed` lines. Other jobs omit Lychee.
    For a local trial, add `--scheduled`. Use `--archives /opt/releases` in place of `--download` for local archives.
 
-A missing or malformed digest stops the command. On workers without a digest, keep the release-only command.
+Without the digest file, workers use the release helper alone. A malformed digest stops setup.
 A Go image miss leaves the entire Go group to the installer. A release miss leaves that release to the installer.
 The helper uses one copy of the project pins. It publishes only verified tools in a single rename.
 The offline patch planner does not combine restore commands.

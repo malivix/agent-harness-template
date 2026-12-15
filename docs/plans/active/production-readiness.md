@@ -5574,3 +5574,10 @@ Use `python3 -B -m unittest tools.test_ci_releases -k go` for the synthetic case
 
 The result measures setup only. Check on a hosted worker with the image and a separate digest.
 Repeat with a real source fallback and the scheduled link check before deployment.
+
+Use the guide entry in the shared setup list. Render both workflows with the pinned runner.
+The four generated commands passed actionlint. With a matching digest, fast, full and improve verified three tools each.
+Scheduled verified four. Without the file, all four selected the source installer.
+A malformed digest stopped all four before installation.
+A forced exit before the final rename left one private temporary folder and no published tools.
+The next restore in that checkout passed the installer.

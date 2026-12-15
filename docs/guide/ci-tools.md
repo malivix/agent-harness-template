@@ -386,7 +386,7 @@ The workflow keeps artifacts for seven days. It cannot publish a release.
 
 1. Check the trusted run, commit and target. Compare `manifest.json` with that build and its lock file.
 2. Check `SHA256SUMS` against the trusted job log. Verify the files with `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`. These hashes do not prove who built the files.
-3. On Unix, copy the reviewed values into the existing sections. Set `require_runner_binary = true` under `[ci]` to prohibit a source build.
+3. On Unix, stage the reviewed values with the [two-PR procedure](README.md#5-the-owners-job). Set `require_runner_binary = true` under `[ci]` to prohibit a source build. Run `harness sync` when you activate the settings. Review the generated workflows.
 4. For public use, the owner publishes the reviewed gzip file under its exact name on the `runner-cache` release. Verify that download before changing `file:` to `github:`.
 
 ## Restore a compressed runner

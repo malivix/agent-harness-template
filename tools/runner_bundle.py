@@ -39,6 +39,22 @@ def require(condition, code, repair):
         raise SystemExit(f"runner-{code}: check failed\nhelp: {repair}")
 
 
+def native_header(binary, target):
+    """Check the CPU before packaging, even on a host with translation."""
+    with binary.open("rb") as stream:
+        header = stream.read(64)
+        if target.endswith("-linux-gnu"):
+            machine = b"\x3e\x00" if target.startswith("x86_64") else b"\xb7\x00"
+            return header.startswith(b"\x7fELF\x02\x01") and header[18:20] == machine
+        if target.endswith("-apple-darwin"):
+            cpu = b"\x07" if target.startswith("x86_64") else b"\x0c"
+            return header.startswith(b"\xcf\xfa\xed\xfe" + cpu + b"\x00\x00\x01")
+        if target == "x86_64-pc-windows-msvc" and header.startswith(b"MZ"):
+            stream.seek(int.from_bytes(header[60:64], "little"))
+            return stream.read(6) == b"PE\x00\x00\x64\x86"
+        return False
+
+
 def package(revision, target, binary, destination):
     require(not os.path.lexists(destination), "output", "select an unused output path")
     host = platform.system(), platform.machine().lower()
@@ -77,6 +93,11 @@ def package(revision, target, binary, destination):
             "lock_sha256": sha256(RUNNER / "Cargo.lock"),
             "binary_sha256": sha256(binary),
         }
+        require(
+            native_header(binary, target),
+            "architecture",
+            "build the executable for this target CPU and operating system",
+        )
         if os.name == "nt":
             # The worker image installer requires Unix. Offer a standalone executable here.
             restored = bundle / "harness.exe"

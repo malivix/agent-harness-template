@@ -117,6 +117,11 @@ the harness standard, pack guide, design, rulings and this plan.
 The [registry trial](#can-an-open-pipe-hide-a-read-error) covers `runner/src/verify/run_step/listing.rs`,
 `runner/tests/install_tier.rs`, the root threat model, rulings and this plan.
 
+The owner requested binary distribution, CI and cache work on 2026-12-15.
+The [bundle trial](#can-jobs-share-a-runner-download) also covers `.github/workflows/runner-bundles.yml`,
+`tools/runner_bundle.py`, its tests, `runner/ci-branch.py` and `runner/tests/dogfood.rs`.
+Keep release publication, credentials and forge settings with the owner.
+
 The [runner archive trial](#can-ci-restore-a-compressed-runner) covers the CI settings and generator,
 `tools/ci_runner.py`, its tests, `tools/ci_releases.py`, the Linux install workflow, both threat models,
 the design, CI tools guide, rulings and this plan.
@@ -5680,6 +5685,7 @@ Split before each second-level heading. Count each heading with its section.
 
 ## Can jobs share a runner download?
 
+On Apple ARM64, we tested `b0c819d` before and after the cache changes in `12327ef`.
 Four parallel jobs requested one archive from a local test double.
 Before the change they made four requests. With the worker cache they made one.
 A later hit worked offline. A corrupt entry caused a new download.
@@ -5692,7 +5698,7 @@ The owner still needs to verify and publish a trusted build for public use.
 
 ## Does the branch build path matter?
 
-Local trial on Apple ARM64 with Rust 1.100.0 and sccache 0.10.0.
+Local trial at `b0c819d` on Apple ARM64 with Rust 1.100.0 and sccache 0.10.0.
 Use a disposable checkout, a private disk cache and a new server per build.
 Set `CARGO_INCREMENTAL=0`, `SCCACHE_DIRECT=false` and an empty `CARGO_TARGET_DIR` before each run.
 From `runner/`, run `cargo build --locked --offline --bin harness --profile harness-ci`.

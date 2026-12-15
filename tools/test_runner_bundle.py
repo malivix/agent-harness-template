@@ -49,6 +49,18 @@ class Bundle(unittest.TestCase):
             check=False,
         )
 
+    def test_check_bytes_before_running_the_program(self):
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], text=True
+        ).strip()
+        foreign = self.root / "wrong-cpu"
+        # A 64-bit little-endian ELF header for a different CPU (RISC-V).
+        foreign.write_bytes(b"\x7fELF\x02\x01".ljust(18, b"\0") + b"\xf3\x00")
+        result = self.run_bundle(foreign, revision)
+        self.assertIn(b"runner-architecture", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.bundle.exists())
+
     def test_wrong_revision_leaves_no_bundle(self):
         result = self.run_bundle(sys.executable)
         self.assertNotEqual(result.returncode, 0)

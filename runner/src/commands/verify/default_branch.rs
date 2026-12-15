@@ -72,6 +72,21 @@ pub(super) fn config(message: String) -> HarnessError {
     }
 }
 
+/// A branch named only by the checkout must pass the local first-run check.
+#[derive(Debug)]
+pub(super) enum TargetBranch {
+    Trusted(String),
+    Configured(String),
+}
+
+impl TargetBranch {
+    pub(super) fn name(&self) -> &str {
+        match self {
+            Self::Trusted(name) | Self::Configured(name) => name,
+        }
+    }
+}
+
 /// The default branch name. The branch never picks it on CI.
 ///
 /// - On a CI pull request it is the base branch, from `GITHUB_BASE_REF` or, on a review
@@ -85,13 +100,13 @@ pub(super) fn config(message: String) -> HarnessError {
 /// A name from the file is checked by [`first_run_reason`]: when the branch itself could be
 /// that default, the local run is a first run against an empty base. A run on the
 /// `origin/HEAD` branch is fine: its default copy is the branch copy, so no step differs.
-pub(in crate::commands) fn default_name(
+pub(super) fn default_name(
     root: &Path,
     from_file: &str,
     place: Place,
     vars: &[(OsString, OsString)],
-) -> Result<String, HarnessError> {
-    match place {
+) -> Result<TargetBranch, HarnessError> {
+    let name = match place {
         Place::CiPullRequest => event::base_ref(vars).ok_or_else(|| {
             config(
                 "this CI pull request run has no GITHUB_BASE_REF; fix: run verify --ci from \
@@ -110,8 +125,12 @@ pub(in crate::commands) fn default_name(
                 )
             }),
         },
-        Place::Local => Ok(git::origin_head(root)?.unwrap_or_else(|| from_file.to_owned())),
-    }
+        Place::Local => match git::origin_head(root)? {
+            Some(name) => Ok(name),
+            None => return Ok(TargetBranch::Configured(from_file.to_owned())),
+        },
+    }?;
+    Ok(TargetBranch::Trusted(name))
 }
 
 /// Why a local run with the default name `name` from the branch's own files is a first run
@@ -127,19 +146,20 @@ pub(in crate::commands) fn default_name(
 /// # Errors
 ///
 /// Returns the error of git.
-pub(in crate::commands) fn first_run_reason(
+pub(super) fn first_run_reason(
     root: &Path,
-    name: &str,
+    target: &TargetBranch,
+    commit: Option<&git::ObjectId>,
 ) -> Result<Option<String>, HarnessError> {
-    if git::origin_head(root)?.is_some() {
+    let TargetBranch::Configured(name) = target else {
         return Ok(None);
-    }
-    if git::current_branch(root)?.as_deref() == Some(name) {
+    };
+    if git::current_branch(root)?.as_deref() == Some(name.as_str()) {
         return Ok(Some(format!(
             "the default branch {name} is the current branch and no origin/HEAD names it"
         )));
     }
-    let Some(commit) = git::branch_commit(root, name)? else {
+    let Some(commit) = commit else {
         return Ok(None);
     };
     for (rev, what) in [("HEAD", "HEAD"), ("HEAD^2", "HEAD's second parent")] {
@@ -163,13 +183,79 @@ pub(in crate::commands) fn effective_merge_base(
     Ok(merge_base.filter(|base| head.as_deref() != Some(base.as_str())))
 }
 
-/// The default branch's `harness/gates.toml`, checked against the name in use. A `check` step
-/// in it may name a check this build does not have.
-pub(super) fn default_copy(root: &Path, name: &str) -> Result<DefaultCopy, HarnessError> {
-    let Some(commit) = git::branch_commit(root, name)? else {
-        return Ok(DefaultCopy::NoRef);
-    };
-    let Some(text) = git::show(root, &commit, "harness/gates.toml")? else {
+/// One verification pass reads both policy files from the same commit.
+pub(super) struct DefaultPolicy {
+    pub(super) name: String,
+    pub(super) copy: DefaultCopy,
+    pub(super) commit: Option<git::ObjectId>,
+}
+
+impl DefaultPolicy {
+    pub(super) fn no_ref(name: String) -> Self {
+        Self {
+            name,
+            copy: DefaultCopy::NoRef,
+            commit: None,
+        }
+    }
+
+    pub(super) fn load(
+        root: &Path,
+        name: String,
+        commit: Option<git::ObjectId>,
+    ) -> Result<Self, HarnessError> {
+        let Some(commit) = commit else {
+            return Ok(Self::no_ref(name));
+        };
+        let copy = gates_at(root, &name, &commit)?;
+        Ok(Self {
+            name,
+            copy,
+            commit: Some(commit),
+        })
+    }
+
+    /// Keep the stricter stage for each row. A scaffold has no default policy.
+    pub(super) fn effective_quality(
+        &self,
+        root: &Path,
+        branch: QualityFile,
+    ) -> Result<QualityFile, HarnessError> {
+        let Some(commit) = &self.commit else {
+            return Ok(branch);
+        };
+        if matches!(self.copy, DefaultCopy::Scaffold) {
+            return Ok(branch);
+        }
+        let Some(text) = git::show(root, commit.as_str(), "harness/quality.toml")? else {
+            return Ok(branch);
+        };
+        let path = PathBuf::from(format!("{}:harness/quality.toml", self.name));
+        let default = QualityFile::from_toml_at(&text, &path)?;
+        Ok(QualityFile::stricter(&default, &branch))
+    }
+
+    /// Check the target again after reading policy and comparing history.
+    pub(super) fn matching_tip(&self, root: &Path) -> Result<Option<String>, HarnessError> {
+        if git::branch_tip(root, &self.name)? != self.commit {
+            return Err(HarnessError::Environment {
+                what: format!(
+                    "the target branch {} changed during verification",
+                    self.name
+                ),
+                install: "run verification again with the updated target".to_owned(),
+            });
+        }
+        let Some(tip) = &self.commit else {
+            return Ok(None);
+        };
+        Ok(git::commit_of(root, "HEAD")?.filter(|head| head == tip.as_str()))
+    }
+}
+
+/// A default gate may name a check this build does not have.
+fn gates_at(root: &Path, name: &str, commit: &git::ObjectId) -> Result<DefaultCopy, HarnessError> {
+    let Some(text) = git::show(root, commit.as_str(), "harness/gates.toml")? else {
         return Ok(DefaultCopy::Scaffold);
     };
     // Any check name is taken: a branch that deletes a check and its step still plans, and
@@ -189,37 +275,4 @@ pub(super) fn default_copy(root: &Path, name: &str) -> Result<DefaultCopy, Harne
     } else {
         Ok(DefaultCopy::Mismatch(file))
     }
-}
-
-/// The quality rows the run judges findings by (plan 3 decision log, ruling 2).
-///
-/// The stages come from the default branch's `harness/quality.toml`, read from the commit
-/// `name` names, the same way [`default_copy`] reads `harness/gates.toml`. A row the branch
-/// also holds is judged by the stricter of the two copies ([`QualityFile::stricter`]). Only
-/// [`DefaultCopy::Scaffold`] and [`DefaultCopy::NoRef`] fall back to `branch` alone, as does a
-/// default branch with no quality file, which the stricter merge would give anyway.
-///
-/// # Errors
-///
-/// Returns the error of git, and [`HarnessError::Config`] for a default-branch copy that does
-/// not parse.
-pub(super) fn effective_quality(
-    root: &Path,
-    name: &str,
-    copy: &DefaultCopy,
-    branch: QualityFile,
-) -> Result<QualityFile, HarnessError> {
-    match copy {
-        DefaultCopy::Scaffold | DefaultCopy::NoRef => return Ok(branch),
-        DefaultCopy::Found(_) | DefaultCopy::Mismatch(_) => {}
-    }
-    let Some(commit) = git::branch_commit(root, name)? else {
-        return Ok(branch);
-    };
-    let Some(text) = git::show(root, &commit, "harness/quality.toml")? else {
-        return Ok(branch);
-    };
-    let path = PathBuf::from(format!("{name}:harness/quality.toml"));
-    let default = QualityFile::from_toml_at(&text, &path)?;
-    Ok(QualityFile::stricter(&default, &branch))
 }

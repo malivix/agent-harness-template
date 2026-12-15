@@ -1,9 +1,9 @@
-//! The full object ID in a Git tree entry.
+//! The full object ID of a Git object.
 
 use crate::git::is_object_id;
 
 /// Only a checked ID can enter the line protocol.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ObjectId(String);
 
 impl ObjectId {
@@ -11,7 +11,7 @@ impl ObjectId {
         is_object_id(text).then(|| Self(text.to_owned()))
     }
 
-    pub(super) fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
 }

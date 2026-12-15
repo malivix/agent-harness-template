@@ -11,6 +11,7 @@ use std::process::{Command, Output};
 use crate::exit::HarnessError;
 
 pub(crate) mod blobs;
+pub(crate) use blobs::ObjectId;
 mod commit;
 pub use commit::Commit;
 
@@ -211,17 +212,35 @@ pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, and
 /// [`HarnessError::Usage`] for a branch name that starts with `-`.
 pub fn merge_base(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
-    reject_option(default_branch)?;
+    let target = branch_tip(root, default_branch)?;
+    merge_base_at(root, target.as_ref())
+}
+
+/// Resolve a branch once. Only a full object ID can enter a policy comparison.
+pub(crate) fn branch_tip(root: &Path, name: &str) -> Result<Option<ObjectId>, HarnessError> {
+    branch_commit(root, name)?
+        .map(|sha| {
+            ObjectId::parse(&sha)
+                .ok_or_else(|| environment(format!("invalid commit ID for {name}")))
+        })
+        .transpose()
+}
+
+/// Compare HEAD with the commit that supplied this pass's default policy.
+pub(crate) fn merge_base_at(
+    root: &Path,
+    target: Option<&ObjectId>,
+) -> Result<Option<String>, HarnessError> {
+    let Some(target) = target else {
+        return Ok(None);
+    };
     let Some(head) = resolve(root, "HEAD")? else {
         return Ok(None);
     };
     if parent_count(root, &head)? == 0 {
         return Ok(None);
     }
-    let Some(target) = branch_commit(root, default_branch)? else {
-        return Ok(None);
-    };
-    let output = run(root, &["merge-base", &head, &target])?;
+    let output = run(root, &["merge-base", &head, target.as_str()])?;
     match output.status.code() {
         Some(0) => Ok(Some(
             String::from_utf8_lossy(&output.stdout).trim().to_owned(),

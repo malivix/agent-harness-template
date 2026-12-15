@@ -50,8 +50,8 @@ mod event_file;
 
 mod default_branch;
 pub use default_branch::DefaultCopy;
-use default_branch::{config, default_copy, effective_quality};
-pub(super) use default_branch::{default_name, effective_merge_base};
+pub(super) use default_branch::effective_merge_base;
+use default_branch::{DefaultPolicy, TargetBranch, config, default_name};
 
 mod event;
 mod preview;
@@ -155,17 +155,21 @@ impl Options {
         configured: &str,
         place: Place,
         vars: &[(OsString, OsString)],
-    ) -> Result<String, HarnessError> {
+    ) -> Result<TargetBranch, HarnessError> {
         match &self.preview {
-            Some(preview) => Ok(preview.branch.clone()),
+            Some(preview) => Ok(TargetBranch::Trusted(preview.branch.clone())),
             None => default_name(root, configured, place, vars),
         }
     }
 
-    fn comparison_base(&self, root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
+    fn comparison_base(
+        &self,
+        root: &Path,
+        target: Option<&git::ObjectId>,
+    ) -> Result<Option<String>, HarnessError> {
         match &self.preview {
             Some(preview) => Ok(Some(preview.base.clone())),
-            None => git::merge_base(root, name),
+            None => git::merge_base_at(root, target),
         }
     }
 }
@@ -343,9 +347,18 @@ fn read_inputs(
         Err(_) if from_base => None,
         Err(error) => return Err(error),
     };
-    let (name, copy, mut first_run) =
+    let (policy, mut first_run) =
         default_of(root, options, (place, vars), &project, loaded.as_ref())?;
-    let quality = effective_quality(root, &name, &copy, QualityFile::load(root)?)?;
+    let quality = policy.effective_quality(root, QualityFile::load(root)?)?;
+    let check_tip = first_run.is_none();
+    let found = merge_base_of(root, options, place, &policy, &mut first_run)?;
+    // A trusted root commit can match HEAD even when there is no merge base.
+    let tip = if check_tip {
+        policy.matching_tip(root)?
+    } else {
+        None
+    };
+    let DefaultPolicy { name, copy, .. } = policy;
     let (branch, tree_file) = match (from_base, &copy, loaded) {
         (true, DefaultCopy::Found(file) | DefaultCopy::Mismatch(file), tree_file) => {
             (file.clone(), tree_file)
@@ -353,14 +366,7 @@ fn read_inputs(
         (_, _, Some(file)) => (file, None),
         (_, _, None) => (GatesFile::load(root)?, None),
     };
-    // A trusted root commit can match HEAD even though merge_base_of marks a first run.
-    let tip = if first_run.is_none() {
-        matching_default_tip(root, &name)?
-    } else {
-        None
-    };
     let at_tip = tip.is_some();
-    let found = merge_base_of(root, options, place, &name, &mut first_run)?;
     // A tip with a merge base is `History::DefaultTip` below. A root-commit tip has no merge
     // base, so only `Place::CiDefaultTip` lets that run pass `check_history`.
     let place = if place == Place::Ci && at_tip && found.is_none() {
@@ -427,41 +433,39 @@ fn default_of(
     (place, vars): (Place, &[(OsString, OsString)]),
     project: &Project,
     loaded: Option<&GatesFile>,
-) -> Result<(String, DefaultCopy, Option<String>), HarnessError> {
+) -> Result<(DefaultPolicy, Option<String>), HarnessError> {
     let from_file = project
         .workspace
         .default_branch
         .clone()
         .unwrap_or_else(|| loaded.map_or_else(String::new, |file| file.default_branch.clone()));
-    let name = options.target_branch(root, &from_file, place, vars)?;
-    let first_run = if place == Place::Local {
-        default_branch::first_run_reason(root, &name)?
+    let target = options.target_branch(root, &from_file, place, vars)?;
+    let commit = git::branch_tip(root, target.name())?;
+    let first_run = default_branch::first_run_reason(root, &target, commit.as_ref())?;
+    let name = target.name().to_owned();
+    let policy = if first_run.is_some() {
+        DefaultPolicy::no_ref(name)
     } else {
-        None
+        DefaultPolicy::load(root, name, commit)?
     };
-    let copy = if first_run.is_some() {
-        DefaultCopy::NoRef
-    } else {
-        default_copy(root, &name)?
-    };
-    Ok((name, copy, first_run))
+    Ok((policy, first_run))
 }
 
-/// The merge base with `name`, or `None`. A first run has none, and a local run with no merge
+/// The merge base for this policy, or `None`. A first run has none, and a local run with no merge
 /// base becomes a first run (ruling R-16).
 fn merge_base_of(
     root: &Path,
     options: &Options,
     place: Place,
-    name: &str,
+    policy: &DefaultPolicy,
     first_run: &mut Option<String>,
 ) -> Result<Option<String>, HarnessError> {
     if first_run.is_some() {
         return Ok(None);
     }
-    let found = options.comparison_base(root, name)?;
+    let found = options.comparison_base(root, policy.commit.as_ref())?;
     if place == Place::Local && found.is_none() {
-        *first_run = Some(format!("no merge base with {name}"));
+        *first_run = Some(format!("no merge base with {}", policy.name));
     }
     Ok(found)
 }
@@ -538,14 +542,6 @@ fn read_inputs_no_vcs(
         tree_file: None,
         first_run: None,
     })
-}
-
-/// Keep the exact default commit when it matches the checkout, including a root commit.
-fn matching_default_tip(root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
-    let Some(tip) = git::branch_commit(root, name)? else {
-        return Ok(None);
-    };
-    Ok(git::commit_of(root, "HEAD")?.filter(|head| *head == tip))
 }
 
 /// A local report can flag a confirmed outage. CI still executes its own steps.

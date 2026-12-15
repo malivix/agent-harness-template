@@ -438,3 +438,4 @@ The checkout path can differ. The operator still verifies the repository mapping
 In this template, changes to the probe, its tests or the shared process reader run
 `git-links-test` in the fast tier. Inspect the report and the test log.
 One command runs the suite. A report can contain failures even when the tier succeeds.
+The CI status line shows `REPORT` for both outcomes. Check the findings locally before merging.

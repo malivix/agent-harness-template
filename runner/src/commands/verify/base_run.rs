@@ -228,13 +228,14 @@ fn facts(
     let branch = GatesFile::load(root)?;
     let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
     let name = options.target_branch(root, &branch.default_branch, place, vars)?;
-    let found = options.comparison_base(root, &name)?;
+    let target = git::branch_commit(root, &name)?;
+    let found = options.comparison_base(root, target.as_deref())?;
     let Some(merge_base) = super::effective_merge_base(root, found)? else {
         return Ok(BaseFacts::default());
     };
     // The core steps come from the default-branch tip, the copy the merge-base run plans
     // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
-    let text = match git::branch_commit(root, &name)? {
+    let text = match target {
         Some(tip) => git::show(root, &tip, GATES_FILE)?,
         None => None,
     };

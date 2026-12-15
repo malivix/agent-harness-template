@@ -650,24 +650,28 @@ fn default_branch_equal_to_current_branch_is_a_first_run() {
     assert_eq!(first_run_reason(fixture.root(), "trunk").unwrap(), None);
 }
 
+fn policy_at(root: &Path, name: &str) -> DefaultPolicy {
+    DefaultPolicy::load(root, name.to_owned()).unwrap()
+}
+
 #[test]
 fn default_copy_names_its_kind() {
     let fixture = repository("default_copy_names_its_kind", GATES);
-    match default_copy(fixture.root(), "main").unwrap() {
+    match policy_at(fixture.root(), "main").copy {
         DefaultCopy::Found(file) => assert_eq!(file.fast[0].id, "fmt"),
         copy @ (DefaultCopy::Mismatch(_) | DefaultCopy::Scaffold | DefaultCopy::NoRef) => {
             panic!("expected the default copy, got {copy:?}")
         }
     }
     assert!(matches!(
-        default_copy(fixture.root(), "trunk").unwrap(),
+        policy_at(fixture.root(), "trunk").copy,
         DefaultCopy::NoRef
     ));
     let other = repository(
         "default_copy_names_its_kind_mismatch",
         &GATES.replace("\"main\"", "\"trunk\""),
     );
-    let copy = default_copy(other.root(), "main").unwrap();
+    let copy = policy_at(other.root(), "main").copy;
     assert!(matches!(copy, DefaultCopy::Mismatch(_)), "{copy:?}");
     assert!(
         copy.reason("main").contains("trunk"),
@@ -679,7 +683,7 @@ fn default_copy_names_its_kind() {
     bare.write("README.md", "x\n");
     bare.commit("base");
     assert!(matches!(
-        default_copy(bare.root(), "main").unwrap(),
+        policy_at(bare.root(), "main").copy,
         DefaultCopy::Scaffold
     ));
 }
@@ -690,7 +694,7 @@ fn default_copy_names_its_kind() {
 fn default_copy_may_name_a_deleted_check() {
     let gates = format!("{GATES}[[fast]]\nid = \"gone\"\ncheck = \"nexo-deleted-check\"\n");
     let fixture = repository("default_copy_may_name_a_deleted_check", &gates);
-    match default_copy(fixture.root(), "main").unwrap() {
+    match policy_at(fixture.root(), "main").copy {
         DefaultCopy::Found(file) => assert_eq!(file.fast[1].id, "gone"),
         copy @ (DefaultCopy::Mismatch(_) | DefaultCopy::Scaffold | DefaultCopy::NoRef) => {
             panic!("expected the default copy, got {copy:?}")
@@ -882,9 +886,9 @@ fn demoted_row(test: &str, qm: &str, step: &'static str, run: crate::checks::Che
     fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
     fixture.write("harness/quality.toml", &demoted(qm));
     fixture.commit("demote a gate row");
-    let copy = default_copy(fixture.root(), "main").unwrap();
+    let policy = policy_at(fixture.root(), "main");
     let branch = QualityFile::load(fixture.root()).unwrap();
-    let quality = effective_quality(fixture.root(), "main", &copy, branch).unwrap();
+    let quality = policy.effective_quality(fixture.root(), branch).unwrap();
     let registry = [CheckEntry {
         id: step,
         run,
@@ -905,6 +909,65 @@ fn demoted_row(test: &str, qm: &str, step: &'static str, run: crate::checks::Che
 }
 
 #[test]
+fn temporary_target_move_keeps_the_original_merge_base() {
+    let fixture = repository("temporary_target_move_keeps_the_original_merge_base", GATES);
+    let root = fixture.root();
+    let policy = policy_at(root, "main");
+    let options = parse_options(&args(&["fast"])).unwrap();
+    let base = fixture.git(&["rev-parse", "main"]);
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.git(&["update-ref", "refs/heads/main", &head, &base]);
+    let found = merge_base_of(root, &options, Place::Local, &policy, &mut None).unwrap();
+    fixture.git(&["update-ref", "refs/heads/main", &base, &head]);
+    assert_eq!(policy.matching_tip(root).unwrap(), None);
+    assert_eq!(found, Some(base));
+}
+
+#[test]
+fn moved_target_cannot_make_the_checkout_a_trusted_tip() {
+    let fixture = repository("moved_target_cannot_make_the_checkout_a_trusted_tip", GATES);
+    let root = fixture.root();
+    let policy = policy_at(root, "main");
+    assert!(matches!(policy.copy, DefaultCopy::Found(_)));
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    fixture.git(&["update-ref", "refs/remotes/origin/main", &head]);
+    let result = policy.matching_tip(root);
+    assert!(
+        matches!(result, Err(HarnessError::Environment { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn quality_uses_the_gate_commit_when_the_target_moves() {
+    let fixture = Fixture::new("quality_uses_the_gate_commit_when_the_target_moves");
+    fixture.git_init();
+    fixture.write("harness/gates.toml", GATES);
+    fixture.write("harness/quality.toml", SHIPPED_QUALITY);
+    let base = fixture.commit("strict target");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("harness/quality.toml", &demoted("QM-108"));
+    let later = fixture.commit("report one row");
+    let root = fixture.root();
+    let branch = QualityFile::load(root).unwrap();
+    let strict = QualityFile::from_toml(SHIPPED_QUALITY).unwrap();
+    let expected = QualityFile::stricter(&strict, &branch);
+    assert_ne!(expected, branch);
+
+    let policy = policy_at(root, "main");
+    fixture.git(&["update-ref", "refs/heads/main", &later, &base]);
+    let first = policy.effective_quality(root, branch.clone()).unwrap();
+    assert!(
+        first == expected,
+        "the current pass lost the stricter stage"
+    );
+
+    let fresh = policy_at(root, "main");
+    let next = fresh.effective_quality(root, branch.clone()).unwrap();
+    assert_eq!(next, branch);
+}
+
+#[test]
 fn planted_protected_diff_self_demoted() {
     let kind = demoted_row(
         "planted_protected_diff_self_demoted",
@@ -922,13 +985,11 @@ fn scaffold_reads_the_branch_quality_file() {
     fixture.write("README.md", "x\n");
     fixture.commit("base");
     let branch = QualityFile::from_toml(&demoted("QM-108")).unwrap();
-    let quality = effective_quality(
-        fixture.root(),
-        "main",
-        &DefaultCopy::Scaffold,
-        branch.clone(),
-    )
-    .unwrap();
+    let policy = policy_at(fixture.root(), "main");
+    assert!(matches!(policy.copy, DefaultCopy::Scaffold));
+    let quality = policy
+        .effective_quality(fixture.root(), branch.clone())
+        .unwrap();
     assert_eq!(quality, branch);
 }
 

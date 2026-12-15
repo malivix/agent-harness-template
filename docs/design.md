@@ -386,7 +386,9 @@ Each new item starts as a report in CI or a scheduled job.
 5. **Protect the judges.**
    - In a single repository, verify a GitHub pull request merge checkout against its event.
      Use its first parent for the change set, runner pin and base build (R-250).
-     The target branch tip still supplies the gate definitions and quality stages.
+     Each pass reads gate definitions and quality stages from one target commit.
+     For other Git runs, use that commit to find the merge base.
+     If the target differs at the end of the history check, stop and retry (R-305).
    - A project with an installed runner trusts its pinned binary.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.

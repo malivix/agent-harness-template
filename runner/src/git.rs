@@ -211,17 +211,26 @@ pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, and
 /// [`HarnessError::Usage`] for a branch name that starts with `-`.
 pub fn merge_base(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
-    reject_option(default_branch)?;
+    let target = branch_commit(root, default_branch)?;
+    merge_base_at(root, target.as_deref())
+}
+
+/// Compare HEAD with the commit that supplied this pass's default policy.
+pub(crate) fn merge_base_at(
+    root: &Path,
+    target: Option<&str>,
+) -> Result<Option<String>, HarnessError> {
+    let Some(target) = target else {
+        return Ok(None);
+    };
+    reject_option(target)?;
     let Some(head) = resolve(root, "HEAD")? else {
         return Ok(None);
     };
     if parent_count(root, &head)? == 0 {
         return Ok(None);
     }
-    let Some(target) = branch_commit(root, default_branch)? else {
-        return Ok(None);
-    };
-    let output = run(root, &["merge-base", &head, &target])?;
+    let output = run(root, &["merge-base", &head, target])?;
     match output.status.code() {
         Some(0) => Ok(Some(
             String::from_utf8_lossy(&output.stdout).trim().to_owned(),

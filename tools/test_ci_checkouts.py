@@ -28,6 +28,7 @@ COUNT = "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: "
 
 
 INSTALLED = "installed runner: core steps run from the default-branch gates file in the branch pass"
+BRANCH_TOTAL = COUNT.replace("0 skipped", "3 skipped") + "/private/branch"
 INSTALLED_TOTAL = "8 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: /private/installed"
 
 
@@ -41,7 +42,7 @@ def log(tier):
         f"##[group]Run harness verify {tier} --ci", "##[endgroup]",
         "merge-base run: " + BASE, COUNT + "/private/base",
         "branch run: the branch's own steps gate; core steps report",
-        COUNT.replace("0 skipped", "3 skipped") + "/private/branch", "Post job cleanup.",
+        BRANCH_TOTAL, "Post job cleanup.",
     ]
     return "".join(STAMP + line + "\n" for line in lines)
 
@@ -115,6 +116,64 @@ class Checkouts(unittest.TestCase):
                 + STAMP + "Slowest steps (ms) test=5\n"
                 + STAMP + INSTALLED_TOTAL + "\n" + STAMP + "Post job cleanup.\n"
             )
+
+    def test_step_results_bind_the_record_even_when_the_totals_match(self):
+        results = "Step results v1 REPORT-FAIL=core SKIP=fmt SKIP=test@#3 SKIP=#4"
+        key = "actions/jobs/96/logs"
+        original = log("fast")
+        self.api[key] = original.replace(BRANCH_TOTAL, results + "\n" + STAMP + BRANCH_TOTAL)
+        output = self.invoke("--save", 0, "fast rows REPORT-FAIL=1 SKIP=3")
+        self.assertIn("full rows unavailable", output)
+        self.assertNotIn("=core", output)
+        self.assertNotIn("=core", self.file.read_text())
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
+        self.run["pull_requests"] = []
+        saved = self.api[key]
+        for mode, value in (("--check", None), ("--check-digest", digest)):
+            self.api[key] = saved
+            self.invoke(mode, 0, "tree matches", value)
+            for changed in (original, saved.replace("REPORT-FAIL", "PASS"),
+                            saved.replace("REPORT-FAIL", "REPORT-PASS"), saved.replace("=fmt", "=lint")):
+                self.api[key] = changed
+                self.invoke(mode, 1, "differs", value)
+
+    def test_installed_step_results_follow_timing_and_match_totals(self):
+        self.use_installed_jobs()
+        rows = "Step results v1 PASS=one REPORT=two PASS=a PASS=b PASS=c PASS=d PASS=e PASS=f SKIP=g SKIP=h"
+        for number in (96, 97):
+            key = f"actions/jobs/{number}/logs"
+            self.api[key] = self.api[key].replace(INSTALLED_TOTAL, rows + "\n" + STAMP + INSTALLED_TOTAL)
+        args = ["7", "42", "--reviewed", BASE, HEAD, "--save", str(self.file), "--installed"]
+        report = self.compare_output(args, 0, "fast rows PASS=7 REPORT=1 SKIP=2")
+        self.assertIn("full rows PASS=7 REPORT=1 SKIP=2", report)
+        self.assertNotIn("=one", report)
+        self.file.unlink()
+        full = "actions/jobs/97/logs"
+        self.api[full] = self.api[full].replace("PASS=b", "SKIP=b")
+        self.compare_output(args, 1, "checkout-rows")
+        self.assertFalse(self.file.exists())
+
+    def test_reject_incomplete_or_misplaced_step_results(self):
+        key = "actions/jobs/96/logs"
+        valid = "Step results v1 PASS=build SKIP=test SKIP=fmt SKIP=doc"
+        for bad in ("", " REPORT=build", " FAIL=build", " PASS=build SKIP=fmt",
+                    " PASS=build SKIP=test SKIP=fmt SKIP=build", " PASS=" + "a" * 33 + " SKIP=x SKIP=y SKIP=z",
+                    " PASS=build SKIP=test SKIP=fmt SKIP=doc@#1",
+                    " PASS=build SKIP=test SKIP=fmt SKIP=/private",
+                    " PASS=build SKIP=test SKIP=fmt SKIP=doc "):
+            line = "Step results v1" + bad
+            self.api[key] = log("fast").replace(BRANCH_TOTAL, line + "\n" + STAMP + BRANCH_TOTAL)
+            self.invoke("--save", 1, "checkout-rows")
+        for marker in ("merge-base run:", "1 passed", "Post job cleanup."):
+            self.api[key] = log("fast").replace(marker, valid + "\n" + STAMP + marker)
+            self.invoke("--save", 1, "checkout-rows")
+
+    def test_step_display_never_accepts_an_overlong_line(self):
+        rows = "Step results v1 PASS=test" + "".join(f" SKIP=x{index}" for index in range(500))
+        total = BRANCH_TOTAL.replace("3 skipped", "500 skipped")
+        self.api["actions/jobs/96/logs"] = log("fast").replace(BRANCH_TOTAL, rows + "\n" + STAMP + total)
+        self.invoke("--save", 1, "checkout-rows")
 
     def test_installed_jobs_bind_the_record_and_show_only_one_summary(self):
         self.use_installed_jobs()

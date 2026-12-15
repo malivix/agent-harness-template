@@ -77,6 +77,14 @@ See the [checkout tests](test_ci_checkouts.py) for these cases.
 
 Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
 
+**Step results (R-267).** A report and a pass can have the same total. Accept one optional ASCII line
+of at most 4096 bytes just before the final totals. Check labels, row positions, duplicates and counts.
+Print only status counts. Bind the line digest to its tier. A missing line in the original log leaves
+the steps unconfirmed. Job text alone cannot establish which steps ran.
+See `test_step_results_bind_the_record_even_when_the_totals_match`,
+`test_installed_step_results_follow_timing_and_match_totals` and
+`test_reject_incomplete_or_misplaced_step_results` in the [checkout tests](test_ci_checkouts.py).
+
 ## T-04
 
 | Field | Value |

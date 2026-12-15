@@ -285,6 +285,12 @@ def compare_checkouts(read, attempt, pr, pair, tree):
     elif merge_tree(read, preview, pair) != tree:
         raise CheckoutError("tree", "the checkout tree differs from the squash", "compare both trees")
     print(f"CI checkout for fast and full {preview}")
+    return describe_reports(reports)
+
+
+def describe_reports(reports):
+    """Bind available branch or installed results. Leave older records unchanged."""
+    digests = {}
     print("Printed passes include REPORT. Totals cannot identify individual steps.")
     for tier, report in reports.items():
         if report.build is not None:
@@ -294,6 +300,12 @@ def compare_checkouts(read, attempt, pr, pair, tree):
         else:
             print(f"{tier} base printed {report.base}")
             print(f"{tier} branch printed {report.branch}")
+        if report.results is None:
+            print(f"{tier} rows unavailable")
+        else:
+            print(f"{tier} rows {report.results.counts}")
+            digests[f"{tier}_steps_sha256"] = report.results.digest
+    return digests
 
 
 def save_or_verify_record(args, read, pr, attempt, pair):
@@ -309,13 +321,13 @@ def save_or_verify_record(args, read, pr, attempt, pair):
     }
     if attempt.runner is Runner.INSTALLED:
         record["runner"] = attempt.runner.value
+    if args.checkouts or attempt.runner is Runner.INSTALLED:
+        record.update(compare_checkouts(read, attempt, pr, pair, tree))
     if args.check:
         verify_record(args.check, record)
     if args.check_digest is not None and sha256(record_bytes(record)).hexdigest() != args.check_digest:
         raise RecordError("digest", "the merged record differs from the saved digest",
                           "compare the original record with the pull request, job and squash")
-    if args.checkouts or attempt.runner is Runner.INSTALLED:
-        compare_checkouts(read, attempt, pr, pair, tree)
     check_history(read, run, pr)
     if args.save:
         current = read(f"pulls/{args.pr}")

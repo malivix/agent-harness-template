@@ -68,6 +68,17 @@ Without a saved record, use `--audit-merged`. A missing PR link leaves the audit
 The probe reads fast and full. Check other jobs separately. A printed count includes reports.
 It cannot prove which steps passed, that a binary came from a cache or that a review was independent.
 
+### Compare step results
+
+With `--checkouts` or `--installed`, use the same option before and after the squash.
+For each job, look for a line such as `fast rows PASS=4 REPORT-PASS=1 SKIP=1`.
+Only PASS counts as a gate pass. REPORT-PASS shows a pass that became advisory.
+Check other REPORT statuses in the original job. The counts cover the branch or installed run only.
+
+The probe checks the optional `Step results v1` line against the totals and saves its SHA-256 digest.
+A changed or missing line after the save fails the comparison. Expect `rows unavailable` for older logs.
+In that case, use the original gate record for individual steps.
+
 ## Check a Rust merge before a long build
 
 For a workspace with a committed `Cargo.lock`, check the merged files.

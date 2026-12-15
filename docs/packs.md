@@ -371,3 +371,26 @@ An absent file or a link cannot prove success. A nonzero exit still fails a gate
 Test a failing case and a repair. Check the expected IDs and counts separately.
 A program can copy old content into a new file. Use isolated workers.
 The Python test step and fast Go test still use fixed paths. Isolate their outputs before a retry.
+
+## Isolate nextest reports
+
+Use a runner that supports `{nextest-junit}`. Keep the Rust step's flags.
+Add `"--tool-config-file", "{nextest-junit}"` before any `--` separator.
+For example, the full step can use these arguments in `harness/gates.toml`.
+
+```toml
+args = ["nextest", "run", "--locked", "--profile", "default",
+        "--tool-config-file", "{nextest-junit}", "--retries", "0",
+        "--no-tests=fail", "--workspace"]
+```
+
+- Use the `test` or `test-all` parser. Each uses QM-38. Omit `measure` and `report`.
+- Give one `--profile NAME` pair. Use ASCII letters, digits, underscores or hyphens. Do not start with a hyphen.
+- Keep [JUnit output](https://nexte.st/docs/machine-readable/junit/) at `junit.xml` for that profile.
+  Leave `store.dir` unset. Keep any existing `--config-file` argument.
+
+The runner writes a [tool configuration](https://nexte.st/docs/running/) with only the store directory.
+The project takes precedence. If it redirects the file, nextest can still write to the old location.
+The runner reads only `.junit-<step>/<profile>/junit.xml` in this run.
+A missing report after a successful exit gives `UNKNOWN`. A nonzero exit still fails the gate.
+The same retention and upload limits apply as for [JUnit](#isolate-junit-reports).

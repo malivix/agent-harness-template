@@ -196,8 +196,15 @@ const UNKNOWN_FIX: &str = "fix: the step examined nothing though it has inputs; 
                            tool ran and its parser reads the output (HAR-09)";
 
 /// The fix line of a step that examined nothing: the step's own, else [`UNKNOWN_FIX`].
-fn unknown_fix(id: &str) -> String {
-    crate::parsers::empty_fix(id)
+fn unknown_fix(end: &StepEnd<'_>) -> String {
+    if let Some(report) = &end.step.parse.nextest {
+        return format!(
+            "fix: check `.junit-{}/{}` in this run. Check the store, counts and case names",
+            end.step.id,
+            report.path()
+        );
+    }
+    crate::parsers::empty_fix(end.step.parse.parser_of(&end.step.id))
         .map_or_else(|| UNKNOWN_FIX.to_owned(), |fix| format!("fix: {fix}"))
 }
 
@@ -250,7 +257,7 @@ fn judge(end: &StepEnd<'_>, status: Option<i32>, output: &CheckOutput) -> (RowKi
         return exit_failure(end, status);
     }
     if output.examined == 0 {
-        let fix = unknown_fix(end.step.parse.parser_of(&end.step.id));
+        let fix = unknown_fix(end);
         return (
             RowKind::Unknown,
             unknown_lines(end, output, "examined nothing", &fix),
@@ -314,11 +321,7 @@ fn judge_report(
     if output.examined == 0 {
         return (
             RowKind::Unknown,
-            fail_lines(
-                "examined nothing",
-                &unknown_fix(end.step.parse.parser_of(&end.step.id)),
-                end,
-            ),
+            fail_lines("examined nothing", &unknown_fix(end), end),
         );
     }
     let summary = format!(

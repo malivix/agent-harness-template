@@ -92,6 +92,8 @@ The [command trial](runner/tests/no_vcs.rs) checks the saved line and rejects a 
 This check does not compare the report with a separate inventory. A consistent omission can go undetected.
 The checks cannot prove who wrote a file or prevent a replacement during a read.
 Use isolated workers. Fixed filenames still require exclusive access.
+With [nextest isolation](docs/packs.md#isolate-nextest-reports), check the store and profile directories for links.
+A project can redirect writes. Never substitute the project's fixed report for a missing result.
 
 ## T-06
 

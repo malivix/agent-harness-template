@@ -30,7 +30,7 @@ impl Invocation<'_> {
         folders: &expansion::Folders<'_>,
         mut configured: Vec<String>,
     ) -> Result<(Vec<String>, Option<String>), HarnessError> {
-        let report = super::junit::prepare(&mut configured, input.run_dir, &self.planned.step.id)?;
+        let report = super::junit::prepare(&mut configured, input.run_dir, &self.planned.step)?;
         let argv = expansion::expand_for(&configured, input.expansion, self.packages, folders);
         Ok((argv, report))
     }

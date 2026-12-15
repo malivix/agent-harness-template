@@ -331,6 +331,8 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 
 - [x] Run `cargo test --locked --offline --lib parsers::` and
   `cargo test --locked --offline --test no_vcs junit_summary` in `runner/`.
+- [x] Check nextest report isolation in `runner/` with
+  `cargo test --locked --offline --lib --test no_vcs nextest_store`.
 
 ## Gates
 
@@ -498,6 +500,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 
 - 2026-12-15. Both [suite readers](#can-a-clean-case-hide-a-suite-error) rejected inconsistent clean reports.
   Next, compare fixed-path retries with an exporter that writes nothing on a second host.
+- 2026-12-15. [Nextest](#can-nextest-reuse-the-build-and-isolate-the-report) reused one test executable
+  across two profiles. Repeat the real exporter trial on Linux.
 
 ## Decision log
 
@@ -543,6 +547,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Match grades by thread. See [R-142](../../rulings.md). | The same header can conceal an exchange of the prompt results. |
 | 2026-12-13 | **Proposed.** Repeat the library examples and Clippy after recovery. See [R-143](../../rulings.md). | The cached gate and a fresh nextest run both missed a broken example. |
 | 2026-12-15 | **Proposed.** Check suite error counts before accepting a pass. | [R-303](../../rulings.md) covers both readers and preserves failed attempts. |
+| 2026-12-15 | **Proposed.** Separate nextest reports by request. | [R-304](../../rulings.md) leaves project and build settings intact. |
 
 ## Not in scope
 
@@ -3926,6 +3931,42 @@ Both failures belonged to the last unit. All 385 files per host remained distinc
 On macOS, pytest 9.2.0 and gotestsum built from v1.13.0 each ran one test.
 Each produced a pass, a failure and a pass after repair.
 These checks do not prove that every expected test ran or that XML contents are original.
+
+## Can nextest reuse the build and isolate the report?
+
+[V: macOS ARM64, synthetic projects] With a fixed filename, a missing write and a real
+rewrite can leave identical bytes, length and modification time. Requiring a change
+would reject a valid result. Test a new [report store](../../packs.md#isolate-nextest-reports) instead.
+
+Use the [interruption trial](../../../tools/probe_interruption.py) sequence with a synthetic
+nextest exporter. Wrap one named case in a timestamped root with `tests="1"`.
+Stop the verifier. Release the old worker's passing report after the next worker writes a failure.
+Check both saved files, the gate, the finding and the repair. Repeat three times per route.
+
+| Route | Fixed path, failures detected | Separate stores, failures detected |
+| --- | ---: | ---: |
+| Direct | 0/3 | 3/3 |
+| Workspace | 0/3 | 3/3 |
+
+All 12 repairs passed. The [command test](../../../runner/tests/no_vcs.rs) also checks
+a missing write, a linked profile folder, a linked file, exit 7 and a failed retry.
+
+For the real exporter, run nextest 0.9.152 through the runner with two Rust tests.
+Repeat in a nested crate with an explicit config. The default profile runs both tests.
+A custom profile selects one and names the report. Touch a file to make that test fail.
+Remove it to repair. Redirect the store, disable XML, then restore the configuration.
+
+| Two repetitions, four combinations each | Expected | Matched |
+| --- | --- | ---: |
+| Initial and two repaired runs | Pass | 24/24 |
+| Planted failure | Fail with the test name | 8/8 |
+| Redirected or missing output | UNKNOWN, exit 1 | 16/16 |
+
+Each project kept the executable's name, inode and modification time across 12 commands.
+The first probe expected all 12 run folders. The runner [keeps ten](../../../runner/src/verify/logs.rs).
+Both complete repetitions checked the retained bytes after every run. The project config
+and an earlier fixed report stayed intact. The redirect used a different folder.
+These results do not establish that a project override leaves an existing destination intact.
 
 ## Can one report hide a failed attempt?
 

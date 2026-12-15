@@ -224,6 +224,118 @@ EOF
     }
 
     #[cfg(unix)]
+    fn nextest_store_fixture() -> Scratch {
+        let root = folder("nextest store");
+        write(
+            &root,
+            "harness/gates.toml",
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "test"
+program = "sh"
+args = ["write.sh", "--profile", "ci", "--tool-config-file", "{nextest-junit}"]
+timeout_s = 5
+"#,
+        );
+        write(
+            &root,
+            "harness/quality.toml",
+            &QUALITY.replace("build", "test").replace("QM-01", "QM-38"),
+        );
+        root
+    }
+
+    #[cfg(unix)]
+    fn nextest_attempt(root: &Path, body: &str, code: i32, row: &str) -> Vec<String> {
+        let script = format!(
+            r#"set -eu
+cfg=${{4#harness:}}
+test "$4" = "harness:$cfg"
+test -f "$cfg"
+store=$(dirname "$cfg")
+echo "$cfg" >> paths
+mkdir -p target/nextest/default
+old="$PWD/target/nextest/default/junit.xml"
+file="$store/ci/junit.xml"
+emit() {{
+cat > "$1" <<EOF
+<testsuites tests="1" timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)">
+<testsuite><testcase classname="sample" name="one">$2</testcase></testsuite>
+</testsuites>
+EOF
+}}
+emit "$old" ""
+{body}
+"#
+        );
+        write(root, "write.sh", &script);
+        let (output, lines, _) = verify_tier(root, &["fast", "--step", "test"]);
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert!(lines[0].starts_with(row), "{lines:?}");
+        if row.starts_with("UNKNOWN") {
+            assert!(lines[1].contains(".junit-test/ci/junit.xml"), "{lines:?}");
+        }
+        lines
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_store_ignores_old_reports_and_keeps_failures() {
+        let root = nextest_store_fixture();
+        let attempt = |body, code, row| nextest_attempt(&root, body, code, row);
+        let pass = r#"mkdir -p "$store/ci"; emit "$file" """#;
+        attempt(pass, 0, "PASS      test: 1 examined");
+        attempt("exit 0", 1, "UNKNOWN   test:");
+        let stopped = attempt("echo 'error: stopped' >&2; exit 7", 1, "FAIL      test:");
+        assert!(stopped[1].contains("error: stopped"), "{stopped:?}");
+        let lines = attempt(
+            r#"mkdir -p "$store/ci"; emit "$file" "<flakyError/>""#,
+            1,
+            "FAIL      test:",
+        );
+        assert!(
+            lines[1].contains("test sample one failed before or on a retry"),
+            "{lines:?}"
+        );
+        attempt(
+            r#"mkdir -p "$store/ci"; ln -s "$old" "$file""#,
+            1,
+            "UNKNOWN   test:",
+        );
+        attempt(
+            r#"ln -s "$PWD/target/nextest/default" "$store/ci""#,
+            1,
+            "UNKNOWN   test:",
+        );
+        attempt(
+            r#"mkdir -p "$store/ci"
+emit "$file" ""
+mv "$store" "$PWD/other-store"
+ln -s "$PWD/other-store" "$store""#,
+            1,
+            "UNKNOWN   test:",
+        );
+        attempt(pass, 0, "PASS      test: 1 examined");
+        let text = std::fs::read_to_string(root.join("paths")).unwrap();
+        assert_eq!(
+            text.lines()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            8
+        );
+        for cfg in text.lines().map(Path::new) {
+            let store: toml::Table =
+                toml::from_str(&std::fs::read_to_string(cfg).unwrap()).unwrap();
+            assert_eq!(
+                store["store"]["dir"].as_str(),
+                cfg.parent().unwrap().to_str()
+            );
+        }
+    }
+
+    #[cfg(unix)]
     #[test]
     fn nextest_total_must_match_the_cases_that_ran() {
         let case = r#"<testcase classname="sample" name="one"/>"#;

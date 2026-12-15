@@ -231,7 +231,7 @@ Read the merge-base build time separately.
 | UNKNOWN | `examined = 0` or no count, though the step has inputs ([HAR-09](#har-09-a-step-that-examined-nothing-fails)). | yes |
 | DEFER | `defer_to_ci = true` without `--ci`. | no |
 | SKIP | `scope = "changed-units"` and no unit changed, `when_changed` matched nothing, or the check needs history and the workspace has no version control (reason `no VCS`). | no |
-| REPORT | `report_only = true`. | no |
+| REPORT | `report_only = true`, and the check finished within its limit and the tier deadline. A timeout, a signal, a fault or a non-zero exit without findings is FAIL. A check that examined nothing is UNKNOWN. | no |
 | GATE-DIFF | The branch removed or changed a default-branch step. | no |
 
 ### 3.4 Other commands
@@ -281,7 +281,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `when_changed` | list of globs | Skip unless a changed path matches. |
 | `timeout_s` | integer | Required for `program` steps. At most 3600. If fast limits exceed the tier deadline, the runner warns and keeps the deadline. |
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |
-| `report_only` | bool | True only when none of the step's QM rows has stage `gate`. |
+| `report_only` | bool | True only when none of the step's QM rows has stage `gate`. It covers the findings of a check that finished, not a timeout ([section 3.3](#33-verify-fast-and-verify-full)). |
 
 Use each placeholder as a separate argument. The runner expands it once.
 It keeps placeholder text in unit names and paths unchanged.

@@ -32,19 +32,20 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 **Commit and review**
 
-1. **Git only.** Before you commit, stage only intended paths. Use a Conventional Commits header within the project limit.
+1. **Git only.** Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
    Explain why in the body. Include the rejected option. Add GIT-02 trailers. Then commit.
    - `Harness-change:` for harness paths.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.
    - `Fails-first:` for new bug regression tests. Give the command and failing line.
 2. For Git, check the clean final commit. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
-   For all layouts, run `harness verify fast` before handover.
+   Reuse a passing whole tier only for that commit with unchanged inputs and undisputed evidence.
+   Before handover, run missing tiers. All layouts require `harness verify fast`.
    Add `harness verify full` for risk, CI failure or project requirements.
    Run missing checks directly. Report gaps.
 3. Match each tier to `.artifacts/verify/<time>/gate.json` under `Logs:`.
    Separate branch and merge-base results. With `--report-only`, cite the branch report. It has no gate record.
    A failed CI merge-base gate still fails the command. Treat FAIL and UNKNOWN as failures. Use `debug-a-failure`.
-4. Without a remote, report locally. On GitHub, push your branch and open a PR with GIT-07 evidence.
+4. Without a remote, report locally. On GitHub, push your branch and open a pull request (PR) with GIT-07 evidence.
 5. For Git, record base and head commit IDs. Use `review-change`.
    Without Git, record relative paths and SHA-256 for both input sets, including additions and removals.
    Provide a private diff without secrets or user data for independent review. Resolve blockers. Repeat review after changes.

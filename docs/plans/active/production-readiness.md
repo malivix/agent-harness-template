@@ -5634,21 +5634,44 @@ A saved record cannot establish an independent review.
 
 **Proposed (R-288).** Commit before collecting final Git evidence.
 The old delivery guide put verification before staging. A staged pass cannot identify the final commit.
-The [guide](../../../template/.agents/skills/ship-a-change/SKILL.md) now separates the two.
+The [guide](../../../template/.agents/skills/ship-a-change/SKILL.md) keeps the early check even without a hook.
+Reuse a complete result only for the same clean commit and unchanged inputs. Repeat disputed checks.
 Keep one file. [Splitting it](../../research/measurement/results/2026-12-13-delivery.md#why-keep-one-file) cost both clients extra reads.
 
 | Whitespace words on macOS | 59f8f7a | Trial |
 | --- | ---: | ---: |
-| Start of file through Reporting | 1,098 | 937 |
-| Full guide | 2,115 | 2,016 |
-| Core Markdown | 42,347 | 42,248 |
+| Start of file through Reporting | 1,098 | 960 |
+| Full guide | 2,115 | 2,039 |
+| Core Markdown | 42,347 | 42,271 |
 
 Cargo checks now follow Reporting. The first count assumes the reader needs no conditional sections.
 All three shell blocks stayed identical. Token cost and time remain unmeasured.
 
+<details>
+<summary>Words and bytes by section</summary>
+
+Split before each second-level heading. Count each heading with its section.
+
+| Section | Words before | Words after | Bytes before | Bytes after |
+| --- | ---: | ---: | ---: | ---: |
+| Header | 25 | 25 | 150 | 150 |
+| Start | 85 | 85 | 561 | 582 |
+| Check and deliver | 479 | 376 | 3,238 | 2,621 |
+| Test reports | 96 | 88 | 628 | 573 |
+| Merge | 210 | 197 | 1,326 | 1,251 |
+| Reporting | 203 | 189 | 1,378 | 1,296 |
+| Cargo checks | 0 | 120 | 0 | 836 |
+| Restored Python inputs | 214 | 193 | 1,481 | 1,337 |
+| Interruption | 85 | 81 | 598 | 584 |
+| Disputed checks | 389 | 363 | 2,590 | 2,469 |
+| Restored Cargo inputs | 329 | 322 | 2,428 | 2,375 |
+| Total | 2,115 | 2,039 | 14,378 | 14,074 |
+
+</details>
+
 1. Run `python3 -B tools/probe_gate_reports.py`. The old installed guide failed the order check.
-   Remove each of staging, commit, failing evidence, clean commit, review, head match and required CI in separate copies.
-   All seven failed. These checks cover wording and order. They cannot establish agent behavior.
+   Remove one instruction per copy. Test the early check, staging, commit, failing evidence, clean commit, unchanged inputs, review, head match and required CI.
+   All nine failed. These checks cover wording and order. They cannot establish agent behavior.
 2. Run `python3 -B tools/probe_template.py`. Count words with `len(text.split())`.
 3. Install core with Git and without Git. Compare each fresh guide with an upgrade from `59f8f7a`.
    Both matched. Edit each old guide and repeat. Both edits survived beside a new `.harness-new` copy.

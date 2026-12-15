@@ -854,7 +854,7 @@ fn over_budget(limit: Option<Duration>, planned: &[per_unit::Invocation<'_>]) ->
     (total > seconds).then(|| budget_note(total, seconds, &largest_steps(planned)))
 }
 
-/// The two configured steps with the largest planned limits, ties in plan order.
+/// Up to two configured steps with the largest totals (N x `timeout_s`), ties in plan order.
 /// A step ID has no length limit, so the count keeps the note short. No unit name appears.
 fn largest_steps(planned: &[per_unit::Invocation<'_>]) -> String {
     let mut groups: Vec<(&str, u64, u64)> = Vec::new();

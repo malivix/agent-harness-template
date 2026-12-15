@@ -354,7 +354,7 @@ At the trusted default tip, staged edits keep the committed limit. Without eithe
 revision, the current project sets it. The limit covers fast verification, including
 tool probes. It does not extend individual step limits, setup, lock waits or the workflow timeout.
 Run `harness verify fast`. Inspect the budget warning and `timing.json` in the run folder.
-The warning names the two steps with the largest limits as `id N x timeout_s s`.
+The warning names up to two steps with the largest totals as `id N x timeout_s s`.
 
 ## Compare Cargo workers
 

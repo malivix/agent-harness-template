@@ -9,8 +9,8 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 1. Read `[workspace]` and `[forge]` in `harness/project.toml`. Check the tier in `harness/policy.toml`.
    Queue T3 decisions in `docs/owner-queue.md`. Wait for the owner's decision before acting. Continue independent work. Only the owner acts at T4.
-2. For `vcs = "none"`, stay in the project folder. Keep original inputs private. Use neither Git nor the forge.
-3. **Git only.** Reuse the existing worktree for this change. Otherwise, run `harness workon <type>/<name>`.
+2. Stay in the project folder for `vcs = "none"`. Keep original inputs private. Use neither Git nor the forge.
+3. Reuse the existing worktree for this Git change. Otherwise, run `harness workon <type>/<name>`.
    At workspace roots, insert the repository name before the branch. Stay in the printed worktree.
 
 ## Check and deliver
@@ -27,17 +27,17 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 1. Use [separate test reports](#check-test-reports) for every language and attempt.
    Without Git, isolate and [record inputs](#reporting) before each run.
-2. After each edit, run the smallest test that exposes the defect. Include indirect users of shared code.
+2. Run the smallest test for the defect after each edit. Include indirect users of shared code.
    Confirm affected tests ran and passed in each package. Repeat all affected checks after repair.
 
 **Commit and review**
 
-1. **Git only.** Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
+1. Use this step for Git only. Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
    Explain why in the body. Include the rejected option. Add GIT-02 trailers. Then commit.
    - `Harness-change:` for harness paths.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.
    - `Fails-first:` for new bug regression tests. Give the command and failing line.
-2. For Git, check the clean final commit. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
+2. Check the clean final commit when using Git. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
    Reuse a passing whole tier only for that commit with unchanged inputs and undisputed evidence.
    Before handover, run missing tiers. All layouts require `harness verify fast`.
    Add `harness verify full` for risk, CI failure or project requirements.
@@ -45,8 +45,8 @@ description: Use before the first edit and again for delivery. Select the steps 
 3. Match each tier to `.artifacts/verify/<time>/gate.json` under `Logs:`.
    Separate branch and merge-base results. With `--report-only`, cite the branch report. It has no gate record.
    A failed CI merge-base gate still fails the command. Treat FAIL and UNKNOWN as failures. Use `debug-a-failure`.
-4. Without a remote, report locally. On GitHub, push your branch and open a pull request (PR) with GIT-07 evidence.
-5. For Git, record base and head commit IDs. Use `review-change`.
+4. Report locally without a remote. On GitHub, push your branch and open a pull request (PR) with GIT-07 evidence.
+5. Record base and head commit IDs for Git. Use `review-change`.
    Without Git, record relative paths and SHA-256 for both input sets, including additions and removals.
    Provide a private diff without secrets or user data for independent review. Resolve blockers. Repeat review after changes.
 
@@ -65,9 +65,9 @@ description: Use before the first edit and again for delivery. Select the steps 
    Repeat review and checks for a changed head or diff.
 2. Require independent review with no blocker and green `required` on the latest PR CI attempt for this head.
    Never override. Review protected changes. Require owner review of this head for ADR acceptance or when project rules require it.
-3. At T2, merge when eligible. For a required merge queue, run `gh pr merge <number> --match-head-commit <reviewed-sha>`.
+3. Merge when eligible at T2. For a required merge queue, run `gh pr merge <number> --match-head-commit <reviewed-sha>`.
    Wait for merge. Skip step 4.
-4. For a direct squash, you can compare both CI checkouts with the current preview.
+4. Prepare the direct squash. You can compare both CI checkouts with the current preview.
    Save the PR title as `title`. Put the reason and final trailers in a body file.
    Combine title, blank line and body in a separate file. Run `harness commit-msg <file>` on it.
    Require exit 0 and `commit-msg: ok`. Resolve all warnings.
@@ -81,7 +81,7 @@ description: Use before the first edit and again for delivery. Select the steps 
    For Git, give branch, commits and PR. Require matching `head` and `clean: true` for commit results.
    Separate earlier heads, local edits, staged runs and selected `steps`.
    Whole tiers require empty `steps` and `staged: false`.
-2. Without Git, isolate inputs. Save paths and hashes before and after each run with its log.
+2. Isolate inputs. Without Git, save paths and hashes before and after each run with its log.
    Compare both sets with reviewed and delivered files. Repeat review and checks for changes.
    Save and compare each successful whole tier's snapshot. Use `.harness/state/snapshot.json` for fast and `.harness/state/snapshot-full.json` for full.
    Check excluded inputs separately. Hashes can miss temporary edits. Mark uncertain runs unconfirmed.
@@ -89,7 +89,7 @@ description: Use before the first edit and again for delivery. Select the steps 
    Give findings by step for PASS and REPORT. Include available original REPORT statuses.
    Flag advisory results and failures on other sessions' paths.
    Give each FAIL, UNKNOWN, SKIP and DEFER step ID and reason. State missing evidence. Totals cannot identify steps.
-4. On GitHub, link the PR run and name the attempt. Correct stale claims. Mark pending checks.
+4. Link the GitHub PR run and name the attempt if applicable. Correct stale claims. Mark pending checks.
    Give each post-merge result and completion time. Separate default branch CI.
 
 ## Cargo checks
@@ -101,7 +101,7 @@ description: Use before the first edit and again for delivery. Select the steps 
 2. Check every affected nonmember, including intermediate packages.
    After restores, link changes or shared builds, use fresh target and build folders for each affected nonmember.
    Set `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` per command. Use new folders after repair.
-3. For standalone nonmembers with cached dependencies and a lockfile, set `manifest` to the manifest path.
+3. Set `manifest` to the manifest path for standalone nonmembers with cached dependencies and a lockfile.
    Run `cargo test --offline --locked --manifest-path "$manifest"`. Otherwise use the documented package test.
 
 ## Check restored Python inputs
@@ -126,12 +126,12 @@ description: Use before the first edit and again for delivery. Select the steps 
    Match each test ID and result to its assigned group, worker process and loaded build. Include indirect users.
    Retry uncertain assignments in fresh interpreters. Require `<test_id> PASSED` per ID.
    Mark missing, skipped or disputed results unconfirmed.
-5. After repair, repeat from step 1. Separate direct results. The default gate filters the cache variable.
+5. Separate direct results. After repair, repeat from step 1. The default gate filters the cache variable.
 
 ## After an interruption
 
 1. Keep logs. Surviving writers can replace output. Mark exposed results unconfirmed, including later passes.
-2. Before retry, isolate the inputs, build files and reports.
+2. Use a fresh environment to isolate the inputs, build files and reports before retry.
    Without Git, restore verified inputs in a fresh folder and environment without the old snapshot.
    For all layouts, [repeat in isolation](#repeat-a-disputed-check).
 3. Repeat the affected checks. Confirm test IDs and results. Run the required tier before handover.
@@ -157,7 +157,7 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 1. Start a fresh shell without Git overrides. Set `source` to a trusted full clone's absolute path. Require both local branches.
 2. Set `branch` to the default branch name. Use full commit IDs for `base` (default) and `head` (change).
-3. This command changes only the copy. The runner needs the default branch reference.
+3. Run this command. It changes only the copy. The runner needs the default branch reference.
    Require exit 0 and a final absolute path ending in `/repo`. Ignore the temporary folder message.
    On failure, stop. Check both commits and require one merge base.
 
@@ -188,7 +188,7 @@ description: Use before the first edit and again for delivery. Select the steps 
 ## Check restored Cargo inputs
 
 1. Wait for the gate. Archive reports at unique paths. Reserve the checkout until you save the new report.
-2. For the standard Rust pack on macOS or Linux, use the command below.
+2. Use the command below for the standard Rust pack on macOS or Linux.
    For each affected Rust unit, find its fast nextest step in `harness/gates.toml`.
    From the project root, enter the step's `dir` if specified.
    If it uses `--config-file`, set `nextest_config` to that path. Otherwise, run `unset nextest_config`.

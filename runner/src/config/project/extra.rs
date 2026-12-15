@@ -108,6 +108,17 @@ impl Default for Forge {
     }
 }
 
+/// How the generated verification jobs select pinned tools.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolInstall {
+    /// Install all regular pins in both jobs.
+    #[default]
+    Shared,
+    /// Use the selected tier and retain pins with no declared consumer.
+    Tier,
+}
+
 /// `[ci]`: what the generated workflow installs before it calls the runner.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -131,6 +142,12 @@ pub struct Ci {
     pub gh_version: String,
     /// Extra setup lines from the packs, such as a Python or Node setup; one `run:` each.
     pub setup: Vec<String>,
+    /// Shell commands after shared setup, only in the fast job.
+    pub setup_fast: Vec<String>,
+    /// Shell commands after shared setup, only in the full job.
+    pub setup_full: Vec<String>,
+    /// Select tools for each verification tier. Leave off for opaque scripts.
+    pub tool_install: ToolInstall,
     /// The cron lines of the scheduled workflow; empty writes no scheduled workflow.
     pub schedule: Vec<String>,
 }
@@ -147,6 +164,9 @@ impl Default for Ci {
             rust_on_runner_miss: false,
             gh_version: "2.105.0".to_owned(),
             setup: Vec::new(),
+            setup_fast: Vec::new(),
+            setup_full: Vec::new(),
+            tool_install: ToolInstall::Shared,
             schedule: strings(&["17 3 * * *"]),
         }
     }

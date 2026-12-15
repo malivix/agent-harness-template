@@ -18,6 +18,9 @@ pub struct NextCi {
     require_runner_binary: Option<bool>,
     rust_on_runner_miss: Option<bool>,
     setup: Option<Vec<String>>,
+    setup_fast: Option<Vec<String>>,
+    setup_full: Option<Vec<String>>,
+    tool_install: Option<super::ToolInstall>,
 }
 
 impl NextCi {

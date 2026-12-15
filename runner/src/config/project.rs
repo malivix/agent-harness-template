@@ -16,7 +16,7 @@ use crate::exit::HarnessError;
 mod extra;
 mod next_ci;
 mod runner_upgrade;
-pub use extra::{Ci, Forge, Owner, Quality, TestList};
+pub use extra::{Ci, Forge, Owner, Quality, TestList, ToolInstall};
 pub use next_ci::NextCi;
 pub(crate) use next_ci::{is_archive_pin, is_digest};
 pub(crate) use runner_upgrade::check_staged;

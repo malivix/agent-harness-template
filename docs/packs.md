@@ -148,7 +148,7 @@ package = "typescript"           # npm, pypi, go: the package, default the name
 | Command | Selection |
 | --- | --- |
 | `harness tools install` | Install all pins. Use this command for a complete installation. |
-| `harness tools install --skip-scheduled` | Omit pins that only scheduled steps name. Pull request jobs use this option. |
+| `harness tools install --skip-scheduled` | Omit pins that only scheduled steps name. Pull request jobs use this option by default. See [job setup](guide/ci-tools.md#select-setup-and-tools-by-job). |
 | `harness tools install --tier fast` | Defer pins assigned to other tiers when the fast steps have no known use for them. You can also select `full` or `scheduled`. |
 
 For `--tier`, the current checkout supplies the steps. The main checkout supplies the installer settings and installed programs.

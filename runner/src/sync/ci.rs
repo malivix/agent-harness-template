@@ -5,7 +5,7 @@
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
-use crate::config::project::{Project, is_archive_pin, is_digest};
+use crate::config::project::{Project, ToolInstall, is_archive_pin, is_digest};
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
@@ -331,14 +331,18 @@ fn required_runs_on(inputs: &Inputs<'_>) -> String {
 
 #[derive(Clone, Copy)]
 enum Tools {
-    Regular,
+    Fast,
+    Full,
+    Improve,
     Scheduled,
 }
 
 impl Tools {
-    fn command(self) -> &'static str {
+    fn command(self, mode: ToolInstall) -> &'static str {
         match self {
-            Self::Regular => "tools install --skip-scheduled",
+            Self::Fast if mode == ToolInstall::Tier => "tools install --tier fast",
+            Self::Full if mode == ToolInstall::Tier => "tools install --tier full",
+            Self::Fast | Self::Full | Self::Improve => "tools install --skip-scheduled",
             Self::Scheduled => "tools install",
         }
     }
@@ -349,7 +353,7 @@ fn needs_rust(project: &Project, install: Option<Tools>) -> bool {
     match install {
         None => false,
         Some(Tools::Scheduled) => true,
-        Some(Tools::Regular) => {
+        Some(Tools::Fast | Tools::Full | Tools::Improve) => {
             !project.ci.rust_components.is_empty()
                 || project.all_packs().iter().any(|pack| pack == "rust")
         }
@@ -444,17 +448,24 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
         text += &install_step(project, TemplateUse::Tools);
         text += "\n";
     }
-    for line in ci
-        .setup
-        .iter()
-        .cloned()
-        .chain([format!("{runner} {}", install.command())])
-    {
+    for line in &ci.setup {
         text += "      - run: ";
-        text += &line;
+        text += line;
         text += "\n";
     }
-    text
+    let commands = match install {
+        Tools::Fast => &ci.setup_fast,
+        Tools::Full => &ci.setup_full,
+        Tools::Improve | Tools::Scheduled => &[][..],
+    };
+    for command in commands {
+        // A quoted scalar keeps colons, comments and line breaks inside one shell step.
+        text += "      - run: ";
+        text += &serde_json::Value::String(command.clone()).to_string();
+        text += "\n";
+    }
+    let tools = install.command(ci.tool_install);
+    format!("{text}      - run: {runner} {tools}\n")
 }
 
 // A submitted comment cannot change the owner's decision. Unknown states run CI.
@@ -474,6 +485,11 @@ fn job_header(id: &str, condition: &str) -> String {
 }
 
 fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
+    let install = if tier == "fast" {
+        Tools::Fast
+    } else {
+        Tools::Full
+    };
     let runner = &inputs.project.project.runner;
     format!(
         "{}    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
@@ -481,7 +497,7 @@ fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
         job_header(tier, ""),
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}", Tools::Regular),
+        setup(inputs, "${{ github.token }}", install),
     )
 }
 
@@ -596,7 +612,7 @@ fn improve_job(inputs: &Inputs<'_>) -> String {
          \x20     - run: {runner} improve\n\
          \x20     - uses: {UPLOAD}\n        with:\n          name: improve-proposals\n          path: docs/harness/proposals/\n          if-no-files-found: ignore\n          retention-days: 30\n\n",
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}", Tools::Regular),
+        setup(inputs, "${{ github.token }}", Tools::Improve),
     )
 }
 

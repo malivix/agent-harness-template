@@ -37,7 +37,7 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
    - `Harness-change:` for harness paths.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.
    - `Fails-first:` for bug fixes, including reused tests. Give the command and failing line.
-   - `No-test:` for code in `code_globs` with no test change. Explain why and cite existing coverage.
+   - `No-test:` for `code_globs` changes without test edits in that unit. Explain why and cite coverage.
 2. Check the clean final commit when using Git. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
    Reuse a passing whole tier only for that commit with unchanged inputs and undisputed evidence.
    Before handover, run missing tiers. All layouts require `harness verify fast`.

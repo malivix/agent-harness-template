@@ -283,7 +283,8 @@ class DeliveryInstructions(unittest.TestCase):
         text = self.installed_guide()
         self.assert_ordered(
             self.section(text, "Check and deliver"),
-            "without a remote", "local base and head", "On GitHub",
+            "without a remote", "Use `review-change`", "local base and head",
+            "each pull request comparison", "On GitHub",
             "pull request", "Use `review-change` for the PR", "independent review",
         )
         self.assertIn("any PR", self.section(text, "Reporting"))

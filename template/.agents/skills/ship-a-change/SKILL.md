@@ -45,7 +45,8 @@ description: Use before the first edit and again for delivery. Select the steps 
 3. Match each tier to `.artifacts/verify/<time>/gate.json` under `Logs:`.
    Separate branch and merge-base results. With `--report-only`, cite the branch report. It has no gate record.
    A failed CI merge-base gate still fails the command. Treat FAIL and UNKNOWN as failures. Use `debug-a-failure`.
-4. Report locally without a remote. For local Git review, use local base and head commit IDs.
+4. Report locally without a remote. Use `review-change` for local Git too.
+   Substitute local base and head refs for each pull request comparison. Stop if either ID changes.
    On GitHub, push your branch and open a pull request (PR) with GIT-07 evidence. Use `review-change` for the PR.
 5. Record base and head commit IDs for Git.
    Without Git, record relative paths and SHA-256 for both input sets, including additions and removals.

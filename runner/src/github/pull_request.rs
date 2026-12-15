@@ -50,9 +50,9 @@ mod tests {
     #[test]
     fn reads_merge_ref() {
         assert_eq!(
-            PullRequest::from_ref("refs/pull/18/merge", "ghaaf-labs/nexo"),
+            PullRequest::from_ref("refs/pull/18/merge", "example-org/sample"),
             Some(PullRequest {
-                repository: "ghaaf-labs/nexo".to_owned(),
+                repository: "example-org/sample".to_owned(),
                 number: 18,
             })
         );
@@ -61,15 +61,15 @@ mod tests {
     #[test]
     fn rejects_branch_ref() {
         assert_eq!(
-            PullRequest::from_ref("refs/heads/main", "ghaaf-labs/nexo"),
+            PullRequest::from_ref("refs/heads/main", "example-org/sample"),
             None
         );
         assert_eq!(
-            PullRequest::from_ref("refs/pull/x/merge", "ghaaf-labs/nexo"),
+            PullRequest::from_ref("refs/pull/x/merge", "example-org/sample"),
             None
         );
         assert_eq!(
-            PullRequest::from_ref("refs/pull/+1/merge", "ghaaf-labs/nexo"),
+            PullRequest::from_ref("refs/pull/+1/merge", "example-org/sample"),
             None
         );
     }

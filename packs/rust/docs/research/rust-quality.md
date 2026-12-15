@@ -1,6 +1,6 @@
 # Rust quality standard for an agent-maintained workspace
 
-Background research from the nexo project, dated 2026-11-28; kept unchanged. Links to nexo files may not resolve.
+Historical research from 2026-11-28. Some links refer to the original workspace.
 
 Status: research notes, 2026-11-28
 Scope: what to enforce, with which tools and numbers, for a new Rust workspace that AI agents write and review.

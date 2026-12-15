@@ -822,7 +822,7 @@ mod tests {
             PROTECTED,
             "# changed\n",
         );
-        let app = "ghaaf-nexo-agent[bot]";
+        let app = "example-agent[bot]";
         let given = Approval {
             reviews: vec![review(app, "APPROVED", &head)],
             statuses: Vec::new(),
@@ -1180,7 +1180,7 @@ mod tests {
     }
 
     /// A 40-character head SHA and its parent, for the status tests.
-    const HEAD: &str = "4975e8098dd66033f7ce91b8c3d2222aacdc4da0";
+    const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const PARENT: &str = "622ffd7d77a5562464d142b5c3e7e2a6dc47465d";
 
     /// A status on `sha`, set by `creator`, with `context` and `state`, at minute `minute`.
@@ -1229,7 +1229,7 @@ mod tests {
     /// A status set with a personal token, the owner's or an agent's, never approves.
     #[test]
     fn planted_token_status_does_not_approve() {
-        for creator in [OWNER, "ghaaf-nexo-agent[bot]", "someone-else", ""] {
+        for creator in [OWNER, "example-agent[bot]", "someone-else", ""] {
             let forged = status(OWNER_APPROVAL_CONTEXT, "success", creator, HEAD, 1);
             assert!(!status_rule(&[forged]), "{creator}");
         }

@@ -331,7 +331,7 @@ mod tests {
         );
         let app = parse_reviews(APP_APPROVAL).unwrap();
         assert_eq!(app.len(), 2);
-        assert_eq!(app[0].author, "ghaaf-nexo-agent[bot]");
+        assert_eq!(app[0].author, "example-agent[bot]");
         assert_eq!(app[0].state, "APPROVED");
         assert_eq!(app[1].state, "COMMENTED");
         assert_eq!(
@@ -339,7 +339,7 @@ mod tests {
             [review(
                 "malivix",
                 "APPROVED",
-                "4975e8098dd66033f7ce91b8c3d2222aacdc4da0"
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             )]
         );
     }
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn missing_gh_is_environment_error() {
         let pull = PullRequest {
-            repository: "ghaaf-labs/nexo".to_owned(),
+            repository: "example-org/sample".to_owned(),
             number: 18,
         };
         let error = fetch("xtask-no-such-gh", Path::new("."), &pull).unwrap_err();
@@ -389,14 +389,14 @@ mod tests {
     /// owner-approval workflow's success, a status the owner's token set, and one of a deleted
     /// account.
     const STATUSES: &str = r#"[
-        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 3, "state": "success", "description": "Approved by malivix via a /approve comment", "target_url": "https://github.com/ghaaf-labs/nexo/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
-        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 2, "state": "success", "description": "set by hand", "target_url": null, "context": "harness/owner-approval", "created_at": "2026-11-29T02:00:00Z", "updated_at": "2026-11-29T02:00:00Z", "creator": {"login": "malivix", "type": "User"}},
-        {"url": "https://api.github.com/repos/ghaaf-labs/nexo/statuses/4975e8098dd66033f7ce91b8c3d2222aacdc4da0", "id": 1, "state": "pending", "description": null, "target_url": null, "context": "ci/other", "created_at": "2026-11-29T01:00:00Z", "updated_at": "2026-11-29T01:00:00Z", "creator": null}
+        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 3, "state": "success", "description": "Approved by malivix via a /approve comment", "target_url": "https://github.com/example-org/sample/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
+        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 2, "state": "success", "description": "set by hand", "target_url": null, "context": "harness/owner-approval", "created_at": "2026-11-29T02:00:00Z", "updated_at": "2026-11-29T02:00:00Z", "creator": {"login": "malivix", "type": "User"}},
+        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 1, "state": "pending", "description": null, "target_url": null, "context": "ci/other", "created_at": "2026-11-29T01:00:00Z", "updated_at": "2026-11-29T01:00:00Z", "creator": null}
     ]"#;
 
     fn pull() -> PullRequest {
         PullRequest {
-            repository: "ghaaf-labs/nexo".to_owned(),
+            repository: "example-org/sample".to_owned(),
             number: 18,
         }
     }
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn parses_recorded_statuses_oldest_first() {
-        let sha = "4975e8098dd66033f7ce91b8c3d2222aacdc4da0";
+        let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let status = |context: &str, state: &str, creator: &str, at: &str| Status {
             context: context.to_owned(),
             state: state.to_owned(),
@@ -427,7 +427,7 @@ mod tests {
             ACTIONS_BOT,
             "2026-11-29T03:00:00Z",
         );
-        bot.target_url = "https://github.com/ghaaf-labs/nexo/actions/runs/9".to_owned();
+        bot.target_url = "https://github.com/example-org/sample/actions/runs/9".to_owned();
         assert_eq!(
             parse_statuses(STATUSES, sha).unwrap(),
             [
@@ -446,14 +446,14 @@ mod tests {
     }
 
     /// A recorded-shape workflow run of the owner-approval workflow on an `issue_comment`.
-    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "622ffd7d77a5562464d142b5c3e7e2a6dc47465d", "status": "completed", "repository": {"full_name": "ghaaf-labs/nexo"}}"#;
+    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "622ffd7d77a5562464d142b5c3e7e2a6dc47465d", "status": "completed", "repository": {"full_name": "example-org/sample"}}"#;
 
     fn genuine() -> WorkflowRun {
         WorkflowRun {
             path: OWNER_APPROVAL_WORKFLOW.to_owned(),
             event: "issue_comment".to_owned(),
             head_branch: "main".to_owned(),
-            repository: "ghaaf-labs/nexo".to_owned(),
+            repository: "example-org/sample".to_owned(),
         }
     }
 
@@ -471,7 +471,7 @@ mod tests {
     #[test]
     fn run_id_reads_only_an_actions_run_link() {
         assert_eq!(
-            run_id("https://github.com/ghaaf-labs/nexo/actions/runs/123"),
+            run_id("https://github.com/example-org/sample/actions/runs/123"),
             Some(123)
         );
         assert_eq!(
@@ -497,8 +497,8 @@ mod tests {
 
     #[test]
     fn planted_genuine_run_passes() {
-        assert!(genuine_run(&genuine(), "ghaaf-labs/nexo", "main"));
-        assert!(genuine_run(&genuine(), "GHAAF-labs/nexo", "main"));
+        assert!(genuine_run(&genuine(), "example-org/sample", "main"));
+        assert!(genuine_run(&genuine(), "EXAMPLE-org/sample", "main"));
     }
 
     /// The label route is gone (ruling R-87): a `pull_request_target` run, even one on the
@@ -509,7 +509,7 @@ mod tests {
             event: "pull_request_target".to_owned(),
             ..genuine()
         };
-        assert!(!genuine_run(&label, "ghaaf-labs/nexo", "main"));
+        assert!(!genuine_run(&label, "example-org/sample", "main"));
     }
 
     /// A workflow that a pushed branch adds runs on its own event, path or branch, or in
@@ -547,9 +547,9 @@ mod tests {
             },
         ];
         for run in &forged {
-            assert!(!genuine_run(run, "ghaaf-labs/nexo", "main"), "{run:?}");
+            assert!(!genuine_run(run, "example-org/sample", "main"), "{run:?}");
         }
-        assert!(!genuine_run(&genuine(), "ghaaf-labs/nexo", ""));
+        assert!(!genuine_run(&genuine(), "example-org/sample", ""));
     }
 
     /// Two statuses with the same time keep the API's newest-first meaning: the one listed
@@ -603,7 +603,7 @@ mod tests {
             assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
             let what = environment_what(&error);
             assert!(
-                what.starts_with("`rustc api repos/ghaaf-labs/nexo/"),
+                what.starts_with("`rustc api repos/example-org/sample/"),
                 "{error}"
             );
             assert!(what.contains("` failed: "), "{error}");

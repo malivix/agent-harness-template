@@ -33,6 +33,13 @@ The agent harness template: the `harness` runner, the template files and the lan
 
 ## How to work
 
+**Public repository**
+
+- Keep this public template independent of downstream projects. Use synthetic data and generic examples.
+- Keep downstream names, URLs, paths, worker labels, infrastructure details, credentials and logs out of code, fixtures, docs, prompts, PRs and releases.
+- Run template CI on public hosted workers. Test private caches and deployments in each adopting project. Never connect this repository to their infrastructure.
+- Inspect release contents before publication. Include only public installation resources and verified builds of this repository.
+
 1. Read the task, the design section it touches, and the rulings.
 2. Write the failing test, see it fail, then the code.
 3. Commit with a Conventional Commits header of at most 72 characters and a body that says why. A commit that touches `harness/`, `packs/`, `runner/` or `template/` adds a `Harness-change: <rule ID or file>` trailer. A commit that removes a test, changes an assertion or skips a test adds a `Test-change: <why>` trailer.

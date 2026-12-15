@@ -23,6 +23,8 @@ on:
       - tools/test_build_revision.py
       - tools/ci_runner.py
       - runner/build.rs
+      - runner/src/child.rs
+      - runner/src/output/stdout.rs
       - runner/rust-toolchain.toml
 
 permissions:

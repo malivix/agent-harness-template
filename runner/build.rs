@@ -54,15 +54,30 @@ fn git(args: &[&str]) -> Option<String> {
     }
 }
 
+/// Cargo checks missing inputs again on the next build. A regular file
+/// cannot have a child, even if the checkout contains extra metadata.
+fn retry() -> io::Result<()> {
+    stdout::line("cargo:rerun-if-changed=build.rs/retry-revision")
+}
+
 fn watch(name: &str) -> io::Result<bool> {
-    if let Some(path) = git(&["rev-parse", "--git-path", name])
-        && Path::new(&path).exists()
-        && !path.contains(['\n', '\r'])
-    {
-        stdout::line(&format!("cargo:rerun-if-changed={path}"))?;
-        return Ok(true);
+    let Some(path) = git(&["rev-parse", "--git-path", name])
+        .filter(|path| !path.is_empty() && !path.contains(['\n', '\r']))
+    else {
+        retry()?;
+        return Ok(false);
+    };
+    match Path::new(&path).try_exists() {
+        Ok(true) => {
+            stdout::line(&format!("cargo:rerun-if-changed={path}"))?;
+            Ok(true)
+        }
+        Ok(false) => Ok(false),
+        Err(_) => {
+            retry()?;
+            Ok(false)
+        }
     }
-    Ok(false)
 }
 
 fn revision() -> io::Result<Option<String>> {
@@ -73,11 +88,17 @@ fn revision() -> io::Result<Option<String>> {
     for name in ["HEAD", "packed-refs", "reftable/tables.list"] {
         watch(name)?;
     }
-    if let Some(branch) = git(&["symbolic-ref", "-q", "HEAD"])
-        && !watch(&branch)?
-    {
-        // The next commit can create a loose ref without changing packed-refs.
-        watch("refs/heads")?;
+    // A detached checkout returns HEAD. A failed query must not leave
+    // a known commit cached without a watch on the branch that advances.
+    match git(&["rev-parse", "--symbolic-full-name", "HEAD"]).as_deref() {
+        Some("HEAD") => {}
+        Some(branch) if branch.starts_with("refs/") => {
+            if !watch(branch)? {
+                // A new loose ref can appear without changing packed-refs.
+                watch("refs/heads")?;
+            }
+        }
+        _ => retry()?,
     }
     Ok(git(&["rev-parse", "--verify", "HEAD"])
         .filter(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())))
@@ -88,9 +109,7 @@ fn main() -> io::Result<()> {
     let checkout = Path::new("../.git").exists();
     let head = if checkout { revision()? } else { None };
     if checkout && head.is_none() {
-        // Cargo retries a missing input on the next build. Never create it.
-        // A transient Git failure must not cache "unknown" for the whole checkout.
-        stdout::line("cargo:rerun-if-changed=../.git/harness-retry-revision")?;
+        retry()?;
     }
     stdout::line(&format!(
         "cargo:rustc-env=HARNESS_BUILD_REVISION={}",

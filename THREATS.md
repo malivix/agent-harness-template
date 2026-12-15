@@ -171,3 +171,17 @@ A matching digest alone cannot establish who built the binary.
 | Last review | 2026-12-15 |
 
 The trial runs branch code. Its numbers cannot authorize a build or a release.
+
+## T-11
+
+| Field | Value |
+| --- | --- |
+| Paths | [Linux compiler trial](.github/workflows/compiler-cache.yml), [cache probe](tools/probe_compiler_cache.py), [install control](tools/probe_build_reuse.py) |
+| Asset | The executable, its revision and the comparison between builds. |
+| Attacker | A changed tool download or a stale compiler result can invalidate the trial. |
+| STRIDE | Tampering |
+| Mitigation | Verify the SHA-256 before extraction. Use a private socket and local cache on a disposable worker. Restore only that worker's archive. Supply no cache credentials. Compare each restored executable digest with a fresh control. Never publish or reuse trial output. |
+| Test | [Hash mismatch, error and source controls](tools/test_probe_compiler_cache.py) |
+| Last review | 2026-12-15 |
+
+The trial runs branch code. Keep all trial inputs and outputs out of release jobs.

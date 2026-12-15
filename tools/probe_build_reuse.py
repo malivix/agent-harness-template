@@ -50,7 +50,7 @@ def compare(fast, full, transfer, full_tail, fast_tail=0):
     return full - transfer, parallel - shared
 
 
-def install(repo, work, tier, revision):
+def install(repo, work, tier, revision, cache=None):
     """Time the real offline installer in a fresh job directory."""
     work.mkdir(mode=0o700)
     env = {k: os.environ[k] for k in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
@@ -58,6 +58,8 @@ def install(repo, work, tier, revision):
     env.update(GITHUB_JOB=tier, RUNNER_TEMP=str(work), CARGO_NET_OFFLINE="true",
                GITHUB_PATH=str(work / "path"), GITHUB_ENV=str(work / "env"),
                GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    if cache is not None:
+        env.update(cache)
     start = monotonic_ns()
     run = trial.run_bounded(
         [sys.executable, "-I", "-B", "runner/ci-branch.py", str(INSTALL_SECONDS)],

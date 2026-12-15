@@ -261,6 +261,7 @@ The default is `false`. A [required binary](#require-a-verified-runner) still st
 
 1. Upgrade to a runner that supports this key. Keep the default installer and a valid `runner_fingerprint`.
 2. Make sure that jobs can clone the pinned template and build from source.
+   Workers need Python 3.11 or later and the same `timeout -k` command as the suite timing trial.
 3. If custom tools or commands need Cargo, keep Rust setup or supply Cargo on the worker.
 4. [Stage the change](README.md#stage-a-ci-change). Set `rust_on_runner_miss = true` in the proposal.
 5. After activation, compare the step results with this table. Keep the same pins on each worker.
@@ -273,7 +274,8 @@ The default is `false`. A [required binary](#require-a-verified-runner) still st
 | Scheduled checks | Install Rust for the link checker | Install Rust and build |
 
 With delayed setup, the upgrade check uses the same pinned checkout.
-The restore and build steps each have an eight-minute limit. A checkout failure stops setup.
+The build uses the time left in the eight-minute install limit after the checkout, restore and Rust setup.
+A checkout failure or an expired limit stops installation.
 To restore the previous order, stage `rust_on_runner_miss = false`.
 
 ## Require a verified runner

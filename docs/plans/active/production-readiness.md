@@ -5213,12 +5213,13 @@ This excludes the earlier Rust setup. The trial below measures a different envir
 | --- | --- |
 | Generate both workflows from the same project with the default settings | Both files matched the installed workflows byte for byte. |
 | Enable delayed setup and parse both files | The four eligible jobs used the same restore and build commands. The scheduled checks and required job stayed unchanged. |
-| Run three restores together, three times, in the R-269 container | All nine matched the pin. Median time was 0.967 seconds with a local mirror. |
+| Run three restores together, three times, in the R-269 container | All nine matched the pin. Median time was 1.124 seconds with a local mirror. |
 | Repeat the four R-269 faults without Cargo | Each requested a build. Each build failed. PATH stayed unchanged. |
 | Remove the copy on macOS with offline Cargo | The installed file matched the build from the pinned checkout. The doctor check passed. |
+| Give a nine-second test build 2.5 seconds of the install limit | The build stopped after two seconds with exit 124. PATH stayed unchanged. |
 
-1. In `runner/`, run `cargo test --locked --offline --lib rust_on_runner_miss`. Expect three passes.
+1. In `runner/`, run `cargo test --locked --offline --lib rust_on_runner_miss`. Expect `test result: ok. 4 passed`.
 2. Follow the [setup guide](../../guide/ci-tools.md#delay-rust-setup) in a disposable project.
-3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`.
+3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`. Expect exit 0 without diagnostics.
 4. On an authorized worker, compare setup times with the copy present and absent.
    Confirm that the same gates run. A local command replay cannot prove the Actions conditions ran.

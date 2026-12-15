@@ -18,9 +18,11 @@ use crate::exit::HarnessError;
 
 mod extra;
 mod next_ci;
+mod runner_upgrade;
 pub use extra::{Ci, Forge, Owner, Quality, TestList};
 pub use next_ci::NextCi;
 pub(crate) use next_ci::{is_archive_pin, is_digest};
+pub(crate) use runner_upgrade::check_staged;
 
 pub mod trusted;
 
@@ -733,7 +735,7 @@ impl Project {
     pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
         let mut project: Self = crate::config::parse_toml(text, path)?;
         if let Some(next) = &project.next_ci {
-            next.validate(&project, path)?;
+            next.validate(&project, path, "next_ci")?;
         }
         if let Some(files) = project.agents.agent_files.clone() {
             project.docs.agent_files = files;

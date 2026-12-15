@@ -347,6 +347,13 @@ removes it and applies the exact proposed runner revision and CI settings.
 Reject a partial match or any other held keys. Keep the existing drift comparison on both PRs.
 Without a proposal, R-80 applies unchanged.
 
+**First binary upgrade (R-284, Proposed).** Older runners can reject a new project table.
+Stage the [binary pins](guide/README.md#upgrade-an-older-binary) in `[core.runner_upgrade]` in the protected policy.
+Only a change to trusted settings reads the proposal from the merge base.
+Require the active revision, a new revision, new fingerprint and new archive digest.
+Allow the delayed Rust switch. Apply the same exact comparison as R-262.
+The branch must remove the proposal. Keep the installer, setup commands and other trusted values unchanged.
+
 **Required job (R-252, Proposed).** The required job compares the fast and full results.
 It uses the build workers unless `[forge] required_runner` selects other labels.
 Both checks must succeed. The job name and dependencies stay the same.

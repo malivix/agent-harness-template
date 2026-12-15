@@ -377,7 +377,7 @@ See the [local comparison](../plans/active/production-readiness.md#can-four-jobs
 **Proposed.** Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit.
 The workflow also tests packaging changes on PRs. Keep PR artifacts for tests only.
 Each job builds the locked release, checks the native target and runs the restored binary.
-Linux jobs use the Rust musl target and bundled linker. The packager rejects a dynamic loader or shared library dependency.
+Linux packaging needs `readelf` on the build host. Use the Rust musl target and bundled linker. The packager rejects a dynamic loader or shared library dependency.
 Run the binary on the oldest supported worker before publication. Discard Linux artifacts from `2291511` that need glibc 2.39.
 The workflow keeps artifacts for seven days. It cannot publish a release.
 

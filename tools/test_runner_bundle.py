@@ -80,9 +80,21 @@ class Bundle(unittest.TestCase):
         from tools.runner_bundle import standalone_elf
 
         self.assertFalse(standalone_elf("  INTERP   0x0000\n"))
-        self.assertFalse(standalone_elf(" 0x00001 (NEEDED) Shared library: [libc.so.6]"))
+        self.assertFalse(
+            standalone_elf(" 0x00001 (NEEDED) Shared library: [libc.so.6]")
+        )
         self.assertFalse(standalone_elf(""))
         self.assertTrue(standalone_elf("  LOAD  0x000\n  DYNAMIC 0x0200\n"))
+
+    def test_loadable_elf_rejects_each_dynamic_requirement(self):
+        from tools.runner_bundle import standalone_elf
+
+        load = "  LOAD  0x000\n"
+        self.assertTrue(standalone_elf(load))
+        self.assertFalse(standalone_elf(load + "  INTERP  0x0020\n"))
+        self.assertFalse(
+            standalone_elf(load + "  0x01 (NEEDED)  Shared library: [libc.so.6]")
+        )
 
     def test_wrong_revision_leaves_no_bundle(self):
         result = self.run_bundle(sys.executable)

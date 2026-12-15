@@ -7,7 +7,20 @@
 use crate::exit::HarnessError;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+#[derive(Clone, Copy)]
+enum Mode {
+    Local,
+    Ci,
+}
+
+pub(crate) struct Diagnostics {
+    pub(crate) cancelled: &'static str,
+    pub(crate) group_timeout: &'static str,
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix {
+    use super::Mode;
     use std::io::{self, Read};
     use std::os::fd::{AsFd, OwnedFd};
     use std::os::unix::net::UnixStream;
@@ -17,7 +30,7 @@ mod unix {
 
     pub(super) struct Parent {
         socket: UnixStream,
-        pub(super) local: bool,
+        pub(super) mode: Mode,
     }
 
     pub(super) static PARENT: OnceLock<Parent> = OnceLock::new();
@@ -30,14 +43,18 @@ mod unix {
     ///
     /// Returns an error if the control socket or the verifier fails to start.
     pub fn supervise(args: &[String]) -> io::Result<Option<ExitCode>> {
-        let local = !args.iter().any(|s| s == "--ci");
-        if args.first().is_none_or(|s| s != "verify")
-            || (local
-                && std::env::var_os("HARNESS_SUPERVISE_LOCAL").as_deref()
-                    != Some(std::ffi::OsStr::new("1")))
-        {
+        if args.first().is_none_or(|s| s != "verify") {
             return Ok(None);
         }
+        let mode = if args.iter().any(|s| s == "--ci") {
+            Mode::Ci
+        } else if std::env::var_os("HARNESS_SUPERVISE_LOCAL").as_deref()
+            == Some(std::ffi::OsStr::new("1"))
+        {
+            Mode::Local
+        } else {
+            return Ok(None);
+        };
         if std::env::args_os()
             .next()
             .is_some_and(|name| name == WORKER)
@@ -46,7 +63,7 @@ mod unix {
             socket.peer_addr()?;
             socket.set_nonblocking(true)?;
             PARENT
-                .set(Parent { socket, local })
+                .set(Parent { socket, mode })
                 .map_err(|_socket| io::Error::other("duplicate verifier parent"))?;
             return Ok(None);
         }
@@ -88,18 +105,26 @@ pub(crate) fn is_supervised() -> bool {
     false
 }
 
-pub(crate) fn is_local() -> bool {
+fn is_local() -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    return unix::PARENT.get().is_some_and(|parent| parent.local);
+    return unix::PARENT
+        .get()
+        .is_some_and(|parent| matches!(parent.mode, Mode::Local));
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     false
 }
 
-pub(crate) fn cancelled_message() -> &'static str {
+pub(crate) fn diagnostics() -> Diagnostics {
     if is_local() {
-        "local verification cancelled"
+        Diagnostics {
+            cancelled: "local verification cancelled",
+            group_timeout: "local-group-timeout",
+        }
     } else {
-        "CI verification cancelled"
+        Diagnostics {
+            cancelled: "CI verification cancelled",
+            group_timeout: "ci-group-timeout",
+        }
     }
 }
 
@@ -113,9 +138,61 @@ pub(crate) fn is_cancelled() -> bool {
 pub(crate) fn check() -> Result<(), HarnessError> {
     if is_cancelled() {
         return Err(HarnessError::Environment {
-            what: cancelled_message().to_owned(),
+            what: diagnostics().cancelled.to_owned(),
             install: "run verification in a fresh checkout".to_owned(),
         });
     }
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Lock {
+    Checkout,
+    Ledger,
+}
+
+/// Keep verification setup and ledger waits separate from the step deadlines.
+/// A supervised CLI can exit while another process still holds the file.
+pub(crate) fn wait_for_lock(file: &std::fs::File, lock: Lock) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    use std::time::{Duration, Instant};
+    if !is_local() {
+        return file.lock();
+    }
+    let limit = Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S));
+    let start = Instant::now();
+    // Checkout contention was reported by the caller before opening the file.
+    let (name, mut notice) = match lock {
+        Lock::Checkout => ("checkout", None),
+        Lock::Ledger => ("ledger", Some("verify: waiting for the ledger lock")),
+    };
+    let result = crate::child::poll_until(
+        || {
+            if is_cancelled() {
+                Duration::ZERO
+            } else {
+                limit.saturating_sub(start.elapsed())
+            }
+        },
+        || match file.try_lock() {
+            Ok(()) => Ok(Some(())),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if let Some(message) = notice.take() {
+                    crate::output::error_line(message)?;
+                }
+                Ok(None)
+            }
+            Err(std::fs::TryLockError::Error(error)) => Err(error),
+        },
+        std::thread::sleep,
+    )?;
+    if is_cancelled() {
+        return Err(Error::new(ErrorKind::Interrupted, diagnostics().cancelled));
+    }
+    result.ok_or_else(|| {
+        Error::new(
+            ErrorKind::TimedOut,
+            format!("{name} lock timeout after {} s", limit.as_secs()),
+        )
+    })
 }

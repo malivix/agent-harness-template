@@ -184,7 +184,10 @@ Other built-in work can continue until it returns. The runner rejects late resul
 A full-tier check without `timeout_s` has no step deadline. Both discovery checks omit it by default.
 
 On Linux and macOS, run `HARNESS_SUPERVISE_LOCAL=1 harness verify fast` for local checks that start workers.
-The same option applies to `full` and `scheduled`. Keep the local lock and local check selection.
+The same option applies to `full` and `scheduled`. Local checks keep the checkout lock.
+Each supervised wait for a checkout or ledger lock uses the 480 s setup limit.
+The tier clock starts after the checkout lock is available. The ledger is a report.
+A completed gate remains valid if the caller stops during a later ledger write.
 CI-only steps still defer. If the caller stops the CLI, the verifier checks for cancellation before it publishes a gate.
 
 On these systems, supervised local runs and `--ci` use `/bin/kill` to stop the active program group on timeout or cancellation.

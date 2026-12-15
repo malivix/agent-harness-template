@@ -501,7 +501,7 @@ fn stop_unreaped(
     let group_error = group.and_then(|stop| stop(child).err());
     let child_error = stop_child(child).err();
     if is_cancelled {
-        let mut notes = vec![super::cancellation::cancelled_message().to_owned()];
+        let mut notes = vec![super::cancellation::diagnostics().cancelled.to_owned()];
         if let Some(error) = group_error {
             notes.push(format!(
                 "Group signal failed or group already exited: {error}"
@@ -528,11 +528,7 @@ fn timeout_result(
     };
     let mut notes = Vec::new();
     if let Some(error) = group_error {
-        let tag = if super::cancellation::is_local() {
-            "local-group-timeout"
-        } else {
-            "ci-group-timeout"
-        };
+        let tag = super::cancellation::diagnostics().group_timeout;
         notes.push(format!(
             "{tag}: `/bin/kill` failed to signal the process group. It may have exited: {error}"
         ));

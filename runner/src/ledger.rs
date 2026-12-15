@@ -321,7 +321,7 @@ pub fn append(root: &Path, entry: &Entry) -> Result<(), HarnessError> {
         .write(true)
         .open(&lock_path)
         .map_err(|error| environment(format!("cannot open {}: {error}", lock_path.display())))?;
-    lock.lock()
+    crate::verify::cancellation::wait_for_lock(&lock, crate::verify::cancellation::Lock::Ledger)
         .map_err(|error| environment(format!("cannot lock {}: {error}", lock_path.display())))?;
     let prior = anchor(root);
     let want = prior

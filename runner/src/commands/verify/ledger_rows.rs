@@ -54,6 +54,9 @@ pub(super) fn record_error(
     error: &HarnessError,
     vars: &[(OsString, OsString)],
 ) {
+    if crate::verify::cancellation::is_cancelled() {
+        return;
+    }
     let class = match error {
         HarnessError::Config { .. } => Class::ConfigError,
         HarnessError::Environment { .. } => Class::ToolMissing,

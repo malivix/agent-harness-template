@@ -5355,12 +5355,15 @@ It used a runner from before [R-191](#can-one-ci-timeout-block-the-next-check).
 The logs did not identify the lock holder. A local trial reproduced the sequence with one waiting command.
 
 1. In `runner/`, run `cargo test --locked --offline --test ci_base supervised_local` on Linux or macOS.
-   Expect two passes. Both cases failed before the change. The worker kept the lock after a timeout and after caller exit.
+   Expect five passes. Before the change, the worker held the lock after timeout and after caller exit.
+   A cancelled verifier also waited for the checkout or ledger lock.
+   Check that a cancelled waiter exits while the lock remains held. In a workspace, the next checkout stays untouched.
 2. In a disposable Cargo workspace, use two independent packages. Give each a two-second local step
    with `cargo clippy --offline --locked -p <package> --all-targets`. Add one deferred step.
    In the first build script, signal startup and wait up to 12 seconds for a release file.
    In the second library, plant `compile_error!("SECOND_MARKER");`.
-3. Run the three steps with `harness verify fast`. Release the first build after the run.
+3. Name the steps `first`, `second` and `remote`. Run `harness verify fast --step first --step second --step remote`.
+   Release the first build after the run.
    Repeat with `HARNESS_SUPERVISE_LOCAL=1` in a fresh copy. Repair the second library and repeat.
 
 | Local trial on macOS and Linux ARM64 | First command | Second command | CI-only step |

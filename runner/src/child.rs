@@ -42,7 +42,7 @@ pub(crate) fn poll_before_reap(
     )
 }
 
-fn poll_until<T>(
+pub(crate) fn poll_until<T>(
     mut remaining: impl FnMut() -> Duration,
     mut try_wait: impl FnMut() -> std::io::Result<Option<T>>,
     mut pause: impl FnMut(Duration),

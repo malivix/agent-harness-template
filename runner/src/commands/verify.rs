@@ -622,6 +622,7 @@ fn run_with_main(
     } else {
         RecordPaths::new(source, &Project::load(source)?)
     };
+    crate::verify::cancellation::check()?;
     let measured = start_records(&records, options, vcs)?;
     let run_dir = logs::create_run(source, SystemTime::now())?;
     let expansion = expansion(
@@ -867,6 +868,7 @@ fn end_gate_run(
     let (rows, theirs) = theirs::attribute(records, rows, options, run.parent_env);
     let report = finish_run((records, options), run.run_dir, &rows, taken, (head, clean))?;
     ledger_rows::record_run(records, options.tier, run, &rows);
+    crate::verify::cancellation::check()?;
     let mut report = with_key_notes(records.root, theirs::note(report, theirs), planned);
     if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
     {
@@ -1011,6 +1013,7 @@ fn start_records(
         ),
         Vcs::None => (None, false),
     };
+    crate::verify::cancellation::check()?;
     match options.rows {
         Rows::Gate => {
             if options.core_reports.is_empty() {

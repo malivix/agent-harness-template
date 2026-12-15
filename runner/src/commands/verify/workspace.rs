@@ -105,7 +105,9 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
         if !named && !selection.names.is_empty() {
             continue;
         }
+        crate::verify::cancellation::check()?;
         for checkout in checkouts(&repo) {
+            crate::verify::cancellation::check()?;
             let main = checkout.dir == repo.dir;
             let wanted = named || changed(&checkout, options.tier).unwrap_or(true);
             let section = if wanted {
@@ -115,6 +117,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             } else {
                 continue;
             };
+            crate::verify::cancellation::check()?;
             sections.push((checkout.name, section));
         }
     }

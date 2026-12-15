@@ -92,7 +92,7 @@ fn streams(
             };
             if crate::verify::cancellation::is_cancelled() {
                 return Err(io::Error::other(
-                    crate::verify::cancellation::cancelled_message(),
+                    crate::verify::cancellation::diagnostics().cancelled,
                 ));
             }
             match receive.recv_timeout(interval) {

@@ -562,7 +562,7 @@ For an older runner, check the exact revision first, then run plain sync and the
 **Proposed.** First measure the wait from the end of both checks to the start of the required job.
 If the wait is long, test spare capacity. Keep the same build workers.
 
-1. Upgrade the runner first. Older versions reject `required_runner`.
+1. Upgrade the runner first. Versions before 0.2.0 reject `required_runner`.
 2. Confirm that an available worker matches **all** the labels. Its default shell must support
    `test "$RESULTS" = "success success"`. Check custom labels in the actionlint configuration too.
 3. Use the two pull requests in section 5. For example, add `required_runner = ["ubuntu-latest"]` under `[forge]`

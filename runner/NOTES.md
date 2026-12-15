@@ -180,9 +180,10 @@ Files: 60 of nexo's `src` files changed, 7 new (`config/project.rs`, `config/gat
 
 ## Not done, and why
 
-- Keys parsed but not read yet: `[project] name, env_prefix, runner_version`, `[paths]
-  harness_dir, worktrees`, `[workspace] layout` (informational), `[accept]` (accept.rs keeps
-  its constants). They take nexo's values, so nothing changes on nexo.
+- Keys parsed but not read yet: `[project] name, env_prefix`, `[paths] harness_dir, worktrees`,
+  `[workspace] layout` (informational), `[accept]` (accept.rs keeps its constants).
+- `[project] runner_version` is compared with the binary only when `[harness] crate_dir` is
+  empty: `verify --ci` refuses another version and `doctor` reports it.
 - User-facing strings still say `cargo xtask ...` in fix hints; `walk::SKIPPED` is unchanged.
 - `globs` provider: `[[unit]] path` is a literal folder, not a glob pattern.
 - `cargo doc` (not run by nexo) fails on three inherited private-item and ambiguous

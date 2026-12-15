@@ -100,6 +100,45 @@ mod tests {
         );
     }
 
+    /// A project that installs the runner (`crate_dir = ''`) gets one notice; exit 0 stays.
+    #[test]
+    fn doctor_reports_a_runner_other_than_the_pinned_version() {
+        let other = format!(
+            "{}.0.0",
+            env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() + 1
+        );
+        let notice = format!("pins runner_version {other}");
+        for (crate_dir, reported) in [("", true), ("runner", false)] {
+            let root = Scratch::new("doctor_version");
+            std::fs::create_dir_all(root.join("harness")).unwrap();
+            let project = format!(
+                "[project]\nrunner_version = '{other}'\n[workspace]\nvcs = 'none'\n[harness]\n\
+                crate_dir = '{crate_dir}'\ntemplate_repo = 'https://example.invalid/private'\n"
+            );
+            std::fs::write(root.join("harness/project.toml"), project).unwrap();
+            for args in [&["doctor"][..], &["doctor", "--quiet"]] {
+                let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                    .current_dir(&root)
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert_eq!(result.status.code(), Some(0), "{result:?}");
+                let text = String::from_utf8(result.stdout).unwrap();
+                let found = text.lines().filter(|line| line.contains(&notice)).count();
+                assert_eq!(
+                    found,
+                    usize::from(reported),
+                    "{crate_dir:?} {args:?}: {text}"
+                );
+                assert!(!text.contains("example.invalid"), "{text}");
+                assert!(
+                    !args.contains(&"--quiet") || text.lines().count() == found,
+                    "{text}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn doctor_keeps_the_trusted_pin_when_a_branch_proposes_another() {
         let root = Scratch::new("doctor_trusted");

@@ -255,6 +255,30 @@ Each run started a new server on the same local cache and used empty Cargo outpu
 
 The listing kept the same test on every successful run. Measure the actual worker separately.
 
+### Read one early result locally
+
+**Experimental (R-298).** An agent can start a read-only diagnosis during
+`harness verify fast` on Unix. Wait for the final gate before editing or reporting a result.
+A cancelled run can send a notice and leave no gate.
+
+1. Bind a fresh Unix datagram socket in a private folder for this run.
+2. Set `HARNESS_NOTICE_SOCKET` to its absolute path for this child only.
+3. Read at most one datagram while the child runs. Expect a line such as
+   `provisional FAIL lint` or `provisional UNKNOWN test`. A long ID becomes
+   `#N` and a unit becomes `@#N`. Count started steps from one.
+4. Close the socket and discard unread messages when the child exits. Use the
+   exit code and final report. A missing notice says nothing about the result.
+
+The runner sends no findings or paths. It omits report-only steps, CI, other
+tiers and workspace commands. Child checks cannot inherit the address through
+`env_passthrough`. With a session ID, the runner withholds failures that
+another session could own. An unavailable reader can leave `notice.loss` in
+the run folder. The runner does not wait for a reply or retry delivery.
+
+Run the [listener test](../../runner/tests/fast_budget/notice.rs) from the template root on Unix.
+Use `(cd runner && cargo test --locked --offline --test fast_budget notice)`.
+Expect `4 passed` in the summary.
+
 ### Diagnose timeouts
 
 `report_only` applies to findings from a completed check. A timeout or signal fails the step.

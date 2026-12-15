@@ -162,6 +162,30 @@ mod tests {
         }
 
         #[test]
+        fn branch_can_repeat_the_build_path_without_reusing_an_existing_target() {
+            let root = workspace();
+            let line = install_line();
+            fs::create_dir(root.join("runner/src/bin")).unwrap();
+            fs::write(
+                root.join("runner/src/bin/step-probe.rs"),
+                "compile_error!(\"test helper must not be installed\");",
+            )
+            .unwrap();
+            let preferred = root.join("branch.build/bin");
+            for first in [true, false] {
+                let result = install(&root, "fast", &line).output().unwrap();
+                assert!(result.status.success(), "{result:?}");
+                let path = fs::read_to_string(root.join("path")).unwrap();
+                let bin = Path::new(path.trim());
+                assert_eq!(bin == preferred, first);
+                assert!(bin.join("harness").is_file());
+                assert!(!bin.join("step-probe").exists());
+                fs::remove_file(root.join("path")).unwrap();
+            }
+            fs::remove_dir_all(&root).unwrap();
+        }
+
+        #[test]
         fn branch_install_exports_nothing_on_compiler_error() {
             let root = workspace();
             let line = install_line();

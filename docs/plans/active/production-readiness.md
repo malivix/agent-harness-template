@@ -5689,3 +5689,25 @@ Reproduce with `python3 -B -m unittest tools.test_ci_runner.RunnerCache`.
 On Apple ARM64, restoring a local 7.7 MiB archive took 0.144, 0.148 and 0.169 seconds.
 This includes Python startup. It excludes network and queue time.
 The owner still needs to verify and publish a trusted build for public use.
+
+## Does the branch build path matter?
+
+Local trial on Apple ARM64 with Rust 1.100.0 and sccache 0.10.0.
+Use a disposable checkout, a private disk cache and a new server per build.
+Set `CARGO_INCREMENTAL=0`, `SCCACHE_DIRECT=false` and an empty `CARGO_TARGET_DIR` before each run.
+From `runner/`, run `cargo build --locked --offline --bin harness --profile harness-ci`.
+Use `RUSTC_WRAPPER=sccache` after the control. Read `sccache --show-stats` after each build.
+
+| Trial | Seconds | Rust hits / misses |
+| --- | ---: | ---: |
+| No wrapper | 11.124 | n/a |
+| First fill | 11.783 | 0 / 36 |
+| Fresh target, same path | 3.267, 3.328 | 36 / 0 each |
+| Separate trial, change target path | 14.740 | 0 / 36 |
+| Repeat at a fixed path after filling it | 3.475 | 36 / 0 |
+
+All successful builds produced the same SHA-256. A same-size edit to the first line of
+`src/lib.rs` with the same modification time inserted `compile_error!("cache_fault");`.
+Cargo reported the marker, returned 101 and left no executable. Restoring the file gave
+36 hits and the original binary. These times exclude queueing, network and server startup.
+The second trial ran alongside tests. Compare hit counts across trials. Measure R2 separately.

@@ -166,12 +166,14 @@ Measure verification as well as setup. For repeated runs, try a verified release
 
 Generated jobs leave compiler caches off unless the worker configures one.
 The pinned install creates `$RUNNER_TEMP/harness-install`. If that fails, it requests a fresh random folder.
+The template branch install uses `$RUNNER_TEMP/branch.build` with the same fresh directory rule.
+Only the runner is installed. The test job still builds the test helper.
 Use isolated workers. Give each job a private temporary folder at the same absolute path.
 Keep the checkout, registry and compiler paths consistent across workers.
 
 For a trial, compare a clean build with a repeat on a fresh worker. Record the install time, Rust hits,
 bytes transferred and binary SHA-256. Plant a compile error. Repeat without the cache after a miss or outage.
-Keep the merge-base build separate. See the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
+Keep the merge-base build separate. Check the [branch trial](../plans/active/production-readiness.md#does-the-branch-build-path-matter) and the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
 
 - Check [Rust cache limits](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Rust.md) before changing path handling.
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.

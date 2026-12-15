@@ -50,7 +50,13 @@ def run_cargo(command, environment, seconds):
 
 def install(seconds):
     fast = os.environ["GITHUB_JOB"] == "fast"
-    root = Path(tempfile.mkdtemp(prefix="branch.", dir=os.environ["RUNNER_TEMP"]))
+    # sccache keys include output paths. Never reuse another build's files.
+    parent = Path(os.environ["RUNNER_TEMP"])
+    root = parent / "branch.build"
+    try:
+        root.mkdir(mode=0o700)
+    except FileExistsError:
+        root = Path(tempfile.mkdtemp(prefix="branch.", dir=parent))
     folders = dict.fromkeys(
         ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"),
         str(root / "target"),
@@ -60,6 +66,8 @@ def install(seconds):
         "cargo",
         "install",
         "--locked",
+        "--bin",
+        "harness",
         "--profile",
         profile,
         "--path",

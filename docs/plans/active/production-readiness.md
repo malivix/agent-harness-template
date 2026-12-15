@@ -5330,7 +5330,7 @@ Keep the default detector settings. With a write 150 ms after the main goroutine
 the default exit delay detected three races in three runs. A zero delay missed all three.
 
 1. In `runner/`, run `cargo test --locked --offline --lib go_pairs`.
-   Expect `test result: ok. 3 passed`. Before pairing, the first module timed out waiting for the second.
+   Expect `test result: ok. 4 passed`. Before pairing, the first module timed out waiting for the second.
 2. Use Go 1.27.5 and a warm build cache. Create twelve sibling modules, one passing test each.
    Give each module a `.golangci.yml` file with `version: "2"`.
    Use the Go pack with pinned tools and a docs-only feature branch.
@@ -5343,6 +5343,7 @@ the default exit delay detected three races in three runs. A zero delay missed a
 | Median time, two runs per mode | Serial took 30.155 s. Paired took 21.758 s, down 27.8%. |
 | Local full verification | Twelve race checks and twelve lint checks ran each time. Twelve advisory checks and the protected-file report were deferred. |
 | Two modules on macOS and offline Linux ARM64 | With neither, first, second, both and neither module affected, the failure counts were 0, 1, 1, 2 and 0. All ten reports per system kept their hashes. |
-| Three local CI cancellation trials | After both test programs opened their pipes, stopping the caller stopped both children. No run wrote a completed gate. |
+| Cargo commands before and after the pair | After the first lookup, the test moved the Git folder. The second command reused the base answer (R-236). |
+| Three local CI cancellation trials | After both test programs signaled startup, stopping the caller stopped both children. No run wrote a completed gate. |
 
 These measurements cover independent fixtures. They do not predict hosted CI time or cover tests that share a service.

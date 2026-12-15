@@ -1,6 +1,7 @@
 //! Exercise two pinned reporters with separate logs, reports and deadlines.
 
 use super::*;
+use crate::commands::verify::go_pairs::{Pair, pair};
 use std::fmt::Write;
 use std::os::unix::fs::PermissionsExt;
 
@@ -41,6 +42,7 @@ fn pair_fixture(name: &str, script: &str) -> Fixture {
     fixture.write("services/api/go.mod", "module example.test/api\n");
     let made = std::process::Command::new("mkfifo")
         .arg(fixture.root().join("services/api/rendezvous"))
+        .arg(fixture.root().join("services/api/stall"))
         .status()
         .unwrap();
     assert!(made.success(), "{made}");
@@ -123,8 +125,8 @@ fn paired_go_races_keep_the_other_result_after_timeout() {
         "pair_timeout",
         r#"
 case "$PWD" in
-    */api) read -r message < rendezvous ;;
-    */jobs) echo '<testsuite tests="1"><testcase name="clean"/></testsuite>' > "$4" ;;
+    */api) read -r message < rendezvous; read -r next < stall ;;
+    */jobs) echo ready > ../api/rendezvous; echo '<testsuite tests="1"><testcase name="clean"/></testsuite>' > "$4" ;;
 esac
 "#,
     );
@@ -180,15 +182,14 @@ fn paired_go_races_require_independent_modules_and_matching_steps() {
     let quality = QualityFile::from_toml("version = 1\n").unwrap();
     let run = input(root, plan, &context, &quality, &[]);
     let mut steps = per_unit::split(&run);
-    let pair = crate::commands::verify::go_pairs::pair;
-    assert_eq!(pair(root, &steps), Some((2, 4)));
+    assert_eq!(pair(root, &steps), Some(Pair { split: 2, end: 4 }));
     steps[1].planned.verdict = Verdict::Defer;
     steps[2].planned.verdict = Verdict::Skip("no changes".to_owned());
-    assert_eq!(pair(root, &steps), Some((2, 4)));
+    assert_eq!(pair(root, &steps), Some(Pair { split: 2, end: 4 }));
     steps[2].planned.step.id = "prepare-other".to_owned();
     assert_eq!(pair(root, &steps), None);
     steps.retain(|entry| entry.planned.step.id.starts_with("go-race-"));
-    assert_eq!(pair(root, &steps), Some((1, 2)));
+    assert_eq!(pair(root, &steps), Some(Pair { split: 1, end: 2 }));
     for folder in ["services/api", "services/api/nested", "services/absent"] {
         steps[1].planned.step.dir = Some(folder.to_owned());
         assert_eq!(pair(root, &steps), None, "{folder}");
@@ -210,4 +211,51 @@ fn paired_go_races_require_independent_modules_and_matching_steps() {
     steps[1].planned.step.dir = Some("services/jobs".to_owned());
     steps[1].planned.verdict = Verdict::Removed;
     assert_eq!(pair(root, &steps), None);
+}
+
+#[test]
+fn pairing_keeps_the_cargo_lock_lookup_for_the_entire_pass() {
+    // The second Cargo command must reuse the base answer even if Git goes offline.
+    let fixture = pair_fixture(
+        "pair_base_lock",
+        r#"
+if [ "$PWD" = "${PWD%/jobs}" ]; then mv ../../.git ../../offline; fi
+echo '<testsuite tests="1"><testcase name="clean"/></testsuite>' > "$4"
+"#,
+    );
+    let root = fixture.root();
+    let probe = crate::config::tools::binary_path(root, "cargo-probe");
+    std::fs::write(&probe, "#!/bin/sh\ntest \"$#\" = 0\n").unwrap();
+    std::fs::set_permissions(probe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cargo = |id| {
+        let mut step = check_step(id, Verdict::Run);
+        step.step.action = Action::Program {
+            program: "cargo-probe".to_owned(),
+            args: args(&["--locked"]),
+        };
+        step.step.parse.parser = Some("exit-code".to_owned());
+        step.step.parse.measure = Some("QM-38".to_owned());
+        step
+    };
+    let modules = generated_modules();
+    let plan = [
+        cargo("before"),
+        modules[1].clone(),
+        modules[4].clone(),
+        cargo("after"),
+    ];
+    let base = git::commit_of(root, "HEAD").unwrap().unwrap();
+    let mut context = context(root);
+    context.merge_base = Some(&base);
+    let quality = QualityFile::load(root).unwrap();
+    let environment = vars(&[("PATH", "/usr/bin:/bin")]);
+    let mut run = input(root, &plan, &context, &quality, &[]);
+    run.parent_env = &environment;
+    run.parsers = PARSERS;
+    let records = RecordPaths::new(root, context.project);
+    let result =
+        crate::commands::verify::go_pairs::run(&run, &records, &per_unit::split(&run)).unwrap();
+    assert!(root.join("offline").is_dir());
+    let kinds: Vec<_> = result.rows.iter().map(|row| row.kind).collect();
+    assert_eq!(kinds, [RowKind::Pass; 4]);
 }

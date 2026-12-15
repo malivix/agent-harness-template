@@ -3,7 +3,9 @@
 //! This keeps two linter processes from competing for the same lock.
 
 use super::per_unit::Invocation;
-use super::{Action, HarnessError, RecordPaths, RunInput, RunResult, Step, Verdict, run_steps_in};
+use super::{
+    Action, BaseLocks, HarnessError, RecordPaths, RunInput, RunResult, Step, Verdict, run_segment,
+};
 use std::path::Path;
 
 const RACE: &[&str] = &[
@@ -68,9 +70,15 @@ fn siblings(root: &Path, first: &str, second: &str) -> Option<()> {
     None
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Pair {
+    pub(super) split: usize,
+    pub(super) end: usize,
+}
+
 /// Match only two race commands and their optional intervening Go pack steps.
 /// Any other step is a barrier. Return the split and end offsets.
-pub(super) fn pair(root: &Path, steps: &[Invocation<'_>]) -> Option<(usize, usize)> {
+pub(super) fn pair(root: &Path, steps: &[Invocation<'_>]) -> Option<Pair> {
     let (first, left) = race(steps.first()?)?;
     let after_race = &steps.get(1)?.planned.step;
     let advisory = after_race.id.strip_prefix("go-vuln-") == Some(first)
@@ -89,7 +97,10 @@ pub(super) fn pair(root: &Path, steps: &[Invocation<'_>]) -> Option<(usize, usiz
         return None;
     }
     siblings(root, left, right)?;
-    Some((split, last + 1))
+    Some(Pair {
+        split,
+        end: last + 1,
+    })
 }
 
 fn append(result: &mut RunResult, part: RunResult) {
@@ -102,19 +113,24 @@ pub(super) fn run(
     records: &RecordPaths<'_>,
     mut steps: &[Invocation<'_>],
 ) -> Result<RunResult, HarnessError> {
+    let folders = input.expansion.folders();
+    let mut locks = BaseLocks::new(input.root, input.context.merge_base);
     let mut result = RunResult {
         rows: Vec::new(),
         walls: Vec::new(),
         wall: input.started.elapsed(),
     };
     while !steps.is_empty() {
-        let Some((split, end)) = pair(input.root, steps) else {
+        let Some(Pair { split, end }) = pair(input.root, steps) else {
             // Complete any earlier commands before checking the next module folders.
             let count = 1 + steps[1..]
                 .iter()
                 .take_while(|item| race(item).is_none())
                 .count();
-            append(&mut result, run_steps_in(input, records, &steps[..count])?);
+            append(
+                &mut result,
+                run_segment(input, records, &steps[..count], (&folders, &mut locks))?,
+            );
             steps = &steps[count..];
             continue;
         };
@@ -125,9 +141,13 @@ pub(super) fn run(
         };
         std::thread::scope(|scope| {
             let first = std::thread::Builder::new()
-                .spawn_scoped(scope, || run_steps_in(input, records, left))
+                .spawn_scoped(scope, || {
+                    // Only Go commands run here. All Cargo lookups stay on the caller.
+                    let mut unused = BaseLocks::new(input.root, input.context.merge_base);
+                    run_segment(input, records, left, (&folders, &mut unused))
+                })
                 .map_err(|error| failed(&format!("cannot start the worker: {error}")))?;
-            let second = run_steps_in(input, records, right);
+            let second = run_segment(input, records, right, (&folders, &mut locks));
             append(
                 &mut result,
                 first.join().map_err(|_panic| failed("worker panicked"))??,

@@ -1277,11 +1277,21 @@ fn run_steps_in(
     records: &RecordPaths<'_>,
     expanded: &[per_unit::Invocation<'_>],
 ) -> Result<RunResult, HarnessError> {
+    let folders = input.expansion.folders();
+    let mut locks = BaseLocks::new(input.root, input.context.merge_base);
+    run_segment(input, records, expanded, (&folders, &mut locks))
+}
+
+/// Keep the folder index and base lockfile answers across serial segments.
+fn run_segment(
+    input: &RunInput<'_>,
+    records: &RecordPaths<'_>,
+    expanded: &[per_unit::Invocation<'_>],
+    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
+) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
-    let folders = input.expansion.folders();
-    let mut locks = BaseLocks::new(input.root, input.context.merge_base);
     for invocation in expanded {
         crate::verify::cancellation::check()?;
         let planned = &invocation.planned;
@@ -1300,7 +1310,7 @@ fn run_steps_in(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let (row, wall) = run_one(input, invocation, (&folders, &mut locks), left, folder)?;
+            let (row, wall) = run_one(input, invocation, (folders, locks), left, folder)?;
             walls.push(wall);
             rows.push(row);
         }

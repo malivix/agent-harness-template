@@ -16,13 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_runner
 
 RUNNER = Path(__file__).resolve().parents[1] / "runner"
-TARGETS = {
-    ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
-    ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
-    ("Darwin", "arm64"): "aarch64-apple-darwin",
-    ("Darwin", "x86_64"): "x86_64-apple-darwin",
-    ("Windows", "amd64"): "x86_64-pc-windows-msvc",
-}
 
 
 def sha256(path):
@@ -65,7 +58,7 @@ def package(revision, target, binary, destination):
     require(not os.path.lexists(destination), "output", "select an unused output path")
     host = platform.system(), platform.machine().lower()
     require(
-        TARGETS.get(host) == target, "platform", "build on the matching native worker"
+        ci_runner.TARGETS.get(host) == target, "platform", "build on the matching native worker"
     )
     require(
         ci_runner.REVISION.fullmatch(revision)

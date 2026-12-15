@@ -372,6 +372,19 @@ Set the variable to `0` or unset it to resume full clones.
 A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
 See the [local comparison](../plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
 
+## Publish a versioned release
+
+**Proposed (R-293).** The owner publishes from a reviewed commit on main. Keep the old tags.
+Align `VERSION`, both runner pins, the crate and lock file, all packs, the download helper and the [install guide](../../RELEASE.md).
+Update the [changelog](../../CHANGELOG.md). Check the PR, independent review and main CI.
+
+1. Create an annotated `vMAJOR.MINOR.PATCH` tag on that commit. Push only that tag.
+2. Wait for all five [Runner bundles](../../.github/workflows/runner-bundles.yml) jobs for the tag. Confirm the run event, repository, tag and commit.
+3. From a clean Unix checkout of the tag, run `gh run download RUN_ID -D downloads`. Keep one directory per artifact.
+4. Run `python3 -I -B tools/release_assets.py TAG downloads assets`. Inspect the archive file list, manifest, pins and checksums. Test installation in a fresh project.
+5. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
+6. Publish only after review. Verify the public download and run generated CI with the release pins. Never replace a published asset. Use a new version for corrections.
+
 ## Prepare a runner bundle
 
 **Proposed.** Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit.
@@ -409,10 +422,11 @@ Review both hashes with the source commit. Follow the [two-PR procedure](README.
 | --- | --- |
 | Empty or omitted | Native copy in the [worker directory](#run-two-runner-revisions-on-one-worker) or, if unset, at `HARNESS_RUNNER_FILE`. |
 | `file:HASH` | Use the [worker directory](#run-two-runner-revisions-on-one-worker) or set `HARNESS_RUNNER_FILE` to the absolute gzip path. |
+| `release:HASH` | Download the native asset from the versioned release selected by the pinned helper. Use the published worker TOML. |
 | `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
 
 Only use the GitHub option after the owner publishes and verifies that asset.
-For `github:`, set `HARNESS_RELEASE_CACHE` to an existing absolute directory outside the project, template and job install directory.
+For `release:` and `github:`, optionally set `HARNESS_RELEASE_CACHE` to an existing absolute directory outside the project, template and job install directory.
 Use a separate cache for each trust boundary. Jobs check both hashes on every hit.
 On a miss, one job can fill the cache while the others wait up to five seconds.
 A slow or unavailable cache can cause a second download within the download budget.

@@ -4,7 +4,7 @@ Give a coding agent a task, a way to check the result and clear authority to act
 The Rust runner installs project instructions, checks, Git hooks and workflows for continuous integration (CI).
 Claude Code and Codex share the instructions. Their permission systems differ.
 
-**Status** · Version 0.1.0. Use a disposable project for an initial trial.
+**Status** · Version 0.2.0. Use a disposable project for an initial trial.
 The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
 To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
 The probe uses temporary projects. It needs no network, agent hook or owner reply.
@@ -21,12 +21,15 @@ See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration
 
 ### 1. Install the runner (once per machine)
 
-Use rustup to build the runner. Start Cargo in `runner/` so rustup can find the project's
+[Download a release](https://github.com/malivix/agent-harness-template/releases) and [install the binary and resources](RELEASE.md).
+See the [changelog](CHANGELOG.md) for upgrade notes. The binary install needs no Rust compiler.
+
+To build from source, use rustup. Start Cargo in `runner/` so rustup can find the project's
 [toolchain file](runner/rust-toolchain.toml). The target project can use another language.
 
 ```sh
 git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
-    (cd ~/src/agent-harness-template/runner && cargo install --locked --path .) &&
+    (cd ~/src/agent-harness-template/runner && cargo install --locked --path . --bin harness) &&
     command -v harness
 ```
 

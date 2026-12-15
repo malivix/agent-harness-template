@@ -472,9 +472,13 @@ mod tests {
         repo.git(&["init", "--quiet", "--template="]);
         repo.write("harness/gates.toml", &format!("{HEAD}{CORE}"));
         repo.write("harness/quality.toml", "version = 1\n");
+        let other = format!(
+            "{}.0.0",
+            env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() + 1
+        );
         repo.write(
             "harness/project.toml",
-            "version=1\n[project]\nrunner_version='0.2.0'\n[harness]\ncrate_dir=''\ncrate=''\n",
+            &format!("version=1\n[project]\nrunner_version='{other}'\n[harness]\ncrate_dir=''\ncrate=''\n"),
         );
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
@@ -483,7 +487,10 @@ mod tests {
         let output = verify_preview(&repo, "pull_request", &prepare_preview(&repo));
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(text.contains("pins runner_version 0.2.0"), "{text}");
+        assert!(
+            text.contains(&format!("pins runner_version {other}")),
+            "{text}"
+        );
     }
 
     fn position(text: &str, wanted: impl Fn(&str) -> bool) -> Option<usize> {

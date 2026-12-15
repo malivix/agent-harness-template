@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/runner-bundles.yml
+      - VERSION
+      - tools/release_assets.py
+      - tools/test_release_assets.py
       - tools/runner_bundle.py
       - tools/test_runner_bundle.py
       - tools/ci_runner.py
@@ -30,7 +33,7 @@ jobs:
             target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-          - os: macos-15
+          - os: macos-26
             target: aarch64-apple-darwin
           - os: macos-15-intel
             target: x86_64-apple-darwin
@@ -55,6 +58,9 @@ jobs:
         working-directory: runner
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < ../VERSION)"
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             rustup target add "$TARGET"
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
@@ -67,7 +73,8 @@ jobs:
         run: |
           python=python3
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
-          if [[ "$RUNNER_OS" == macOS ]]; then python=python3.13; fi
+          if [[ "$RUNNER_OS" == macOS ]] && command -v python3.13 >/dev/null; then python=python3.13; fi
+          if [[ "$RUNNER_OS" == Linux ]]; then "$python" -B -m unittest tools.test_release_assets; fi
           binary=runner/target/release/harness
           if [[ "$RUNNER_OS" == Linux ]]; then binary="runner/target/$TARGET/release/harness"; fi
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi

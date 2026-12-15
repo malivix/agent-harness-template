@@ -5731,3 +5731,11 @@ without network access. The worker used a read-only mirror and a local archive.
 Four tools-only restores took 0.095–0.101 s. Upgrade took 1.818 s.
 All five executables reported the pinned revision. Removing the archive stopped setup.
 Check the native workflow builds on target workers before publication.
+
+## Versioned distribution
+
+The owner requested standard tags, GitHub releases, reusable binaries, resources and a public repository boundary.
+This work covers the root instructions, release and installation docs, version files, manifests, CI workflow,
+download and packaging helpers, configuration, sync, tests and generic examples.
+Keep publication separate from PR builds. Verify five tag artifacts, a clean installation, the published downloads
+and the generated installer. Keep hosted CI independent of private infrastructure.

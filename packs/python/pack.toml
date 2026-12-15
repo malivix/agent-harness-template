@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "python"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python: ruff format and check, mypy, pytest with JUnit, pip-audit."
 detect = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"]
 per_unit = true

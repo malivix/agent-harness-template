@@ -121,7 +121,7 @@ pub struct Ci {
     pub install_harness: String,
     /// Optional digest of the installed runner and its source commit.
     pub runner_fingerprint: String,
-    /// Optional gzip source and SHA-256 for the same runner (`file:` or `github:`).
+    /// Optional gzip source and SHA-256 for the same runner (`file:`, `release:` or `github:`).
     pub runner_archive: String,
     /// Require a verified binary. Refuse a custom install or a source build.
     pub require_runner_binary: bool,

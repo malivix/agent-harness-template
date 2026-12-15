@@ -189,6 +189,31 @@ class Runner(unittest.TestCase):
         self.assertEqual((self.root / "bin/harness").read_bytes(), GOOD)
         self.assertEqual(self.image.read_bytes(), data)
 
+    def test_versioned_release_uses_only_the_pinned_version_and_platform(self):
+        data = gzip.compress(GOOD, mtime=0)
+        digest = hashlib.sha256(data).hexdigest()
+        version = (SCRIPT.parents[1] / "VERSION").read_text().strip()
+        arch = "aarch64" if HOST.machine in {"aarch64", "arm64"} else "x86_64"
+        system = "apple-darwin" if HOST.sysname == "Darwin" else "unknown-linux-musl"
+        url = (
+            "https://github.com/malivix/agent-harness-template/releases/download/"
+            f"v{version}/harness-v{version}-{arch}-{system}.gz"
+        )
+        curl = self.root / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            "import sys, pathlib\n"
+            f"assert sys.argv[-1] == {url!r}\n"
+            "sys.stdout.buffer.write(pathlib.Path('payload').read_bytes())\n"
+        )
+        curl.chmod(0o755)
+        (self.root / "payload").write_bytes(data)
+        self.miss(archive="release:" + "0" * 64)
+        self.miss(archive="release:" + digest + "/other")
+        result = self.call(archive="release:" + digest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "bin/harness").read_bytes(), GOOD)
+
     def test_release_is_an_explicit_bounded_download_without_job_credentials(self):
         data = gzip.compress(GOOD, mtime=0)
         digest = hashlib.sha256(data).hexdigest()

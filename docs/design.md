@@ -196,7 +196,7 @@ An untiered `harness check` reads the fast snapshot. It leaves the snapshot unch
 the [same supervisor](../runner/src/verify/cancellation.rs) as CI for the `verify` command.
 Use the socket for cancellation and stop active program groups as in R-191 and R-251.
 Keep the local checkout lock, environment, snapshots, step deadlines and deferred checks.
-Reuse the fast setup limit for each supervised checkout or ledger lock wait.
+Reuse the fast setup limit for the checkout lock. Share a separate setup limit across ledger waits in one report.
 Check cancellation during those waits, before clearing records and between workspace checkouts.
 The tier clock starts after checkout lock acquisition. A later ledger wait cannot undo a published gate.
 Default local runs retain the terminal group. Isolate retries after interruption (R-166).

@@ -5378,3 +5378,15 @@ Check the old worker's ready signal before interruption. Check the original and 
 On macOS, the previous build read stale output after timeout and caller exit, both directly and through a workspace.
 With supervision, all four retries detected the broken input. No late write occurred. Independent repairs passed.
 A detached service or a stopped supervisor can still leave files behind. Keep R-166 isolation.
+
+**Repeated waits.** In two private test builds, use one second as the lock limit.
+Hold `.harness/ledger/ledger.lock` from another process. Run five failing steps with local supervision.
+Count the wait messages. Release the lock and repeat. Check the five failures in each gate.
+
+| Report | Lock held | Lock free |
+| --- | --- | --- |
+| Separate wait per entry | Six waits, 6.71 s | Six entries, 0.20 s |
+| Shared wait, three trials | One wait, 1.18 to 1.66 s | Six entries, 0.20 s |
+
+The real checkout and report limits remain 480 s each. A busy ledger can lose history after the wait expires.
+The gate stays available. A free lock still permits a write after the report budget expires.

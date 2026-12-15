@@ -105,6 +105,7 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
         entry.head.clone_from(&head);
         entry
     };
+    let started = std::time::Instant::now();
     let mut steps = Vec::new();
     for row in rows {
         let end = match row.kind {
@@ -124,13 +125,13 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
         };
         if let Some(entry) = entry {
             // The ledger is a report: a write fault never changes the run.
-            let _ignored = ledger::append(&ledger_root, &stamp(entry)).is_ok();
+            let _ignored = ledger::append_from(&ledger_root, &stamp(entry), started).is_ok();
         }
     }
     let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     run.steps = steps;
     run.summary = format!("{} step outcomes", run.steps.len());
-    let _ignored = ledger::append(&ledger_root, &stamp(run)).is_ok();
+    let _ignored = ledger::append_from(&ledger_root, &stamp(run), started).is_ok();
 }
 
 /// A successful gate can still report findings. Only a matching result with

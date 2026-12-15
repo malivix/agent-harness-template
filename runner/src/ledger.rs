@@ -305,6 +305,15 @@ fn write_anchor(root: &Path, anchor: &Anchor) -> Result<(), HarnessError> {
 /// Returns [`HarnessError::Usage`] for an unknown kind and [`HarnessError::Environment`] when
 /// the folder, the lock or the file cannot be written.
 pub fn append(root: &Path, entry: &Entry) -> Result<(), HarnessError> {
+    append_from(root, entry, std::time::Instant::now())
+}
+
+/// All entries from a single verification report share its lock wait budget.
+pub(crate) fn append_from(
+    root: &Path,
+    entry: &Entry,
+    started: std::time::Instant,
+) -> Result<(), HarnessError> {
     let path = kind_path(root, &entry.kind)?;
     let folder = root.join(FOLDER);
     std::fs::create_dir_all(&folder)
@@ -321,8 +330,11 @@ pub fn append(root: &Path, entry: &Entry) -> Result<(), HarnessError> {
         .write(true)
         .open(&lock_path)
         .map_err(|error| environment(format!("cannot open {}: {error}", lock_path.display())))?;
-    crate::verify::cancellation::wait_for_lock(&lock, crate::verify::cancellation::Lock::Ledger)
-        .map_err(|error| environment(format!("cannot lock {}: {error}", lock_path.display())))?;
+    crate::verify::cancellation::wait_for_lock(
+        &lock,
+        crate::verify::cancellation::Lock::Ledger(started),
+    )
+    .map_err(|error| environment(format!("cannot lock {}: {error}", lock_path.display())))?;
     let prior = anchor(root);
     let want = prior
         .as_ref()

@@ -148,7 +148,7 @@ pub(crate) fn check() -> Result<(), HarnessError> {
 #[derive(Clone, Copy)]
 pub(crate) enum Lock {
     Checkout,
-    Ledger,
+    Ledger(std::time::Instant),
 }
 
 /// Keep verification setup and ledger waits separate from the step deadlines.
@@ -160,11 +160,27 @@ pub(crate) fn wait_for_lock(file: &std::fs::File, lock: Lock) -> std::io::Result
         return file.lock();
     }
     let limit = Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S));
-    let start = Instant::now();
     // Checkout contention was reported by the caller before opening the file.
-    let (name, mut notice) = match lock {
-        Lock::Checkout => ("checkout", None),
-        Lock::Ledger => ("ledger", Some("verify: waiting for the ledger lock")),
+    // The full report shares one clock. An uncontended write needs no wait.
+    let try_now = || match file.try_lock() {
+        Ok(()) => Ok(Some(())),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    };
+    let (start, name) = match lock {
+        Lock::Checkout => (Instant::now(), "checkout"),
+        Lock::Ledger(start) => {
+            if is_cancelled() {
+                return Err(Error::new(ErrorKind::Interrupted, diagnostics().cancelled));
+            }
+            if try_now()?.is_some() {
+                return Ok(());
+            }
+            if start.elapsed() < limit {
+                crate::output::error_line("verify: waiting for the ledger lock")?;
+            }
+            (start, "ledger")
+        }
     };
     let result = crate::child::poll_until(
         || {
@@ -174,16 +190,7 @@ pub(crate) fn wait_for_lock(file: &std::fs::File, lock: Lock) -> std::io::Result
                 limit.saturating_sub(start.elapsed())
             }
         },
-        || match file.try_lock() {
-            Ok(()) => Ok(Some(())),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                if let Some(message) = notice.take() {
-                    crate::output::error_line(message)?;
-                }
-                Ok(None)
-            }
-            Err(std::fs::TryLockError::Error(error)) => Err(error),
-        },
+        try_now,
         std::thread::sleep,
     )?;
     if is_cancelled() {

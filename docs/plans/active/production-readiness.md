@@ -5602,3 +5602,30 @@ The 100 checkout and merge tests passed on macOS ARM64 and in an offline Linux x
 3. Save a record before the next squash. Check the file and digest after merge. Keep missing PR links unconfirmed.
 
 The replay checked the record fields. It cannot establish that the job printed every finding or that anyone reviewed the files.
+
+## Can the probe select the run?
+
+**Proposed (R-287).** All 20 automatic selections matched manual selection. Three squashes had enough evidence for confirmation.
+On 2026-12-15, the [merge probe](../../guide/ci-tools.md#select-a-ci-run) checked ten template squashes and ten from a private Go project.
+The trial omitted the run ID, then replayed the same GitHub responses with the original IDs.
+
+| Evidence | Cases | Result with either selection |
+| --- | ---: | --- |
+| Matching file | 3 | Confirmed |
+| File lacks a digest for visible review notices | 7 | Unconfirmed, `record-notices` |
+| Installed runner, no saved file or live PR link | 10 | Unconfirmed, `record-run-link` |
+
+At most three comparisons ran at once.
+The median comparison took 5.28 s. The additional history request took 0.48 s at the median.
+The trial driver first expected two history reads even on a record mismatch.
+Repeat those seven cases with one expected read. A mismatch stops the probe before confirmation.
+
+At `00dadb6`, all ten files matched the narrower record format.
+At `97dc96a`, seven no longer matched. Never reconstruct a missing digest from a later job.
+A saved record cannot establish an independent review.
+
+1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`.
+   Expect `OK`. The previous CLI required a run ID. Review also found a padded event and noninteger run numbers that passed.
+2. Put a newer failed run ahead of a success. Reverse the order. Both saves must fail.
+3. Start another run during log collection. Check for an error and no file.
+4. Save on an open PR after review. Compare both the file and digest after merge.

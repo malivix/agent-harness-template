@@ -165,14 +165,46 @@ def check_links(run, pr):
             "pr-link-conflict conflicting PR link. Compare both repositories, branches and commits")
 
 
-def check_history(read, run, pr):
-    """Reject competing runs and report whether history still links the PR."""
-    path = f"actions/workflows/ci.yml/runs?head_sha={run['head_sha']}&per_page=100"
+def workflow_history(read, head):
+    """Validate the complete page on both the initial lookup and the final check."""
+    path = f"actions/workflows/ci.yml/runs?head_sha={head}&per_page=100"
     page = read(path)
     rows = page["workflow_runs"]
-    require(len(rows) == page["total_count"], "Run list incomplete. Inspect all pages.")
+    require(isinstance(rows, list) and type(page["total_count"]) is int and len(rows) == page["total_count"],
+            "Run list incomplete. Inspect all pages.")
+    remedy = "inspect the CI runs for this head"
+    if any(not isinstance(row["event"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", row["event"])
+           for row in rows):
+        raise RecordError("selection", "invalid workflow event", remedy)
+    for key in ("id", "run_number"):
+        values = [row[key] for row in rows]
+        if any(type(n) is not int or n <= 0 for n in values):
+            raise RecordError("selection", "invalid run identity", remedy)
+        if len(set(values)) != len(values):
+            raise RecordError("selection", "ambiguous workflow runs", remedy)
+    return [row for row in rows if row["event"] in PR_EVENTS]
+
+
+def select_run(read, pr):
+    """Choose by workflow order before looking at results. Never search for a green run."""
+    rows = workflow_history(read, pr["head"]["sha"])
+    remedy = "inspect the CI runs for this head"
+    if not rows:
+        raise RecordError("selection", "no PR run for this head", remedy)
+    latest = max(rows, key=lambda row: row["run_number"])
+    if outcome(latest) != "success":
+        raise RecordError("selection", "latest PR run unfinished or unsuccessful", remedy)
+    run = read(f"actions/runs/{latest['id']}")
+    check_run(latest["id"], pr, run)
+    check_selection(rows, run, pr)
+    return run
+
+
+def check_selection(rows, run, pr):
+    """Reject competing runs and report whether history still links the PR."""
     selected = [r for r in rows if r["id"] == run["id"]]
     require(len(selected) == 1 and outcome(selected[0]) == "success"
+            and type(run["run_number"]) is int
             and type(selected[0]["run_attempt"]) is int
             and all(selected[0][key] == run[key] for key in
                     ("head_sha", "run_attempt", "run_number", "run_started_at", "event")),
@@ -180,7 +212,7 @@ def check_history(read, run, pr):
     check_run(run["id"], pr, selected[0])
     check_links(selected[0], pr)
     for row in rows:
-        if row["event"] not in PR_EVENTS or row["id"] == run["id"]:
+        if row["id"] == run["id"]:
             continue
         require(row["run_number"] < run["run_number"] and row["status"] == "completed"
                 and timestamp(row["run_started_at"]) < timestamp(run["run_started_at"]),
@@ -238,6 +270,9 @@ def verify_record(path, record):
         raise RecordError("read", "cannot read the record", "use the original file") from None
     require(saved.get("tree") == record["tree"],
             "The merged tree differs from the saved tree. Compare the files.")
+    if "full_protected_sha256" in record and "full_protected_sha256" not in saved:
+        raise RecordError("notices", "the saved record differs and lacks the protected-diff digest",
+                          "inspect the original review and full job. Leave the record unchanged")
     require(saved.keys() == record.keys() and all(
         type(saved[key]) is type(value) and saved[key] == value for key, value in record.items()
     ), "The saved record differs. Compare the PR, job and attempt.")
@@ -332,7 +367,7 @@ def save_or_verify_record(args, read, pr, attempt, pair):
     if args.check_digest is not None and sha256(record_bytes(record)).hexdigest() != args.check_digest:
         raise RecordError("digest", "the merged record differs from the saved digest",
                           "compare the original record with the pull request, job and squash")
-    check_history(read, run, pr)
+    check_selection(workflow_history(read, pair[1]), run, pr)
     if args.save:
         current = read(f"pulls/{args.pr}")
         check_pr(args, current)
@@ -349,7 +384,7 @@ def save_or_verify_record(args, read, pr, attempt, pair):
 def audit_merged(read, attempt, pr, pair, is_linked, is_timely):
     tree = merge_tree(read, pr["merge_commit_sha"], pair[:1])
     compare_checkouts(read, attempt, pr, pair, tree)
-    is_history_linked = check_history(read, attempt.run, pr)
+    is_history_linked = check_selection(workflow_history(read, pair[1]), attempt.run, pr)
     print("The checkout tree matches the squash. No pre-merge record checked.")
     if not is_timely:
         raise RecordError("time", "`required` did not finish before merge",
@@ -414,7 +449,8 @@ def compare(args, pr, run, jobs, read):
 def main(argv=None, read=github):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pr", type=int)
-    parser.add_argument("run", type=int)
+    parser.add_argument("run", type=int, nargs="?",
+                        help="CI run ID. Omit for the latest PR run with both checkout logs")
     parser.add_argument("--reviewed", nargs=2, metavar=("BASE", "HEAD"),
                         help="full commit IDs from the independent review, required for open PRs")
     parser.add_argument("--checkouts", action="store_true",
@@ -430,7 +466,6 @@ def main(argv=None, read=github):
     mode.add_argument("--check-digest", metavar="SHA256",
                       help="compare a squash with the trusted digest printed by --save before merge")
     args = parser.parse_args(argv)
-    run_path = f"actions/runs/{args.run}"
     try:
         if args.check_digest is not None and not re.fullmatch(r"[a-f0-9]{64}", args.check_digest):
             raise RecordError("format", "invalid record digest",
@@ -443,9 +478,20 @@ def main(argv=None, read=github):
         if args.checkouts and not (args.save or args.check or args.check_digest):
             raise CheckoutError("mode", "missing record option",
                                 "use `--checkouts` with `--save`, `--check` or `--check-digest`")
-        run = read(run_path)
-        jobs = read(run_path + "/jobs?per_page=100")
-        pr = read(f"pulls/{args.pr}")
+        selecting = args.run is None
+        if selecting:
+            if not (args.checkouts or args.runner is Runner.INSTALLED or args.audit_merged):
+                raise RecordError("selection", "missing run ID",
+                                  "supply the ID or compare both checkout logs")
+            pr = read(f"pulls/{args.pr}")
+            check_pr(args, pr)
+            run = select_run(read, pr)
+            args.run = run["id"]
+        else:
+            run = read(f"actions/runs/{args.run}")
+        jobs = read(f"actions/runs/{args.run}/jobs?per_page=100")
+        if not selecting:
+            pr = read(f"pulls/{args.pr}")
         return int(not compare(args, pr, run, jobs, read))
     except (OSError, subprocess.SubprocessError):
         print("Cannot read GitHub. Verify the repository, IDs and gh access.")

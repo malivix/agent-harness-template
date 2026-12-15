@@ -47,27 +47,39 @@ Use the [source build check](../plans/active/production-readiness.md#did-both-jo
 for jobs that build a base runner. These checks cover one PR and one squash without a merge queue.
 
 1. In the project checkout, set `template` to a trusted template checkout. Use Python 3.11 or later and GitHub CLI with read access.
-   Set `PR` and `RUN` to the PR and CI run numbers. Use the independent review's full commit IDs for `BASE` and `HEAD`.
+   Set `PR` to the PR number. Use the independent review's full commit IDs for `BASE` and `HEAD`.
    Set `FILE` to a new private file path in an existing folder.
 2. Before merge, run the [probe](../../tools/probe_merge.py) after `required` passes.
 
    ```sh
-   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --reviewed "$BASE" "$HEAD" --save "$FILE"
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" --installed --reviewed "$BASE" "$HEAD" --save "$FILE"
    ```
 
 3. Expect the current preview ID, two installed summaries and `Record SHA-256 <digest>`.
    Resolve missing evidence. Recheck the review and CI before merge if the base or head changes.
-4. After the squash, use the same file and run. Expect exit 0 and this message.
+4. After the squash, use the same file. Expect the same run and attempt, exit 0 and this message.
    `Saved PR link matches the job. The squash tree matches the preview.`
 
    ```sh
-   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --check "$FILE"
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" --installed --check "$FILE"
    ```
 
 Use `--check-digest "$DIGEST"` with the original trusted digest for a second checkout.
 Without a saved record, use `--audit-merged`. A missing PR link leaves the audit unconfirmed.
 The probe reads fast and full. Check other jobs separately. A printed count includes reports.
 It cannot prove which steps passed, that a binary came from a cache or that a review was independent.
+
+### Select a CI run
+
+**Proposed (R-287).** With both checkout logs, omit the run ID for automatic selection.
+The [probe](../../tools/probe_merge.py) checks the highest workflow run number for a PR or PR review on this head.
+A push cannot supply the result. A failed or pending run stops selection. Check for competing retries.
+If the history exceeds one page, inspect all runs separately. Keep the comparison unconfirmed.
+
+To name a run, put its ID after `"$PR"`. Use an ID for checks without both logs.
+An explicit ID cannot override a newer run in a record comparison.
+If you see `record-notices`, the file lacks the digest for the current review notices.
+Check the original full job and review. Keep the file unchanged.
 
 ### Compare step results
 

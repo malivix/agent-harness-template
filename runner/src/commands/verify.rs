@@ -1620,9 +1620,7 @@ fn run_program_step(
     }
     let mut parse = std::borrow::Cow::Borrowed(&step.parse);
     if let Some(path) = report {
-        if !junit::regular(Path::new(&path)) {
-            parser = parsers::generic::missing_junit;
-        }
+        parser = junit::parser(step, Path::new(&path), parser);
         parse.to_mut().report = Some(path);
     }
     let context = ParseContext {

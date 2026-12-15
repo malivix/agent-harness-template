@@ -291,6 +291,8 @@ The runner adjusts the flag before it inserts unit paths.
 It keeps arguments after `--`.
 `{packages}` selects changed units in pack syntax. `{core_packages}` selects units with `core = true`.
 `{diff_file}` names the file with `git diff <merge-base>`. For `parser = "junit"`, use one `{junit}` argument instead of `report` to request a separate XML path per attempt.
+For nextest with the `test` or `test-all` parser, use `--profile NAME --tool-config-file {nextest-junit}` to request a separate store.
+Keep the profile's JUnit path at `junit.xml` and leave `store.dir` unset.
 Other `{` text causes a configuration error.
 
 `<scratch>/quality/<step>.json` lists the step ID, `examined`, state and findings.

@@ -23,10 +23,19 @@ mod gates_file;
 pub use gates_file::{GatesFile, budget};
 
 /// The placeholders an argument may be. Each one is a whole argument.
-pub const PLACEHOLDERS: &[&str] = &["{packages}", "{core_packages}", "{diff_file}", JUNIT_PATH];
+pub const PLACEHOLDERS: &[&str] = &[
+    "{packages}",
+    "{core_packages}",
+    "{diff_file}",
+    JUNIT_PATH,
+    NEXTEST_JUNIT,
+];
 
 /// Reserve one output path per `JUnit` invocation.
 pub(crate) const JUNIT_PATH: &str = "{junit}";
+
+/// Bind a nextest tool configuration to this invocation's report store.
+pub(crate) const NEXTEST_JUNIT: &str = "{nextest-junit}";
 
 /// The largest `timeout_s` of one step.
 pub(crate) const MAX_TIMEOUT_S: u32 = 3600;
@@ -298,12 +307,64 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
     }
 }
 
+/// The profile becomes a directory name. Accept one explicit, literal component.
+pub(crate) fn nextest_profile(args: &[String]) -> Option<&str> {
+    let mut options = args.iter().take_while(|arg| *arg != "--");
+    let mut profile = None;
+    while let Some(arg) = options.next() {
+        if arg.starts_with("-P") || arg.starts_with("--profile=") {
+            return None;
+        }
+        if arg == "--profile" && profile.replace(options.next()?.as_str()).is_some() {
+            return None;
+        }
+    }
+    let name = profile?;
+    if name.is_empty()
+        || name.starts_with('-')
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+    {
+        return None;
+    }
+    Some(name)
+}
+
+fn check_nextest(id: &str, parse: &ParseSpec, args: &[String]) -> Result<(), String> {
+    let mut bindings = args
+        .iter()
+        .enumerate()
+        .filter(|(_, arg)| *arg == NEXTEST_JUNIT);
+    let Some((index, _)) = bindings.next() else {
+        return Ok(());
+    };
+    if matches!(parse.parser_of(id), "test" | "test-all")
+        && bindings.next().is_none()
+        && args[..index]
+            .last()
+            .is_some_and(|arg| arg == "--tool-config-file")
+        && !args[..index].iter().any(|arg| arg == "--")
+        && !args.iter().any(|arg| arg == JUNIT_PATH)
+        && nextest_profile(args).is_some()
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "nextest-junit: step `{id}` needs one nextest report source\n\
+        help: use `--profile NAME --tool-config-file {NEXTEST_JUNIT}` with the test or test-all parser. Use letters, digits, underscores or hyphens in NAME"
+    ))
+}
+
 /// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
 /// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
 /// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
 fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
     let junit_paths = match action {
-        Action::Program { args, .. } => args.iter().filter(|arg| *arg == JUNIT_PATH).count(),
+        Action::Program { args, .. } => {
+            check_nextest(id, parse, args)?;
+            args.iter().filter(|arg| *arg == JUNIT_PATH).count()
+        }
         Action::Check(_) => 0,
     };
     if junit_paths != 0
@@ -530,6 +591,35 @@ mod tests {
         let plain = parse(PROGRAM).unwrap();
         assert_eq!(plain.fast[0].parse, ParseSpec::NONE);
         assert_eq!(plain.fast[0].parse.parser_of("t"), "t");
+    }
+
+    #[test]
+    fn nextest_store_requires_one_profile_and_one_binding() {
+        let tool = "'--tool-config-file','{nextest-junit}'";
+        let valid = format!("'--profile','ci_2-x',{tool}");
+        for name in ["test", "test-all"] {
+            parse(&format!("{PROGRAM}args=[{valid}]\nparser='{name}'\n")).unwrap();
+        }
+        for args in [
+            tool.to_owned(),
+            format!("'--profile','../old',{tool}"),
+            format!("'--profile','',{tool}"),
+            format!("'--profile','a','--profile','b',{tool}"),
+            format!("{valid},'--profile=second'"),
+            format!("'-P','second',{valid}"),
+            format!("{valid},'-Psecond'"),
+            "'--profile','a','{nextest-junit}'".to_owned(),
+            format!("{valid},{tool}"),
+            format!("{valid},'{{junit}}'"),
+            format!("'--profile','a','--',{tool}"),
+        ] {
+            let error = config_message(parse(&format!("{PROGRAM}args=[{args}]\nparser='test'\n")));
+            assert!(error.starts_with("nextest-junit:"), "{error}");
+        }
+        let error = config_message(parse(&format!(
+            "{PROGRAM}args=[{valid}]\nparser='junit'\nmeasure='QM-38'\n"
+        )));
+        assert!(error.starts_with("nextest-junit:"), "{error}");
     }
 
     #[test]

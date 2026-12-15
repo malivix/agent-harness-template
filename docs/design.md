@@ -255,6 +255,8 @@ A unit with its own program steps needs a configured check if the unit contains 
 
 Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressions) and `test-output`.
 With [`{junit}`](packs.md#isolate-junit-reports), the exporter and parser share one path per invocation (R-223).
+For nextest, [`{nextest-junit}`](packs.md#isolate-nextest-reports) assigns one store per invocation (R-304).
+Keep the selected profile. Read only its `junit.xml` in that store. Never fall back to a fixed path.
 Fixed paths remain available. Both JUnit and nextest count one finding per test case with a failed attempt (R-224).
 For both readers, each `failures` or `errors` count on the root or a nested suite must be zero for a clean result (R-303).
 Decode XML references once. Allow a missing count. A repeated or unreadable count cannot establish a pass.

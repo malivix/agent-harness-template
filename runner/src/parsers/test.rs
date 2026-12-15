@@ -7,6 +7,7 @@
 //! `<root>/target/nextest/default/junit.xml` ([nextest `JUnit` support]). That place does not
 //! move with `CARGO_TARGET_DIR`; a 0.9.92 run with the variable set wrote it there.
 //!
+//! With `{nextest-junit}`, read only the report under the invocation's private store.
 //! A run that fails before the tests start, such as on a compile error, writes no report, but
 //! an earlier run's report stays. So a report is not read when its file time or its root
 //! `timestamp` is older than the step's start.
@@ -61,33 +62,46 @@ pub(super) const REPORT_FIX: &str = "check `target/nextest/default/junit.xml` fo
 /// coarse times.
 const CLOCK_SLACK: Duration = Duration::from_secs(2);
 
-/// Reads the `JUnit` report of `cargo nextest run --profile default`.
+/// Reads the `JUnit` report of the selected nextest profile.
 ///
 /// # Errors
 ///
 /// Never; a report that cannot be read gives `examined = 0`.
-#[expect(clippy::unnecessary_wraps, reason = "a ParserFn returns a Result")]
 pub fn parse(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
-    let fix = if output.status == Some(NO_TESTS_RUN) {
+    let path = context.spec.report.as_deref().unwrap_or(REPORT);
+    let parsed = fresh_report(&context.root.join(path), context.started)
+        .and_then(|text| read_report(&text, context));
+    let Some(mut parsed) = parsed else {
+        return missing(output, context);
+    };
+    let extra = exit_finding(output, &parsed.findings, QM, exit_fix(output));
+    parsed.findings.extend(extra);
+    Ok(parsed)
+}
+
+fn exit_fix(output: &ProgramOutput) -> &'static str {
+    if output.status == Some(NO_TESTS_RUN) {
         NO_TEST_FIX
     } else {
         FIX
-    };
-    let parsed = fresh_report(&context.root.join(REPORT), context.started)
-        .and_then(|text| read_report(&text, context));
-    let Some(mut parsed) = parsed else {
-        return Ok(CheckOutput {
-            examined: 0,
-            findings: exit_finding(output, &[], QM, fix).into_iter().collect(),
-            ..CheckOutput::default()
-        });
-    };
-    let extra = exit_finding(output, &parsed.findings, QM, fix);
-    parsed.findings.extend(extra);
-    Ok(parsed)
+    }
+}
+
+/// Keep the process diagnostic even when there is no usable report.
+#[expect(clippy::unnecessary_wraps, reason = "a ParserFn returns a Result")]
+pub(crate) fn missing(
+    output: &ProgramOutput,
+    _: &ParseContext<'_>,
+) -> Result<CheckOutput, HarnessError> {
+    Ok(CheckOutput {
+        findings: exit_finding(output, &[], QM, exit_fix(output))
+            .into_iter()
+            .collect(),
+        ..CheckOutput::default()
+    })
 }
 
 /// The report text, when the file exists and is not older than `started`.

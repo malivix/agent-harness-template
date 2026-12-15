@@ -717,3 +717,39 @@ Run `harness verify fast --ci --step clippy` with a fresh build directory each t
 Compare with a run without the wrapper. Check the [object hashes, compiler errors and times](../plans/active/production-readiness.md#can-cargo-reuse-c-objects-after-a-server-restart).
 Stop the server after each run. Keep cache credentials out of the project and job.
 If the service cannot start, run the original step on a fresh worker. Keep the failure record.
+
+## Find failed links in a scheduled run
+
+Run `harness verify scheduled --ci` with the core `links-online` step in a clean Git checkout.
+On failure, read the `FAIL` line in the job log. A focused run with `--step links-online` works too.
+
+```text
+FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.1,3.1 T4:2.1
+```
+
+| Field | Meaning |
+| --- | --- |
+| commit | Git commit at the start of verification |
+| sha256 | SHA-256 of the exact `links-online.stdout` bytes in the worker's run folder |
+| E4 | Errors in entry 4 of the recursive Git tree, counting from 1 |
+| T4 | Timeouts in the same file |
+| 1.1,3.1 | Line 1 column 1 and line 3 column 1, as reported by Lychee |
+
+Use the commit in the line. Count **all** entries, including symbolic links and submodules.
+From the repository root, find entry 4 with the command below. Replace `COMMIT` with the full ID.
+
+```sh
+git --no-replace-objects ls-tree --full-tree -rz --name-only COMMIT |
+  python3 -c 'import sys; print(repr(sys.stdin.buffer.read().split(b"\0")[4-1]))'
+```
+
+The runner requests JSON for this CI step. Keep the local log private.
+For details, run `harness verify scheduled --step links-online` at that commit.
+The response, timing and order can change on each run. Compare positions across runs.
+Use the checksum only with the original stdout. It cannot prove who ran the tool.
+
+The runner prints `Link locations unavailable` if it cannot build the list.
+Examples include a dirty checkout, a missing position, an untracked source or inconsistent counts.
+The display accepts up to 8 MiB of JSON and 4,096 bytes of location text.
+It never prints a partial list. The normal limit on the number of failed rows still applies.
+Custom tools, formats and parsers keep their usual output. Treat their logs as private.

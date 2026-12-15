@@ -670,6 +670,30 @@ pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError
     Ok(run(root, &["cat-file", "-e", &object])?.status.success())
 }
 
+/// Include HEAD and untracked paths in a single status query.
+pub(crate) fn status_with_head(root: &Path) -> Command {
+    let mut status = command(root, Index::Drop);
+    status.args([
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "--no-ahead-behind",
+        "-z",
+        "--untracked-files=all",
+    ]);
+    status
+}
+
+/// List the recursive tree in Git order with modes and NUL separators.
+pub(crate) fn tree_records(root: &Path, commit: &str) -> Option<Command> {
+    if !is_object_id(commit) {
+        return None;
+    }
+    let mut list = command(root, Index::Drop);
+    list.args(["ls-tree", "-r", "-z", "--full-tree", commit]);
+    Some(list)
+}
+
 /// Build a literal path query. Reject revisions that start with a dash.
 /// A successful query with empty output means the path is absent.
 pub(crate) fn tree_path_command(

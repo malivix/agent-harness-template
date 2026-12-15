@@ -129,7 +129,13 @@ pub(super) fn run(
                 .count();
             append(
                 &mut result,
-                run_segment(input, records, &steps[..count], (&folders, &mut locks))?,
+                run_segment(
+                    input,
+                    records,
+                    &steps[..count],
+                    (&folders, &mut locks),
+                    None,
+                )?,
             );
             steps = &steps[count..];
             continue;
@@ -144,10 +150,10 @@ pub(super) fn run(
                 .spawn_scoped(scope, || {
                     // Only Go commands run here. All Cargo lookups stay on the caller.
                     let mut unused = BaseLocks::new(input.root, input.context.merge_base);
-                    run_segment(input, records, left, (&folders, &mut unused))
+                    run_segment(input, records, left, (&folders, &mut unused), None)
                 })
                 .map_err(|error| failed(&format!("cannot start the worker: {error}")))?;
-            let second = run_segment(input, records, right, (&folders, &mut locks));
+            let second = run_segment(input, records, right, (&folders, &mut locks), None);
             append(
                 &mut result,
                 first.join().map_err(|_panic| failed("worker panicked"))??,

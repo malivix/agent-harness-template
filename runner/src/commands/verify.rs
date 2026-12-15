@@ -63,6 +63,7 @@ use expansion::{PackageInputs, expansion};
 
 mod go_pairs;
 mod junit;
+mod link_locations;
 
 mod pins;
 pub use pins::Unpinned;
@@ -77,6 +78,7 @@ mod run_lock;
 
 mod runner_pin;
 
+mod step_log;
 mod step_results;
 mod step_time;
 pub use step_time::StepTime;
@@ -694,7 +696,15 @@ fn execute_plan(
     {
         go_pairs::run(run, records, &expanded)?
     } else {
-        run_steps_in(run, records, &expanded)?
+        let scheduled = measured
+            .0
+            .as_ref()
+            .filter(|_| options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate)
+            .map(|commit| logs::MeasuredHead {
+                commit: commit.clone(),
+                clean: measured.1,
+            });
+        run_steps_in(run, records, &expanded, scheduled.as_ref())?
     };
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
@@ -1274,17 +1284,18 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
 pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
     let scratch = crate::config::project::scratch_of(input.root);
     let records = RecordPaths::from_scratch(input.root, &scratch);
-    run_steps_in(input, &records, &per_unit::split(input))
+    run_steps_in(input, &records, &per_unit::split(input), None)
 }
 
 fn run_steps_in(
     input: &RunInput<'_>,
     records: &RecordPaths<'_>,
     expanded: &[per_unit::Invocation<'_>],
+    scheduled: Option<&logs::MeasuredHead>,
 ) -> Result<RunResult, HarnessError> {
     let folders = input.expansion.folders();
     let mut locks = BaseLocks::new(input.root, input.context.merge_base);
-    run_segment(input, records, expanded, (&folders, &mut locks))
+    run_segment(input, records, expanded, (&folders, &mut locks), scheduled)
 }
 
 /// Keep the folder index and base lockfile answers across serial segments.
@@ -1293,6 +1304,7 @@ fn run_segment(
     records: &RecordPaths<'_>,
     expanded: &[per_unit::Invocation<'_>],
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
+    scheduled: Option<&logs::MeasuredHead>,
 ) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
@@ -1315,7 +1327,8 @@ fn run_segment(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let (row, wall) = run_one(input, invocation, (folders, locks), left, folder)?;
+            let output = step_log::StepLog::new(input.run_dir, folder, &planned.step, scheduled);
+            let (row, wall) = run_one(input, invocation, (folders, locks), left, output)?;
             walls.push(wall);
             rows.push(row);
         }
@@ -1352,17 +1365,16 @@ fn run_one(
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     left: Option<Duration>,
-    folder: &Path,
+    mut output: step_log::StepLog<'_>,
 ) -> Result<(Row, StepTime), HarnessError> {
     let step = &invocation.planned.step;
-    let log = input.run_dir.join(format!("{}.log", step.id));
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
     let mut ran = None;
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => {
             write_log(
-                &log,
+                &output.path,
                 "xtask: the tier deadline passed before this step started\n",
             )?;
             Ending::DeadlineBeforeStart {
@@ -1375,40 +1387,41 @@ fn run_one(
                 (begun, step.timeout_s),
                 input.place,
             );
-            builtin::run_check(input, id, &log, &mut check)?
+            builtin::run_check(input, id, &output.path, &mut check)?
         }
         (Action::Program { .. }, _) => {
-            let (ending, launched) =
-                run_program_step(input, invocation, (folders, locks), (begun, left), &log)?;
+            let (ending, launched) = run_program_step(
+                input,
+                invocation,
+                (folders, locks),
+                (begun, left),
+                &mut output,
+            )?;
             ran = launched;
             ending
         }
     };
-    let ending = past_deadline(input, ending, &log)?;
+    let ending = past_deadline(input, ending, &output.path)?;
     let deadline_before_start = matches!(ending, Ending::DeadlineBeforeStart { .. });
     let wall = if deadline_before_start {
         Duration::ZERO
     } else {
         begun.elapsed()
     };
-    let tail = match (&step.action, &ending) {
-        (Action::Program { .. }, _) | (_, Ending::TimedOut { .. }) => {
-            logs::read_tail(&log, TAIL_LINES)
-        }
-        (Action::Check(_), _) => Vec::new(),
-    };
+    let tail = output.tail(step, &ending);
     let (mut row, record) = render::run_row(
         &StepEnd {
             step,
             ending: &ending,
             wall,
             quality: input.quality,
-            log: &log,
+            log: &output.path,
             tail: &tail,
         },
         check.incomplete,
     );
-    logs::write_record_in(folder, &record)?;
+    output.present(&mut row, &ending, input.quality);
+    logs::write_record_in(output.folder, &record)?;
     if row.kind.fails()
         && let Some(path) = ran
         && let Some(note) = fallback_note(input, step, &path)
@@ -1506,8 +1519,9 @@ fn run_program_step(
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     (begun, left): (Instant, Option<Duration>),
-    log: &Path,
+    output: &mut step_log::StepLog<'_>,
 ) -> Result<(Ending, Option<PathBuf>), HarnessError> {
+    let log = &output.path;
     let step = &invocation.planned.step;
     let Action::Program { program, args } = &step.action else {
         return Err(config(format!("step {} has no program", step.id)));
@@ -1536,7 +1550,10 @@ fn run_program_step(
             None,
         ));
     }
-    let (argv, report) = invocation.arguments(input, folders, configured?)?;
+    let (mut argv, report) = invocation.arguments(input, folders, configured?)?;
+    if output.locations.is_some() {
+        argv.splice(0..0, ["--format=json".to_owned()]);
+    }
     let mut parser = parsers::find_in(input.parsers, step.parse.parser_of(&step.id))
         .ok_or_else(|| config(format!("no parser for step {}", step.id)))?;
     let env = step_env(input, step)?;
@@ -1557,12 +1574,15 @@ fn run_program_step(
         env,
         cwd: step_folder(input, step),
         timeout: remaining,
-        log: log.to_path_buf(),
+        log: log.clone(),
     };
     let limit = deadline.limit;
     let started = SystemTime::now();
-    let run = run_step::run_program_at(&spec, input.place);
+    let mut run = run_step::run_program_at(&spec, input.place);
     crate::verify::cancellation::check()?;
+    if let Some(locations) = &mut output.locations {
+        locations.redact(input.root, &mut run, deadline);
+    }
     let mut parse = std::borrow::Cow::Borrowed(&step.parse);
     if let Some(path) = report {
         if !junit::regular(Path::new(&path)) {

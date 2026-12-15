@@ -69,6 +69,12 @@ The [tests](test_ci_releases.py) cover concurrent fills, corrupt and oversized f
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
 
+**Protected paths (R-286).** The same status can accompany different review notices.
+Hash the examined count, finding count and ordered visible rows. Omit the time and worker log location.
+Keep paths and reasons out of the record and console. Treat the digest as private. It can reveal a guessed list.
+The reader cannot compare unprinted rows or prove approval.
+See `test_protected_notices_bind_the_visible_rows_and_totals` in the [checkout tests](test_ci_checkouts.py).
+
 **Installed jobs (R-266).** A single summary could hide a missing base run. Require explicit `--installed`
 and the installed header in both jobs. Bind the mode to the saved record. Keep the two-pass reader separate.
 Reject an extra summary, a deferred result or conflicting checkout IDs. Print counts without paths or environment values.

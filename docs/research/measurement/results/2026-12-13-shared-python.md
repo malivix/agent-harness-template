@@ -6,7 +6,7 @@ Date: 2026-12-13
 Recheck: 2027-03-13
 Scope: Small choice. Compare three local maps with the same skills and checks. Exclude installation, merge authority and team performance.
 
-**Keep the [ten-line example](../../../guide/short-agent-map.txt) for local work.**
+**Keep the [ten-line example](https://github.com/malivix/agent-harness-template/blob/54dd43ee81896213af0c16fe0220b5ea6e3087249f57c99811b2bb2175b5f86a/docs/guide/short-agent-map.txt) for local work.**
 Confirm that the project command reaches each affected package. Keep the controls in managed projects.
 A separate [installation trial](#can-the-fast-check-miss-a-consumer) found a failure outside the default test selection.
 

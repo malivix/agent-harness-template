@@ -102,7 +102,7 @@ def read_job(log, tier, steps, base, runner=Runner.SOURCE):
         raise CheckoutError("commit", f"missing `{tier}` checkout commit")
     report = lines[verify + 1:cleanup]
     if runner is Runner.INSTALLED:
-        return JobReport(commit, None, installed_summary(report, tier), None)
+        return JobReport(commit, None, read_installed_summary(report, tier), None)
     if INSTALLED in report:
         raise CheckoutError("report", f"unexpected installed runner in `{tier}`")
     return JobReport(commit, *summaries(report, tier, base))
@@ -170,7 +170,7 @@ def step_times(line):
     return True
 
 
-def without_times(report, tier):
+def remove_step_times(report, tier):
     times = [i for i, line in enumerate(report) if line.startswith("Slowest steps")]
     if times:
         if times != [len(report) - 2] or not step_times(report[-2]):
@@ -179,14 +179,14 @@ def without_times(report, tier):
     return report
 
 
-def installed_summary(report, tier):
+def read_installed_summary(report, tier):
     """An installed runner runs the default core steps in a single pass."""
     error = CheckoutError("report", f"unexpected `{tier}` installed runner report")
     marker = position(report, INSTALLED, tier)
-    if not marker or report[marker - 1] != "##[endgroup]":
+    if marker < 3 or report[marker - 1] != "##[endgroup]":
         raise error
     command = f"harness verify {tier} --ci"
-    if marker < 3 or report[0] not in (command, f"\x1b[36;1m{command}\x1b[0m"):
+    if report[0] not in (command, f"\x1b[36;1m{command}\x1b[0m"):
         raise error
     if not report[1].startswith("shell: "):
         raise error
@@ -196,7 +196,7 @@ def installed_summary(report, tier):
         raise error
     if sum(line.count(" skipped. Logs: ") for line in report) != 1:
         raise error
-    body = without_times(report[marker + 1:], tier)
+    body = remove_step_times(report[marker + 1:], tier)
     if not body:
         raise error
     total = SUMMARY.fullmatch(body[-1])
@@ -212,7 +212,7 @@ def installed_summary(report, tier):
 def summaries(report, tier, base):
     """Match the two final summaries to their headers and reject extra results."""
     build = build_time(report, tier, base)
-    report = without_times(report, tier)
+    report = remove_step_times(report, tier)
     markers = ("merge-base run:", "branch run:", "##[group]Run ")
     headers = [line for line in report if line.startswith(markers)]
     if (headers != ["merge-base run: " + base, BRANCH] or len(report) < 4

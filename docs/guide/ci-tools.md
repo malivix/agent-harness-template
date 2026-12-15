@@ -54,9 +54,10 @@ for jobs that build a base runner. These checks cover one PR and one squash with
    python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --reviewed "$BASE" "$HEAD" --save "$FILE"
    ```
 
-3. Expect the current preview ID, two installed summaries and a record digest.
+3. Expect the current preview ID, two installed summaries and `Record SHA-256 <digest>`.
    Resolve missing evidence. Recheck the review and CI before merge if the base or head changes.
-4. After the squash, use the same file and run. Expect exit 0 and a matching tree.
+4. After the squash, use the same file and run. Expect exit 0 and this message.
+   `Saved PR link matches the job. The squash tree matches the preview.`
 
    ```sh
    python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --check "$FILE"

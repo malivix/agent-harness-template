@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::exit::HarnessError;
 use crate::output;
+use crate::verify::cancellation;
 
 /// Held for the whole run. Dropping it releases the lock.
 #[derive(Debug)]
@@ -42,7 +43,12 @@ fn open(root: &Path) -> Result<File, HarnessError> {
 fn lock_error(root: &Path, error: &std::io::Error) -> HarnessError {
     HarnessError::Environment {
         what: format!("cannot lock {}: {error}", lock_path(root).display()),
-        install: "check that the file system supports file locks".to_owned(),
+        install: if error.kind() == std::io::ErrorKind::TimedOut {
+            "wait for the other run or use a separate checkout"
+        } else {
+            "check that the file system supports file locks"
+        }
+        .to_owned(),
     }
 }
 
@@ -62,7 +68,9 @@ fn try_acquire(root: &Path) -> Result<Option<RunLock>, HarnessError> {
 ///
 /// Returns [`HarnessError::Environment`] when the lock file cannot be opened or locked.
 pub(super) fn acquire(root: &Path) -> Result<RunLock, HarnessError> {
+    cancellation::check()?;
     if let Some(lock) = try_acquire(root)? {
+        cancellation::check()?;
         return Ok(lock);
     }
     output::error_line("verify: another verify runs in this checkout; waiting for it").map_err(
@@ -72,7 +80,9 @@ pub(super) fn acquire(root: &Path) -> Result<RunLock, HarnessError> {
         },
     )?;
     let file = open(root)?;
-    file.lock().map_err(|error| lock_error(root, &error))?;
+    let held = cancellation::wait_for_lock(&file, cancellation::Lock::Checkout);
+    cancellation::check()?;
+    held.map_err(|error| lock_error(root, &error))?;
     Ok(RunLock { _file: file })
 }
 

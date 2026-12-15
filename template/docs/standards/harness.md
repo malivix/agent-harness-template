@@ -183,12 +183,19 @@ Each timed stream can supply up to 128 MiB. Cleanup can take more time.
 Other built-in work can continue until it returns. The runner rejects late results.
 A full-tier check without `timeout_s` has no step deadline. Both discovery checks omit it by default.
 
-On Linux and macOS, `--ci` uses `/bin/kill` to stop the timed-out program's process group.
-It sends up to two TERM requests so the program can stop its own test groups.
+On Linux and macOS, run `HARNESS_SUPERVISE_LOCAL=1 harness verify fast` for local checks that start workers.
+The same option applies to `full` and `scheduled`. Local checks keep the checkout lock.
+A supervised checkout lock wait uses the 480 s setup limit. All ledger writes in one report share a separate 480 s limit.
+The tier clock starts after the checkout lock is available. The ledger is a report.
+A completed gate remains valid if the caller stops during a later ledger write.
+CI-only steps still defer. If the caller stops the CLI, the verifier checks for cancellation before it publishes a gate.
+
+On these systems, supervised local runs and `--ci` use `/bin/kill` to stop the active program group on timeout or cancellation.
+The verifier sends up to two TERM requests so the program can stop its own test groups.
 It then sends KILL to the original group. The timeout stays a failure.
 If the group already exited, the last signal can report an error.
-Other hosts and local runs stop only the direct child. Detached workers can survive.
-After `ci-group-timeout`, `step-reap-timeout` or an interrupted verifier, retry in a fresh checkout.
+Other hosts and default local runs stop only the direct child on timeout. Detached workers can survive.
+After `local-group-timeout`, `ci-group-timeout`, `step-reap-timeout` or an interrupted verifier, retry in a fresh checkout.
 Use separate build and report folders.
 
 Find step results in `<scratch>/quality/<step>.json` ([HAR-11](#har-11-read-results-from-parsed-output)).

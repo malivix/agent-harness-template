@@ -1798,3 +1798,36 @@ fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
 
 #[cfg(unix)]
 mod go_pairs;
+
+#[test]
+fn ledger_failures_and_summary_share_one_lock_budget() {
+    let fixture = Fixture::new("ledger_wait_budget");
+    let root = fixture.root();
+    let context = context(root);
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let records = RecordPaths::new(root, context.project);
+    let run = input(root, &[], &context, &quality, &[]);
+    // Give the report a distinct clock origin. No real wait or clock resolution assumption.
+    let started = Instant::now() + Duration::from_secs(60);
+    let facts = ledger_rows::RunFacts {
+        paths: &records,
+        tier: "fast",
+        run: &run,
+        now: 0,
+        started,
+    };
+    let rows = [RowKind::Fail, RowKind::Unknown].map(|kind| Row {
+        id: format!("check-{kind:?}"),
+        kind,
+        lines: vec!["failed".to_owned()],
+    });
+    let mut writes = Vec::new();
+    ledger_rows::record(&facts, &rows, |dir, entry, start| {
+        writes.push((entry.kind.clone(), start));
+        crate::ledger::append_from(dir, entry, start)
+    });
+    assert_eq!(
+        writes,
+        ["verify", "verify", "run"].map(|kind| (kind.to_owned(), started))
+    );
+}

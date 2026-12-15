@@ -5347,3 +5347,46 @@ the default exit delay detected three races in three runs. A zero delay missed a
 | Three local CI cancellation trials | After both test programs signaled startup, stopping the caller stopped both children. No run wrote a completed gate. |
 
 These measurements cover independent fixtures. They do not predict hosted CI time or cover tests that share a service.
+
+## Can local agents release a build lock?
+
+**Proposed (R-276).** A CI log showed three consecutive Cargo lock waits after one Clippy timeout.
+It used a runner from before [R-191](#can-one-ci-timeout-block-the-next-check).
+The logs did not identify the lock holder. A local trial reproduced the sequence with one waiting command.
+
+1. In `runner/`, run `cargo test --locked --offline --test ci_base supervised_local` on Linux or macOS.
+   Expect five passes. Before the change, the worker held the lock after timeout and after caller exit.
+   A cancelled verifier also waited for the checkout or ledger lock.
+   Check that a cancelled waiter exits while the lock remains held. In a workspace, the next checkout stays untouched.
+2. In a disposable Cargo workspace, use two independent packages. Give each a two-second local step
+   with `cargo clippy --offline --locked -p <package> --all-targets`. Add one deferred step.
+   In the first build script, signal startup and wait up to 12 seconds for a release file.
+   In the second library, plant `compile_error!("SECOND_MARKER");`.
+3. Name the steps `first`, `second` and `remote`. Run `harness verify fast --step first --step second --step remote`.
+   Release the first build after the run.
+   Repeat with `HARNESS_SUPERVISE_LOCAL=1` in a fresh copy. Repair the second library and repeat.
+
+| Local trial on macOS and Linux ARM64 | First command | Second command | CI-only step |
+| --- | --- | --- | --- |
+| Default or previous build | Timeout | Timeout waiting for the build lock | Deferred |
+| Supervised | Timeout | Reported the planted compile error | Deferred |
+| Supervised after repair | Timeout | Passed | Deferred |
+
+For the [interruption trial](#can-a-stopped-verifier-change-a-later-result), use a disposable copy of the probe.
+Let the retry read its output after the bounded wait even if the old worker never writes.
+Check the old worker's ready signal before interruption. Check the original and new file contents after each retry.
+On macOS, the previous build read stale output after timeout and caller exit, both directly and through a workspace.
+With supervision, all four retries detected the broken input. No late write occurred. Independent repairs passed.
+A detached service or a stopped supervisor can still leave files behind. Keep R-166 isolation.
+
+**Repeated waits.** In two private test builds, use one second as the lock limit.
+Hold `.harness/ledger/ledger.lock` from another process. Run five failing steps with local supervision.
+Count the wait messages. Release the lock and repeat. Check the five failures in each gate.
+
+| Report | Lock held | Lock free |
+| --- | --- | --- |
+| Separate wait per entry | Six waits, 6.71 s | Six entries, 0.20 s |
+| Shared wait, three trials | One wait, 1.18 to 1.66 s | Six entries, 0.20 s |
+
+The real checkout and report limits remain 480 s each. A busy ledger can lose history after the wait expires.
+The gate stays available. A free lock still permits a write after the report budget expires.

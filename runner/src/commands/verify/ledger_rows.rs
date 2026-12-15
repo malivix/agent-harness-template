@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
+use std::time::Instant;
 
 use super::{RecordPaths, RunInput};
 use crate::config::gates::Action;
@@ -32,6 +33,8 @@ pub(super) struct RunFacts<'a> {
     pub run: &'a RunInput<'a>,
     /// The clock, in Unix seconds.
     pub now: u64,
+    /// A single monotonic start for all lock waits in this report.
+    pub started: Instant,
 }
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
@@ -41,8 +44,9 @@ pub(super) fn record_run(paths: &RecordPaths<'_>, tier: Tier, run: &RunInput<'_>
         tier: tier.name(),
         run,
         now: crate::clock::now(),
+        started: Instant::now(),
     };
-    record(&facts, rows);
+    record(&facts, rows, ledger::append_from);
 }
 
 /// Writes one record for a run that stopped on `error` before its rows: `config-error` for a
@@ -54,6 +58,9 @@ pub(super) fn record_error(
     error: &HarnessError,
     vars: &[(OsString, OsString)],
 ) {
+    if crate::verify::cancellation::is_cancelled() {
+        return;
+    }
     let class = match error {
         HarnessError::Config { .. } => Class::ConfigError,
         HarnessError::Environment { .. } => Class::ToolMissing,
@@ -73,7 +80,11 @@ pub(super) fn record_error(
 }
 
 /// Writes the records of `rows`, ignoring any fault.
-pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
+pub(super) fn record(
+    facts: &RunFacts<'_>,
+    rows: &[Row],
+    mut append: impl FnMut(&Path, &Entry, Instant) -> Result<(), HarnessError>,
+) {
     let (ledger_root, repo) = ledger::location_for(facts.paths.root, Some(facts.run.tools_root));
     let session = ledger::session_of(facts.run.parent_env);
     let head = if facts.run.context.staged {
@@ -121,13 +132,13 @@ pub(super) fn record(facts: &RunFacts<'_>, rows: &[Row]) {
         };
         if let Some(entry) = entry {
             // The ledger is a report: a write fault never changes the run.
-            let _ignored = ledger::append(&ledger_root, &stamp(entry)).is_ok();
+            let _ignored = append(&ledger_root, &stamp(entry), facts.started).is_ok();
         }
     }
     let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     run.steps = steps;
     run.summary = format!("{} step outcomes", run.steps.len());
-    let _ignored = ledger::append(&ledger_root, &stamp(run)).is_ok();
+    let _ignored = append(&ledger_root, &stamp(run), facts.started).is_ok();
 }
 
 /// A successful gate can still report findings. Only a matching result with

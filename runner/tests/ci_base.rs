@@ -2057,20 +2057,7 @@ timeout_s = 1
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn cancelled_ci_releases_the_worker_build_lock() {
-        let gate = r#"[[fast]]
-id = "worker"
-program = "step-probe"
-args = ["worker"]
-parser = "exit-code"
-measure = "QM-38"
-timeout_s = 60
-"#;
-        let repo = workspace("ci-cancel-worker", &format!("{HEAD}{gate}"));
-        repo.write("README.md", "change\n");
-        repo.commit("change");
-        let bin = repo.root.join(".harness/tools/bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
+        let repo = cancellation_workspace("ci-cancel-worker");
         interrupt(
             &repo,
             &repo.root,
@@ -2089,6 +2076,132 @@ timeout_s = 60
             log.contains("CI verification cancelled") && !log.contains("timeout after"),
             "{log}"
         );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn cancellation_workspace(name: &str) -> Repo {
+        let gate = r#"[[fast]]
+id = "worker"
+program = "step-probe"
+args = ["worker"]
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 60
+"#;
+        let repo = workspace(name, &format!("{HEAD}{gate}"));
+        repo.write("README.md", "change\n");
+        repo.commit("change");
+        let bin = repo.root.join(".harness/tools/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
+        repo
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    const LOCAL_SUPERVISION: &[(&str, &str)] = &[("HARNESS_SUPERVISE_LOCAL", "1")];
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn supervised_local_cancellation_releases_the_build_lock() {
+        let repo = cancellation_workspace("local-cancel-worker");
+        interrupt(
+            &repo,
+            &repo.root,
+            &["verify", "fast", "--step", "worker"],
+            LOCAL_SUPERVISION,
+            InterruptedAt::Worker,
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn supervised_local_waiter_exits_while_the_lock_is_held() {
+        let repo = timeout_workspace("local-wait");
+        cancel_waiter(&repo, &repo.root, &["verify", "fast"]);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn supervised_local_workspace_stops_before_the_next_checkout() {
+        let repo = timeout_workspace("first");
+        let parent = repo.root.parent().unwrap();
+        std::fs::create_dir_all(parent.join("harness")).unwrap();
+        std::fs::write(
+            parent.join("harness/workspace.toml"),
+            "version=1\n[[repo]]\npath='first'\n[[repo]]\npath='second'\n",
+        )
+        .unwrap();
+        let other = parent.join("second");
+        std::fs::create_dir_all(other.join("target/quality")).unwrap();
+        let saved = other.join("target/quality/next.json");
+        std::fs::write(&saved, "prior result").unwrap();
+        cancel_waiter(&repo, parent, &["verify", "fast", "--all-repos"]);
+        assert!(!other.join(".artifacts/verify.lock").exists());
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), "prior result");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn cancel_waiter(repo: &Repo, cwd: &Path, args: &[&str]) {
+        cancel_during_lock(repo, cwd, args, ".artifacts/verify.lock", "waiting for it");
+        assert_no_completed_gate(repo);
+        let saved = repo.root.join("target/quality/worker.json");
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), "prior result");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn supervised_local_ledger_wait_ends_after_caller_exit() {
+        let repo = workspace("local-ledger-wait", &format!("{HEAD}{FAILING}"));
+        repo.write("README.md", "change\n");
+        repo.commit("change");
+        cancel_during_lock(
+            &repo,
+            &repo.root,
+            &["verify", "fast", "--step", "fmt"],
+            ".harness/ledger/ledger.lock",
+            "waiting for the ledger lock",
+        );
+        assert!(!repo.root.join(".harness/ledger/run.jsonl").exists());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn cancel_during_lock(repo: &Repo, cwd: &Path, args: &[&str], file: &str, waiting: &str) {
+        use std::io::{BufRead, BufReader, Read};
+        use std::time::Duration;
+        const LIMIT: Duration = Duration::from_secs(5);
+        repo.write(file, "");
+        let lock = std::fs::File::open(repo.root.join(file)).unwrap();
+        lock.lock().unwrap();
+        let mut caller = repo
+            .command(Path::new(env!("CARGO_BIN_EXE_harness")))
+            .current_dir(cwd)
+            .args(args)
+            .envs(LOCAL_SUPERVISION.iter().copied())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pipe = caller.stderr.take().unwrap();
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        let reader = std::thread::Builder::new()
+            .spawn(move || {
+                let mut input = BufReader::new(pipe.take(65_536));
+                let mut line = String::new();
+                input.read_line(&mut line).unwrap();
+                send.send(line).unwrap();
+                drop(send.send(std::io::read_to_string(input).unwrap()));
+            })
+            .unwrap();
+        let notice = receive.recv_timeout(LIMIT);
+        repo.write("target/quality/worker.json", "prior result");
+        caller.kill().unwrap();
+        assert!(!caller.wait().unwrap().success());
+        let errors = receive.recv_timeout(LIMIT);
+        lock.unlock().unwrap();
+        assert!(notice.unwrap().contains(waiting));
+        let errors = errors.expect("cancelled verifier still waiting for the lock");
+        reader.join().unwrap();
+        assert!(errors.contains("local verification cancelled"), "{errors}");
+        assert!(!errors.contains(waiting), "{errors}");
     }
 
     /// The lister exits but its worker still holds both the pipe and the lock.
@@ -2236,14 +2349,19 @@ exec git "$@"
         }
         let errors = receive
             .recv_timeout(Duration::from_secs(5))
-            .expect("CI verifier did not finish cleanup")
+            .expect("verifier did not finish cleanup")
             .unwrap();
         reader.join().unwrap();
         build
             .try_lock()
-            .expect("cancelled CI left a worker holding the build lock");
+            .expect("cancelled verifier left a worker holding the build lock");
         assert_no_completed_gate(repo);
-        assert!(errors.contains("CI verification cancelled"), "{errors}");
+        let expected = if args.contains(&"--ci") {
+            "CI verification cancelled"
+        } else {
+            "local verification cancelled"
+        };
+        assert!(errors.contains(expected), "{errors}");
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -2264,6 +2382,34 @@ exec git "$@"
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn ci_timeout_releases_a_worker_build_lock() {
+        let repo = timeout_workspace("ci-worker-lock");
+        check_worker_lock(&repo);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn check_worker_lock(repo: &Repo) {
+        check_worker_lock_with(
+            repo,
+            &[
+                "verify", "fast", "--ci", "--step", "worker", "--step", "next",
+            ],
+            PULL,
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn supervised_local_timeout_releases_the_build_lock() {
+        let repo = timeout_workspace("local-worker-lock");
+        check_worker_lock_with(
+            &repo,
+            &["verify", "fast", "--step", "worker", "--step", "next"],
+            LOCAL_SUPERVISION,
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn timeout_workspace(name: &str) -> Repo {
         let gate = |id| {
             format!(
                 r#"[[fast]]
@@ -2276,29 +2422,21 @@ timeout_s = 1
 "#
             )
         };
-        let repo = workspace(
-            &format!("ci-worker-lock-{}", std::process::id()),
-            &format!("{HEAD}{}{}", gate("worker"), gate("next")),
-        );
+        let repo = workspace(name, &format!("{HEAD}{}{}", gate("worker"), gate("next")));
         repo.write("README.md", "change\n");
         repo.commit("change");
-        check_worker_lock(&repo);
+        repo
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn check_worker_lock(repo: &Repo) {
+    fn check_worker_lock_with(repo: &Repo, args: &[&str], vars: &[(&str, &str)]) {
         let bin = repo.root.join(".harness/tools/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_step-probe"), bin.join("step-probe")).unwrap();
         repo.write("build.lock", "");
         let release = std::fs::File::create(repo.root.join("release.lock")).unwrap();
         release.lock().unwrap();
-        let output = repo.xtask(
-            &[
-                "verify", "fast", "--ci", "--step", "worker", "--step", "next",
-            ],
-            PULL,
-        );
+        let output = repo.xtask(args, vars);
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(1), "{text}");
         assert!(text.contains("FAIL      worker: timeout"), "{text}");

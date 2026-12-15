@@ -22,7 +22,8 @@ Each step runs what the project set up, and is a SKIP row in a project that does
 | `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
 | `test-lists` | `vitest list` | vitest | QM-40 | report |
 
-The fast steps can use up to 180 seconds, or 205 seconds with a Svelte check. Keep the TypeScript compiler step.
+The fast steps can use up to 180 seconds, or 205 seconds with a Svelte check. Keep the TypeScript compiler step: `ts-types` and `ts-svelte` each caught a fault that the other missed.
+A `lint` script that calls prettier runs prettier twice. Keep both runs: `ts-format` checks only code files and reports each file.
 
 Generate imported types before you run `ts-svelte`. Include components and code in `tsconfig.json`.
 For a JavaScript unit, set the config path in the gate to its `jsconfig.json`.
@@ -41,3 +42,4 @@ Errors fail the check. Warnings stay in the log. A pass needs a final count of a
 ## 3. Tools
 
 The tools are the unit's devDependencies, pinned by its lock file; the pack pins none. A step runs the copy in `<unit>/node_modules/.bin`, or in that folder of a parent up to the repository root. The generated CI workflow installs the dependencies first.
+The pack does not set the Node version. A project that needs one sets it in its own `[ci] setup` line and package manager settings.

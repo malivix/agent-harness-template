@@ -70,6 +70,7 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
    Never override. Review protected changes. Require owner review of this head for ADR acceptance or when project rules require it.
 3. Merge when eligible at T2. For a required merge queue, run `gh pr merge <number> --match-head-commit <reviewed-sha>`.
    Wait for merge. Skip step 4.
+   While CI or a long check runs, continue independent work. Use the forge or client watch command once.
 4. Prepare the direct squash. You can compare both CI checkouts with the current preview.
    Save the PR title as `title`. Put the reason and final trailers in a body file.
    Combine title, blank line and body in a separate file. Run `harness commit-msg <file>` on it.

@@ -170,7 +170,7 @@ fn read(root: &Path, path: &str) -> Result<(String, toml::Table), HarnessError> 
     Ok((text, table))
 }
 
-/// Puts `pack` where `init` would: on the root, or on the units that hold its files. A pack
+/// Puts `pack` on the same root and units as `init`. A pack
 /// that the project names already stays where it is.
 fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessError> {
     let name = &pack.meta.name;
@@ -179,13 +179,16 @@ fn place(root: &Path, pack: &Pack, mut text: String) -> Result<String, HarnessEr
         return Ok(text);
     }
     let choice = detect::choose_with_units(root, &[pack], Asked::Named, &project.units);
-    if choice.units.is_empty() {
-        return lists::extend(
+    if choice.root.contains(name) {
+        text = lists::extend(
             &text,
             "project",
             "packs",
             &[toml::Value::String(name.clone())],
-        );
+        )?;
+    }
+    if choice.units.is_empty() {
+        return Ok(text);
     }
     let existing: BTreeSet<_> = project
         .units

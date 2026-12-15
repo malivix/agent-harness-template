@@ -2,7 +2,7 @@
 
 Status: **Proposed**
 Owner: the owner
-Date: 2026-12-14
+Date: 2026-12-15
 
 Use the Go pack with the project standards.
 
@@ -14,10 +14,16 @@ Use the Go pack with the project standards.
 | `go-vet` | `go vet` | QM-05 | gate |
 | `go-test` | `gotestsum` with a JUnit report | QM-38 | gate |
 | `go-lint` | `golangci-lint run` (v2 text output) | QM-05 | gate, full tier |
+| `go-race` | `gotestsum` with `go test -race -count=1 ./...` | QM-38 | gate, full tier |
 | `go-vuln` | `govulncheck` | QM-64 | report, CI only |
 | `test-lists` | `go test -list . ./...` | QM-40 | report |
 
 Each step runs in the module folder.
+The full race check runs in each configured Go module.
+Compare the `go.mod` paths with the `go-race` steps in `harness/gates.toml`.
+The check needs a [supported platform and cgo](https://go.dev/doc/articles/race_detector#Requirements).
+Install a C compiler on systems other than macOS.
+The detector can only find races on paths that the tests run.
 
 ## 2. Rule mappings
 

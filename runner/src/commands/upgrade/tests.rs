@@ -402,6 +402,42 @@ fn core_project(fixture: &Fixture) -> Source {
     source::open(&source::built_in()).unwrap()
 }
 
+#[test]
+fn nested_go_modules_keep_their_own_tests_on_init_and_pack_addition() {
+    for add_later in [false, true] {
+        let fixture = Fixture::new("nested_go");
+        let root = fixture.root();
+        let source = add_later.then(|| core_project(&fixture));
+        for folder in ["", "apps/", "apps/api/", "vendor/copy/"] {
+            fixture.write(&format!("{folder}go.mod"), "module example.test/demo\n");
+        }
+        if let Some(source) = source {
+            run_with(root, &source, Mode::Apply, &["go".to_owned()]).unwrap();
+        } else {
+            let options = Options {
+                yes: true,
+                ..Options::default()
+            };
+            init::run_in(root, &options, Who::Agent).unwrap();
+        }
+        let project = crate::config::project::Project::load(root).unwrap();
+        assert!(project.project.packs.iter().any(|name| name == "go"));
+        let gates = crate::config::gates::GatesFile::load(root).unwrap();
+        for (steps, prefix) in [(&gates.fast, "go-test"), (&gates.full, "go-race")] {
+            let folders: Vec<_> = steps
+                .iter()
+                .filter(|step| step.id.starts_with(prefix))
+                .map(|step| step.dir.as_deref().unwrap_or("."))
+                .collect();
+            assert_eq!(
+                folders,
+                [".", "apps", "apps/api"],
+                "{prefix}, add later: {add_later}"
+            );
+        }
+    }
+}
+
 /// A pack whose files are in folders goes on those folders, as `init` would put it: on a new
 /// unit, and on one the project already names.
 #[test]

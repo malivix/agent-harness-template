@@ -6,7 +6,7 @@ version = 1
 [pack]
 name = "go"
 version = "0.1.0"
-description = "Go: gofmt, go vet, golangci-lint, go test through gotestsum with JUnit, govulncheck."
+description = "Go: gofmt, go vet, golangci-lint, tests and race detection through gotestsum with JUnit, govulncheck."
 detect = ["go.mod"]
 per_unit = true
 build_inputs = ["go.mod", "go.sum", "go.work", ".golangci.yml", ".golangci.yaml"]
@@ -75,6 +75,18 @@ when_changed = ["**/*.go", "go.mod", ".golangci.yml", ".golangci.yaml"]
 uses = ["new", ".golangci.*"]
 timeout_s = 600
 
+# QM-38: instrument each module and rerun its tests without cached results.
+[[gates.full]]
+id = "go-race"
+program = "gotestsum"
+tool = "gotestsum"
+args = ["--format", "dots", "--junitfile", "{junit}", "--", "-race", "-count=1", "./..."]
+parser = "junit"
+measure = "QM-38"
+# Keep full test coverage across modules that import one another.
+when_changed = []
+timeout_s = 120
+
 # QM-64: known vulnerabilities in called code; needs the network, so CI only, report.
 [[gates.full]]
 id = "go-vuln"
@@ -128,6 +140,16 @@ stage = "gate"
 threshold = "0"
 direction = "down"
 tool = "golangci-lint"
+
+[[quality]]
+qm = "QM-38"
+step = "go-race"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "gotestsum"
 
 [[quality]]
 qm = "QM-64"

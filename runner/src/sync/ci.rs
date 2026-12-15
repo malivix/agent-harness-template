@@ -510,7 +510,7 @@ fn ci(inputs: &Inputs<'_>) -> String {
          # no gate logic. Branch rules require only the `{required}` job.\n\
          name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted, dismissed]\n\n\
          permissions:\n  contents: read\n\n\
-         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.ref }}}}{}\n  cancel-in-progress: true\n\n\
+         concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
          jobs:\n{}{}{}\
          {}    needs: [fast, full]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
          \x20     - run: test \"$RESULTS\" = \"success success\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
@@ -983,6 +983,15 @@ mod tests {
     }
 
     #[test]
+    fn default_branch_pushes_do_not_cancel_each_other() {
+        let fixture = crate::fixture::Fixture::new("ci_push_group");
+        let outputs = workflows(fixture.root(), &Project::default());
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(ci.contains("group: ci-${{ github.event.pull_request.number || github.run_id }}"));
+        assert!(!ci.contains("|| github.ref }}"));
+    }
+
+    #[test]
     fn comment_reviews_cannot_replace_the_pr_checks() {
         let fixture = crate::fixture::Fixture::new("ci_review_comments");
         let mut project = pinned("https://example.test/t", Some("0.3.1"));
@@ -991,7 +1000,7 @@ mod tests {
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
         let comment = "github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'commented'";
         let suffix = format!("${{{{ {comment} && ' (comment)' || '' }}}}");
-        let group = "group: ci-${{ github.event.pull_request.number || github.ref }}";
+        let group = "group: ci-${{ github.event.pull_request.number || github.run_id }}";
         assert!(ci.contains(&format!("{group}{suffix}\n")));
         for id in ["fast", "full", "upgrade-check", "merge-ok"] {
             let prefix = if id == "merge-ok" { "always() && " } else { "" };

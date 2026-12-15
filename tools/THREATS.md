@@ -110,7 +110,14 @@ Trust the worker, compiler and sccache. The trial cannot detect false counters f
 | STRIDE | Tampering |
 | Mitigation | Quote clone arguments. Reject options, workflow expressions and YAML line breaks. Check the clone commit. Hash a private copy with the revision, OS and CPU. Compare with the reviewed digest before installation. Create the private install folder exclusively. On collision, create a random one. Give the pinned script private build folders. Update the job path only on success. |
 | Test | [Archive and fallback](../docs/plans/active/production-readiness.md#can-ci-restore-a-compressed-runner), [runner tests](test_ci_runner.py), [folder collisions](../docs/plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path), [job isolation](../docs/plans/active/production-readiness.md#can-jobs-share-a-cargo-folder) and [install trial](../docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) |
-| Last review | 2026-12-14 |
+| Last review | 2026-12-15 |
+
+**Worker check (R-269).** Read up to 1 MiB from a regular project file.
+Reject remote archives before any request. Use a disposable folder and the normal hash checks.
+Never run a candidate. Output fixed reasons without paths, file contents or digest values.
+See `WorkerImage` in the [runner tests](test_ci_runner.py).
+The result applies only to the pins and bytes checked at that time. Keep verification in the job.
+
 
 An archive writer can supply oversized, incomplete or substituted data.
 Use a fixed GitHub release location only on explicit selection. Send no credentials.

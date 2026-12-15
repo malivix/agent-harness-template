@@ -190,6 +190,37 @@ Update the digest with each runner revision. Clear it to return to the default i
 One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
 The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
 
+## Check a worker before CI
+
+**Proposed (R-269).** The helper checks the local bytes in a temporary folder.
+It does not run the copy, download files or change PATH.
+
+1. Use the job account, OS, CPU, mounts and environment.
+   Set `template` to the absolute path of a trusted template checkout with this command.
+2. From the project checkout, run the following command with Python 3.11 or later.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_runner.py" --check-image harness/project.toml
+   ```
+
+3. Expect exit 0 and `runner-image: local copy matches the project pins`.
+   Confirm `restored the pinned runner` in each actual install log.
+
+The helper uses only `runner_rev`, `runner_fingerprint` and `runner_archive`. It cannot confirm which pins an existing
+workflow uses, template access, build provenance or executable compatibility.
+
+| Reason after `runner-miss` | Action |
+| --- | --- |
+| `project-pins` or `local-only` | Check the three settings. The offline check accepts native copies and `file:` archives. |
+| `image-unset` or `image-path` | Set an absolute worker directory or file path. |
+| `image-missing` or `image-read` | Check the exact file, its size and read access. An explicit directory takes priority over a single file. |
+| `archive-digest` or `archive-format` | Check the reviewed gzip digest and use one complete member. |
+| `fingerprint` | Check the approved executable, revision, OS and CPU. |
+| `restore` | Check the job folder and the source. |
+
+An older pinned helper can still print a generic miss. Use the offline check with the same pins.
+Keep the [normal restore](#reuse-the-installed-runner) and the [required binary mode](#require-a-verified-runner) unchanged.
+
 ## Run two runner revisions on one worker
 
 Keep the previous files and pins until the last job and the rollback window end.

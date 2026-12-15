@@ -63,6 +63,11 @@ jobs:
           grep -Fx "runner_fingerprint = \"$pin\"" "$RUNNER_TEMP/pins"
           staged=$(awk -F '"' '/^runner_archive = / {print $2}' "$RUNNER_TEMP/pins")
           unset HARNESS_RUNNER_FILE
+          {
+            printf '[harness]\nrunner_rev = "%s"\n[ci]\n' "$rev"
+            cat "$RUNNER_TEMP/pins"
+          } > "$RUNNER_TEMP/project.toml"
+          python3 -I -B tools/ci_runner.py --check-image "$RUNNER_TEMP/project.toml"
           python3 -I -B tools/ci_runner.py "$rev" "$pin" "$RUNNER_TEMP/second" "$staged"
           cmp "$binary" "$RUNNER_TEMP/second/bin/harness"
       - name: Check both installs and the four tools

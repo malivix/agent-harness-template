@@ -5179,3 +5179,26 @@ The runner kept all 272 gate rows at both 4096 and 4097 display bytes. The reade
 4096-byte line. The runner omitted the 4097-byte line. With 1000 extra skips, all 1004 rows
 remained in the gate. A broken agent map produced UNKNOWN and no success line.
 This measures output size. The skipped programs did not run.
+
+## Why did the runner restore miss?
+
+**Proposed (R-269).** On 2026-12-15, an installed Go project had three successful jobs that reported a miss.
+The logs did not identify the cause. The pinned install command ran in an isolated Linux x64 container
+under emulation on macOS. It had a read-only template mirror and bundle, no network and no Cargo on PATH.
+
+| Trial | Result |
+| --- | --- |
+| Directory or single file | Both restored the approved executable. The doctor check passed. |
+| Three concurrent installs, three rounds | All nine matched the pin. Median install time was 0.961 s. |
+| No setting, empty directory, wrong archive or relative path | Four misses. The fallback found no Cargo. PATH stayed unchanged. |
+| Offline check with the same pins | Nine concurrent checks passed in three rounds. Each fault had a distinct code. |
+
+1. Run `python3 -B -m unittest tools.test_ci_runner`. Expect `OK`.
+   The [Linux install trial](../../../.github/workflows/linux-install.yml) also checks the staged runner against its pins.
+2. Run the [offline check](../../guide/ci-tools.md#check-a-worker-before-ci) with a staged local archive.
+   Expect exit 0. Point `HARNESS_RUNNER_DIR` at an empty directory in a test process.
+   Keep the valid single file set. Expect exit 1 and `image-missing`.
+3. Repeat with the approved settings on each authorized worker. Confirm the restore in fast, full and upgrade-check.
+
+The local timing includes the template clone through the mirror and the install. It excludes tool setup and checks.
+The emulated trial cannot establish a live speed gain or the reason for the original miss.

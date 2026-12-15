@@ -163,3 +163,18 @@ Without a fingerprint, older commits without the script can still use shared Car
 | Mitigation | Use trusted tools and a private offline workspace. Bound each command and its output. Check manifests, build script identity, features, paths, errors and disk totals. Print only a complete table. |
 | Test | [Missing records, wrong targets and interruption](test_probe_cargo_workers.py) |
 | Last review | 2026-12-14 |
+
+## T-08
+
+| Field | Value |
+| --- | --- |
+| Paths | [Git link probe](probe_git_links.py) and [bounded output](bounded_output.py) |
+| Asset | Evidence for private targets and the confidentiality of the link list |
+| Failure | A mutable checkout, partial object store or misleading fragment can produce a false match. |
+| Mitigation | Use trusted Git and a trusted clone at its root. Disable replacements, lazy fetch and transport. Send only object IDs to the batch reader. Check each response and recompute each blob ID. Print counts, row numbers and fixed reasons. |
+| Test | [Git fixtures](test_probe_git_links.py) cover replacement, missing history and blobs, malformed records and unavailable anchors. |
+| Last review | 2026-12-15 |
+
+Trust the operator's repository mapping, Git metadata, tools and filesystem.
+Run on a private worker. Keep the dump, clone and temporary files off shared storage.
+The result describes selected URLs in the supplied dump. It cannot certify completeness, remote access or a rendered page.

@@ -326,7 +326,7 @@ mod tests {
             [review(
                 "copilot-pull-request-reviewer[bot]",
                 "COMMENTED",
-                "622ffd7d77a5562464d142b5c3e7e2a6dc47465d"
+                "cccccccccccccccccccccccccccccccccccccccc"
             )]
         );
         let app = parse_reviews(APP_APPROVAL).unwrap();
@@ -446,7 +446,7 @@ mod tests {
     }
 
     /// A recorded-shape workflow run of the owner-approval workflow on an `issue_comment`.
-    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "622ffd7d77a5562464d142b5c3e7e2a6dc47465d", "status": "completed", "repository": {"full_name": "example-org/sample"}}"#;
+    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "cccccccccccccccccccccccccccccccccccccccc", "status": "completed", "repository": {"full_name": "example-org/sample"}}"#;
 
     fn genuine() -> WorkflowRun {
         WorkflowRun {

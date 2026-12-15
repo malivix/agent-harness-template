@@ -42,6 +42,25 @@ class Release(unittest.TestCase):
         (self.root / "manifest.json").write_text(json.dumps(self.info))
         return release.stage(self.root, self.out, self.target, self.rev, "b" * 64)
 
+    def test_dependency_inventory_matches_the_lock(self):
+        lock = (release.ROOT / "runner/Cargo.lock").read_bytes()
+        inventory = release.inventory(lock)
+        self.assertEqual(inventory["bomFormat"], "CycloneDX")
+        self.assertEqual(inventory["specVersion"], "1.6")
+        packages = tomllib.loads(lock.decode())["package"]
+        self.assertEqual(
+            {
+                (row["name"], row["version"], row["hashes"][0]["content"])
+                for row in inventory["components"]
+            },
+            {
+                (p["name"], p["version"], p["checksum"])
+                for p in packages
+                if "source" in p
+            },
+        )
+        self.assertEqual(inventory["metadata"]["component"]["version"], release.VERSION)
+
     def test_require_complete_version_agreement(self):
         release.check_version("v" + release.VERSION)
         with self.assertRaises(ValueError):

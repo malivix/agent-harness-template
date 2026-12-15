@@ -379,9 +379,9 @@ Align `VERSION`, both runner pins, the crate and lock file, all packs, the downl
 Update the [changelog](../../CHANGELOG.md). Check the PR, independent review and main CI.
 
 1. Create an annotated `vMAJOR.MINOR.PATCH` tag on that commit. Push only that tag.
-2. Wait for all five [Runner bundles](../../.github/workflows/runner-bundles.yml) jobs for the tag. Confirm the run event, repository, tag and commit.
-3. From a clean Unix checkout of the tag, run `gh run download RUN_ID -D downloads`. Keep one directory per artifact.
-4. Run `python3 -I -B tools/release_assets.py TAG downloads assets`. Inspect the archive file list, manifest, pins and checksums. Test installation in a fresh project.
+2. Wait for the five native builds and the assembly job in [Runner bundles](../../.github/workflows/runner-bundles.yml). Confirm the run event, repository, tag and commit.
+3. From a clean Unix checkout of the tag, run `gh run download RUN_ID -p "harness-*" -D downloads`. Keep one directory per target.
+4. Run `python3 -I -B tools/release_assets.py TAG downloads assets`. Compare with the release artifact from that run. Inspect the resource list, manifest, pins, dependency inventory and checksums. Test installation in a fresh project.
 5. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
 6. Publish only after review. Verify the public download and run generated CI with the release pins. Never replace a published asset. Use a new version for corrections.
 
@@ -430,7 +430,7 @@ For `release:` and `github:`, optionally set `HARNESS_RELEASE_CACHE` to an exist
 Use a separate cache for each trust boundary. Jobs check both hashes on every hit.
 On a miss, one job can fill the cache while the others wait up to five seconds.
 A slow or unavailable cache can cause a second download within the download budget.
-The public request sends the archive hash. It uses no job token. Keep private builds on isolated workers.
+A `release:` request sends the version and platform. A `github:` request sends the archive hash. It uses no job token. Keep private builds on isolated workers.
 For a private object store, stage the file outside the PR job and use `file:HASH`.
 
 The helper accepts up to 16 MiB compressed and 128 MiB expanded.

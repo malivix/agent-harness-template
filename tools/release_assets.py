@@ -58,6 +58,34 @@ def check_version(tag):
     require(versions == {VERSION} and tag == "v" + VERSION, "tag or version mismatch")
 
 
+def inventory(lock):
+    """Describe the exact locked crates shared by all target builds."""
+    packages = tomllib.loads(lock.decode("utf-8"))["package"]
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "version": 1,
+        "metadata": {
+            "component": {
+                "type": "application",
+                "name": "harness-runner",
+                "version": VERSION,
+            }
+        },
+        "components": [
+            {
+                "type": "library",
+                "name": p["name"],
+                "version": p["version"],
+                "purl": f"pkg:cargo/{p['name']}@{p['version']}",
+                "hashes": [{"alg": "SHA-256", "content": p["checksum"]}],
+            }
+            for p in packages
+            if "source" in p
+        ],
+    }
+
+
 def stage(folder, output, target, revision, lock):
     info = json.loads((folder / "manifest.json").read_bytes())
     for key, expected in (
@@ -150,6 +178,9 @@ def assemble(tag, downloads, destination):
                 "--",
                 *RESOURCES,
             )
+        )
+        (output / "sbom.cdx.json").write_text(
+            json.dumps(inventory(lock), indent=2, sort_keys=True) + "\n"
         )
         sums = "".join(f"{sha256(p)}  {p.name}\n" for p in sorted(output.iterdir()))
         (output / "SHA256SUMS").write_text(sums, newline="\n")

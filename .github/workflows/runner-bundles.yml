@@ -54,20 +54,32 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: '1.100.0'
-      - name: Build once at the checked out revision
+      - name: Build the checked out revision
         working-directory: runner
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < ../VERSION)"
           fi
+          target_args=()
+          binary=target/release/harness
           if [[ "$RUNNER_OS" == Linux ]]; then
             rustup target add "$TARGET"
-            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-            CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-              cargo build --locked --release --bin harness --target "$TARGET"
-          else
-            cargo build --locked --release --bin harness
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+            target_args=(--target "$TARGET")
+            binary="target/$TARGET/release/harness"
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            export RUSTFLAGS="-C link-arg=/Brepro"
+            binary+=.exe
+          fi
+          cargo build --locked --release --bin harness "${target_args[@]}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            cp "$binary" "$RUNNER_TEMP/first-build"
+            cargo clean --release "${target_args[@]}"
+            test ! -f "$binary"
+            cargo build --offline --locked --release --bin harness "${target_args[@]}"
+            cmp "$RUNNER_TEMP/first-build" "$binary"
           fi
       - name: Verify the native bundle and its embedded revision
         run: |
@@ -86,6 +98,39 @@ jobs:
         with:
           name: harness-${{ github.sha }}-${{ matrix.target }}
           path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  assemble:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download only this run's native builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --pattern 'harness-*' -D "$RUNNER_TEMP/builds"
+      - name: Check the release set twice
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for output in assets repeat; do
+            python3 -I -B tools/release_assets.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/builds" "$output"
+          done
+          diff -qr assets repeat
+          (cd assets && sha256sum --check SHA256SUMS)
+      - name: Save verified files for owner publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.sha }}
+          path: assets/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

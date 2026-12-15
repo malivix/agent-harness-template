@@ -1181,7 +1181,7 @@ mod tests {
 
     /// A 40-character head SHA and its parent, for the status tests.
     const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const PARENT: &str = "622ffd7d77a5562464d142b5c3e7e2a6dc47465d";
+    const PARENT: &str = "cccccccccccccccccccccccccccccccccccccccc";
 
     /// A status on `sha`, set by `creator`, with `context` and `state`, at minute `minute`.
     fn status(context: &str, state: &str, creator: &str, sha: &str, minute: u8) -> Status {

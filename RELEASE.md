@@ -47,6 +47,7 @@ Download the matching `.exe` and resources. Use `Get-FileHash -Algorithm SHA256`
 Compare both results with `SHA256SUMS`. Rename the program to `harness.exe`.
 Extract the resources. Set `HARNESS_TEMPLATE_DIR` to the extracted folder.
 Use the executable for local commands. The generated CI installer requires Unix.
+The resources use symbolic links. Use a Unix environment for initialization and upgrades that create these links.
 
 ## CI without a runner build
 

@@ -143,7 +143,7 @@ The result applies only to the pins and bytes checked at that time. Keep verific
 An archive writer can supply oversized, incomplete or substituted data.
 Use a fixed GitHub release location only on explicit selection. Send no credentials.
 Apply the T-02 download limits. Verify the archive hash before expanding one bounded gzip member.
-Keep the executable fingerprint independent of the archive. A public request discloses the archive hash.
+Keep the executable fingerprint independent of the archive. A `release:` request sends the version and platform. A `github:` request sends the archive hash.
 
 Keep the [worker directory](../docs/guide/ci-tools.md#run-two-runner-revisions-on-one-worker) read-only for jobs.
 Only the trusted builder stages files. Link a complete archive into place. Never replace a different file.

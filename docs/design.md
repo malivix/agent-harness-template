@@ -156,6 +156,13 @@ Both test inventories reserve private worktrees in project scratch space (R-227)
 Each removes its own checkout. Never infer that a folder is stale from its commit ID.
 The head keeps its own build for later tests.
 
+**CI display (R-268).** For a successful whole Git gate, the top-level CI run can print
+`Step results v1` after the timings and before the totals. A core step that becomes a report
+keeps its original status. For example, `REPORT-PASS=commits` adds one report.
+The line uses the final pass only. The merge base keeps its own result.
+Keep all findings and timings first. Omit the line if the output has no room or the line exceeds 4096 bytes.
+The [merge reader](guide/ci-tools.md#compare-step-results) checks the line when present.
+
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
 The runner records file paths and digests at the start of verification.

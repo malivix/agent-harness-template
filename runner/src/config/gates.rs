@@ -102,7 +102,7 @@ struct RawStep {
 type Fault = (Option<u32>, String);
 
 /// True for kebab case: lower-case words of letters and digits joined by `-`.
-fn is_kebab(id: &str) -> bool {
+pub(crate) fn is_kebab(id: &str) -> bool {
     !id.is_empty()
         && id.split('-').all(|word| {
             !word.is_empty()

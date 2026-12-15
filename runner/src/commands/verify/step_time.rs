@@ -37,15 +37,15 @@ fn slowest(steps: &[StepTime]) -> Option<String> {
     top[0]?;
     let mut line = String::from("Slowest steps (ms)");
     for (position, step) in top.into_iter().flatten() {
-        let label = timing_label(&step.step, position);
+        let label = step_label(&step.step, position);
         write!(line, " {label}={}", step.wall_ms).ok()?;
     }
     Some(line)
 }
 
 /// Use only the configured ID. Replace unit names and long IDs with the
-/// one-based position in the timing file. Never shorten IDs into lookalikes.
-fn timing_label(step: &str, position: usize) -> String {
+/// one-based position in the corresponding list. Never shorten IDs into lookalikes.
+pub(super) fn step_label(step: &str, position: usize) -> String {
     let (id, unit) = step
         .split_once('@')
         .map_or((step, false), |(id, _)| (id, true));

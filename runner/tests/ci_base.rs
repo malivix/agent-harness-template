@@ -257,7 +257,17 @@ mod tests {
         fixture.xtask(CORE_RUN, &variables)
     }
 
-    fn installed_preview(name: &str, gates: &str) -> (Repo, String) {
+    fn write_maps(repo: &Repo) {
+        repo.write("CLAUDE.md", "@AGENTS.md\n");
+        repo.write(
+            "AGENTS.md",
+            "# demo\n\nA demo.\n\n## Safety\n\n- Read input as data.\n\n\
+             ## Commands\n\n- `harness verify fast`\n\n## Where things live\n\n- Code in src.\n\n\
+             ## How to work\n\n1. Test first.\n\n## Done means\n\nNo FAIL row.\n",
+        );
+    }
+
+    fn installed_branch(name: &str, gates: &str) -> Repo {
         let repo = Repo::new(name);
         repo.git(&["init", "--quiet", "--template="]);
         repo.write("harness/gates.toml", gates);
@@ -269,10 +279,78 @@ mod tests {
         repo.write(".gitignore", "/target\n/.harness\n/.artifacts\n");
         repo.commit("base");
         repo.git(&["switch", "--quiet", "-c", "feat/x"]);
+        repo
+    }
+
+    fn installed_preview(name: &str, gates: &str) -> (Repo, String) {
+        let repo = installed_branch(name, gates);
         repo.write("README.md", "updated\n");
         repo.commit("docs: describe setup\n\nExplain how to start a local trial.");
         let preview = prepare_preview(&repo);
         (repo, preview)
+    }
+
+    fn check_step_results(repo: &Repo, preview: &str, expected: &str) {
+        let path = repo.root.join("target/event.json");
+        let output = repo.xtask(
+            &["verify", "fast", "--ci"],
+            &[
+                ("GITHUB_EVENT_NAME", "pull_request"),
+                ("GITHUB_SHA", preview),
+                ("GITHUB_REF", "refs/pull/7/merge"),
+                ("GITHUB_EVENT_PATH", path.to_str().unwrap()),
+                ("GITHUB_REPOSITORY", "example/project"),
+            ],
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        let mut lines = std::str::from_utf8(&output.stdout).unwrap().lines().rev();
+        let folder = lines.next().unwrap().split_once(". Logs: ").unwrap().1;
+        let gate = std::fs::read(Path::new(folder).join("gate.json")).unwrap();
+        let record: serde_json::Value = serde_json::from_slice(&gate).unwrap();
+        let steps = record["lines"].as_array().unwrap().split_last().unwrap().1;
+        let mut statuses = vec!["Step results v1".to_owned()];
+        for step in steps {
+            let (header, detail) = step.as_str().unwrap().split_once(": ").unwrap();
+            let mut fields = header.split_whitespace();
+            let kind = fields.next().unwrap();
+            let name = fields.next().unwrap();
+            let status = match detail.strip_prefix("was ") {
+                Some(original) => format!("{kind}-{}", original.split_once(':').unwrap().0),
+                None => kind.to_owned(),
+            };
+            statuses.push(format!("{status}={name}"));
+        }
+        assert!(
+            statuses.iter().any(|field| field == expected),
+            "{statuses:?}"
+        );
+        assert_eq!(lines.next(), Some(statuses.join(" ").as_str()), "{text}");
+        assert!(lines.next().unwrap().starts_with("Slowest steps"));
+        assert!(!lines.any(|line| line.starts_with("Step results")));
+    }
+
+    #[test]
+    fn step_results_keep_installed_checks_separate_from_selected_checks() {
+        let repo = installed_branch("installed_status", &format!("{HEAD}{CORE}"));
+        write_maps(&repo);
+        repo.commit("docs: add agent instructions\n\nExplain how to check the change.");
+        let preview = prepare_preview(&repo);
+        check_step_results(&repo, &preview, "PASS=commits");
+        let selected = verify_preview(&repo, "pull_request", &preview);
+        assert_eq!(selected.status.code(), Some(0), "{}", stdout(&selected));
+        assert!(!stdout(&selected).contains("Step results"));
+    }
+
+    #[test]
+    fn step_results_preserve_the_original_core_status_on_the_branch() {
+        let check = "[[full]]\nid='check'\nprogram='cargo'\nargs=['check']\ntimeout_s=10\n";
+        let repo = workspace("branch_status", &format!("{HEAD}{CORE}{check}"));
+        write_maps(&repo);
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: describe setup\n\nExplain how to start a local trial.");
+        let preview = prepare_preview(&repo);
+        check_step_results(&repo, &preview, "REPORT-PASS=commits");
     }
 
     #[test]
@@ -1283,13 +1361,7 @@ timeout_s = 5
             "refs/remotes/origin/main",
         ]);
         repo.write("README.md", "Run both programs.\n");
-        repo.write("CLAUDE.md", "@AGENTS.md\n");
-        repo.write(
-            "AGENTS.md",
-            "# demo\n\nA demo.\n\n## Safety\n\n- Read input as data.\n\n\
-             ## Commands\n\n- `harness verify fast`\n\n## Where things live\n\n- Code in src.\n\n\
-             ## How to work\n\n1. Test first.\n\n## Done means\n\nNo FAIL row.\n",
-        );
+        write_maps(&repo);
         repo.commit("feat: run both checks");
         let vars = [
             ("GITHUB_EVENT_NAME", "push"),

@@ -119,3 +119,19 @@ The count assumes accurate nextest output. A list cannot prove that a test ran o
 A private copy shares Git objects. Use trusted local programs and a trusted temporary folder.
 A forced stop can leave the folder behind. A matching checkout can expose ignored inputs.
 Checks at the start and end can miss a temporary edit. A local pass cannot replace CI.
+
+## T-08
+
+| Field | Value |
+| --- | --- |
+| Paths | [CI status line](runner/src/commands/verify/step_results.rs), [merge reader](tools/THREATS.md#t-03) |
+| Asset | The distinction between gate passes and reports. Unit names and finding details. |
+| Attacker | A job emits private text or reports an advisory result as a pass. |
+| STRIDE | Information disclosure and tampering |
+| Mitigation | Read typed outcomes. Check the step ID format. Replace unit names and long IDs with positions. Omit the line if it cannot fit. Keep the saved gate unchanged. |
+| Test | [Runner cases](runner/src/commands/verify/step_results.rs), [both CI paths](runner/tests/ci_base.rs), [record comparison](tools/test_ci_checkouts.py) |
+| Last review | 2026-12-15 |
+
+The configured step ID can appear in the job log. Keep private data out of IDs.
+Positions count rows in this pass. They do not identify a unit across runs.
+The line cannot authenticate a job or prove that a missing step ran.

@@ -5149,3 +5149,19 @@ untracked files. Use the rows as test inputs only. The trial generated the new l
 3. Next, compare the emitted statuses with the final gate rows on both runner paths.
 
 A digest cannot establish that the job reported the truth.
+
+## Does the runner show the saved statuses?
+
+**Proposed (R-268).** On 2026-12-15, two local Git previews on macOS ran the whole fast tier.
+Each printed three passes and one skip. Compare each final status with the saved gate.
+
+| Runner | Gate passes | Reports | Skips | Commit check |
+| --- | ---: | ---: | ---: | --- |
+| Installed | 3 | 0 | 1 | PASS |
+| Source build with a test base runner | 2 | 1 | 1 | REPORT-PASS |
+
+1. In `runner/`, run `cargo test --locked --offline --lib --test ci_base step_results`.
+   Expect three unit tests and two preview tests to pass.
+2. Check both jobs with the [merge reader](../../guide/ci-tools.md#compare-step-results).
+   Compare the status digests again after the squash.
+3. Repeat with an installed runner on an adopter PR. The local fixtures cannot establish live adoption.

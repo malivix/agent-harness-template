@@ -5529,9 +5529,9 @@ three times per case. Compare every path, result type, line and column with the 
 
 | Project and selection | Positions | v1 bytes | Displayed bytes | Decoded |
 | --- | ---: | ---: | ---: | ---: |
-| ci-runners 685eb129, all HTTP links | 4 | 163 | 163 | 4 |
-| Titan eb517bdc, organization and local service links | 305 | 2,384 | 2,384 | 305 |
-| Titan eb517bdc, all HTTP links | 757 | 5,274 | 3,700 | 757 |
+| A, all HTTP links | 4 | 163 | 163 | 4 |
+| B, organization and local service links | 305 | 2,384 | 2,384 | 305 |
+| B, all HTTP links | 757 | 5,274 | 3,700 | 757 |
 
 Each check failed. The large case used v2. Grouping by column would take 5,811 bytes.
 Storing only line differences with all columns would take 4,183 bytes.

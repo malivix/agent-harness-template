@@ -160,13 +160,16 @@ def publish_image(store, work, pin, digests):
     for key, digest in digests.items():
         source = work / "bin" / key
         source.chmod(0o444)
-        obj = objects / digest
+        object_path = objects / digest
         try:
-            os.link(source, obj)
+            os.link(source, object_path)
         except FileExistsError:
-            if stat.S_IMODE(obj.lstat().st_mode) != 0o444 or tool_hash(obj) != digest:
+            if (
+                stat.S_IMODE(object_path.lstat().st_mode) != 0o444
+                or tool_hash(object_path) != digest
+            ):
                 raise ValueError("conflicting object") from None
-        os.link(obj, ready / key)
+        os.link(object_path, ready / key)
     ready.chmod(0o755)
     target = store / pin
     if not os.path.lexists(target):
@@ -179,15 +182,17 @@ def publish_image(store, work, pin, digests):
     # A previous build or a concurrent writer must have made the same image.
     if not stat.S_ISDIR(target.lstat().st_mode):
         raise ValueError("invalid image directory")
-    missing = set(digests)
+    remaining_names = set(digests)
     with os.scandir(target) as entries:
         for entry in entries:
-            missing.remove(entry.name)
+            if entry.name not in remaining_names:
+                raise ValueError("unexpected image entry")
+            remaining_names.remove(entry.name)
             if not os.path.samestat(
                 entry.stat(follow_symlinks=False), (ready / entry.name).lstat()
             ):
                 raise ValueError("conflicting image")
-    if missing:
+    if remaining_names:
         raise ValueError("incomplete image")
 
 

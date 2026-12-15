@@ -5278,7 +5278,7 @@ The second revision added only a comment to `harness/tools.toml`. Each pack kept
 | Rust | 117,562,176 | 4/4 | 4/4 |
 
 1. Run `python3 -B -m unittest tools.test_ci_tools tools.test_go_tools`.
-   The four new cases failed at `54b9ebc`. With one changed executable, expect four distinct files for two sets.
+   Expect `OK`. The four new cases failed at `54b9ebc`. With one changed executable, expect four distinct files for two sets.
 2. Use [the same store](../../guide/ci-tools.md#keep-two-tool-sets-during-an-upgrade) for two builds of each revision.
    Compare each printed digest with `--fingerprint` at `54b9ebc`. Expect three objects per pack for the comment change.
 3. For each revision, try both the old and new helpers in fresh checkouts.

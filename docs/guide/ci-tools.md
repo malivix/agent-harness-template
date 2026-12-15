@@ -587,6 +587,9 @@ Set `store` to that folder. Set `pack` to `go` or `rust`.
    python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" "$store/$pin" --require "$pin"
    ```
 
+   Expect `restored three Go pack tools. Run the normal installer.` for Go.
+   For Rust, expect `restored three Rust pack tools. Run the normal installer.`
+
 Use `--expect` for the usual source fallback. Keep the normal installer.
 For rollback, select the previous revision and pin together.
 

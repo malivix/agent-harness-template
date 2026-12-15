@@ -1,5 +1,5 @@
 # Written by `harness sync` from harness/project.toml [ci]; do not edit. The scheduled tier
-# never blocks a pull request; a failure opens an issue.
+# reports failures in the job summary and opens an issue when enabled.
 name: scheduled
 
 on:
@@ -66,7 +66,14 @@ jobs:
       - run: harness tools install
       - run: harness verify scheduled --ci
       - if: failure()
-        run: gh issue create --title "scheduled verify failed" --body "$RUN_URL"
+        run: |
+          printf 'Scheduled job failed. [Open the run](%s)\n' "$RUN_URL" >> "$GITHUB_STEP_SUMMARY" ||
+            echo '::warning::Could not write the job summary.'
+          if enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues) && [ "$enabled" = false ]; then
+            echo '::notice::Issues are disabled. See the failed step in this run.'
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "scheduled verify failed" --body "$RUN_URL"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

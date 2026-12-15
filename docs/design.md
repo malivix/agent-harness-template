@@ -397,6 +397,9 @@ Each new item starts as a report in CI or a scheduled job.
 
 - Git ignores the local ledger. A fresh scheduled job does not restore history from earlier jobs.
   In a linked worktree, proposal files can go to the main checkout.
+- A failed scheduled job links to its run in the job summary (R-277).
+  Check the repository setting before opening an issue. Only a successful read of `false` disables the alert.
+  Keep the original job failure. Never copy gate output into the issue or summary.
 - Within each repository, the runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
   It counts a clean commit once. Without one, it counts a named session once. Unidentified attempts cannot establish recurrence.
   A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.

@@ -325,7 +325,8 @@ These include policy, `gates.toml`, `quality.toml`, the runner pin, CI, `CODEOWN
 ## 7. Quality gate
 
 See [quality measures](quality-measures.md) for step IDs and [section 4.1](quality-measures.md#41-tier-budgets-qm-103) for tiers, budgets and network access.
-Scheduled failures open issues without blocking a merge.
+Scheduled failures do not block a merge. See the run link in the job summary.
+CI also opens an issue unless GitHub confirms that Issues is disabled.
 
 ### 7.1 Version policy
 
@@ -488,7 +489,7 @@ Under Codex, start a separate read-only run with the same prompt file.
 | `fast` | `harness verify fast --ci` |
 | `full` | `harness verify full --ci`. The only job that runs `defer_to_ci` steps |
 | `required` | Uses `always()` on verification runs. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
-| scheduled | `harness verify scheduled --ci` nightly and weekly. Opens an issue on failure |
+| scheduled | `harness verify scheduled --ci` nightly and weekly. Reports failures as described in [section 7](#7-quality-gate) |
 
 - The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
 - See `[forge] ci_runner` in `harness/project.toml` for default job labels.

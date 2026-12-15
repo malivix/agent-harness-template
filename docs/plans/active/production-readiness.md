@@ -5390,3 +5390,25 @@ Count the wait messages. Release the lock and repeat. Check the five failures in
 
 The real checkout and report limits remain 480 s each. A busy ledger can lose history after the wait expires.
 The gate stays available. A free lock still permits a write after the report budget expires.
+
+## Can a scheduled failure reach the team without Issues?
+
+**Proposed (R-277).** Two private repositories failed an online link check.
+Both jobs then failed to open an issue. Replay the last step with
+`cargo test --locked --offline --lib scheduled_failure_reports` in `runner/`.
+
+| GitHub setting | Run link in summary | Issue attempts |
+| --- | --- | --- |
+| Disabled, previous workflow | No | 1 |
+| Disabled, new workflow | Yes | 0 |
+| Enabled, new workflow | Yes | 1 |
+| Failed read or missing value | Yes | 1 |
+
+On macOS, parse the generated YAML and run its final script in Bash without a checkout.
+Use three read-only settings from GitHub, two disabled and one enabled.
+For each, simulate normal operation, a failed summary write, a failed settings read and a failed read plus a rejected issue.
+Intercept issue creation. All 12 cases preserved the expected alert path.
+A summary write failure produced a warning. A rejected issue kept its nonzero status.
+
+The scheduled check still fails. No issues were sent. Check a hosted failure with Issues disabled
+before relying on the summary. A cancelled job can stop before notification.

@@ -335,7 +335,7 @@ These checks cover PERF-02, PERF-04, PERF-05, PERF-06, PERF-07. The owner adds a
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, opens an issue) | gate | 0 | `links` |
+| QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, job summary and issue when enabled) | gate | 0 | `links` |
 
 Reviewers identify links that authors delete instead of repairing.
 

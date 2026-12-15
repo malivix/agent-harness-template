@@ -689,8 +689,9 @@ If the probe stops, discard the worker. Check the toolchain and run each suite s
 ### Compare all runner suites
 
 **Proposed (R-299).** [Linux runner timing](../../.github/workflows/runner-timing.yml)
-runs on demand and on PR changes to that workflow, its [probe](../../tools/probe_runner_timing.py)
-or the tests and shared helpers it uses. It has read access to repository contents. Use a disposable worker.
+runs on demand and on PR changes to that workflow, its [probe](../../tools/probe_runner_timing.py),
+the [probe tests](../../tools/test_probe_runner_timing.py) or either shared helper.
+It has read access to repository contents. Use a disposable worker.
 Fetch the locked dependencies as above. Run these commands from the template root.
 
 ```sh

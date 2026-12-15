@@ -308,12 +308,20 @@ EOF
             )
             .replace("exit-code", "junit");
         write(&root, "harness/gates.toml", &gates);
-        write(
-            &root,
-            "write.sh",
-            r#"echo '<testsuites><testsuite errors="1"><testcase name="first"/></testsuite></testsuites>' > "$1""#,
+        let attempt = |errors: &str| {
+            let script = format!(
+                r#"echo '<testsuites><testsuite errors="{errors}"><testcase name="first"/></testsuite></testsuites>' > "$1""#,
+            );
+            write(&root, "write.sh", &script);
+            verify_tier(&root, &["fast", "--step", "build"])
+        };
+        let (clean, accepted, _) = attempt("&#48;");
+        assert!(clean.status.success(), "{accepted:?}");
+        assert!(
+            accepted[0].starts_with("PASS      build: 1 examined"),
+            "{accepted:?}"
         );
-        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        let (output, lines, _) = attempt("&#49;");
         assert_eq!(output.status.code(), Some(1), "{lines:?}");
         assert!(lines[0].starts_with("UNKNOWN   build:"), "{lines:?}");
         assert!(

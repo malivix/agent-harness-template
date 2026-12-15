@@ -419,6 +419,12 @@ mod tests {
             "failures='1'",
             "errors = \"2\"",
             "failures='0' failures='1'",
+            "errors='0' errors='0'",
+            "errors='&#49;'",
+            "failures='&#x31;'",
+            "errors='&amp;#48;'",
+            "failures='&#+48;'",
+            "errors='&#x+30;'",
             "errors='many'",
             "failures='18446744073709551616'",
         ] {
@@ -433,6 +439,15 @@ mod tests {
                 assert!(result.findings.is_empty(), "{xml}");
             }
         }
+    }
+
+    #[test]
+    fn junit_decodes_zero_counts_once() {
+        let xml = "<testsuites failures='&#48;'><testsuite errors='&#x30;'>\
+            <testcase name='ok'/></testsuite></testsuites>";
+        let result = read_junit(xml, "QM-38", Path::new(".")).unwrap_or_default();
+        assert_eq!(result.examined, 1);
+        assert_eq!(result.findings, []);
     }
 
     #[test]

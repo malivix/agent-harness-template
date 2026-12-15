@@ -4662,9 +4662,12 @@ passed, including a skipped case beside a pass and a repair. An explicit failure
 a retry error and exit 7 each failed. With pytest 9.2.0, gotestsum and nextest 0.9.152,
 one real test per tool passed, failed on a planted fault and passed after repair.
 
+Across the three outputs, all nine literal and encoded zero controls passed.
+All 18 encoded failures, double escapes, invalid references and duplicate zeros gave `UNKNOWN`.
+
 For 50,000 passing cases, alternate order across six pairs of debug commands per layout.
-Median elapsed time with one suite went from 155.1 to 157.3 ms.
-With 1,000 suites it went from 155.9 to 157.4 ms. This includes copying the XML and
+Median elapsed time with one suite went from 153.8 to 156.1 ms.
+With 1,000 suites it went from 156.1 to 160.3 ms. This includes copying the XML and
 excludes test execution. Results varied across runs.
 
 A separate immediate retry wrote no XML after a pass. Both fixed paths still passed

@@ -249,7 +249,7 @@ fn allows_clean_result(tag: &str) -> bool {
         counts
             .into_iter()
             .flatten()
-            .all(|value| value.parse::<u64>() == Ok(0))
+            .all(|value| decoded_field(value).is_some_and(|count| count.parse::<u64>() == Ok(0)))
     })
 }
 
@@ -312,15 +312,15 @@ fn fields<'a, const N: usize>(tag: &'a str, keys: [&str; N]) -> Option<[Option<&
     }
 }
 
-/// A name can appear in both a saved row and a terminal diagnostic.
-fn invalid_identity(value: &str) -> bool {
+/// Reject blank fields and control characters before using a name or counter.
+fn invalid_field(value: &str) -> bool {
     value.trim().is_empty()
         || value.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
 }
 
-/// Decode an identity once, so literal and escaped names compare equally.
-fn identity(value: &str) -> Option<Cow<'_, str>> {
-    if value.contains('<') || invalid_identity(value) {
+/// Decode once, so literal and escaped values compare equally.
+fn decoded_field(value: &str) -> Option<Cow<'_, str>> {
+    if value.contains('<') || invalid_field(value) {
         return None;
     }
     if !value.contains('&') {
@@ -339,25 +339,28 @@ fn identity(value: &str) -> Option<Cow<'_, str>> {
             "quot" => '"',
             _ => {
                 let number = entity.strip_prefix('#')?;
-                let code = if let Some(hex) = number.strip_prefix('x') {
-                    u32::from_str_radix(hex, 16).ok()?
-                } else {
-                    number.parse().ok()?
-                };
+                let (digits, radix) = number
+                    .strip_prefix('x')
+                    .map_or((number, 10), |hex| (hex, 16));
+                // Rust accepts a leading plus. XML character references require digits.
+                if digits.starts_with('+') {
+                    return None;
+                }
+                let code = u32::from_str_radix(digits, radix).ok()?;
                 char::from_u32(code)?
             }
         });
         rest = after;
     }
     decoded.push_str(rest);
-    (!invalid_identity(&decoded)).then_some(Cow::Owned(decoded))
+    (!invalid_field(&decoded)).then_some(Cow::Owned(decoded))
 }
 
 /// Use the same binary and name in the count and the diagnostic.
 fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
     fields(tag, ["classname", "name"])
         .unwrap_or_default()
-        .map(|field| field.and_then(identity))
+        .map(|field| field.and_then(decoded_field))
 }
 
 /// A summary cannot establish a pass without matching case results.

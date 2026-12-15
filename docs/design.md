@@ -257,7 +257,7 @@ Generic parsers include `exit-code`, `junit`, `sarif`, `lines` (regular expressi
 With [`{junit}`](packs.md#isolate-junit-reports), the exporter and parser share one path per invocation (R-223).
 Fixed paths remain available. Both JUnit and nextest count one finding per test case with a failed attempt (R-224).
 For both readers, each `failures` or `errors` count on the root or a nested suite must be zero for a clean result (R-303).
-A missing count is allowed. A repeated or unreadable count cannot establish a pass.
+Decode XML references once. Allow a missing count. A repeated or unreadable count cannot establish a pass.
 For nextest, match the root total to the cases that ran (R-247).
 Each case needs a nonblank name and binary. Compare the pair after decoding XML references.
 A duplicate invalidates the count.

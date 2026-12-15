@@ -5455,3 +5455,39 @@ At 50,000 unknowns, a 1,039,100-byte report replayed in 165 ms. Removing the fin
 The 17 tests passed on macOS and emulated Linux x64. In a disposable checkout, the fast step skipped an unrelated edit.
 Restoring the old probe produced four report findings. The current reader produced none.
 Check the findings separately from the tier exit. No existing gate or deadline changed.
+
+## Can a slow signal helper leave a test running?
+
+Yes. With the old runner, an error from the first helper cancelled the second TERM request.
+A test in a separate process group could keep its build lock after the runner died.
+[R-281](../../rulings.md) keeps the second attempt if time remains. The step still fails.
+
+1. In `runner/`, run `cargo test --locked --offline --test ci_base ci_timeout_`.
+   Check both requests and the forwarding marker in the real process group.
+   The next step must acquire the lock before the test releases the worker.
+2. Run `cargo test --locked --offline --lib signal_helper`.
+   Simulate a late first helper. Check both TERM requests, the final KILL and the error.
+   Use the test clock to check that two 90 ms helpers leave at least 375 ms for forwarding.
+   This covers a 175 ms delay plus two 100 ms quota periods.
+3. For the load trial, use a disposable Linux ARM64 container with one CPU of quota per 100 ms.
+   Prebuild one offline test. Run `cargo nextest run --locked --offline --no-tests=fail --retries 0` with nextest 0.9.152.
+   Let the test record TERM and keep waiting on a second lock held by the fixture.
+4. Confirm that the test owns the build lock in a different process group.
+   Start the competing CPU loops only then. Use a one-second limit on each step.
+   Count recovery only if the next step acquires the lock and the fixture can lock it again.
+   Stop the loops and release any survivor after each run. Alternate binary order in each pair.
+
+| Competing loops | Recovery at `29e3a4d` | Recovery with R-281 | Median time for both steps, old → new |
+| --- | ---: | ---: | ---: |
+| 8 | 3/6 | 6/6 | 1.90 → 1.95 s |
+| 12 | 5/6 | 6/6 | 1.79 → 2.22 s |
+
+All 24 first steps timed out. The extra wait runs only during group shutdown.
+
+The first [hosted trial](https://github.com/malivix/agent-harness-template/actions/runs/49467199162)
+failed with a fixed delay in the test. Keep that experiment outside the gate.
+Use a shell that handles its second TERM after a 175 ms delay.
+With twelve competing loops, the next step acquired the lock in 3/6 runs with a 250 ms pause
+and 5/6 with a 500 ms pause. Both requests reached the shell in the remaining failure.
+A fixed delay can exceed the available CPU time even after both helpers return.
+Keep retries isolated under R-166. These trials cannot establish recovery on a shared production worker.

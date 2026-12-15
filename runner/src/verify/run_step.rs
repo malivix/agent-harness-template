@@ -563,17 +563,39 @@ fn signal_group(child: &Child) -> std::io::Result<()> {
         return Err(std::io::Error::other("invalid group ID"));
     }
     let group = format!("-{id}");
-    // Give runners such as nextest time to forward termination, then escalate
-    // to their own test groups. Never reap the leader between signals.
-    let slot = CLEANUP_LIMIT / 20;
-    let grace = (0..2).try_for_each(|_| {
-        let start = Instant::now();
-        send_signal(&group, "-TERM", slot)?;
-        std::thread::sleep(slot.saturating_sub(start.elapsed()));
-        Ok(())
-    });
-    // Always force the original group to stop, even if a request failed.
-    send_signal(&group, "-KILL", CLEANUP_LIMIT.saturating_sub(slot * 2)).and(grace)
+    let start = Instant::now();
+    stop_group_with(
+        |signal, limit| send_signal(&group, signal, limit),
+        || start.elapsed(),
+        std::thread::sleep,
+    )
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn stop_group_with(
+    mut send: impl FnMut(&str, Duration) -> std::io::Result<()>,
+    elapsed: impl Fn() -> Duration,
+    mut wait: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    // A helper can deliver TERM but fail to report it in time. Keep that
+    // diagnostic and give the runner its second request while time remains.
+    let reserve = CLEANUP_LIMIT / 4;
+    let grace_limit = CLEANUP_LIMIT.saturating_sub(reserve);
+    let remaining = || grace_limit.saturating_sub(elapsed());
+    let mut grace = Ok(());
+    for pause in [CLEANUP_LIMIT / 8, CLEANUP_LIMIT / 2] {
+        let left = remaining();
+        if left.is_zero() {
+            grace = grace.and(Err(std::io::Error::other("TERM budget exhausted")));
+            break;
+        }
+        let request = send("-TERM", left.min(CLEANUP_LIMIT / 4));
+        grace = grace.and(request);
+        // Give the runner time to forward shutdown after the helper returns.
+        wait(pause.min(remaining()));
+    }
+    // Keep the leader unreaped and always force the original group to stop.
+    send("-KILL", reserve + remaining()).and(grace)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -649,6 +671,60 @@ fn write_log(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn late_signal_helper_does_not_cancel_the_second_request() {
+        let clock = std::cell::Cell::new(Duration::ZERO);
+        let mut requests = Vec::new();
+        let error = stop_group_with(
+            |signal, limit| {
+                requests.push(signal.to_owned());
+                if requests.len() == 1 {
+                    clock.set(limit);
+                    Err(std::io::Error::other("late helper"))
+                } else {
+                    Ok(())
+                }
+            },
+            || clock.get(),
+            |pause| clock.set(clock.get() + pause),
+        )
+        .unwrap_err();
+        assert_eq!(requests, ["-TERM", "-TERM", "-KILL"]);
+        assert!(error.to_string().contains("late helper"), "{error}");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn slow_signal_helpers_leave_time_for_forwarding_and_force() {
+        let clock = std::cell::Cell::new(Duration::ZERO);
+        let mut deliveries = Vec::new();
+        let mut forced = None;
+        stop_group_with(
+            |signal, limit| {
+                if signal == "-TERM" {
+                    let cost = Duration::from_millis(90);
+                    assert!(limit >= cost);
+                    clock.set(clock.get() + cost);
+                    deliveries.push(clock.get());
+                } else {
+                    assert_eq!(signal, "-KILL");
+                    forced = Some((clock.get(), limit));
+                }
+                Ok(())
+            },
+            || clock.get(),
+            |pause| clock.set(clock.get() + pause),
+        )
+        .unwrap();
+        let (sent, limit) = forced.unwrap();
+        assert_eq!(deliveries.len(), 2);
+        // The fixture needs 175 ms to forward. Allow two 100 ms quota periods too.
+        assert!(sent >= deliveries[1] + Duration::from_millis(375));
+        assert!(limit >= CLEANUP_LIMIT / 4);
+        assert_eq!(sent + limit, CLEANUP_LIMIT);
+    }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]

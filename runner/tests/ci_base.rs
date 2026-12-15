@@ -1996,6 +1996,7 @@ fi
             r#"stop_test() {
     if test -f first; then
         test -f held && /bin/kill -0 -- "-$worker" || exit 1
+        : > second
         kill -TERM "$worker" || exit 1
         wait "$worker"
         test "$?" -gt 128 && : > forwarded
@@ -2010,6 +2011,7 @@ wait "$worker"
 wait "$worker"
 "#,
         );
+        assert!(repo.root.join("second").is_file());
         assert!(repo.root.join("forwarded").is_file());
     }
 

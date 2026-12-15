@@ -79,7 +79,7 @@ pub use run_input::RunInput;
 
 mod run_lock;
 
-mod runner_pin;
+pub(crate) mod runner_pin;
 
 mod step_log;
 mod step_results;

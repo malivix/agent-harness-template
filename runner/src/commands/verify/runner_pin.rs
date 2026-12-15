@@ -6,7 +6,7 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 
 /// The version of this binary.
-pub(super) const RUNNING: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
 /// Use the same revision as the core checks. On first adoption only the
 /// branch has a project file, so keep its pin.
@@ -41,7 +41,7 @@ pub(super) fn check_root(
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] with the install line of the pinned runner.
-pub(super) fn check(project: &Project, running: &str) -> Result<(), HarnessError> {
+pub(crate) fn check(project: &Project, running: &str) -> Result<(), HarnessError> {
     if !project.harness.crate_dir.trim_matches('/').is_empty() {
         return Ok(());
     }

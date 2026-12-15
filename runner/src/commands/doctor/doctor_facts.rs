@@ -18,4 +18,6 @@ pub struct DoctorFacts {
     pub hooks_folder: String,
     /// True when the checkout uses git; with no VCS the hooks line is no problem.
     pub git: bool,
+    /// The notice when the project installs the runner and pins another version.
+    pub runner_pin: Option<String>,
 }

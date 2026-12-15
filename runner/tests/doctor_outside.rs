@@ -19,6 +19,35 @@ mod tests {
             .unwrap()
     }
 
+    /// Commits the files of `root` on `main`, then switches to a new branch.
+    fn commit_on_main_then_branch(root: &Path) {
+        for args in [
+            &["init", "--template=", "-b", "main"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=trial",
+                "-c",
+                "user.email=trial@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-m",
+                "base",
+            ],
+            &["switch", "-c", "topic"],
+        ] {
+            let output = own_repo(&mut Command::new("git"))
+                .current_dir(root)
+                .env("GIT_CONFIG_GLOBAL", root.join("empty"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+    }
+
     #[test]
     fn runner_identity_and_help_work_outside_a_project() {
         let folder = std::env::temp_dir();
@@ -100,6 +129,45 @@ mod tests {
         );
     }
 
+    /// A project that installs the runner (`crate_dir = ''`) gets one notice; exit 0 stays.
+    #[test]
+    fn doctor_reports_a_runner_other_than_the_pinned_version() {
+        let other = format!(
+            "{}.0.0",
+            env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() + 1
+        );
+        let notice = format!("pins runner_version {other}. Install that runner and check again");
+        for (crate_dir, reported) in [("", true), ("runner", false)] {
+            let root = Scratch::new("doctor_version");
+            std::fs::create_dir_all(root.join("harness")).unwrap();
+            let project = format!(
+                "[project]\nrunner_version = '{other}'\n[workspace]\nvcs = 'none'\n[harness]\n\
+                crate_dir = '{crate_dir}'\ntemplate_repo = 'https://example.invalid/private'\n"
+            );
+            std::fs::write(root.join("harness/project.toml"), project).unwrap();
+            for args in [&["doctor"][..], &["doctor", "--quiet"]] {
+                let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                    .current_dir(&root)
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert_eq!(result.status.code(), Some(0), "{result:?}");
+                let text = String::from_utf8(result.stdout).unwrap();
+                let found = text.lines().filter(|line| line.contains(&notice)).count();
+                assert_eq!(
+                    found,
+                    usize::from(reported),
+                    "{crate_dir:?} {args:?}: {text}"
+                );
+                assert!(!text.contains("example.invalid"), "{text}");
+                assert!(
+                    !args.contains(&"--quiet") || text.lines().count() == found,
+                    "{text}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn doctor_keeps_the_trusted_pin_when_a_branch_proposes_another() {
         let root = Scratch::new("doctor_trusted");
@@ -108,36 +176,14 @@ mod tests {
         let file = root.join("harness/project.toml");
         std::fs::create_dir(root.join("harness")).unwrap();
         let project = format!(
-            "[workspace]\nvcs = 'git'\ndefault_branch = 'main'\n[harness]\n\
+            "[project]\nrunner_version = '0.0.1'\n\
+            [workspace]\nvcs = 'git'\ndefault_branch = 'main'\n[harness]\n\
             crate_dir = ''\ntemplate_repo = 'https://example.invalid/private'\nrunner_rev = '{pin}'\n"
         );
         std::fs::write(&file, &project).unwrap();
-        for args in [
-            &["init", "--template=", "-b", "main"][..],
-            &["add", "."],
-            &[
-                "-c",
-                "user.name=trial",
-                "-c",
-                "user.email=trial@example.test",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-m",
-                "base",
-            ],
-            &["switch", "-c", "topic"],
-        ] {
-            let output = own_repo(&mut Command::new("git"))
-                .current_dir(&root)
-                .env("GIT_CONFIG_GLOBAL", root.join("empty"))
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(output.status.success(), "{output:?}");
-        }
-        std::fs::write(file, project.replace(&pin, &proposed)).unwrap();
+        commit_on_main_then_branch(&root);
+        let branch = project.replace(&pin, &proposed).replace("0.0.1", "0.0.2");
+        std::fs::write(file, branch).unwrap();
         let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .current_dir(&root)
             .arg("doctor")
@@ -145,5 +191,29 @@ mod tests {
             .unwrap();
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(text.contains(&pin) && !text.contains(&proposed), "{text}");
+        assert!(
+            text.contains("pins runner_version 0.0.1") && !text.contains("runner_version 0.0.2"),
+            "{text}"
+        );
+    }
+
+    /// `--quiet` is the session start notice: a base copy that does not parse must not fail it.
+    #[test]
+    fn quiet_doctor_keeps_its_report_when_the_base_project_file_does_not_parse() {
+        let root = Scratch::new("doctor_base");
+        let file = root.join("harness/project.toml");
+        std::fs::create_dir(root.join("harness")).unwrap();
+        let project = "[workspace]\nvcs = 'git'\ndefault_branch = 'main'\n[harness]\n";
+        std::fs::write(&file, format!("{project}bogus = 1\n")).unwrap();
+        commit_on_main_then_branch(&root);
+        std::fs::write(file, project).unwrap();
+        let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .current_dir(&root)
+            .args(["doctor", "--quiet"])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(0), "{result:?}");
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains("git hooks: off"), "{text}");
     }
 }

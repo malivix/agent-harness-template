@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::tools_install::only_scheduled;
+use super::verify::runner_pin;
 use super::{Report, tool_probe};
 use crate::config::gates::GatesFile;
 use crate::config::project::Project;
@@ -110,6 +111,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
             .all(|name| hook_is_usable(&root.join(&git.hooks_path).join(name))),
         hooks_folder: git.hooks_path.clone(),
         git: git_on,
+        runner_pin: None,
     })
 }
 
@@ -180,7 +182,8 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
 }
 
 /// The report lines, each with true when it names a problem, and true when a line is a
-/// blocker. A problem is a blocker or git hooks that are off.
+/// blocker. A problem is a blocker, a runner other than the pinned version or git hooks that
+/// are off.
 fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
     let mut lines = vec![(
         format!(
@@ -189,6 +192,7 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
         ),
         false,
     )];
+    lines.extend(facts.runner_pin.iter().map(|line| (line.clone(), true)));
     let mut blocked = false;
     for fact in &facts.tools {
         let (line, blocker) = tool_line(fact);
@@ -282,12 +286,21 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             code: ExitCode::Success,
         });
     };
-    let facts = collect(&repo::main_checkout()?)?;
+    let mut facts = collect(&repo::main_checkout()?)?;
+    // A project that does not load fails only the full report; `--quiet` skips the notice.
+    let project = crate::config::project::trusted::load(&checkout, None);
+    // The install line is a CI command that holds the template URL, so it stays out.
+    if let Ok(Err(HarnessError::Environment { what, .. })) = project
+        .as_ref()
+        .map(|project| runner_pin::check(project, runner_pin::RUNNING))
+    {
+        facts.runner_pin = Some(format!("{what}. Install that runner and check again"));
+    }
     let (lines, code) = if quiet_run {
         quiet(&facts)
     } else {
+        let project = project?;
         let mut lines = Vec::new();
-        let project = crate::config::project::trusted::load(&checkout, None)?;
         if !project.harness.template_repo.trim().is_empty() {
             lines.push(
                 "CI: verify worker read access to the template. For a private repository, \
@@ -327,6 +340,7 @@ mod tests {
             hooks_complete: true,
             hooks_folder: ".githooks".to_owned(),
             git: true,
+            runner_pin: None,
         }
     }
 

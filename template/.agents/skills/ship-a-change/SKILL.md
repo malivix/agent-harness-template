@@ -1,21 +1,21 @@
 ---
 name: ship-a-change
-description: Use before the first edit and again for delivery. Select the steps for the project layout.
+description: Commit, review or deliver a change. Resolve disputed checks and interrupted runs.
 ---
 
 # Ship a change
 
 ## Start
 
-1. Read `[workspace]` and `[forge]` in `harness/project.toml`. Check the tier in `harness/policy.toml`.
-   Queue T3 decisions in `docs/owner-queue.md`. Wait for the owner's decision before acting. Continue independent work. Only the owner acts at T4.
+1. Check `[workspace]` and `[forge]` in `harness/project.toml` and the tier in `harness/policy.toml`.
+   Queue T3 in `docs/owner-queue.md`. Continue independent work until the owner decides. Only the owner acts at T4.
 2. Stay in the project folder for `vcs = "none"`. Keep original inputs private. Use neither Git nor the forge.
 3. Reuse the existing worktree for this Git change. Otherwise, run `harness workon <type>/<name>`.
    At workspace roots, insert the repository name before the branch. Stay in the printed worktree.
 
 ## Check and deliver
 
-**Apply all matching checks.**
+**Apply every matching row.**
 
 | Condition | Action |
 | --- | --- |
@@ -27,12 +27,12 @@ description: Use before the first edit and again for delivery. Select the steps 
 
 1. Use [separate test reports](#check-test-reports) for every language and attempt.
    Without Git, isolate and [record inputs](#reporting) before each run.
-2. Run the smallest test for the defect after each edit. Include indirect users of shared code.
-   Confirm affected tests ran and passed in each package. Repeat all affected checks after repair.
+2. Run the smallest test that exposes the defect. After repair, repeat all affected checks.
+   Confirm passes in each package, including indirect users of shared code.
 
 **Commit and review**
 
-1. Use this step for Git only. Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
+1. Git only. Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
    Explain why in the body. Include the rejected option. Add GIT-02 trailers. Then commit.
    - `Harness-change:` for harness paths.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.

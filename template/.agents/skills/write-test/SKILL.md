@@ -1,20 +1,22 @@
 ---
 name: write-test
-description: Write a failing test before a bug fix or behavior change.
+description: Cover a missing behavior or regression before changing code.
 ---
 
-# Write a test
+# Test one behavior
 
-1. Find the required result in the task or specification. Write the expected value by hand.
-2. Name one behavior, for example `rejects_invalid_config`. Use the lowest layer that shows the result to the caller.
-3. Give the test its own data and temporary folder. Use a small fake at an external interface.
-4. Do only this test. Make sure that the failure shows the intended defect. A setup error gives no evidence.
-5. Write the code. Repeat the test. Compare the actual value with the expected value.
-6. Examine the closest valid case. For a new check, also use a second form of the fault (HAR-12).
+1. Identify a wrong result that current tests miss.
+2. Reuse a failing test. For another input, extend an existing case table when possible.
+   Add a separate test only for a distinct behavior or a required test layer.
+3. Name the behavior. Test the lowest layer that exposes the fault.
+   Assert the caller’s result against a literal from the task or spec.
+4. Run that case. Confirm the intended failure. Fix setup errors first.
+5. Change the code. Repeat the case and check the nearest valid input.
+   For a new check, plant a second form of the fault (HAR-12).
 
-Keep the clock, network and shared state out of the test. Never mock project code.
-For removed tests, changed assertions or skipped tests, give the reason in a `Test-change:` trailer.
+Use private fixtures and temporary folders. Fake only external interfaces.
+Avoid the network and real clocks. Never mock project code or weaken an assertion.
 
 ## Reporting
 
-Give the test name and source of the expected value. Quote the failure before the change and the result after it.
+Cite the test and expected result source. Quote the failure and repair result. Explain changed assertions, removals and skips in `Test-change:`.

@@ -23,35 +23,37 @@
 
 | Task | Command |
 | --- | --- |
-| Start work with Git | `{{runner}} workon <type>/<name>` |
-| Start work without Git | Edit in the project folder. |
-| Repeat one step | `{{runner}} verify <tier> --step <id>` with the original tier and step ID |
-| Do the checks for the change | `{{runner}} verify fast` |
-| Use the separate full tier | `{{runner}} verify full` |
-| Prepare a clone | `{{runner}} tools install`, then `{{runner}} doctor` |
+| Git | Reuse this change's worktree. Otherwise run `{{runner}} workon <type>/<name>`. At workspace root, insert `<repo>` before the branch. Use the printed worktree. |
+| No Git | Work in place. Keep inputs private. Use no forge. |
+| Repeat step | `{{runner}} verify <tier> --step <id>` |
+| Verify | `{{runner}} verify fast` or the separate `{{runner}} verify full` |
+| New clone | `{{runner}} tools install`, then `{{runner}} doctor` |
 <!-- harness:managed:end -->
 
 ## Where things live
 
-Read the nearest agent map and the active plan in `docs/plans/active/`.
-Find a rule by ID in `docs/standards/`. See `harness/project.toml` for project settings.
-See `harness/policy.toml` for protected paths and command rules.
+Before editing, read the nearest `AGENTS.md` and the active plan or issue.
+Check `[workspace]` and `[forge]` in `harness/project.toml`, then the tier in `harness/policy.toml`.
+Rules by ID are in `docs/standards/`.
 
 ## How to work
 
-1. State the result the user needs. For a harness experiment, follow `improve-harness`. For a template upgrade, follow `upgrade-harness`.
-2. Before the first edit, use the start procedure in `ship-a-change`. Stay in that checkout.
-3. Use `write-test`. Do the smallest test that can show the defect. See it fail for the expected reason.
-4. Change one thing. Repeat the test. If it fails, use `debug-a-failure`.
-5. Use the delivery procedure in `ship-a-change` for commits, review and delivery.
+1. Trace the caller. Fix the cause. Reuse existing code before adding a helper.
+2. For bugs and behavior changes, reproduce the failure first. Reuse a failing test. For missing coverage, use `write-test`.
+   For refactors, compare existing results before and after. For prose, check text and links.
+3. Repeat the focused check. Use `debug-a-failure` for unexpected failures.
+4. Use `ship-a-change` for commits, review and delivery.
 
 ## Rules easy to get wrong here
 
-- A new direct dependency needs owner approval and a reason in `harness/allowlist.toml`.
-- For prompts and reports, use [Writing](docs/standards/writing.md). For documents, use `write-docs`.
+- Isolate test results per attempt. For [reports](.agents/skills/ship-a-change/SKILL.md#check-test-reports), check IDs and exit status.
+- Before Cargo, Python, retries, shared inputs or tests without Git, read the [applicable rows](.agents/skills/ship-a-change/SKILL.md#check-and-deliver).
+- Justify new direct dependencies in `harness/allowlist.toml`.
+- Use `improve-harness` for experiments, `upgrade-harness` for upgrades and `write-docs` for documents.
+- Follow [Writing](docs/standards/writing.md) for prompts and reports.
 
 ## Done means
 
-Use `{{runner}} verify fast` before handover. Make sure that no row says FAIL or UNKNOWN.
-For a pull request, examine CI and the independent review at the head commit. A result for an earlier commit is insufficient.
-Report the result first. Quote the summary. Give the commits, CI result and each failed or omitted check with its reason.
+Require `{{runner}} verify fast` before handover. Resolve FAIL and UNKNOWN.
+Confirm CI and independent review on the final PR head.
+Report result, summary quote, commits, CI and reasons for failed or omitted checks.

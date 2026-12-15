@@ -79,6 +79,11 @@ The probe checks the optional `Step results v1` line against the totals and save
 A changed or missing line after the save fails the comparison. Expect `rows unavailable` for older logs.
 In that case, use the original gate record for individual steps.
 
+The runner prints the line for successful whole Git gates in CI when space permits.
+For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.
+This line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
+Use the saved gate to identify those rows. Timing positions use a separate list.
+
 ## Check a Rust merge before a long build
 
 For a workspace with a committed `Cargo.lock`, check the merged files.

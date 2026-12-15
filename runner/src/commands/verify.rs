@@ -76,6 +76,7 @@ mod run_lock;
 
 mod runner_pin;
 
+mod step_results;
 mod step_time;
 pub use step_time::StepTime;
 
@@ -707,6 +708,7 @@ fn execute_plan(
             ],
         });
     }
+    let statuses = step_results::collect(options, &rows);
     let mut report = end_gate_run(
         (records, options),
         run,
@@ -721,7 +723,11 @@ fn execute_plan(
         );
     }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
-    Ok(step_time::with_phases(report, options, &result.walls))
+    let mut report = step_time::with_phases(report, options, &result.walls);
+    if report.code == ExitCode::Success && inputs.snapshot.is_none() {
+        render::before_totals(&mut report.lines, statuses.into_iter());
+    }
+    Ok(report)
 }
 
 /// `report` with the Codex keys the project sets itself first, when the run compared the
@@ -961,12 +967,16 @@ fn advisory_result(
     (Report { lines, code }, record)
 }
 
+fn is_core_report(row: &Row, core: &[String]) -> bool {
+    row.kind != RowKind::GateDiff && core.contains(&row.id)
+}
+
 /// Each row of a step in `core` as a `REPORT` row, as [`as_reports`] makes it. A `GATE-DIFF`
 /// row stays, so it still shows and still counts as no row.
 fn core_as_reports(rows: Vec<Row>, core: &[String]) -> Vec<Row> {
     rows.into_iter()
         .map(|row| {
-            if row.kind != RowKind::GateDiff && core.contains(&row.id) {
+            if is_core_report(&row, core) {
                 as_report(row)
             } else {
                 row

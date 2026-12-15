@@ -40,11 +40,9 @@ verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass w
 
 ## Step 2: `harness/project.toml` (D-1, D-7 item 5)
 
-- New `src/config/project.rs`. Every table and key is optional, `deny_unknown_fields`; a
-  missing key takes nexo's compiled-in value, so nexo needs no file. The written-out form of
-  those values is `tests/data/project.nexo.toml`; the test
-  `written_out_nexo_file_equals_the_defaults` parses it and compares it to the defaults. I put
-  it there, not at the template's `harness/`, because the brief keeps me inside `runner/`.
+- `src/config/project.rs` accepts partial settings and rejects unknown keys.
+  `explicit_identity_overrides_the_defaults` compares a legacy file with the public defaults.
+  The project name, prefix and command come from that file.
 - Tables: `[project]` (name, env_prefix, runner_version), `[paths]` (harness_dir, scratch,
   worktrees), `[workspace]` (layout, vcs), `[[unit]]`, `[agents]` (root map, Claude file and
   import, the 100/20/40 line limits, the `##` sections), `[docs]` (agent_files, link_scope,
@@ -58,9 +56,9 @@ verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass w
 - Trust: `[commits]` feeds the core `commits` check, so `CheckContext` carries both
   `project` (head) and `policy` (`Project::load_trusted`: the merge-base copy via `git show`,
   defaults when absent). A branch cannot loosen its own commit rules.
-- Env var: `HARNESS_ALLOW_UNPINNED_TOOLS`; `NEXO_ALLOW_UNPINNED_TOOLS` still accepted
-  (`commands/verify.rs` `pin_policy`; tests `unpinned_opt_out_is_local_only` (old name) and
-  `unpinned_opt_out_takes_the_harness_name`).
+- R-294 (Proposed). Missing names use `example`. Missing prefixes use `HARNESS`.
+  Only `HARNESS_ALLOW_UNPINNED_TOOLS=1` opts out of local tool pins. Remove the old variable.
+  CI always checks the tool pins.
 - Core paths: `protected_diff::core_globs(crate_dir, extra)` = compiled floor
   (`harness/policy.toml`, `harness/project.toml`) + nexo's `CORE_PATHS` mapped onto
   `[harness] crate_dir` (crate entries dropped when it is empty) + `[core] paths` read from the

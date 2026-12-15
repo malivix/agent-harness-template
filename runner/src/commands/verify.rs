@@ -15,8 +15,7 @@
 //! `tool` is set needs the pinned copy under `.harness/tools/bin` of the main checkout, where
 //! `tools install` puts it, else the run exits 4 with the install command (`pins.rs`). A
 //! linked worktree reads the same copies. A local run may opt out with
-//! `HARNESS_ALLOW_UNPINNED_TOOLS=1` (nexo's `NEXO_ALLOW_UNPINNED_TOOLS=1` works too), and each
-//! such row then says `UNPINNED`.
+//! `HARNESS_ALLOW_UNPINNED_TOOLS=1`. Each such row then says `UNPINNED`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -1225,9 +1224,7 @@ fn pin_policy(options: &Options, vars: &[(OsString, OsString)]) -> pins::Policy 
     let runner = ["GITHUB_ACTIONS", "CI"]
         .iter()
         .any(|name| env_var(vars, name).is_some_and(|value| !value.is_empty()));
-    let opted_out = [pins::ALLOW_UNPINNED, pins::LEGACY_ALLOW_UNPINNED]
-        .iter()
-        .any(|name| env_var(vars, name) == Some("1"));
+    let opted_out = env_var(vars, pins::ALLOW_UNPINNED) == Some("1");
     if !options.ci && !runner && opted_out {
         pins::Policy::AllowUnpinned
     } else {

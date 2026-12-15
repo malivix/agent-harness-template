@@ -9,6 +9,7 @@ import tempfile
 import zlib
 from enum import Enum
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_output import CHUNK_BYTES
@@ -19,7 +20,6 @@ RELEASE = (
     "https://github.com/malivix/agent-harness-template/releases/download/runner-cache"
 )
 
-
 REVISION = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 ARCHIVE_PIN = re.compile(rf"(github|file):({DIGEST.pattern})")
@@ -28,9 +28,9 @@ ARCHIVE_PIN = re.compile(rf"(github|file):({DIGEST.pattern})")
 class Miss(Enum):
     """Fixed messages only. The underlying exception can contain private job data."""
 
-    PROJECT = ("project-pins", "check runner_rev, runner_fingerprint and runner_archive in the project file")
+    PROJECT = ("project-pins", "check `runner_rev`, `runner_fingerprint` and `runner_archive` in the project file")
     REMOTE = ("local-only", "check a native copy or a file archive on the worker")
-    UNSET = ("image-unset", "set HARNESS_RUNNER_DIR or HARNESS_RUNNER_FILE on the worker")
+    UNSET = ("image-unset", "set `HARNESS_RUNNER_DIR` or `HARNESS_RUNNER_FILE` on the worker")
     PATH = ("image-path", "use an absolute worker directory or file path")
     MISSING = ("image-missing", "stage the pinned runner at the selected worker location")
     READ = ("image-read", "check worker read access, file type and size")
@@ -177,6 +177,22 @@ def restore(revision, expected, root, archive=None):
         candidate.rename(root / "bin/harness")
 
 
+class RunnerPins(NamedTuple):
+    revision: str
+    fingerprint: str
+    archive: str | None
+
+
+def parse_revision(value):
+    """Match Rust str::trim in the generator. Python strips four extra separators."""
+    if not isinstance(value, str) or re.search(r"[\x1c-\x1f]", value):
+        raise ImageError(Miss.PROJECT)
+    revision = value.strip()
+    if not REVISION.fullmatch(revision):
+        raise ImageError(Miss.PROJECT)
+    return revision
+
+
 def read_local_pins(project):
     """Read only the three pins needed to check the local bytes."""
     import tomllib
@@ -184,13 +200,10 @@ def read_local_pins(project):
     try:
         data = b"".join(chunks(project, MAX_PINS))
         settings = tomllib.loads(data.decode("utf-8"))
-        revision = settings["harness"]["runner_rev"]
-        if not isinstance(revision, str):
-            raise ImageError(Miss.PROJECT)
-        revision = revision.strip()
+        revision = parse_revision(settings["harness"]["runner_rev"])
         expected = settings["ci"]["runner_fingerprint"]
         archive = settings["ci"].get("runner_archive", "")
-        if not REVISION.fullmatch(revision) or not DIGEST.fullmatch(expected):
+        if not DIGEST.fullmatch(expected):
             raise ImageError(Miss.PROJECT) from None
         if archive != "":
             pin = ARCHIVE_PIN.fullmatch(archive)
@@ -200,14 +213,14 @@ def read_local_pins(project):
                 raise ImageError(Miss.REMOTE) from None
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
         raise ImageError(Miss.PROJECT) from None
-    return revision, expected, archive or None
+    return RunnerPins(revision, expected, archive or None)
 
 
 def check_image(project):
     """Use the same restore in a disposable folder. Never download or run the copy."""
-    revision, expected, archive = read_local_pins(project)
+    pins = read_local_pins(project)
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as root:
-        restore(revision, expected, Path(root), archive)
+        restore(pins.revision, pins.fingerprint, Path(root), pins.archive)
     print("runner-image: local copy matches the project pins")
 
 

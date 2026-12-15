@@ -192,18 +192,22 @@ The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-ru
 
 ## Check a worker before CI
 
-**Proposed (R-269).** Use the job account, OS, CPU, mounts and environment.
-Use a trusted template checkout with this command. Set `template` to its absolute path.
-From the project checkout, run the following command with Python 3.11 or later.
+**Proposed (R-269).** The helper checks the local bytes in a temporary folder.
+It does not run the copy, download files or change PATH.
 
-```sh
-python3 -I -B "$template/tools/ci_runner.py" --check-image harness/project.toml
-```
+1. Use the job account, OS, CPU, mounts and environment.
+   Set `template` to the absolute path of a trusted template checkout with this command.
+2. From the project checkout, run the following command with Python 3.11 or later.
 
-Expect exit 0 and `runner-image: local copy matches the project pins`.
-The helper checks the local bytes in a temporary folder. It does not run the copy, download files or change PATH.
-It reads only `runner_rev`, `runner_fingerprint` and `runner_archive`. It cannot confirm which pins an existing
-workflow uses, template access, build provenance or executable compatibility. Check the actual job next.
+   ```sh
+   python3 -I -B "$template/tools/ci_runner.py" --check-image harness/project.toml
+   ```
+
+3. Expect exit 0 and `runner-image: local copy matches the project pins`.
+   Confirm `restored the pinned runner` in each actual install log.
+
+The helper uses only `runner_rev`, `runner_fingerprint` and `runner_archive`. It cannot confirm which pins an existing
+workflow uses, template access, build provenance or executable compatibility.
 
 | Reason after `runner-miss` | Action |
 | --- | --- |

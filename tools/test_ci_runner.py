@@ -11,6 +11,7 @@ from pathlib import Path
 
 import tomllib
 
+PROCESS_SECONDS = 5
 SCRIPT = Path(__file__).with_name("ci_runner.py").resolve()
 REV = "a" * 64
 HOST = os.uname()
@@ -47,7 +48,7 @@ class Runner(unittest.TestCase):
             args,
             cwd=self.root,
             capture_output=True,
-            timeout=5,
+            timeout=PROCESS_SECONDS,
             check=False,
             env={
                 "HARNESS_RUNNER_FILE": str(self.image),
@@ -165,7 +166,7 @@ if Path("timeout").exists():
             pin = subprocess.check_output(
                 [sys.executable, "-I", "-B", SCRIPT, rev, "--fingerprint", self.image],
                 cwd=self.root,
-                timeout=5,
+                timeout=PROCESS_SECONDS,
             )
             self.assertEqual(pin.strip().decode(), digest(rev))
         self.miss(revision="tag")
@@ -179,7 +180,7 @@ if Path("timeout").exists():
             result = subprocess.run(
                 [sys.executable, "-I", "-B", SCRIPT, REV, "--fingerprint", self.image],
                 cwd=self.root,
-                timeout=5,
+                timeout=PROCESS_SECONDS,
                 capture_output=True,
                 check=False,
             )
@@ -208,7 +209,7 @@ class WorkerRollout(unittest.TestCase):
             cwd=self.directory,
             check=False,
             capture_output=True,
-            timeout=5,
+            timeout=PROCESS_SECONDS,
             env={
                 "HARNESS_RUNNER_DIR": str(self.store),
                 "HARNESS_RUNNER_FILE": str(self.legacy),
@@ -261,7 +262,7 @@ class WorkerRollout(unittest.TestCase):
             [sys.executable, "-I", "-B", SCRIPT, REV, "--stage", source, self.store],
             cwd=self.directory,
             capture_output=True,
-            timeout=5,
+            timeout=PROCESS_SECONDS,
             check=False,
         )
 
@@ -325,7 +326,7 @@ class WorkerImage(unittest.TestCase):
     def run_helper(self, *arguments, **variables):
         result = subprocess.run(
             [sys.executable, "-I", "-B", SCRIPT, *arguments],
-            cwd=self.root, capture_output=True, timeout=5, check=False,
+            cwd=self.root, capture_output=True, timeout=PROCESS_SECONDS, check=False,
             env={"PATH": str(self.root), "RUNNER_TEMP": str(self.root),
                  "GITHUB_PATH": str(self.path_file), **variables},
         )
@@ -379,6 +380,8 @@ class WorkerImage(unittest.TestCase):
         self.write_pins(archive="github:" + "a" * 64)
         self.check_image(b"local-only")
         self.assertFalse((self.root / "requested").exists())
+
+    def test_check_image_rejects_malformed_and_oversized_project_files(self):
         for data in (b"", b"private-worker =", b"ci=42", b"\xff", b"x" * (1024 * 1024 + 1)):
             self.project.write_bytes(data)
             self.check_image(b"project-pins")
@@ -388,6 +391,17 @@ class WorkerImage(unittest.TestCase):
         image.write_bytes(GOOD)
         self.project.write_text(self.project.read_text().replace(REV, f" {REV} "))
         self.check_image(HARNESS_RUNNER_DIR=str(self.store))
+
+    def test_check_image_rejects_separators_that_rust_does_not_trim(self):
+        image = self.store / digest(REV)
+        image.write_bytes(GOOD)
+        base = self.project.read_text()
+        for separator in (r"\u001c", r"\u001d", r"\u001e", r"\u001f"):
+            with self.subTest(separator=separator):
+                text = base.replace(REV, separator + REV)
+                self.assertEqual(tomllib.loads(text)["harness"]["runner_rev"].strip(), REV)
+                self.project.write_text(text)
+                self.check_image(b"project-pins", HARNESS_RUNNER_DIR=str(self.store))
 
     def test_check_image_reports_a_special_file_without_following_it(self):
         image = self.store / digest(REV)

@@ -5194,6 +5194,7 @@ under emulation on macOS. It had a read-only template mirror and bundle, no netw
 | Offline check with the same pins | Nine concurrent checks passed in three rounds. Each fault had a distinct code. |
 
 1. Run `python3 -B -m unittest tools.test_ci_runner`. Expect `OK`.
+   The [Linux install trial](../../../.github/workflows/linux-install.yml) also checks the staged runner against its pins.
 2. Run the [offline check](../../guide/ci-tools.md#check-a-worker-before-ci) with a staged local archive.
    Expect exit 0. Point `HARNESS_RUNNER_DIR` at an empty directory in a test process.
    Keep the valid single file set. Expect exit 1 and `image-missing`.

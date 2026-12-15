@@ -1,6 +1,8 @@
 //! The package providers of `[repo] packages` (design D-5, xtask report 7b item 2).
 //!
-//! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them.
+//! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them. A changed
+//!   `[scope] build_inputs` path outside every crate marks every crate, unless a unit owns the
+//!   path and no `[[unit]]` row that owns it holds a crate.
 //! - `globs`: the `[[unit]]` rows of `harness/project.toml`. The default provider of
 //!   `[workspace] layout = "monorepo"` with units. A unit `path` takes one of three forms:
 //!   - a folder (`services/api`): one package, named after the row, that owns every file
@@ -74,14 +76,19 @@ pub fn changed_packages(
     changed: &[PathBuf],
 ) -> Vec<String> {
     if project.packages(root) != Packages::Globs {
+        // `Packages::None` has no crates, so the answer changes nothing there.
         let unit_local = |path: &Path| {
-            let mut owning = project.units.iter().filter(|unit| unit.owns(path));
-            let holds_crate = |unit: &Unit| {
+            let owning: Vec<&Unit> = project
+                .units
+                .iter()
+                .filter(|unit| unit.owns(path))
+                .collect();
+            let holds_crate = |unit: &&Unit| {
                 workspace
                     .iter()
                     .any(|krate| unit.owns(&krate.dir.join("_")))
             };
-            owning.clone().next().is_some() && !owning.any(holds_crate)
+            !owning.is_empty() && !owning.iter().any(holds_crate)
         };
         return crates::changed_crates_with(workspace, changed, &project.scope, &unit_local);
     }
@@ -378,6 +385,23 @@ mod tests {
         // A unit that holds a crate keeps the trigger, and so does a unit that owns every path.
         let services = [("services", "services/*")];
         assert_eq!(changed(&services, "services/.cargo/config.toml"), ["api"]);
+        // A folder glob row is one row here: a crate in any folder it matches keeps the trigger.
+        let nested = [package("api", PathBuf::from("apps/api"))];
+        let mut project = monorepo(&[("apps", "apps/*")]);
+        project.repo.packages = Some(Packages::Cargo);
+        project.scope.build_inputs = vec!["apps/web/pnpm-lock.yaml".to_owned()];
+        let lockfile = [PathBuf::from("apps/web/pnpm-lock.yaml")];
+        assert_eq!(
+            changed_packages(fixture.root(), &project, &nested, &lockfile),
+            ["api"]
+        );
+        // A skipped build input that is also a harness input still marks the harness packages.
+        project.units = monorepo(&web).units;
+        project.scope.harness_inputs = vec!["apps/web/**".to_owned()];
+        assert_eq!(
+            changed_packages(fixture.root(), &project, &workspace, &lockfile),
+            ["api"]
+        );
         assert_eq!(changed(&[("all", "**")], "Cargo.lock"), ["api"]);
         assert_eq!(
             changed(

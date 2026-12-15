@@ -3,8 +3,9 @@
 //!
 //! The members and their path dependencies come from `cargo metadata --no-deps --locked`. A
 //! changed crate brings in every crate that depends on it. A changed build input outside every
-//! crate folder, such as `Cargo.lock` or `clippy.toml`, marks every crate. Any other path
-//! outside the crates, such as `docs/**`, marks none; `when_changed` steps cover those.
+//! crate folder, such as `Cargo.lock` or `clippy.toml`, marks every crate, unless the caller
+//! reports it as local to a unit that holds no crate. Any other path outside the crates, such
+//! as `docs/**`, marks none; `when_changed` steps cover those.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -138,8 +139,8 @@ pub fn changed_crates(crates: &[Crate], changed: &[PathBuf]) -> Vec<String> {
 }
 
 /// [`changed_crates`] with the build inputs, harness inputs and harness packages of `scope`
-/// (`[scope]` of `harness/project.toml`). A build input that `unit_local` accepts marks no
-/// crate: it lies in a unit that holds no crate.
+/// (`[scope]` of `harness/project.toml`). A build input that `unit_local` accepts does not
+/// mark every crate; the caller decides. It can still be a harness input.
 #[must_use]
 pub fn changed_crates_with(
     crates: &[Crate],
@@ -157,10 +158,7 @@ pub fn changed_crates_with(
             Some(krate) => {
                 touched.insert(krate.name.clone());
             }
-            None if matches_any(&scope.build_inputs, path) => {
-                if unit_local(path) {
-                    continue;
-                }
+            None if matches_any(&scope.build_inputs, path) && !unit_local(path) => {
                 return crates.iter().map(|krate| krate.name.clone()).collect();
             }
             None if matches_any(&scope.harness_inputs, path) => {

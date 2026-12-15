@@ -93,6 +93,8 @@ mod theirs;
 
 mod unchecked;
 
+#[cfg(unix)]
+mod notice;
 mod per_unit;
 
 mod workspace;
@@ -1331,6 +1333,8 @@ fn run_segment(
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
+    #[cfg(unix)]
+    let mut notice = notice::connect(input);
     for invocation in expanded {
         crate::verify::cancellation::check()?;
         let planned = &invocation.planned;
@@ -1349,8 +1353,13 @@ fn run_segment(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let output = step_log::StepLog::new(input.run_dir, folder, &planned.step, scheduled);
-            let (row, wall) = run_one(input, invocation, (folders, locks), left, output)?;
+            let output = step_log::StepLog::new(input.run_dir, &planned.step, scheduled);
+            let (row, wall, record) = run_one(input, invocation, (folders, locks), left, output)?;
+            logs::write_record_in(folder, &record)?;
+            #[cfg(unix)]
+            if notice.is_some() && !planned.step.report_only && !wall.deadline_before_start {
+                notice::send(&mut notice, input, &record, &row, walls.len() + 1);
+            }
             walls.push(wall);
             rows.push(row);
         }
@@ -1381,14 +1390,14 @@ fn skipped_record(planned: &PlannedStep) -> StepRecord {
     }
 }
 
-/// Runs one step with `left` time before the deadline, and writes its record.
+/// Runs one step with `left` time before the deadline and returns its record.
 fn run_one(
     input: &RunInput<'_>,
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     left: Option<Duration>,
     mut output: step_log::StepLog<'_>,
-) -> Result<(Row, StepTime), HarnessError> {
+) -> Result<(Row, StepTime, StepRecord), HarnessError> {
     let step = &invocation.planned.step;
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
@@ -1443,7 +1452,6 @@ fn run_one(
         check.incomplete,
     );
     output.present(&mut row, &ending, input.quality);
-    logs::write_record_in(output.folder, &record)?;
     if row.kind.fails()
         && let Some(path) = ran
         && let Some(note) = fallback_note(input, step, &path)
@@ -1461,6 +1469,7 @@ fn run_one(
             deadline_before_start,
             phases: check.phases,
         },
+        record,
     ))
 }
 

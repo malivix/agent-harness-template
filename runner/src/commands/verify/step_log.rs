@@ -1,4 +1,4 @@
-//! Keep a step's record folder, raw log and displayed output together.
+//! Keep a step's raw log and displayed output together.
 
 use super::{
     Action, Ending, QualityFile, Row, RowKind, Step, TAIL_LINES, link_locations, logs, render,
@@ -6,7 +6,6 @@ use super::{
 use std::path::{Path, PathBuf};
 
 pub(super) struct StepLog<'a> {
-    pub(super) folder: &'a Path,
     pub(super) path: PathBuf,
     pub(super) locations: Option<link_locations::Report<'a>>,
 }
@@ -14,12 +13,10 @@ pub(super) struct StepLog<'a> {
 impl<'a> StepLog<'a> {
     pub(super) fn new(
         run_dir: &Path,
-        folder: &'a Path,
         step: &Step,
         scheduled: Option<&'a logs::MeasuredHead>,
     ) -> Self {
         Self {
-            folder,
             path: run_dir.join(format!("{}.log", step.id)),
             locations: scheduled
                 .filter(|_| link_locations::supports(step))

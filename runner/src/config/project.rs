@@ -94,7 +94,7 @@ pub struct Identity {
     /// The prefix of project variables, such as `HARNESS`.
     pub env_prefix: String,
     /// The runner version the project pins. With an empty `[harness] crate_dir`, `doctor`
-    /// reports another binary version and `verify --ci` refuses it.
+    /// reports a binary of another version and `verify --ci` refuses it.
     pub runner_version: Option<String>,
     /// One sentence that says what the project is.
     pub description: String,

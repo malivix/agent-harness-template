@@ -701,7 +701,64 @@ exit 1
             &calc.replace("a / b, nil", "\"a\", nil"),
             &["FAIL      go-vet", "calc.go:13"],
         );
+        check_go_race(&demo);
         demo.full_is_green_on_a_branch();
+    }
+
+    fn one_step_passes(demo: &Demo, tier: &str, step: &str) {
+        let output = demo.harness(&["verify", tier, "--step", step]);
+        let printed = text(&output);
+        assert!(output.status.success(), "{printed}");
+        assert!(
+            printed.contains("1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped."),
+            "{printed}"
+        );
+    }
+
+    // Both writes produce the same value. Only the race detector can tell them apart.
+    fn check_go_race(demo: &Demo) {
+        let path = "race_test.go";
+        demo.write(
+            path,
+            r#"package calc
+
+import "testing"
+
+func TestSharedCounter(t *testing.T) {
+	done := make(chan struct{})
+	var counter int
+	go func() {
+		counter = 1
+		close(done)
+	}()
+	counter = 1
+	<-done
+	if counter != 1 {
+		t.Fatal(counter)
+	}
+}
+"#,
+        );
+        one_step_passes(demo, "fast", "go-test");
+        let output = demo.harness(&["verify", "full", "--step", "go-race"]);
+        let printed = text(&output);
+        assert_eq!(output.status.code(), Some(1), "{printed}");
+        assert!(
+            printed.contains("FAIL      go-race") && printed.contains("TestSharedCounter"),
+            "{printed}"
+        );
+        let path_to_log = printed
+            .lines()
+            .find_map(|line| line.strip_prefix("log: "))
+            .expect("go-race failure log");
+        let log = std::fs::read_to_string(path_to_log).unwrap();
+        assert!(log.contains("WARNING: DATA RACE"), "{log}");
+        let fixed = demo
+            .read(path)
+            .replace("\tcounter = 1\n\t<-done", "\t<-done\n\tcounter = 1");
+        demo.write(path, &fixed);
+        one_step_passes(demo, "full", "go-race");
+        std::fs::remove_file(demo.path(path)).unwrap();
     }
 
     /// A project that starts empty is green. Once it holds code that no step checks, it is

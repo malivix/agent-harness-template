@@ -341,6 +341,62 @@ fn the_typescript_format_step_checks_code_files_only() {
 }
 
 #[test]
+fn go_race_checks_each_module_in_full_only() {
+    let go = pack("go");
+    let apps = ["api", "jobs"].map(|name| Application {
+        pack: &go,
+        unit: unit(name, &format!("services/{name}")),
+        new: true,
+    });
+    let merged = merge(&apps, "main").unwrap();
+    let gates = GatesFile::from_toml(&merged.gates).unwrap();
+    let quality = QualityFile::from_toml(&merged.quality).unwrap();
+    for name in ["api", "jobs"] {
+        let id = format!("go-race-{name}");
+        assert!(gates.fast.iter().all(|step| step.id != id));
+        let step = gates
+            .full
+            .iter()
+            .find(|step| step.id == id)
+            .expect("missing full Go race gate");
+        assert_eq!(step.dir, Some(format!("services/{name}")));
+        assert_eq!(step.tool.as_deref(), Some("gotestsum"));
+        assert!(
+            !step.report_only
+                && !step.defer_to_ci
+                && step.when_changed.is_empty()
+                && step.uses.is_empty()
+        );
+        assert_eq!(step.parse.parser.as_deref(), Some("junit"));
+        assert_eq!(step.parse.measure.as_deref(), Some("QM-38"));
+        assert!(step.parse.report.is_none());
+        let Action::Program { program, args } = &step.action else {
+            panic!("go-race needs a program");
+        };
+        assert_eq!(program, "gotestsum");
+        assert_eq!(
+            args,
+            &[
+                "--format",
+                "dots",
+                "--junitfile",
+                "{junit}",
+                "--",
+                "-race",
+                "-count=1",
+                "./..."
+            ]
+        );
+        assert!(
+            quality
+                .rows
+                .iter()
+                .any(|row| row.step == id && row.qm == "QM-38" && row.stage == Stage::Gate)
+        );
+    }
+}
+
+#[test]
 fn go_and_python_units_merge_with_core() {
     let (go, python, core) = (pack("go"), pack("python"), pack("core"));
     let apps = [

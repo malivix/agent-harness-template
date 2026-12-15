@@ -5288,3 +5288,30 @@ The second revision added only a comment to `harness/tools.toml`. Each pack kept
 
 This trial counts file contents once per inode. It excludes directory space, temporary copies and job folders.
 It does not measure worker deployment or a change to CI duration.
+
+## Can a Go test pass with a data race?
+
+**Proposed (R-273).** Yes. Two goroutines wrote the same value.
+The fast test passed. The full [race check](../../packs.md#check-go-tests-for-data-races) failed with the test name and `WARNING: DATA RACE`.
+Moving the second write after the channel receive fixed it.
+
+1. In `runner/`, run `cargo test --locked --offline --lib go_race_checks_each_module_in_full_only`.
+   Expect `test result: ok. 1 passed`. Check the gate and quality row for both modules.
+2. With Go 1.27.5, cgo and [verified tools](../../guide/ci-tools.md#reuse-go-tools), run
+   `cargo test --locked --offline --test packs_e2e -- --ignored --exact tests::go`.
+   Expect `test tests::go ... ok`. The test checks the normal test, the race log and the repair.
+3. In a separate two-module trial, keep one test in each of `api` and `jobs`.
+   Run `harness verify full --step go-race-api --step go-race-jobs`.
+   Expect `2 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped.` even on a docs-only branch.
+4. Put the race in `jobs`. Repeat the command three times. Expect `FAIL      go-race-jobs` each time.
+   Repair the test. Repeat step 3. Check both XML files per run and compare prior file hashes.
+
+| Trial | Result |
+| --- | --- |
+| Before the change at `49266e2` | Missing full gate. The project reported `unknown step`. |
+| Go pack on macOS and offline Linux ARM64 | Detected the race and verified the repair on both systems. |
+| Two modules on macOS ARM64 | Three failures in the affected module. All ten reports kept their original hashes. |
+| Upgrade of a Go project from `49266e2` | Local gates, quality rows and tool pins stayed unchanged. Two new defaults were available for review. |
+
+The two-module run used warm build caches. A clean test took about 1.3 seconds per module.
+This trial does not measure large repositories or show that untested paths are race-free.

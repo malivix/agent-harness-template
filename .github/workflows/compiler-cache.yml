@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/compiler-cache.yml
+      - tools/compiler-cache/harness/tools.toml
+      - tools/probe_build_reuse.py
       - tools/probe_compiler_cache.py
       - tools/test_probe_compiler_cache.py
 
@@ -36,10 +38,11 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
+          digest=$(python3 -I -B "$GITHUB_WORKSPACE/tools/probe_compiler_cache.py" pin)
           name=sccache-v0.21.0-x86_64-unknown-linux-musl
           curl --fail --location --silent --show-error --proto '=https' --max-time 40 --max-filesize 12000000 \
             -o tool.tar.gz "https://github.com/mozilla/sccache/releases/download/v0.21.0/$name.tar.gz"
-          echo "178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80  tool.tar.gz" | sha256sum --check
+          echo "$digest  tool.tar.gz" | sha256sum --check
           tar -xzf tool.tar.gz "$name/sccache"
           "$name/sccache" --version
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"

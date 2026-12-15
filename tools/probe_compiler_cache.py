@@ -2,12 +2,15 @@
 
 import argparse
 from contextlib import contextmanager, nullcontext
+from enum import StrEnum
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from time import monotonic_ns
 import tomllib
@@ -23,6 +26,36 @@ else:
 OUTPUT_LIMIT = 1024 * 1024
 CACHE_LIMIT = 512 * 1024 * 1024
 COMMAND_SECONDS = 20
+
+
+class Mode(StrEnum):
+    PLAIN = "plain"
+    COLD = "cold"
+    WARM = "warm"
+
+
+class ArchiveWriter:
+    """Stop a streaming tar before a write exceeds the local disk budget."""
+
+    def __init__(self, output, limit):
+        self.output = output
+        self.limit = limit
+
+    def write(self, data):
+        if self.output.tell() + len(data) > self.limit:
+            raise ValueError("archive exceeds the trial limit")
+        return self.output.write(data)
+
+
+def archive_digest(row):
+    """Only the tool and archive approved for this experiment are eligible."""
+    source = "https://github.com/mozilla/sccache"
+    url = source + "/releases/download/v0.21.0/sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz"
+    if (row["source"], row["version"], row["install"], row["url"]) != (source, "0.21.0", "binary", url):
+        raise ValueError("unexpected tool source or version")
+    if not re.fullmatch(r"[a-f0-9]{64}", row["sha256"]):
+        raise ValueError("invalid digest")
+    return row["sha256"]
 
 
 def counts(stats):
@@ -92,7 +125,7 @@ def command(root, env, *args):
 
 
 @contextmanager
-def server(root, cold):
+def server(root, mode):
     """Start a fresh local daemon for one build. Keep only the initial archive."""
     cache = root / "cache"
     # A stopped daemon can leave its socket behind. Use a fresh name each time.
@@ -103,7 +136,7 @@ def server(root, cold):
     env = dict(settings, PATH=os.environ["PATH"], HOME=str(root))
     if cache.exists() or sock.exists():
         raise ValueError("cache directory or socket already exists")
-    if not cold:
+    if mode == Mode.WARM:
         command(root, env, "tar", "-xf", "cache.tar")
     try:
         command(root, env, "sccache", "--start-server")
@@ -113,8 +146,11 @@ def server(root, cold):
     finally:
         if sock.is_socket():
             command(root, env, "sccache", "--stop-server")
-    if cold:
-        command(root, env, "tar", "-cf", "cache.tar", "cache")
+    if mode == Mode.COLD:
+        with archive.open("xb") as output:
+            writer = ArchiveWriter(output, CACHE_LIMIT)
+            with tarfile.open(mode="w|", fileobj=writer) as bundle:
+                bundle.add(cache, arcname="cache")
         if not 0 < archive.stat().st_size <= CACHE_LIMIT:
             raise ValueError("invalid cache size")
     shutil.rmtree(cache)
@@ -124,10 +160,12 @@ def measure(root, revision, phase, mode, tier="fast"):
     """Build in an empty target folder and report total and install times."""
     job = root / "job"
     start = monotonic_ns()
-    cached = mode != "plain"
-    context = server(root, mode == "cold") if cached else nullcontext(({"RUSTC_WRAPPER": ""}, None))
+    mode = Mode(mode)
+    cached = mode != Mode.PLAIN
+    context = server(root, mode) if cached else nullcontext(({"RUSTC_WRAPPER": ""}, None))
     digest = None
-    hits = misses = install_ms = 0
+    hits = misses = 0
+    install_ms = None
     with context as (settings, env):
         settings["RUSTC_WORKSPACE_WRAPPER"] = ""
         try:
@@ -143,9 +181,9 @@ def measure(root, revision, phase, mode, tier="fast"):
         if cached:
             data = command(root, env, "sccache", "--show-stats", "--stats-format=json")
             hits, misses = counts(json.loads(data)["stats"])
-            if mode == "cold" and hits:
+            if mode == Mode.COLD and hits:
                 raise ValueError("unexpected cold hit")
-            if mode == "warm" and phase in ("repeat", "repair") and not hits:
+            if mode == Mode.WARM and phase in ("repeat", "repair") and not hits:
                 raise ValueError("no Rust hit on identical input")
     shutil.rmtree(job)
     elapsed = (monotonic_ns() - start) // 1_000_000
@@ -161,33 +199,38 @@ def trial(root, case):
     revision = run_git(ROOT, "rev-parse", "HEAD")
     crate = make_checkout(root, "source", revision)
     reference = None
-    for phase, mode in (("fill", "cold"), ("repeat", "warm")):
-        order = ["plain", mode]
+    for phase, mode in (("fill", Mode.COLD), ("repeat", Mode.WARM)):
+        order = [Mode.PLAIN, mode]
         if (case == "lock") != (phase == "repeat"):
             order.reverse()
         values = {key: measure(root, revision, phase, key) for key in order}
-        match(values["plain"], values[mode])
+        match(values[Mode.PLAIN], values[mode])
         if reference is not None:
-            match(reference, values["plain"])
-        reference = values["plain"]
+            match(reference, values[Mode.PLAIN])
+        reference = values[Mode.PLAIN]
     if case == "source":
         with broken(crate / "src/lib.rs"):
-            for mode in ("plain", "warm"):
+            for mode in (Mode.PLAIN, Mode.WARM):
                 measure(root, revision, "fault", mode)
-        match(reference, measure(root, revision, "repair", "warm"))
+        match(reference, measure(root, revision, "repair", Mode.WARM))
     else:
         if case == "lock":
             change_version(crate)
         tier = "full" if case == "profile" else "fast"
-        fresh = measure(root, revision, case, "plain", tier)
-        match(fresh, measure(root, revision, case, "warm", tier), reference)
+        fresh = measure(root, revision, case, Mode.PLAIN, tier)
+        match(fresh, measure(root, revision, case, Mode.WARM, tier), reference)
     print(f"verified {case} at {revision}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["source", "lock", "profile"])
+    parser.add_argument("case", choices=["source", "lock", "profile", "pin"])
     args = parser.parse_args()
+    if args.case == "pin":
+        path = ROOT / "tools/compiler-cache/harness/tools.toml"
+        table = tomllib.loads(b"".join(branch.chunks(path, OUTPUT_LIMIT)).decode())
+        print(archive_digest(table["tool"]["sccache"]))
+        return
     with tempfile.TemporaryDirectory(prefix="rust-", dir="/tmp") as work:
         trial(Path(work).resolve(), args.case)
 

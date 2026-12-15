@@ -166,7 +166,7 @@ A matching digest alone cannot establish who built the binary.
 | Asset | The identity of each measured build and its timing record. |
 | Attacker | A contributor supplies a different binary or a stale result. |
 | STRIDE | Tampering |
-| Mitigation | Use disposable public workers with read access. Give the download step the job token. Select the run, attempt and sample. Keep the original digest on the worker. Compare the returned bytes. Never run the downloaded file. Exclude trial artifacts from verification and release. |
+| Mitigation | Use disposable public workers with read access. Leave compiler cache settings out of the transfer control. Give the download step the job token. Match the run and attempt. Fetch the exact upload ID. Check the ZIP digest before reading its sole member. Compare the returned bytes with the original digest on the worker. Never run the downloaded file. Exclude trial artifacts from verification and release. |
 | Test | [Revision, attempt and damaged file checks](tools/test_probe_build_reuse.py) |
 | Last review | 2026-12-15 |
 
@@ -176,7 +176,7 @@ The trial runs branch code. Its numbers cannot authorize a build or a release.
 
 | Field | Value |
 | --- | --- |
-| Paths | [Linux compiler trial](.github/workflows/compiler-cache.yml), [cache probe](tools/probe_compiler_cache.py), [install control](tools/probe_build_reuse.py) |
+| Paths | [Linux compiler trial](.github/workflows/compiler-cache.yml), [cache probe](tools/probe_compiler_cache.py), [trial pin](tools/compiler-cache/harness/tools.toml), [install control](tools/probe_build_reuse.py) |
 | Asset | The executable, its revision and the comparison between builds. |
 | Attacker | A changed tool download or a stale compiler result can invalidate the trial. |
 | STRIDE | Tampering |

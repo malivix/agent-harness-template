@@ -71,3 +71,28 @@ class CompilerCache(unittest.TestCase):
                              '[package]\nname = "harness-runner"\nversion = "0.0.0-trial"\n')
             self.assertEqual((crate / "Cargo.lock").read_text(),
                              '[[package]]\nname = "harness-runner"\nversion = "0.0.0-trial"\n')
+
+    def test_unknown_mode_is_not_a_warm_trial(self):
+        with self.assertRaises(ValueError):
+            probe.Mode("other")
+
+    def test_trial_rejects_another_publisher_or_version(self):
+        digest = "178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80"
+        row = dict(version="0.21.0", source="https://github.com/mozilla/sccache",
+                   sha256=digest, install="binary",
+                   url="https://github.com/mozilla/sccache/releases/download/v0.21.0/"
+                       "sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz")
+        self.assertEqual(probe.archive_digest(row), digest)
+        for key, wrong in [("source", "https://example.test"), ("version", "0.22.0"),
+                           ("url", "https://example.test/tool"), ("sha256", digest[:-1]),
+                           ("install", "cargo")]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                probe.archive_digest({**row, key: wrong})
+
+    def test_archive_limit_stops_writes(self):
+        with tempfile.TemporaryFile() as output:
+            writer = probe.ArchiveWriter(output, 3)
+            writer.write(b"abc")
+            with self.assertRaises(ValueError):
+                writer.write(b"d")
+            self.assertEqual(output.tell(), 3)

@@ -50,7 +50,8 @@ jobs:
         env:
           FIRST: ${{ matrix.first }}
         run: python3 -I -B tools/probe_build_reuse.py build "$RUNNER_TEMP/sent" --first "$FIRST"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.SAMPLE }}
           path: ${{ runner.temp }}/sent/harness
@@ -60,7 +61,20 @@ jobs:
       - name: Return this sample to the same worker
         env:
           GH_TOKEN: ${{ github.token }}
-        run: timeout -k 5s 60s gh run download "$GITHUB_RUN_ID" -n "$SAMPLE" -D "$RUNNER_TEMP/returned"
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARCHIVE_SHA: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$ARCHIVE_SHA" =~ ^[a-f0-9]{64}$ ]]
+          # Allow 128 MiB of binary plus ZIP overhead. Read the exact upload.
+          ulimit -f 132096
+          mkdir "$RUNNER_TEMP/returned"
+          timeout -k 5s 60s gh api "repos/{owner}/{repo}/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/returned/sample.zip"
+          cd "$RUNNER_TEMP/returned"
+          echo "$ARCHIVE_SHA  sample.zip" | sha256sum -c -
+          test "$(unzip -Z1 sample.zip)" = harness
+          unzip -p sample.zip > harness
       - name: Check the digest and estimate savings
         run: |
           python3 -I -B tools/probe_build_reuse.py report "$RUNNER_TEMP/sent" "$RUNNER_TEMP/returned/harness" \

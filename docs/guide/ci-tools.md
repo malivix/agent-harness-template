@@ -686,6 +686,35 @@ Compare cold times plus checkout costs for a fresh job. Compare warm times for r
 The trial runs only the library and `ci_base` suites. It cannot predict whole-job savings.
 If the probe stops, discard the worker. Check the toolchain and run each suite separately on a fresh checkout.
 
+### Compare all runner suites
+
+**Proposed (R-299).** [Linux runner timing](../../.github/workflows/runner-timing.yml)
+runs on demand and on PR changes to that workflow, its [probe](../../tools/probe_runner_timing.py)
+or its tests. It has read access to repository contents. Use a disposable worker.
+Fetch the locked dependencies as above. Run these commands from the template root.
+
+```sh
+RUSTUP_TOOLCHAIN=1.100.0 python3 -B -m unittest tools.test_probe_runner_timing
+timeout -k 5s 390s python3 -I -B tools/probe_runner_timing.py
+```
+
+| Schedule | Cargo test selection |
+| --- | --- |
+| Serial | All targets in one default test run |
+| Split, first checkout | `--lib` |
+| Split, second checkout | `--bins --test '*'`, then `--doc` |
+
+Use one worker and three separate Cargo targets. The probe disables incremental builds
+and clears the compiler wrapper variables. It starts with empty targets, serial first.
+It then repeats both schedules with warm targets, split first.
+Each run must match the serial result by suite, test name, status and ignore reason.
+After timing, compare with Cargo's full and ignored lists in the serial checkout.
+
+Read `seconds` for elapsed time and `child_cpu_seconds` for CPU time used by child processes.
+Add the corresponding checkout time for a fresh run. The split command times can overlap.
+Neither CPU time nor summed command times give the price of a CI job.
+Keep the required gate unchanged. See the [decision criteria](../plans/active/2026-12-15-feedback.md#can-all-runner-suites-finish-sooner).
+
 ## Measure tool checks
 
 **Proposed (R-271).** On Linux and macOS, the runner can use the system OpenSSL command for SHA-256 tool checks.

@@ -39,6 +39,34 @@ Use the exact URL from `[harness] template_repo`. A worker configuration can use
 As the worker account, clone that URL into an empty folder and check out the pinned commit.
 Confirm that the fast, full and upgrade jobs restore the pinned executable. Keep credentials out of PR jobs.
 
+## Check a squash with an installed runner
+
+**Proposed (R-266).** Use this optional check for a Linux PR with one installed runner pass per job.
+Use the [source build check](../plans/active/production-readiness.md#did-both-jobs-check-out-the-preview)
+for jobs that build a base runner. These checks cover one PR and one squash without a merge queue.
+
+1. In the project checkout, set `template` to a trusted template checkout. Use Python 3.11 or later and GitHub CLI with read access.
+   Set `PR` and `RUN` to the PR and CI run numbers. Use the independent review's full commit IDs for `BASE` and `HEAD`.
+   Set `FILE` to a new private file path in an existing folder.
+2. Before merge, run the [probe](../../tools/probe_merge.py) after `required` passes.
+
+   ```sh
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --reviewed "$BASE" "$HEAD" --save "$FILE"
+   ```
+
+3. Expect the current preview ID, two installed summaries and a record digest.
+   Resolve missing evidence. Recheck the review and CI before merge if the base or head changes.
+4. After the squash, use the same file and run. Expect exit 0 and a matching tree.
+
+   ```sh
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --installed --check "$FILE"
+   ```
+
+Use `--check-digest "$DIGEST"` with the original trusted digest for a second checkout.
+Without a saved record, use `--audit-merged`. A missing PR link leaves the audit unconfirmed.
+The probe reads fast and full. Check other jobs separately. A printed count includes reports.
+It cannot prove which steps passed, that a binary came from a cache or that a review was independent.
+
 ## Check a Rust merge before a long build
 
 For a workspace with a committed `Cargo.lock`, check the merged files.

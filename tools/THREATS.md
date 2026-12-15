@@ -63,6 +63,12 @@ The [tests](test_ci_releases.py) cover concurrent fills, corrupt and oversized f
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
 
+**Installed jobs (R-266).** A single summary could hide a missing base run. Require explicit `--installed`
+and the installed header in both jobs. Bind the mode to the saved record. Keep the two-pass reader separate.
+Reject an extra summary, a deferred result or conflicting checkout IDs. Print counts without paths or environment values.
+The [checkout tests](test_ci_checkouts.py) cover mixed jobs, extra results, late completion and missing links.
+Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
+
 ## T-04
 
 | Field | Value |

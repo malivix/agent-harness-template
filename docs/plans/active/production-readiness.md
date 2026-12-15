@@ -19,8 +19,8 @@ A skipped, deferred or unmeasured check cannot establish a pass.
 | --- | --- | --- |
 | Installation | The [first trial](../done/2026-12-12-short-setup.md) used local caches. The [repeat](#can-a-project-reach-a-useful-check-in-five-minutes) included the clone and build. All six totals were under five minutes. | Repeat with other operating systems and a real adopter. |
 | CI | [Local setup and upgrade trials](../done/2026-12-12-pack-integration.md) cover generated files. The [push trial](#did-the-required-status-rule-pass-when-the-pull-request-merged) found three bypasses. | Observe the first pull request of a new adopter on GitHub. Verify the required job and independent enforcement of protected changes. |
-| Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | Observe ten merged pull requests in one real project. Count needless questions and approvals for ordinary work. |
-| Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Compare each claim in the ten pull requests with the actual check records. Include omitted checks. |
+| Autonomy | [Four local retries](../done/2026-12-12-fast-cycle.md) needed no owner question. | The [adoption trial](#did-ci-check-the-change-before-merge) lacks a complete count of needless questions and ordinary approvals. |
+| Reports | Both repeat reports cited the gate. The [delivery trial](#which-run-describes-the-commit) exposed an ambiguous pass count. | Two [adopter reports](#did-ci-check-the-change-before-merge) had stale CI claims. Repeat with saved records and step results. |
 | Review | Both prompts met the targets in the [historical trial](../../research/measurement/results/2026-12-13-historical-review.md) on excerpts. Both flagged the same valid case. | Test complete pull requests with a separate team. Verify the caller and the cited lines. |
 | Size and value | The [shared Python trial](../../research/measurement/results/2026-12-13-shared-python.md) favored the short map on cost. See the [current core count](2026-12-13-dream.md#can-a-new-correction-invalidate-a-saved-list). | The core exceeds the limit. Test deeper dependencies and retain rule meaning and local links. |
 
@@ -467,6 +467,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-15. The [suite timing trial](#can-two-runner-suites-finish-sooner) refused a filtered Rust run that exited zero.
   Two Linux x64 runs saved time for the pair. The [fast job replay](#does-the-split-help-the-fast-job) lost time on ARM64.
   Next, repeat the complete job on Linux x64 before any rollout.
+
+- 2026-12-15. The [adoption trial](#did-ci-check-the-change-before-merge) found three timely successes on matching trees in ten merges.
+  Next, retain records before merge and compare the final reports with the same attempts.
 
 ## Decision log
 
@@ -5098,3 +5101,32 @@ Both variations also reported `GATE-DIFF` for `runner-test`.
 Each run had 1,386 passes and 41 ignored tests. Compare names, outcomes and ignore reasons by target.
 The split paid for another build. The eight-thread difference was smaller than the variation between repeats.
 These local times exclude the queue, worker setup and toolchain downloads. Host load varied.
+
+## Did CI check the change before merge?
+
+**Proposed (R-266).** On 2026-12-15, the trial covered the ten most recent first-parent merges of one private Go project.
+For each final PR head, compare the CI attempt, `required` completion time, both checkout IDs,
+preview parents and squash tree. Check the subsequent main run separately.
+
+| Final PR attempt | Merges |
+| --- | ---: |
+| Private template clone failed before verification | 5 |
+| Passed 292 seconds after merge | 1 |
+| Passed before merge on a different base and tree | 1 |
+| Passed before merge on the matching base and tree | 3 |
+
+Six main runs passed, three failed and one was cancelled.
+Two PR descriptions still said the clone failed when the final attempts had passed.
+No PR link remained in the selected run records. The review used API responses and job logs.
+It cannot establish independent review, agent questions, local checks or the state of each description at merge.
+Keep the reporting goal open. Keep the project identifiers and logs private.
+
+1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`.
+   Expect `OK`. The two installed jobs must agree with the preview. Require the same mode after merge.
+2. Repeat the [installed runner check](../../guide/ci-tools.md#check-a-squash-with-an-installed-runner)
+   before and after the next squash. Compare the printed totals with the actual step records.
+3. For an earlier merge without a record, use `--installed --audit-merged`. Expect exit 1 if evidence is missing.
+
+The original reader rejected the single installed pass. The new reader accepted that format on matching checkouts.
+All ten audits returned 1. Five attempts failed, one had different parents, two had competing runs
+and two lacked a PR link after the other checks. These are the first reasons reported.

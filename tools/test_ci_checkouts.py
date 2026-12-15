@@ -1,6 +1,7 @@
 """Replay the two CI jobs through the optional squash comparison."""
 
 import json
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -19,10 +20,15 @@ else:
     from test_merge_record import HISTORY, MERGE, PREVIEW, TREE, commit
     from test_probe_merge import BASE, HEAD, JOB, PR, RUN
 
+HELP_SECONDS = 5
 CHECKOUT = "Run actions/checkout@" + "3" * 40
 STAMP = "2026-01-01T09:59:30.1234567Z "
 COMMAND = "[command]/usr/bin/git log -1 --format=%H"
 COUNT = "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: "
+
+
+INSTALLED = "installed runner: core steps run from the default-branch gates file in the branch pass"
+INSTALLED_TOTAL = "8 passed, 0 failed, 0 unknown, 0 deferred, 2 skipped. Logs: /private/installed"
 
 
 def step(name):
@@ -93,6 +99,110 @@ class Checkouts(unittest.TestCase):
         if code:
             self.assertIn("help:", report)
         return report
+
+    def use_installed_jobs(self):
+        for number, tier in enumerate(("fast", "full"), 96):
+            original = log(tier) if tier == "fast" else path_report(1)
+            prefix, rest = original.split(STAMP + "merge-base run: " + BASE + "\n")
+            metadata = [
+                f"\x1b[36;1mharness verify {tier} --ci\x1b[0m",
+                "shell: /usr/bin/bash -e {0}", "env:", "  TRIAL: /private",
+            ]
+            prefix = prefix.replace("##[endgroup]", ("\n" + STAMP).join([*metadata, "##[endgroup]"]))
+            paths = rest.split(STAMP + COUNT)[0]
+            self.api[f"actions/jobs/{number}/logs"] = (
+                prefix + STAMP + INSTALLED + "\n" + paths
+                + STAMP + "Slowest steps (ms) test=5\n"
+                + STAMP + INSTALLED_TOTAL + "\n" + STAMP + "Post job cleanup.\n"
+            )
+
+    def test_installed_jobs_bind_the_record_and_show_only_one_summary(self):
+        self.use_installed_jobs()
+        save = ["7", "42", "--reviewed", BASE, HEAD, "--save", str(self.file)]
+        self.compare_output(save + ["--checkouts"], 1, "fast")
+        self.assertFalse(self.file.exists())
+        report = self.compare_output(save + ["--installed"], 0, "fast installed printed 8 passed")
+        self.assertIn("full installed printed 8 passed", report)
+        self.assertIn("2 skipped", report)
+        self.assertNotIn("base printed", report)
+        self.assertNotIn("file0", report)
+        self.assertNotIn("test=5", report)
+        self.assertEqual(json.loads(self.file.read_bytes())["runner"], "installed")
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.run["pull_requests"] = []
+        for option, value in (("--check", str(self.file)), ("--check-digest", digest)):
+            args = ["7", "42", option, value]
+            self.compare_output(args, 1, "differs")
+            self.compare_output(args + ["--installed"], 0, "squash tree matches")
+
+    def test_installed_audit_keeps_time_link_and_tree_checks(self):
+        self.use_installed_jobs()
+        args = ["7", "42", "--audit-merged", "--installed"]
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.compare_output(args, 0, "No pre-merge record checked")
+        self.run["pull_requests"] = []
+        self.compare_output(args, 1, "record-run-link")
+        self.pr["merged_at"] = "2026-01-01T09:59:59Z"
+        self.compare_output(args, 1, "record-time")
+        self.api["git/commits/" + MERGE]["tree"]["sha"] = HEAD
+        self.compare_output(args, 1, "checkout-tree")
+
+    def test_installed_mode_rejects_mixed_incomplete_or_conflicting_reports(self):
+        args = ["7", "42", "--reviewed", BASE, HEAD, "--installed", "--save", str(self.file)]
+        self.compare_output(args, 1, "fast")
+        self.use_installed_jobs()
+        fast, full = "actions/jobs/96/logs", "actions/jobs/97/logs"
+        clean = self.api[full]
+        self.api[full] = log("full")
+        self.compare_output(args, 1, "full")
+        for old, new in (
+            (INSTALLED, ""), (INSTALLED, INSTALLED + "\n" + STAMP + INSTALLED),
+            (INSTALLED, "merge-base run: " + BASE + "\n" + STAMP + INSTALLED),
+            ("##[endgroup]", "missing"), ("1 findings", "2 findings"),
+            ("test=5", "test=5 test=5"), ("0 unknown", "1 unknown"),
+            ("0 failed", "1 failed"), ("0 deferred", "1 deferred"),
+            ("8 passed", "0 passed"), (INSTALLED_TOTAL, ""),
+            (INSTALLED_TOTAL, INSTALLED_TOTAL + "\n" + STAMP + INSTALLED_TOTAL),
+            ("Post job cleanup.", "##[group]Run other\n" + STAMP + "Post job cleanup."),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertIn(old, clean)
+                self.api[full] = clean.replace(old, new)
+                self.compare_output(args, 1, "full")
+                self.assertFalse(self.file.exists())
+        self.api[full] = clean
+        self.api[fast] = self.api[fast].replace(PREVIEW, HEAD)
+        self.compare_output(args, 1, "checkout-mismatch")
+
+    def test_installed_jobs_refuse_extra_results_in_paths_or_headers(self):
+        self.use_installed_jobs()
+        args = ["7", "42", "--installed", "--reviewed", BASE, HEAD, "--save", str(self.file)]
+        full = "actions/jobs/97/logs"
+        clean = self.api[full]
+        for old, new in (
+            ("review it", "review it " + INSTALLED_TOTAL),
+            ("##[endgroup]", "Slowest steps (ms) other=8\n" + STAMP + "##[endgroup]"),
+            ("##[endgroup]", "installed runner: extra\n" + STAMP + "##[endgroup]"),
+            (INSTALLED_TOTAL, INSTALLED_TOTAL + " " + INSTALLED_TOTAL),
+        ):
+            with self.subTest(old=old, new=new):
+                self.file.unlink(missing_ok=True)
+                self.assertIn(old, clean)
+                self.api[full] = clean.replace(old, new)
+                self.compare_output(args, 1, "full")
+                self.assertFalse(self.file.exists())
+
+    def test_isolated_script_can_run_outside_the_template(self):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", probe_merge.__file__, "--help"],
+            cwd=self.file.parent, capture_output=True, text=True, check=False, timeout=HELP_SECONDS,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--installed", result.stdout)
+
+    def test_installed_mode_needs_a_record_or_audit(self):
+        self.compare_output(["7", "42", "--installed", "--reviewed", BASE, HEAD], 1, "checkout-mode")
 
     def test_audit_reports_matching_trees_without_excusing_a_late_or_unlinked_run(self):
         self.pr.update(state="closed", merge_commit_sha=MERGE)

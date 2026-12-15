@@ -69,6 +69,7 @@ description: Use before the first edit and again for delivery. Select the steps 
    For a new base, examine the new diff and integration result.
    For a new head or diff, repeat review and checks.
 2. Require success for `required` on the latest pull request CI attempt for this head. Never use an override.
+   For a squash without a queue, match the fast and full checkouts to the current preview. Recheck after a base change.
    Review protected changes. Require owner review of this head for ADR acceptance or when project rules require it.
 3. Use `gh pr merge <number> --match-head-commit <reviewed-sha>` for a required merge queue. Wait for the merge.
 4. Skip this step with a queue. Otherwise, save the pull request title as `title`. Write the reason and final trailers in a body file.
@@ -94,7 +95,8 @@ description: Use before the first edit and again for delivery. Select the steps 
    Flag advisory results and failures on other sessions' paths.
    Give each FAIL, UNKNOWN, SKIP and DEFER step ID and reason.
    For missing records, state the evidence gap. Totals cannot identify steps.
-4. Report each post-merge result and completion time. Separate default branch CI.
+4. Link the PR run and name the attempt. Update stale CI claims. Report pending checks as pending.
+   Report each post-merge result and completion time. Separate default branch CI.
 
 ## Check restored Python inputs
 

@@ -2,7 +2,7 @@
 //!
 //! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them. A changed
 //!   `[scope] build_inputs` path outside every crate marks every crate, unless a unit owns the
-//!   path and no `[[unit]]` row that owns it holds a crate.
+//!   path, no row that owns it is a glob, and none holds a crate.
 //! - `globs`: the `[[unit]]` rows of `harness/project.toml`. The default provider of
 //!   `[workspace] layout = "monorepo"` with units. A unit `path` takes one of three forms:
 //!   - a folder (`services/api`): one package, named after the row, that owns every file
@@ -83,9 +83,9 @@ pub fn changed_packages(
                 .iter()
                 .filter(|unit| unit.owns(path))
                 .collect();
-            // A `**` file glob cannot be probed with a file name, so it counts as holding one.
+            // A glob row cannot be probed with a file name, so it counts as holding one.
             let holds_crate = |unit: &&Unit| {
-                (unit.is_glob() && !unit.is_folder_glob())
+                unit.is_glob()
                     || workspace
                         .iter()
                         .any(|krate| unit.owns(&krate.dir.join("_")))
@@ -385,10 +385,9 @@ mod tests {
         assert_eq!(changed(&web, "apps/web/pnpm-lock.yaml"), [""; 0]);
         assert_eq!(changed(&[], "apps/web/pnpm-lock.yaml"), ["api"]);
         assert_eq!(changed(&web, "Cargo.lock"), ["api"]);
-        // A unit that holds a crate keeps the trigger, and so does a unit that owns every path.
+        // A glob row keeps the trigger.
         let services = [("services", "services/*")];
         assert_eq!(changed(&services, "services/.cargo/config.toml"), ["api"]);
-        // A folder glob row is one row here: a crate in any folder it matches keeps the trigger.
         let nested = [package("api", PathBuf::from("apps/api"))];
         let mut project = monorepo(&[("apps", "apps/*")]);
         project.repo.packages = Some(Packages::Cargo);
@@ -406,6 +405,11 @@ mod tests {
             ["api"]
         );
         assert_eq!(changed(&[("all", "**")], "Cargo.lock"), ["api"]);
+        // A glob row always keeps the trigger: a probe file cannot prove that it holds no crate.
+        assert_eq!(
+            changed(&[("apps", "apps/*")], "apps/web/pnpm-lock.yaml"),
+            ["api"]
+        );
         // A `**` file glob can own a root input and yet not match a probe file in a crate.
         assert_eq!(changed(&[("config", "**/*.toml")], "clippy.toml"), ["api"]);
         assert_eq!(

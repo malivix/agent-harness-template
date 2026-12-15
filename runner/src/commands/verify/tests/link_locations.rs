@@ -58,21 +58,32 @@ exit 2
     let pin = crate::commands::tools_install::record_path(fixture.root(), "lychee");
     std::fs::create_dir_all(pin.parent().unwrap()).unwrap();
     std::fs::write(pin, crate::hash::sha256_file(&fake).unwrap()).unwrap();
-    let mut env = vars(&[("GITHUB_EVENT_NAME", "schedule")]);
-    env.push(("PATH".into(), std::env::var_os("PATH").unwrap_or_default()));
+    let mut environment = vars(&[("GITHUB_EVENT_NAME", "schedule")]);
+    environment.push(("PATH".into(), std::env::var_os("PATH").unwrap_or_default()));
     let options = parse_options(&args(flags)).unwrap();
-    let report = run_in(fixture.root(), &options, &env, Instant::now()).unwrap();
+    let report = run_in(fixture.root(), &options, &environment, Instant::now()).unwrap();
     assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
     let text = report.lines.join("\n");
     assert!(text.contains("links-online: exited with 2"), "{text}");
     (head, text)
 }
 
+fn assert_redacted(text: &str) {
+    for marker in [
+        "file:///private",
+        "private stderr",
+        "private plain output",
+        "::notice::",
+    ] {
+        assert!(!text.contains(marker), "{text}");
+    }
+}
+
 const CI: &[&str] = &["scheduled", "--ci", "--step", "links-online"];
 
 #[test]
 fn scheduled_locations_keep_repeated_errors_and_timeouts() {
-    let (head, text) = check("scheduled_locations", DATA, CI);
+    let (head, text) = check("private_scheduled_locations", DATA, CI);
     assert!(
         text.contains(&format!(
             "Link locations v1 {head} {} E4:1.1,3.1 T4:2.1",
@@ -80,10 +91,7 @@ fn scheduled_locations_keep_repeated_errors_and_timeouts() {
         )),
         "{text}"
     );
-    assert!(
-        !text.contains("private") && !text.contains("::notice::"),
-        "{text}"
-    );
+    assert_redacted(&text);
     let (_, local) = check(
         "local_locations",
         DATA,
@@ -94,7 +102,7 @@ fn scheduled_locations_keep_repeated_errors_and_timeouts() {
 
 #[test]
 fn scheduled_locations_reject_incomplete_or_untracked_reports() {
-    for (n, data) in [
+    for (index, data) in [
         DATA.replace("\"errors\":2", "\"errors\":1"),
         DATA.replace("README.md", "missing.md"),
         DATA.replace("\"line\":3", "\"line\":0"),
@@ -104,12 +112,10 @@ fn scheduled_locations_reject_incomplete_or_untracked_reports() {
     .iter()
     .enumerate()
     {
-        let (_, text) = check(&format!("scheduled_bad_{n}"), data, CI);
+        let (_, text) = check(&format!("private_scheduled_bad_{index}"), data, CI);
         assert!(text.contains("Link locations unavailable"), "{text}");
-        assert!(
-            !text.contains("Link locations v1") && !text.contains("private"),
-            "{text}"
-        );
+        assert!(!text.contains("Link locations v1"), "{text}");
+        assert_redacted(&text);
     }
 }
 

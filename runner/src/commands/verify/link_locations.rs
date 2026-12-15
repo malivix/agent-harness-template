@@ -98,11 +98,7 @@ fn locations(
     if !head.clean || bytes.len() > MAX_REPORT_BYTES {
         return None;
     }
-    let summary: Summary = serde_json::from_slice(bytes).ok()?;
-    let count = summary.errors.checked_add(summary.timeouts)?;
-    if count == 0 || count > summary.total || count > DISPLAY_BYTES / 4 {
-        return None;
-    }
+    let summary = parse(bytes)?;
     let mut list = git::tree_records(root, &head.commit)?;
     let run_step::Listing::Output(tree) = run_step::list_output(&mut list, Some(deadline)).ok()?
     else {
@@ -111,8 +107,24 @@ fn locations(
     if tree.status != Some(0) || !tree.stdout.ends_with(&[0]) {
         return None;
     }
+    let indexes = source_indexes(&tree.stdout, &summary)?;
+    let line = render(&head.commit, bytes, summary, &indexes)?;
+    clean_at_commit(root, &head.commit, deadline).then_some(line)
+}
+
+fn parse(bytes: &[u8]) -> Option<Summary> {
+    let summary: Summary = serde_json::from_slice(bytes).ok()?;
+    let count = summary.errors.checked_add(summary.timeouts)?;
+    if count == 0 || count > summary.total || count > DISPLAY_BYTES / 4 {
+        return None;
+    }
+    Some(summary)
+}
+
+/// Count every Git entry, including links. Only normal files can supply positions.
+fn source_indexes<'a>(tree: &'a [u8], summary: &Summary) -> Option<BTreeMap<&'a [u8], usize>> {
     let mut indexes = BTreeMap::new();
-    for (index, record) in tree.stdout.split(|byte| *byte == 0).enumerate() {
+    for (index, record) in tree.split(|byte| *byte == 0).enumerate() {
         if record.starts_with(b"100644 blob ") || record.starts_with(b"100755 blob ") {
             let path = record.splitn(2, |byte| *byte == b'\t').nth(1)?;
             if let Ok(name) = std::str::from_utf8(path)
@@ -122,35 +134,54 @@ fn locations(
             }
         }
     }
-    let mut line = format!("Link locations v1 {} {}", head.commit, sha256::hex(bytes));
+    Some(indexes)
+}
+
+fn render(
+    commit: &str,
+    bytes: &[u8],
+    summary: Summary,
+    indexes: &BTreeMap<&[u8], usize>,
+) -> Option<String> {
+    let mut line = format!("Link locations v1 {commit} {}", sha256::hex(bytes));
     for (kind, expected, map) in [
         ('E', summary.errors, summary.error_map),
         ('T', summary.timeouts, summary.timeout_map),
     ] {
-        let mut seen = 0;
-        for (path, mut entries) in map {
-            let index = indexes.get(path.as_bytes())?;
-            if entries.is_empty() {
-                return None;
-            }
-            seen += entries.len();
-            entries.sort_unstable_by(|a, b| a.span.cmp(&b.span));
-            write!(line, " {kind}{index}:").ok()?;
-            for (i, entry) in entries.iter().enumerate() {
-                if i > 0 {
-                    line.push(',');
-                }
-                write!(line, "{}.{}", entry.span.line, entry.span.column).ok()?;
-                if line.len() > DISPLAY_BYTES {
-                    return None;
-                }
-            }
-        }
-        if seen != expected {
+        let count = append_positions(&mut line, kind, map, indexes)?;
+        if count != expected {
             return None;
         }
     }
-    clean_at_commit(root, &head.commit, deadline).then_some(line)
+    Some(line)
+}
+
+fn append_positions(
+    line: &mut String,
+    kind: char,
+    map: BTreeMap<String, Vec<Entry>>,
+    indexes: &BTreeMap<&[u8], usize>,
+) -> Option<usize> {
+    let mut seen = 0;
+    for (path, mut entries) in map {
+        let index = indexes.get(path.as_bytes())?;
+        if entries.is_empty() {
+            return None;
+        }
+        seen += entries.len();
+        entries.sort_unstable_by(|left, right| left.span.cmp(&right.span));
+        write!(line, " {kind}{index}:").ok()?;
+        for (i, entry) in entries.iter().enumerate() {
+            if i > 0 {
+                line.push(',');
+            }
+            write!(line, "{}.{}", entry.span.line, entry.span.column).ok()?;
+            if line.len() > DISPLAY_BYTES {
+                return None;
+            }
+        }
+    }
+    Some(seen)
 }
 
 /// Match the gate's clean checkout rule within the remaining step time.

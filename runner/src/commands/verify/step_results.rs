@@ -23,8 +23,8 @@ pub(super) fn collect(options: &Options, rows: &[Row]) -> Option<String> {
     {
         return None;
     }
-    let counted = rows.iter().any(|row| row.kind == RowKind::Report);
-    let mut line = String::from(if counted {
+    let has_counts = rows.iter().any(|row| row.kind == RowKind::Report);
+    let mut line = String::from(if has_counts {
         "Step results v2"
     } else {
         "Step results v1"

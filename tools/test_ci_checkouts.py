@@ -157,6 +157,10 @@ class Checkouts(unittest.TestCase):
 
     def test_counted_reports_require_complete_canonical_counts(self):
         key = "actions/jobs/96/logs"
+        valid = "Step results v2 REPORT:0=build SKIP=test SKIP=fmt SKIP=doc"
+        self.api[key] = log("fast").replace(BRANCH_TOTAL, valid + "\n" + STAMP + BRANCH_TOTAL)
+        self.invoke("--save", 0, "report-findings=0")
+        self.file.unlink()
         for field in ("REPORT", "PASS:0", "REPORT-FAIL:1", "REPORT:", "REPORT:-1", "REPORT:04",
                       "REPORT:1:0", "REPORT:４", "REPORT:18446744073709551616", "PASS"):
             line = f"Step results v2 {field}=build SKIP=test SKIP=fmt SKIP=doc"

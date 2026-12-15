@@ -88,8 +88,8 @@ def read_step_results(report, tier):
     if len(report) < 2 or markers != [len(report) - 2]:
         raise error
     line = report[-2]
-    counted = line.startswith(COUNTED_PREFIX)
-    prefix = COUNTED_PREFIX if counted else STEP_PREFIX
+    has_counts = line.startswith(COUNTED_PREFIX)
+    prefix = COUNTED_PREFIX if has_counts else STEP_PREFIX
     if len(line) > STEP_BYTES or not line.startswith(prefix):
         raise error
     seen = set()
@@ -97,7 +97,7 @@ def read_step_results(report, tier):
     findings = 0
     for index, field in enumerate(line[len(prefix):].split(" "), 1):
         raw, _, label = field.partition("=")
-        if counted and (raw == "REPORT" or raw.startswith("REPORT:")):
+        if has_counts and (raw == "REPORT" or raw.startswith("REPORT:")):
             match = re.fullmatch(r"REPORT:(0|[1-9][0-9]{0,19})", raw)
             if not match or int(match[1]) >= 2**64:
                 raise error
@@ -112,7 +112,7 @@ def read_step_results(report, tier):
             raise error
         seen.add(key)
         counts[kind] += 1
-    if counted and not counts[Status.REPORT]:
+    if has_counts and not counts[Status.REPORT]:
         raise error
     passed = sum(counts[kind] for kind in PRINTED_PASSES)
     total = f"{passed} passed, 0 failed, 0 unknown, 0 deferred, {counts[Status.SKIP]} skipped. Logs: "
@@ -120,7 +120,7 @@ def read_step_results(report, tier):
         raise error
     summary = " ".join(f"{kind.value}={counts[kind]}" for kind in Status if counts[kind])
     if counts[Status.REPORT]:
-        summary += f" report-findings={findings if counted else 'unavailable'}"
+        summary += f" report-findings={findings if has_counts else 'unavailable'}"
     return report[:-2] + report[-1:], StepResults(summary, sha256(line.encode()).hexdigest())
 
 

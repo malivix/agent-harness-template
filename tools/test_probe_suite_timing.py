@@ -118,6 +118,10 @@ print(run_git(sys.argv[1], "symbolic-ref", "HEAD"))
                 (source / ".git/HEAD").read_text(), "ref: refs/heads/main\n"
             )
 
+    def test_reject_unknown_schedule_before_running_cargo(self):
+        with self.assertRaises(ValueError):
+            trial.measure({}, "spilt")
+
     def test_distinguish_concurrent_commands_from_serial_execution(self):
         self.assertEqual(trial.require_overlap_seconds([(2, 5), (1, 4)]), 2)
         for intervals in (

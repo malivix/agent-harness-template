@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from enum import StrEnum
 from pathlib import Path
 from time import monotonic
 
@@ -24,6 +25,11 @@ SUITES = {"lib": ["--lib"], "ci_base": ["--test", "ci_base"]}
 LIMIT_BYTES = 2 * 1024 * 1024
 GIT_TIMEOUT_SECONDS = 30
 CARGO_TIMEOUT_SECONDS = 120
+
+
+class Schedule(StrEnum):
+    SERIAL = "serial"
+    SPLIT = "split"
 
 
 def describe_failure(error):
@@ -140,6 +146,8 @@ def run_cargo(folder, suite, *extra):
 
 
 def measure(folders, mode):
+    mode = Schedule(mode)
+
     def run(suite):
         start = monotonic()
         result = run_cargo(folders[suite], suite)
@@ -148,11 +156,11 @@ def measure(folders, mode):
         return result, (start, end)
 
     start = monotonic()
-    with ThreadPoolExecutor(max_workers=2 if mode == "split" else 1) as pool:
+    with ThreadPoolExecutor(max_workers=2 if mode is Schedule.SPLIT else 1) as pool:
         samples = dict(zip(SUITES, pool.map(run, SUITES), strict=True))
     duration = monotonic() - start
     intervals = [interval for _, interval in samples.values()]
-    overlap = require_overlap_seconds(intervals) if mode == "split" else 0
+    overlap = require_overlap_seconds(intervals) if mode is Schedule.SPLIT else 0
     return samples, {
         "seconds": round(duration, 3),
         "suite_seconds": {
@@ -179,12 +187,12 @@ def compare(folder, revision):
     expected = {}
     # Reverse the warm order to expose drift in machine load.
     schedules = {
-        "cold": ("serial", "split"),
-        "warm": ("split", "serial", "serial", "split"),
+        "cold": (Schedule.SERIAL, Schedule.SPLIT),
+        "warm": (Schedule.SPLIT, Schedule.SERIAL, Schedule.SERIAL, Schedule.SPLIT),
     }
     for phase, order in schedules.items():
         for mode in order:
-            folders = split if mode == "split" else serial
+            folders = split if mode is Schedule.SPLIT else serial
             name = f"{phase}_{mode}"
             print(f"running {name}", file=sys.stderr, flush=True)
             samples, times = measure(folders, mode)

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.2.2 · Changes since v0.2.1
+
+- feat(runner): honor the reviewed fast verification deadline (994fc5e)
+- feat(ci): select setup commands and tools by verification tier (3ce0eca)
+- perf(runner): stabilize the merge-base test inventory path (ccf6630)
+
 ## 0.2.1 · Selected changes since v0.1.0
 
 - fix(runner): keep project identity out of public defaults (010522e)

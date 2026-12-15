@@ -67,12 +67,12 @@ checklist. They cannot isolate the effect of one sentence.
 | Command execution ms | 1,081 | 1,022 | −59 |
 | Commands | 23 | 20 | −3 |
 
-The clients caused the rise. The commands did not.
-Two first-round answers for the separate-command task took 7,974 and 7,867 ms.
-Their second-round twins took 3,553 and 5,452 ms. The other six pairs differ by 49 ms in total.
+The rise was in client response. Command execution did not cause it.
+Two first-round responses for the separate-command task took 7,825 and 7,744 ms.
+Their second-round twins took 3,354 and 5,268 ms. The other six pairs differ by a net 126 ms.
 Response time also rose in trials A and B, by 7,018 and 1,442 ms.
 Thus a real cost of the revised text is possible. Eight answers per side cannot separate it from latency variation.
-Each removed command saved about 20 ms. The saving needs slow project commands to exceed the response variation.
+The three removed commands saved a net 59 ms. The saving needs slow project commands to exceed the response variation.
 
 ## How to repeat
 

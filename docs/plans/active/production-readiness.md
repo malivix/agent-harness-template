@@ -9,7 +9,24 @@ We lack evidence for deployment on critical projects.
 
 ## Goal
 
-Give the team a decision for each goal and the shortest check that can change it.
+Make the harness dependable for large teams on critical projects.
+Help Codex and Claude Code reach a verified repair with less waiting, reading and owner intervention.
+
+| Priority | What to improve | What would rule out a change |
+| --- | --- | --- |
+| 1. Accuracy | Detect planted faults. Match each report to its inputs, run and verdict. | A missed fault, a false pass, weaker enforcement or lost evidence. |
+| 2. Speed | Reduce edit-to-repair time, including failed attempts. Measure CI wait and worker time separately. | Faster output hides slower repairs, extra retries or work moved to another job. |
+| 3. Usefulness | Give the reader the next action and its source. Count all reads, wrong edits and needless questions. | A shorter answer loses a rule, correction, exception or owner decision. |
+
+Run the [next experiments](2026-12-15-feedback.md) in short cycles. Start with the largest unresolved cost
+or risk. Predict a result, plant a failure and compare with the current version on the same inputs.
+Keep a change only after a repeat and independent review. Record negative results and choose the
+next test that can change the decision.
+
+For each supported environment, report what passed, what failed and what remains unknown.
+Require repeatable evidence for concurrent edits, recovery, upgrades and CI enforcement at team scale.
+Keep critical use experimental until the agreed criteria hold and an independent team confirms the
+result in real work. Use public examples here. Keep adopter data in the adopting project.
 
 Keep the [six agreed goals and decision rules](../../research/measurement/2026-12-10-good-version-plan.md).
 Record the tested revision, environment, case count and missing evidence for each decision.

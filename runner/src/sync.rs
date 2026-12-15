@@ -810,6 +810,40 @@ mod tests {
     }
 
     #[test]
+    fn next_ci_enables_rust_on_runner_miss_only_after_review() {
+        let (_, staged, target) = make_migration();
+        let change = |text: String| {
+            text.replace("require_runner_binary = true", "rust_on_runner_miss = true")
+                .replace("[ci]\n", "[ci]\nrust_components = []\n")
+        };
+        let fixture = sync_main("next_ci_rust", &change(staged));
+        let root = fixture.root();
+        assert!(
+            !text_of(&render(root).unwrap(), ".github/workflows/ci.yml").contains("id: runner")
+        );
+        fixture.git(&["switch", "-qc", "apply"]);
+        let next = change(target);
+        fixture.write(PROJECT_FILE, &next);
+        let activated = render_held(root, None).unwrap();
+        assert_eq!(activated.held, Vec::<String>::new());
+        assert_eq!(
+            text_of(&activated.outputs, ".github/workflows/ci.yml")
+                .matches("id: runner")
+                .count(),
+            2
+        );
+        fixture.write(
+            PROJECT_FILE,
+            &next.replace("rust_on_runner_miss = true", "rust_on_runner_miss = false"),
+        );
+        let error = render_held(root, None).unwrap_err();
+        assert!(
+            error.to_string().contains("proposal at the merge base"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn next_ci_names_the_pin_to_correct() {
         let (_, staged, _) = make_migration();
         let wrong = staged.replace(&"b".repeat(64), "1234");

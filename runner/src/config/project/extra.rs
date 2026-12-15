@@ -125,6 +125,8 @@ pub struct Ci {
     pub runner_archive: String,
     /// Require a verified binary. Refuse a custom install or a source build.
     pub require_runner_binary: bool,
+    /// Delay Rust setup until an optional runner restore misses, if the job allows it.
+    pub rust_on_runner_miss: bool,
     /// The gh CLI version.
     pub gh_version: String,
     /// Extra setup lines from the packs, such as a Python or Node setup; one `run:` each.
@@ -142,6 +144,7 @@ impl Default for Ci {
             runner_fingerprint: String::new(),
             runner_archive: String::new(),
             require_runner_binary: false,
+            rust_on_runner_miss: false,
             gh_version: "2.105.0".to_owned(),
             setup: Vec::new(),
             schedule: strings(&["17 3 * * *"]),

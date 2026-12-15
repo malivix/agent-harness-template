@@ -50,11 +50,13 @@ mod event_file;
 
 mod default_branch;
 pub use default_branch::DefaultCopy;
-pub(super) use default_branch::effective_merge_base;
-use default_branch::{DefaultPolicy, TargetBranch, config, default_name};
+use default_branch::effective_merge_base;
+use default_branch::{DefaultPolicy, config, default_name};
 
 mod event;
+mod pr_inputs;
 mod preview;
+use pr_inputs::PrInputs;
 
 mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
@@ -144,33 +146,16 @@ struct Options {
     core_reports: Vec<String>,
     /// Leave room for failure details when the branch passes after a base failure.
     base_result: Option<ExitCode>,
-    /// Validated first parent of the CI merge preview. No flag sets this.
-    preview: Option<preview::Verified>,
+    /// Resolved from Git and the event for a single-repository CI pull request.
+    pr: Option<PrInputs>,
 }
 
 impl Options {
-    fn target_branch(
-        &self,
-        root: &Path,
-        configured: &str,
-        place: Place,
-        vars: &[(OsString, OsString)],
-    ) -> Result<TargetBranch, HarnessError> {
-        match &self.preview {
-            Some(preview) => Ok(TargetBranch::Trusted(preview.branch.clone())),
-            None => default_name(root, configured, place, vars),
+    fn check_pr(&self, root: &Path) -> Result<(), HarnessError> {
+        if let Some(pr) = &self.pr {
+            pr.check(root)?;
         }
-    }
-
-    fn comparison_base(
-        &self,
-        root: &Path,
-        target: Option<&git::ObjectId>,
-    ) -> Result<Option<String>, HarnessError> {
-        match &self.preview {
-            Some(preview) => Ok(Some(preview.base.clone())),
-            None => git::merge_base_at(root, target),
-        }
+        Ok(())
     }
 }
 
@@ -193,7 +178,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         level: Level::Top,
         core_reports: Vec::new(),
         base_result: None,
-        preview: None,
+        pr: None,
     };
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
@@ -239,18 +224,19 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some(run_lock::acquire(&root)?)
     };
     let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
-    if options.ci {
-        options.preview = preview::resolve(&root, &vars)?;
-        if let Some(preview) = &options.preview {
-            runner_pin::check_preview(&root, &preview.base)?;
-        } else {
-            let base = event::base_ref(&vars);
-            runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
-        }
+    if options.ci && event::is_pull_request(&vars) {
+        let pr = PrInputs::read(&root, &vars, options.level)?;
+        pr.check_pin(&root)?;
+        options.pr = Some(pr);
+    } else if options.ci {
+        let base = event::base_ref(&vars);
+        runner_pin::check_root(&root, base.as_deref(), runner_pin::RUNNING)?;
     }
     let started = Instant::now();
-    if options.ci && options.level == Level::Top && event::is_pull_request(&vars) {
-        return base_run::run(&root, &options, &vars, started);
+    if options.level == Level::Top
+        && let Some(pr) = &options.pr
+    {
+        return base_run::run(&root, &options, pr, &vars, started);
     }
     run_recorded(&root, &options, &vars, started)
 }
@@ -376,7 +362,7 @@ fn read_inputs(
     };
     plan::check_history(place, copy.baseline(), found.as_deref())?;
     let had_base = found.is_some();
-    let merge_base = effective_merge_base(root, found.clone())?;
+    let merge_base = effective_merge_base(root, found.clone(), options.pr.as_ref())?;
     // Only `HEAD` at the default branch commit counts as the tip. A `HEAD` behind the tip
     // also equals its merge base, but a CI run there is still refused (fail closed).
     let history = if had_base && merge_base.is_none() && at_tip {
@@ -434,12 +420,16 @@ fn default_of(
     project: &Project,
     loaded: Option<&GatesFile>,
 ) -> Result<(DefaultPolicy, Option<String>), HarnessError> {
+    if let Some(pr) = &options.pr {
+        let policy = DefaultPolicy::load(root, pr.branch.clone(), pr.target.clone())?;
+        return Ok((policy, None));
+    }
     let from_file = project
         .workspace
         .default_branch
         .clone()
         .unwrap_or_else(|| loaded.map_or_else(String::new, |file| file.default_branch.clone()));
-    let target = options.target_branch(root, &from_file, place, vars)?;
+    let target = default_name(root, &from_file, place, vars)?;
     let commit = git::branch_tip(root, target.name())?;
     let first_run = default_branch::first_run_reason(root, &target, commit.as_ref())?;
     let name = target.name().to_owned();
@@ -463,7 +453,10 @@ fn merge_base_of(
     if first_run.is_some() {
         return Ok(None);
     }
-    let found = options.comparison_base(root, policy.commit.as_ref())?;
+    let found = match &options.pr {
+        Some(pr) => pr.base().map(|base| base.as_str().to_owned()),
+        None => git::merge_base_at(root, policy.commit.as_ref())?,
+    };
     if place == Place::Local && found.is_none() {
         *first_run = Some(format!("no merge base with {}", policy.name));
     }
@@ -606,6 +599,9 @@ fn run_recorded(
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
+    if options.rows == Rows::ReportOnly {
+        return run_in(root, options, vars, started);
+    }
     let mut main = None;
     run_with_main(root, options, vars, started, &mut main).inspect_err(|error| {
         ledger_rows::record_error(root, main.as_deref(), options.tier, error, vars);
@@ -619,6 +615,7 @@ fn run_with_main(
     started: Instant,
     main: &mut Option<PathBuf>,
 ) -> Result<Report, HarnessError> {
+    options.check_pr(source)?;
     let staged = (options.staged && source.join(".git").exists())
         .then(|| git::staged::Snapshot::new(source))
         .transpose()?;
@@ -657,10 +654,7 @@ fn run_with_main(
         package_inputs(root, &inputs),
         merge_base,
     )?;
-    let approval = options
-        .ci
-        .then(|| approval_of(root, vars, merge_base, &planned, options.preview.as_ref()));
-    let approval = approval.transpose()?.flatten();
+    let approval = approval_of(root, vars, merge_base, &planned, options)?;
     let context = CheckContext {
         root,
         merge_base,
@@ -730,6 +724,7 @@ fn execute_plan(
     };
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
+        options.check_pr(records.root)?;
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
         let (lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
@@ -958,6 +953,7 @@ fn finish_run(
     let Some(taken) = taken else {
         return finish_gate_run(records, options, run_dir, rows, (head, clean));
     };
+    options.check_pr(root)?;
     let (mut report, record) = advisory_result(root, options, run_dir, rows);
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
@@ -1046,6 +1042,11 @@ fn start_records(
         ),
         Vcs::None => (None, false),
     };
+    if let Some(pr) = &options.pr
+        && vcs == Vcs::Git
+    {
+        pr.check_head(head.as_deref())?;
+    }
     crate::verify::cancellation::check()?;
     match options.rows {
         Rows::Gate => {
@@ -1072,14 +1073,16 @@ fn finish_gate_run(
     rows: &[Row],
     (head, clean): (Option<String>, bool),
 ) -> Result<Report, HarnessError> {
-    let (lines, code) = render::render(rows, run_dir);
+    let (mut lines, code) = render::render(rows, run_dir);
     let clean = clean_at_end(records.root, (head.as_deref(), clean))?;
     let at_end = head
         .clone()
         .map(|commit| logs::MeasuredHead { commit, clean });
     logs::write_head_in(&records.gate, at_end.as_ref())?;
-    let recorded = render::record_lines(rows, run_dir);
-    gate_record(options, (head, clean), &recorded, code).write(run_dir)?;
+    let (recorded, verdict) =
+        base_run::record(rows, run_dir, lines.last_mut(), code, options.base_result);
+    gate_record(options, (head, clean), &recorded, verdict)
+        .write_after(run_dir, || options.check_pr(records.root))?;
     Ok(Report { lines, code })
 }
 
@@ -1183,14 +1186,14 @@ fn approval_of(
     vars: &[(OsString, OsString)],
     merge_base: Option<&str>,
     planned: &[PlannedStep],
-    preview: Option<&preview::Verified>,
+    options: &Options,
 ) -> Result<Option<checks::Approval>, HarnessError> {
-    if !reads_approval(planned) {
+    if !options.ci || !reads_approval(planned) {
         return Ok(None);
     }
     let fallback;
-    let event = if let Some(verified) = preview {
-        Some(verified.event.as_ref())
+    let event = if let Some(text) = options.pr.as_ref().and_then(PrInputs::event) {
+        Some(text)
     } else {
         fallback = event::read(vars).ok();
         fallback.as_deref()

@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::{Options, event};
+use super::{Options, PrInputs, Row, RowKind, event, render};
 use crate::commands::Report;
 use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
 use crate::config::project::{HarnessCrate, Project};
@@ -75,10 +75,11 @@ const BRANCH_HEADER: &str = "branch run: the branch's own steps gate; core steps
 pub(super) fn run(
     root: &Path,
     options: &Options,
+    pr: &PrInputs,
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
-    let facts = facts(root, options, vars)?;
+    let facts = facts(root, options, pr)?;
     match base::plan(&facts) {
         BasePlan::BranchOnly { reason } => {
             let mut report = super::run_in(root, options, vars, started)?;
@@ -98,14 +99,18 @@ pub(super) fn run(
             };
             // A fresh clock: the release build above must not use up the pass's deadline.
             let branch = super::run_in(root, &branch, vars, Instant::now());
-            Ok(with_branch_pass(gate, branch))
+            Ok(with_branch_pass(gate, branch, options.rows))
         }
     }
 }
 
-/// The merge-base run's report, then the branch pass under [`BRANCH_HEADER`]. The code is the
+/// The merge-base run's report, then the branch pass with its reporting mode. The code is the
 /// worse of the two ([`worse`]). A pass that stops with an error prints the error.
-fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Report {
+fn with_branch_pass(
+    gate: Report,
+    branch: Result<Report, HarnessError>,
+    rows: super::Rows,
+) -> Report {
     let branch = branch.unwrap_or_else(|error| Report {
         lines: error.to_string().lines().map(str::to_owned).collect(),
         code: error.exit_code(),
@@ -122,7 +127,11 @@ fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Repor
         lines = fit_pass(lines, base_room);
         details = fit_pass(details, room - base_room);
     }
-    lines.push(BRANCH_HEADER.to_owned());
+    let header = match rows {
+        super::Rows::Gate => BRANCH_HEADER,
+        super::Rows::ReportOnly => "branch run: all steps report",
+    };
+    lines.push(header.to_owned());
     lines.extend(details);
     Report { lines, code }
 }
@@ -218,24 +227,44 @@ fn worse(first: ExitCode, second: ExitCode) -> ExitCode {
     }
 }
 
-/// The facts of the plan: the merge base, its two marker files and the core steps of the tier
-/// in the default-branch tip's gates file.
-fn facts(
-    root: &Path,
-    options: &Options,
-    vars: &[(OsString, OsString)],
-) -> Result<BaseFacts, HarnessError> {
-    let gates = GatesFile::load(root)?;
-    let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
-    let branch = options.target_branch(root, &gates.default_branch, place, vars)?;
-    let target = git::branch_tip(root, branch.name())?;
-    let found = options.comparison_base(root, target.as_ref())?;
-    let Some(merge_base) = super::effective_merge_base(root, found)? else {
+/// Keep a failed base visible in the final summary and the saved gate.
+/// The console already has the base findings. Only the record needs an extra row.
+pub(super) fn record(
+    rows: &[Row],
+    dir: &Path,
+    summary: Option<&mut String>,
+    code: ExitCode,
+    base: Option<ExitCode>,
+) -> (Vec<String>, ExitCode) {
+    let Some(failure) = base.filter(|result| *result != ExitCode::Success) else {
+        return (render::record_lines(rows, dir), code);
+    };
+    let reason = format!("merge-base run exited with code {}", failure as u8);
+    if let Some(last) = summary {
+        *last = format!("{reason}. Branch checks finished with {last}");
+    }
+    let mut combined = rows.to_vec();
+    combined.push(Row {
+        id: "merge-base".to_owned(),
+        kind: RowKind::Fail,
+        report_findings: None,
+        lines: vec![
+            reason,
+            "fix: inspect the merge-base run in the CI log".to_owned(),
+        ],
+    });
+    (render::record_lines(&combined, dir), worse(code, failure))
+}
+
+/// Check branch configuration before building. Use the same comparison and target as the passes.
+fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, HarnessError> {
+    GatesFile::load(root)?;
+    let Some(merge_base) = pr.effective_base() else {
         return Ok(BaseFacts::default());
     };
     // The core steps come from the default-branch tip, the copy the merge-base run plans
     // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
-    let text = match target {
+    let text = match &pr.target {
         Some(tip) => git::show(root, tip.as_str(), GATES_FILE)?,
         None => None,
     };
@@ -499,6 +528,9 @@ fn build_then_run(
         .env_clear()
         .envs(vars.iter().map(|(key, value)| (key, value)))
         .args(base_args(options));
+    if let Some(pr) = &options.pr {
+        pr.bind(root, &mut gate)?;
+    }
     let ran = match crate::verify::run_step::capture_output(&mut gate, None) {
         Ok(Listing::Output(output)) => output,
         Ok(Listing::StartError(error)) | Err(error) => {
@@ -559,6 +591,9 @@ fn base_args(options: &Options) -> Vec<String> {
         "--ci".to_owned(),
         "--from-base".to_owned(),
     ];
+    if options.rows == super::Rows::ReportOnly {
+        args.push("--report-only".to_owned());
+    }
     if options.staged {
         args.push("--staged".to_owned());
     }
@@ -650,7 +685,7 @@ mod tests {
                 code: ExitCode::Failed,
             }
         };
-        let report = with_branch_pass(failed("base"), Ok(failed("branch")));
+        let report = with_branch_pass(failed("base"), Ok(failed("branch")), Rows::Gate);
         assert_eq!(report.code, ExitCode::Failed);
         for id in ["base", "branch"] {
             assert!(report.lines.contains(&format!("fix: retry {id}")));
@@ -686,7 +721,7 @@ mod tests {
         ];
         lines.extend(gate.lines);
         gate.lines = lines;
-        let report = with_branch_pass(gate, Ok(failed("branch")));
+        let report = with_branch_pass(gate, Ok(failed("branch")), Rows::Gate);
         assert!(report.lines.len() <= 40);
         let text = report.lines.join("\n");
         for expected in [
@@ -757,7 +792,7 @@ mod tests {
             level: Level::Top,
             core_reports: Vec::new(),
             base_result: None,
-            preview: None,
+            pr: None,
         };
         assert_eq!(
             base_args(&options),
@@ -861,16 +896,16 @@ mod tests {
             code,
         };
         let error = || HarnessError::Usage("unknown step `x`".to_owned());
-        let report = with_branch_pass(gate(ExitCode::Success), Err(error()));
+        let report = with_branch_pass(gate(ExitCode::Success), Err(error()), Rows::Gate);
         assert_eq!(report.code, ExitCode::Usage);
         assert_eq!(report.lines, ["gate", BRANCH_HEADER, "unknown step `x`"]);
-        let failed = with_branch_pass(gate(ExitCode::Failed), Err(error()));
+        let failed = with_branch_pass(gate(ExitCode::Failed), Err(error()), Rows::Gate);
         assert_eq!(failed.code, ExitCode::Usage);
         let passed = Report {
             lines: vec!["REPORT    a".to_owned()],
             code: ExitCode::Success,
         };
-        let reported = with_branch_pass(gate(ExitCode::Failed), Ok(passed));
+        let reported = with_branch_pass(gate(ExitCode::Failed), Ok(passed), Rows::Gate);
         assert_eq!(reported.code, ExitCode::Failed);
         assert_eq!(reported.lines, ["gate", BRANCH_HEADER, "REPORT    a"]);
     }
@@ -882,9 +917,17 @@ mod tests {
             lines: vec!["x".to_owned()],
             code,
         };
-        let run = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Failed)));
+        let run = with_branch_pass(
+            report(ExitCode::Success),
+            Ok(report(ExitCode::Failed)),
+            Rows::Gate,
+        );
         assert_eq!(run.code, ExitCode::Failed);
-        let both = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Success)));
+        let both = with_branch_pass(
+            report(ExitCode::Success),
+            Ok(report(ExitCode::Success)),
+            Rows::Gate,
+        );
         assert_eq!(both.code, ExitCode::Success);
         assert_eq!(
             worse(ExitCode::Environment, ExitCode::Failed),

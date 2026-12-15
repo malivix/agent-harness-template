@@ -175,10 +175,14 @@ pub(super) fn first_run_reason(
 /// The merge base the run uses. A merge base equal to `HEAD` means the run is on the default
 /// branch itself, so there is no change set to trust; it counts as none and the run fails
 /// closed.
-pub(in crate::commands) fn effective_merge_base(
+pub(super) fn effective_merge_base(
     root: &Path,
     merge_base: Option<String>,
+    pr: Option<&super::PrInputs>,
 ) -> Result<Option<String>, HarnessError> {
+    if let Some(inputs) = pr {
+        return Ok(inputs.effective_base());
+    }
     let head = git::commit_of(root, "HEAD")?;
     Ok(merge_base.filter(|base| head.as_deref() != Some(base.as_str())))
 }

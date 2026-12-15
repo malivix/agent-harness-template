@@ -1,7 +1,7 @@
 //! The tests of the `verify` command, in their own file.
 
 use super::builtin::{check_deadline, finish_check};
-use super::default_branch::{SCAFFOLD_REASON, first_run_reason};
+use super::default_branch::{SCAFFOLD_REASON, TargetBranch, first_run_reason};
 use super::*;
 use crate::checks::CheckEntry;
 use crate::config::gates::PackageFilter;
@@ -440,14 +440,15 @@ fn fast_ci_run_reads_the_head_without_github() {
         owners: crate::github::CodeOwners::default(),
         head: Ok(head),
     };
+    let options = parse_options(&args(&["fast", "--ci"])).unwrap();
     // Only the head read can give this offline: the full read asks `gh` for the reviews first.
     assert_eq!(
-        approval_of(fixture.root(), &vars, None, &commits, None).unwrap(),
+        approval_of(fixture.root(), &vars, None, &commits, &options).unwrap(),
         Some(expected)
     );
     let layers = [check_step("layers", Verdict::Run)];
     assert_eq!(
-        approval_of(fixture.root(), &vars, None, &layers, None).unwrap(),
+        approval_of(fixture.root(), &vars, None, &layers, &options).unwrap(),
         None
     );
 }
@@ -802,7 +803,7 @@ fn run_on_the_default_branch_checks_every_crate() {
     let name = default_name(clone.root(), "main", Place::Local, &[]).unwrap();
     let found = git::merge_base(clone.root(), name.name()).unwrap();
     assert!(found.is_some(), "main shares its own tip");
-    let merge_base = effective_merge_base(clone.root(), found).unwrap();
+    let merge_base = effective_merge_base(clone.root(), found, None).unwrap();
     assert_eq!(merge_base, None);
     let workspace = [
         crates::Crate {

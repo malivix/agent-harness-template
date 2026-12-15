@@ -167,27 +167,27 @@ fn parent_count(root: &Path, sha: &str) -> Result<usize, HarnessError> {
 
 /// Check the exact preview and both parents, then prove that the base is
 /// still on the target branch. Compare event commit IDs to Git output.
-pub(crate) fn matches_preview(
+pub(crate) fn preview_target(
     root: &Path,
     branch: &str,
     preview: &str,
     base: &str,
     head: &str,
-) -> Result<bool, HarnessError> {
+) -> Result<Option<ObjectId>, HarnessError> {
     let parents = run_ok(root, &["rev-list", "--parents", "-n", "1", "HEAD"])?;
     if !parents.split_whitespace().eq([preview, base, head]) {
-        return Ok(false);
+        return Ok(None);
     }
-    let Some(tip) = branch_commit(root, branch)? else {
-        return Ok(false);
+    let Some(tip) = branch_tip(root, branch)? else {
+        return Ok(None);
     };
-    if tip == base {
-        return Ok(true);
+    if tip.as_str() == base {
+        return Ok(Some(tip));
     }
-    let output = run(root, &["merge-base", "--is-ancestor", "HEAD^1", &tip])?;
+    let output = run(root, &["merge-base", "--is-ancestor", base, tip.as_str()])?;
     match output.status.code() {
-        Some(0) => Ok(true),
-        Some(1) => Ok(false),
+        Some(0) => Ok(Some(tip)),
+        Some(1) => Ok(None),
         _ => Err(environment(
             "git could not check the preview history".to_owned(),
         )),
@@ -231,20 +231,37 @@ pub(crate) fn merge_base_at(
     root: &Path,
     target: Option<&ObjectId>,
 ) -> Result<Option<String>, HarnessError> {
+    let Some(head) = head_id(root)? else {
+        return Ok(None);
+    };
+    Ok(merge_base_between(root, &head, target)?.map(|base| base.as_str().to_owned()))
+}
+
+pub(crate) fn head_id(root: &Path) -> Result<Option<ObjectId>, HarnessError> {
+    resolve(root, "HEAD")?
+        .map(|sha| {
+            ObjectId::parse(&sha).ok_or_else(|| environment("invalid HEAD commit ID".to_owned()))
+        })
+        .transpose()
+}
+
+/// Compare two resolved commits even if a ref changes during the query.
+pub(crate) fn merge_base_between(
+    root: &Path,
+    head: &ObjectId,
+    target: Option<&ObjectId>,
+) -> Result<Option<ObjectId>, HarnessError> {
     let Some(target) = target else {
         return Ok(None);
     };
-    let Some(head) = resolve(root, "HEAD")? else {
-        return Ok(None);
-    };
-    if parent_count(root, &head)? == 0 {
+    if parent_count(root, head.as_str())? == 0 {
         return Ok(None);
     }
-    let output = run(root, &["merge-base", &head, target.as_str()])?;
+    let output = run(root, &["merge-base", head.as_str(), target.as_str()])?;
     match output.status.code() {
-        Some(0) => Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-        )),
+        Some(0) => ObjectId::parse(String::from_utf8_lossy(&output.stdout).trim())
+            .map(Some)
+            .ok_or_else(|| environment("invalid merge base commit ID".to_owned())),
         Some(1) => Ok(None),
         _ => Err(environment(format!(
             "git merge-base failed in {}: {}",

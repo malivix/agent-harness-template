@@ -389,6 +389,8 @@ Each new item starts as a report in CI or a scheduled job.
      Each pass reads gate definitions and quality stages from one target commit.
      For other Git runs, use that commit to find the merge base.
      If the target differs at the end of the history check, stop and retry (R-305).
+     Keep the checkout, target and comparison commits together across PR passes (R-306).
+     Check the refs before publishing the gate. The branch record includes any base failure.
    - A project with an installed runner trusts its pinned binary.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.

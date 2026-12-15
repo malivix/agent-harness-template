@@ -509,6 +509,239 @@ mod tests {
         }
     }
 
+    fn pr_gate_records(repo: &Repo) -> Vec<serde_json::Value> {
+        let path = repo.root.join(".artifacts/verify");
+        if !path.exists() {
+            return Vec::new();
+        }
+        std::fs::read_dir(path)
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("gate.json"))
+            .filter(|file| file.exists())
+            .map(|file| serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap())
+            .collect()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn move_target_in_base(name: &str, gate: &str) -> (Repo, String, Output) {
+        let repo = workspace(name, &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change\n");
+        repo.commit("docs: add a sample\n\nExercise both passes.");
+        let later = repo.git(&["commit-tree", "main^{tree}", "-p", "main", "-m", "later"]);
+        repo.git(&["update-ref", "refs/heads/later", &later]);
+        let body = format!("git update-ref refs/remotes/origin/main refs/heads/later\n{gate}");
+        let output = run_nested_gate(&repo, &body, CORE_RUN);
+        (repo, later, output)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_nested_gate(repo: &Repo, gate: &str, args: &[&str]) -> Output {
+        std::fs::create_dir_all(repo.root.join("target")).unwrap();
+        let current = repo.root.join("target/current");
+        if !current.exists() {
+            std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_harness"), current).unwrap();
+        }
+        let script = r#"#!/bin/sh
+set -eu
+if test "$1" != build; then PATH="${PATH#*:}" exec cargo "$@"; fi
+mkdir -p "$CARGO_TARGET_DIR/release"
+gate="$CARGO_TARGET_DIR/release/xtask"
+cat > "$gate" <<'GATE'
+#!/bin/sh
+set -eu
+GATE_BODY
+GATE
+chmod +x "$gate"
+"#;
+        fake_build_args(repo, &script.replace("GATE_BODY", gate), args)
+    }
+
+    // Use this build for the nested verifier. Restore the ref before the parent resumes.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_reject_a_temporary_change_inside_the_base_pass() {
+        let (repo, _, output) = move_target_in_base(
+            "pr-inputs-temporary",
+            r#"trap 'git update-ref -d refs/remotes/origin/main' EXIT
+./target/current "$@""#,
+        );
+        let text = stdout(&output);
+        assert_eq!(repo.git(&["branch", "-r"]), "");
+        assert_pr_retry(&output);
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 1, "{text}");
+        assert_eq!(records[0]["code"], 4, "{records:?}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[test]
+    fn pr_inputs_record_a_failed_base_even_when_the_branch_passes() {
+        let check = "[[full]]\nid='check'\nprogram='cargo'\nargs=['check']\ntimeout_s=10\n";
+        let repo = workspace("pr-inputs-failure", &format!("{HEAD}{CORE}{check}"));
+        write_maps(&repo);
+        repo.write(".gitignore", "/.artifacts/\n/target/\n/.harness/\n");
+        repo.write("planted.txt", "fault\n");
+        repo.commit("docs: add a sample\n\nExercise the base verdict.");
+        let output = repo.xtask(&["verify", "fast", "--ci"], PULL);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        let last = std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap();
+        assert!(last.contains("merge-base run exited with code 1"), "{last}");
+        assert_base_fail(&text);
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 1, "{text}");
+        assert_eq!(records[0]["clean"], true, "{records:?}");
+        assert_eq!(records[0]["code"], 1, "{records:?}");
+        assert!(
+            records[0]["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|line| line
+                    .as_str()
+                    .unwrap()
+                    .contains("merge-base run exited with code 1")),
+            "{records:?}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_detect_a_target_change_between_passes() {
+        let (repo, later, output) =
+            move_target_in_base("pr-inputs-between", r#"echo "PASS      planted: clean""#);
+        let text = stdout(&output);
+        assert_eq!(repo.git(&["rev-parse", "origin/main"]), later);
+        assert!(text.contains("PASS      planted: clean"), "{text}");
+        assert_pr_retry(&output);
+        assert!(pr_gate_records(&repo).is_empty(), "{text}");
+        assert!(repo.runner_temp_is_empty());
+        repo.git(&["update-ref", "-d", "refs/remotes/origin/main"]);
+        let retry = repo.xtask(CORE_RUN, PULL);
+        assert!(retry.status.success(), "{}", stdout(&retry));
+        assert_eq!(pr_gate_records(&repo)[0]["code"], 0);
+    }
+
+    #[test]
+    fn pr_inputs_recheck_the_target_before_publishing_a_pass() {
+        assert_publish_rechecks("refs/remotes/origin/main", "HEAD", &[]);
+    }
+
+    #[test]
+    fn pr_inputs_recheck_the_checkout_before_publishing_a_pass() {
+        assert_publish_rechecks("HEAD", "HEAD^", &[]);
+    }
+
+    #[test]
+    fn pr_inputs_keep_nested_report_errors_out_of_the_ledger() {
+        let repo = assert_publish_rechecks("HEAD", "HEAD^", &["--from-base", "--report-only"]);
+        assert_no_gate_history(&repo);
+        let gate = assert_publish_rechecks("HEAD", "HEAD^", &["--from-base"]);
+        let error =
+            std::fs::read_to_string(gate.root.join(".harness/ledger/verify.jsonl")).unwrap();
+        assert!(error.contains("pr-inputs:"), "{error}");
+    }
+
+    fn assert_publish_rechecks(reference: &str, revision: &str, flags: &[&str]) -> Repo {
+        let step = format!(
+            r#"[[fast]]
+id = "record"
+program = "git"
+args = ["update-ref", "{reference}", "{revision}"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 10
+"#
+        );
+        let repo = make_installed_branch("pr-inputs-before-publish", &format!("{HEAD}{step}"));
+        repo.write("harness/quality.toml", "version=1\n[[row]]\nqm='QM-01'\nstep='record'\ntier='fast'\nmode='gate'\nstage='gate'\nthreshold='0'\ndirection='down'\ntool='git'\n");
+        repo.commit("docs: add an example\n\nExercise the last check.");
+        let expected = repo.git(&["rev-parse", revision]);
+        let mut args = vec!["verify", "fast", "--ci", "--step", "record"];
+        args.extend_from_slice(flags);
+        let output = repo.xtask(&args, PULL);
+        assert_eq!(repo.git(&["rev-parse", reference]), expected);
+        assert_pr_retry(&output);
+        assert!(pr_gate_records(&repo).is_empty(), "{}", stdout(&output));
+        repo
+    }
+
+    fn assert_no_gate_history(repo: &Repo) {
+        assert_eq!(pr_gate_records(repo), Vec::<serde_json::Value>::new());
+        for name in ["run", "verify"] {
+            let path = repo.root.join(format!(".harness/ledger/{name}.jsonl"));
+            assert!(!path.exists(), "unexpected history in {}", path.display());
+        }
+    }
+
+    fn assert_pr_retry(output: &Output) {
+        let text = stdout(output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("pr-inputs: pull request inputs changed")
+                && text.contains("retry in a fresh checkout"),
+            "{text}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_keep_report_only_out_of_the_gate_and_ledger() {
+        let repo = workspace("pr-inputs-report", &format!("{HEAD}{CORE}"));
+        repo.write(
+            "harness/quality.toml",
+            r#"version=1
+[[row]]
+qm="QM-91"
+step="commits"
+tier="fast"
+mode="gate"
+stage="gate"
+threshold="0"
+direction="down"
+tool="git"
+"#,
+        );
+        let base = repo.commit("add a commit check");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("README.md", "updated");
+        repo.commit("invalid header");
+        let output = run_nested_gate(
+            &repo,
+            r#"exec ./target/current "$@""#,
+            &[
+                "verify",
+                "fast",
+                "--ci",
+                "--report-only",
+                "--step",
+                "commits",
+            ],
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert_eq!(
+            text.matches("REPORT    commits: was FAIL").count(),
+            2,
+            "{text}"
+        );
+        assert_no_gate_history(&repo);
+        assert!(text.contains("branch run: all steps report"), "{text}");
+        assert!(repo.runner_temp_is_empty());
+
+        let gated = run_nested_gate(&repo, r#"exec ./target/current "$@""#, CORE_RUN);
+        let gated_text = stdout(&gated);
+        assert_eq!(gated.status.code(), Some(1), "{gated_text}");
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 2, "{gated_text}");
+        assert!(records.iter().all(|gate| gate["code"] == 1), "{gated_text}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
     #[test]
     fn base_gate_fails_what_the_branch_check_would_pass() {
         let repo = workspace(
@@ -2718,6 +2951,11 @@ timeout_s = 1
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn run_fake_build(repo: &Repo, script: &str) -> Output {
+        fake_build_args(repo, script, CORE_RUN)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn fake_build_args(repo: &Repo, script: &str, args: &[&str]) -> Output {
         use std::os::unix::fs::PermissionsExt;
 
         repo.write("target/bin/cargo", script);
@@ -2730,7 +2968,7 @@ timeout_s = 1
         .unwrap();
         let mut vars = PULL.to_vec();
         vars.push(("PATH", path.to_str().unwrap()));
-        repo.xtask(CORE_RUN, &vars)
+        repo.xtask(args, &vars)
     }
 
     /// One extra byte on stdout invalidates even a zero exit from Cargo.

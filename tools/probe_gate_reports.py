@@ -263,6 +263,40 @@ class DeliveryInstructions(unittest.TestCase):
             "Otherwise, run `harness workon <type>/<name>`",
         )
 
+    @staticmethod
+    def installed_guide():
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            install(root, "core")
+            return (root / ".agents/skills/ship-a-change/SKILL.md").read_text()
+
+    def test_delivery_checks_the_final_commit_before_handover(self):
+        self.assert_ordered(
+            self.section(self.installed_guide(), "Check and deliver"),
+            "smallest test", "Git only", "`harness verify fast`", "stage only",
+            "Then commit.", "`Fails-first:`", "command and failing line",
+            "clean final commit", "unchanged inputs", "`harness verify fast`",
+            "`harness verify full`", "gate.json", "GIT-07", "independent review",
+        )
+
+    def test_local_git_review_does_not_require_a_pull_request(self):
+        text = self.installed_guide()
+        self.assert_ordered(
+            self.section(text, "Check and deliver"),
+            "without a remote", "Use `review-change`", "local base and head",
+            "each pull request comparison", "On GitHub",
+            "pull request", "Use `review-change` for the PR", "independent review",
+        )
+        self.assertIn("any PR", self.section(text, "Reporting"))
+
+    def test_merge_requires_review_and_current_ci_for_both_paths(self):
+        self.assert_ordered(
+            self.section(self.installed_guide(), "Merge on GitHub"),
+            "base and head", "independent review", "no blocker", "`required`",
+            "latest", "Never override", "merge queue", "--match-head-commit",
+            "`harness commit-msg <file>`", "`commit-msg: ok`", "--squash", "--match-head-commit",
+        )
+
     def test_folder_retry_keeps_the_original_scope(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

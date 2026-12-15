@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-15
 Recheck: 2027-03-15
 Scope: Small choice. Compare two ten-line instructions for local folders.
-Require fewer repeats without a missed test or incorrect repair.
+Require more efficient repairs without a missed test or incorrect repair.
 Measure one client response and local execution. Exclude interactive editing and CI.
 
 **Check which tests the project command ran.** Use the [local example](../../../guide/short-agent-map.txt)
@@ -43,7 +43,7 @@ unchanged inputs and adds no row on the task with a known failure.
 | B. Countdown with two command layouts | 0 → 7 | 2 → 0 | 17 → 3 | 4,840.5 → 5,243.5 |
 | C. Complete groups and shipping | 1 → 8 | 3 → 0 | 20 → 13 | 4,604 → 5,673 |
 
-All 48 repairs passed. All eight revised answers with separate commands
+All 48 repairs passed. A repair can pass with extra work. All eight revised answers with separate commands
 ran both after the edit. The count of new rows includes useful cases.
 For C, each set of four answers on complete groups could detect five
 wrong versions per answer. Detections rose from 16 to 20 across answers.
@@ -54,7 +54,7 @@ wrong versions per answer. Detections rose from 16 to 20 across answers.
 | Codex | 62,610 → 62,579 | 5,729 → 6,136 |
 
 Count reported input and output tokens once, including cached input.
-The total for C rose from 35,715 to 42,606 ms. A smaller command count
+The total time for C rose from 35,715 to 42,606 ms. A smaller command count
 does not establish a speed gain. Client latency varied. We used one
 machine and each command was cheap. The comparisons test the entire
 checklist. They cannot isolate the effect of one sentence.
@@ -86,6 +86,9 @@ checklist. They cannot isolate the effect of one sentence.
 
 `make test` runs every row. `make check` adds a format check. In the
 second countdown layout and the shipping task it checks format alone.
+[V: shipping control] With a correct repair, changing one expected value
+left the format check green. The separate test command named the failed
+row. It passed again when the original value returned.
 
 | Task | Starting fault | Existing inputs (a,b) |
 | --- | --- | --- |

@@ -197,15 +197,11 @@ const UNKNOWN_FIX: &str = "fix: the step examined nothing though it has inputs; 
 
 /// The fix line of a step that examined nothing: the step's own, else [`UNKNOWN_FIX`].
 fn unknown_fix(end: &StepEnd<'_>) -> String {
-    if let Action::Program { args, .. } = &end.step.action
-        && args
-            .iter()
-            .any(|a| a == crate::config::gates::NEXTEST_JUNIT)
-        && let Some(profile) = crate::config::gates::nextest_profile(args)
-    {
+    if let Some(report) = &end.step.parse.nextest {
         return format!(
-            "fix: check `.junit-{}/{profile}/junit.xml` in this run. Check the store, counts and case names",
-            end.step.id
+            "fix: check `.junit-{}/{}` in this run. Check the store, counts and case names",
+            end.step.id,
+            report.path()
         );
     }
     crate::parsers::empty_fix(end.step.parse.parser_of(&end.step.id))

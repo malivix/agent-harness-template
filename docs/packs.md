@@ -385,7 +385,7 @@ args = ["nextest", "run", "--locked", "--profile", "default",
 ```
 
 - Use the `test` or `test-all` parser. Each uses QM-38. Omit `measure` and `report`.
-- Give one `--profile NAME` pair. Use letters, digits, underscores or hyphens. Do not start with a hyphen.
+- Give one `--profile NAME` pair. Use ASCII letters, digits, underscores or hyphens. Do not start with a hyphen.
 - Keep [JUnit output](https://nexte.st/docs/machine-readable/junit/) at `junit.xml` for that profile.
   Leave `store.dir` unset. Keep any existing `--config-file` argument.
 

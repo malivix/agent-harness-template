@@ -10,6 +10,8 @@ pub struct ParseSpec {
     pub measure: Option<String>,
     /// A configured `JUnit` or SARIF path, or the absolute path bound to one test invocation.
     pub report: Option<String>,
+    /// The nextest output requested by `{nextest-junit}`, before binding the run directory.
+    pub nextest: Option<super::NextestReport>,
     /// The regex of the `lines` parser, with the named groups `msg` and, optionally, `path`
     /// and `line`.
     pub pattern: Option<String>,
@@ -21,6 +23,7 @@ impl ParseSpec {
         parser: None,
         measure: None,
         report: None,
+        nextest: None,
         pattern: None,
     };
 

@@ -16,6 +16,9 @@ pub use package_filter::PackageFilter;
 mod step;
 pub use step::Step;
 
+mod nextest_report;
+pub use nextest_report::NextestReport;
+
 mod parse_spec;
 pub use parse_spec::ParseSpec;
 
@@ -307,64 +310,12 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
     }
 }
 
-/// The profile becomes a directory name. Accept one explicit, literal component.
-pub(crate) fn nextest_profile(args: &[String]) -> Option<&str> {
-    let mut options = args.iter().take_while(|arg| *arg != "--");
-    let mut profile = None;
-    while let Some(arg) = options.next() {
-        if arg.starts_with("-P") || arg.starts_with("--profile=") {
-            return None;
-        }
-        if arg == "--profile" && profile.replace(options.next()?.as_str()).is_some() {
-            return None;
-        }
-    }
-    let name = profile?;
-    if name.is_empty()
-        || name.starts_with('-')
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-    {
-        return None;
-    }
-    Some(name)
-}
-
-fn check_nextest(id: &str, parse: &ParseSpec, args: &[String]) -> Result<(), String> {
-    let mut bindings = args
-        .iter()
-        .enumerate()
-        .filter(|(_, arg)| *arg == NEXTEST_JUNIT);
-    let Some((index, _)) = bindings.next() else {
-        return Ok(());
-    };
-    if matches!(parse.parser_of(id), "test" | "test-all")
-        && bindings.next().is_none()
-        && args[..index]
-            .last()
-            .is_some_and(|arg| arg == "--tool-config-file")
-        && !args[..index].iter().any(|arg| arg == "--")
-        && !args.iter().any(|arg| arg == JUNIT_PATH)
-        && nextest_profile(args).is_some()
-    {
-        return Ok(());
-    }
-    Err(format!(
-        "nextest-junit: step `{id}` needs one nextest report source\n\
-        help: use `--profile NAME --tool-config-file {NEXTEST_JUNIT}` with the test or test-all parser. Use letters, digits, underscores or hyphens in NAME"
-    ))
-}
-
 /// Checks the parse keys: only a program step takes them; a generic parser needs `measure`;
 /// `report` goes with `junit` and `sarif`, and `pattern` with `lines`, which needs it, and
 /// `exit-code`; its regex compiles and names the group `msg`; a measure ID has the form `QM-<n>` or `QM-<n>.<part>`.
 fn check_parse(id: &str, parse: &ParseSpec, action: &Action) -> Result<(), String> {
     let junit_paths = match action {
-        Action::Program { args, .. } => {
-            check_nextest(id, parse, args)?;
-            args.iter().filter(|arg| *arg == JUNIT_PATH).count()
-        }
+        Action::Program { args, .. } => args.iter().filter(|arg| *arg == JUNIT_PATH).count(),
         Action::Check(_) => 0,
     };
     if junit_paths != 0
@@ -466,6 +417,8 @@ fn check_step(
     }
     let action = action(&mut raw, registry).map_err(|message| (line, message))?;
     let parse = ParseSpec {
+        nextest: NextestReport::from_action(&id, raw.parser.as_deref().unwrap_or(&id), &action)
+            .map_err(|message| (line, message))?,
         parser: raw.parser.take(),
         measure: raw.measure.take(),
         report: raw.report.take(),

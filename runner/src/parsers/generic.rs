@@ -339,6 +339,7 @@ mod tests {
             parser: Some(parser.to_owned()),
             measure: Some("QM-38".to_owned()),
             report: report.map(str::to_owned),
+            nextest: None,
             pattern: pattern.map(str::to_owned),
         }
     }

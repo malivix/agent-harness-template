@@ -71,7 +71,11 @@ pub fn parse(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
 ) -> Result<CheckOutput, HarnessError> {
-    let path = context.spec.report.as_deref().unwrap_or(REPORT);
+    let path = match (&context.spec.nextest, context.spec.report.as_deref()) {
+        (None, None) => REPORT,
+        (Some(_), Some(bound)) if Path::new(bound).is_absolute() => bound,
+        _ => return missing(output, context),
+    };
     let parsed = fresh_report(&context.root.join(path), context.started)
         .and_then(|text| read_report(&text, context));
     let Some(mut parsed) = parsed else {
@@ -569,6 +573,30 @@ mod tests {
         let parsed = parsed(&fixture, 0, CLEAN);
         assert_eq!(parsed.findings, []);
         assert_eq!(parsed.examined, 2);
+    }
+
+    #[test]
+    fn nextest_store_without_a_bound_path_never_reads_the_fixed_file() {
+        let fixture = checkout("parsers-unbound", Some(CLEAN_XML));
+        let gates = crate::config::gates::GatesFile::from_toml(
+            r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "test"
+program = "cargo"
+args = ["nextest", "run", "--profile", "default", "--tool-config-file", "{nextest-junit}"]
+timeout_s = 5
+"#,
+        )
+        .unwrap();
+        let ctx = ParseContext {
+            spec: &gates.fast[0].parse,
+            started: UNIX_EPOCH + Duration::from_secs(BEFORE_SAMPLES),
+            ..context(fixture.root())
+        };
+        assert_eq!(parsed(&fixture, 0, CLEAN).examined, 2);
+        assert_eq!(parse(&output(0, b"", CLEAN), &ctx).unwrap().examined, 0);
     }
 
     #[test]

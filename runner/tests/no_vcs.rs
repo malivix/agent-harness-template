@@ -248,13 +248,11 @@ timeout_s = 5
     }
 
     #[cfg(unix)]
-    #[test]
-    fn nextest_store_ignores_old_reports_and_keeps_failures() {
-        let root = nextest_store_fixture();
-        let attempt = |body: &str, code, row: &str| {
-            let script = format!(
-                r#"set -eu
+    fn nextest_attempt(root: &Path, body: &str, code: i32, row: &str) -> Vec<String> {
+        let script = format!(
+            r#"set -eu
 cfg=${{4#harness:}}
+test "$4" = "harness:$cfg"
 test -f "$cfg"
 store=$(dirname "$cfg")
 echo "$cfg" >> paths
@@ -271,20 +269,27 @@ EOF
 emit "$old" ""
 {body}
 "#
-            );
-            write(&root, "write.sh", &script);
-            let (output, lines, _) = verify_tier(&root, &["fast", "--step", "test"]);
-            assert_eq!(output.status.code(), Some(code), "{output:?}");
-            assert!(lines[0].starts_with(row), "{lines:?}");
-            if row.starts_with("UNKNOWN") {
-                assert!(lines[1].contains(".junit-test/ci/junit.xml"), "{lines:?}");
-            }
-            lines
-        };
+        );
+        write(root, "write.sh", &script);
+        let (output, lines, _) = verify_tier(root, &["fast", "--step", "test"]);
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert!(lines[0].starts_with(row), "{lines:?}");
+        if row.starts_with("UNKNOWN") {
+            assert!(lines[1].contains(".junit-test/ci/junit.xml"), "{lines:?}");
+        }
+        lines
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nextest_store_ignores_old_reports_and_keeps_failures() {
+        let root = nextest_store_fixture();
+        let attempt = |body, code, row| nextest_attempt(&root, body, code, row);
         let pass = r#"mkdir -p "$store/ci"; emit "$file" """#;
         attempt(pass, 0, "PASS      test: 1 examined");
         attempt("exit 0", 1, "UNKNOWN   test:");
-        attempt("echo 'error: stopped' >&2; exit 7", 1, "FAIL      test:");
+        let stopped = attempt("echo 'error: stopped' >&2; exit 7", 1, "FAIL      test:");
+        assert!(stopped[1].contains("error: stopped"), "{stopped:?}");
         let lines = attempt(
             r#"mkdir -p "$store/ci"; emit "$file" "<flakyError/>""#,
             1,
@@ -304,13 +309,21 @@ emit "$old" ""
             1,
             "UNKNOWN   test:",
         );
+        attempt(
+            r#"mkdir -p "$store/ci"
+emit "$file" ""
+mv "$store" "$PWD/other-store"
+ln -s "$PWD/other-store" "$store""#,
+            1,
+            "UNKNOWN   test:",
+        );
         attempt(pass, 0, "PASS      test: 1 examined");
         let text = std::fs::read_to_string(root.join("paths")).unwrap();
         assert_eq!(
             text.lines()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            7
+            8
         );
         for cfg in text.lines().map(Path::new) {
             let store: toml::Table =

@@ -22,6 +22,7 @@ Every item that waits for the owner (design D-6). Agents add T3 items with `harn
 | ID | Date answered | Item | Owner's answer |
 | --- | --- | --- | --- |
 | OQ-001 | 2026-12-12 | Protected changes in [PR 33](https://github.com/malivix/agent-harness-template/pull/33) | The owner gave approval for `b13d491`. The [second attempt](https://github.com/malivix/agent-harness-template/actions/runs/49028346747) passed. |
+| OQ-013 | 2026-12-15 | Measure sccache on a hosted Linux worker | The owner authorized the SHA-256 pinned sccache 0.21.0 binary for a separate Linux timing experiment. Keep required CI and generated jobs unchanged. Use no shared service or cache credentials. |
 
 ## Closed without approval of the final commit
 

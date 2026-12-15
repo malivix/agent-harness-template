@@ -1059,11 +1059,11 @@ fn ci_run_on_the_default_branch_tip_plans_every_crate() {
 }
 
 #[test]
-fn unpinned_opt_out_is_local_only() {
+fn unpinned_opt_out_rejects_the_legacy_name() {
     let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1")]);
     let local = parse_options(&args(&["fast"])).unwrap();
     let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
-    assert_eq!(pin_policy(&local, &on), pins::Policy::AllowUnpinned);
+    assert_eq!(pin_policy(&local, &on), pins::Policy::Pinned);
     assert_eq!(pin_policy(&ci, &on), pins::Policy::Pinned);
     let other = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "yes")]);
     assert_eq!(pin_policy(&local, &other), pins::Policy::Pinned);
@@ -1077,6 +1077,8 @@ fn unpinned_opt_out_takes_the_harness_name() {
     let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
     assert_eq!(pin_policy(&local, &on), pins::Policy::AllowUnpinned);
     assert_eq!(pin_policy(&ci, &on), pins::Policy::Pinned);
+    let other = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "yes")]);
+    assert_eq!(pin_policy(&local, &other), pins::Policy::Pinned);
     let runner = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "1"), ("CI", "true")]);
     assert_eq!(pin_policy(&local, &runner), pins::Policy::Pinned);
 }
@@ -1087,6 +1089,12 @@ fn unpinned_opt_out_is_refused_on_a_ci_runner() {
     for runner in ["GITHUB_ACTIONS", "CI"] {
         let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
         assert_eq!(pin_policy(&local, &on), pins::Policy::Pinned, "{runner}");
+        let current = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
+        assert_eq!(
+            pin_policy(&local, &current),
+            pins::Policy::Pinned,
+            "{runner}"
+        );
     }
 }
 

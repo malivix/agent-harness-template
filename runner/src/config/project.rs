@@ -1,10 +1,7 @@
-//! Reads `harness/project.toml`: the project policy that nexo's xtask compiled in as constants.
-//!
-//! Every key is optional. A missing file, table or key takes the value nexo's xtask had at
-//! `51e408a`, so the runner on nexo with no `project.toml` behaves as `cargo xtask` did (the
-//! round trip of design section 4, test 1). The one default that depends on the checkout is
-//! `[paths] scratch`: `target` when there is no project file or the root holds a
-//! `Cargo.toml`, else `.harness/out`.
+//! Reads `harness/project.toml`. A missing identity uses the public template defaults.
+//! Explicit names and variable prefixes stay local to the project.
+//! The default for `[paths] scratch` is `target` if no project file exists or the root
+//! holds a `Cargo.toml`. Otherwise the default is `.harness/out`.
 //!
 //! The keys that feed a trust decision (`[commits]`, which the core `commits` check reads) are
 //! read from the merge-base copy of the file, as `protected.toml` is; see
@@ -29,11 +26,8 @@ pub mod trusted;
 /// The path of the file under the root.
 pub const FILE: &str = "harness/project.toml";
 
-/// The variable that allows unpinned tools on a local run. [`LEGACY_ALLOW_UNPINNED`] is read too.
+/// The only variable that permits unpinned tools on a local run.
 pub const ALLOW_UNPINNED: &str = "HARNESS_ALLOW_UNPINNED_TOOLS";
-
-/// nexo's name of [`ALLOW_UNPINNED`], still honoured.
-pub const LEGACY_ALLOW_UNPINNED: &str = "NEXO_ALLOW_UNPINNED_TOOLS";
 
 /// The defaults, for callers with no checkout to read, such as tests.
 pub static DEFAULTS: std::sync::LazyLock<Project> = std::sync::LazyLock::new(Project::default);
@@ -97,7 +91,7 @@ pub struct Project {
 pub struct Identity {
     /// The project name.
     pub name: String,
-    /// The prefix of project variables, such as `NEXO`.
+    /// The prefix of project variables, such as `HARNESS`.
     pub env_prefix: String,
     /// The runner version the project pins; `doctor` reports a mismatch.
     pub runner_version: Option<String>,
@@ -114,8 +108,8 @@ pub struct Identity {
 impl Default for Identity {
     fn default() -> Self {
         Self {
-            name: "nexo".to_owned(),
-            env_prefix: "NEXO".to_owned(),
+            name: "example".to_owned(),
+            env_prefix: "HARNESS".to_owned(),
             runner_version: None,
             description: String::new(),
             runner: "harness".to_owned(),
@@ -837,10 +831,12 @@ mod tests {
     use crate::fixture::Fixture;
 
     #[test]
-    fn missing_file_gives_the_nexo_values() {
+    fn missing_file_uses_the_public_identity() {
         let fixture = Fixture::new("project_missing_file");
         let project = Project::load(fixture.root()).unwrap();
         assert_eq!(project, Project::default());
+        assert_eq!(project.project.name, "example");
+        assert_eq!(project.project.env_prefix, "HARNESS");
         assert_eq!(project.commits.max_header, 72);
         assert_eq!(project.agents.max_lines, 100);
         assert_eq!(project.scope.harness_packages, ["xtask"]);
@@ -872,15 +868,18 @@ mod tests {
     }
 
     #[test]
-    fn written_out_nexo_file_equals_the_defaults() {
+    fn explicit_identity_overrides_the_defaults() {
         let text = include_str!("../../tests/data/project.nexo.toml");
         let mut project = Project::parse(text, Path::new(FILE)).unwrap();
         assert_eq!(project.version, Some(1));
         assert_eq!(project.project.runner, "cargo xtask");
         project.version = None;
-        // The one key whose default is the template's, not nexo's: hints say `harness`.
-        project.project.runner = Identity::default().runner;
-        assert_eq!(project, Project::default());
+        let mut expected = Project::default();
+        let source: toml::Value = toml::from_str(text).unwrap();
+        expected.project.name = source["project"]["name"].as_str().unwrap().to_owned();
+        expected.project.env_prefix = source["project"]["env_prefix"].as_str().unwrap().to_owned();
+        expected.project.runner = "cargo xtask".to_owned();
+        assert_eq!(project, expected);
     }
 
     #[test]
@@ -888,6 +887,8 @@ mod tests {
         let text = include_str!("../../../template/harness/project.toml");
         let project = Project::parse(text, Path::new(FILE)).unwrap();
         assert_eq!(project.project.runner, "harness");
+        assert_eq!(project.project.name, Identity::default().name);
+        assert_eq!(project.project.env_prefix, Identity::default().env_prefix);
         assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
         assert_eq!(project.owner.login, "owner-login");
         assert_eq!(project.docs.agent_files[0], "**/AGENTS.md");

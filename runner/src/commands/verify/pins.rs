@@ -24,12 +24,8 @@ use crate::config::tools::{self, Installed, ToolsFile};
 use crate::exit::HarnessError;
 use crate::verify::plan::{Place, PlannedStep, Tier, Verdict};
 
-/// The variable that lets a local run use tools that are not the pinned copies. nexo's name,
-/// [`LEGACY_ALLOW_UNPINNED`], works too.
+/// The variable that lets a local run use tools other than the pinned copies.
 pub(super) const ALLOW_UNPINNED: &str = crate::config::project::ALLOW_UNPINNED;
-
-/// nexo's name of [`ALLOW_UNPINNED`].
-pub(super) const LEGACY_ALLOW_UNPINNED: &str = crate::config::project::LEGACY_ALLOW_UNPINNED;
 
 /// The install command of a missing or wrong pin.
 const INSTALL: &str = "cargo xtask tools install";

@@ -2,7 +2,7 @@
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-14
+Date: 2026-12-15
 
 ## T-01
 
@@ -32,7 +32,12 @@ Go build metadata can identify a stale tool. It cannot prove who built the file.
 | STRIDE | Tampering |
 | Mitigation | Read URLs and both hashes from the trusted template. Require the same executable hash in the project row. Hash the archive before parsing it. Copy one regular member to a fixed name. Check the executable and the staged copy. Downloads keep the stdout limit and deadline. The new diagnostic mode stays off. |
 | Test | [Release tests](test_ci_releases.py) cover forged records, links, timeout and pin changes. [Plan tests](test_plan_ci_releases.py) check the revision, patch, setup order and duplicate rejection. |
-| Last review | 2026-12-14 |
+| Last review | 2026-12-15 |
+
+With `--go-tools`, apply T-01 and T-02 to the same project pin bytes.
+Use separate private staging for the Go group until the digest matches.
+On a miss, keep every partial copy outside the folder that receives releases.
+[Combined restore tests](test_ci_releases.py) check both failures and a retry.
 
 Run the planner from a clean, reviewed template clone. It checks the Git revision only.
 It reads local settings and writes a new private patch. Keep the patch local. Its context can contain project data.

@@ -2,13 +2,14 @@
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-14
+Date: 2026-12-15
 
 Choose one setup method. Keep the standard installer and every check.
 
 | Workers | Method |
 | --- | --- |
 | Linux x64 and ARM64, Rust pack | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
+| Linux x64 or ARM64 with Go and Lychee | [One combined restore](#restore-go-tools-and-lychee-together) |
 | Linux or macOS with a trusted image | [Rust image](#prepare-a-worker-image) or [Go image](#reuse-go-tools) |
 
 ## Diagnose a stopped CI run
@@ -380,7 +381,7 @@ Clear both fields to disable reuse. See the [fault tests](../plans/active/produc
 ## Use publisher releases on Linux
 
 This option needs Python 3.11 or later and an isolated x64 or ARM64 job.
-Use it instead of the worker image restore. Keep the standard installer after setup.
+Use only one restore command per job. Keep the standard installer after setup.
 Other hosts keep the usual installation. Use a fresh checkout with one writer.
 
 ### Prepare a patch offline
@@ -572,6 +573,29 @@ Keep the normal installer for version checks, other tools and cache misses.
 
 The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
 Use a trusted compiler on PATH. The tool records do not establish builder identity.
+
+### Restore Go tools and Lychee together
+
+**Proposed (R-285).** On Linux, both helpers need an empty tools folder.
+For a job that needs both groups, use one command after Go setup.
+
+1. Prepare the [Go image](#reuse-go-tools) with the final project pins.
+   Include the [Lychee executable hash](#set-the-hashes-by-hand) before you compute the Go digest.
+2. Pin a reviewed template commit that supports `--go-tools`. Use the [staged CI change](README.md#stage-a-ci-change).
+   Replace both restore calls in the scheduled job with the command below. Keep `harness tools install`.
+
+```sh
+python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download \
+  --go-tools /opt/go-tools "$(cat /etc/go-tools.sha256)"
+```
+
+3. Expect the Go restore message, one staged release and four `already installed` lines for the Go and core packs.
+   For a local trial, add `--scheduled`. Use `--archives /opt/releases` in place of `--download` for local archives.
+
+A missing or malformed digest stops the command. On workers without a digest, keep the release-only command.
+A Go image miss leaves the entire Go group to the installer. A release miss leaves that release to the installer.
+The helper uses one copy of the project pins. It publishes only verified tools in a single rename.
+The offline patch planner does not combine restore commands.
 
 ### Keep two tool sets during an upgrade
 

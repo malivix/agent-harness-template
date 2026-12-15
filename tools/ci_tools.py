@@ -115,8 +115,9 @@ def read_rust_report():
     ).decode()
 
 
-def stage(folder, dest, pack, is_fingerprinting):
-    pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
+def stage(folder, dest, pack, is_fingerprinting, *, pins=None):
+    if pins is None:
+        pins = b"".join(chunks(Path("harness/tools.toml"), MAX_PINS))
     rows = tomllib.loads(pins.decode())["tool"]
     if pack == "go":
         tools, kind, recipe = GO_TOOLS, "go", "go-pack-install-v1"
@@ -220,6 +221,24 @@ def miss(reason, required_digest):
     print(f"tool cache miss ({reason}). Run the normal installer.")
 
 
+def check_digest(parser, expected):
+    if not re.fullmatch("[0-9a-f]{64}", expected):
+        parser.error("use the SHA-256 from the trusted build")
+
+
+def verified_copy(folder, dest, pack, expected, *, pins=None, required=None):
+    """Only publish dest on success. A miss can leave unverified files there."""
+    try:
+        actual, _ = stage(folder, dest, pack, False, pins=pins)
+    except BUILD_ERRORS as error:
+        miss(type(error).__name__, required)
+        return False
+    if actual != expected:
+        miss("digest", required)
+        return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", choices=("rust", "go"), default="rust")
@@ -243,8 +262,8 @@ def main():
         stage_image(args.folder, args.stage, args.pack)
         return
     expected = args.require if args.require is not None else args.expect
-    if expected is not None and not re.fullmatch("[0-9a-f]{64}", expected):
-        parser.error("use the SHA-256 from the trusted build")
+    if expected is not None:
+        check_digest(parser, expected)
     state = Path(".harness")
     if not args.fingerprint:
         if state.is_symlink() or os.path.lexists(state / "tools"):
@@ -256,23 +275,20 @@ def main():
         dest = Path(work) / "staged"
         dest.mkdir()
         name = "Go" if args.pack == "go" else "Rust"
-        try:
-            actual, _ = stage(args.folder, dest, args.pack, args.fingerprint)
-        except BUILD_ERRORS as error:
-            if args.fingerprint:
+        if args.fingerprint:
+            try:
+                actual, _ = stage(args.folder, dest, args.pack, True)
+            except BUILD_ERRORS as error:
                 raise SystemExit(
                     f"tool-fingerprint: cannot fingerprint the {name} pack tools ({error})\n"
                     "help: check the pins, compiler and files"
                 ) from None
-            miss(type(error).__name__, args.require)
-            return
-        if args.fingerprint:
             print(actual)
-        elif actual == expected:
+        elif verified_copy(
+            args.folder, dest, args.pack, expected, required=args.require
+        ):
             dest.rename(state / "tools")
             print(f"restored three {name} pack tools. Run the normal installer.")
-        else:
-            miss("digest", args.require)
 
 
 if __name__ == "__main__":

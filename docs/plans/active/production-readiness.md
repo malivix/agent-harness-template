@@ -5555,3 +5555,22 @@ Run `cargo test --locked --offline --lib runner_upgrade` in `runner/`.
 Check a stale base, a branch-only proposal, a retained proposal and partial changes.
 A fingerprint-only edit exposed a gap in the first implementation. Require an exact match for any change to trusted settings.
 The local replay measures generation. It does not prove a hosted rollout.
+
+## Go tools and Lychee in one job
+
+**Proposed (R-285).** Run the [combined restore](../../guide/ci-tools.md#restore-go-tools-and-lychee-together)
+in a fresh Linux x64 checkout. Keep the full installer. Reject partial Go images and any change to a previous install.
+
+Local trial on 2026-12-15 with Linux x64 emulation, no network, runner and helper baseline `a031b9e`,
+Go 1.27.5 and adopter settings at `40cf960`. The candidate changed the helper only.
+Use `python3 -B -m unittest tools.test_ci_releases -k go` for the synthetic cases.
+
+| Input | Result |
+| --- | --- |
+| Original scheduled setup | Staged Lychee. The installer needed Go sources. |
+| Three combined restores | All four tools passed the installer in 1.66 to 1.72 seconds per run. |
+| Four concurrent checkouts | Valid inputs gave four tools. A missing Go image and a stale digest each gave Lychee only. A missing release gave the three Go tools. |
+| Existing tools, then a fresh checkout | Refused a second restore in each used checkout. All four tools passed in the fresh retry. |
+
+The result measures setup only. Check on a hosted worker with the image and a separate digest.
+Repeat with a real source fallback and the scheduled link check before deployment.

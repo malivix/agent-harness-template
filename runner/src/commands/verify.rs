@@ -967,7 +967,7 @@ fn advisory_result(
     (Report { lines, code }, record)
 }
 
-fn reports_core(row: &Row, core: &[String]) -> bool {
+fn is_core_report(row: &Row, core: &[String]) -> bool {
     row.kind != RowKind::GateDiff && core.contains(&row.id)
 }
 
@@ -976,7 +976,7 @@ fn reports_core(row: &Row, core: &[String]) -> bool {
 fn core_as_reports(rows: Vec<Row>, core: &[String]) -> Vec<Row> {
     rows.into_iter()
         .map(|row| {
-            if reports_core(&row, core) {
+            if is_core_report(&row, core) {
                 as_report(row)
             } else {
                 row

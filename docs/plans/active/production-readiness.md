@@ -5161,7 +5161,21 @@ Each printed three passes and one skip. Compare each final status with the saved
 | Source build with a test base runner | 2 | 1 | 1 | REPORT-PASS |
 
 1. In `runner/`, run `cargo test --locked --offline --lib --test ci_base step_results`.
-   Expect three unit tests and two preview tests to pass.
+   Expect `3 passed; 0 failed` and `2 passed; 0 failed`.
 2. Check both jobs with the [merge reader](../../guide/ci-tools.md#compare-step-results).
-   Compare the status digests again after the squash.
+   Set the variables as in the guide. For source builds, run the first command before the squash and the second after it.
+
+   ```sh
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --checkouts --reviewed "$BASE" "$HEAD" --save "$FILE"
+   python3 -I -B "$template/tools/probe_merge.py" "$PR" "$RUN" --checkouts --check "$FILE"
+   ```
+
+   Expect a digest before merge and `The squash tree matches the preview.` after merge.
+   Check the two `rows` lines. Treat `unavailable` as missing step evidence.
 3. Repeat with an installed runner on an adopter PR. The local fixtures cannot establish live adoption.
+
+A local push trial added Git steps that selected only `docs/**`. A root file changed.
+The runner kept all 272 gate rows at both 4096 and 4097 display bytes. The reader accepted the
+4096-byte line. The runner omitted the 4097-byte line. With 1000 extra skips, all 1004 rows
+remained in the gate. A broken agent map produced UNKNOWN and no success line.
+This measures output size. The skipped programs did not run.

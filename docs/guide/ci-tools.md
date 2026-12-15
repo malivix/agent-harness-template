@@ -81,7 +81,7 @@ In that case, use the original gate record for individual steps.
 
 The runner prints the line for successful whole Git gates in CI when space permits.
 For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.
-The unit name stays private. An ID longer than 32 bytes appears as a row number such as `#4`.
+This line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
 Use the saved gate to identify those rows. Timing positions use a separate list.
 
 ## Check a Rust merge before a long build

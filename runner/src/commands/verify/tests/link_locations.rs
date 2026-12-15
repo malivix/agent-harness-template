@@ -141,3 +141,36 @@ fn scheduled_locations_survive_a_one_line_failure_budget() {
     );
     assert!(!text.contains("parser found no diagnostic"), "{text}");
 }
+
+#[test]
+fn scheduled_locations_compact_only_when_plain_text_overflows() {
+    // Each run of three has a repeated line and a repeated position.
+    let mut entries = Vec::new();
+    for index in (0..250).rev() {
+        for column in [7, 7, 2] {
+            entries.push(format!(
+                r#"{{"span":{{"line":{},"column":{column}}}}}"#,
+                index * 10 + 1
+            ));
+        }
+    }
+    let data = format!(
+        r#"{{"total":751,"errors":750,"timeouts":1,"error_map":{{"README.md":[{}]}},"timeout_map":{{"README.md":[{{"span":{{"line":3,"column":7}}}}]}}}}"#,
+        entries.join(",")
+    );
+    let (head, text) = check("compact_links", &data, CI);
+    let payload = format!(
+        "Link locations v2 {head} {} E4:1.2,0.7,0{} T4:3.7",
+        crate::sha256::hex(data.as_bytes()),
+        ",10.2,0.7,0".repeat(249)
+    );
+    let expected = format!("{payload} {}", crate::sha256::hex(payload.as_bytes()));
+    assert!(text.lines().next().unwrap().ends_with(&expected), "{text}");
+    assert_redacted(&text);
+}
+
+#[test]
+fn scheduled_locations_name_the_local_decoder() {
+    let (_, text) = check("link_decode_hint", DATA, CI);
+    assert!(text.contains("link-locations < report.txt"), "{text}");
+}

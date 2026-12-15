@@ -42,7 +42,7 @@ impl<'a> StepLog<'a> {
         {
             row.lines = vec![
                 format!("exited with {code}. {}", report.line),
-                "fix: run harness verify scheduled --step links-online at this commit".to_owned(),
+                report.fix().to_owned(),
                 render::log_line(&self.path),
             ];
         }

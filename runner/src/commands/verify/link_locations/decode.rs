@@ -1,0 +1,236 @@
+//! Resolve one saved failure against the local Git commit. Never open a reported path.
+
+use super::{DISPLAY_BYTES, MAX_POSITIONS, git, read_tree, sha256, sources};
+use crate::commands::{Report, tool_probe};
+use crate::exit::{ExitCode, HarnessError};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{IsTerminal, Read};
+
+const HEADER: &str = "FAIL      links-online: exited with 2. ";
+const USAGE: &str = "usage: cargo xtask link-locations < report.txt";
+
+fn invalid(reason: &str) -> HarnessError {
+    HarnessError::Usage(format!(
+        "link report {reason}. Copy one complete links-online failure line.\n{USAGE}"
+    ))
+}
+
+pub(in crate::commands) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    let input = std::io::stdin();
+    if !args.is_empty() || input.is_terminal() {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    }
+    let mut text = String::new();
+    input
+        .lock()
+        .take((DISPLAY_BYTES + HEADER.len() + 3) as u64)
+        .read_to_string(&mut text)
+        .map_err(|error| invalid(&format!("cannot be read ({error})")))?;
+    let header = Header::parse(report_line(&text)?)?;
+    let root = crate::repo::toplevel()?;
+    if git::commit_of(&root, "HEAD")?.as_deref() != Some(header.commit) {
+        return Err(HarnessError::Usage(format!(
+            "link report commit differs from HEAD. Open the checkout at {}.",
+            header.commit
+        )));
+    }
+    let tree =
+        read_tree(&root, header.commit, tool_probe::setup_deadline(None)).ok_or_else(|| {
+            HarnessError::Usage(
+                "link report tree unavailable. Use a complete local checkout.".to_owned(),
+            )
+        })?;
+    let result = header
+        .resolve(&tree)
+        .ok_or_else(|| invalid("has invalid positions or tree entries"))?;
+    // Git names can contain workflow markers and the runner's command hint.
+    // Escape them in the JSON string so a reader can still recover every byte.
+    let output = result
+        .to_string()
+        .replace("cargo xtask", r"cargo\u0020xtask")
+        .replace("::", r"\u003a\u003a")
+        .replace("##[", r"\u0023\u0023[");
+    Ok(Report {
+        code: ExitCode::Success,
+        lines: vec![output],
+    })
+}
+
+/// Accept a single saved header or the location field alone.
+fn report_line(text: &str) -> Result<&str, HarnessError> {
+    let line = text
+        .strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .unwrap_or(text);
+    let line = line.strip_prefix(HEADER).unwrap_or(line);
+    if line.len() > DISPLAY_BYTES
+        || !line
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() || byte == b' ')
+    {
+        return Err(invalid("has invalid length or characters"));
+    }
+    Ok(line)
+}
+
+struct Header<'a> {
+    version: &'a str,
+    commit: &'a str,
+    digest: &'a str,
+    groups: &'a str,
+}
+
+impl<'a> Header<'a> {
+    fn parse(line: &'a str) -> Result<Self, HarnessError> {
+        let fields = line
+            .strip_prefix("Link locations ")
+            .ok_or_else(|| invalid("has no header"))?;
+        let mut fields = fields.splitn(4, ' ');
+        let (Some(version), Some(commit), Some(digest), Some(rest)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return Err(invalid("has missing fields"));
+        };
+        if !git::is_object_id(commit) || digest.len() != 64 || !git::is_object_id(digest) {
+            return Err(invalid("has invalid identifiers"));
+        }
+        let groups = match version {
+            "v1" => rest,
+            "v2" => checked_groups(line, rest).ok_or_else(|| invalid("checksum mismatch"))?,
+            _ => return Err(invalid("version is unknown")),
+        };
+        Ok(Self {
+            version,
+            commit,
+            digest,
+            groups,
+        })
+    }
+
+    fn resolve(&self, tree: &[u8]) -> Option<Value> {
+        let groups = self
+            .groups
+            .split(' ')
+            .map(group)
+            .collect::<Option<Vec<_>>>()?;
+        let wanted: BTreeSet<_> = groups.iter().map(|(_, index, _)| *index).collect();
+        let paths: BTreeMap<_, _> = sources(tree)
+            .filter(|(index, _)| wanted.contains(index))
+            .collect();
+        let mut locations = Vec::new();
+        let mut remaining = MAX_POSITIONS;
+        let mut previous = None;
+        for (kind, index, encoded) in groups {
+            let path = *paths.get(&index)?;
+            if previous.is_some_and(|last| last >= (kind, path)) {
+                return None;
+            }
+            previous = Some((kind, path));
+            let positions = positions(encoded, self.version)?;
+            remaining = remaining.checked_sub(positions.len())?;
+            locations.push(json!({"path":path,"kind":kind,"positions":positions}));
+        }
+        Some(
+            json!({"commit":self.commit,"stdout_sha256":self.digest,"format":self.version,"locations":locations}),
+        )
+    }
+}
+
+fn checked_groups<'a>(line: &str, rest: &'a str) -> Option<&'a str> {
+    let (payload, checksum) = line.rsplit_once(' ')?;
+    let (groups, _) = rest.rsplit_once(' ')?;
+    (sha256::hex(payload.as_bytes()) == checksum).then_some(groups)
+}
+
+fn number(text: &str) -> Option<u32> {
+    if text.starts_with('0') && text.len() > 1 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+fn group(text: &str) -> Option<(&'static str, usize, &str)> {
+    let (label, positions) = text.split_once(':')?;
+    let kind = match label.as_bytes().first()? {
+        b'E' => "error",
+        b'T' => "timeout",
+        _ => return None,
+    };
+    Some((
+        kind,
+        usize::try_from(number(label.get(1..)?)?).ok()?,
+        positions,
+    ))
+}
+
+fn positions(encoded: &str, version: &str) -> Option<Vec<(u32, u32)>> {
+    let mut result = Vec::new();
+    let mut previous = (0, 0);
+    for token in encoded.split(',') {
+        let (line, column) = next_position(token, version, previous)?;
+        if line == 0 || column == 0 || (line, column) < previous {
+            return None;
+        }
+        previous = (line, column);
+        result.push(previous);
+    }
+    Some(result)
+}
+
+fn next_position(token: &str, version: &str, previous: (u32, u32)) -> Option<(u32, u32)> {
+    match (version, token.split_once('.')) {
+        ("v1", Some((line, column))) => Some((number(line)?, number(column)?)),
+        ("v2", Some((difference, column))) => {
+            let column = number(column)?;
+            if column == previous.1 {
+                return None;
+            }
+            Some((previous.0.checked_add(number(difference)?)?, column))
+        }
+        ("v2", None) => Some((previous.0.checked_add(number(token)?)?, previous.1)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fuzz_target(bytes: &[u8]) -> Option<Value> {
+        let line = report_line(std::str::from_utf8(bytes).ok()?).ok()?;
+        Header::parse(line)
+            .ok()?
+            .resolve(b"100644 blob 0000000000000000000000000000000000000000\ta.md\0")
+    }
+
+    #[test]
+    fn compact_report_replay_and_mutations() {
+        let sample = |group: &str| {
+            let payload = format!(
+                "Link locations v2 {} {} {group}",
+                "a".repeat(40),
+                "b".repeat(64)
+            );
+            format!("{payload} {}", sha256::hex(payload.as_bytes())).into_bytes()
+        };
+        let mut bytes = sample("E1:1.1,3,0.2,0");
+        assert_eq!(
+            fuzz_target(&bytes).unwrap()["locations"][0]["positions"],
+            json!([[1, 1], [4, 1], [4, 2], [4, 2]])
+        );
+        for index in 0..bytes.len() {
+            assert_eq!(fuzz_target(&bytes[..index]), None);
+            for replacement in [0xff, b' ', b'7', b'x'] {
+                if bytes[index] != replacement {
+                    let saved = std::mem::replace(&mut bytes[index], replacement);
+                    assert_eq!(fuzz_target(&bytes), None, "byte {index}");
+                    bytes[index] = saved;
+                }
+            }
+        }
+        // A v1 group pasted into v2 repeats the column. Reading its absolute
+        // line as a difference would silently turn line three into line four.
+        assert_eq!(fuzz_target(&sample("E1:1.1,3.1")), None);
+    }
+}

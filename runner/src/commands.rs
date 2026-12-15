@@ -32,7 +32,7 @@ use crate::exit::{ExitCode, HarnessError};
 const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|pinned|\
                      workon|commit-msg|blocked|ratchet|bench|\
                      accept|init|sync|upgrade|workspace|lease|ledger|improve|\
-                     owner-queue|stats|upstream|trust|version|help> ...";
+                     owner-queue|link-locations|stats|upstream|trust|version|help> ...";
 
 const BUILD: &str = env!("HARNESS_BUILD_REVISION");
 
@@ -87,6 +87,7 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some((name, rest)) if name == "doctor" => doctor::run(rest),
         Some((name, rest)) if name == "tools" => tools_install::run(rest),
         Some((name, rest)) if name == "verify" => verify::run(rest),
+        Some((name, rest)) if name == "link-locations" => verify::decode_links(rest),
         Some((name, rest)) if name == "pinned" => pinned::run(rest),
         Some((name, rest)) if name == "workon" => workon::run(rest),
         Some((name, rest)) if name == "commit-msg" => commit_msg::run(rest),

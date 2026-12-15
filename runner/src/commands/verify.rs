@@ -64,6 +64,7 @@ use expansion::{PackageInputs, expansion};
 mod go_pairs;
 mod junit;
 mod link_locations;
+pub(super) use link_locations::run as decode_links;
 
 mod pins;
 pub use pins::Unpinned;

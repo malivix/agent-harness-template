@@ -735,21 +735,30 @@ FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.
 | T4 | Timeouts in the same file |
 | 1.1,3.1 | Line 1 column 1 and line 3 column 1, as reported by Lychee |
 
-Use the commit in the line. Count **all** entries, including symbolic links and submodules.
-From the repository root, find entry 4 with the command below. Replace `COMMIT` with the full ID.
+### Decode one report locally
 
-```sh
-git --no-replace-objects ls-tree --full-tree -rz --name-only COMMIT |
-  python3 -c 'import sys; print(repr(sys.stdin.buffer.read().split(b"\0")[4-1]))'
-```
+1. Save one complete failure line in `report.txt`. Start at `FAIL` or `Link locations`. Omit the timestamp.
+2. Open a checkout at the reported commit. Run `harness link-locations < report.txt`.
+3. Read the JSON. Each group gives the committed path, error or timeout, and line and column pairs.
+   Keep the output local. It contains file names. Exit 0 means the decoder read the report.
+   The original check still failed.
 
-The runner requests JSON for this CI step. Keep the local log private.
-For details, run `harness verify scheduled --step links-online` at that commit.
-The response, timing and order can change on each run. Compare positions across runs.
-Use the checksum only with the original stdout. It cannot prove who ran the tool.
+The decoder reads the Git tree at that commit. It counts all entries, including symbolic links and submodules.
+Only regular files can supply positions. Unsaved changes do not alter the tree.
+For response details, run `harness verify scheduled --step links-online` at that commit.
+Timing, order and server responses can change between runs.
 
-The runner prints `Link locations unavailable` if it cannot build the list.
-Examples include a dirty checkout, a missing position, an untracked source or inconsistent counts.
-The display accepts up to 8 MiB of JSON and 4,096 bytes of location text.
-It never prints a partial list. The normal limit on the number of failed rows still applies.
+| Format | Positions | Integrity |
+| --- | --- | --- |
+| v1 | Absolute line and column | No checksum of the displayed list. A cut at a valid position can go undetected. |
+| v2 | First pair, then line differences. Omit an unchanged column. | Final SHA-256 covers the text from `Link locations` through the last position. |
+
+Example v2 group `E4:1.1,2,0.7,0` gives positions `1.1`, `3.1`, `3.7` and `3.7`.
+Each file and result type starts a new group. Both formats keep the checksum of the original stdout.
+Compare that checksum only with the original bytes. Neither checksum authenticates the source.
+
+The runner requests JSON only for the supported CI step. It uses v2 when v1 exceeds 4,096 bytes.
+The display accepts up to 8 MiB of JSON, 1,024 positions and 4,096 bytes of location text.
+A dirty checkout, missing position, untracked source, inconsistent count or exceeded limit gives
+`Link locations unavailable`. The normal limit on failed rows still applies.
 Custom tools, formats and parsers keep their usual output. Treat their logs as private.

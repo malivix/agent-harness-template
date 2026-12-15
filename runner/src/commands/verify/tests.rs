@@ -611,6 +611,12 @@ fn shallow_clone_with_ci_is_config() {
     );
 }
 
+fn local_reason(root: &Path, name: &str) -> Result<Option<String>, HarnessError> {
+    let target = default_name(root, name, Place::Local, &[])?;
+    let commit = git::branch_tip(root, target.name())?;
+    first_run_reason(root, &target, commit.as_ref())
+}
+
 #[test]
 fn default_branch_from_origin_head_may_be_checked_out() {
     let source = repository("default_branch_from_origin_head_source", GATES);
@@ -620,12 +626,16 @@ fn default_branch_from_origin_head_may_be_checked_out() {
     clone.git(&["clone", "--quiet", &url, "."]);
     assert_eq!(clone.git(&["symbolic-ref", "--short", "HEAD"]), "main");
     assert_eq!(
-        default_name(clone.root(), "main", Place::Local, &[]).unwrap(),
+        default_name(clone.root(), "main", Place::Local, &[])
+            .unwrap()
+            .name(),
         "main"
     );
     clone.git(&["switch", "--quiet", "--detach", "HEAD"]);
     assert_eq!(
-        default_name(clone.root(), "main", Place::Local, &[]).unwrap(),
+        default_name(clone.root(), "main", Place::Local, &[])
+            .unwrap()
+            .name(),
         "main"
     );
 }
@@ -637,21 +647,25 @@ fn default_branch_equal_to_current_branch_is_a_first_run() {
     let fixture = repository("default_branch_equal_to_current_branch_is_config", GATES);
     fixture.git(&["switch", "--quiet", "main"]);
     assert_eq!(
-        default_name(fixture.root(), "main", Place::Local, &[]).unwrap(),
+        default_name(fixture.root(), "main", Place::Local, &[])
+            .unwrap()
+            .name(),
         "main"
     );
-    let reason = first_run_reason(fixture.root(), "main").unwrap();
+    let reason = local_reason(fixture.root(), "main").unwrap();
     let reason = reason.expect("a first run");
     assert!(reason.contains("current branch"), "{reason}");
     assert_eq!(
-        default_name(fixture.root(), "trunk", Place::Local, &[]).unwrap(),
+        default_name(fixture.root(), "trunk", Place::Local, &[])
+            .unwrap()
+            .name(),
         "trunk"
     );
-    assert_eq!(first_run_reason(fixture.root(), "trunk").unwrap(), None);
+    assert_eq!(local_reason(fixture.root(), "trunk").unwrap(), None);
 }
 
 fn policy_at(root: &Path, name: &str) -> DefaultPolicy {
-    DefaultPolicy::load(root, name.to_owned()).unwrap()
+    DefaultPolicy::load(root, name.to_owned(), git::branch_tip(root, name).unwrap()).unwrap()
 }
 
 #[test]
@@ -715,7 +729,7 @@ fn self_naming(name: &str) -> Fixture {
     fixture
 }
 
-fn config_text(result: Result<String, HarnessError>) -> String {
+fn config_text(result: Result<TargetBranch, HarnessError>) -> String {
     let error = result.unwrap_err();
     assert_eq!(error.exit_code(), ExitCode::Config, "{error}");
     error.to_string()
@@ -742,7 +756,7 @@ fn ci_pull_request_uses_base_ref() {
         Place::CiPullRequest,
         &[("GITHUB_BASE_REF".into(), "main".into())],
     );
-    assert_eq!(name.unwrap(), "main");
+    assert_eq!(name.unwrap().name(), "main");
 }
 
 #[test]
@@ -757,7 +771,7 @@ fn ci_push_without_origin_head_is_config() {
 #[test]
 fn local_detached_self_naming_file_is_a_first_run() {
     let fixture = self_naming("local_detached_self_naming_file_is_config");
-    let reason = first_run_reason(fixture.root(), "feat/x").unwrap();
+    let reason = local_reason(fixture.root(), "feat/x").unwrap();
     let text = reason.expect("a first run");
     assert!(text.contains("HEAD"), "{text}");
 }
@@ -771,7 +785,7 @@ fn file_name_at_head_second_parent_is_a_first_run() {
     fixture.commit("side");
     fixture.git(&["switch", "--quiet", "feat/x"]);
     fixture.git(&["merge", "--quiet", "--no-ff", "--no-edit", "side"]);
-    let reason = first_run_reason(fixture.root(), "side").unwrap();
+    let reason = local_reason(fixture.root(), "side").unwrap();
     let text = reason.expect("a first run");
     assert!(text.contains("second parent"), "{text}");
 }
@@ -786,7 +800,7 @@ fn run_on_the_default_branch_checks_every_crate() {
     let url = format!("file://{}", source.root().display());
     clone.git(&["clone", "--quiet", &url, "."]);
     let name = default_name(clone.root(), "main", Place::Local, &[]).unwrap();
-    let found = git::merge_base(clone.root(), &name).unwrap();
+    let found = git::merge_base(clone.root(), name.name()).unwrap();
     assert!(found.is_some(), "main shares its own tip");
     let merge_base = effective_merge_base(clone.root(), found).unwrap();
     assert_eq!(merge_base, None);
@@ -909,6 +923,20 @@ fn demoted_row(test: &str, qm: &str, step: &'static str, run: crate::checks::Che
 }
 
 #[test]
+fn target_move_after_first_run_check_requires_a_retry() {
+    let fixture = repository("target_move_after_first_run_check_requires_a_retry", GATES);
+    let root = fixture.root();
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let target = default_name(root, "main", Place::Local, &[]).unwrap();
+    let commit = git::branch_tip(root, target.name()).unwrap();
+    let reason = first_run_reason(root, &target, commit.as_ref()).unwrap();
+    assert_eq!(reason, None);
+    fixture.git(&["update-ref", "refs/remotes/origin/main", &head]);
+    let policy = DefaultPolicy::load(root, target.name().to_owned(), commit).unwrap();
+    assert_target_retry(&policy, root);
+}
+
+#[test]
 fn temporary_target_move_keeps_the_original_merge_base() {
     let fixture = repository("temporary_target_move_keeps_the_original_merge_base", GATES);
     let root = fixture.root();
@@ -931,11 +959,16 @@ fn moved_target_cannot_make_the_checkout_a_trusted_tip() {
     assert!(matches!(policy.copy, DefaultCopy::Found(_)));
     let head = fixture.git(&["rev-parse", "HEAD"]);
     fixture.git(&["update-ref", "refs/remotes/origin/main", &head]);
-    let result = policy.matching_tip(root);
-    assert!(
-        matches!(result, Err(HarnessError::Environment { .. })),
-        "{result:?}"
-    );
+    assert_target_retry(&policy, root);
+}
+
+fn assert_target_retry(policy: &DefaultPolicy, root: &Path) {
+    let error = policy.matching_tip(root).unwrap_err();
+    let HarnessError::Environment { what, install } = error else {
+        panic!("expected a retry error, got {error}");
+    };
+    assert!(what.contains("target branch main changed"), "{what}");
+    assert!(install.contains("run verification again"), "{install}");
 }
 
 #[test]
@@ -950,20 +983,24 @@ fn quality_uses_the_gate_commit_when_the_target_moves() {
     let later = fixture.commit("report one row");
     let root = fixture.root();
     let branch = QualityFile::load(root).unwrap();
-    let strict = QualityFile::from_toml(SHIPPED_QUALITY).unwrap();
-    let expected = QualityFile::stricter(&strict, &branch);
-    assert_ne!(expected, branch);
+    let stage = |quality: &QualityFile| {
+        quality
+            .rows
+            .iter()
+            .find(|row| row.qm == "QM-108")
+            .unwrap()
+            .stage
+    };
+    assert_eq!(stage(&branch), crate::config::quality::Stage::Report);
 
     let policy = policy_at(root, "main");
     fixture.git(&["update-ref", "refs/heads/main", &later, &base]);
     let first = policy.effective_quality(root, branch.clone()).unwrap();
-    assert!(
-        first == expected,
-        "the current pass lost the stricter stage"
-    );
+    assert_eq!(stage(&first), crate::config::quality::Stage::Gate);
 
     let fresh = policy_at(root, "main");
     let next = fresh.effective_quality(root, branch.clone()).unwrap();
+    assert_eq!(stage(&next), crate::config::quality::Stage::Report);
     assert_eq!(next, branch);
 }
 

@@ -50,8 +50,8 @@ mod event_file;
 
 mod default_branch;
 pub use default_branch::DefaultCopy;
-use default_branch::{DefaultPolicy, config};
-pub(super) use default_branch::{default_name, effective_merge_base};
+pub(super) use default_branch::effective_merge_base;
+use default_branch::{DefaultPolicy, TargetBranch, config, default_name};
 
 mod event;
 mod preview;
@@ -155,9 +155,9 @@ impl Options {
         configured: &str,
         place: Place,
         vars: &[(OsString, OsString)],
-    ) -> Result<String, HarnessError> {
+    ) -> Result<TargetBranch, HarnessError> {
         match &self.preview {
-            Some(preview) => Ok(preview.branch.clone()),
+            Some(preview) => Ok(TargetBranch::Trusted(preview.branch.clone())),
             None => default_name(root, configured, place, vars),
         }
     }
@@ -165,7 +165,7 @@ impl Options {
     fn comparison_base(
         &self,
         root: &Path,
-        target: Option<&str>,
+        target: Option<&git::ObjectId>,
     ) -> Result<Option<String>, HarnessError> {
         match &self.preview {
             Some(preview) => Ok(Some(preview.base.clone())),
@@ -439,16 +439,14 @@ fn default_of(
         .default_branch
         .clone()
         .unwrap_or_else(|| loaded.map_or_else(String::new, |file| file.default_branch.clone()));
-    let name = options.target_branch(root, &from_file, place, vars)?;
-    let first_run = if place == Place::Local {
-        default_branch::first_run_reason(root, &name)?
-    } else {
-        None
-    };
+    let target = options.target_branch(root, &from_file, place, vars)?;
+    let commit = git::branch_tip(root, target.name())?;
+    let first_run = default_branch::first_run_reason(root, &target, commit.as_ref())?;
+    let name = target.name().to_owned();
     let policy = if first_run.is_some() {
         DefaultPolicy::no_ref(name)
     } else {
-        DefaultPolicy::load(root, name)?
+        DefaultPolicy::load(root, name, commit)?
     };
     Ok((policy, first_run))
 }
@@ -465,7 +463,7 @@ fn merge_base_of(
     if first_run.is_some() {
         return Ok(None);
     }
-    let found = options.comparison_base(root, policy.commit.as_deref())?;
+    let found = options.comparison_base(root, policy.commit.as_ref())?;
     if place == Place::Local && found.is_none() {
         *first_run = Some(format!("no merge base with {}", policy.name));
     }

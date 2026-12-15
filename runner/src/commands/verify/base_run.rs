@@ -225,18 +225,18 @@ fn facts(
     options: &Options,
     vars: &[(OsString, OsString)],
 ) -> Result<BaseFacts, HarnessError> {
-    let branch = GatesFile::load(root)?;
+    let gates = GatesFile::load(root)?;
     let place = super::place(options, event::var(vars, "GITHUB_EVENT_NAME"));
-    let name = options.target_branch(root, &branch.default_branch, place, vars)?;
-    let target = git::branch_commit(root, &name)?;
-    let found = options.comparison_base(root, target.as_deref())?;
+    let branch = options.target_branch(root, &gates.default_branch, place, vars)?;
+    let target = git::branch_tip(root, branch.name())?;
+    let found = options.comparison_base(root, target.as_ref())?;
     let Some(merge_base) = super::effective_merge_base(root, found)? else {
         return Ok(BaseFacts::default());
     };
     // The core steps come from the default-branch tip, the copy the merge-base run plans
     // from (`read_inputs` with `--from-base`), so each one passed is a step it knows.
     let text = match target {
-        Some(tip) => git::show(root, &tip, GATES_FILE)?,
+        Some(tip) => git::show(root, tip.as_str(), GATES_FILE)?,
         None => None,
     };
     let harness = harness_crate(root, &merge_base)?;

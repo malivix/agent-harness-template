@@ -117,6 +117,107 @@ class Checkouts(unittest.TestCase):
                 + STAMP + INSTALLED_TOTAL + "\n" + STAMP + "Post job cleanup.\n"
             )
 
+    def test_select_same_record_before_and_after_a_squash(self):
+        self.invoke("--save", 0, "tree saved")
+        original = self.file.read_bytes()
+        self.file.unlink()
+        older = dict(self.run, id=41, run_number=11, run_started_at="2026-01-01T09:30:00Z")
+        push = dict(self.run, event="push", id=43, run_number=13)
+        history = self.api[HISTORY]
+        history.update(total_count=3, workflow_runs=[older, self.run, push])
+        args = ["7", "--checkouts"]
+        self.compare_output(args + ["--reviewed", BASE, HEAD, "--save", str(self.file)], 0, "run 42 attempt 2")
+        self.assertEqual(self.file.read_bytes(), original)
+        self.merge_pr()
+        self.run["pull_requests"] = []
+        history["workflow_runs"].reverse()
+        self.compare_output(args + ["--check", str(self.file)], 0, "tree matches")
+        self.file.unlink()
+        self.compare_output(args + ["--check-digest", sha256(original).hexdigest()], 0, "tree matches")
+        self.compare_output(["7", "--audit-merged"], 1, "record-run-link")
+
+    def test_select_installed_review_run_and_keep_both_log_checks(self):
+        self.use_installed_jobs()
+        self.run["event"] = "pull_request_review"
+        self.api[HISTORY]["workflow_runs"] = [deepcopy(self.run)]
+        args = ["7", "--installed", "--reviewed", BASE, HEAD, "--save", str(self.file)]
+        self.compare_output(args, 0, "full protected-diff findings=1")
+        self.assertEqual(json.loads(self.file.read_bytes())["event"], "pull_request_review")
+        self.file.unlink()
+        for tier in (96, 97):
+            path = f"actions/jobs/{tier}/logs"
+            original = self.api[path]
+            self.api[path] = original.replace(PREVIEW, HEAD)
+            self.compare_output(args, 1, "checkout-mismatch")
+            self.assertFalse(self.file.exists())
+            self.api[path] = original
+
+    def test_selection_rejects_stale_ambiguous_and_incomplete_history(self):
+        args = ["7", "--checkouts", "--reviewed", BASE, HEAD, "--save", str(self.file)]
+        later = dict(self.run, id=43, run_number=13)
+        retry = dict(self.run, id=41, run_number=11, run_started_at="2026-01-01T10:00:30Z")
+        for rows, total, problem in (
+            ([], 0, "no PR run"), ([self.run], 2, "incomplete"),
+            ([self.run, dict(later, conclusion="failure")], 2, "unsuccessful"),
+            ([dict(later, conclusion="failure"), self.run], 2, "unsuccessful"),
+            ([dict(later, status="queued"), self.run], 2, "unsuccessful"),
+            ([self.run, retry], 2, "competing"),
+            ([self.run, dict(later, run_number=12)], 2, "ambiguous"),
+            ([self.run, dict(later, id=42)], 2, "ambiguous"),
+            ([self.run, dict(later, event="push", id=42)], 2, "ambiguous"),
+            ([dict(self.run, run_number=True)], 1, "invalid"),
+            ([self.run, dict(later, event=None)], 2, "invalid"),
+            ([dict(self.run, id=42.0)], 1, "invalid"),
+            ([dict(self.run, pull_requests=[])], 1, "link"),
+            ([dict(self.run, run_attempt=1)], 1, "attempt"),
+            ([dict(self.run, head_branch="other")], 1, "Different run"),
+        ):
+            with self.subTest(problem=problem):
+                self.file.unlink(missing_ok=True)
+                self.api[HISTORY].update(workflow_runs=rows, total_count=total)
+                self.compare_output(args, 1, problem)
+                self.assertFalse(self.file.exists())
+
+    def test_selection_rechecks_history_after_reading_logs(self):
+        class NewRun(dict):
+            def __getitem__(self, path):
+                if path == "actions/jobs/97/logs":
+                    history = self[HISTORY]
+                    history["total_count"] += 1
+                    history["workflow_runs"].append(self.extra)
+                return super().__getitem__(path)
+
+        self.api = NewRun(self.api)
+        args = ["7", "--installed", "--reviewed", BASE, HEAD, "--save", str(self.file)]
+        self.use_installed_jobs()
+        for extra, reason in (
+            (dict(RUN, id=43, run_number=13, status="queued"), "competing"),
+            (dict(self.run, id=43, run_number=True, run_started_at="2026-01-01T09:30:00Z"), "invalid"),
+        ):
+            self.api.extra = extra
+            self.api[HISTORY] = {"total_count": 1, "workflow_runs": [deepcopy(self.run)]}
+            self.compare_output(args, 1, reason)
+            self.assertFalse(self.file.exists())
+
+    def test_selection_needs_checkout_mode_and_review_before_history(self):
+        self.api = {"pulls/7": self.pr}
+        args = ["7", "--save", str(self.file)]
+        self.compare_output(args, 1, "run ID")
+        self.compare_output(args + ["--checkouts", "--reviewed", BASE, TREE], 1, "review")
+        self.assertFalse(self.file.exists())
+
+    def test_selected_job_cannot_supply_notices_missing_from_a_saved_record(self):
+        self.api["actions/jobs/97/logs"] = path_report(2)
+        self.invoke("--save", 0, "tree saved")
+        record = json.loads(self.file.read_bytes())
+        del record["full_protected_sha256"]
+        self.file.write_text(json.dumps(record))
+        self.merge_pr()
+        args = ["7", "--checkouts", "--check", str(self.file)]
+        report = self.compare_output(args, 1, "record-notices")
+        self.assertIn("help:", report)
+        self.assertNotIn("tree matches", report)
+
     def test_step_results_bind_the_record_even_when_the_totals_match(self):
         results = "Step results v1 REPORT-FAIL=core SKIP=fmt SKIP=test@#3 SKIP=#4"
         key = "actions/jobs/96/logs"

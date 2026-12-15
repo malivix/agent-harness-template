@@ -89,6 +89,12 @@ See the [checkout tests](test_ci_checkouts.py) for these cases.
 
 Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
 
+**Run selection (R-287).** A newer failure or a late retry can make an older pass stale.
+Validate the history size and run identities before selection. Order PR events by workflow run number.
+Check the selected attempt against its own response. Read history again before saving or confirming a record.
+Reject competing runs. Recheck the PR before saving. A change after the last read can still invalidate the result.
+See `test_selection_rechecks_history_after_reading_logs` in the [checkout tests](test_ci_checkouts.py).
+
 **Step results (R-267, R-280).** A report and a pass can have the same total. Accept one optional ASCII line
 of at most 4096 bytes just before the final totals. Check labels, row positions, duplicates and counts.
 In v2, require an unsigned decimal count for each plain REPORT and reject counts on other statuses.

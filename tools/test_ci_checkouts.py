@@ -412,12 +412,21 @@ class Checkouts(unittest.TestCase):
                 self.invoke("--save", 0, "full base printed 1 passed")
                 self.file.unlink()
 
+    def merge_pr(self):
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+
+    def assert_private_notices(self, report):
+        for text in (report, self.file.read_text()):
+            self.assertNotIn("file0", text)
+            self.assertNotIn("a core path changed", text)
+            self.assertNotIn("review it", text)
+
     def test_protected_notices_bind_the_visible_rows_and_totals(self):
         key = "actions/jobs/97/logs"
         self.api[key] = original = path_report(27)
         report = self.invoke("--save", 0, "tree saved")
         digest = sha256(self.file.read_bytes()).hexdigest()
-        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.merge_pr()
         self.run["pull_requests"] = []
         for mode, value in (("--check", None), ("--check-digest", digest)):
             self.api[key] = original.replace("0.0 s", "8.0 s").replace("/private/base", "/private/moved")
@@ -434,9 +443,7 @@ class Checkouts(unittest.TestCase):
                     self.api[key] = change
                     self.invoke(mode, 1, "differs", value)
         self.assertIn("full protected-diff findings=27 shown=10", report)
-        for text in (report, self.file.read_text()):
-            self.assertNotIn("file0", text)
-            self.assertNotIn("review it", text)
+        self.assert_private_notices(report)
 
     def test_installed_protected_notices_are_separate_from_plain_reports(self):
         self.use_installed_jobs()
@@ -447,19 +454,18 @@ class Checkouts(unittest.TestCase):
         args = ["7", "42", "--installed"]
         report = self.compare_output(args + ["--reviewed", BASE, HEAD, "--save", str(self.file)],
                                      0, "report-findings=0")
-        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.merge_pr()
         self.api[key] = self.api[key].replace("file0", "new-file")
         self.compare_output(args + ["--check", str(self.file)], 1, "differs")
         self.assertIn("full protected-diff findings=1 shown=1", report)
-        self.assertNotIn("file0", self.file.read_text())
-        self.assertNotIn("file0", report)
+        self.assert_private_notices(report)
         self.compare_output(args + ["--audit-merged"], 0, "full protected-diff findings=1 shown=1")
 
     def test_absent_notices_leave_the_record_unchanged_and_do_not_imply_zero(self):
         report = self.invoke("--save", 0, "tree saved")
         self.assertNotIn("protected-diff", report)
         self.assertNotIn("full_protected_sha256", json.loads(self.file.read_bytes()))
-        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+        self.merge_pr()
         self.api["actions/jobs/97/logs"] = path_report(1)
         self.invoke("--check", 1, "differs")
 

@@ -90,13 +90,14 @@ If one count changes or the line disappears after the save, the comparison fails
 **Protected files (R-286, Proposed).** A passing check can list files for review.
 Read `full protected-diff findings=12 shown=10` separately from `report-findings=0`.
 Review the ten notices in the full job. Use the original gate log to check all twelve.
+If the log expired or CI did not retain it, review the entire diff. Record the missing evidence.
 An absent line gives no count. The probe cannot establish approval.
 
 Use the same probe version before and after the squash. The [comparison](../plans/active/production-readiness.md#can-a-pass-hide-review-notices)
 checks the printed totals and visible notices. An older record without the notice digest cannot confirm them.
 If the comparison fails, inspect the original review and job. Do not edit the record.
 
-The runner prints the line for successful whole Git gates in CI when space permits.
+The runner prints the `Step results` line for successful whole Git gates in CI when space permits.
 For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.
 This line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
 Use the saved gate to identify those rows. Timing positions use a separate list.

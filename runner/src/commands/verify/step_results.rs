@@ -23,7 +23,12 @@ pub(super) fn collect(options: &Options, rows: &[Row]) -> Option<String> {
     {
         return None;
     }
-    let mut line = String::from("Step results v1");
+    let has_counts = rows.iter().any(|row| row.kind == RowKind::Report);
+    let mut line = String::from(if has_counts {
+        "Step results v2"
+    } else {
+        "Step results v1"
+    });
     for (index, row) in rows.iter().enumerate() {
         let name = row.id.split('@').next()?;
         if !crate::config::gates::is_kebab(name) {
@@ -31,10 +36,14 @@ pub(super) fn collect(options: &Options, rows: &[Row]) -> Option<String> {
         }
         let label = step_time::step_label(&row.id, index + 1);
         line.push(' ');
-        if is_core_report(row, &options.core_reports) && row.kind != RowKind::Report {
-            line.push_str("REPORT-");
+        if row.kind == RowKind::Report {
+            write!(line, "REPORT:{}={label}", row.report_findings?).ok()?;
+        } else {
+            if is_core_report(row, &options.core_reports) {
+                line.push_str("REPORT-");
+            }
+            write!(line, "{}={label}", row.kind.label()).ok()?;
         }
-        write!(line, "{}={label}", row.kind.label()).ok()?;
         if line.len() > DISPLAY_BYTES {
             return None;
         }
@@ -58,6 +67,7 @@ mod tests {
 
     fn make_row(id: &str, kind: RowKind) -> Row {
         Row {
+            report_findings: None,
             id: id.to_owned(),
             kind,
             lines: vec!["private detail".to_owned()],
@@ -72,13 +82,16 @@ mod tests {
             make_row("check", RowKind::GateDiff),
             make_row("check", RowKind::Fail),
             make_row("lint", RowKind::Unknown),
-            make_row("read@private", RowKind::Report),
+            Row {
+                report_findings: Some(4),
+                ..make_row("read@private", RowKind::Report)
+            },
             make_row(&"x".repeat(33), RowKind::Skip),
         ];
         assert_eq!(
             collect(&options, &rows).as_deref(),
             Some(
-                "Step results v1 GATE-DIFF=check REPORT-FAIL=check REPORT-UNKNOWN=lint REPORT=read@#4 SKIP=#5"
+                "Step results v2 GATE-DIFF=check REPORT-FAIL=check REPORT-UNKNOWN=lint REPORT:4=read@#4 SKIP=#5"
             )
         );
     }
@@ -94,6 +107,10 @@ mod tests {
         assert_eq!(collect(&options, &rows), None);
         assert_eq!(
             collect(&options, &[make_row("x\nprivate", RowKind::Pass)]),
+            None
+        );
+        assert_eq!(
+            collect(&options, &[make_row("check", RowKind::Report)]),
             None
         );
         assert_eq!(collect(&options, &[]), None);

@@ -76,6 +76,7 @@ fn checked(examined: u64, findings: Vec<Finding>) -> Ending {
 
 fn row(kind: RowKind) -> Row {
     Row {
+        report_findings: None,
         id: "demo".to_owned(),
         kind,
         lines: vec!["summary".to_owned()],
@@ -108,6 +109,7 @@ fn long_failure(id: &str, extra: usize) -> Row {
     lines.push(format!("fix: repair {id}"));
     lines.push(log_line(&Path::new(LOGS).join(format!("{id}.log"))));
     Row {
+        report_findings: None,
         id: id.to_owned(),
         kind: RowKind::Fail,
         lines,

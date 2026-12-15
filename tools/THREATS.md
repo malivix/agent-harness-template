@@ -78,9 +78,12 @@ See the [checkout tests](test_ci_checkouts.py) for these cases.
 
 Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
 
-**Step results (R-267).** A report and a pass can have the same total. Accept one optional ASCII line
+**Step results (R-267, R-280).** A report and a pass can have the same total. Accept one optional ASCII line
 of at most 4096 bytes just before the final totals. Check labels, row positions, duplicates and counts.
-Print only status counts. Bind the line digest to its tier. A missing line in the original log leaves
+In v2, require an unsigned decimal count for each plain REPORT and reject counts on other statuses.
+Show only status counts and the sum of those findings. A v1 REPORT has no known count.
+Bind the line digest to its tier. A swap between units changes the digest even if the sum stays the same.
+See `test_installed_report_counts_keep_unit_order_in_the_digest`. A missing line in the original log leaves
 the steps unconfirmed. Job text alone cannot establish which steps ran.
 See `test_step_results_bind_the_record_even_when_the_totals_match`,
 `test_installed_step_results_follow_timing_and_match_totals` and

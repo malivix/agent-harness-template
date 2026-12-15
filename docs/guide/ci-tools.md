@@ -480,10 +480,21 @@ Compare cold times plus checkout costs for a fresh job. Compare warm times for r
 The trial runs only the library and `ci_base` suites. It cannot predict whole-job savings.
 If the probe stops, discard the worker. Check the toolchain and run each suite separately on a fresh checkout.
 
+## Measure tool checks
+
+**Proposed (R-271).** On Linux and macOS, the runner can use the system OpenSSL command for SHA-256 tool checks.
+This requires an absolute tool path, `/usr/bin` in PATH and a regular file at `/usr/bin/openssl`.
+Other cases keep the previous system command. A failed command stops the check.
+The runner still checks each direct binary before and after the version command.
+
+For the [paired trial](../plans/active/production-readiness.md#can-tool-checks-take-less-time), include both the restore and the normal installer.
+Compare all three binaries, their records and the installer reports.
+
 ## Test a fresh Linux worker
 
 Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
-It also runs on PRs that change that workflow, the [probe](../../tools/probe_linux_install.sh), the planner, the catalog, the release and runner helpers or their tests.
+The trial also runs on changes to the installer, tool probes, file hash command or workflow.
+Other triggers include the [trial script](../../tools/probe_linux_install.sh), planner, catalog, release and runner helpers, and their tests.
 The job compresses a local build, restores it, compares the bytes and uses that copy to check the tools.
 It leaves the required jobs unchanged.
 

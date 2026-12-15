@@ -326,6 +326,61 @@ mod tests {
         });
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn system_digest_uses_the_system_program_when_available() {
+        let root = project("system-digest", "", &["fake"]);
+        client(&root, "openssl", "exit 4");
+        let record = std::fs::read_to_string(record_path(&root, "fake")).unwrap();
+        client(&root, "shasum", &format!("echo {}", record.trim()));
+        for system in [true, false] {
+            std::fs::write(root.join("starts"), "").unwrap();
+            std::fs::write(root.join("probes"), "").unwrap();
+            let mut folders = vec![root.as_ref()];
+            if system {
+                folders.push(Path::new("/usr/bin"));
+            }
+            let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(&root)
+                .env("PATH", std::env::join_paths(folders).unwrap())
+                .env("GH_TOKEN", "synthetic")
+                .args(["tools", "install"])
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            assert!(
+                String::from_utf8_lossy(&result.stdout).contains("fake 1.2.3: already installed")
+            );
+            let starts = std::fs::read_to_string(root.join("starts")).unwrap();
+            if system && Path::new("/usr/bin/openssl").is_file() {
+                assert_eq!(starts, "");
+            } else {
+                assert_eq!(starts, "shasum\n");
+            }
+            assert!(!root.join("markers").exists());
+            assert_eq!(
+                std::fs::read_to_string(root.join("probes")).unwrap(),
+                "fake\n"
+            );
+        }
+    }
+
+    #[test]
+    fn installed_digest_matches_raw_path_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+        let root = project("escaped-file", "", &[]);
+        let name = if cfg!(target_os = "linux") {
+            std::ffi::OsStr::from_bytes(b"tool\\with\nbytes-\xff")
+        } else {
+            std::ffi::OsStr::new("tool\\with\nbytes-α")
+        };
+        let file = root.join(name);
+        std::fs::write(&file, b"abc").unwrap();
+        let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(sha256_file(&file).unwrap(), expected);
+        harness_runner::commands::tools_install::verify_download(&file, expected).unwrap();
+    }
+
     #[test]
     fn install_rename_failure_removes_the_executable_part() {
         let root = project("rename-failure", "", &[]);

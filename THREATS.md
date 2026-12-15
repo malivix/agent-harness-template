@@ -42,10 +42,12 @@ Detached workers can survive. Use disposable workers and isolate retries.
 | Attacker | A cache writer who supplies an older binary with its local record and the same version. |
 | STRIDE | Tampering |
 | Mitigation | For a direct binary, compare the file with the project SHA-256 before and after the version command. Use the original path bytes. On a failed fetch, remove the partial executable and its record. Give the worker a trusted system path and one writer. |
-| Test | [Incomplete downloads and builds](runner/tests/install_tier.rs), [digest change and replacement](runner/tests/no_vcs.rs), [linked checkout](runner/src/commands/verify/pins.rs), [path bytes](runner/src/hash/sha256.rs) |
-| Last review | 2026-12-14 |
+| Test | [Incomplete downloads and builds](runner/tests/install_tier.rs), [digest change and replacement](runner/tests/no_vcs.rs), [linked checkout](runner/src/commands/verify/pins.rs), [path bytes](runner/src/hash/sha256.rs), [binary length and deadline](runner/src/commands/tool_probe.rs) |
+| Last review | 2026-12-15 |
 
 The project pin and the system hash program must be trustworthy.
+The [optional system command](docs/guide/ci-tools.md#measure-tool-checks) uses a fixed path and an empty environment.
+Only a successful command with exactly 32 output bytes can supply a binary digest. A failure stops the check.
 A writer can still replace a file between checks or after verification.
 Use isolated workers. A Cargo source build has no fixed binary digest.
 

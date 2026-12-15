@@ -5225,3 +5225,30 @@ On Unix, the local tests need Python 3.11 or later and `timeout` with the `-k` o
 3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`. Expect exit 0 without diagnostics.
 4. On an authorized worker, compare setup times with the copy present and absent.
    Confirm that the same gates run. A local command replay cannot prove the Actions conditions ran.
+
+## Can tool checks take less time?
+
+**Proposed (R-271).** A Go adopter spent 8 to 12 seconds installing tools in six CI jobs.
+The local trial with warm Go caches took 5.642 seconds for a serial install.
+Three concurrent builds followed by the installer took 5.078 seconds. Verified reuse took 1.271 seconds.
+All nine trials produced the same three files. The parallel prototype wrote temporary hash records.
+Keep the standard installer. The second trial changes only how the runner computes the tool digest.
+
+**Paired trial, 2026-12-15.** Each time includes a verified restore and the normal installer.
+The table gives medians for six pairs on ARM64. It excludes the compiler, runner setup and project checks.
+
+| Worker and pack | Control at `f371aec` | Candidate |
+| --- | ---: | ---: |
+| macOS, Go 1.27.5 | 1.265 s | 1.031 s |
+| macOS, Rust 1.100.0 | 1.505 s | 1.150 s |
+| Offline Linux container, four CPUs, Rust 1.100.0 | 0.203 s | 0.097 s |
+
+1. Build both runners with `cargo build --locked --offline --bin harness` in each runner folder.
+2. Use the same [verified image](../../guide/ci-tools.md#measure-tool-checks) and compiler for each pair.
+3. Alternate which runner goes first. Use a fresh project copy for each install.
+4. Time the image restore with `--require` and `harness tools install --skip-scheduled` together.
+5. Expect three reused tools and the scheduled skip. Compare each installed file and SHA-256 record with the image.
+6. In `runner/`, run `cargo test --locked --offline --test no_vcs binary_digest_change` on Unix.
+   Expect five passes. The cases include a replacement during the version command.
+
+These results apply to the measured workers. Test other systems before estimating whole-job savings.

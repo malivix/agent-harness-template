@@ -402,7 +402,9 @@ It accepts literal HTTPS GitHub `blob` and `tree` URLs. Use the exact repository
 | `blobs` | Distinct file objects requested across all selected commits. |
 
 Rows start at 1. A heading candidate is a text match. Confirm the rendered anchor separately.
-Queries, percent escapes, symlinks, binary files and unpinned refs cannot establish a match.
+Queries, percent escapes, symlinks and unpinned refs cannot establish a match.
+Files must decode as UTF-8. Only tab, CR and LF are allowed among C0, DEL and C1 control characters.
+These byte checks cannot identify every binary format or prove that GitHub displays the content as text.
 Exit 0 means all selected targets were found. Exit 1 means at least one is broken.
 Exit 2 takes precedence for any unknown, no selected targets or incomplete input.
 A complete line at the end cannot establish that the producer included every target. Check the producer exit and totals.

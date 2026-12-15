@@ -152,6 +152,15 @@ class GitLinks(unittest.TestCase):
         (self.root / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
         self.assertIn("1 unavailable-blob", self.probe([self.file], 2))
 
+    def test_require_text_for_both_file_and_line_evidence(self):
+        for data in (b"P6\n1 1\n255\n\xff\xfe\xfd", b"\x08\x01", b"\0", b"\xc2\x85"):
+            self.doc.write_bytes(data)
+            url = self.file.replace(self.commit, self.save())
+            self.assertIn("unknown=2", self.probe([url, url + "#L1"], 2))
+        self.doc.write_bytes("café\t你好\r\n".encode())
+        url = self.file.replace(self.commit, self.save())
+        self.assertIn("found=2", self.probe([url, url + "#L1"], 0))
+
     def test_bad_batch_never_returns_a_clean_result(self):
         source = Source(self.root)
         oid = self.git("rev-parse", "HEAD:docs/private.md")

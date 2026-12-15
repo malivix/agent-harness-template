@@ -114,8 +114,21 @@ def simple_headings(data):
             yield stripped.split(None, 1)[1].lower().replace(b" ", b"-").decode("ascii")
 
 
+def is_text(data):
+    """Conservative byte evidence, not a file format detector."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", text)
+
+
 def fragments(data, targets, results):
-    if data is None or b"\0" in data:
+    if data is None:
+        return
+    if not is_text(data):
+        for row, _, _ in targets:
+            results[row] = "unsupported-content"
         return
     lines = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
     headings = None

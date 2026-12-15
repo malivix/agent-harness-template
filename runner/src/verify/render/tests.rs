@@ -500,6 +500,33 @@ fn report_row_ended_by_signal_fails() {
 }
 
 #[test]
+fn report_row_timeout_fails() {
+    let ending = Ending::TimedOut {
+        limit: Duration::from_secs(1),
+    };
+    let row = row_for(&report_step(), &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Fail);
+    assert!(row.lines[0].starts_with("timeout after"), "{:?}", row.lines);
+    let fixes: Vec<_> = row
+        .lines
+        .iter()
+        .filter(|line| line.starts_with("fix: "))
+        .collect();
+    assert_eq!(fixes.len(), 1, "{:?}", row.lines);
+    assert!(
+        fixes[0].contains("`report_only` covers findings, not a timeout"),
+        "{:?}",
+        row.lines
+    );
+    let gate = row_for(&step("demo"), &ending, &quality("gate"), &[]);
+    assert!(
+        !gate.lines.join(" ").contains("report_only"),
+        "{:?}",
+        gate.lines
+    );
+}
+
+#[test]
 fn report_row_nonzero_exit_without_findings_fails() {
     let ending = exited(Some(2), 3, Vec::new());
     let row = row_for(&report_step(), &ending, &quality("report"), &[]);

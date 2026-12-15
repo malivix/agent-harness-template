@@ -105,6 +105,11 @@ fn fault_fix(step: &crate::config::gates::Step) -> String {
     }
 }
 
+const TIMEOUT_FIX: &str = "fix: find the slow part of the step from its log; raising `timeout_s` in \
+                           harness/gates.toml needs the owner";
+/// A `report_only` step that timed out adds this to the fix line.
+const REPORT_FIX: &str = "; `report_only` covers findings, not a timeout";
+
 /// The row and the record of one step that was planned to run.
 #[must_use]
 pub fn step_row(end: &StepEnd<'_>) -> (Row, StepRecord) {
@@ -126,9 +131,14 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
         }
         Ending::TimedOut { limit } => {
             let summary = format!("timeout after {} s", limit.as_secs());
-            let fix = "fix: find the slow part of the step from its log; raising `timeout_s` in \
-                       harness/gates.toml needs the owner";
-            (RowKind::Fail, fail_lines(&summary, fix, end), 0, Vec::new())
+            let note = if end.step.report_only { REPORT_FIX } else { "" };
+            let fix = format!("{TIMEOUT_FIX}{note}");
+            (
+                RowKind::Fail,
+                fail_lines(&summary, &fix, end),
+                0,
+                Vec::new(),
+            )
         }
         Ending::Checked(output) => {
             let (mut kind, mut lines) = judge(end, Some(0), output);

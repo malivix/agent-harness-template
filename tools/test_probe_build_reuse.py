@@ -1,12 +1,10 @@
 """Reject unreliable evidence about sharing a CI build."""
 
 import json
-import os
 import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
-from unittest.mock import patch
 
 from tools import probe_build_reuse as trial
 
@@ -83,13 +81,11 @@ class BuildReuse(unittest.TestCase):
                 trial.transfer_ms(record, env, 2_500_010)
 
     def test_report_rejects_a_changed_download(self):
-        record = {"revision": "beef" * 10, "run": "42", "attempt": "1", "start_ns": 10,
+        head = trial.trial.run_git(trial.trial.ROOT, "rev-parse", "HEAD")
+        record = {"revision": head, "run": "42", "attempt": "1", "start_ns": 10,
                   "fast_sha256": self.digest, "fast": 11, "full": 9}
         (self.root / "record.json").write_text(json.dumps(record))
         self.binary.write_bytes(b"changed!")
         args = Namespace(source=self.root, returned=self.binary, full_tail_ms=0, fast_tail_ms=0)
-        env = {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1"}
-        with (patch.dict(os.environ, env), patch.object(trial, "monotonic_ns", return_value=2_500_010),
-              patch.object(trial.trial, "run_git", return_value=record["revision"])):
-            with self.assertRaisesRegex(ValueError, "changed binary"):
-                trial.report(args)
+        with self.assertRaisesRegex(ValueError, "changed binary"):
+            trial.report(args)

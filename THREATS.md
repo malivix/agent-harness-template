@@ -157,3 +157,17 @@ The line cannot authenticate a job or prove that a missing step ran.
 
 The old runner ignores the proposal. Review its values before merge.
 A matching digest alone cannot establish who built the binary.
+
+## T-10
+
+| Field | Value |
+| --- | --- |
+| Paths | [Linux transfer trial](.github/workflows/build-reuse.yml), [measurement](tools/probe_build_reuse.py) |
+| Asset | The identity of each measured build and its timing record. |
+| Attacker | A contributor supplies a different binary or a stale result. |
+| STRIDE | Tampering |
+| Mitigation | Use disposable public workers with read access. Give the download step the job token. Select the run, attempt and sample. Keep the original digest on the worker. Compare the returned bytes. Never run the downloaded file. Exclude trial artifacts from verification and release. |
+| Test | [Revision, attempt and damaged file checks](tools/test_probe_build_reuse.py) |
+| Last review | 2026-12-15 |
+
+The trial runs branch code. Its numbers cannot authorize a build or a release.

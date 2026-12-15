@@ -305,6 +305,10 @@ def describe_reports(reports):
         else:
             print(f"{tier} rows {report.results.counts}")
             digests[f"{tier}_steps_sha256"] = report.results.digest
+        if report.protected is not None:
+            notices = report.protected
+            print(f"{tier} protected-diff findings={notices.findings} shown={notices.shown}")
+            digests[f"{tier}_protected_sha256"] = notices.digest
     return digests
 
 

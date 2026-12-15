@@ -412,6 +412,63 @@ class Checkouts(unittest.TestCase):
                 self.invoke("--save", 0, "full base printed 1 passed")
                 self.file.unlink()
 
+    def merge_pr(self):
+        self.pr.update(state="closed", merged_at="2026-01-01T10:00:01Z", merge_commit_sha=MERGE)
+
+    def assert_private_notices(self, report):
+        for text in (report, self.file.read_text()):
+            self.assertNotIn("file0", text)
+            self.assertNotIn("a core path changed", text)
+            self.assertNotIn("review it", text)
+
+    def test_protected_notices_bind_the_visible_rows_and_totals(self):
+        key = "actions/jobs/97/logs"
+        self.api[key] = original = path_report(27)
+        report = self.invoke("--save", 0, "tree saved")
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.merge_pr()
+        self.run["pull_requests"] = []
+        for mode, value in (("--check", None), ("--check-digest", digest)):
+            self.api[key] = original.replace("0.0 s", "8.0 s").replace("/private/base", "/private/moved")
+            self.invoke(mode, 0, "tree matches", value)
+            for name, change in (
+                ("removed", log("full")), ("count", path_report(28)), ("cap", path_report(10)),
+                ("scope", original.replace("44 examined", "45 examined")),
+                ("last path", original.replace("file9", "other")),
+                ("reason", original.replace("a core path", "another path")),
+                ("remedy", original.replace("review it", "inspect it")),
+                ("order", original.replace("file0", "tmp").replace("file1", "file0").replace("tmp", "file1")),
+            ):
+                with self.subTest(mode=mode, change=name):
+                    self.api[key] = change
+                    self.invoke(mode, 1, "differs", value)
+        self.assertIn("full protected-diff findings=27 shown=10", report)
+        self.assert_private_notices(report)
+
+    def test_installed_protected_notices_are_separate_from_plain_reports(self):
+        self.use_installed_jobs()
+        key = "actions/jobs/97/logs"
+        rows = ("Step results v2 PASS=protected-diff REPORT:0=lint PASS=a PASS=b "
+                "PASS=c PASS=d PASS=e PASS=f SKIP=g SKIP=h")
+        self.api[key] = self.api[key].replace(INSTALLED_TOTAL, rows + "\n" + STAMP + INSTALLED_TOTAL)
+        args = ["7", "42", "--installed"]
+        report = self.compare_output(args + ["--reviewed", BASE, HEAD, "--save", str(self.file)],
+                                     0, "report-findings=0")
+        self.merge_pr()
+        self.api[key] = self.api[key].replace("file0", "new-file")
+        self.compare_output(args + ["--check", str(self.file)], 1, "differs")
+        self.assertIn("full protected-diff findings=1 shown=1", report)
+        self.assert_private_notices(report)
+        self.compare_output(args + ["--audit-merged"], 0, "full protected-diff findings=1 shown=1")
+
+    def test_absent_notices_leave_the_record_unchanged_and_do_not_imply_zero(self):
+        report = self.invoke("--save", 0, "tree saved")
+        self.assertNotIn("protected-diff", report)
+        self.assertNotIn("full_protected_sha256", json.loads(self.file.read_bytes()))
+        self.merge_pr()
+        self.api["actions/jobs/97/logs"] = path_report(1)
+        self.invoke("--check", 1, "differs")
+
     def test_path_report_cannot_hide_or_replace_a_result(self):
         header = "PASS      protected-diff:"
         for old, new in (

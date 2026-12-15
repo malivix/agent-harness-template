@@ -124,11 +124,18 @@ def read_step_results(report, tier):
     return report[:-2] + report[-1:], StepResults(summary, sha256(line.encode()).hexdigest())
 
 
+class ProtectedDiff(NamedTuple):
+    findings: int
+    shown: int
+    digest: str
+
+
 class JobReport(NamedTuple):
     checkout: str
     base: str | None
     branch: str
     build: str | None
+    protected: ProtectedDiff | None
     results: StepResults | None
 
 
@@ -181,35 +188,41 @@ def read_job(log, tier, steps, base, runner=Runner.SOURCE):
         raise CheckoutError("commit", f"missing `{tier}` checkout commit")
     report, results = read_step_results(lines[verify + 1:cleanup], tier)
     if runner is Runner.INSTALLED:
-        return JobReport(commit, None, read_installed_summary(report, tier), None, results)
+        total, protected = read_installed_summary(report, tier)
+        return JobReport(commit, None, total, None, protected, results)
     if INSTALLED in report:
         raise CheckoutError("report", f"unexpected installed runner in `{tier}`")
     return JobReport(commit, *summaries(report, tier, base), results)
 
 
-def path_report(lines, summary):
-    """Match the protected-diff pass, including its ten-row cap."""
+def path_report(lines, summary, tier):
+    """Bind the printed scope and notices. Exclude timing and the worker log path."""
+    if not lines:
+        return None
+    error = CheckoutError("report", f"unexpected `{tier}` report")
     header = re.fullmatch(
-        r"PASS      protected-diff: [1-9][0-9]{0,19} examined in [0-9]+\.[0-9] s, "
+        r"PASS      protected-diff: ([1-9][0-9]{0,19}) examined in [0-9]+\.[0-9] s, "
         r"([1-9][0-9]{0,19}) findings on rows that do not gate", lines[0]
     )
-    if not header:
-        return False
-    count = int(header[1])
+    if tier != "full" or not header:
+        raise error
+    count = int(header[2])
     shown = min(count, 10)
     if len(lines) != 1 + shown + (count > shown):
-        return False
+        raise error
     if count > shown and lines[-1] != f"log: {summary[2]}/protected-diff.log":
-        return False
-    for line in lines[1:1 + shown]:
+        raise error
+    notices = lines[1:1 + shown]
+    for line in notices:
         path, _, detail = line.partition(": protected-diff: ")
         message, _, fix = detail.partition("; ")
         if not path.strip() or ":" in path or not message.strip() or not fix.strip():
-            return False
+            raise error
         if path.startswith(("PASS ", "FAIL ", "UNKNOWN ", "REPORT ", "SKIP ", "DEFER ",
                             "GATE-DIFF ", "##", "[command]")):
-            return False
-    return True
+            raise error
+    evidence = "\n".join([header[1], header[2], *notices])
+    return ProtectedDiff(count, shown, sha256(evidence.encode()).hexdigest())
 
 
 def build_time(report, tier, base):
@@ -282,9 +295,7 @@ def read_installed_summary(report, tier):
         r"[1-9][0-9]{0,19} passed, 0 failed, 0 unknown, 0 deferred, [0-9]{1,20} skipped", total[1]
     ):
         raise error
-    if len(body) > 1 and (tier != "full" or not path_report(body[:-1], total)):
-        raise error
-    return total[1]
+    return total[1], path_report(body[:-1], total, tier)
 
 
 def summaries(report, tier, base):
@@ -300,7 +311,6 @@ def summaries(report, tier, base):
     if not first or not second or first[2] == second[2]:
         raise CheckoutError("summary", f"missing or conflicting `{tier}` results")
     details = report[report.index(headers[0]) + 1:-3]
-    if details and (tier != "full" or not first[1].startswith("1 passed,")
-                    or not path_report(details, first)):
+    if details and not first[1].startswith("1 passed,"):
         raise CheckoutError("report", f"unexpected `{tier}` report")
-    return first[1], second[1], build
+    return first[1], second[1], build, path_report(details, first, tier)

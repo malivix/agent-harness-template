@@ -5581,3 +5581,24 @@ Scheduled verified four. Without the file, all four selected the source installe
 A malformed digest stopped all four before installation.
 A forced exit before the final rename left one private temporary folder and no published tools.
 The next restore in that checkout passed the installer.
+
+## Can a pass hide review notices?
+
+**Proposed (R-286).** On 2026-12-15, two installed full jobs in a private Go project showed zero REPORT findings.
+The passing `protected-diff` step listed one notice in the first job and four in the second.
+Replay the logs in memory. Keep the step line and pass totals fixed. Compare the fields for the saved record.
+
+| Change | Trials | Detected at `00dadb6` | With R-286 |
+| --- | ---: | ---: | ---: |
+| Remove the notices | 2 | 0 | 2 |
+| Change one path, reason or remedy | 15 | 0 | 15 |
+| Reverse four rows | 1 | 0 | 1 |
+
+A source job without notices kept the same fields. The old reader failed all three new tests.
+The 100 checkout and merge tests passed on macOS ARM64 and in an offline Linux x64 container.
+
+1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`. Expect `OK`.
+2. Compare the [two counts](../../guide/ci-tools.md#compare-step-results) with the full log. Check the original file if the list exceeds ten rows.
+3. Save a record before the next squash. Check the file and digest after merge. Keep missing PR links unconfirmed.
+
+The replay checked the record fields. It cannot establish that the job printed every finding or that anyone reviewed the files.

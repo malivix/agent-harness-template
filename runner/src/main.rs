@@ -26,8 +26,16 @@ fn main() -> std::io::Result<ExitCode> {
             });
         }
     }
+    if commands::verify::copy_link_input(&args)? {
+        return Ok(ExitCode::SUCCESS);
+    }
     name_runner();
-    match commands::run(&args) {
+    let result = if matches!(args.as_slice(), [name] if name == "link-locations") {
+        commands::verify::read_link_report()
+    } else {
+        commands::run(&args)
+    };
+    match result {
         Ok(report) => {
             for line in &report.lines {
                 output::line(line)?;

@@ -158,6 +158,25 @@ mod tests {
     }
 
     #[test]
+    fn library_dispatch_does_not_consume_the_callers_stdin() {
+        let error = harness_runner::commands::run(&["link-locations".to_owned()]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "usage: cargo xtask link-locations < report.txt"
+        );
+    }
+
+    #[test]
+    fn private_reader_is_not_a_cli_command() {
+        let result = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .arg("harness:read-link-report")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert_eq!(result.stdout, b"");
+    }
+
+    #[test]
     fn unfinished_input_pipe_has_a_deadline() {
         use std::io::Write;
         use std::process::Stdio;

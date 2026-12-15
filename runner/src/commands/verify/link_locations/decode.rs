@@ -7,8 +7,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
-use std::sync::mpsc;
-use std::time::Duration;
+use std::process::Command;
 
 const HEADER: &str = "FAIL      links-online: exited with 2. ";
 const USAGE: &str = "usage: cargo xtask link-locations < report.txt";
@@ -19,38 +18,75 @@ fn invalid(reason: &str) -> HarnessError {
     ))
 }
 
-const INPUT_WAIT: Duration = Duration::from_secs(2);
+const INPUT_SECONDS: u32 = 2;
 const GIT_WAIT_SECONDS: u32 = 10;
 // Accept the optional prefix and CRLF, then one extra byte to detect overflow.
 const INPUT_BYTES: u64 = (DISPLAY_BYTES + HEADER.len() + 3) as u64;
+const READER: &str = "harness:read-link-report";
 
-fn read_input() -> Result<String, HarnessError> {
-    const REPLIES: usize = 1;
-    let (sender, receiver) = mpsc::sync_channel(REPLIES);
-    // This CLI runs once. A stalled producer can keep the reader blocked
-    // until process exit, so never wait for the worker after the deadline.
-    let reader = std::thread::Builder::new()
-        .name("link-report".to_owned())
-        .spawn(move || {
-            let mut text = String::new();
-            let reply = std::io::stdin()
-                .lock()
-                .take(INPUT_BYTES)
-                .read_to_string(&mut text)
-                .map(|_| text);
-            let _sent = sender.send(reply);
-        })
-        .map_err(|error| invalid(&format!("reader could not start ({error})")))?;
-    let result = receiver
-        .recv_timeout(INPUT_WAIT)
-        .map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => {
-                invalid(&format!("input timed out after {} s", INPUT_WAIT.as_secs()))
-            }
-            mpsc::RecvTimeoutError::Disconnected => invalid("reader stopped"),
-        })?;
-    reader.join().map_err(|_panic| invalid("reader stopped"))?;
-    result.map_err(|error| invalid(&format!("cannot be read ({error})")))
+/// Read one redirected report in the CLI. Keep stdin out of the library dispatcher.
+///
+/// # Errors
+///
+/// Returns an error on a stalled pipe, invalid report or unavailable Git tree.
+pub fn read_link_report() -> Result<Report, HarnessError> {
+    if std::io::stdin().is_terminal() {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    }
+    // A blocked stdin read cannot be cancelled by joining a thread. The CLI
+    // owns this child and the normal command deadline stops and reaps it.
+    let exe = std::env::current_exe()
+        .map_err(|error| invalid(&format!("reader unavailable ({error})")))?;
+    let mut reader = Command::new(exe);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::arg0(&mut reader, READER);
+    #[cfg(not(unix))]
+    reader.env("HARNESS_INPUT_WORKER", READER);
+    let result = run_step::bounded_output(
+        reader.arg("link-locations"),
+        tool_probe::setup_deadline(Some(INPUT_SECONDS)),
+        run_step::OutputMode::CaptureInput,
+    )
+    .map_err(|error| {
+        if error.kind() == std::io::ErrorKind::TimedOut {
+            invalid(&format!("input timed out after {INPUT_SECONDS} s"))
+        } else {
+            invalid(&format!("cannot be read ({error})"))
+        }
+    })?;
+    let run_step::Listing::Output(output) = result else {
+        return Err(invalid("reader could not start"));
+    };
+    if output.status != Some(0) {
+        return Err(invalid("cannot be read"));
+    }
+    let bytes: Vec<u8> = serde_json::from_slice(&output.stdout)
+        .map_err(|_error| invalid("reader returned invalid data"))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_error| invalid("is not UTF-8"))?;
+    decode(text)
+}
+
+/// Copy a bounded input prefix only for the CLI's private reader.
+///
+/// # Errors
+///
+/// Returns an error if the reader cannot copy either stream.
+pub fn copy_link_input(args: &[String]) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    let worker = std::env::args_os().next();
+    #[cfg(not(unix))]
+    let worker = std::env::var_os("HARNESS_INPUT_WORKER");
+    if !matches!(args, [name] if name == "link-locations")
+        || worker.is_none_or(|name| name != READER)
+    {
+        return Ok(false);
+    }
+    let mut input = std::io::stdin().lock().take(INPUT_BYTES);
+    // Transport bytes as numbers. Raw input must never become console commands.
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    crate::output::line(&serde_json::to_string(&bytes)?)?;
+    Ok(true)
 }
 
 fn local_tree(commit: &str) -> Result<Vec<u8>, HarnessError> {
@@ -90,11 +126,11 @@ pub(in crate::commands) fn run(args: &[String]) -> Result<Report, HarnessError> 
             lines: vec![USAGE.to_owned()],
         });
     }
-    if !args.is_empty() || std::io::stdin().is_terminal() {
-        return Err(HarnessError::Usage(USAGE.to_owned()));
-    }
-    let text = read_input()?;
-    let header = Header::parse(report_line(&text)?)?;
+    Err(HarnessError::Usage(USAGE.to_owned()))
+}
+
+fn decode(text: &str) -> Result<Report, HarnessError> {
+    let header = Header::parse(report_line(text)?)?;
     let tree = local_tree(header.commit)?;
     let result = header
         .resolve(&tree)

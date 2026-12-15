@@ -2,6 +2,7 @@
 
 mod decode;
 pub(in crate::commands) use decode::run;
+pub use decode::{copy_link_input, read_link_report};
 
 use super::{Action, Step, logs, run_step};
 use crate::{git, sha256};

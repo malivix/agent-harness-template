@@ -41,7 +41,7 @@ jobs:
             target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-          - os: macos-26
+          - os: macos-15
             target: aarch64-apple-darwin
           - os: macos-15-intel
             target: x86_64-apple-darwin
@@ -170,4 +170,46 @@ jobs:
           path: assets/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
+
+  attest:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Fetch the verified release set from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "release-$GITHUB_SHA" -D assets
+          (cd assets && sha256sum --check SHA256SUMS)
+      - name: Sign provenance for every release file
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'assets/*'
+          create-storage-record: false
+      - name: Check each subject against this tag and workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" provenance.jsonl
+          for file in assets/*; do
+            gh attestation verify "$file" -R "$GITHUB_REPOSITORY" --bundle provenance.jsonl \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/runner-bundles.yml"
+          done
+      - name: Save provenance for owner publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance-${{ github.sha }}
+          path: provenance.jsonl
+          if-no-files-found: error
           retention-days: 7

@@ -23,7 +23,7 @@ Use `shasum -a 256 -c` in place of `sha256sum -c` on macOS.
 
 ```sh
 set -eu
-tag=v0.2.1
+tag=v0.2.2
 target=x86_64-unknown-linux-musl
 image=harness-$tag-$target.gz
 resources=harness-$tag-resources
@@ -69,5 +69,5 @@ The resources use symbolic links. Use a Unix environment for initialization and 
 4. Look for `restored the pinned runner` in each install log. A missing or mismatched binary stops setup.
 
 Use one platform per pin. The resources archive has no Git remote. Set the repository and revision from the pin file.
-Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.2.1/docs/guide/README.md#5-the-owners-job).
+Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.2.2/docs/guide/README.md#5-the-owners-job).
 A worker cache is optional. Keep private infrastructure and credentials in the adopting project.

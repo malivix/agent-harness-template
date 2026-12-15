@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "rust"
-version = "0.2.1"
+version = "0.2.2"
 description = "Rust: rustfmt, clippy with the lint table, nextest, doctests, unsafe-scope, cargo-deny, diff coverage."
 detect = ["Cargo.toml"]
 # One cargo workspace at the root covers every Rust unit; cargo metadata finds the members.

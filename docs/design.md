@@ -197,7 +197,8 @@ An untiered `harness check` reads the fast snapshot. It leaves the snapshot unch
 **Group shutdown (R-281, Proposed).** On Linux and macOS, keep the timed-out step failed.
 Give the runner up to two TERM requests to stop tests in other process groups.
 A helper error does not cancel the next request. Wait up to 125 ms after the first helper
-and 250 ms after the second. Limit each helper wait to 250 ms. Share 750 ms across both requests and pauses.
+and 500 ms after the second. Limit each TERM helper wait to 250 ms.
+Share 750 ms across both requests and pauses.
 Always send KILL to the original group before reaping the leader. Reserve at least 250 ms of the
 one-second signal budget for that helper. Process creation, scheduling and reaping can add time.
 Tests in separate groups can survive. Isolate retries (R-166).

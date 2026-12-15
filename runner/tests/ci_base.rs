@@ -1991,23 +1991,12 @@ fi
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn ci_timeout_allows_the_runner_to_stop_a_separate_test_group() {
-        check_forwarding("ci-forward", ":");
-    }
-
-    /// Reproduce a throttled runner that needs time after its second request.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
-    fn ci_timeout_gives_a_slow_runner_time_to_forward_shutdown() {
-        check_forwarding("ci-delayed-forward", "sleep 0.175");
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn check_forwarding(name: &str, pause: &str) {
-        let script = r#"stop_test() {
+        let repo = timed_runner(
+            "ci-forward",
+            r#"stop_test() {
     if test -f first; then
         test -f held && /bin/kill -0 -- "-$worker" || exit 1
         : > second
-        PAUSE
         kill -TERM "$worker" || exit 1
         wait "$worker"
         test "$?" -gt 128 && : > forwarded
@@ -2020,8 +2009,8 @@ step-probe isolated &
 worker=$!
 wait "$worker"
 wait "$worker"
-"#;
-        let repo = timed_runner(name, &script.replace("PAUSE", pause));
+"#,
+        );
         assert!(repo.root.join("second").is_file());
         assert!(repo.root.join("forwarded").is_file());
     }

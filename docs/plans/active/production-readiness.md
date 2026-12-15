@@ -5463,10 +5463,12 @@ A test in a separate process group could keep its build lock after the runner di
 [R-281](../../rulings.md) keeps the second attempt if time remains. The step still fails.
 
 1. In `runner/`, run `cargo test --locked --offline --test ci_base ci_timeout_`.
-   The delayed runner waits 175 ms before it forwards the second request.
+   Check both requests and the forwarding marker in the real process group.
    The next step must acquire the lock before the test releases the worker.
-2. Run `cargo test --locked --offline --lib late_signal_helper`.
+2. Run `cargo test --locked --offline --lib signal_helper`.
    Simulate a late first helper. Check both TERM requests, the final KILL and the error.
+   Use the test clock to check that two 90 ms helpers leave at least 375 ms for forwarding.
+   This covers a 175 ms delay plus two 100 ms quota periods.
 3. For the load trial, use a disposable Linux ARM64 container with one CPU of quota per 100 ms.
    Prebuild one offline test. Run `cargo nextest run --locked --offline --no-tests=fail --retries 0` with nextest 0.9.152.
    Let the test record TERM and keep waiting on a second lock held by the fixture.
@@ -5477,9 +5479,15 @@ A test in a separate process group could keep its build lock after the runner di
 
 | Competing loops | Recovery at `29e3a4d` | Recovery with R-281 | Median time for both steps, old → new |
 | --- | ---: | ---: | ---: |
-| 8 | 4/6 | 6/6 | 1.44 → 1.75 s |
-| 12 | 2/6 | 6/6 | 2.93 → 2.03 s |
+| 8 | 3/6 | 6/6 | 1.90 → 1.95 s |
+| 12 | 5/6 | 6/6 | 1.79 → 2.22 s |
 
-All 24 first steps timed out. Longer pauses alone still lost two locks in an earlier 12-run trial.
-The extra wait can cost time after a timeout. It does not run on a normal exit.
-The samples cannot rule out survivors. Keep retries isolated under R-166.
+All 24 first steps timed out. The extra wait runs only during group shutdown.
+
+The first [hosted trial](https://github.com/malivix/agent-harness-template/actions/runs/49467199162)
+failed with a fixed delay in the test. Keep that experiment outside the gate.
+Use a shell that handles its second TERM after a 175 ms delay.
+With twelve competing loops, the next step acquired the lock in 3/6 runs with a 250 ms pause
+and 5/6 with a 500 ms pause. Both requests reached the shell in the remaining failure.
+A fixed delay can exceed the available CPU time even after both helpers return.
+Keep retries isolated under R-166. These trials cannot establish recovery on a shared production worker.

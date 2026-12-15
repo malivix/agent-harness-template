@@ -17,8 +17,8 @@ import ci_runner
 
 RUNNER = Path(__file__).resolve().parents[1] / "runner"
 TARGETS = {
-    ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
-    ("Linux", "aarch64"): "aarch64-unknown-linux-gnu",
+    ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
+    ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
     ("Darwin", "arm64"): "aarch64-apple-darwin",
     ("Darwin", "x86_64"): "x86_64-apple-darwin",
     ("Windows", "amd64"): "x86_64-pc-windows-msvc",
@@ -39,11 +39,17 @@ def require(condition, code, repair):
         raise SystemExit(f"runner-{code}: check failed\nhelp: {repair}")
 
 
+def standalone_elf(report):
+    """Reject an ELF interpreter or any shared library in readelf output."""
+    words = report.split()
+    return "LOAD" in words and "INTERP" not in words and "(NEEDED)" not in words
+
+
 def native_header(binary, target):
     """Check the CPU before packaging, even on a host with translation."""
     with binary.open("rb") as stream:
         header = stream.read(64)
-        if target.endswith("-linux-gnu"):
+        if target.endswith("-linux-musl"):
             machine = b"\x3e\x00" if target.startswith("x86_64") else b"\xb7\x00"
             return header.startswith(b"\x7fELF\x02\x01") and header[18:20] == machine
         if target.endswith("-apple-darwin"):
@@ -76,8 +82,9 @@ def package(revision, target, binary, destination):
     )
     version = tomllib.loads((RUNNER / "Cargo.toml").read_text())["package"]["version"]
     compiler = output("rustc", "-vV")
+    host_target = target.replace("-linux-musl", "-linux-gnu")
     require(
-        f"host: {target}" in compiler.splitlines(),
+        f"host: {host_target}" in compiler.splitlines(),
         "compiler",
         "use the native Rust toolchain",
     )
@@ -98,6 +105,12 @@ def package(revision, target, binary, destination):
             "architecture",
             "build the executable for this target CPU and operating system",
         )
+        if target.endswith("-linux-musl"):
+            require(
+                standalone_elf(output("readelf", "-W", "-l", "-d", binary)),
+                "linkage",
+                "build with the static musl target and the Rust linker",
+            )
         if os.name == "nt":
             # The worker image installer requires Unix. Offer a standalone executable here.
             restored = bundle / "harness.exe"

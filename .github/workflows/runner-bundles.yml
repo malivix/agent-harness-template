@@ -27,9 +27,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
+            target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
+            target: aarch64-unknown-linux-musl
           - os: macos-15
             target: aarch64-apple-darwin
           - os: macos-15-intel
@@ -55,13 +55,21 @@ jobs:
         working-directory: runner
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          cargo build --locked --release --bin harness
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            rustup target add "$TARGET"
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+            CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+              cargo build --locked --release --bin harness --target "$TARGET"
+          else
+            cargo build --locked --release --bin harness
+          fi
       - name: Verify the native bundle and its embedded revision
         run: |
           python=python3
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
           if [[ "$RUNNER_OS" == macOS ]]; then python=python3.13; fi
           binary=runner/target/release/harness
+          if [[ "$RUNNER_OS" == Linux ]]; then binary="runner/target/$TARGET/release/harness"; fi
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           TEST_HARNESS_BINARY="$binary" TEST_HARNESS_TARGET="$TARGET" \
             "$python" -B -m unittest tools.test_runner_bundle

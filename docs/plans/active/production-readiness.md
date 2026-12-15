@@ -329,6 +329,9 @@ The delivery trial covers `tools/report_gate.py`, `tools/test_report_gate.py`, `
 - [x] Run `harness tools install --tier fast` and `harness verify fast` in three fresh Git projects.
   Check each test row before, during and after a fault.
 
+- [x] Run `cargo test --locked --offline --lib parsers::` and
+  `cargo test --locked --offline --test no_vcs junit_summary` in `runner/`.
+
 ## Gates
 
 Run `harness verify fast` and `harness verify full`. Check the required job for the reviewed head.
@@ -493,6 +496,9 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 - 2026-12-15. The [adoption trial](#did-ci-check-the-change-before-merge) found three timely successes on matching trees in ten merges.
   Next, retain records before merge and compare the final reports with the same attempts.
 
+- 2026-12-15. Both [suite readers](#can-a-clean-case-hide-a-suite-error) rejected inconsistent clean reports.
+  Next, compare fixed-path retries with an exporter that writes nothing on a second host.
+
 ## Decision log
 
 | Date | Decision | Reason |
@@ -536,6 +542,7 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
 | 2026-12-13 | **Proposed.** Separate review inputs. See [R-141](../../rulings.md). | The second task can replace the first before the reviewer starts. |
 | 2026-12-13 | **Proposed.** Match grades by thread. See [R-142](../../rulings.md). | The same header can conceal an exchange of the prompt results. |
 | 2026-12-13 | **Proposed.** Repeat the library examples and Clippy after recovery. See [R-143](../../rulings.md). | The cached gate and a fresh nextest run both missed a broken example. |
+| 2026-12-15 | **Proposed.** Check suite error counts before accepting a pass. | [R-303](../../rulings.md) covers both readers and preserves failed attempts. |
 
 ## Not in scope
 
@@ -4635,6 +4642,34 @@ The first group made 14 local requests. Four fresh checkouts made none.
 With one damaged archive and the publisher offline, three tools remained.
 Recovery fetched only the damaged archive. The next run made no requests.
 The target project's job time remains unmeasured.
+
+## Can a clean case hide a suite error?
+
+[V: macOS ARM64, synthetic] Use a shell exporter that exits zero and writes one passing case.
+Set one of five conditions per run. Report a root failure, a nested error, a repeated
+counter, a nonnumeric counter or an error on an empty sibling suite.
+For nextest include the root total, timestamp and case identity.
+Run `harness verify fast --step quick` and compare the exit, gate and quality records.
+
+| Reader and output | False passes at `b1220d6` | False passes with R-303 |
+| --- | ---: | ---: |
+| Generic, fixed path | 5/5 | 0/5 |
+| Generic, `{junit}` | 5/5 | 0/5 |
+| Nextest, fixed path | 4/5 | 0/5 |
+
+All 15 results became or stayed `UNKNOWN` with exit 1. In each group five controls
+passed, including a skipped case beside a pass and a repair. An explicit failure,
+a retry error and exit 7 each failed. With pytest 9.2.0, gotestsum and nextest 0.9.152,
+one real test per tool passed, failed on a planted fault and passed after repair.
+
+For 50,000 passing cases, alternate order across six pairs of debug commands per layout.
+Median elapsed time with one suite went from 155.1 to 157.3 ms.
+With 1,000 suites it went from 155.9 to 157.4 ms. This includes copying the XML and
+excludes test execution. Results varied across runs.
+
+A separate immediate retry wrote no XML after a pass. Both fixed paths still passed
+on the previous file. The per-run path gave `UNKNOWN`. See [OQ-010](../../owner-queue.md#open).
+The summary check cannot detect a consistent omission or prove who wrote a report.
 
 ## Can a summary hide a missing test result?
 

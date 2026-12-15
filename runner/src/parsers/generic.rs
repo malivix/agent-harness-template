@@ -413,6 +413,69 @@ mod tests {
     const PYTEST: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" timestamp="2026-12-05T21:00:00.000000+01:00"><testcase classname="test_a" name="test_ok" time="0.001" /><testcase classname="test_a" name="test_bad" file="test_a.py" line="7" time="0.001"><failure message="assert 1 == 2">assert 1 == 2</failure></testcase><testcase classname="test_a" name="test_skip" time="0.0"><skipped message="no">no</skipped></testcase></testsuite></testsuites>"#;
 
     #[test]
+    fn junit_rejects_a_clean_result_with_an_unresolved_suite_summary() {
+        let case = "<testcase name='ok'/>";
+        for field in [
+            "failures='1'",
+            "errors = \"2\"",
+            "failures='0' failures='1'",
+            "errors='many'",
+            "failures='18446744073709551616'",
+        ] {
+            for xml in [
+                format!("<testsuite {field}>{case}</testsuite>"),
+                format!("<testsuites {field}><testsuite>{case}</testsuite></testsuites>"),
+                format!("<testsuites><testsuite {field}>{case}</testsuite></testsuites>"),
+                format!("<testsuite>{case}<testsuite {field}/></testsuite>"),
+            ] {
+                let result = read_junit(&xml, "QM-38", Path::new(".")).unwrap_or_default();
+                assert_eq!(result.examined, 0, "{xml}");
+                assert!(result.findings.is_empty(), "{xml}");
+            }
+        }
+    }
+
+    #[test]
+    fn junit_checks_only_suite_counters_and_keeps_real_failures() {
+        let xml = r#"<testsuites errors="0"><testsuite failures = '0' name='errors="4"'>
+            <!-- <testsuite errors="1"/> -->
+            <system-out><![CDATA[<testsuite errors="1"/>]]></system-out>
+            <testcase name="first" classname="calc"/>
+            <testcase name="second" classname="calc"><skipped/></testcase>
+            </testsuite></testsuites>"#;
+        let clean = read_junit(xml, "QM-38", Path::new(".")).unwrap();
+        assert_eq!(clean.examined, 1);
+        assert_eq!(clean.findings, []);
+        let broken = xml
+            .replace("failures = '0'", "failures = '2'")
+            .replace("<skipped/>", "<flakyError/>");
+        let failed = read_junit(&broken, "QM-38", Path::new(".")).unwrap();
+        assert_eq!(failed.findings.len(), 1);
+        assert_eq!(failed.findings[0].message, "test calc second failed");
+    }
+
+    #[test]
+    fn junit_keeps_the_exit_error_when_a_summary_lost_a_case_failure() {
+        let fixture = Fixture::new("junit_summary_exit");
+        let spec = spec("junit", Some("results.xml"), None);
+        fixture.write(
+            "results.xml",
+            "<testsuite errors='1'><testcase name='ok'/></testsuite>",
+        );
+        let result = junit(
+            &sample::output(7, b"", b"error: export stopped"),
+            &context(fixture.root(), &spec),
+        )
+        .unwrap();
+        assert_eq!(result.examined, 0);
+        assert_eq!(result.findings.len(), 1);
+        assert_eq!(
+            result.findings[0].message,
+            "the program exited with 7: error: export stopped"
+        );
+    }
+
+    #[test]
     fn junit_rejects_an_appended_report() {
         let first = r#"<testsuite><testcase name="ok"/></testsuite>"#;
         let second = r#"<testsuite><testcase name="bad"><failure/></testcase></testsuite>"#;

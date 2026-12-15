@@ -83,8 +83,9 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 | STRIDE | Tampering |
 | Mitigation | Check the expanded ID before using it as a file component. Create the report path only after the lockfile query succeeds. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. Read failure and error elements for all attempts. Only built-in checks can mark a comparison incomplete. External JUnit steps keep their exit and attempt checks. Keep attempt directories in the current checkout when tools come from the main checkout. Never use step times to determine test outcomes. Ignore examples in captured output when counting failures. Read nextest locations from failure text or stderr. Ignore attributes and stdout. Require a path and positive coordinates. |
 | Test | [Runner](runner/tests/no_vcs.rs), [late writer](tools/probe_interruption.py), [retry cases](runner/src/parsers/generic.rs) and [panic paths](runner/src/parsers/test.rs) |
-| Last review | 2026-12-14 |
+| Last review | 2026-12-15 |
 
+Both JUnit readers reject a clean result if a suite reports failures or errors.
 For nextest, [check the root counts and case identities](runner/src/parsers/test.rs) before accepting a pass.
 Reject control characters in literal and decoded names. Keep the failed attempt.
 The [command trial](runner/tests/no_vcs.rs) checks the saved line and rejects a partial report with a successful exit.

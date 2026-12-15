@@ -299,6 +299,31 @@ EOF
 
     #[cfg(unix)]
     #[test]
+    fn junit_summary_cannot_pass_without_the_reported_failure() {
+        let root = folder("junit-summary");
+        let gates = GATES
+            .replace(
+                r#"["-c", "test ! -f broken"]"#,
+                r#"["write.sh", "{junit}"]"#,
+            )
+            .replace("exit-code", "junit");
+        write(&root, "harness/gates.toml", &gates);
+        write(
+            &root,
+            "write.sh",
+            r#"echo '<testsuites><testsuite errors="1"><testcase name="first"/></testsuite></testsuites>' > "$1""#,
+        );
+        let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
+        assert_eq!(output.status.code(), Some(1), "{lines:?}");
+        assert!(lines[0].starts_with("UNKNOWN   build:"), "{lines:?}");
+        assert!(
+            lines[1].contains("suite failure and error counts"),
+            "{lines:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn junit_retries_cannot_inherit_a_passing_report() {
         let root = folder("unit {junit} with spaces");
         write(

@@ -243,7 +243,18 @@ fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>
     Some(())
 }
 
-/// Each case that ran, with at most one finding per case.
+/// A suite may omit failure and error counts. Each supplied count must be zero for a pass.
+fn allows_clean_result(tag: &str) -> bool {
+    fields(tag, ["failures", "errors"]).is_some_and(|counts| {
+        counts
+            .into_iter()
+            .flatten()
+            .all(|value| value.parse::<u64>() == Ok(0))
+    })
+}
+
+/// Each case that ran, with at most one finding per case. Check all suite
+/// summaries before accepting a pass. Keep failed attempts even on a mismatch.
 pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCase<'a>>> {
     let suite = element_name(root)?;
     let close = match suite {
@@ -252,10 +263,14 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
         _ => return None,
     };
     let mut suites = usize::from(!root.ends_with('/'));
+    let mut can_pass = allows_clean_result(root);
     let mut cases = Vec::new();
     while suites > 0 {
         let tag = next_tag(&mut rest)?;
         let element = element_name(tag)?;
+        if matches!(element, "testsuite" | "testsuites") {
+            can_pass &= allows_clean_result(tag);
+        }
         if element == close {
             suites -= 1;
         } else if element == suite && !tag.ends_with('/') {
@@ -265,7 +280,7 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
         }
     }
     end_of_report(rest)?;
-    Some(cases)
+    (can_pass || cases.iter().any(|case| case.failure.is_some())).then_some(cases)
 }
 
 /// Read selected attributes on field boundaries. A repeated field is ambiguous.
@@ -347,7 +362,8 @@ fn case_identity(tag: &str) -> [Option<Cow<'_, str>>; 2] {
 
 /// A summary cannot establish a pass without matching case results.
 fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
-    let [total, failures, errors] = fields(tag, ["tests", "failures", "errors"])?;
+    // Repeated root fields invalidate the count even when a case failed.
+    let [total, _, _] = fields(tag, ["tests", "failures", "errors"])?;
     let total = total?.parse::<u64>().ok()?;
     if total != u64::try_from(cases.len()).ok()? {
         return None;
@@ -358,14 +374,6 @@ fn verified_count(tag: &str, cases: &[TestCase<'_>]) -> Option<u64> {
         if !seen.insert((binary?, name?)) {
             return None;
         }
-    }
-    if cases.iter().all(|case| case.failure.is_none())
-        && [failures, errors]
-            .into_iter()
-            .flatten()
-            .any(|value| value.parse::<u64>() != Ok(0))
-    {
-        return None;
     }
     Some(total)
 }
@@ -693,6 +701,21 @@ bad sum</system-err>",
             let fixture = checkout("parsers-lost-failure", Some(&xml));
             let report = parsed(&fixture, 0, CLEAN);
             assert_eq!(report.examined, 0, "{field}");
+        }
+    }
+
+    #[test]
+    fn nextest_rejects_a_clean_result_with_an_unresolved_suite_summary() {
+        for field in ["failures", "errors"] {
+            let xml = format!(
+                r#"<testsuites tests="1" failures="0" errors="0" timestamp="2026-11-29T05:30:00Z">
+                <testsuite {field}="1"><testcase name="first" classname="calc"/></testsuite>
+                </testsuites>"#
+            );
+            let fixture = checkout("parsers-nested-summary", Some(&xml));
+            let report = parsed(&fixture, 0, CLEAN);
+            assert_eq!(report.examined, 0, "{field}");
+            assert_eq!(report.findings, []);
         }
     }
 

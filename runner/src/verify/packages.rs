@@ -67,7 +67,7 @@ pub fn workspace_packages(root: &Path, project: &Project) -> Result<Vec<Crate>, 
 
 /// The packages a change touches: the `globs` packages that own a changed file, else
 /// [`crates::changed_crates_with`]. There, a build input in a unit marks every crate only when
-/// a unit that owns the path holds a crate folder.
+/// a row that owns the path is a glob or holds a crate folder.
 #[must_use]
 pub fn changed_packages(
     root: &Path,
@@ -385,7 +385,9 @@ mod tests {
         assert_eq!(changed(&web, "apps/web/pnpm-lock.yaml"), [""; 0]);
         assert_eq!(changed(&[], "apps/web/pnpm-lock.yaml"), ["api"]);
         assert_eq!(changed(&web, "Cargo.lock"), ["api"]);
-        // A glob row keeps the trigger.
+        // A plain unit that holds a crate keeps the trigger, and so does a glob row.
+        let plain = [("services", "services")];
+        assert_eq!(changed(&plain, "services/.cargo/config.toml"), ["api"]);
         let services = [("services", "services/*")];
         assert_eq!(changed(&services, "services/.cargo/config.toml"), ["api"]);
         let nested = [package("api", PathBuf::from("apps/api"))];

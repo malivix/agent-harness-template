@@ -1,8 +1,6 @@
 ---
 paths:
-  - "crates/**/*.rs"
-  - "src/**/*.rs"
-  - "tests/**/*.rs"
+  - "**/*.rs"
 ---
 
 # Rust code

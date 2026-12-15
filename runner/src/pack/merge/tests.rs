@@ -84,6 +84,35 @@ fn diff_coverage_follows_the_crate_dir() {
     assert_eq!(globs("xtask"), ["crates/*/src/**", "xtask/src/**"]);
 }
 
+/// The rust pack's commit globs and rule paths reach each workspace member, not only `crates/`.
+#[test]
+fn rust_globs_reach_each_workspace_member() {
+    let seeds = rust_core().seeds;
+    let rule = std::fs::read_to_string(packs_dir().join("rust/rules/rust.md")).unwrap();
+    let paths: Vec<&str> = rule
+        .split("---")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- \"")?.strip_suffix('"'))
+        .collect();
+    let matches = |list: &[&str], path: &str| {
+        list.iter()
+            .any(|glob| crate::walk::glob_matches(glob, path))
+    };
+    let globs: Vec<&str> = seeds.code_globs.iter().map(String::as_str).collect();
+    for path in [
+        "xtask/src/main.rs",
+        "bin/tool/src/main.rs",
+        "crates/a/src/lib.rs",
+    ] {
+        assert!(matches(&globs, path), "code_globs {globs:?} miss {path}");
+        assert!(matches(&paths, path), "rule paths {paths:?} miss {path}");
+    }
+    assert!(!matches(&globs, "docs/guide.md"));
+    assert!(!matches(&paths, "docs/guide.md"));
+}
+
 #[test]
 fn rust_and_core_reproduce_the_nexo_gates() {
     let nexo =

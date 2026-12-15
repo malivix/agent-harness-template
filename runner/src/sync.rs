@@ -857,6 +857,50 @@ mod tests {
     }
 
     #[test]
+    fn tier_setup_requires_the_exact_reviewed_proposal() {
+        let (_, _, current) = make_migration();
+        let current = current.replace("[project]", "[project]\nrunner_version = '0.2.1'");
+        let settings = "setup_fast = ['echo fast-only']\nsetup_full = ['echo full-only']\ntool_install = 'tier'\n";
+        let target = current.replace("[ci]\n", &format!("[ci]\n{settings}"));
+        let staged = format!(
+            "{current}[next_ci]\nrunner_rev = '{}'\n{settings}",
+            "b".repeat(64)
+        );
+        let fixture = sync_main("next_ci_tier_setup", &staged);
+        fixture.git(&["switch", "-qc", "job-setup"]);
+        fixture.write(
+            PROJECT_FILE,
+            &target.replace("echo fast-only", "echo other"),
+        );
+        let error = render_held(fixture.root(), None).unwrap_err();
+        assert!(
+            error.to_string().contains("proposal at the merge base"),
+            "{error}"
+        );
+        fixture.write(PROJECT_FILE, &target);
+        let rendered = render_held(fixture.root(), None).unwrap();
+        assert_eq!(rendered.held, Vec::<String>::new());
+        let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
+        let (fast, rest) = ci.split_once("  full:\n").unwrap();
+        let (full, other) = rest.split_once("  upgrade-check:\n").unwrap();
+        for (job, tier, excluded) in [(fast, "fast", "full"), (full, "full", "fast")] {
+            let shared = job.find("echo next").unwrap();
+            let extra = job.find(&format!("echo {tier}-only")).unwrap();
+            let tools = job.find(&format!("tools install --tier {tier}\n")).unwrap();
+            assert!(shared < extra && extra < tools);
+            assert!(!job.contains(&format!("echo {excluded}-only")));
+            assert!(!job.contains("--skip-scheduled"));
+        }
+        let scheduled = text_of(&rendered.outputs, ".github/workflows/scheduled.yml");
+        assert!(scheduled.contains("tools install\n"));
+        assert!(scheduled.contains("tools install --skip-scheduled\n"));
+        for job in [other, &scheduled] {
+            assert!(!job.contains("-only"));
+            assert!(!job.contains("tools install --tier"));
+        }
+    }
+
+    #[test]
     fn next_ci_setup_alone_preserves_the_installed_runner() {
         let (_, _, current) = make_migration();
         let staged = format!(

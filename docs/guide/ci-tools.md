@@ -162,6 +162,45 @@ Use `harness` from [the next step's PATH](https://docs.github.com/en/actions/ref
 The [CI profile](https://doc.rust-lang.org/cargo/commands/cargo-install.html#compilation-options) skips optimization.
 Measure verification as well as setup. For repeated runs, try a verified release build below.
 
+## Select setup and tools by job
+
+**Proposed (R-296).** Upgrade the runner before adding these keys. Version 0.2.1 rejects them.
+Use the [staged CI change](README.md#5-the-owners-job). Keep shared prerequisites in `setup`.
+Move an existing command into one extra list only if the other jobs can run without it.
+
+```toml
+[ci]
+setup_fast = ["rustfmt --version"]
+setup_full = ["cargo --version"]
+tool_install = "tier"
+```
+
+| Job | After shared setup | Tool installation |
+| --- | --- | --- |
+| fast | `setup_fast` | `--tier fast` |
+| full | `setup_full` | `--tier full` |
+| improve | No extra commands | `--skip-scheduled` |
+| scheduled | No extra commands | All pins |
+
+Each entry runs in its own shell before installation. Upgrade checks install only the runner.
+The default `tool_install = "shared"` keeps `--skip-scheduled` in both verification jobs.
+Use it if a custom script needs multiple undeclared pins.
+Read [tool selection](../packs.md#tool-selection) before enabling tier selection.
+An earlier restore helper can still download all tools. Measure restore and installation separately.
+
+1. Run `harness sync` and inspect both workflows. Check every shared command and both verification commands.
+2. Run `actionlint .github/workflows/ci.yml`. Test both jobs with empty tool folders.
+3. Compare the tool versions, steps, test counts and elapsed time. Restore shared installation on a missing tool.
+
+### Cancelled runs and reviews
+
+On a busy queue, [move the required job to an available pool](README.md#run-the-required-job-on-a-separate-worker).
+It still checks both results. A [skipped job can satisfy a required check](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
+Keep the result check on cancellations.
+
+Submitted comments skip both tiers. An approval or dismissal can change the protected-path and test-integrity results.
+A previous pass for the same head alone cannot establish the current merge preview or review state.
+
 ## Check a Rust compiler cache
 
 Generated jobs leave compiler caches off unless the worker configures one.

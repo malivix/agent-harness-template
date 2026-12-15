@@ -291,10 +291,11 @@ See the [trial limits](../plans/active/production-readiness.md#can-one-inventory
 
 ## Fast deadline (ruling R-19)
 
-`init` warns when the fast steps' `timeout_s` values sum past 480 s, and the gates file still
-loads. `verify` enforces the deadline on the steps it plans: a step still running at 480 s is
-killed and FAILs as a timeout, and a step not yet started FAILs too. Tests:
+A project can [set the fast deadline](ci-tools.md#set-the-fast-deadline). The default is 480 seconds.
+`init` warns if the step limits exceed it. At the deadline the active step fails with a timeout.
+Each pending step also fails.
 
+- `tests/fast_budget.rs` checks the default, a longer limit and an actual one-second timeout.
 - `tests/verify_runner.rs` `fast_tier_deadline_fails_remaining_steps`;
 - `src/commands/verify/tests.rs` `check_past_the_deadline_fails_with_timeout`;
 - `tests/fast_budget.rs`: an over-budget run prints the `budget:` line first and still runs;

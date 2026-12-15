@@ -19,10 +19,10 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::config::gates::{Action, FAST_DEADLINE_S};
+use crate::config::gates::Action;
 use crate::config::tools::{self, Installed, ToolsFile};
 use crate::exit::HarnessError;
-use crate::verify::plan::{Place, PlannedStep, Tier, Verdict};
+use crate::verify::plan::{Place, PlannedStep, Verdict};
 
 /// The variable that lets a local run use tools other than the pinned copies.
 pub(super) const ALLOW_UNPINNED: &str = crate::config::project::ALLOW_UNPINNED;
@@ -51,8 +51,12 @@ pub(super) struct Runtime<'a> {
 }
 
 impl<'a> Runtime<'a> {
-    pub(super) fn new(path: Option<&'a OsStr>, tier: Tier, started: Instant, place: Place) -> Self {
-        let limit = (tier == Tier::Fast).then(|| Duration::from_secs(u64::from(FAST_DEADLINE_S)));
+    pub(super) fn new(
+        path: Option<&'a OsStr>,
+        limit: Option<Duration>,
+        started: Instant,
+        place: Place,
+    ) -> Self {
         Self {
             path,
             started,
@@ -254,7 +258,12 @@ mod tests {
             tools_root,
             planned,
             policy,
-            &Runtime::new(path, Tier::Fast, Instant::now(), Place::Local),
+            &Runtime::new(
+                path,
+                Some(Duration::from_secs(480)),
+                Instant::now(),
+                Place::Local,
+            ),
         )
     }
 
@@ -416,7 +425,12 @@ mod tests {
         let fixture = fixture("expired_tier_absent");
         check_expired_fallback(fixture.root(), None);
         let planned = [program("step", Some("fake"), Verdict::Run)];
-        let mut runtime = Runtime::new(None, Tier::Fast, Instant::now(), Place::Local);
+        let mut runtime = Runtime::new(
+            None,
+            Some(Duration::from_secs(480)),
+            Instant::now(),
+            Place::Local,
+        );
         runtime.limit = Some(Duration::ZERO);
         let failure = super::check(
             fixture.root(),
@@ -441,7 +455,7 @@ mod tests {
         let planned = [program("step", Some("fake"), Verdict::Run)];
         let mut runtime = Runtime::new(
             Some(global.as_os_str()),
-            Tier::Fast,
+            Some(Duration::from_secs(480)),
             Instant::now(),
             Place::Local,
         );

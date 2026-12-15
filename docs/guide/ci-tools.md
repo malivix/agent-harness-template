@@ -261,9 +261,26 @@ The listing kept the same test on every successful run. Measure the actual worke
 A nonzero exit without findings also fails. A completed check that examined nothing gives `UNKNOWN`.
 Check the command and its inputs before changing a limit.
 
-The fast plan sums step limits after unit expansion. A sum above 480 seconds warns about possible
-overrun. The elapsed time determines whether the tier times out. Inspect the slow rows and cache misses.
+The fast plan sums step limits after unit expansion. A sum above the deadline warns about possible
+overrun. Elapsed time determines whether the tier times out. Inspect the slow rows and cache misses.
 Keep separate crate checks. A [combined check](#trial) can hide a missing dependency feature.
+
+### Set the fast deadline
+
+**Proposed (R-297).** The default is 480 seconds. Version 0.2.1 does not accept this option.
+After an upgrade, add `fast_deadline_s` to the existing `[repo]` table in `harness/project.toml`.
+Use a whole number from 1 to 3600. For example, this project needs ten minutes.
+
+```toml
+[repo]
+fast_deadline_s = 600
+```
+
+Review this change against the slowest measured cold run. In Git, the merge base sets the limit.
+At the trusted default tip, staged edits keep the committed limit. Without either trusted
+revision, the current project sets it. The limit covers fast verification, including
+tool probes. It does not extend individual step limits, setup, lock waits or the workflow timeout.
+Run `harness verify fast`. Inspect the budget warning and `timing.json` in the run folder.
 
 ## Compare Cargo workers
 

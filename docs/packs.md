@@ -21,7 +21,7 @@ The runner supports Rust, Python, TypeScript and Go. Every installation includes
 
 The runner merges root packs first, then unit packs, then core.
 If two packs define the same step ID in one tier, their definitions must agree.
-The fast tier has a 480 s deadline. Installation warns if the sum of step limits exceeds that time.
+The [fast deadline](guide/ci-tools.md#set-the-fast-deadline) defaults to 480 seconds. Installation warns if the sum of step limits exceeds that time.
 Check the steps that the runner selects for a change. Only the owner can change a time limit.
 
 ## Add a pack later

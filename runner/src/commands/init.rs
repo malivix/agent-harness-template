@@ -199,7 +199,10 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
     lines.extend(sync_and_lock(root, &mut lock)?);
     unfinished::end(root)?;
     lines.push(hooks_line(root, &settings.vcs, who)?);
-    lines.extend(budget_line(&merged)?);
+    lines.extend(budget_line(
+        &merged,
+        crate::config::project::Project::load(root)?.fast_deadline_s(),
+    )?);
     lines.push(format!(
         "init: {} files installed; packs {}; layout {}; vcs {}",
         lock.files.len(),
@@ -261,13 +264,16 @@ fn before_writing(error: HarnessError) -> HarnessError {
 /// The warning of a merged fast tier whose `timeout_s` values sum past the deadline (ruling
 /// R-19). `init` does not refuse it: `verify` keeps the deadline on the steps it plans, which
 /// in a monorepo are the changed units only.
-fn budget_line(merged: &crate::pack::merge::Merged) -> Result<Option<String>, HarnessError> {
-    use crate::config::gates::{FAST_DEADLINE_S, GatesFile};
+fn budget_line(
+    merged: &crate::pack::merge::Merged,
+    deadline: u32,
+) -> Result<Option<String>, HarnessError> {
+    use crate::config::gates::GatesFile;
     let total = GatesFile::from_toml(&merged.gates)?.fast_budget();
-    Ok((total > FAST_DEADLINE_S).then(|| {
+    Ok((total > deadline).then(|| {
         format!(
             "init: warning: the fast steps' timeout_s values sum to {total} s, over the \
-             {FAST_DEADLINE_S} s deadline of verify fast; a run that plans them all may FAIL \
+             {deadline} s deadline of verify fast; a run that plans them all may FAIL \
              with timeouts. Lower timeout_s in harness/gates.toml, or move steps to the full tier"
         )
     }))

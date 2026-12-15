@@ -4,7 +4,7 @@ Give a coding agent a task, a way to check the result and clear authority to act
 The Rust runner installs project instructions, checks, Git hooks and workflows for continuous integration (CI).
 Claude Code and Codex share the instructions. Their permission systems differ.
 
-**Status** · Version 0.1.0. Use a disposable project for an initial trial.
+**Status** · Version 0.2.0. Use a disposable project for an initial trial.
 The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
 To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
 The probe uses temporary projects. It needs no network, agent hook or owner reply.
@@ -21,12 +21,16 @@ See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration
 
 ### 1. Install the runner (once per machine)
 
-Use rustup to build the runner. Start Cargo in `runner/` so rustup can find the project's
+[Download a release](https://github.com/malivix/agent-harness-template/releases) and [install the binary and resources](RELEASE.md).
+See the [changelog](CHANGELOG.md) for upgrade notes. The binary install needs no Rust compiler.
+
+To build from source, use rustup. Start Cargo in `runner/` so rustup can find the project's
 [toolchain file](runner/rust-toolchain.toml). The target project can use another language.
 
 ```sh
 git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
-    (cd ~/src/agent-harness-template/runner && cargo install --locked --path .) &&
+    (cd ~/src/agent-harness-template/runner && cargo install --locked --path . --bin harness) &&
+    export HARNESS_TEMPLATE_DIR="$HOME/src/agent-harness-template" &&
     command -v harness
 ```
 
@@ -42,10 +46,10 @@ For compiler errors, see the [installation guide](docs/guide/README.md#2-install
 2. At the project root, run the command below. Replace the sample name and owner login.
 
 ```sh
-harness init --from ~/src/agent-harness-template --name my-project --owner @my-github-login
+harness init --name my-project --owner @my-github-login
 ```
 
-3. Check the report for files that need attention. Check the owner and both default branch settings.
+3. For packaged resources, apply the [matching CI pins](RELEASE.md#ci-without-a-runner-build) before pushing. Check the report for files that need attention. Check the owner and both default branch settings.
    The runner takes the current branch name. A work branch can give the wrong default.
 4. Compare the generated agent permissions with the previous settings.
    See the [adoption guide](docs/guide/README.md#31-a-project-with-its-own-files) for existing projects.
@@ -58,7 +62,7 @@ harness init --from ~/src/agent-harness-template --name my-project --owner @my-g
 | Folder of projects | `--layout multi-repo`. Repeat the installation in each project. |
 
 To choose packs yourself, add `--packs rust,typescript`. To add one later, run
-`harness upgrade --from ~/src/agent-harness-template --packs python`.
+`harness upgrade --packs python`.
 
 ### 3. Install the pinned tools and run the checks
 
@@ -104,7 +108,7 @@ Check the queue on the relevant branch. A different checkout can show a differen
 | Check before delivery | `harness verify fast` |
 | Run the separate full tier | `harness verify full` |
 | Compare generated files | `harness sync --check` |
-| Preview an upgrade | `harness upgrade --from ~/src/agent-harness-template --check` |
+| Preview an upgrade | `harness upgrade --check` |
 | Inspect local requests | `harness owner-queue list` |
 | Inspect local evidence without new proposals | `harness ledger verify`, then `harness improve --max 0` |
 

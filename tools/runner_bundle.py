@@ -16,13 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_runner
 
 RUNNER = Path(__file__).resolve().parents[1] / "runner"
-TARGETS = {
-    ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
-    ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
-    ("Darwin", "arm64"): "aarch64-apple-darwin",
-    ("Darwin", "x86_64"): "x86_64-apple-darwin",
-    ("Windows", "amd64"): "x86_64-pc-windows-msvc",
-}
 
 
 def sha256(path):
@@ -61,11 +54,23 @@ def native_header(binary, target):
         return False
 
 
+def doctor_ok(report, version):
+    lines = report.splitlines()
+    return (
+        len(lines) == 3
+        and lines[0] == f"runner: {version}"
+        and lines[1].startswith("git version ")
+        and lines[2].startswith("doctor: ok; no harness project here.")
+    )
+
+
 def package(revision, target, binary, destination):
     require(not os.path.lexists(destination), "output", "select an unused output path")
     host = platform.system(), platform.machine().lower()
     require(
-        TARGETS.get(host) == target, "platform", "build on the matching native worker"
+        ci_runner.TARGETS.get(host) == target,
+        "platform",
+        "build on the matching native worker",
     )
     require(
         ci_runner.REVISION.fullmatch(revision)
@@ -151,6 +156,13 @@ def package(revision, target, binary, destination):
             "revision",
             "rebuild the runner in this checkout",
         )
+        with tempfile.TemporaryDirectory() as outside:
+            report = subprocess.check_output(
+                [restored, "doctor"], cwd=outside, timeout=20, text=True
+            )
+            require(
+                doctor_ok(report, version), "doctor", "check Git and the native runner"
+            )
         (bundle / "manifest.json").write_text(
             json.dumps(info, sort_keys=True, indent=2) + "\n"
         )

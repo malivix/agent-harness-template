@@ -468,6 +468,7 @@ pub fn write_guarded(
             }
             write_file(&path, &output.text)?;
         }
+        #[cfg(unix)]
         if output.executable {
             make_executable(&path)?;
         }
@@ -576,11 +577,6 @@ fn make_executable(path: &Path) -> Result<(), HarnessError> {
         permissions.set_mode(permissions.mode() | 0o755);
         std::fs::set_permissions(path, permissions).map_err(|error| unwritable(path, &error))?;
     }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), HarnessError> {
     Ok(())
 }
 

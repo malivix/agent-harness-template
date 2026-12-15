@@ -16,13 +16,24 @@ from bounded_output import CHUNK_BYTES
 from ci_releases import MAX_ARCHIVE, cached_download, download, worker_cache
 from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
-RELEASE = (
-    "https://github.com/malivix/agent-harness-template/releases/download/runner-cache"
-)
+RELEASES = "https://github.com/malivix/agent-harness-template/releases/download"
+RELEASE_VERSION = "0.2.0"
+TARGETS = {
+    ("Linux", "x86_64"): "x86_64-unknown-linux-musl",
+    ("Linux", "aarch64"): "aarch64-unknown-linux-musl",
+    ("Darwin", "arm64"): "aarch64-apple-darwin",
+    ("Darwin", "x86_64"): "x86_64-apple-darwin",
+    ("Windows", "amd64"): "x86_64-pc-windows-msvc",
+}
+
+
+def release_name(target):
+    return f"harness-v{RELEASE_VERSION}-{target}"
+
 
 REVISION = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 DIGEST = re.compile(r"[a-f0-9]{64}")
-ARCHIVE_PIN = re.compile(rf"(github|file):({DIGEST.pattern})")
+ARCHIVE_PIN = re.compile(rf"(github|file|release):({DIGEST.pattern})")
 
 
 class Miss(Enum):
@@ -173,7 +184,14 @@ def restore_archive(candidate, revision, expected, archive):
             Path(__file__).resolve().parents[1],
             candidate.parents[1],
         )
-        url = f"{RELEASE}/{digest}.gz"
+        if source == "release":
+            host = os.uname()
+            target = TARGETS.get((host.sysname, host.machine))
+            if not target:
+                raise ImageError(Miss.BUILD)
+            url = f"{RELEASES}/v{RELEASE_VERSION}/{release_name(target)}.gz"
+        else:
+            url = f"{RELEASES}/runner-cache/{digest}.gz"
         if cache is None:
             accept(download(url))
         else:

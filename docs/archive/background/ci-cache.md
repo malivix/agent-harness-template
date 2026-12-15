@@ -4,10 +4,10 @@ Background research from the nexo project, dated 2026-11-30; kept unchanged. Lin
 
 Date: 2026-11-30
 Recheck: 2027-02-28
-Scope: caches and build settings for the `fast`, `full` and `scheduled` jobs on the self-hosted `ghaaf-ci` runners. Gate steps, their order and their programs are out of scope.
+Scope: caches and build settings for the `fast`, `full` and `scheduled` jobs on isolated workers. Gate steps, their order and their programs are out of scope.
 Status: research note, **Proposed**. The design below is the author's choice. The owner can change it.
 
-1. Question: which caches and build settings cut the wall time of nexo CI without a weaker check or a stale result?
+1. Question: which caches and build settings cut the wall time of the pilot CI without a weaker check or a stale result?
 2. Class: Small choice. Three sources at least, with a search log.
 3. Criteria: (a) every gate step still runs on the code under test; (b) no pull request can write a cache that main or another pull request restores; (c) a cached file never makes cargo skip a changed workspace crate; (d) the per-job wall time drops.
 4. Decision: the cache steps of `.github/workflows/ci.yml` and `scheduled.yml`, and [harness.md section 15.3](../../../template/docs/standards/harness.md#123-ci-caches).
@@ -15,7 +15,7 @@ Status: research note, **Proposed**. The design below is the author's choice. Th
 
 ## How to read this
 
-`[V]` means the claim was checked in this session against the named source or a command run here. `[U]` means unverified. Versions and commit SHAs come from the GitHub API on 2026-11-30. Baseline times come from CI run 46327076485 through `gh api repos/ghaaf-labs/nexo/actions/runs/46327076485/jobs` and the run log.
+`[V]` means the claim was checked in this session against the named source or a command run here. `[U]` means unverified. Versions and commit SHAs come from the GitHub API on 2026-11-30. Baseline times come from the job list and log of an earlier CI trial.
 
 ## Terms
 
@@ -40,7 +40,7 @@ Status: research note, **Proposed**. The design below is the author's choice. Th
 
 ### Baseline
 
-- Run 46327076485 took 5 min 52 s for `fast` and 5 min 56 s for `full`. `tools install` took 193 s in each job. [V: jobs API]
+- The baseline run took 5 min 52 s for `fast` and 5 min 56 s for `full`. `tools install` took 193 s in each job. [V: jobs API]
 - Inside `tools install`, cargo-deny took 67 s, cargo-llvm-cov 35 s and cargo-nextest 77 s to build. [V: run log]
 - `verify fast --ci` took 130 s and `verify full --ci` 154 s. Each held a merge-base build of 33.2 s and 33.4 s. [V: run log]
 - The full gate pass ran `test-integrity` in 23.4 s, `test-all` in 24.6 s and `diff-coverage` in 26.0 s. A report-only branch pass followed, since that branch changed the harness. [V: run log]
@@ -151,7 +151,7 @@ Inference: a pull request run reads main's caches only. Until main has run once 
 - Cargo book, profiles: https://doc.rust-lang.org/cargo/reference/profiles.html, read 2026-11-30.
 - Cargo book, build cache: https://doc.rust-lang.org/cargo/reference/build-cache.html, read 2026-11-30.
 - Cargo source, `src/compiler/fingerprint/mod.rs`: https://raw.githubusercontent.com/rust-lang/cargo/master/src/compiler/fingerprint/mod.rs, read 2026-11-30.
-- CI run 46327076485 of this repository, jobs API and log, read 2026-11-30.
+- Baseline CI run, jobs API and log, read 2026-11-30.
 - `xtask/src/verify/run_step.rs`, `xtask/src/commands/verify/base_run.rs`, `xtask/src/commands/tools_install.rs` and `harness/tools.toml` at origin/main 675919e, read 2026-11-30.
 
 ## Search log

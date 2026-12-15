@@ -1,0 +1,22 @@
+# The native matrix builds, lints and runs --version and doctor on each target.
+version = 1
+
+[target.x86_64-unknown-linux-musl]
+tier = 2
+job = "Runner bundles / build"
+
+[target.aarch64-unknown-linux-musl]
+tier = 2
+job = "Runner bundles / build"
+
+[target.x86_64-apple-darwin]
+tier = 2
+job = "Runner bundles / build"
+
+[target.aarch64-apple-darwin]
+tier = 2
+job = "Runner bundles / build"
+
+[target.x86_64-pc-windows-msvc]
+tier = 2
+job = "Runner bundles / build"

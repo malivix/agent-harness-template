@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(read(root, &vars(&[]), None, None).unwrap(), None);
         let push = vars(&[
             ("GITHUB_REF", "refs/heads/main"),
-            ("GITHUB_REPOSITORY", "ghaaf-labs/nexo"),
+            ("GITHUB_REPOSITORY", "example-org/sample"),
         ]);
         assert_eq!(read(root, &push, None, None).unwrap(), None);
     }
@@ -313,7 +313,7 @@ mod tests {
     fn head_only_read_of_push_run_gives_none() {
         let push = vars(&[
             ("GITHUB_REF", "refs/heads/main"),
-            ("GITHUB_REPOSITORY", "ghaaf-labs/nexo"),
+            ("GITHUB_REPOSITORY", "example-org/sample"),
         ]);
         assert_eq!(read_head(Path::new("."), &push, None).unwrap(), None);
         assert_eq!(read_head(Path::new("."), &vars(&[]), None).unwrap(), None);

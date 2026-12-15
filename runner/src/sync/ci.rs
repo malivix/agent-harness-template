@@ -215,7 +215,7 @@ fn image_arguments<'a>(
         'help:' ' set `runner_fingerprint` to a lowercase SHA-256 digest and supply `template_repo` \
         and a full `runner_rev` for an installed `harness`' >&2 && exit 1";
     const ARCHIVE_ERROR: &str = "printf '%s%s\\n' 'runner-archive:' ' invalid `runner_archive`' \
-        'help:' ' use `file:SHA256` or `github:SHA256` with a lowercase digest' >&2 && exit 1";
+        'help:' ' use `file:SHA256`, `release:SHA256` or `github:SHA256` with a lowercase digest' >&2 && exit 1";
     let Some(Ok(revision)) = runner_rev(project) else {
         return Err(ERROR);
     };
@@ -1191,6 +1191,7 @@ mod tests {
             String::new(),
             format!("file:{}", "c".repeat(64)),
             format!("github:{}", "d".repeat(64)),
+            format!("release:{}", "e".repeat(64)),
         ] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);

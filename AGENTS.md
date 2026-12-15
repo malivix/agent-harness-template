@@ -28,10 +28,17 @@ The agent harness template: the `harness` runner, the template files and the lan
 ## Where things live
 
 - The runner crate: `runner/` (its notes: `runner/NOTES.md`). Template files a project gets: `template/`. Language packs: `packs/`. Upgrade migrations: `migrations/`.
-- Design: `docs/design.md`. Rulings: `docs/rulings.md`. Adoption guide and stage notes: `docs/guide/`. Provenance of every nexo item: `docs/provenance.toml`.
+- Design: `docs/design.md`. Rulings: `docs/rulings.md`. Adoption guide and stage notes: `docs/guide/`. Source provenance: `docs/provenance.toml`.
 - This repo's own harness: `harness/`, hand-written from a core-only init with the runner steps in `harness/gates.toml`.
 
 ## How to work
+
+**Public repository**
+
+- Keep this public template independent of downstream projects. Use synthetic data and generic examples.
+- Keep downstream names, URLs, paths, worker labels, infrastructure details, credentials and logs out of code, fixtures, docs, prompts, PRs and releases.
+- Run template CI on public hosted workers. Test private caches and deployments in each adopting project. Never connect this repository to their infrastructure.
+- Inspect release contents before publication. Include only public installation resources and verified builds of this repository.
 
 1. Read the task, the design section it touches, and the rulings.
 2. Write the failing test, see it fail, then the code.

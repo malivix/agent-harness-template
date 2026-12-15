@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn reads_user_owners_only() {
-        let text = "# owners\n* @malivix @ghaaf-labs/core dev@example.com # note\n\
+        let text = "# owners\n* @malivix @example-org/core dev@example.com # note\n\
                     /odd#name @other\n";
         assert_eq!(owners(text, "a.rs"), ["malivix"]);
         assert_eq!(owners(text, "odd#name"), ["other"]);

@@ -74,7 +74,7 @@ impl NextCi {
         }
         if !archive.is_empty() && !is_archive_pin(archive) {
             return Err(invalid(
-                "use `file:` or `github:` and a lowercase SHA-256 digest for `runner_archive`",
+                "use `file:`, `release:` or `github:` and a lowercase SHA-256 digest for `runner_archive`",
             ));
         }
         Ok(())
@@ -91,5 +91,5 @@ pub(crate) fn is_digest(value: &str) -> bool {
 
 /// Only a known source and a lowercase digest can enter the CI command.
 pub(crate) fn is_archive_pin(value: &str) -> bool {
-    matches!(value.split_once(':'), Some(("file" | "github", hash)) if is_digest(hash))
+    matches!(value.split_once(':'), Some(("file" | "github" | "release", hash)) if is_digest(hash))
 }

@@ -5,9 +5,10 @@ description: Cover a missing behavior or regression before changing code.
 
 # Test one behavior
 
-1. Name a wrong result that current tests miss.
-2. For another input, extend an existing case table when possible.
-   Add a separate test only for a distinct behavior or a required test layer.
+1. Reuse a test that exposes the defect.
+2. If coverage is missing, prefer one table row that also catches a wrong fix.
+   Vary a constant column that affects the result.
+   Use separate tests only for distinct behaviors or required layers.
 3. Name the behavior. Test the lowest layer that exposes the fault.
    Assert the caller’s result against a literal from the task or spec.
 4. Run that case. Confirm the intended failure. Fix setup errors first.

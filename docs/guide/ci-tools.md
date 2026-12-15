@@ -385,6 +385,11 @@ Update the [changelog](../../CHANGELOG.md). Check the PR, independent review and
 5. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
 6. Publish only after review. Verify the public download and run generated CI with the release pins. Never replace a published asset. Use a new version for corrections.
 
+If the build workflow fails, fix it on main. Keep the tag in place.
+Retry with `gh workflow run runner-bundles.yml --ref main -f release_tag=TAG -f release_commit=FULL_COMMIT_ID`.
+Check both commits. The run identifies the workflow on main. The artifact names and manifest identify the tagged source.
+Use a new version if the source needs a fix.
+
 ## Prepare a runner bundle
 
 **Proposed.** Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit.

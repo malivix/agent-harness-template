@@ -2,6 +2,13 @@ name: Runner bundles
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing annotated tag to rebuild from main (leave both fields blank for a test build)
+        type: string
+      release_commit:
+        description: Full commit ID for that tag
+        type: string
   push:
     tags: ['v*']
   pull_request:
@@ -49,9 +56,39 @@ jobs:
       CARGO_INCREMENTAL: '0'
       TARGET: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ (github.ref_type == 'tag' || inputs.release_tag != '') && '0' || '1' }}
           persist-credentials: false
+      - &select-source
+        name: Check the release tag and commit before building
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUILD_REV: ${{ inputs.release_commit }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ -n "$RELEASE_TAG" || -n "$BUILD_REV" ]]; then
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test "$GITHUB_REF" = refs/heads/main
+            test -n "$RELEASE_TAG"
+            test -n "$BUILD_REV"
+          else
+            BUILD_REV="$GITHUB_SHA"
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then RELEASE_TAG=${GITHUB_REF#refs/tags/}; fi
+          fi
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            ref="refs/tags/$RELEASE_TAG"
+            test "$(git cat-file -t "$ref")" = tag
+            test "$(git rev-parse "$ref^{commit}")" = "$BUILD_REV"
+            git merge-base --is-ancestor "$BUILD_REV" "$GITHUB_SHA"
+            git checkout --detach "$BUILD_REV"
+            test "$RELEASE_TAG" = "v$(tr -d '\r\n' < VERSION)"
+          fi
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "BUILD_REV=$BUILD_REV" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: '1.100.0'
@@ -59,10 +96,7 @@ jobs:
       - name: Build the checked out revision
         working-directory: runner
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < ../VERSION)"
-          fi
+          test "$(git rev-parse HEAD)" = "$BUILD_REV"
           target_args=()
           binary=target/release/harness
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -76,12 +110,13 @@ jobs:
             binary+=.exe
           fi
           cargo build --locked --release --bin harness "${target_args[@]}"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            cp "$binary" "$RUNNER_TEMP/first-build"
-            cargo clean --release "${target_args[@]}"
-            test ! -f "$binary"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            # Rebuild at the same path with no prior host or target output.
+            test ! -e target.first
+            mv target target.first
+            test ! -e target
             cargo build --offline --locked --release --bin harness "${target_args[@]}"
-            cmp "$RUNNER_TEMP/first-build" "$binary"
+            cmp "target.first/${binary#target/}" "$binary"
           fi
           cargo clippy --locked --offline --release --bin harness "${target_args[@]}" -- -D warnings
       - name: Verify the native bundle and run doctor
@@ -95,18 +130,18 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           TEST_HARNESS_BINARY="$binary" TEST_HARNESS_TARGET="$TARGET" \
             "$python" -B -m unittest tools.test_runner_bundle
-          "$python" -I -B tools/runner_bundle.py "$GITHUB_SHA" "$TARGET" "$binary" "$RUNNER_TEMP/bundle"
+          "$python" -I -B tools/runner_bundle.py "$BUILD_REV" "$TARGET" "$binary" "$RUNNER_TEMP/bundle"
       - name: Save for owner review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: harness-${{ github.sha }}-${{ matrix.target }}
+          name: harness-${{ env.BUILD_REV }}-${{ matrix.target }}
           path: ${{ runner.temp }}/bundle/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
   assemble:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -114,25 +149,24 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
+      - *select-source
       - name: Download only this run's native builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --pattern 'harness-*' -D "$RUNNER_TEMP/builds"
       - name: Check the release set twice
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$BUILD_REV"
           for output in assets repeat; do
-            python3 -I -B tools/release_assets.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/builds" "$output"
+            python3 -I -B tools/release_assets.py "$RELEASE_TAG" "$RUNNER_TEMP/builds" "$output"
           done
           diff -qr assets repeat
           (cd assets && sha256sum --check SHA256SUMS)
       - name: Save verified files for owner publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ github.sha }}
+          name: release-${{ env.BUILD_REV }}
           path: assets/
           if-no-files-found: error
           compression-level: 0

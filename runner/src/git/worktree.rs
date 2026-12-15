@@ -1,4 +1,4 @@
-//! Worktree helpers for `workon` (harness.md section 4.2).
+//! Worktree helpers for builds and `workon` (harness.md section 4.2).
 //!
 //! Each helper runs git as a program with an argument list. A path or a start ref that git
 //! takes from the caller follows `--end-of-options`, so git never reads it as an option.
@@ -68,6 +68,15 @@ fn refusal_of(output: &std::process::Output) -> Result<(), String> {
     }
 }
 
+const LIST: &[&str] = &["worktree", "list", "--porcelain", "-z"];
+
+/// Prepare the registration check for a bounded build or inventory.
+pub(crate) fn list_command(root: &Path) -> std::process::Command {
+    let mut list = super::command(root, super::Index::Drop);
+    list.args(LIST);
+    list
+}
+
 /// Each worktree of the repository at `root`, main checkout first, as its branch and path.
 ///
 /// The branch is the short name, `(detached)` for a detached `HEAD` or `(bare)` for a bare
@@ -77,7 +86,7 @@ fn refusal_of(output: &std::process::Output) -> Result<(), String> {
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails.
 pub fn worktrees(root: &Path) -> Result<Vec<(String, PathBuf)>, HarnessError> {
-    let text = run_ok(root, &["worktree", "list", "--porcelain", "-z"])?;
+    let text = run_ok(root, LIST)?;
     let mut found = Vec::new();
     let mut current: Option<(String, PathBuf)> = None;
     for field in text.split('\0') {

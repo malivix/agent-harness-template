@@ -251,8 +251,8 @@ pub(super) fn merge_base_with<T>(
     check: &mut crate::checks::CheckRun,
     decode: impl FnOnce(String) -> Result<T, HarnessError>,
 ) -> Result<Option<T>, HarnessError> {
-    let dir = check.measure(Phase::BaseCheckout, |_, _| {
-        Inventory::Rust.checkout(root, base)
+    let dir = check.measure(Phase::BaseCheckout, |deadline, _| {
+        Inventory::Rust(deadline).checkout(root, base)
     })?;
     let listing = if dir.join("Cargo.toml").is_file() {
         check

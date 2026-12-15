@@ -376,7 +376,7 @@ fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError>
     let name = prefix
         .file_name()
         .ok_or_else(|| checkout_error("missing folder name"))?;
-    git::reserve_checkout(&resolved.join(name)).map_err(failed)
+    base::reserve_build(root, &resolved.join(name), None, failed)
 }
 
 /// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`
@@ -506,6 +506,8 @@ fn build_then_run(
         .args([
             "build",
             "--locked",
+            "--color",
+            "never",
             "--profile",
             profile,
             "-p",
@@ -568,7 +570,7 @@ fn run_build(build: &mut Command, sha: &str) -> Result<(), HarnessError> {
     match bounded_output(build, deadline, OutputMode::Capture) {
         Ok(Listing::Output(output)) if output.status == Some(0) => Ok(()),
         Ok(Listing::Output(output)) => Err(failed(
-            last_line(&output.stderr),
+            cargo_diagnostic(&output.stderr),
             "check the compiler diagnostic against the merge base",
         )),
         Ok(Listing::StartError(error)) => Err(failed(
@@ -615,9 +617,32 @@ fn text_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+const DIAGNOSTIC_BYTES: usize = 4096;
+
+/// Cargo often ends stderr with an error count. Prefer a compiler error and
+/// its location when both fit in the tail. Never include a source excerpt.
+fn located_error(bytes: &[u8]) -> Option<String> {
+    let start = bytes.len().saturating_sub(DIAGNOSTIC_BYTES);
+    let mut lines = bytes[start..].split(|byte| *byte == b'\n');
+    // A clipped source line can start with the word "error".
+    if start > 0 && bytes[start - 1] != b'\n' {
+        lines.next();
+    }
+    for (message, next) in lines.clone().zip(lines.skip(1)) {
+        let location = next.trim_ascii_start();
+        if (message.starts_with(b"error: ") || message.starts_with(b"error[E"))
+            && location.starts_with(b"--> ")
+        {
+            let message = String::from_utf8_lossy(message);
+            let location = String::from_utf8_lossy(location);
+            return Some(format!("{message} {location}"));
+        }
+    }
+    None
+}
+
 /// Bound the displayed tail before decoding. A single line can fill the stream.
-fn last_line(bytes: &[u8]) -> String {
-    const TAIL_BYTES: usize = 4096;
+fn cargo_diagnostic(bytes: &[u8]) -> String {
     let Some(line) = bytes
         .rsplit(|byte| *byte == b'\n')
         .map(<[u8]>::trim_ascii_end)
@@ -625,8 +650,14 @@ fn last_line(bytes: &[u8]) -> String {
     else {
         return "no Cargo diagnostic".to_owned();
     };
-    let start = line.len().saturating_sub(TAIL_BYTES);
+    let start = line.len().saturating_sub(DIAGNOSTIC_BYTES);
     let mut text = String::from_utf8_lossy(&line[start..]).into_owned();
+    if text.starts_with("error: could not compile ")
+        && text.contains(" previous error")
+        && let Some(message) = located_error(bytes)
+    {
+        text = message;
+    }
     text.retain(|ch| !ch.is_control() && !matches!(ch, '\u{2028}' | '\u{2029}'));
     if start > 0 {
         format!("... {text}")
@@ -651,6 +682,46 @@ mod tests {
     use super::*;
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
+
+    #[test]
+    fn base_build_shows_the_first_located_error_instead_of_the_count() {
+        let log = b"warning: unused import\n --> src/a.rs:1:2\n\
+            error[E0425]: missing item\r\n  --> src/lib.rs:5:4\r\n\
+            5 | private source line\nerror: other failure\n --> src/bin.rs:3:8\n\
+            error: could not compile `demo` (lib) due to 2 previous errors\n";
+        assert_eq!(
+            cargo_diagnostic(log),
+            "error[E0425]: missing item --> src/lib.rs:5:4"
+        );
+        let fault = b"error: planted\n  --> src/main.rs:1:1\n\
+            error: could not compile `demo` (bin) due to 1 previous error; 1 warning emitted\n";
+        assert_eq!(
+            cargo_diagnostic(fault),
+            "error: planted --> src/main.rs:1:1"
+        );
+    }
+
+    #[test]
+    fn base_build_keeps_other_diagnostics_and_omits_source_lines() {
+        let input = "error: old\n --> old.rs:1:1\nsource text\nfinal diagnostic\n";
+        assert_eq!(cargo_diagnostic(input.as_bytes()), "final diagnostic");
+        let summary = "error: could not compile `demo` (lib) due to 1 previous error";
+        let without_location = format!("error: planted\n1 | private source line\n{summary}");
+        assert_eq!(cargo_diagnostic(without_location.as_bytes()), summary);
+        let long = format!("error: {}\n --> old.rs:1:1\n{summary}", "x".repeat(8192));
+        assert_eq!(cargo_diagnostic(long.as_bytes()), summary);
+    }
+
+    #[test]
+    fn base_build_reads_only_complete_diagnostics_in_the_tail() {
+        let summary = "error: could not compile `demo` (lib) due to 1 previous error";
+        let partial = format!("error: false\n --> other.rs:1:2\n{summary}");
+        let line = format!("source text {partial: <4096}");
+        assert_eq!(cargo_diagnostic(line.as_bytes()), summary);
+        let mut bytes = vec![0xff; 8192];
+        bytes.extend_from_slice(format!("\nerror: real\n --> lib.rs:4:2\n{summary}").as_bytes());
+        assert_eq!(cargo_diagnostic(&bytes), "error: real --> lib.rs:4:2");
+    }
 
     #[test]
     fn only_a_small_workspace_with_a_release_profile_opts_in() {

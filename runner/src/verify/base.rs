@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::exit::HarnessError;
-use crate::verify::plan::Tier;
+use crate::git;
+use crate::verify::plan::{Place, Tier};
+use crate::verify::run_step::{Deadline, Listing, OutputMode, bounded_output};
 
 mod base_facts;
 pub use base_facts::{BaseFacts, Engine};
@@ -40,6 +42,70 @@ pub const NO_CORE_STEP: &str = "no core step of the merge base runs in this tier
 /// The step IDs that run from the merge-base build: the core checks of harness.md section
 /// 15.1. The branch build runs them only as report rows.
 pub const CORE_STEPS: &[&str] = &["commits", "test-integrity", "protected-diff"];
+
+/// Keep compilation paths stable across runs. Only the name repeats.
+/// Git can still own a missing path after an interrupted checkout.
+pub(crate) fn reserve_build(
+    root: &Path,
+    path: &Path,
+    deadline: Option<Deadline>,
+    failed: fn(std::io::Error) -> HarnessError,
+) -> Result<PathBuf, HarnessError> {
+    match git::reserve_directory(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return git::reserve_checkout(path).map_err(failed);
+        }
+        Err(error) => return Err(failed(error)),
+    }
+    let registered = registered_path(root, path, deadline);
+    if matches!(registered, Ok(false)) {
+        return Ok(path.to_owned());
+    }
+    // Drop only the empty reservation, never a Git registration or its contents.
+    std::fs::remove_dir(path).map_err(failed)?;
+    registered?;
+    git::reserve_checkout(path).map_err(failed)
+}
+
+/// A timed inventory keeps its own deadline. Otherwise apply the existing
+/// base setup limit to Git alone. Keep both raw streams out of the report.
+fn registered_path(
+    root: &Path,
+    path: &Path,
+    deadline: Option<Deadline>,
+) -> Result<bool, HarnessError> {
+    let limit = deadline.unwrap_or_else(|| Deadline {
+        start: std::time::Instant::now(),
+        limit: std::time::Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S)),
+        place: Place::Ci,
+    });
+    let failed = |reason: String| HarnessError::Environment {
+        what: format!("base-checkout: git worktree list failed: {reason}"),
+        install: "check the worktree registrations before retrying".to_owned(),
+    };
+    let mut query = git::worktree::list_command(root);
+    let output = match bounded_output(&mut query, limit, OutputMode::Capture)
+        .map_err(|error| failed(error.to_string()))?
+    {
+        Listing::StartError(error) => return Err(git::start_error(&error)),
+        Listing::Output(output) if output.status == Some(0) => output.stdout,
+        Listing::Output(_) => return Err(failed("unsuccessful exit".to_owned())),
+    };
+    let reserved = path
+        .canonicalize()
+        .map_err(|error| failed(error.to_string()))?;
+    for field in output.split(|byte| *byte == 0) {
+        if let Some(name) = field.strip_prefix(b"worktree ") {
+            let name = String::from_utf8_lossy(name);
+            let dir = Path::new(name.as_ref());
+            if dir == path || dir.canonicalize().is_ok_and(|actual| actual == reserved) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
 
 /// Keep both Cargo output paths in a new folder owned by the disposable worktree.
 /// A global `build.build-dir` can otherwise share intermediates even with `--target-dir`.

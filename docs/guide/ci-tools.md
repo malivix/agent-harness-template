@@ -235,6 +235,17 @@ Keep the merge-base build separate. Check the [branch trial](../plans/active/pro
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
   Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
 
+### Reuse compiler work for the base verifier
+
+A job that builds the base runner tries `$RUNNER_TEMP/ci-base` first.
+If the folder exists or Git lists that path, the job uses a unique name.
+Each build starts with empty Cargo output. The [local trial](../plans/active/2026-12-15-feedback.md#can-the-base-verifier-reuse-compiler-work)
+used a separate disk cache for verifier builds.
+
+The base build ignores `RUSTC_WRAPPER` from the branch. It reads the worker's
+`$CARGO_HOME/config.toml`. Keep the verifier cache private to trusted builds.
+Do not share it with PR writers. No cache is required.
+
 ### Keep the Rust test inventory warm
 
 **Proposed (R-295).** Each base listing needs fresh sources and Cargo output.

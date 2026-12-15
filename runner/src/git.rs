@@ -684,6 +684,14 @@ pub(crate) fn status_with_head(root: &Path) -> Command {
     status
 }
 
+/// Resolve the local commit under the caller's deadline.
+pub(crate) fn head_command(root: &Path) -> Command {
+    let mut head = command(root, Index::Drop);
+    head.env("GIT_NO_LAZY_FETCH", "1")
+        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+    head
+}
+
 /// List the recursive tree in Git order with modes and NUL separators.
 pub(crate) fn tree_records(root: &Path, commit: &str) -> Option<Command> {
     if !is_object_id(commit) {

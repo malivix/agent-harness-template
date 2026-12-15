@@ -5514,3 +5514,26 @@ Repeat in an offline Linux ARM64 container with a SHA-256 Git repository.
 The median of five focused runs was 63 ms. Add 25,000 tracked empty text files in 250 directories.
 The median rose to 133 ms. Each of the ten runs failed with all 307 positions at the correct tree entry.
 An uncommitted source edit kept the failure and suppressed the list.
+
+## Do large link reports survive a copy?
+
+Use Lychee 0.24.2 offline on macOS with Markdown from two pinned projects.
+Use temporary Git trees with placeholders for other files. Map selected URLs to one missing local file.
+Run the [focused scheduled check and local decoder](../../guide/ci-tools.md#find-failed-links-in-a-scheduled-run)
+three times per case. Compare every path, result type, line and column with the original stdout.
+
+| Project and selection | Positions | v1 bytes | Displayed bytes | Decoded |
+| --- | ---: | ---: | ---: | ---: |
+| ci-runners 685eb129, all HTTP links | 4 | 163 | 163 | 4 |
+| Titan eb517bdc, organization and local service links | 305 | 2,384 | 2,384 | 305 |
+| Titan eb517bdc, all HTTP links | 757 | 5,274 | 3,700 | 757 |
+
+Each check failed. The large case used v2. Grouping by column would take 5,811 bytes.
+Storing only line differences with all columns would take 4,183 bytes.
+The simulated responses measure report size and recovery. Actual HTTP outcomes remain unknown.
+
+On offline Linux ARM64, repeat the decoder trial in SHA-1 and SHA-256 Git repositories.
+Include a symbolic link, unusual names and repeated positions. Accept 4,096 bytes and 1,024 positions.
+Reject one more byte or position. The decoder recovered all 206 valid lists.
+It rejected 406 invalid cases with no stdout, including 200 edits and 200 cuts.
+Verify a real hosted scheduled failure before relying on the copy path.

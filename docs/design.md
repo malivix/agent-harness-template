@@ -414,6 +414,8 @@ Each new item starts as a report in CI or a scheduled job.
   For the core scheduled link check, keep errors and timeouts in the CI log as
   [source positions](guide/ci-tools.md#find-failed-links-in-a-scheduled-run) at the measured commit (R-282).
   Suppress raw tool output there. Keep the check result even if the positions are unavailable.
+  Keep v1 when it fits. Otherwise use line differences with a checksum within the same limits.
+  Resolve positions locally against the recorded Git commit with `harness link-locations` (R-283).
 - Within each repository, the runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
   It counts a clean commit once. Without one, it counts a named session once. Unidentified attempts cannot establish recurrence.
   A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.

@@ -1,5 +1,9 @@
 //! Compact diagnostics for the scheduled QM-82 step. The raw streams stay in the run folder.
 
+mod decode;
+pub(in crate::commands) use decode::run;
+pub use decode::{copy_link_input, read_link_report};
+
 use super::{Action, Step, logs, run_step};
 use crate::{git, sha256};
 use std::collections::BTreeMap;
@@ -41,6 +45,14 @@ impl<'a> Report<'a> {
         Self {
             head,
             line: UNAVAILABLE.to_owned(),
+        }
+    }
+
+    pub(super) fn fix(&self) -> &'static str {
+        if self.line == UNAVAILABLE {
+            "fix: run cargo xtask verify scheduled --step links-online at this commit"
+        } else {
+            "fix: save this FAIL line and run cargo xtask link-locations < report.txt at this commit"
         }
     }
 
@@ -86,6 +98,8 @@ struct Span {
 
 // One CI display line, as for step_results. Do not retain a partial list.
 const DISPLAY_BYTES: usize = 4096;
+// Keep the original cap even when shorter encodings would fit more positions.
+const MAX_POSITIONS: usize = 1024;
 // Limit the additional JSON parse. The original log is independent of this display.
 const MAX_REPORT_BYTES: usize = 8 * 1024 * 1024;
 
@@ -99,89 +113,111 @@ fn locations(
         return None;
     }
     let summary = parse(bytes)?;
-    let mut list = git::tree_records(root, &head.commit)?;
+    let tree = read_tree(root, &head.commit, deadline)?;
+    let indexes = source_indexes(&tree, &summary);
+    let line = render(&head.commit, bytes, summary, &indexes)?;
+    clean_at_commit(root, &head.commit, deadline).then_some(line)
+}
+
+fn read_tree(root: &Path, commit: &str, deadline: run_step::Deadline) -> Option<Vec<u8>> {
+    let mut list = git::tree_records(root, commit)?;
+    list.env("GIT_NO_LAZY_FETCH", "1");
     let run_step::Listing::Output(tree) = run_step::list_output(&mut list, Some(deadline)).ok()?
     else {
         return None;
     };
-    if tree.status != Some(0) || !tree.stdout.ends_with(&[0]) {
-        return None;
-    }
-    let indexes = source_indexes(&tree.stdout, &summary)?;
-    let line = render(&head.commit, bytes, summary, &indexes)?;
-    clean_at_commit(root, &head.commit, deadline).then_some(line)
+    (tree.status == Some(0) && tree.stdout.ends_with(&[0])).then_some(tree.stdout)
 }
 
 fn parse(bytes: &[u8]) -> Option<Summary> {
     let summary: Summary = serde_json::from_slice(bytes).ok()?;
     let count = summary.errors.checked_add(summary.timeouts)?;
-    if count == 0 || count > summary.total || count > DISPLAY_BYTES / 4 {
+    if count == 0 || count > summary.total || count > MAX_POSITIONS {
         return None;
     }
     Some(summary)
 }
 
-/// Count every Git entry, including links. Only normal files can supply positions.
-fn source_indexes<'a>(tree: &'a [u8], summary: &Summary) -> Option<BTreeMap<&'a [u8], usize>> {
-    let mut indexes = BTreeMap::new();
-    for (index, record) in tree.split(|byte| *byte == 0).enumerate() {
-        if record.starts_with(b"100644 blob ") || record.starts_with(b"100755 blob ") {
-            let path = record.splitn(2, |byte| *byte == b'\t').nth(1)?;
-            if let Ok(name) = std::str::from_utf8(path)
-                && (summary.error_map.contains_key(name) || summary.timeout_map.contains_key(name))
-            {
-                indexes.insert(path, index + 1);
+/// Keep the one-based Git index even across symlinks and submodules.
+fn sources(tree: &[u8]) -> impl Iterator<Item = (usize, &str)> {
+    tree.split(|byte| *byte == 0)
+        .enumerate()
+        .filter_map(|(index, record)| {
+            if !record.starts_with(b"100644 blob ") && !record.starts_with(b"100755 blob ") {
+                return None;
             }
-        }
-    }
-    Some(indexes)
+            let path = record.splitn(2, |byte| *byte == b'\t').nth(1)?;
+            Some((index + 1, std::str::from_utf8(path).ok()?))
+        })
 }
 
+fn source_indexes<'a>(tree: &'a [u8], summary: &Summary) -> BTreeMap<&'a str, usize> {
+    let mut indexes = BTreeMap::new();
+    for (index, path) in sources(tree) {
+        if summary.error_map.contains_key(path) || summary.timeout_map.contains_key(path) {
+            indexes.insert(path, index);
+        }
+    }
+    indexes
+}
+
+/// Build both forms in one sorted pass. Only v2 needs a trailing checksum.
 fn render(
     commit: &str,
     bytes: &[u8],
     summary: Summary,
-    indexes: &BTreeMap<&[u8], usize>,
+    indexes: &BTreeMap<&str, usize>,
 ) -> Option<String> {
-    let mut line = format!("Link locations v1 {commit} {}", sha256::hex(bytes));
+    let digest = sha256::hex(bytes);
+    let mut plain = format!("Link locations v1 {commit} {digest}");
+    let mut compact = format!("Link locations v2 {commit} {digest}");
     for (kind, expected, map) in [
         ('E', summary.errors, summary.error_map),
         ('T', summary.timeouts, summary.timeout_map),
     ] {
-        let count = append_positions(&mut line, kind, map, indexes)?;
-        if count != expected {
-            return None;
-        }
-    }
-    Some(line)
-}
-
-fn append_positions(
-    line: &mut String,
-    kind: char,
-    map: BTreeMap<String, Vec<Entry>>,
-    indexes: &BTreeMap<&[u8], usize>,
-) -> Option<usize> {
-    let mut seen = 0;
-    for (path, mut entries) in map {
-        let index = indexes.get(path.as_bytes())?;
-        if entries.is_empty() {
-            return None;
-        }
-        seen += entries.len();
-        entries.sort_unstable_by(|left, right| left.span.cmp(&right.span));
-        write!(line, " {kind}{index}:").ok()?;
-        for (i, entry) in entries.iter().enumerate() {
-            if i > 0 {
-                line.push(',');
-            }
-            write!(line, "{}.{}", entry.span.line, entry.span.column).ok()?;
-            if line.len() > DISPLAY_BYTES {
+        let mut seen = 0;
+        for (path, mut entries) in map {
+            let index = indexes.get(path.as_str())?;
+            if entries.is_empty() || entries.len() > expected - seen {
                 return None;
             }
+            seen += entries.len();
+            entries.sort_unstable_by(|left, right| left.span.cmp(&right.span));
+            write!(plain, " {kind}{index}:").ok()?;
+            write!(compact, " {kind}{index}:").ok()?;
+            append_positions(&mut plain, &mut compact, &entries)?;
+        }
+        if seen != expected {
+            return None;
         }
     }
-    Some(seen)
+    if plain.len() <= DISPLAY_BYTES {
+        return Some(plain);
+    }
+    let checksum = sha256::hex(compact.as_bytes());
+    write!(compact, " {checksum}").ok()?;
+    (compact.len() <= DISPLAY_BYTES).then_some(compact)
+}
+
+/// Restart both coordinates at each source and each kind. A zero line
+/// difference preserves two occurrences at the same position.
+fn append_positions(plain: &mut String, compact: &mut String, entries: &[Entry]) -> Option<()> {
+    let mut previous = (0, 0);
+    for entry in entries {
+        let line = entry.span.line.get();
+        let column = entry.span.column.get();
+        if previous.0 != 0 {
+            plain.push(',');
+            compact.push(',');
+        }
+        write!(plain, "{line}.{column}").ok()?;
+        write!(compact, "{}", line.checked_sub(previous.0)?).ok()?;
+        if column != previous.1 {
+            write!(compact, ".{column}").ok()?;
+        }
+        previous = (line, column);
+    }
+    Some(())
 }
 
 /// Match the gate's clean checkout rule within the remaining step time.

@@ -19,7 +19,9 @@ Use the Go pack with the project standards.
 | `test-lists` | `go test -list . ./...` | QM-40 | report |
 
 Each step runs in the module folder.
-The full race check runs in each Go module. It needs a [supported platform and cgo](https://go.dev/doc/articles/race_detector#Requirements).
+The full race check runs in each configured Go module.
+Compare the `go.mod` paths with the `go-race` steps in `harness/gates.toml`.
+The check needs a [supported platform and cgo](https://go.dev/doc/articles/race_detector#Requirements).
 Install a C compiler on systems other than macOS.
 The detector can only find races on paths that the tests run.
 

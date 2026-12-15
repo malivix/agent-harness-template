@@ -343,12 +343,12 @@ fn the_typescript_format_step_checks_code_files_only() {
 #[test]
 fn go_race_checks_each_module_in_full_only() {
     let go = pack("go");
-    let apps = ["api", "jobs"].map(|name| Application {
+    let applications = ["api", "jobs"].map(|name| Application {
         pack: &go,
         unit: unit(name, &format!("services/{name}")),
         new: true,
     });
-    let merged = merge(&apps, "main").unwrap();
+    let merged = merge(&applications, "main").unwrap();
     let gates = GatesFile::from_toml(&merged.gates).unwrap();
     let quality = QualityFile::from_toml(&merged.quality).unwrap();
     for name in ["api", "jobs"] {

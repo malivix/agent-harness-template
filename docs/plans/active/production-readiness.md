@@ -5315,3 +5315,9 @@ Moving the second write after the channel receive fixed it.
 
 The two-module run used warm build caches. A clean test took about 1.3 seconds per module.
 This trial does not measure large repositories or show that untested paths are race-free.
+
+**Nested modules (R-274).** With `go.mod` at the root, `apps` and `apps/api`, the first revision created only the root test.
+Run `cargo test --locked --offline --lib nested_go_modules` in `runner/`. Expect `test result: ok. 1 passed`.
+Both initial setup and a later Go pack addition now give each folder a fast test and a full race check.
+A local full run caught a race only in `apps/api`. All three race checks passed after the repair.
+Automatic placement does not extend below depth two. Check existing unit lists before upgrade.

@@ -10,9 +10,10 @@ The runner supports Rust, Python, TypeScript and Go. Every installation includes
 ## Where a pack applies
 
 1. If a detection file exists at the root, the pack applies there.
-2. Otherwise, a pack with `per_unit = true` checks folders one or two levels below the root.
-   Each match becomes a unit in `harness/project.toml`.
-   The search skips hidden folders, `target`, `node_modules`, `.venv` and `__pycache__`.
+2. The search also checks folders one or two levels below the root.
+   The Go pack selects each matching folder, even below another Go module.
+   Other packs select the outermost matches. Each selected folder becomes a unit in `harness/project.toml`.
+   The search skips hidden folders, `vendor`, `third_party`, `target`, `node_modules`, `.venv` and `__pycache__`.
 3. For Rust, a root Cargo workspace covers its members.
    Without a root `Cargo.toml`, each outermost folder with a manifest becomes a unit.
    Its steps cover that workspace. These units omit the report-only `test-integrity` check.
@@ -262,7 +263,8 @@ It can still report a unit that has code and has lost its last configured progra
 
 The runner adds `-<unit name>` to the step ID and updates its quality rows.
 A program runs in `dir = "<unit path>"`. The runner prefixes the `when_changed` patterns with that path.
-For a step without patterns, the runner uses `<unit path>/**`.
+If the pack omits `when_changed`, the runner uses `<unit path>/**`.
+An explicit `when_changed = []` removes the path filter. Other conditions still apply.
 
 If a shared file affects all units, include it in `[scope] build_inputs`.
 For example, add `"shared/**"` to the list for a common library outside the unit folders.
@@ -310,7 +312,7 @@ The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](..
 ## Check Go tests for data races
 
 **Proposed (R-273).** A new Go pack keeps `go-test` in the fast tier.
-The full tier runs `go-race` in each Go module, including modules outside the change.
+The full tier runs `go-race` for each configured Go module, including modules outside the change.
 It uses the same pinned `gotestsum` and QM-38 gate. Each run has its own JUnit path.
 
 1. Use a [supported system](https://go.dev/doc/articles/race_detector#Requirements) with cgo and a C compiler where required.
@@ -318,11 +320,17 @@ It uses the same pinned `gotestsum` and QM-38 gate. Each run has its own JUnit p
 2. For an existing installation, [upgrade the runner and review the new defaults](guide/README.md#7-upgrade-a-project).
    Merge the matching gate and quality row from the two `.harness-new` files.
    Keep an equivalent local gate if the project already has one.
-3. Run `harness verify full --step go-race` for a root module.
+3. Compare the project modules with the `go-race` entries in `harness/gates.toml`.
+   In Git, run `git ls-files -- go.mod '*/go.mod'`. Expect a path for each tracked module.
+   Check for one gate per intended module. The root gate has no `dir`. Each other gate needs the correct `dir`.
+   Check deeper folders and existing installations manually. Automatic detection stops at depth two.
+   Move reviewed `.harness-new` files aside before another upgrade.
+   Add any missing Go units in `harness/project.toml` and review the new defaults during upgrade.
+4. Run `harness verify full --step go-race` for a root module.
    For a unit named `api`, run `harness verify full --step go-race-api`.
    Expect `1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped.`
-4. On failure, check the step log for `WARNING: DATA RACE` and both access locations.
-   Repair the synchronization and repeat step 3. A missing compiler can also stop the test.
+5. On failure, check the step log for `WARNING: DATA RACE` and both access locations.
+   Repair the synchronization and repeat step 4. A missing compiler can also stop the test.
 
 ## Isolate JUnit reports
 

@@ -1,8 +1,6 @@
-//! Which packs apply where. A pack applies at the root when one of its `detect` files is
-//! there. Else a pack with `per_unit = true` applies to each folder (one or two levels down)
-//! that holds one, and that folder becomes a unit; a pack with `per_unit = false` applies at the
-//! root when any such folder exists. A pack the user named and nothing detects applies at the
-//! root. `core` is never detected; the caller adds it last.
+//! Apply packs to the outermost matching folders through depth two. Go tests stop at
+//! module boundaries, so each detected Go module needs its own application.
+//! A named pack with no matches applies at the root. The caller adds `core` last.
 
 use std::path::{Path, PathBuf};
 
@@ -109,17 +107,13 @@ pub(crate) fn choose_with_units(
             .iter()
             .filter(|folder| pack::detected(pack, folder))
             .collect();
-        if pack::detected(pack, root) {
-            choice.root.push(name);
-            continue;
+        let at_root = pack::detected(pack, root);
+        if at_root || (hits.is_empty() && asked == Asked::Named) {
+            choice.root.push(name.clone());
         }
-        if hits.is_empty() {
-            if asked == Asked::Named {
-                choice.root.push(name);
-            }
-            continue;
+        if !at_root || name == "go" {
+            add_units(&mut choice, root, &hits, &name, existing);
         }
-        add_units(&mut choice, root, &hits, &name, existing);
     }
     choice
 }
@@ -134,9 +128,10 @@ fn add_units(
     let mut taken: Vec<String> = Vec::new();
     for folder in hits {
         let path = super::relative(root, folder);
-        if taken
-            .iter()
-            .any(|outer| path.starts_with(&format!("{outer}/")))
+        if pack != "go"
+            && taken
+                .iter()
+                .any(|outer| path.starts_with(&format!("{outer}/")))
         {
             continue;
         }

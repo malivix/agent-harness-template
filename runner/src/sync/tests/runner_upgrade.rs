@@ -125,3 +125,25 @@ fn runner_upgrade_rejects_stale_or_unsupported_policy_values() {
         fixture.write(PROJECT_FILE, &active);
     }
 }
+
+#[test]
+fn runner_upgrade_checks_the_proposal_before_activation() {
+    let (active, proposed, _) = pins();
+    let fixture = sync_main("runner_upgrade_stage", &active);
+    fixture.git(&["switch", "-qc", "stage"]);
+    let refused = || {
+        let error = render_held(fixture.root(), None).unwrap_err();
+        assert!(error.to_string().contains("runner_upgrade"), "{error}");
+    };
+    fixture.write(
+        POLICY_FILE,
+        &proposed.replace(&"4".repeat(64), &"2".repeat(64)),
+    );
+    refused();
+    fixture.write(POLICY_FILE, &proposed);
+    fixture.write(
+        PROJECT_FILE,
+        &format!("{active}[next_ci]\nrunner_rev = '{}'\n", "a".repeat(40)),
+    );
+    refused();
+}

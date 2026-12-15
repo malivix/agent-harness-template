@@ -375,6 +375,7 @@ pub fn render_with(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
 }
 
 fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, HarnessError> {
+    crate::config::project::check_staged(inputs.project, inputs.policy)?;
     let mut out = Vec::new();
     out.extend(agents_md::render(inputs)?);
     if inputs.has_agent("claude") {

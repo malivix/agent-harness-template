@@ -139,3 +139,18 @@ Checks at the start and end can miss a temporary edit. A local pass cannot repla
 The configured step ID can appear in the job log. Keep private data out of IDs.
 Positions count rows in this pass. They do not identify a unit across runs.
 The line cannot authenticate a job or prove that a missing step ran.
+
+## T-09
+
+| Field | Value |
+| --- | --- |
+| Paths | [Runner upgrade](runner/src/config/project/runner_upgrade.rs), [trusted settings](runner/src/config/project/trusted.rs), [pin validation](runner/src/config/project/next_ci.rs) |
+| Asset | The runner revision and binary that CI installs. |
+| Attacker | A branch author substitutes an unreviewed archive, changes setup or applies part of an old proposal. |
+| STRIDE | Tampering |
+| Mitigation | Read pins from the merge base policy. Require the exact starting revision and new pins. Reject extra keys, partial changes and simultaneous proposals. Compare the generated workflows. |
+| Test | [Two merges, stale base and rejected changes](runner/src/sync/tests/runner_upgrade.rs) |
+| Last review | 2026-12-15 |
+
+The old runner ignores the proposal. Review its values before merge.
+A matching digest alone cannot establish who built the binary.

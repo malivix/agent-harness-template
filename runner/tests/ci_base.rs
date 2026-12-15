@@ -628,15 +628,25 @@ chmod +x "$gate"
 
     #[test]
     fn pr_inputs_recheck_the_target_before_publishing_a_pass() {
-        assert_publish_rechecks("refs/remotes/origin/main", "HEAD");
+        assert_publish_rechecks("refs/remotes/origin/main", "HEAD", &[]);
     }
 
     #[test]
     fn pr_inputs_recheck_the_checkout_before_publishing_a_pass() {
-        assert_publish_rechecks("HEAD", "HEAD^");
+        assert_publish_rechecks("HEAD", "HEAD^", &[]);
     }
 
-    fn assert_publish_rechecks(reference: &str, revision: &str) {
+    #[test]
+    fn pr_inputs_keep_nested_report_errors_out_of_the_ledger() {
+        let repo = assert_publish_rechecks("HEAD", "HEAD^", &["--from-base", "--report-only"]);
+        assert_no_gate_history(&repo);
+        let gate = assert_publish_rechecks("HEAD", "HEAD^", &["--from-base"]);
+        let error =
+            std::fs::read_to_string(gate.root.join(".harness/ledger/verify.jsonl")).unwrap();
+        assert!(error.contains("pr-inputs:"), "{error}");
+    }
+
+    fn assert_publish_rechecks(reference: &str, revision: &str, flags: &[&str]) -> Repo {
         let step = format!(
             r#"[[fast]]
 id = "record"
@@ -651,11 +661,21 @@ timeout_s = 10
         repo.write("harness/quality.toml", "version=1\n[[row]]\nqm='QM-01'\nstep='record'\ntier='fast'\nmode='gate'\nstage='gate'\nthreshold='0'\ndirection='down'\ntool='git'\n");
         repo.commit("docs: add an example\n\nExercise the last check.");
         let expected = repo.git(&["rev-parse", revision]);
-        let output = repo.xtask(&["verify", "fast", "--ci", "--step", "record"], PULL);
-        let text = stdout(&output);
+        let mut args = vec!["verify", "fast", "--ci", "--step", "record"];
+        args.extend_from_slice(flags);
+        let output = repo.xtask(&args, PULL);
         assert_eq!(repo.git(&["rev-parse", reference]), expected);
         assert_pr_retry(&output);
-        assert!(pr_gate_records(&repo).is_empty(), "{text}");
+        assert!(pr_gate_records(&repo).is_empty(), "{}", stdout(&output));
+        repo
+    }
+
+    fn assert_no_gate_history(repo: &Repo) {
+        assert_eq!(pr_gate_records(repo), Vec::<serde_json::Value>::new());
+        for name in ["run", "verify"] {
+            let path = repo.root.join(format!(".harness/ledger/{name}.jsonl"));
+            assert!(!path.exists(), "unexpected history in {}", path.display());
+        }
     }
 
     fn assert_pr_retry(output: &Output) {
@@ -709,15 +729,7 @@ tool="git"
             2,
             "{text}"
         );
-        assert!(pr_gate_records(&repo).is_empty(), "{text}");
-        assert!(
-            !repo.root.join(".harness/ledger/run.jsonl").exists(),
-            "{text}"
-        );
-        assert!(
-            !repo.root.join(".harness/ledger/verify.jsonl").exists(),
-            "{text}"
-        );
+        assert_no_gate_history(&repo);
         assert!(text.contains("branch run: all steps report"), "{text}");
         assert!(repo.runner_temp_is_empty());
 

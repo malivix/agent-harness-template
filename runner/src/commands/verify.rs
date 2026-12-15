@@ -599,6 +599,9 @@ fn run_recorded(
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
+    if options.rows == Rows::ReportOnly {
+        return run_in(root, options, vars, started);
+    }
     let mut main = None;
     run_with_main(root, options, vars, started, &mut main).inspect_err(|error| {
         ledger_rows::record_error(root, main.as_deref(), options.tier, error, vars);

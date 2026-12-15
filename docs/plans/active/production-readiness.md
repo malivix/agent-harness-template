@@ -5225,3 +5225,44 @@ On Unix, the local tests need Python 3.11 or later and `timeout` with the `-k` o
 3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`. Expect exit 0 without diagnostics.
 4. On an authorized worker, compare setup times with the copy present and absent.
    Confirm that the same gates run. A local command replay cannot prove the Actions conditions ran.
+
+## Can tool checks take less time?
+
+**Proposed (R-271).** A Go adopter spent 8 to 12 seconds installing tools in six CI jobs.
+The local trial with warm Go caches took 5.642 seconds for a serial install.
+Three concurrent builds followed by the installer took 5.078 seconds. Verified reuse took 1.271 seconds.
+All nine trials produced the same three files. The parallel prototype wrote temporary hash records.
+Keep the standard installer. The second trial changes only how the runner computes the tool digest.
+
+**Paired trial, 2026-12-15.** Each time includes a verified restore and the normal installer.
+The table gives medians for six pairs on ARM64. It excludes the compiler, runner setup and project checks.
+
+| Worker and pack | Control at `f371aec` | Candidate |
+| --- | ---: | ---: |
+| macOS, Go 1.27.5 | 1.265 s | 1.031 s |
+| macOS, Rust 1.100.0 | 1.505 s | 1.150 s |
+| Offline Linux container, four CPUs, Rust 1.100.0 | 0.203 s | 0.097 s |
+
+1. Run `cargo build --locked --offline --bin harness` in each runner folder.
+   Expect exit 0 and `target/debug/harness`.
+2. Select the same [Go image](../../guide/ci-tools.md#reuse-go-tools) or [Rust image](../../guide/ci-tools.md#use-the-image) for both builds.
+   Set `pack`, `image` and `digest` to the pack name, folder and trusted SHA-256.
+3. Alternate which runner goes first. Use a fresh project copy and the same compiler for each install.
+4. Time the following commands together. Set `runner` to the executable and `template` to its checkout.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" "$image" --require "$digest"
+   "$runner" tools install --skip-scheduled
+   ```
+
+5. Expect `restored three Go pack tools. Run the normal installer.` for Go.
+   For Rust, expect `restored three Rust pack tools. Run the normal installer.`
+   Expect three `already installed` lines and `lychee 0.24.2: skipped, only the scheduled tier uses it`.
+   Compare each installed file and SHA-256 record with the image.
+6. In `runner/`, run `cargo test --locked --offline --test no_vcs binary_digest_change` on Unix.
+   Expect `test result: ok. 5 passed`. The cases include a replacement during the version command.
+
+**Regression evidence.** Three tests failed before implementation. A later replay at `f371aec` added the fourth test.
+It used the old text reader for binary output. All four tests failed. The binary case reported `missing SHA-256`.
+
+These results apply to the measured workers. Test other systems before estimating whole-job savings.

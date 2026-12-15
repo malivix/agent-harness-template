@@ -34,6 +34,14 @@ pub(crate) fn digest_in(text: &str) -> Option<String> {
         if is_digest(first) {
             return Some(first.to_ascii_lowercase());
         }
+        // A backslash before the digest marks an escaped filename in shasum.
+        #[cfg(unix)]
+        if let Some((digest, name)) = line.strip_prefix('\\').and_then(|row| row.split_once("  "))
+            && is_digest(digest)
+            && (name.contains("\\\\") || name.contains("\\n"))
+        {
+            return Some(digest.to_ascii_lowercase());
+        }
         // A spaced digest contains exactly 64 non-space characters.
         let spaceless: String = line
             .chars()
@@ -75,6 +83,20 @@ mod tests {
     fn digest_in_reads_upper_case() {
         let text = format!("{}  f\n", ABC.to_ascii_uppercase());
         assert_eq!(digest_in(&text).as_deref(), Some(ABC));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shasum_accepts_a_file_with_an_escaped_name() {
+        let line = format!("\\{ABC}  path\\\\to\\nfile\n");
+        assert_eq!(digest_in(&line).as_deref(), Some(ABC));
+        for malformed in [
+            format!("\\{ABC}"),
+            format!("\\{ABC}  plain"),
+            format!("x{line}"),
+        ] {
+            assert_eq!(digest_in(&malformed), None);
+        }
     }
 
     #[cfg(unix)]

@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/linux-install.yml
+      - runner/src/commands/tool_probe.rs
+      - runner/src/commands/tools_install.rs
+      - runner/src/hash/sha256.rs
       - tools/probe_linux_install.sh
       - tools/ci_releases.toml
       - tools/ci_releases.py

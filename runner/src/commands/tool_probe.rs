@@ -42,7 +42,13 @@ pub(super) fn tool_deadline(
 
 /// Capture can finish within the limit while parsing ends too late.
 fn read_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<String> {
-    let digest = crate::hash::digest_in(&String::from_utf8_lossy(stdout));
+    checked_digest(
+        crate::hash::digest_in(&String::from_utf8_lossy(stdout)),
+        deadline,
+    )
+}
+
+fn checked_digest(digest: Option<String>, deadline: Option<Deadline>) -> io::Result<String> {
     if deadline.is_some_and(|limit| limit.start.elapsed() >= limit.limit) {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -52,14 +58,61 @@ fn read_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<String> 
     digest.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing SHA-256"))
 }
 
+const OPENSSL: &str = "/usr/bin/openssl";
+
+/// Only use the system copy when the caller includes its directory in PATH.
+/// Other workers keep the existing platform command.
+fn can_use_system_digest(path: &Path) -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos"))
+        && path.is_absolute()
+        && std::env::var_os("PATH").is_some_and(|search| {
+            std::env::split_paths(&search).any(|folder| folder == Path::new("/usr/bin"))
+        })
+        && Path::new(OPENSSL).is_file()
+}
+
+/// A binary SHA-256 response must contain exactly 32 bytes, with no text or filename.
+fn read_binary_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<String> {
+    use std::fmt::Write as _;
+    let mut digest = String::with_capacity(64);
+    if stdout.len() != 32 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid SHA-256 size",
+        ));
+    }
+    for byte in stdout {
+        write!(digest, "{byte:02x}").map_err(io::Error::other)?;
+    }
+    checked_digest(Some(digest), deadline)
+}
+
+type DigestReader = fn(&[u8], Option<Deadline>) -> io::Result<String>;
+
+/// Keep the output format with the command that selects it.
+fn digest_command(path: &Path) -> (Command, DigestReader) {
+    if can_use_system_digest(path) {
+        let mut command = Command::new(OPENSSL);
+        command
+            .env_clear()
+            .args(["dgst", "-sha256", "-binary"])
+            .arg(path);
+        (command, read_binary_digest)
+    } else {
+        let (program, arguments) = crate::hash::hash_command(path);
+        let mut command = Command::new(program);
+        command.args(arguments).env_remove("GH_TOKEN");
+        (command, read_digest)
+    }
+}
+
 /// Hash the file under the same deadline as the version command.
 pub(super) fn digest_before(
     path: &Path,
     deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
-    let (program, args) = crate::hash::hash_command(path);
-    let mut command = Command::new(program);
-    command.args(args).env_remove("GH_TOKEN");
+    let (mut command, parse) = digest_command(path);
+    let program = command.get_program().to_string_lossy().into_owned();
     let failed = |cause: String| HarnessError::Environment {
         what: format!("cannot hash `{}` with `{program}`: {cause}", path.display()),
         install: format!("check `{program}`, file access and the time limit"),
@@ -67,7 +120,7 @@ pub(super) fn digest_before(
     match capture_output(&mut command, deadline) {
         Err(error) | Ok(Listing::StartError(error)) => Err(failed(error.to_string())),
         Ok(Listing::Output(output)) if output.status == Some(0) => {
-            read_digest(&output.stdout, deadline).map_err(|error| failed(error.to_string()))
+            parse(&output.stdout, deadline).map_err(|error| failed(error.to_string()))
         }
         Ok(Listing::Output(output)) => Err(failed(output.status.map_or_else(
             || "process stopped without a status".to_owned(),
@@ -133,6 +186,26 @@ pub(super) fn probe_before(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_digest_checks_size_bytes_and_deadline() {
+        for size in [0, 31, 33, 64] {
+            let error = read_binary_digest(&vec![0; size], None).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        }
+        let bytes = [0, 10, 128, 255].repeat(8);
+        assert_eq!(
+            read_binary_digest(&bytes, None).unwrap(),
+            "000a80ff".repeat(8)
+        );
+        let expired = Deadline {
+            start: Instant::now(),
+            limit: Duration::ZERO,
+            place: Place::Local,
+        };
+        let late = read_binary_digest(&bytes, Some(expired)).unwrap_err();
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+    }
 
     #[test]
     fn expired_digest_cannot_confirm_a_cached_install() {

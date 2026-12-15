@@ -68,33 +68,13 @@ fn refusal_of(output: &std::process::Output) -> Result<(), String> {
     }
 }
 
-/// Keep compilation paths stable across runs. Only the name repeats.
-/// Git can still own a missing path after an interrupted checkout.
-pub(crate) fn reserve_build(
-    root: &Path,
-    path: &Path,
-    failed: fn(std::io::Error) -> HarnessError,
-) -> Result<PathBuf, HarnessError> {
-    match super::reserve_directory(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return super::reserve_checkout(path).map_err(failed);
-        }
-        Err(error) => return Err(failed(error)),
-    }
-    let registered = worktrees(root).and_then(|trees| {
-        let reserved = path.canonicalize().map_err(failed)?;
-        Ok(trees.iter().any(|(_, dir)| {
-            dir == path || dir.canonicalize().is_ok_and(|actual| actual == reserved)
-        }))
-    });
-    if matches!(registered, Ok(false)) {
-        return Ok(path.to_owned());
-    }
-    // Drop only the empty reservation, never a Git registration or its contents.
-    std::fs::remove_dir(path).map_err(failed)?;
-    registered?;
-    super::reserve_checkout(path).map_err(failed)
+const LIST: &[&str] = &["worktree", "list", "--porcelain", "-z"];
+
+/// Prepare the registration check for a bounded build or inventory.
+pub(crate) fn list_command(root: &Path) -> std::process::Command {
+    let mut list = super::command(root, super::Index::Drop);
+    list.args(LIST);
+    list
 }
 
 /// Each worktree of the repository at `root`, main checkout first, as its branch and path.
@@ -106,7 +86,7 @@ pub(crate) fn reserve_build(
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails.
 pub fn worktrees(root: &Path) -> Result<Vec<(String, PathBuf)>, HarnessError> {
-    let text = run_ok(root, &["worktree", "list", "--porcelain", "-z"])?;
+    let text = run_ok(root, LIST)?;
     let mut found = Vec::new();
     let mut current: Option<(String, PathBuf)> = None;
     for field in text.split('\0') {

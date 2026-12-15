@@ -1360,14 +1360,26 @@ exec git "$@"
         repo.write(tool, "#!/bin/sh\necho same\n");
         std::fs::set_permissions(repo.root.join(tool), std::fs::Permissions::from_mode(0o755))
             .unwrap();
+        install_git_probe(
+            repo,
+            &format!(
+                r#"{guard}
+if [ "$1" = ls-files ] && [ "$2" = -z ] && [ "$3" = -- ]; then
+    {action}
+fi"#
+            ),
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn install_git_probe(repo: &Repo, guard: &str) {
+        use std::os::unix::fs::PermissionsExt;
+
         repo.write(
             "target/bin/git",
             &format!(
                 r#"#!/bin/sh
 {guard}
-if [ "$1" = ls-files ] && [ "$2" = -z ] && [ "$3" = -- ]; then
-    {action}
-fi
 PATH=${{PATH#*:}}
 export PATH
 exec git "$@"
@@ -3034,6 +3046,97 @@ exit 45
         )));
         assert!(text.contains("final diagnostic\nhelp: "), "{text}");
         assert!(repo.runner_temp_is_empty(), "{text}");
+    }
+
+    #[test]
+    fn base_build_locates_the_fault_when_the_worker_forces_color() {
+        let repo = workspace("base-color", &format!("{HEAD}{CORE}"));
+        repo.write(
+            "xtask/src/main.rs",
+            "compile_error!(\"planted failure\");\nfn main() {}\n",
+        );
+        let base = repo.commit("break the base");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("xtask/src/main.rs", STUB);
+        repo.commit("fix: repair on the branch");
+        repo.write("target/cargo-home/config.toml", "[term]\ncolor='always'\n");
+        let home = repo.root.join("target/cargo-home");
+        let mut vars = PULL.to_vec();
+        vars.push(("CARGO_HOME", home.to_str().unwrap()));
+        let output = repo.xtask(CORE_RUN, &vars);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("error: planted failure --> ") && text.contains("main.rs:1:1"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("compile_error!") && !text.contains("branch run:"),
+            "{text}"
+        );
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn base_build_rejects_an_oversized_registration_list() {
+        let repo = workspace("base-many", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        install_git_probe(
+            &repo,
+            r#"if [ "$1 $2" = "worktree list" ]; then
+    exec /usr/bin/head -c 134217729 /dev/zero
+fi"#,
+        );
+        let output = run_fake_build(&repo, "#!/bin/sh\nexit 33\n");
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(
+            text.contains("git worktree list") && text.contains("128 MiB"),
+            "{text}"
+        );
+        assert!(!text.contains("merge-base-build:"), "{text}");
+        assert!(repo.runner_temp_is_empty());
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn inventory_timeout_stops_the_registration_query() {
+        let repo = inventory("inventory-checkout-limit", None);
+        let gates =
+            format!("{HEAD}[[full]]\nid='test-integrity'\ncheck='test-integrity'\ntimeout_s=1\n");
+        repo.write("harness/gates.toml", &gates);
+        let base = repo.commit("limit the inventory");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        install_git_probe(
+            &repo,
+            r#"if [ "$1 $2" = "worktree list" ]; then
+    cd "$RUNNER_TEMP" && exec ./probe lock
+fi"#,
+        );
+        std::fs::copy(
+            env!("CARGO_BIN_EXE_step-probe"),
+            repo.runner_temp.join("probe"),
+        )
+        .unwrap();
+        let (output, ()) = blocked_result(&repo, || {
+            (
+                run_with_probe(
+                    &repo,
+                    &["verify", "full", "--ci", "--step", "test-integrity"],
+                ),
+                (),
+            )
+        });
+        assert!(
+            stdout(&output).contains("timeout after 1 s"),
+            "{}",
+            stdout(&output)
+        );
+        assert_inventory_clean(&repo);
     }
 
     #[test]

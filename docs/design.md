@@ -153,7 +153,8 @@ Rust test discovery and the merge base runner build each use a fresh `.harness-c
 in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.
 The base runner reserves a fresh directory outside the checkout for each build (R-226).
 Use the same path when free. If a folder or Git registration occupies it, use a unique path (R-307).
-It removes only its own worktree. A stopped worker can leave files for the worker host to discard.
+The Git registration query uses the inventory deadline when set. Otherwise it uses the base setup limit.
+The runner removes only its own worktree. A stopped worker can leave files for the worker host to discard.
 Both test inventories reserve private worktrees in project scratch space (R-227).
 Each removes its own checkout. Never infer that a folder is stale from its commit ID.
 The head keeps its own build for later tests.
@@ -396,7 +397,7 @@ Each new item starts as a report in CI or a scheduled job.
      Each core step keeps its form at the default branch tip, even if the branch deletes or weakens that step (R-28).
    - A project with a harness crate builds the merge-base copy in CI and runs core checks from that build.
      Examples include nexo's `xtask` and this repository's `runner/`.
-     When Cargo ends with an error count, show a compiler error and its location if both fit
+     Request plain Cargo output. When Cargo ends with an error count, show a compiler error and its location if both fit
      in the last 4 KiB of stderr (R-308). Otherwise keep the last nonempty line.
      Cargo has a separate setup deadline for the base build (R-225). The two verification passes keep their own clocks.
      On Linux and macOS, the CLI starts one verifier in a separate process group (R-251).

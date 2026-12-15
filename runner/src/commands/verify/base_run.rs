@@ -376,7 +376,7 @@ fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError>
     let name = prefix
         .file_name()
         .ok_or_else(|| checkout_error("missing folder name"))?;
-    git::worktree::reserve_build(root, &resolved.join(name), failed)
+    base::reserve_build(root, &resolved.join(name), None, failed)
 }
 
 /// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`
@@ -506,6 +506,8 @@ fn build_then_run(
         .args([
             "build",
             "--locked",
+            "--color",
+            "never",
             "--profile",
             profile,
             "-p",

@@ -91,7 +91,9 @@ fn streams(
                 left
             };
             if crate::verify::cancellation::is_cancelled() {
-                return Err(io::Error::other("CI verification cancelled"));
+                return Err(io::Error::other(
+                    crate::verify::cancellation::cancelled_message(),
+                ));
             }
             match receive.recv_timeout(interval) {
                 Ok(data) => break data?,

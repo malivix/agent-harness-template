@@ -5347,3 +5347,31 @@ the default exit delay detected three races in three runs. A zero delay missed a
 | Three local CI cancellation trials | After both test programs signaled startup, stopping the caller stopped both children. No run wrote a completed gate. |
 
 These measurements cover independent fixtures. They do not predict hosted CI time or cover tests that share a service.
+
+## Can local agents release a build lock?
+
+**Proposed (R-276).** A CI log showed three consecutive Cargo lock waits after one Clippy timeout.
+It used a runner from before [R-191](#can-one-ci-timeout-block-the-next-check).
+The logs did not identify the lock holder. A local trial reproduced the sequence with one waiting command.
+
+1. In `runner/`, run `cargo test --locked --offline --test ci_base supervised_local` on Linux or macOS.
+   Expect two passes. Both cases failed before the change. The worker kept the lock after a timeout and after caller exit.
+2. In a disposable Cargo workspace, use two independent packages. Give each a two-second local step
+   with `cargo clippy --offline --locked -p <package> --all-targets`. Add one deferred step.
+   In the first build script, signal startup and wait up to 12 seconds for a release file.
+   In the second library, plant `compile_error!("SECOND_MARKER");`.
+3. Run the three steps with `harness verify fast`. Release the first build after the run.
+   Repeat with `HARNESS_SUPERVISE_LOCAL=1` in a fresh copy. Repair the second library and repeat.
+
+| Local trial on macOS and Linux ARM64 | First command | Second command | CI-only step |
+| --- | --- | --- | --- |
+| Default or previous build | Timeout | Timeout waiting for the build lock | Deferred |
+| Supervised | Timeout | Reported the planted compile error | Deferred |
+| Supervised after repair | Timeout | Passed | Deferred |
+
+For the [interruption trial](#can-a-stopped-verifier-change-a-later-result), use a disposable copy of the probe.
+Let the retry read its output after the bounded wait even if the old worker never writes.
+Check the old worker's ready signal before interruption. Check the original and new file contents after each retry.
+On macOS, the previous build read stale output after timeout and caller exit, both directly and through a workspace.
+With supervision, all four retries detected the broken input. No late write occurred. Independent repairs passed.
+A detached service or a stopped supervisor can still leave files behind. Keep R-166 isolation.

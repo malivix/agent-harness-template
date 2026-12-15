@@ -2,8 +2,8 @@
 //!
 //! The step's stdout and stderr go to files through [`Stdio::from`], never through a pipe, so
 //! a stuck child of the step cannot block the runner. The runner polls the child with
-//! [`Child::try_wait`]. On Linux and macOS a CI step has its own process group. At timeout,
-//! signal that group before reaping the child. Local steps stay in the foreground group
+//! [`Child::try_wait`]. On Linux and macOS a supervised step has its own group. At timeout,
+//! signal that group before reaping the child. By default, local steps stay in the foreground group
 //! so that a terminal interrupt still reaches them.
 //!
 //! Each stream has its own file, `<step>.stdout` and `<step>.stderr`, so a parser reads stdout
@@ -452,7 +452,7 @@ type StopGroup = fn(&Child) -> std::io::Result<()>;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn prepare_group(command: &mut Command, place: Place) -> Option<StopGroup> {
     use std::os::unix::process::CommandExt;
-    if place == Place::Local {
+    if place == Place::Local && !super::cancellation::is_supervised() {
         return None;
     }
     command.process_group(0);
@@ -501,7 +501,7 @@ fn stop_unreaped(
     let group_error = group.and_then(|stop| stop(child).err());
     let child_error = stop_child(child).err();
     if is_cancelled {
-        let mut notes = vec!["CI verification cancelled".to_owned()];
+        let mut notes = vec![super::cancellation::cancelled_message().to_owned()];
         if let Some(error) = group_error {
             notes.push(format!(
                 "Group signal failed or group already exited: {error}"
@@ -528,8 +528,13 @@ fn timeout_result(
     };
     let mut notes = Vec::new();
     if let Some(error) = group_error {
+        let tag = if super::cancellation::is_local() {
+            "local-group-timeout"
+        } else {
+            "ci-group-timeout"
+        };
         notes.push(format!(
-            "ci-group-timeout: `/bin/kill` failed to signal the CI group. It may have exited: {error}"
+            "{tag}: `/bin/kill` failed to signal the process group. It may have exited: {error}"
         ));
     }
     if let Some(error) = child_error {

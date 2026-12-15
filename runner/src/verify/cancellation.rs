@@ -1,4 +1,4 @@
-//! Keep the CI group owner alive when the caller stops the CLI.
+//! Keep the verification group owner alive when the caller stops the CLI.
 //!
 //! The CLI holds one end of a socket until the verifier exits. Only the
 //! verifier owns the step handles. It can stop each group before reaping
@@ -15,17 +15,27 @@ mod unix {
     use std::process::{Command, ExitCode};
     use std::sync::OnceLock;
 
-    pub(super) static PARENT: OnceLock<UnixStream> = OnceLock::new();
+    pub(super) struct Parent {
+        socket: UnixStream,
+        pub(super) local: bool,
+    }
+
+    pub(super) static PARENT: OnceLock<Parent> = OnceLock::new();
     const WORKER: &str = "harness:ci-verifier";
 
-    /// Start one verifier for a CI invocation. Return its status to the caller.
+    /// Start one verifier for CI or a local opt-in. Return its status to the caller.
     /// The verifier itself returns `None` and runs the normal command.
     ///
     /// # Errors
     ///
     /// Returns an error if the control socket or the verifier fails to start.
     pub fn supervise(args: &[String]) -> io::Result<Option<ExitCode>> {
-        if args.first().is_none_or(|s| s != "verify") || !args.iter().any(|s| s == "--ci") {
+        let local = !args.iter().any(|s| s == "--ci");
+        if args.first().is_none_or(|s| s != "verify")
+            || (local
+                && std::env::var_os("HARNESS_SUPERVISE_LOCAL").as_deref()
+                    != Some(std::ffi::OsStr::new("1")))
+        {
             return Ok(None);
         }
         if std::env::args_os()
@@ -36,8 +46,8 @@ mod unix {
             socket.peer_addr()?;
             socket.set_nonblocking(true)?;
             PARENT
-                .set(socket)
-                .map_err(|_socket| io::Error::other("duplicate CI parent"))?;
+                .set(Parent { socket, local })
+                .map_err(|_socket| io::Error::other("duplicate verifier parent"))?;
             return Ok(None);
         }
         let (parent, worker) = UnixStream::pair()?;
@@ -57,7 +67,8 @@ mod unix {
     }
 
     pub(super) fn is_cancelled() -> bool {
-        PARENT.get().is_some_and(|mut socket| {
+        PARENT.get().is_some_and(|parent| {
+            let mut socket = &parent.socket;
             // The parent never sends data. Recheck a transient interruption
             // on the next poll. Treat any other error as a dropped parent.
             !matches!(socket.read(&mut [0]), Err(error) if matches!(
@@ -77,6 +88,21 @@ pub(crate) fn is_supervised() -> bool {
     false
 }
 
+pub(crate) fn is_local() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::PARENT.get().is_some_and(|parent| parent.local);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    false
+}
+
+pub(crate) fn cancelled_message() -> &'static str {
+    if is_local() {
+        "local verification cancelled"
+    } else {
+        "CI verification cancelled"
+    }
+}
+
 pub(crate) fn is_cancelled() -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     return unix::is_cancelled();
@@ -87,7 +113,7 @@ pub(crate) fn is_cancelled() -> bool {
 pub(crate) fn check() -> Result<(), HarnessError> {
     if is_cancelled() {
         return Err(HarnessError::Environment {
-            what: "CI verification cancelled".to_owned(),
+            what: cancelled_message().to_owned(),
             install: "run verification in a fresh checkout".to_owned(),
         });
     }

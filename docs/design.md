@@ -192,6 +192,12 @@ After an upgrade, each tier treats every current file as changed.
 It also uses the names in its version 2 snapshot to select checks for removed files.
 An untiered `harness check` reads the fast snapshot. It leaves the snapshot unchanged.
 
+**Local verification (R-276, Proposed).** On Linux and macOS, `HARNESS_SUPERVISE_LOCAL=1` selects
+the [same supervisor](../runner/src/verify/cancellation.rs) as CI for the `verify` command.
+Use the socket for cancellation and stop active program groups as in R-191 and R-251.
+Keep the local checkout lock, environment, snapshots, deadlines and deferred checks.
+Default local runs retain the terminal group. Isolate retries after interruption (R-166).
+
 **Single repository.** Use the Git worktree as in nexo.
 
 **Monorepo.** Each `[[unit]]` entry gives a `name`, `path` and `packs`.

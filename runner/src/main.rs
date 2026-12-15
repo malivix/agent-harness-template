@@ -21,7 +21,7 @@ fn main() -> std::io::Result<ExitCode> {
         Ok(None) => {}
         Err(error) => {
             return fail(&HarnessError::Environment {
-                what: format!("cannot supervise CI verification: {error}"),
+                what: format!("cannot supervise verification: {error}"),
                 install: "check the runner executable and local socket support".to_owned(),
             });
         }

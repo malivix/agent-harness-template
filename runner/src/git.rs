@@ -953,14 +953,20 @@ pub(crate) fn reserve_checkout(prefix: &Path) -> std::io::Result<PathBuf> {
         .unwrap_or_default()
         .as_nanos();
     let dir = prefix.with_added_extension(format!("{id}-{stamp}"));
+    reserve_directory(&dir)?;
+    Ok(dir)
+}
+
+/// Claim an absent directory. Never take over an existing directory, even an empty one.
+pub(crate) fn reserve_directory(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        std::fs::DirBuilder::new().mode(0o700).create(dir)?;
     }
     #[cfg(not(unix))]
-    std::fs::create_dir(&dir)?;
-    Ok(dir)
+    std::fs::create_dir(dir)?;
+    Ok(())
 }
 
 /// Remove just the caller's disposable checkout. A repository-wide prune can

@@ -179,6 +179,53 @@ Keep the merge-base build separate. Check the [branch trial](../plans/active/pro
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
   Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
 
+### Keep the Rust test inventory warm
+
+**Proposed (R-295).** Each base listing needs fresh sources and Cargo output.
+The first job reserves `xtask-merge-base/base` under the project scratch folder.
+If the directory exists or Git still registers it, the job takes a unique path.
+Cleanup removes only the owned worktree. Never share a target folder with the head build.
+
+The in-process lister inherits worker settings. A gate program gets a smaller environment.
+If the worker already uses a trusted compiler cache, add only the needed names to the existing
+`[repo]` table, or set `env_passthrough` on individual Rust program steps.
+
+```toml
+[repo]
+env_passthrough = ["RUSTC_WRAPPER", "SCCACHE_SERVER_UDS", "CARGO_INCREMENTAL", "CARGO_BUILD_JOBS"]
+```
+
+Set `CARGO_INCREMENTAL=0` on the worker for both listings and steps.
+For a local disk cache, include `SCCACHE_DIR` if needed. Avoid wildcard prefixes and credentials.
+Check the paths, toolchain, profiles and flags before comparing compiler requests.
+
+1. On a disposable worker, run the same full check twice. Keep the same checkout path.
+2. Record `base_checkout`, `base_list`, `head_list`, `base_cleanup` and the change in sccache hits and misses per phase.
+3. Compare test names. Plant a compile error in a disposable base and confirm the listing fails.
+
+A local synthetic trial used `cargo nextest list --locked --workspace --message-format json`.
+Each run started a new server on the same local cache and used empty Cargo output.
+
+| Path | Rust hits / requests | Seconds |
+| --- | ---: | ---: |
+| Two distinct paths | 0/16 each | 4.19, 4.01 |
+| First stable path | 0/16 | 3.98 |
+| Same path, fresh output | 16/16 each | 1.52, 1.46 |
+| Planted compile error | 15/15 | 1.19, failed |
+| Repaired | 16/16 each | 1.60, 1.64 |
+
+The listing kept the same test on every successful run. Measure the actual worker separately.
+
+### Diagnose timeouts
+
+`report_only` applies to findings from a completed check. A timeout or signal fails the step.
+A nonzero exit without findings also fails. A completed check that examined nothing gives `UNKNOWN`.
+Check the command and its inputs before changing a limit.
+
+The fast plan sums step limits after unit expansion. A sum above 480 seconds warns about possible
+overrun. The elapsed time determines whether the tier times out. Inspect the slow rows and cache misses.
+Keep separate crate checks. A [combined check](#trial) can hide a missing dependency feature.
+
 ## Compare Cargo workers
 
 Use a disposable Linux or macOS worker with Python 3.11+, Rust 1.100 and `du`.

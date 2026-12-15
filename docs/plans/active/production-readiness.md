@@ -5266,3 +5266,25 @@ The table gives medians for six pairs on ARM64. It excludes the compiler, runner
 It used the old text reader for binary output. All four tests failed. The binary case reported `missing SHA-256`.
 
 These results apply to the measured workers. Test other systems before estimating whole-job savings.
+
+## Can two tool sets share files?
+
+**Proposed (R-272).** On macOS ARM64, four concurrent builds per pack staged two revisions.
+The second revision added only a comment to `harness/tools.toml`. Each pack kept two distinct digests.
+
+| Pack | Unique executable bytes | Correct restores | Wrong pins rejected |
+| --- | ---: | ---: | ---: |
+| Go | 88,064,038 | 4/4 | 4/4 |
+| Rust | 117,562,176 | 4/4 | 4/4 |
+
+1. Run `python3 -B -m unittest tools.test_ci_tools tools.test_go_tools`.
+   Expect `OK`. The four new cases failed at `54b9ebc`. With one changed executable, expect four distinct files for two sets.
+2. Use [the same store](../../guide/ci-tools.md#keep-two-tool-sets-during-an-upgrade) for two builds of each revision.
+   Compare each printed digest with `--fingerprint` at `54b9ebc`. Expect three objects per pack for the comment change.
+3. For each revision, try both the old and new helpers in fresh checkouts.
+   With the matching folder and the other digest, expect `--require` to stop without an install.
+   With the correct digest, run `harness tools install --skip-scheduled`.
+   Expect three private files with matching SHA-256 records and three `already installed` lines.
+
+This trial counts file contents once per inode. It excludes directory space, temporary copies and job folders.
+It does not measure worker deployment or a change to CI duration.

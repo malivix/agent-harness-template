@@ -13,8 +13,9 @@ Date: 2026-12-14
 | Attacker | A cache writer who can replace a program and its hash record. |
 | STRIDE | Tampering |
 | Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. Only the T-04 probe selects stderr for an expected failure. |
-| Test | [Changed bytes and sidecar](test_ci_tools.py), [Go metadata, changed compiler and missing binary](test_go_tools.py) |
-| Last review | 2026-12-14 |
+| Builder | Only trusted builds may write the store. A hard-linked file can affect several images. Check existing objects and links before reuse. Publish a complete folder in one rename. Keep the worker mount read-only and verify each private copy. |
+| Test | [Concurrent builds, damaged files and sidecars](test_ci_tools.py), [Go metadata, changed compiler and missing binary](test_go_tools.py) |
+| Last review | 2026-12-15 |
 
 The [worker setup](../docs/guide/ci-tools.md) assumes isolated workers.
 The helper cannot protect a compromised builder, compiler, host or workflow.

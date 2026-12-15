@@ -59,6 +59,23 @@ PY
     diff -u report actual
     check_tools
 }
+check_store() (
+    local helper="$template/tools/ci_tools.py" pin staged
+    mkdir "$work/images" "$work/reuse"
+    pin=$(python3 -I -B "$helper" .harness/tools/bin --fingerprint)
+    staged=$(python3 -I -B "$helper" .harness/tools/bin --stage "$work/images")
+    test "$pin" = "$staged"
+    cp -R harness expected records report "$work/reuse/"
+    cd "$work/reuse"
+    git init -q -b main
+    python3 -I -B "$helper" "$work/images/$pin" --require "$pin"
+    check_tools
+    "$runner" tools install --skip-scheduled > actual
+    diff -u report actual
+    check_tools
+    echo "Restored the staged Rust image with identical hashes and installer report"
+)
+
 check_outage() (
     mv .harness/tools "$work/first-tools"
     mkdir "$work/offline"
@@ -82,6 +99,7 @@ if (( $# == 0 )); then
 fi
 prepare pr --skip-scheduled
 test ! -e .harness/tools/bin/lychee
+check_store
 if (( $# == 0 )); then check_outage; fi
 prepare scheduled
 

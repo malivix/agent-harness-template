@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("ci_tools.py").resolve()
@@ -66,6 +67,62 @@ class Restore(unittest.TestCase):
             self.assertNotIn("Run the normal installer", result.stderr)
             return result.stderr
         return result.stdout
+
+    def test_concurrent_staging_keeps_both_versions_and_private_installs(self):
+        store = self.root / "store"
+        store.mkdir()
+        with ThreadPoolExecutor(4) as pool:
+            results = list(
+                pool.map(lambda _: self.run_tool(store, mode="--stage"), range(4))
+            )
+        self.assertEqual(results, [self.pin + "\n"] * 4)
+        old = store / self.pin
+        (self.cache / TOOLS[0]).write_text("new build")
+        new = store / self.run_tool(store, mode="--stage").strip()
+        self.assertNotEqual(new, old)
+        self.assertEqual(len(list((store / "objects").iterdir())), 4)
+        for key in TOOLS:
+            self.assertEqual((old / key).samefile(new / key), key != TOOLS[0])
+            self.assertFalse((new / key).samefile(self.cache / key))
+        self.cache = old
+        self.run_tool(self.pin, mode="--require")
+        for key in TOOLS:
+            self.assertFalse((old / key).samefile(self.target / "bin" / key))
+
+    def test_incomplete_store_refuses_collisions_and_retries(self):
+        store = self.root / "store"
+        objects = store / "objects"
+        objects.mkdir(parents=True)
+        last = self.cache / TOOLS[-1]
+        conflict = objects / hashlib.sha256(last.read_bytes()).hexdigest()
+        conflict.write_text("wrong")
+        conflict.chmod(0o444)
+        self.assertEqual(self.run_tool(store, 1, mode="--stage"), "")
+        self.assertFalse((store / self.pin).exists())
+        self.assertEqual(conflict.read_text(), "wrong")
+        conflict.unlink()
+        self.assertEqual(self.run_tool(store, mode="--stage").strip(), self.pin)
+        image = store / self.pin
+        (image / "extra").touch()
+        self.assertEqual(self.run_tool(store, 1, mode="--stage"), "")
+        (image / "extra").unlink()
+        (image / last.name).unlink()
+        self.assertEqual(self.run_tool(store, 1, mode="--stage"), "")
+        (image / last.name).symlink_to(conflict)
+        self.assertEqual(self.run_tool(store, 1, mode="--stage"), "")
+        self.assertTrue((image / last.name).is_symlink())
+        self.assertFalse(self.target.exists())
+
+    def test_store_rejects_links_and_relative_paths(self):
+        store = self.root / "store"
+        store.mkdir()
+        link = self.root / "linked"
+        link.symlink_to(store)
+        for path in (link, "store", self.root / "missing"):
+            self.assertEqual(self.run_tool(path, 1, mode="--stage"), "")
+        (store / "objects").symlink_to(self.cache)
+        self.assertEqual(self.run_tool(store, 1, mode="--stage"), "")
+        self.assertEqual(sorted(p.name for p in self.cache.iterdir()), sorted(TOOLS))
 
     def test_required_image_restores_all_three(self):
         message = self.run_tool(self.pin, mode="--require")

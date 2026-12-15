@@ -84,7 +84,11 @@ fi
         )
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertFalse((self.root / "executed").exists())
-        if status == 1:
+        if status == 1 and option == "--stage":
+            self.assertEqual(result.stdout, "")
+            self.assertIn("tool-stage:", result.stderr)
+            self.assertNotIn(str(self.root), result.stderr)
+        elif status == 1:
             self.assertEqual(result.stdout, "")
             self.assertRegex(
                 result.stderr,
@@ -93,6 +97,18 @@ fi
         if pin is None or "miss" in result.stdout:
             self.assertFalse(self.target.exists())
         return result.stdout.strip()
+
+    def test_store_checks_go_build_metadata_before_staging(self):
+        store = self.root / "store"
+        store.mkdir()
+        pin = self.invoke()
+        self.compiler.write_text("go version go1.27.4 linux/amd64\n")
+        self.invoke(store, 1, option="--stage")
+        self.assertEqual(list(store.iterdir()), [])
+        self.compiler.write_text("go version go1.27.5 linux/amd64\n")
+        self.assertEqual(self.invoke(store, option="--stage"), pin)
+        self.image = store / pin
+        self.assertIn("restored three Go", self.invoke(pin, option="--require"))
 
     def test_required_restore_uses_the_same_go_image(self):
         pin = self.invoke()

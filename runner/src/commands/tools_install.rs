@@ -136,11 +136,6 @@ fn make_executable(path: &Path) -> Result<(), HarnessError> {
         .map_err(|error| environment(format!("chmod failed: {error}"), "check folder rights"))
 }
 
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), HarnessError> {
-    Ok(())
-}
-
 /// Deletes the `.part` file when `result` is an error, and passes `result` on.
 fn remove_part_on_error<T>(
     part: &Path,
@@ -170,8 +165,9 @@ fn install_binary(
     let expected = tool.sha256.as_deref().unwrap_or_default();
     let fetched = run_program("curl", &curl_args(url, &part), &[], deadline)
         .and_then(|()| verify_before(&part, expected, deadline))
-        .and_then(|()| make_executable(&part))
         .and_then(|()| {
+            #[cfg(unix)]
+            make_executable(&part)?;
             std::fs::rename(&part, binary_path(root, &tool.key)).map_err(|error| {
                 environment(format!("rename failed: {error}"), "check folder rights")
             })

@@ -12,6 +12,9 @@ Check the tag and commit against the manifest. Checksums detect changes. They ar
 | macOS Apple Silicon | `aarch64-apple-darwin` |
 | Windows x64 | `x86_64-pc-windows-msvc` |
 
+All five targets have Tier 2 support. CI builds each target, runs Clippy, checks the restored version and runs `harness doctor`.
+The full test suite runs separately on Linux.
+
 ## Linux and macOS
 
 Use an empty folder. This example uses Linux x64 and GitHub CLI. Change the target for your host.

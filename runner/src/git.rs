@@ -953,13 +953,13 @@ pub(crate) fn reserve_checkout(prefix: &Path) -> std::io::Result<PathBuf> {
         .unwrap_or_default()
         .as_nanos();
     let dir = prefix.with_added_extension(format!("{id}-{stamp}"));
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     }
-    builder.create(&dir)?;
+    #[cfg(not(unix))]
+    std::fs::create_dir(&dir)?;
     Ok(dir)
 }
 

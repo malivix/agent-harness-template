@@ -96,6 +96,16 @@ class Bundle(unittest.TestCase):
             standalone_elf(load + "  0x01 (NEEDED)  Shared library: [libc.so.6]")
         )
 
+    def test_target_matrix_has_support_evidence(self):
+        from tools.ci_runner import TARGETS
+
+        root = SCRIPT.parents[1]
+        targets = tomllib.loads((root / "harness/targets.toml").read_text())["target"]
+        self.assertEqual(set(targets), set(TARGETS.values()))
+        for target in targets.values():
+            self.assertEqual(target["tier"], 2)
+            self.assertEqual(target["job"], "Runner bundles / build")
+
     def test_wrong_revision_leaves_no_bundle(self):
         result = self.run_bundle(sys.executable)
         self.assertNotEqual(result.returncode, 0)

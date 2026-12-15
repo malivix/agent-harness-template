@@ -144,6 +144,9 @@ def package(revision, target, binary, destination):
             "revision",
             "rebuild the runner in this checkout",
         )
+        subprocess.run(
+            [restored, "doctor", "--quiet"], cwd=work, timeout=20, check=True
+        )
         (bundle / "manifest.json").write_text(
             json.dumps(info, sort_keys=True, indent=2) + "\n"
         )

@@ -270,13 +270,14 @@ A cancelled run can send a notice and leave no gate.
    exit code and final report. A missing notice says nothing about the result.
 
 The runner sends no findings or paths. It omits report-only steps, CI, other
-tiers and workspace commands. With a session ID, it withholds failures that
-another session could own. An unavailable reader can leave `notice.log` in
+tiers and workspace commands. Child checks cannot inherit the address through
+`env_passthrough`. With a session ID, the runner withholds failures that
+another session could own. An unavailable reader can leave `notice.loss` in
 the run folder. The runner does not wait for a reply or retry delivery.
 
-Run the [listener test](../../runner/tests/fast_budget.rs) from the template root on Unix.
+Run the [listener test](../../runner/tests/fast_budget/notice.rs) from the template root on Unix.
 Use `(cd runner && cargo test --locked --offline --test fast_budget notice)`.
-Expect `3 passed` in the summary.
+Expect `4 passed` in the summary.
 
 ### Diagnose timeouts
 

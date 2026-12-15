@@ -1242,13 +1242,17 @@ fn env_var<'a>(vars: &'a [(OsString, OsString)], wanted: &str) -> Option<&'a str
         .and_then(|(_, value)| value.to_str())
 }
 
+fn on_ci_runner(vars: &[(OsString, OsString)]) -> bool {
+    ["GITHUB_ACTIONS", "CI"]
+        .iter()
+        .any(|name| env_var(vars, name).is_some_and(|value| !value.is_empty()))
+}
+
 /// The pin policy: unpinned tools are allowed only on a local run with
 /// [`pins::ALLOW_UNPINNED`] set to `1`. `--ci` never honours it, and neither does a run on a
 /// CI runner, where `GITHUB_ACTIONS` or `CI` is set.
 fn pin_policy(options: &Options, vars: &[(OsString, OsString)]) -> pins::Policy {
-    let runner = ["GITHUB_ACTIONS", "CI"]
-        .iter()
-        .any(|name| env_var(vars, name).is_some_and(|value| !value.is_empty()));
+    let runner = on_ci_runner(vars);
     let opted_out = env_var(vars, pins::ALLOW_UNPINNED) == Some("1");
     if !options.ci && !runner && opted_out {
         pins::Policy::AllowUnpinned

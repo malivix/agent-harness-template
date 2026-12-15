@@ -16,9 +16,7 @@ pub(super) fn connect(input: &RunInput<'_>) -> Option<UnixDatagram> {
         || input.deadline.is_none()
         || input.report_only
         || !input.report_steps.is_empty()
-        || ["CI", "GITHUB_ACTIONS"]
-            .iter()
-            .any(|key| env_var(vars, key).is_some_and(|v| !v.is_empty()))
+        || super::on_ci_runner(vars)
     {
         return None;
     }
@@ -60,7 +58,7 @@ pub(super) fn send(
 
 /// Count a lost notice without echoing the socket path or writing to a blocked pipe.
 fn note_loss(run_dir: &Path, error: &io::Error) {
-    if let Ok(mut log) = std::fs::File::create_new(run_dir.join("notice.log")) {
+    if let Ok(mut log) = std::fs::File::create_new(run_dir.join("notice.loss")) {
         let _logged = writeln!(log, "1 notice unavailable ({})", error.kind());
     }
 }

@@ -371,3 +371,44 @@ Each commit carries a `Test-change:` trailer.
   - `file_name_at_head_second_parent_is_a_first_run`.
 - `739f4b2`: the gates loader test that pinned the over-480 s refusal now asserts the load and its
   budget, per ruling R-19 (`fast_tier_over_the_deadline_loads_with_its_budget`).
+
+## Compare GitHub links offline
+
+**Proposed (R-278).** Use this probe to investigate a failed link check.
+Keep the scheduled check and its result. A local object cannot prove that a reader has access.
+
+Use Python 3.11 or later and Git in a trusted environment. Use the same Lychee version, files and exclusions as CI.
+Run the command below from the project checkout. Set `template` to this template checkout.
+Set `source` to the root of a trusted clone for `owner/repo`. You supply this mapping.
+Keep the dump private. A dump can include URLs and local paths.
+
+```sh
+dump=$(mktemp)
+lychee --no-progress --dump '**/*.md' > "$dump" &&
+  python3 -B "$template/tools/probe_git_links.py" owner/repo "$source" "$dump"
+```
+
+Check one repository per run. Use `--pin main=ID` to map one branch to a known full commit ID.
+Use the revision from the incident. A branch can move between runs.
+The probe reads Git objects without a checkout change or a network request.
+It accepts literal HTTPS GitHub `blob` and `tree` URLs. Use the exact repository name and case.
+
+| Output | Meaning |
+| --- | --- |
+| `found` | A tree, text file or line range exists at the selected commit. |
+| `broken` | The path is absent from a complete tree or the line range is invalid. |
+| `unknown` | Missing evidence, unsupported input or an unverified anchor. Inspect the dump row. |
+| `other` | Outside the selected URL prefixes. Includes other repositories, pull requests and runs. |
+| `blobs` | Distinct file objects requested across all selected commits. |
+
+Rows start at 1. A heading candidate is a text match. Confirm the rendered anchor separately.
+Queries, percent escapes, symlinks and unpinned refs cannot establish a match.
+Files must decode as UTF-8. Only tab, CR and LF are allowed among C0, DEL and C1 control characters.
+These byte checks cannot identify every binary format or prove that GitHub displays the content as text.
+Exit 0 means all selected targets were found. Exit 1 means at least one is broken.
+Exit 2 takes precedence for any unknown, no selected targets or incomplete input.
+A complete line at the end cannot establish that the producer included every target. Check the producer exit and totals.
+
+Use a UTF-8 dump with a final newline, at most 50,000 rows and 4 MiB.
+Git has one 15 s budget and 32 MiB of output across all commands.
+Run `python3 -B -m unittest tools.test_probe_git_links` in the template checkout.

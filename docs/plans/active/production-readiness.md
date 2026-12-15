@@ -5412,3 +5412,27 @@ A summary write failure produced a warning. A rejected issue kept its nonzero st
 
 The scheduled check still fails. No issues were sent. Check a hosted failure with Issues disabled
 before relying on the summary. A cancelled job can stop before notification.
+
+## Can an agent check private targets without another token?
+
+**Proposed (R-278).** Use the [offline comparison](../../guide/acceptance.md#compare-github-links-offline)
+on one repository at a time. Two scheduled jobs showed private HTTP 404s.
+On macOS ARM64, repeat each comparison three times with the same Lychee 0.24.2 dumps.
+Times include Python startup and Git. They exclude link extraction.
+
+| Selected targets | Distinct blobs requested | Found | Unknown | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| 216 in the first repository | 80 | 211 | 5 heading candidates | 166–209 ms |
+| 27 in a second repository | 19 | 27 | 0 | 94–109 ms |
+| 3 references to a branch | 0 | 0 | 3 | 61–66 ms |
+| Same branch with an explicit incident pin | 1 | 3 | 0 | 94–100 ms |
+
+Test in a disposable Git repository. Remove a target, reverse a line range and use a line beyond EOF.
+All three must be broken. Remove a blob or use a missing commit. Both must remain unknown.
+A planted batch response with a valid header and different content passed the first reader.
+Recomputing the Git blob ID rejected it. A binary image with no NUL bytes also passed as text.
+Check UTF-8 and control characters before counting lines. The image now stays unknown.
+All 13 cases passed on macOS and emulated Linux x64.
+
+This trial does not classify the full set of hosted errors. The earlier run exposed only a failure excerpt.
+Keep the scheduled check in place. Compare the complete error list with the selected targets on a private worker.

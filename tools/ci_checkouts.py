@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from enum import Enum
+from hashlib import sha256
 from typing import NamedTuple
 
 if __package__:
@@ -46,11 +48,74 @@ class Runner(Enum):
     INSTALLED = "installed"
 
 
+class StepResults(NamedTuple):
+    counts: str
+    digest: str
+
+
+class Status(Enum):
+    PASS = "PASS"
+    REPORT = "REPORT"
+    REPORT_PASS = "REPORT-PASS"
+    REPORT_FAIL = "REPORT-FAIL"
+    REPORT_UNKNOWN = "REPORT-UNKNOWN"
+    REPORT_DEFER = "REPORT-DEFER"
+    REPORT_SKIP = "REPORT-SKIP"
+    SKIP = "SKIP"
+    GATE_DIFF = "GATE-DIFF"
+
+
+STEP_PREFIX = "Step results v1 "
+PRINTED_PASSES = (Status.PASS, Status.REPORT, Status.REPORT_PASS, Status.REPORT_FAIL,
+                  Status.REPORT_UNKNOWN, Status.REPORT_DEFER, Status.REPORT_SKIP)
+# Display budget only. The runner omits a long line rather than printing a prefix.
+STEP_BYTES = 4096
+
+
+def matches_label(label, position):
+    """Match the configured ID, a unit alias or a long ID alias."""
+    match = re.fullmatch(rf"([a-z0-9]+(?:-[a-z0-9]+)*)(?:@{position})?|{position}", label)
+    return match is not None and len(match[1] or "") <= 32
+
+
+def read_step_results(report, tier):
+    """Check one optional line against the last pass. Keep IDs out of the output."""
+    markers = [i for i, line in enumerate(report) if line.startswith("Step results")]
+    if not markers:
+        return report, None
+    error = CheckoutError("rows", f"unexpected `{tier}` step results")
+    if len(report) < 2 or markers != [len(report) - 2]:
+        raise error
+    line = report[-2]
+    if len(line) > STEP_BYTES or not line.startswith(STEP_PREFIX):
+        raise error
+    seen = set()
+    counts = Counter()
+    for index, field in enumerate(line[len(STEP_PREFIX):].split(" "), 1):
+        raw, _, label = field.partition("=")
+        try:
+            kind = Status(raw)
+        except ValueError:
+            raise error from None
+        key = (kind is Status.GATE_DIFF, label)
+        if key in seen or not matches_label(label, f"#{index}"):
+            raise error
+        seen.add(key)
+        counts[kind] += 1
+    passed = sum(counts[kind] for kind in PRINTED_PASSES)
+    total = f"{passed} passed, 0 failed, 0 unknown, 0 deferred, {counts[Status.SKIP]} skipped. Logs: "
+    if not report[-1].startswith(total):
+        raise error
+    summary = " ".join(f"{kind.value}={counts[kind]}" for kind in Status if counts[kind])
+    return report[:-2] + report[-1:], StepResults(summary, sha256(line.encode()).hexdigest())
+
+
 class JobReport(NamedTuple):
     checkout: str
     base: str | None
     branch: str
     build: str | None
+    results: StepResults | None
 
 
 def step_names(tier, steps):
@@ -100,12 +165,12 @@ def read_job(log, tier, steps, base, runner=Runner.SOURCE):
     commit = lines[command + 1]
     if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit):
         raise CheckoutError("commit", f"missing `{tier}` checkout commit")
-    report = lines[verify + 1:cleanup]
+    report, results = read_step_results(lines[verify + 1:cleanup], tier)
     if runner is Runner.INSTALLED:
-        return JobReport(commit, None, read_installed_summary(report, tier), None)
+        return JobReport(commit, None, read_installed_summary(report, tier), None, results)
     if INSTALLED in report:
         raise CheckoutError("report", f"unexpected installed runner in `{tier}`")
-    return JobReport(commit, *summaries(report, tier, base))
+    return JobReport(commit, *summaries(report, tier, base), results)
 
 
 def path_report(lines, summary):
@@ -162,8 +227,7 @@ def step_times(line):
         label, _, value = field.partition("=")
         if label in labels or not re.fullmatch(r"0|[1-9][0-9]{0,38}", value) or int(value) > previous:
             return False
-        match = re.fullmatch(rf"([a-z0-9]+(?:-[a-z0-9]+)*)(?:@{position})?|{position}", label)
-        if not match or len(match[1] or "") > 32:
+        if not matches_label(label, position):
             return False
         labels.add(label)
         previous = int(value)

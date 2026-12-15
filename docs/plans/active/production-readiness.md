@@ -5130,3 +5130,22 @@ Keep the reporting goal open. Keep the project identifiers and logs private.
 The original reader rejected the single installed pass. The new reader accepted that format on matching checkouts.
 All ten audits returned 1. Five attempts failed, one had different parents, two had competing runs
 and two lacked a PR link after the other checks. These are the first reasons reported.
+
+## Can a report replace a pass without changing the total?
+
+**Proposed (R-267).** On 2026-12-15, a local replay used two fast gate records from
+`ffd72d5` and `6285858` on macOS. Both had six passes and one skip. Both checkouts included
+untracked files. Use the rows as test inputs only. The trial generated the new line in memory.
+
+| One change per copy | Copies | Reader result |
+| --- | ---: | --- |
+| Replace PASS with REPORT and keep the total | 12 | All 12 digests changed |
+| Replace PASS with SKIP and keep the total | 12 | All 12 lines rejected |
+
+1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`.
+   Expect `OK`.
+2. In a copy of the job log, replace a status or remove the line. Compare with the saved file and the trusted digest.
+   Expect each comparison to fail. For an older run without the line, expect `rows unavailable`.
+3. Next, compare the emitted statuses with the final gate rows on both runner paths.
+
+A digest cannot establish that the job reported the truth.

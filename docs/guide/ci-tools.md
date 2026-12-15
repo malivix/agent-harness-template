@@ -589,9 +589,15 @@ The generated jobs share the `[ci]` setup list. Use one restore command for both
 'set -- --download; if [ -f /etc/go-tools.sha256 ]; then set -- "$@" --go-tools /opt/go-tools "$(cat /etc/go-tools.sha256)"; fi; python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" "$@"',
 ```
 
-3. With the Go and core packs, check the scheduled job for `restored three Go pack tools`,
-   `staged 1 releases` and four `already installed` lines. Other jobs omit Lychee.
-   For a local trial, add `--scheduled`. Use `--archives /opt/releases` in place of `--download` for local archives.
+3. Check the scheduled log for these lines and four `already installed` lines with the Go and core packs.
+
+```text
+restored three Go pack tools. Run the normal installer.
+staged 1 releases. Run the normal installer.
+```
+
+Other jobs omit Lychee. For a local trial, add `--scheduled`.
+Use `--archives /opt/releases` in place of `--download` for local archives.
 
 Without the digest file, workers use the release helper alone. A malformed digest stops setup.
 A Go image miss leaves the entire Go group to the installer. A release miss leaves that release to the installer.

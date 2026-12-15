@@ -7,6 +7,8 @@ on:
       - .github/workflows/runner-timing.yml
       - tools/probe_runner_timing.py
       - tools/test_probe_runner_timing.py
+      - tools/probe_suite_timing.py
+      - tools/bounded_output.py
 
 permissions:
   contents: read

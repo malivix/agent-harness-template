@@ -130,7 +130,15 @@ def child_seconds():
     return times.children_user + times.children_system
 
 
-def measure(folders):
+def split_overlap(library, integration, docs):
+    """Require the main commands to overlap. Count any overlap with doctests too."""
+    shared = trial.require_overlap_seconds([library, integration])
+    return shared + max(0, min(library[1], docs[1]) - max(library[0], docs[0]))
+
+
+def measure(mode, folders):
+    mode = trial.Schedule(mode)
+
     def run(folder, *args):
         start = monotonic()
         result = cargo(folder, *args)
@@ -141,8 +149,9 @@ def measure(folders):
     cpu = child_seconds()
     start = monotonic()
     overlap = 0
-    if len(folders) == 1:
-        samples = [run(folders[0])]
+    if mode is trial.Schedule.SERIAL:
+        (single,) = folders
+        samples = [run(single)]
     else:
         library, rest = folders
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -150,9 +159,7 @@ def measure(folders):
             integration = run(rest, "--bins", "--test", "*")
             docs = run(rest, "--doc")
             samples = [lib.result(), integration, docs]
-        overlap = trial.require_overlap_seconds(
-            [interval for _, interval in samples[:2]]
-        )
+        overlap = split_overlap(*(interval for _, interval in samples))
     times = {
         "seconds": round(monotonic() - start, 3),
         "child_cpu_seconds": round(child_seconds() - cpu, 3),
@@ -179,7 +186,7 @@ def compare(parent, revision):
     ):
         label = f"{phase}_{name}"
         print(f"running {label}", file=sys.stderr, flush=True)
-        cases, report[label] = measure(folders[name])
+        cases, report[label] = measure(name, folders[name])
         if reference is None:
             reference = cases
         elif cases != reference:

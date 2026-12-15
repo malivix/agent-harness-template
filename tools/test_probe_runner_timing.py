@@ -53,9 +53,23 @@ REST = (
 
 
 class TestRunnerTiming(unittest.TestCase):
+    def test_overlap_includes_docs_but_excludes_the_gap(self):
+        self.assertEqual(trial.split_overlap((0, 10), (1, 7), (8, 11)), 8)
+        self.assertEqual(trial.split_overlap((2, 4), (0, 6), (7, 9)), 2)
+        with self.assertRaises(ValueError):
+            trial.split_overlap((5, 9), (0, 4), (5, 7))
+
     def test_compare_every_case_and_ignore_reason_in_either_order(self):
         full = trial.read_runs([output(RUN + REST)])
         split = trial.read_runs([output(REST), output(RUN)])
+        self.assertEqual(
+            full,
+            {
+                "src/lib.rs": {"one": "ok", "two": "ignored, reason"},
+                "src/main.rs": {},
+                "doc:example": {"src/lib.rs - sample (line 3)": "ok"},
+            },
+        )
         self.assertEqual(full, split)
         trial.check_lists(full, output(LIST), output(IGNORED))
         self.assertNotEqual(
@@ -122,19 +136,28 @@ class TestRunnerTiming(unittest.TestCase):
                 (folder / "tests/check.rs").write_text(
                     "#[test] fn planted() { assert!(false); }"
                 )
-            for schedule in (folders[:1], folders[1:]):
+            for mode, copies in (("serial", folders[:1]), ("split", folders[1:])):
                 with self.assertRaises(subprocess.CalledProcessError) as failed:
-                    trial.measure(schedule)
+                    trial.measure(mode, copies)
                 self.assertEqual(failed.exception.returncode, 101)
                 self.assertIn(b"test planted ... FAILED", failed.exception.stdout)
             for folder in folders:
                 (folder / "tests/check.rs").write_text(
                     "#[test] fn planted() { assert!(true); }"
                 )
-            serial, _ = trial.measure(folders[:1])
-            split, times = trial.measure(folders[1:])
+            serial, _ = trial.measure("serial", folders[:1])
+            split, times = trial.measure("split", folders[1:])
             self.assertEqual(serial, split)
             self.assertEqual(len(serial), 4)
+            self.assertEqual(
+                serial,
+                {
+                    "src/lib.rs": {"pending": "ignored, reason"},
+                    "src/main.rs": {},
+                    "tests/check.rs": {"planted": "ok"},
+                    "doc:probe": {"src/lib.rs - example (line 1)": "ok"},
+                },
+            )
             self.assertGreater(times["overlap_seconds"], 0)
             trial.check_lists(
                 serial,

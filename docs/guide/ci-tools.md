@@ -690,7 +690,7 @@ If the probe stops, discard the worker. Check the toolchain and run each suite s
 
 **Proposed (R-299).** [Linux runner timing](../../.github/workflows/runner-timing.yml)
 runs on demand and on PR changes to that workflow, its [probe](../../tools/probe_runner_timing.py)
-or its tests. It has read access to repository contents. Use a disposable worker.
+or the tests and shared helpers it uses. It has read access to repository contents. Use a disposable worker.
 Fetch the locked dependencies as above. Run these commands from the template root.
 
 ```sh
@@ -711,7 +711,8 @@ Each run must match the serial result by suite, test name, status and ignore rea
 After timing, compare with Cargo's full and ignored lists in the serial checkout.
 
 Read `seconds` for elapsed time and `child_cpu_seconds` for CPU time used by child processes.
-Add the corresponding checkout time for a fresh run. The split command times can overlap.
+Add the corresponding checkout time for a fresh run. `overlap_seconds` counts time when
+the library command ran alongside the integration or documentation command.
 Neither CPU time nor summed command times give the price of a CI job.
 Keep the required gate unchanged. See the [decision criteria](../plans/active/2026-12-15-feedback.md#can-all-runner-suites-finish-sooner).
 

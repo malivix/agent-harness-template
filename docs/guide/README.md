@@ -901,6 +901,7 @@ The CI upgrade check reports differences from the configured template revision.
 | Need | Action |
 | --- | --- |
 | New program step | Add a `[[fast]]` or `[[full]]` row in `harness/gates.toml`. Set `parser` and `measure`. Add a row in `harness/quality.toml`. Parser examples include `exit-code`, `junit`, `sarif`, `lines` and `test-output`. |
+| Linux-only code | Add a `[[full]]` step with `dir` set to the unit folder and `defer_to_ci = true`. A local run shows DEFER and the CI `full` job runs the step. Limits: a Linux computer also gets no local run, and a `{packages}` step still runs that unit locally. |
 | Add a pack | Use `harness upgrade --from <template> --packs python`. See [packs.md](../packs.md#add-a-pack-later). |
 | New language | Write `packs/<name>/pack.toml` as described in [packs.md](../packs.md). Propose it upstream. |
 | New rule | Use the next free ID in the applicable `docs/standards/` file. Add a `Checked by` line. |

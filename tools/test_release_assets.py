@@ -3,8 +3,14 @@
 import gzip
 import hashlib
 import json
+import os
+import socket
+import subprocess
+import tarfile
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import tomllib
@@ -92,3 +98,161 @@ class Release(unittest.TestCase):
         (self.root / (self.archive + ".gz")).write_bytes(b"bad")
         with self.assertRaises(ValueError):
             self.stage()
+
+
+class InstallGuide(unittest.TestCase):
+    """Run the published commands with synthetic assets and no network."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        guide = (release.ROOT / "RELEASE.md").read_text()
+        self.commands = guide.split("```sh\n", 1)[1].split("```", 1)[0]
+        self.tag = "v" + release.VERSION
+        self.rev = "a" * 64
+        self.target = "x86_64-unknown-linux-musl"
+        self.image = f"harness-{self.tag}-{self.target}.gz"
+        self.resources = f"harness-{self.tag}-resources"
+        self.files = [self.image, self.resources + ".tar.gz", "manifest.json"]
+        program = b"#!/bin/sh\ntouch executed\n"
+        image = gzip.compress(program)
+        (self.root / self.image).write_bytes(image)
+        self.write_resources(release.VERSION)
+        self.row = {
+            "version": release.VERSION,
+            "revision": self.rev,
+            "target": self.target,
+            "archive_sha256": hashlib.sha256(image).hexdigest(),
+            "binary_sha256": hashlib.sha256(program).hexdigest(),
+        }
+        self.prepare([self.row])
+        self.command("git", 'echo "$REV refs/tags/$TAG^{}" | tr " " "\\t"')
+        self.command(
+            "gh",
+            """
+if test "$1 $2" = "release download"; then
+    if test "$FAIL_FILE" != provenance.jsonl; then echo proof > provenance.jsonl; fi
+    exit 0
+fi
+test "$1 $2" = "attestation verify"
+test -s provenance.jsonl
+test "$3" != "$FAIL_FILE"
+test "$*" = "attestation verify $3 -R $REPO --bundle provenance.jsonl --source-ref refs/tags/$TAG --source-digest $REV --signer-workflow $REPO/.github/workflows/runner-bundles.yml"
+touch "proof-$3"
+if test "$BARRIER" = yes; then
+    exec python3 -I -c '
+import socket
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(8)
+    client.connect("ready")
+    if client.recv(1) != b"Y":
+        raise SystemExit(1)'
+fi
+""",
+        )
+
+    def command(self, name, body):
+        path = self.root / name
+        path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+        path.chmod(0o755)
+
+    def write_resources(self, value):
+        with tarfile.open(self.root / self.files[1], "w:gz") as archive:
+            version = self.root / "VERSION"
+            version.write_text(value + "\n")
+            archive.add(version, arcname=self.resources + "/VERSION")
+
+    def prepare(self, rows):
+        (self.root / "manifest.json").write_text(json.dumps(rows))
+        (self.root / "SHA256SUMS").write_text(
+            "".join(
+                hashlib.sha256((self.root / name).read_bytes()).hexdigest()
+                + f"  {name}\n"
+                for name in self.files
+            )
+        )
+
+    def install(self, error, fail="", barrier="no"):
+        success = error is None
+        result = subprocess.run(
+            ["sh", "-c", self.commands],
+            cwd=self.root,
+            timeout=12,
+            check=False,
+            env={
+                "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+                "REV": self.rev,
+                "TAG": self.tag,
+                "REPO": "malivix/agent-harness-template",
+                "FAIL_FILE": fail,
+                "BARRIER": barrier,
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        if error:
+            self.assertIn(error, result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+        for path in ["harness", "executed", self.resources + "/VERSION"]:
+            self.assertEqual((self.root / path).exists(), success, path)
+
+    def test_all_four_proofs_can_overlap(self):
+        # No verifier may finish until the fourth one has connected.
+        with socket.socket(socket.AF_UNIX) as server, ThreadPoolExecutor(1) as pool:
+            server.settimeout(8)
+            server.bind(str(self.root / "ready"))
+            server.listen(4)
+            run = pool.submit(self.install, None, barrier="yes")
+            with ExitStack() as stack:
+                clients = [stack.enter_context(server.accept()[0]) for _ in range(4)]
+                for client in clients:
+                    client.sendall(b"Y")
+            run.result(timeout=12)
+        self.assertEqual(
+            {p.name for p in self.root.glob("proof-*")},
+            {"proof-" + name for name in [*self.files, "SHA256SUMS"]},
+        )
+
+    def test_each_failed_proof_stops_install(self):
+        for name in [*self.files, "SHA256SUMS"]:
+            with self.subTest(file=name):
+                self.install("Attestation failed for " + name, fail=name)
+
+    def test_missing_proof_stops_install(self):
+        self.install("Missing or oversized provenance.jsonl", fail="provenance.jsonl")
+
+    def test_short_revision_stops_install(self):
+        self.rev = "a" * 12
+        self.prepare([{**self.row, "revision": self.rev}])
+        self.install("Expected the full SHA-256 commit")
+
+    def test_manifest_must_match_the_selected_build(self):
+        for key in self.row:
+            with self.subTest(field=key):
+                self.prepare([{**self.row, key: "b" * 64}])
+                self.install("Release manifest mismatch")
+
+    def test_reject_duplicate_build(self):
+        self.prepare([self.row, self.row])
+        self.install("Release manifest mismatch")
+
+    def test_reject_duplicate_checksum(self):
+        sums = self.root / "SHA256SUMS"
+        sums.write_text(sums.read_text() * 2)
+        self.install("Missing, duplicate or wrong checksum")
+
+    def test_resource_version_must_match(self):
+        self.write_resources("0.0.0")
+        self.prepare([self.row])
+        self.install("Resource version mismatch")
+
+    def test_reject_oversized_download(self):
+        with (self.root / self.image).open("wb") as out:
+            out.truncate(release.ci_runner.MAX_ARCHIVE + 1)
+        self.install("Missing or oversized " + self.image)
+
+    def test_reject_modified_resources(self):
+        (self.root / self.files[1]).write_bytes(b"modified")
+        self.install("Missing, duplicate or wrong checksum for " + self.files[1])

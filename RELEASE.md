@@ -1,6 +1,6 @@
 # Install a packaged release
 
-Download the runner for your host, the resources archive and `SHA256SUMS` from the same
+Download the runner, resources, `manifest.json`, `SHA256SUMS` and `provenance.jsonl` from one
 [GitHub release](https://github.com/malivix/agent-harness-template/releases).
 Use `provenance.jsonl` to verify the tag, source commit and release workflow for each file.
 Compare the source commit with `manifest.json`. The CycloneDX dependency list is in `sbom.cdx.json`.
@@ -18,35 +18,97 @@ The full test suite runs separately on Linux.
 
 ## Linux and macOS
 
-Use an empty folder. This example uses Linux x64 and GitHub CLI. Change the target for your host.
-Use `shasum -a 256 -c` in place of `sha256sum -c` on macOS.
+Use Git, GitHub CLI and Python 3.11 or later. Start in an empty, trusted folder.
+Set `target` for your host. Run the entire block in one shell. Stop on any error.
+The four attestations run in parallel. All must pass before the checksum and build checks.
+Each command has 15 seconds. The example checks downloads up to 16 MiB each and
+expands up to 128 MiB per archive.
+
+<details>
+<summary>Copy the install commands</summary>
 
 ```sh
 set -eu
 tag=v0.2.2
 target=x86_64-unknown-linux-musl
-image=harness-$tag-$target.gz
-resources=harness-$tag-resources
-repo=malivix/agent-harness-template
-rev=$(git ls-remote "https://github.com/$repo.git" "refs/tags/$tag^{}" | cut -f1)
-test -n "$rev"
-gh release download "$tag" -R "$repo" \
-  -p "$image" -p "$resources.tar.gz" -p SHA256SUMS -p manifest.json -p provenance.jsonl
-for file in "$image" "$resources.tar.gz" manifest.json SHA256SUMS; do
-  gh attestation verify "$file" -R "$repo" --bundle provenance.jsonl \
-    --source-ref "refs/tags/$tag" --source-digest "$rev" \
-    --signer-workflow "$repo/.github/workflows/runner-bundles.yml"
-done
-for file in "$image" "$resources.tar.gz" manifest.json; do
-  awk -v file="$file" '$2 == file { print }' SHA256SUMS | sha256sum -c -
-done
-gzip -dc "$image" > harness
-chmod 755 harness
-tar -xzf "$resources.tar.gz"
-./harness --version
-export HARNESS_TEMPLATE_DIR="$PWD/$resources"
+python3 -I - "$tag" "$target" <<'PY'
+import gzip, hashlib, io, json, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+SECONDS, MAX_FILE, MAX_EXPANDED = 15, 16 << 20, 128 << 20
+tag, target = sys.argv[1:]
+repo = "malivix/agent-harness-template"
+ref = "refs/tags/" + tag
+image = f"harness-{tag}-{target}.gz"
+folder = f"harness-{tag}-resources"
+files = [image, folder + ".tar.gz", "manifest.json"]
+proofs = [*files, "SHA256SUMS"]
+downloads = [*proofs, "provenance.jsonl"]
+
+def run(*args, check=True, **options):
+    try:
+        return subprocess.run(args, timeout=SECONDS, check=check, **options)
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))
+
+line = run("git", "ls-remote", "--exit-code", f"https://github.com/{repo}.git",
+           ref + "^{}", stdout=subprocess.PIPE, text=True).stdout
+rev = line.partition("\t")[0]
+if not re.fullmatch("[0-9a-f]{64}", rev):
+    sys.exit("Expected the full SHA-256 commit of the annotated tag")
+run("gh", "release", "download", tag, "-R", repo,
+    *[arg for name in downloads for arg in ("-p", name)])
+for name in downloads:
+    if not Path(name).is_file() or not 0 < Path(name).stat().st_size <= MAX_FILE:
+        sys.exit("Missing or oversized " + name)
+
+def verify(name):
+    return run("gh", "attestation", "verify", name, "-R", repo,
+               "--bundle", "provenance.jsonl", "--source-ref", ref, "--source-digest", rev,
+               "--signer-workflow", repo + "/.github/workflows/runner-bundles.yml",
+               check=False).returncode
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    failed = [name for name, code in zip(proofs, pool.map(verify, proofs)) if code]
+if failed:
+    sys.exit("Attestation failed for " + ", ".join(failed))
+
+sums = [line.split() for line in Path("SHA256SUMS").read_text().splitlines()]
+data = {name: Path(name).read_bytes() for name in files}
+for name, content in data.items():
+    expected = [hashlib.sha256(content).hexdigest(), name]
+    if [row for row in sums if row and row[-1] == name] != [expected]:
+        sys.exit("Missing, duplicate or wrong checksum for " + name)
+
+def expand(name):
+    with gzip.GzipFile(fileobj=io.BytesIO(data[name])) as stream:
+        result = stream.read(MAX_EXPANDED + 1)
+    if not 0 < len(result) <= MAX_EXPANDED:
+        sys.exit("Empty or oversized content in " + name)
+    return result
+
+rows = [r for r in json.loads(data["manifest.json"]) if r["target"] == target]
+binary = expand(image)
+if (len(rows) != 1 or rows[0]["version"] != tag[1:] or rows[0]["revision"] != rev
+        or rows[0]["archive_sha256"] != hashlib.sha256(data[image]).hexdigest()
+        or rows[0]["binary_sha256"] != hashlib.sha256(binary).hexdigest()):
+    sys.exit("Release manifest mismatch for " + target)
+archive = expand(folder + ".tar.gz")
+version = run("tar", "-xOf", "-", folder + "/VERSION", input=archive, stdout=subprocess.PIPE)
+if version.stdout.strip() != tag[1:].encode():
+    sys.exit("Resource version mismatch")
+run("tar", "-xf", "-", input=archive)
+with open("harness", "xb") as out:
+    out.write(binary)
+Path("harness").chmod(0o755)
+run("./harness", "--version")
+PY
+export HARNESS_TEMPLATE_DIR="$PWD/harness-$tag-resources"
 export PATH="$PWD:$PATH"
 ```
+
+</details>
 
 Keep these files in a trusted directory. Use the same environment in the project.
 Run `harness init` in a new project or inspect `harness upgrade --check` in an existing one.

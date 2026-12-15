@@ -279,6 +279,15 @@ class DeliveryInstructions(unittest.TestCase):
             "`harness verify full`", "gate.json", "GIT-07", "independent review",
         )
 
+    def test_local_git_review_does_not_require_a_pull_request(self):
+        text = self.installed_guide()
+        self.assert_ordered(
+            self.section(text, "Check and deliver"),
+            "without a remote", "local base and head", "On GitHub",
+            "pull request", "Use `review-change` for the PR", "independent review",
+        )
+        self.assertIn("any PR", self.section(text, "Reporting"))
+
     def test_merge_requires_review_and_current_ci_for_both_paths(self):
         self.assert_ordered(
             self.section(self.installed_guide(), "Merge on GitHub"),

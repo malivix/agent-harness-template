@@ -5640,9 +5640,9 @@ Keep one file. [Splitting it](../../research/measurement/results/2026-12-13-deli
 
 | Whitespace words on macOS | 59f8f7a | Trial |
 | --- | ---: | ---: |
-| Start of file through Reporting | 1,098 | 964 |
-| Full guide | 2,115 | 2,050 |
-| Core Markdown | 42,347 | 42,282 |
+| Start of file through Reporting | 1,098 | 979 |
+| Full guide | 2,115 | 2,065 |
+| Core Markdown | 42,347 | 42,297 |
 
 Cargo checks now follow Reporting. The first count assumes the reader needs no conditional sections.
 All three shell blocks stayed identical. Token cost and time remain unmeasured.
@@ -5656,16 +5656,16 @@ Split before each second-level heading. Count each heading with its section.
 | --- | ---: | ---: | ---: | ---: |
 | Header | 25 | 25 | 150 | 150 |
 | Start | 85 | 84 | 561 | 571 |
-| Check and deliver | 479 | 380 | 3,238 | 2,629 |
+| Check and deliver | 479 | 394 | 3,238 | 2,701 |
 | Test reports | 96 | 88 | 628 | 573 |
 | Merge | 210 | 197 | 1,326 | 1,256 |
-| Reporting | 203 | 190 | 1,378 | 1,306 |
+| Reporting | 203 | 191 | 1,378 | 1,310 |
 | Cargo checks | 0 | 120 | 0 | 835 |
 | Restored Python inputs | 214 | 193 | 1,481 | 1,337 |
 | Interruption | 85 | 86 | 598 | 610 |
 | Disputed checks | 389 | 365 | 2,590 | 2,477 |
 | Restored Cargo inputs | 329 | 322 | 2,428 | 2,374 |
-| Total | 2,115 | 2,050 | 14,378 | 14,118 |
+| Total | 2,115 | 2,065 | 14,378 | 14,194 |
 
 </details>
 

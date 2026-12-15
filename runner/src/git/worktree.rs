@@ -1,4 +1,4 @@
-//! Worktree helpers for `workon` (harness.md section 4.2).
+//! Worktree helpers for builds and `workon` (harness.md section 4.2).
 //!
 //! Each helper runs git as a program with an argument list. A path or a start ref that git
 //! takes from the caller follows `--end-of-options`, so git never reads it as an option.
@@ -66,6 +66,35 @@ fn refusal_of(output: &std::process::Output) -> Result<(), String> {
     } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
     }
+}
+
+/// Keep compilation paths stable across runs. Only the name repeats.
+/// Git can still own a missing path after an interrupted checkout.
+pub(crate) fn reserve_build(
+    root: &Path,
+    path: &Path,
+    failed: fn(std::io::Error) -> HarnessError,
+) -> Result<PathBuf, HarnessError> {
+    match super::reserve_directory(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return super::reserve_checkout(path).map_err(failed);
+        }
+        Err(error) => return Err(failed(error)),
+    }
+    let registered = worktrees(root).and_then(|trees| {
+        let reserved = path.canonicalize().map_err(failed)?;
+        Ok(trees.iter().any(|(_, dir)| {
+            dir == path || dir.canonicalize().is_ok_and(|actual| actual == reserved)
+        }))
+    });
+    if matches!(registered, Ok(false)) {
+        return Ok(path.to_owned());
+    }
+    // Drop only the empty reservation, never a Git registration or its contents.
+    std::fs::remove_dir(path).map_err(failed)?;
+    registered?;
+    super::reserve_checkout(path).map_err(failed)
 }
 
 /// Each worktree of the repository at `root`, main checkout first, as its branch and path.

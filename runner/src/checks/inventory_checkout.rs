@@ -28,7 +28,7 @@ impl Inventory {
         std::fs::create_dir_all(&parent).map_err(failed)?;
         let path = parent.join("base");
         let dir = match self {
-            Self::Rust => reserve_rust(root, &path)?,
+            Self::Rust => git::worktree::reserve_build(root, &path, failed)?,
             Self::Language => git::reserve_checkout(&path).map_err(failed)?,
         };
         let added = match self {
@@ -43,31 +43,6 @@ impl Inventory {
         }
         Ok(dir)
     }
-}
-
-/// Keep compilation paths stable across runs. Only the name repeats.
-/// Git can still own a missing path after an interrupted checkout.
-fn reserve_rust(root: &Path, path: &Path) -> Result<PathBuf, HarnessError> {
-    match git::reserve_directory(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            return git::reserve_checkout(path).map_err(failed);
-        }
-        Err(error) => return Err(failed(error)),
-    }
-    let registered = git::worktree::worktrees(root).and_then(|trees| {
-        let reserved = path.canonicalize().map_err(failed)?;
-        Ok(trees.iter().any(|(_, dir)| {
-            dir == path || dir.canonicalize().is_ok_and(|actual| actual == reserved)
-        }))
-    });
-    if matches!(registered, Ok(false)) {
-        return Ok(path.to_owned());
-    }
-    // Drop only the empty reservation, never a Git registration or its contents.
-    std::fs::remove_dir(path).map_err(failed)?;
-    registered?;
-    git::reserve_checkout(path).map_err(failed)
 }
 
 /// Only for a failed add in this run's reservation. A failed hook can leave

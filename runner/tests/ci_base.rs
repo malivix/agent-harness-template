@@ -3036,6 +3036,68 @@ exit 45
         assert!(repo.runner_temp_is_empty(), "{text}");
     }
 
+    #[test]
+    fn base_build_repeats_the_path_with_fresh_cargo_output() {
+        let repo = workspace("base-path", &format!("{HEAD}{CORE}"));
+        repo.write(
+            "xtask/src/main.rs",
+            r#"fn main() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_DIR"));
+    assert_eq!(dir, std::path::Path::new(env!("CARGO_BUILD_TARGET_DIR")));
+    assert_eq!(dir, std::path::Path::new(env!("CARGO_BUILD_BUILD_DIR")));
+    std::fs::File::create_new(dir.join("owned")).unwrap();
+    std::fs::create_dir_all("target").unwrap();
+    std::fs::write("target/observed", dir.to_str().unwrap()).unwrap();
+}"#,
+        );
+        let base = repo.commit("record the base build path");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("README.md", "change");
+        repo.commit("docs: change");
+        let expected = repo
+            .runner_temp
+            .canonicalize()
+            .unwrap()
+            .join("ci-base/.harness-cargo");
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        for _ in 0..2 {
+            let output = repo.xtask(CORE_RUN, PULL);
+            assert!(output.status.success(), "{}", stdout(&output));
+            let observed = repo.root.join("target/observed");
+            assert_eq!(
+                Path::new(&std::fs::read_to_string(&observed).unwrap()),
+                expected
+            );
+            std::fs::remove_file(observed).unwrap();
+            assert!(repo.runner_temp_is_empty());
+            assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        }
+    }
+
+    #[test]
+    fn base_build_leaves_a_missing_registered_path_alone() {
+        let repo = workspace("base-path-registered", &format!("{HEAD}{CORE}"));
+        let path = repo.runner_temp.join("ci-base");
+        repo.git(&[
+            "worktree",
+            "add",
+            "--detach",
+            path.to_str().unwrap(),
+            "main",
+        ]);
+        let offline = repo.runner_temp.join("offline");
+        std::fs::rename(&path, &offline).unwrap();
+        repo.write("planted.txt", "fault");
+        repo.commit("docs: plant a failure");
+        let before = repo.git(&["worktree", "list", "--porcelain"]);
+        let output = repo.xtask(CORE_RUN, PULL);
+        assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+        assert_base_fail(&stdout(&output));
+        assert!(!path.exists());
+        assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
+        std::fs::rename(offline, path).unwrap();
+    }
+
     /// Reproduce the overlap with a live base checkout, without a timing race.
     #[test]
     fn base_build_keeps_another_jobs_checkout() {

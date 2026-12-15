@@ -743,6 +743,8 @@ FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.
    Keep the output local. It contains file names. Exit 0 means the decoder read the report.
    The original check still failed.
 
+The decoder allows 2 seconds to read the saved line and 10 seconds for both Git calls.
+Close a pipe after the line. Use `harness link-locations --help` for the command syntax.
 The decoder reads the Git tree at that commit. It counts all entries, including symbolic links and submodules.
 Only regular files can supply positions. Unsaved changes do not alter the tree.
 For response details, run `harness verify scheduled --step links-online` at that commit.

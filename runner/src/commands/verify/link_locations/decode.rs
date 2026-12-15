@@ -1,11 +1,14 @@
 //! Resolve one saved failure against the local Git commit. Never open a reported path.
 
-use super::{DISPLAY_BYTES, MAX_POSITIONS, git, read_tree, sha256, sources};
+use super::{DISPLAY_BYTES, MAX_POSITIONS, git, read_tree, run_step, sha256, sources};
 use crate::commands::{Report, tool_probe};
 use crate::exit::{ExitCode, HarnessError};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{IsTerminal, Read};
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::Duration;
 
 const HEADER: &str = "FAIL      links-online: exited with 2. ";
 const USAGE: &str = "usage: cargo xtask link-locations < report.txt";
@@ -16,31 +19,83 @@ fn invalid(reason: &str) -> HarnessError {
     ))
 }
 
-pub(in crate::commands) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    let input = std::io::stdin();
-    if !args.is_empty() || input.is_terminal() {
-        return Err(HarnessError::Usage(USAGE.to_owned()));
+const INPUT_WAIT: Duration = Duration::from_secs(2);
+const GIT_WAIT_SECONDS: u32 = 10;
+// Accept the optional prefix and CRLF, then one extra byte to detect overflow.
+const INPUT_BYTES: u64 = (DISPLAY_BYTES + HEADER.len() + 3) as u64;
+
+fn read_input() -> Result<String, HarnessError> {
+    const REPLIES: usize = 1;
+    let (sender, receiver) = mpsc::sync_channel(REPLIES);
+    // This CLI runs once. A stalled producer can keep the reader blocked
+    // until process exit, so never wait for the worker after the deadline.
+    let reader = std::thread::Builder::new()
+        .name("link-report".to_owned())
+        .spawn(move || {
+            let mut text = String::new();
+            let reply = std::io::stdin()
+                .lock()
+                .take(INPUT_BYTES)
+                .read_to_string(&mut text)
+                .map(|_| text);
+            let _sent = sender.send(reply);
+        })
+        .map_err(|error| invalid(&format!("reader could not start ({error})")))?;
+    let result = receiver
+        .recv_timeout(INPUT_WAIT)
+        .map_err(|error| match error {
+            mpsc::RecvTimeoutError::Timeout => {
+                invalid(&format!("input timed out after {} s", INPUT_WAIT.as_secs()))
+            }
+            mpsc::RecvTimeoutError::Disconnected => invalid("reader stopped"),
+        })?;
+    reader.join().map_err(|_panic| invalid("reader stopped"))?;
+    result.map_err(|error| invalid(&format!("cannot be read ({error})")))
+}
+
+fn local_tree(commit: &str) -> Result<Vec<u8>, HarnessError> {
+    let root = Path::new(".");
+    let deadline = tool_probe::setup_deadline(Some(GIT_WAIT_SECONDS));
+    let unavailable = || {
+        HarnessError::Usage(format!(
+            "link report tree unavailable within {GIT_WAIT_SECONDS} s. Use a complete local checkout."
+        ))
+    };
+    let run_step::Listing::Output(head) = run_step::capture_output(
+        &mut git::head_command(root),
+        Some(deadline),
+    )
+    .map_err(|error| HarnessError::Environment {
+        what: format!("cannot read HEAD for the link report within {GIT_WAIT_SECONDS} s ({error})"),
+        install: "check Git and the local checkout".to_owned(),
+    })?
+    else {
+        return Err(unavailable());
+    };
+    if head.status != Some(0) {
+        return Err(unavailable());
     }
-    let mut text = String::new();
-    input
-        .lock()
-        .take((DISPLAY_BYTES + HEADER.len() + 3) as u64)
-        .read_to_string(&mut text)
-        .map_err(|error| invalid(&format!("cannot be read ({error})")))?;
-    let header = Header::parse(report_line(&text)?)?;
-    let root = crate::repo::toplevel()?;
-    if git::commit_of(&root, "HEAD")?.as_deref() != Some(header.commit) {
+    if head.stdout.trim_ascii_end() != commit.as_bytes() {
         return Err(HarnessError::Usage(format!(
-            "link report commit differs from HEAD. Open the checkout at {}.",
-            header.commit
+            "link report commit differs from HEAD. Open the checkout at {commit}."
         )));
     }
-    let tree =
-        read_tree(&root, header.commit, tool_probe::setup_deadline(None)).ok_or_else(|| {
-            HarnessError::Usage(
-                "link report tree unavailable. Use a complete local checkout.".to_owned(),
-            )
-        })?;
+    read_tree(root, commit, deadline).ok_or_else(unavailable)
+}
+
+pub(in crate::commands) fn run(args: &[String]) -> Result<Report, HarnessError> {
+    if matches!(args,[flag] if matches!(flag.as_str(),"--help"|"-h")) {
+        return Ok(Report {
+            code: ExitCode::Success,
+            lines: vec![USAGE.to_owned()],
+        });
+    }
+    if !args.is_empty() || std::io::stdin().is_terminal() {
+        return Err(HarnessError::Usage(USAGE.to_owned()));
+    }
+    let text = read_input()?;
+    let header = Header::parse(report_line(&text)?)?;
+    let tree = local_tree(header.commit)?;
     let result = header
         .resolve(&tree)
         .ok_or_else(|| invalid("has invalid positions or tree entries"))?;
@@ -74,8 +129,16 @@ fn report_line(text: &str) -> Result<&str, HarnessError> {
     Ok(line)
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
+enum Format {
+    #[serde(rename = "v1")]
+    Absolute,
+    #[serde(rename = "v2")]
+    Differences,
+}
+
 struct Header<'a> {
-    version: &'a str,
+    version: Format,
     commit: &'a str,
     digest: &'a str,
     groups: &'a str,
@@ -95,9 +158,12 @@ impl<'a> Header<'a> {
         if !git::is_object_id(commit) || digest.len() != 64 || !git::is_object_id(digest) {
             return Err(invalid("has invalid identifiers"));
         }
-        let groups = match version {
-            "v1" => rest,
-            "v2" => checked_groups(line, rest).ok_or_else(|| invalid("checksum mismatch"))?,
+        let (version, groups) = match version {
+            "v1" => (Format::Absolute, rest),
+            "v2" => (
+                Format::Differences,
+                checked_groups(line, rest).ok_or_else(|| invalid("checksum mismatch"))?,
+            ),
             _ => return Err(invalid("version is unknown")),
         };
         Ok(Self {
@@ -164,7 +230,7 @@ fn group(text: &str) -> Option<(&'static str, usize, &str)> {
     ))
 }
 
-fn positions(encoded: &str, version: &str) -> Option<Vec<(u32, u32)>> {
+fn positions(encoded: &str, version: Format) -> Option<Vec<(u32, u32)>> {
     let mut result = Vec::new();
     let mut previous = (0, 0);
     for token in encoded.split(',') {
@@ -178,18 +244,18 @@ fn positions(encoded: &str, version: &str) -> Option<Vec<(u32, u32)>> {
     Some(result)
 }
 
-fn next_position(token: &str, version: &str, previous: (u32, u32)) -> Option<(u32, u32)> {
+fn next_position(token: &str, version: Format, previous: (u32, u32)) -> Option<(u32, u32)> {
     match (version, token.split_once('.')) {
-        ("v1", Some((line, column))) => Some((number(line)?, number(column)?)),
-        ("v2", Some((difference, column))) => {
+        (Format::Absolute, Some((line, column))) => Some((number(line)?, number(column)?)),
+        (Format::Differences, Some((difference, column))) => {
             let column = number(column)?;
             if column == previous.1 {
                 return None;
             }
             Some((previous.0.checked_add(number(difference)?)?, column))
         }
-        ("v2", None) => Some((previous.0.checked_add(number(token)?)?, previous.1)),
-        _ => None,
+        (Format::Differences, None) => Some((previous.0.checked_add(number(token)?)?, previous.1)),
+        (Format::Absolute, None) => None,
     }
 }
 

@@ -127,4 +127,70 @@ mod tests {
         assert_eq!(parsed["locations"][0]["path"], name);
         assert!(!text.contains("::") && !text.contains("##["), "{text}");
     }
+
+    #[test]
+    fn help_and_redirected_reports_respect_no_color() {
+        let (folder, commit) = repository();
+        let invocation = || {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+            command
+                .arg("link-locations")
+                .current_dir(&folder)
+                .env("NO_COLOR", "1");
+            command
+        };
+        let help = invocation().arg("--help").output().unwrap();
+        assert_eq!(help.status.code(), Some(0), "{help:?}");
+        assert_eq!(help.stdout, b"usage: harness link-locations < report.txt\n");
+        let file = folder.join("input");
+        fs::write(&file, compact(&commit, "E1:1.1")).unwrap();
+        let result = invocation()
+            .stdin(fs::File::open(file).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(0), "{result:?}");
+        let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(
+            report["locations"][0]["positions"],
+            serde_json::json!([[1, 1]])
+        );
+        assert_eq!(result.stderr, b"");
+    }
+
+    #[test]
+    fn unfinished_input_pipe_has_a_deadline() {
+        use std::io::Write;
+        use std::process::Stdio;
+        use std::time::Duration;
+        const REPLIES: usize = 1;
+        const WATCHDOG: Duration = Duration::from_secs(6);
+        let folder = Scratch::new("held-open");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_harness"))
+            .arg("link-locations")
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut writer = child.stdin.take().unwrap();
+        writer.write_all(b"Link locations v2 unfinished\n").unwrap();
+        let (sender, receiver) = std::sync::mpsc::sync_channel(REPLIES);
+        let waiter = std::thread::Builder::new()
+            .name("wait-for-decoder".to_owned())
+            .spawn(move || sender.send(child.wait_with_output()).unwrap())
+            .unwrap();
+        let reply = receiver.recv_timeout(WATCHDOG);
+        drop(writer);
+        waiter.join().unwrap();
+        let output = reply
+            .expect("decoder waited for the writer to close")
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert_eq!(output.stdout, b"");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("input timed out"),
+            "{output:?}"
+        );
+    }
 }

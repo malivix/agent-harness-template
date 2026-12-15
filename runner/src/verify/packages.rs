@@ -1,6 +1,8 @@
 //! The package providers of `[repo] packages` (design D-5, xtask report 7b item 2).
 //!
-//! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them.
+//! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them. A changed
+//!   `[scope] build_inputs` path outside every crate marks every crate, unless a unit owns the
+//!   path, no row that owns it is a glob, and none holds a crate.
 //! - `globs`: the `[[unit]]` rows of `harness/project.toml`. The default provider of
 //!   `[workspace] layout = "monorepo"` with units. A unit `path` takes one of three forms:
 //!   - a folder (`services/api`): one package, named after the row, that owns every file
@@ -64,7 +66,8 @@ pub fn workspace_packages(root: &Path, project: &Project) -> Result<Vec<Crate>, 
 }
 
 /// The packages a change touches: the `globs` packages that own a changed file, else
-/// [`crates::changed_crates_with`].
+/// [`crates::changed_crates_with`]. There, a build input in a unit marks every crate only when
+/// a row that owns the path is a glob or holds a crate folder.
 #[must_use]
 pub fn changed_packages(
     root: &Path,
@@ -73,7 +76,23 @@ pub fn changed_packages(
     changed: &[PathBuf],
 ) -> Vec<String> {
     if project.packages(root) != Packages::Globs {
-        return crates::changed_crates_with(workspace, changed, &project.scope);
+        // `Packages::None` has no crates, so the answer changes nothing there.
+        let unit_local = |path: &Path| {
+            let owning: Vec<&Unit> = project
+                .units
+                .iter()
+                .filter(|unit| unit.owns(path))
+                .collect();
+            // A glob row cannot be probed with a file name, so it counts as holding one.
+            let holds_crate = |unit: &&Unit| {
+                unit.is_glob()
+                    || workspace
+                        .iter()
+                        .any(|krate| unit.owns(&krate.dir.join("_")))
+            };
+            !owning.is_empty() && !owning.iter().any(holds_crate)
+        };
+        return crates::changed_crates_with(workspace, changed, &project.scope, &unit_local);
     }
     // Sorted by name, as `touched` is, so a shared build input lists packages in one order.
     let all = || {
@@ -292,7 +311,7 @@ mod tests {
         );
         let changed = [PathBuf::from("apps/web/src/main.ts")];
         assert_eq!(
-            crates::changed_crates_with(&found, &changed, &project.scope),
+            crates::changed_crates_with(&found, &changed, &project.scope, &|_| false),
             ["web"]
         );
     }
@@ -344,6 +363,63 @@ mod tests {
         assert_eq!(
             changed(&["docs/a.md", "package.json"]),
             ["api", "libs", "web"]
+        );
+    }
+
+    #[test]
+    fn cargo_provider_keeps_a_unit_input_inside_a_unit_without_crates() {
+        let fixture = Fixture::new("packages_cargo_unit_input");
+        let workspace = [package("api", PathBuf::from("services/api"))];
+        let changed = |units: &[(&str, &str)], path: &str| -> Vec<String> {
+            let mut project = monorepo(units);
+            project.repo.packages = Some(Packages::Cargo);
+            project.scope.build_inputs = vec![
+                "Cargo.lock".to_owned(),
+                "apps/web/pnpm-lock.yaml".to_owned(),
+                "services/.cargo/**".to_owned(),
+                "clippy.toml".to_owned(),
+            ];
+            changed_packages(fixture.root(), &project, &workspace, &[PathBuf::from(path)])
+        };
+        let web = [("web", "apps/web")];
+        assert_eq!(changed(&web, "apps/web/pnpm-lock.yaml"), [""; 0]);
+        assert_eq!(changed(&[], "apps/web/pnpm-lock.yaml"), ["api"]);
+        assert_eq!(changed(&web, "Cargo.lock"), ["api"]);
+        // A plain unit that holds a crate keeps the trigger, and so does a glob row.
+        let plain = [("services", "services")];
+        assert_eq!(changed(&plain, "services/.cargo/config.toml"), ["api"]);
+        let services = [("services", "services/*")];
+        assert_eq!(changed(&services, "services/.cargo/config.toml"), ["api"]);
+        let nested = [package("api", PathBuf::from("apps/api"))];
+        let mut project = monorepo(&[("apps", "apps/*")]);
+        project.repo.packages = Some(Packages::Cargo);
+        project.scope.build_inputs = vec!["apps/web/pnpm-lock.yaml".to_owned()];
+        let lockfile = [PathBuf::from("apps/web/pnpm-lock.yaml")];
+        assert_eq!(
+            changed_packages(fixture.root(), &project, &nested, &lockfile),
+            ["api"]
+        );
+        // A skipped build input that is also a harness input still marks the harness packages.
+        project.units = monorepo(&web).units;
+        project.scope.harness_inputs = vec!["apps/web/**".to_owned()];
+        assert_eq!(
+            changed_packages(fixture.root(), &project, &workspace, &lockfile),
+            ["api"]
+        );
+        assert_eq!(changed(&[("all", "**")], "Cargo.lock"), ["api"]);
+        // A glob row always keeps the trigger: a probe file cannot prove that it holds no crate.
+        assert_eq!(
+            changed(&[("apps", "apps/*")], "apps/web/pnpm-lock.yaml"),
+            ["api"]
+        );
+        // A `**` file glob can own a root input and yet not match a probe file in a crate.
+        assert_eq!(changed(&[("config", "**/*.toml")], "clippy.toml"), ["api"]);
+        assert_eq!(
+            changed(
+                &[("all", "**"), ("web", "apps/web")],
+                "apps/web/pnpm-lock.yaml"
+            ),
+            ["api"]
         );
     }
 

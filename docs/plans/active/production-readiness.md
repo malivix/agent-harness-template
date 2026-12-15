@@ -5629,3 +5629,28 @@ A saved record cannot establish an independent review.
 2. Put a newer failed run ahead of a success. Reverse the order. Both saves must fail.
 3. Start another run during log collection. Check for an error and no file.
 4. Save on an open PR after review. Compare both the file and digest after merge.
+
+## Which commit did the agent check?
+
+**Proposed (R-288).** Commit before collecting final Git evidence.
+The old delivery guide put verification before staging. A staged pass cannot identify the final commit.
+The [guide](../../../template/.agents/skills/ship-a-change/SKILL.md) now separates the two.
+Keep one file. [Splitting it](../../research/measurement/results/2026-12-13-delivery.md#why-keep-one-file) cost both clients extra reads.
+
+| Whitespace words on macOS | 59f8f7a | Trial |
+| --- | ---: | ---: |
+| Start of file through Reporting | 1,098 | 937 |
+| Full guide | 2,115 | 2,016 |
+| Core Markdown | 42,347 | 42,248 |
+
+Cargo checks now follow Reporting. The first count assumes the reader needs no conditional sections.
+All three shell blocks stayed identical. Token cost and time remain unmeasured.
+
+1. Run `python3 -B tools/probe_gate_reports.py`. The old installed guide failed the order check.
+   Remove each of staging, commit, failing evidence, clean commit, review, head match and required CI in separate copies.
+   All seven failed. These checks cover wording and order. They cannot establish agent behavior.
+2. Run `python3 -B tools/probe_template.py`. Count words with `len(text.split())`.
+3. Install core with Git and without Git. Compare each fresh guide with an upgrade from `59f8f7a`.
+   Both matched. Edit each old guide and repeat. Both edits survived beside a new `.harness-new` copy.
+4. Give a fresh reader a staged pass and unrelated edits. The reader required a clean run for the final commit.
+   Repeat with both clients before drawing conclusions about delivery time.

@@ -1,8 +1,9 @@
-"""Read the checkout and printed totals from this project's hosted Linux CI jobs."""
+"""Read the checkout and printed totals from Linux CI jobs."""
 
 from __future__ import annotations
 
 import re
+from enum import Enum
 from typing import NamedTuple
 
 if __package__:
@@ -34,14 +35,20 @@ def download_log(args):
 STAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+Z ")
 COMMAND = "[command]/usr/bin/git log -1 --format=%H"
 BRANCH = "branch run: the branch's own steps gate; core steps report"
+INSTALLED = "installed runner: core steps run from the default-branch gates file in the branch pass"
 SUMMARY = re.compile(
     r"([0-9]+ passed, 0 failed, 0 unknown, [0-9]+ deferred, [0-9]+ skipped)\. Logs: (.+)"
 )
 
 
+class Runner(Enum):
+    SOURCE = "source"
+    INSTALLED = "installed"
+
+
 class JobReport(NamedTuple):
     checkout: str
-    base: str
+    base: str | None
     branch: str
     build: str | None
 
@@ -74,7 +81,7 @@ def position(lines, marker, tier):
     return matches[0]
 
 
-def read_job(log, tier, steps, base):
+def read_job(log, tier, steps, base, runner=Runner.SOURCE):
     """Match the Git output only inside checkout. Never print raw log text."""
     if not isinstance(log, str) or not log:
         raise CheckoutError("read", f"missing `{tier}` log")
@@ -93,16 +100,21 @@ def read_job(log, tier, steps, base):
     commit = lines[command + 1]
     if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit):
         raise CheckoutError("commit", f"missing `{tier}` checkout commit")
-    return JobReport(commit, *summaries(lines[verify + 1:cleanup], tier, base))
+    report = lines[verify + 1:cleanup]
+    if runner is Runner.INSTALLED:
+        return JobReport(commit, None, read_installed_summary(report, tier), None)
+    if INSTALLED in report:
+        raise CheckoutError("report", f"unexpected installed runner in `{tier}`")
+    return JobReport(commit, *summaries(report, tier, base))
 
 
 def path_report(lines, summary):
-    """Match the full base runner's single protected-diff pass, including its ten-row cap."""
+    """Match the protected-diff pass, including its ten-row cap."""
     header = re.fullmatch(
         r"PASS      protected-diff: [1-9][0-9]{0,19} examined in [0-9]+\.[0-9] s, "
         r"([1-9][0-9]{0,19}) findings on rows that do not gate", lines[0]
     )
-    if not header or not summary[1].startswith("1 passed,"):
+    if not header:
         return False
     count = int(header[1])
     shown = min(count, 10)
@@ -158,14 +170,49 @@ def step_times(line):
     return True
 
 
-def summaries(report, tier, base):
-    """Match the two final summaries to their headers and reject extra results."""
-    build = build_time(report, tier, base)
+def remove_step_times(report, tier):
     times = [i for i, line in enumerate(report) if line.startswith("Slowest steps")]
     if times:
         if times != [len(report) - 2] or not step_times(report[-2]):
             raise CheckoutError("report", f"unexpected `{tier}` report")
         report = report[:-2] + report[-1:]
+    return report
+
+
+def read_installed_summary(report, tier):
+    """An installed runner runs the default core steps in a single pass."""
+    error = CheckoutError("report", f"unexpected `{tier}` installed runner report")
+    marker = position(report, INSTALLED, tier)
+    if marker < 3 or report[marker - 1] != "##[endgroup]":
+        raise error
+    command = f"harness verify {tier} --ci"
+    if report[0] not in (command, f"\x1b[36;1m{command}\x1b[0m"):
+        raise error
+    if not report[1].startswith("shell: "):
+        raise error
+    environment = report[2:marker - 1]
+    if environment and (environment[0] != "env:" or
+                        any(not line.startswith("  ") for line in environment[1:])):
+        raise error
+    if sum(line.count(" skipped. Logs: ") for line in report) != 1:
+        raise error
+    body = remove_step_times(report[marker + 1:], tier)
+    if not body:
+        raise error
+    total = SUMMARY.fullmatch(body[-1])
+    if not total or not re.fullmatch(
+        r"[1-9][0-9]{0,19} passed, 0 failed, 0 unknown, 0 deferred, [0-9]{1,20} skipped", total[1]
+    ):
+        raise error
+    if len(body) > 1 and (tier != "full" or not path_report(body[:-1], total)):
+        raise error
+    return total[1]
+
+
+def summaries(report, tier, base):
+    """Match the two final summaries to their headers and reject extra results."""
+    build = build_time(report, tier, base)
+    report = remove_step_times(report, tier)
     markers = ("merge-base run:", "branch run:", "##[group]Run ")
     headers = [line for line in report if line.startswith(markers)]
     if (headers != ["merge-base run: " + base, BRANCH] or len(report) < 4
@@ -175,6 +222,7 @@ def summaries(report, tier, base):
     if not first or not second or first[2] == second[2]:
         raise CheckoutError("summary", f"missing or conflicting `{tier}` results")
     details = report[report.index(headers[0]) + 1:-3]
-    if details and (tier != "full" or not path_report(details, first)):
+    if details and (tier != "full" or not first[1].startswith("1 passed,")
+                    or not path_report(details, first)):
         raise CheckoutError("report", f"unexpected `{tier}` report")
     return first[1], second[1], build

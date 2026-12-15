@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -14,10 +15,11 @@ from typing import NamedTuple
 
 if __package__:
     from .bounded_output import OutputTooLarge, read_output
-    from .ci_checkouts import CheckoutError, download_log, read_job
+    from .ci_checkouts import CheckoutError, Runner, download_log, read_job
 else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from bounded_output import OutputTooLarge, read_output
-    from ci_checkouts import CheckoutError, download_log, read_job
+    from ci_checkouts import CheckoutError, Runner, download_log, read_job
 
 PR_EVENTS = ("pull_request", "pull_request_review")
 RECORD_BYTES = 64 * 1024
@@ -245,6 +247,7 @@ class Attempt(NamedTuple):
     run: dict
     jobs: list
     required: dict
+    runner: Runner
 
 
 def tier_job(attempt, tier):
@@ -272,7 +275,7 @@ def compare_checkouts(read, attempt, pr, pair, tree):
         except (OSError, subprocess.SubprocessError, KeyError):
             raise CheckoutError("read", f"cannot read `{tier}` job `{job['id']}`",
                                 "check log access and retention") from None
-        reports[tier] = read_job(log, tier, job["steps"], pair[0])
+        reports[tier] = read_job(log, tier, job["steps"], pair[0], attempt.runner)
     preview = reports["fast"].checkout
     if reports["full"].checkout != preview:
         raise CheckoutError("mismatch", "different checkout commits", "compare both job logs")
@@ -286,8 +289,11 @@ def compare_checkouts(read, attempt, pr, pair, tree):
     for tier, report in reports.items():
         if report.build is not None:
             print(f"{tier} base build {report.build}")
-        print(f"{tier} base printed {report.base}")
-        print(f"{tier} branch printed {report.branch}")
+        if report.base is None:
+            print(f"{tier} installed printed {report.branch}")
+        else:
+            print(f"{tier} base printed {report.base}")
+            print(f"{tier} branch printed {report.branch}")
 
 
 def save_or_verify_record(args, read, pr, attempt, pair):
@@ -301,12 +307,14 @@ def save_or_verify_record(args, read, pr, attempt, pair):
         "branch": pr["head"]["ref"], "tree": tree, "event": run["event"], "run": args.run,
         "attempt": run["run_attempt"], "job": job["id"], "completed": job["completed_at"],
     }
+    if attempt.runner is Runner.INSTALLED:
+        record["runner"] = attempt.runner.value
     if args.check:
         verify_record(args.check, record)
     if args.check_digest is not None and sha256(record_bytes(record)).hexdigest() != args.check_digest:
         raise RecordError("digest", "the merged record differs from the saved digest",
                           "compare the original record with the pull request, job and squash")
-    if args.checkouts:
+    if args.checkouts or attempt.runner is Runner.INSTALLED:
         compare_checkouts(read, attempt, pr, pair, tree)
     check_history(read, run, pr)
     if args.save:
@@ -376,7 +384,7 @@ def compare(args, pr, run, jobs, read):
         return False
     if (args.save or is_checking or args.audit_merged) and (type(job["id"]) is not int or job["id"] <= 0):
         raise RecordError("job", "invalid job ID", "inspect the run")
-    attempt = Attempt(run, jobs["jobs"], job)
+    attempt = Attempt(run, jobs["jobs"], job, args.runner)
     if args.audit_merged:
         audit_merged(read, attempt, pr, pair, is_linked, is_timely)
         return True
@@ -395,6 +403,9 @@ def main(argv=None, read=github):
                         help="full commit IDs from the independent review, required for open PRs")
     parser.add_argument("--checkouts", action="store_true",
                         help="also compare the fast and full checkout logs in any record mode")
+    parser.add_argument("--installed", dest="runner", action="store_const",
+                        const=Runner.INSTALLED, default=Runner.SOURCE,
+                        help="read both installed runner jobs with a record or merged audit")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--audit-merged", action="store_true",
                       help="compare both checkout logs with a squash without a saved record")
@@ -408,6 +419,11 @@ def main(argv=None, read=github):
         if args.check_digest is not None and not re.fullmatch(r"[a-f0-9]{64}", args.check_digest):
             raise RecordError("format", "invalid record digest",
                               "use the 64 lowercase hexadecimal digits from `--save`")
+        if args.runner is Runner.INSTALLED and not (
+            args.save or args.check or args.check_digest or args.audit_merged
+        ):
+            raise CheckoutError("mode", "missing record or audit option",
+                                "use `--installed` with a record or `--audit-merged`")
         if args.checkouts and not (args.save or args.check or args.check_digest):
             raise CheckoutError("mode", "missing record option",
                                 "use `--checkouts` with `--save`, `--check` or `--check-digest`")

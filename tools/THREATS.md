@@ -59,9 +59,23 @@ The [tests](test_ci_releases.py) cover concurrent fills, corrupt and oversized f
 | STRIDE | Tampering and information disclosure |
 | Mitigation | Require one complete timing line when present. Match the reviewed base and the next run header. Print only the validated duration and optional profile. Accept one optional list of up to three step times just before the branch totals. Check labels and order. Omit the list from the record and output. Use fixed errors for malformed lines. |
 | Test | [Checkout tests](test_ci_checkouts.py) include `test_reject_unexpected_step_times`, `test_a_partial_or_unexpected_build_line_cannot_supply_a_time` and `test_a_build_line_must_precede_its_run`. |
-| Last review | 2026-12-14 |
+| Last review | 2026-12-15 |
 
 The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
+
+**Installed jobs (R-266).** A single summary could hide a missing base run. Require explicit `--installed`
+and the installed header in both jobs. Bind the mode to the saved record. Keep the two-pass reader separate.
+Reject an extra summary, a deferred result or conflicting checkout IDs. Print counts without paths or environment values.
+See the [checkout tests](test_ci_checkouts.py) for these cases.
+
+| Check | Test |
+| --- | --- |
+| Mode and digest | `test_installed_jobs_bind_the_record_and_show_only_one_summary` |
+| Mixed jobs | `test_installed_mode_rejects_mixed_incomplete_or_conflicting_reports` |
+| Extra results | `test_installed_jobs_refuse_extra_results_in_paths_or_headers` |
+| Time, link and tree | `test_installed_audit_keeps_time_link_and_tree_checks` |
+
+Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
 
 ## T-04
 

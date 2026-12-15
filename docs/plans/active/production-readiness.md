@@ -465,7 +465,8 @@ Run `harness verify fast` and `harness verify full`. Check the required job for 
   Next, repeat in separate CI checkouts and compare the parent Git config before and after the trial.
 
 - 2026-12-15. The [suite timing trial](#can-two-runner-suites-finish-sooner) refused a filtered Rust run that exited zero.
-  Next, compare both schedules on a fresh Linux x64 worker. Count checkout and build time.
+  Two Linux x64 runs saved time for the pair. The [fast job replay](#does-the-split-help-the-fast-job) lost time on ARM64.
+  Next, repeat the complete job on Linux x64 before any rollout.
 
 ## Decision log
 
@@ -5040,3 +5041,60 @@ with exit 101. It accepted the repaired pair.
 
 Keep required CI unchanged. These runs exclude the other suites and use independent build targets.
 Measure the complete job before changing how CI runs tests.
+
+## What if a preview lacks the repository name?
+
+**Proposed (R-265).** The fast job trial used a valid two-parent preview and omitted `GITHUB_REPOSITORY`.
+At `965aaf5`, the preview check accepted the event. The commits check could not select the PR head.
+It counted the preview merge, asked for a rebase and failed after the build.
+
+Run `cargo test --locked --offline --test ci_base queued_preview` in `runner/`.
+
+| Case | Expected result |
+| --- | --- |
+| Installed runner, missing repository | Exit 4. Name the variable before writing a gate record. |
+| Local crate, `invalid/repository/path` on review | Exit 4 before the base build. Omit the input value. |
+| Valid repository, PR merged during the wait | Check the original PR commit. |
+
+The format check cannot confirm the repository identity. Retain the event, parent and target history checks.
+
+The Linux replay with the candidate runner stopped both invalid jobs before the base build.
+Restoring `example/trial` let the original checkout pass the base and branch commit checks.
+
+## Does the split help the fast job?
+
+Keep the current schedule. In [trial one](https://github.com/malivix/agent-harness-template/actions/runs/49424597012)
+and [trial two](https://github.com/malivix/agent-harness-template/actions/runs/49425178728),
+the isolated pair saved 7.94 and 4.40 seconds cold on Linux x64. Both runs matched all 1,226 names.
+The complete local job includes the other targets and reuses the branch build.
+
+| Schedule | First job (s) | Repeat (s) | Mean (s) |
+| --- | ---: | ---: | ---: |
+| Current | 50.14 | 52.37 | 51.26 |
+| Split | 51.90 | 54.68 | 53.29 |
+| Eight test threads | 49.34 | 52.44 | 50.89 |
+
+1. Use the tree at `965aaf5`, Linux ARM64, four CPUs, Rust 1.100.0 and an offline Cargo registry.
+   Create a local PR preview that changes `runner/NOTES.md`. Use a merge with two parents.
+   Set `GITHUB_EVENT_NAME=pull_request`, `GITHUB_REPOSITORY=example/trial` and `GITHUB_BASE_REF=main`.
+   Set `GITHUB_REF=refs/pull/1/merge` and `GITHUB_SHA` to the merge ID.
+   Point `GITHUB_EVENT_PATH` to a file with PR number 1, base ref `main` and the base and head commit IDs.
+2. Start the clock before the fresh local clone. Use separate job folders and empty targets.
+   Set `RUNNER_TEMP` to a fresh directory outside the clone. Point `GITHUB_PATH` and `GITHUB_ENV`
+   to separate empty files there. Set `GITHUB_JOB=fast`. Run `python3 -I -B runner/ci-branch.py 480`.
+   Prepend the directory from `GITHUB_PATH` to `PATH`. Export each assignment from `GITHUB_ENV`.
+3. Run `harness tools install --skip-scheduled` and `harness verify fast --ci`. Stop the clock.
+   Expect one base pass, six branch passes and one branch report of the passed commit check.
+4. Run the table top to bottom, then bottom to top. Change only the test command in disposable copies.
+   For eight threads append `-- --test-threads=8`. For the split use the following Cargo calls.
+
+| Checkout | Arguments after `cargo test --locked --offline` |
+| --- | --- |
+| New clone with a separate target | `--lib` |
+| Original, concurrent with the clone | `--bins --test '*'` then `--doc` |
+
+All six runs matched the base commit check, seven branch rows and 29 test targets.
+Both variations also reported `GATE-DIFF` for `runner-test`.
+Each run had 1,386 passes and 41 ignored tests. Compare names, outcomes and ignore reasons by target.
+The split paid for another build. The eight-thread difference was smaller than the variation between repeats.
+These local times exclude the queue, worker setup and toolchain downloads. Host load varied.

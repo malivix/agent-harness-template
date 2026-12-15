@@ -62,7 +62,7 @@ const OPENSSL: &str = "/usr/bin/openssl";
 
 /// Only use the system copy when the caller includes its directory in PATH.
 /// Other workers keep the existing platform command.
-fn system_digest(path: &Path) -> bool {
+fn can_use_system_digest(path: &Path) -> bool {
     cfg!(any(target_os = "linux", target_os = "macos"))
         && path.is_absolute()
         && std::env::var_os("PATH").is_some_and(|search| {
@@ -87,25 +87,31 @@ fn read_binary_digest(stdout: &[u8], deadline: Option<Deadline>) -> io::Result<S
     checked_digest(Some(digest), deadline)
 }
 
-/// Hash the file under the same deadline as the version command.
-pub(super) fn digest_before(
-    path: &Path,
-    deadline: Option<Deadline>,
-) -> Result<String, HarnessError> {
-    let binary = system_digest(path);
-    let mut command = if binary {
+type DigestReader = fn(&[u8], Option<Deadline>) -> io::Result<String>;
+
+/// Keep the output format with the command that selects it.
+fn digest_command(path: &Path) -> (Command, DigestReader) {
+    if can_use_system_digest(path) {
         let mut command = Command::new(OPENSSL);
         command
             .env_clear()
             .args(["dgst", "-sha256", "-binary"])
             .arg(path);
-        command
+        (command, read_binary_digest)
     } else {
         let (program, arguments) = crate::hash::hash_command(path);
         let mut command = Command::new(program);
         command.args(arguments).env_remove("GH_TOKEN");
-        command
-    };
+        (command, read_digest)
+    }
+}
+
+/// Hash the file under the same deadline as the version command.
+pub(super) fn digest_before(
+    path: &Path,
+    deadline: Option<Deadline>,
+) -> Result<String, HarnessError> {
+    let (mut command, parse) = digest_command(path);
     let program = command.get_program().to_string_lossy().into_owned();
     let failed = |cause: String| HarnessError::Environment {
         what: format!("cannot hash `{}` with `{program}`: {cause}", path.display()),
@@ -114,11 +120,6 @@ pub(super) fn digest_before(
     match capture_output(&mut command, deadline) {
         Err(error) | Ok(Listing::StartError(error)) => Err(failed(error.to_string())),
         Ok(Listing::Output(output)) if output.status == Some(0) => {
-            let parse = if binary {
-                read_binary_digest
-            } else {
-                read_digest
-            };
             parse(&output.stdout, deadline).map_err(|error| failed(error.to_string()))
         }
         Ok(Listing::Output(output)) => Err(failed(output.status.map_or_else(

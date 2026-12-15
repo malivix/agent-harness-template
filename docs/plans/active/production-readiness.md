@@ -5243,12 +5243,26 @@ The table gives medians for six pairs on ARM64. It excludes the compiler, runner
 | macOS, Rust 1.100.0 | 1.505 s | 1.150 s |
 | Offline Linux container, four CPUs, Rust 1.100.0 | 0.203 s | 0.097 s |
 
-1. Build both runners with `cargo build --locked --offline --bin harness` in each runner folder.
-2. Use the same [verified image](../../guide/ci-tools.md#measure-tool-checks) and compiler for each pair.
-3. Alternate which runner goes first. Use a fresh project copy for each install.
-4. Time the image restore with `--require` and `harness tools install --skip-scheduled` together.
-5. Expect three reused tools and the scheduled skip. Compare each installed file and SHA-256 record with the image.
+1. Run `cargo build --locked --offline --bin harness` in each runner folder.
+   Expect exit 0 and `target/debug/harness`.
+2. Select the same [Go image](../../guide/ci-tools.md#reuse-go-tools) or [Rust image](../../guide/ci-tools.md#use-the-image) for both builds.
+   Set `pack`, `image` and `digest` to the pack name, folder and trusted SHA-256.
+3. Alternate which runner goes first. Use a fresh project copy and the same compiler for each install.
+4. Time the following commands together. Set `runner` to the executable and `template` to its checkout.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" "$image" --require "$digest"
+   "$runner" tools install --skip-scheduled
+   ```
+
+5. Expect `restored three Go pack tools. Run the normal installer.` for Go.
+   For Rust, expect `restored three Rust pack tools. Run the normal installer.`
+   Expect three `already installed` lines and `lychee 0.24.2: skipped, only the scheduled tier uses it`.
+   Compare each installed file and SHA-256 record with the image.
 6. In `runner/`, run `cargo test --locked --offline --test no_vcs binary_digest_change` on Unix.
-   Expect five passes. The cases include a replacement during the version command.
+   Expect `test result: ok. 5 passed`. The cases include a replacement during the version command.
+
+**Regression evidence.** Three tests failed before implementation. A later replay at `f371aec` added the fourth test.
+It used the old text reader for binary output. All four tests failed. The binary case reported `missing SHA-256`.
 
 These results apply to the measured workers. Test other systems before estimating whole-job savings.

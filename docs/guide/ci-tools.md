@@ -165,7 +165,7 @@ Measure verification as well as setup. For repeated runs, try a verified release
 ## Select setup and tools by job
 
 **Proposed (R-296).** Upgrade the runner before adding these keys. Version 0.2.1 rejects them.
-Use the [staged CI change](README.md#5-the-owners-job). Keep shared prerequisites in `setup`.
+Use the [staged CI change](README.md#stage-a-ci-change). Keep shared prerequisites in `setup`.
 Move an existing command into one extra list only if the other jobs can run without it.
 
 ```toml

@@ -489,7 +489,9 @@ The optional keys below move to `[ci]`. Omit a key to keep its active value.
 | `runner_archive` | Use the archive pin for that binary. |
 | `require_runner_binary` | Keep both binaries available until queued jobs finish. |
 | `rust_on_runner_miss` | [Delay Rust setup](ci-tools.md#delay-rust-setup) if both runners support this key. |
-| `setup` | Supply the complete ordered list of commands. |
+| `setup` | Supply the complete ordered list of shared commands. |
+| `setup_fast`, `setup_full` | Supply extra commands for the named job. Both runners must support [job setup](ci-tools.md#select-setup-and-tools-by-job). |
+| `tool_install` | Use `"shared"` for regular pins or `"tier"` for [tier selection](../packs.md#tool-selection). |
 
 Run required CI and obtain an independent review for each PR. Verify each merge.
 To cancel before activation, remove only the proposal. To roll back after activation, stage the old values.

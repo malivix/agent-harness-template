@@ -2,7 +2,8 @@
 
 Download the runner for your host, the resources archive and `SHA256SUMS` from the same
 [GitHub release](https://github.com/malivix/agent-harness-template/releases).
-Check the tag and commit against the manifest. Checksums detect changes. They are unsigned.
+Use `provenance.jsonl` to verify the tag, source commit and release workflow for each file.
+Compare the source commit with `manifest.json`. The CycloneDX dependency list is in `sbom.cdx.json`.
 
 | Host | Target |
 | --- | --- |
@@ -22,12 +23,20 @@ Use `shasum -a 256 -c` in place of `sha256sum -c` on macOS.
 
 ```sh
 set -eu
-tag=v0.2.0
+tag=v0.2.1
 target=x86_64-unknown-linux-musl
 image=harness-$tag-$target.gz
 resources=harness-$tag-resources
-gh release download "$tag" -R malivix/agent-harness-template \
-  -p "$image" -p "$resources.tar.gz" -p SHA256SUMS -p manifest.json
+repo=malivix/agent-harness-template
+rev=$(git ls-remote "https://github.com/$repo.git" "refs/tags/$tag^{}" | cut -f1)
+test -n "$rev"
+gh release download "$tag" -R "$repo" \
+  -p "$image" -p "$resources.tar.gz" -p SHA256SUMS -p manifest.json -p provenance.jsonl
+for file in "$image" "$resources.tar.gz" manifest.json SHA256SUMS; do
+  gh attestation verify "$file" -R "$repo" --bundle provenance.jsonl \
+    --source-ref "refs/tags/$tag" --source-digest "$rev" \
+    --signer-workflow "$repo/.github/workflows/runner-bundles.yml"
+done
 for file in "$image" "$resources.tar.gz" manifest.json; do
   awk -v file="$file" '$2 == file { print }' SHA256SUMS | sha256sum -c -
 done
@@ -46,7 +55,7 @@ Project compilers and third-party tools remain separate.
 
 ## Windows
 
-Download the matching `.exe` and resources. Use `Get-FileHash -Algorithm SHA256` on each file.
+Download the matching `.exe`, resources and provenance. Verify each file with the same GitHub CLI flags as above. Use `Get-FileHash -Algorithm SHA256` on each file.
 Compare both results with `SHA256SUMS`. Rename the program to `harness.exe`.
 Extract the resources. Set `HARNESS_TEMPLATE_DIR` to the extracted folder.
 Use the executable for local commands. The generated CI installer requires Unix.
@@ -54,11 +63,11 @@ The resources use symbolic links. Use a Unix environment for initialization and 
 
 ## CI without a runner build
 
-1. Download the `.toml` asset for the **CI worker**. Check its digest before use.
+1. Download the `.toml` asset for the **CI worker**. Verify its provenance and digest before use.
 2. Merge its keys into the existing sections in `harness/project.toml`. Preserve the other keys. Clear any custom `install_harness`.
 3. Run `harness sync`. Inspect the generated workflows and run `harness verify fast`.
 4. Look for `restored the pinned runner` in each install log. A missing or mismatched binary stops setup.
 
 Use one platform per pin. The resources archive has no Git remote. Set the repository and revision from the pin file.
-Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.2.0/docs/guide/README.md#5-the-owners-job).
+Existing projects must follow the [upgrade procedure](https://github.com/malivix/agent-harness-template/blob/v0.2.1/docs/guide/README.md#5-the-owners-job).
 A worker cache is optional. Keep private infrastructure and credentials in the adopting project.

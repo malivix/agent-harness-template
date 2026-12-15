@@ -379,16 +379,21 @@ Align `VERSION`, both runner pins, the crate and lock file, all packs, the downl
 Update the [changelog](../../CHANGELOG.md). Check the PR, independent review and main CI.
 
 1. Create an annotated `vMAJOR.MINOR.PATCH` tag on that commit. Push only that tag.
-2. Wait for the five native builds and the assembly job in [Runner bundles](../../.github/workflows/runner-bundles.yml). Confirm the run event, repository, tag and commit.
+2. Wait for the five native builds, assembly and attestation jobs in [Runner bundles](../../.github/workflows/runner-bundles.yml). Confirm the run event, repository, tag and commit.
 3. From a clean Unix checkout of the tag, run `gh run download RUN_ID -p "harness-*" -D downloads`. Keep one directory per target.
 4. Run `python3 -I -B tools/release_assets.py TAG downloads assets`. Compare with the release artifact from that run. Inspect the resource list, manifest, pins, dependency inventory and checksums. Test installation in a fresh project.
-5. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
+5. Download `provenance-COMMIT` from the same run. Verify each asset with the [install guide](../../RELEASE.md). Copy `provenance.jsonl` into `assets/`. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
 6. Publish only after review. Verify the public download and run generated CI with the release pins. Never replace a published asset. Use a new version for corrections.
 
 If the build workflow fails, fix it on main. Keep the tag in place.
 Retry with `gh workflow run runner-bundles.yml --ref main -f release_tag=TAG -f release_commit=FULL_COMMIT_ID`.
 Check both commits. The run identifies the workflow on main. The artifact names and manifest identify the tagged source.
-Use a new version if the source needs a fix.
+A manual retry tests assembly only. A tag push must produce the signed release.
+Use a new version if the source or signing workflow needs a fix.
+
+| Release dependency | Purpose | Access |
+| --- | --- | --- |
+| `actions/attest` v4.2.2, pinned by commit | Sign all release digests with GitHub's short-lived identity | The tag job can write attestations. It cannot publish a release. |
 
 ## Prepare a runner bundle
 

@@ -4,7 +4,7 @@ Give a coding agent a task, a way to check the result and clear authority to act
 The Rust runner installs project instructions, checks, Git hooks and workflows for continuous integration (CI).
 Claude Code and Codex share the instructions. Their permission systems differ.
 
-**Status** · Version 0.2.0. Use a disposable project for an initial trial.
+**Status** · Version 0.2.1. Use a disposable project for an initial trial.
 The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
 To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
 The probe uses temporary projects. It needs no network, agent hook or owner reply.

@@ -2,8 +2,12 @@
 
 # Changelog
 
-## 0.2.0 · Selected changes since v0.1.0
+## 0.2.1 · Selected changes since v0.1.0
 
+- fix(runner): keep project identity out of public defaults (010522e)
+- docs: remove project identifiers from trial reports (5998a51)
+- fix(ci): rebuild annotated releases from a clean target directory (8981f72)
+- feat(harness): prepare version 0.2.0 and native downloads (394ccda)
 - fix(ci): remove the host glibc dependency from Linux bundles (80070db)
 - ci: verify native runner bundles and reuse cached builds (2291511)
 - feat(ci): restore Go tools and Linux releases together (00dadb6)

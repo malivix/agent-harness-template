@@ -1,5 +1,6 @@
 """Plant private link faults in real local repositories. Never contact the forge."""
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -68,6 +69,71 @@ class GitLinks(unittest.TestCase):
         report = self.probe(links, 0)
         self.assertIn("found=302", report)
         self.assertIn("blobs=1", report)
+
+    def replay(self, saved, *options, repo="team/sample"):
+        report = self.root / "prior.txt"
+        report.write_bytes(saved)
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                PROBE,
+                repo,
+                self.root,
+                self.dump,
+                "--check-report",
+                report,
+                *options,
+            ],
+            check=False,
+            capture_output=True,
+            timeout=10,
+        )
+
+    def assert_rejected(self, result):
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"report mismatch", result.stderr)
+        self.assertNotIn(b"private", result.stderr)
+
+    def test_replay_preserves_all_verdicts_and_binds_raw_bytes(self):
+        for suffix, code in [("", 0), ("#L7", 1), ("#start-here", 2)]:
+            report = self.probe([self.file + suffix], code)
+            digest = hashlib.sha256(self.dump.read_bytes()).hexdigest()
+            self.assertIn(f"dump-sha256={digest}", report)
+            result = self.replay(report.encode())
+            self.assertEqual(
+                (result.returncode, result.stdout), (code, report.encode())
+            )
+            self.dump.write_bytes(self.dump.read_bytes().replace(b"\n", b"\r\n"))
+            self.assert_rejected(self.replay(report.encode()))
+
+    def test_reordering_same_verdict_rows_invalidates_report(self):
+        rows = [self.file + "#L7", self.file + "#L8"]
+        report = self.probe(rows, 1)
+        self.assertNotEqual(report, self.probe(rows[::-1], 1))
+        self.assert_rejected(self.replay(report.encode()))
+
+    def test_replay_rejects_different_selection_with_identical_totals(self):
+        branch = self.file.replace(self.commit, "main")
+        rows = [branch, branch.replace("team/sample", "team/other")]
+        pin = ("--pin", f"main={self.commit}")
+        report = self.probe(rows, 0, *pin).encode()
+        self.assert_rejected(self.replay(report, *pin, repo="team/other"))
+        self.doc.write_text("changed")
+        second = self.save()
+        self.assert_rejected(self.replay(report, "--pin", f"main={second}"))
+
+    def test_matching_hashes_do_not_excuse_changed_or_missing_findings(self):
+        report = self.probe([self.file + "#L7"], 1).encode()
+        for changed in [
+            report.splitlines(keepends=True)[0],
+            report + b"private\n",
+            report.replace(b"1 invalid-line", b"2 invalid-line"),
+            report.replace(b"broken=1", b"broken=0"),
+            b"x" * (2**21 + 1),
+        ]:
+            self.assert_rejected(self.replay(changed))
 
     def test_reports_absent_paths_and_invalid_lines_by_row(self):
         report = self.probe(

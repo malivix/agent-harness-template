@@ -178,3 +178,9 @@ Without a fingerprint, older commits without the script can still use shared Car
 Trust the operator's repository mapping, Git metadata, tools and filesystem.
 Run on a private worker. Keep the dump, clone and temporary files off shared storage.
 The result describes selected URLs in the supplied dump. It cannot certify completeness, remote access or a rendered page.
+
+**Replay (R-279).** The same set of links can arrive in a different order.
+Hash the original dump bytes, including line endings.
+Hash the repository and pin together in a second digest. Recompute the complete report before printing any replayed row.
+Reject changed, truncated and oversized reports. Keep both files private.
+The hashes identify inputs. They provide no authentication or proof of dump completeness.

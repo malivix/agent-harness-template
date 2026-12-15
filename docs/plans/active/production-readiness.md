@@ -5436,3 +5436,22 @@ All 13 cases passed on macOS and emulated Linux x64.
 
 This trial does not classify the full set of hosted errors. The earlier run exposed only a failure excerpt.
 Keep the scheduled check in place. Compare the complete error list with the selected targets on a private worker.
+
+## Can an agent trust a row number after a second extraction?
+
+**Proposed (R-279).** Compare two Lychee dumps from the same commit, including repeated URLs.
+Both pairs had identical URL counts. Compare each position before using the [replay command](../../guide/acceptance.md#replay-a-saved-link-report).
+
+| Dump rows | Positions with different URLs | Heading check |
+| ---: | ---: | --- |
+| 1,862 | 916 | Row 704 moved to 726 |
+| 347 | 98 | No heading in the selection |
+
+The old probe printed identical results after swapping two invalid lines.
+On macOS ARM64, select three repository mappings across both extractions.
+All 18 exact replays reproduced the findings and exit codes. All six crossed replays rejected the wrong dump.
+At 50,000 unknowns, a 1,039,100-byte report replayed in 165 ms. Removing the final byte suppressed all rows.
+
+The 17 tests passed on macOS and emulated Linux x64. In a disposable checkout, the fast step skipped an unrelated edit.
+Restoring the old probe produced four report findings. The current reader produced none.
+Check the findings separately from the tier exit. No existing gate or deadline changed.

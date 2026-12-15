@@ -5075,9 +5075,13 @@ The complete local job includes the other targets and reuses the branch build.
 | Eight test threads | 49.34 | 52.44 | 50.89 |
 
 1. Use the tree at `965aaf5`, Linux ARM64, four CPUs, Rust 1.100.0 and an offline Cargo registry.
-   Create a local PR preview that changes `runner/NOTES.md`. Set the event, repository and both parents.
+   Create a local PR preview that changes `runner/NOTES.md`. Use a merge with two parents.
+   Set `GITHUB_EVENT_NAME=pull_request`, `GITHUB_REPOSITORY=example/trial` and `GITHUB_BASE_REF=main`.
+   Set `GITHUB_REF=refs/pull/1/merge` and `GITHUB_SHA` to the merge ID.
+   Point `GITHUB_EVENT_PATH` to a file with PR number 1, base ref `main` and the base and head commit IDs.
 2. Start the clock before the fresh local clone. Use separate job folders and empty targets.
-   Set `GITHUB_JOB=fast`. Run `python3 -I -B runner/ci-branch.py 480`.
+   Set `RUNNER_TEMP` to a fresh directory outside the clone. Point `GITHUB_PATH` and `GITHUB_ENV`
+   to separate empty files there. Set `GITHUB_JOB=fast`. Run `python3 -I -B runner/ci-branch.py 480`.
    Prepend the directory from `GITHUB_PATH` to `PATH`. Export each assignment from `GITHUB_ENV`.
 3. Run `harness tools install --skip-scheduled` and `harness verify fast --ci`. Stop the clock.
    Expect one base pass, six branch passes and one branch report of the passed commit check.
@@ -5090,6 +5094,7 @@ The complete local job includes the other targets and reuses the branch build.
 | Original, concurrent with the clone | `--bins --test '*'` then `--doc` |
 
 All six runs matched the base commit check, seven branch rows and 29 test targets.
-Each had 1,386 passes and 41 ignored tests. Compare names, outcomes and ignore reasons by target.
+Both variations also reported `GATE-DIFF` for `runner-test`.
+Each run had 1,386 passes and 41 ignored tests. Compare names, outcomes and ignore reasons by target.
 The split paid for another build. The eight-thread difference was smaller than the variation between repeats.
 These local times exclude the queue, worker setup and toolchain downloads. Host load varied.

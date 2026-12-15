@@ -389,10 +389,13 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
 
 ## 4. How agents work in the project
 
-1. Read the root and nearest `AGENTS.md`, the task and any active plan in `docs/plans/active/`.
-2. In Git, run `harness workon feat/<name>`. At a multi-repo root, use `harness workon <repo> feat/<name>`.
-3. Use the `write-test` skill. See the new test fail for the expected reason.
-4. Change one item. Repeat the test and check a similar valid case.
+1. Read the root and nearest `AGENTS.md` and the active plan or issue. Check the project and policy settings.
+2. Reuse the worktree for this change. For a new one, run `harness workon feat/<name>`.
+   At a multi-repo root, use `harness workon <repo> feat/<name>`. Without Git, work in place.
+3. For a bug or behavior change, reproduce the failure. Use `write-test` for missing coverage.
+   If a test already fails for the right reason, fix the code. For a missing input, prefer a row in an existing case table.
+4. Repeat the focused check and examine a nearby valid case. For a refactor, compare existing results.
+   For a prose change, check the text and links. Keep required checks for every change.
 5. After a timeout or cancellation, use the [interruption procedure](../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption) before a retry.
    For tests, [separate the reports](../../template/.agents/skills/ship-a-change/SKILL.md#check-test-reports) before each attempt.
    For example, collect `retry/unit.xml` alone. A pattern such as `*/unit.xml` can include the first result.
@@ -401,7 +404,7 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
    If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
    The installed pre-commit hook runs `harness verify fast --staged`.
 6. In Git, use a Conventional Commits header. Include a `Harness-change:` trailer for a harness change.
-7. Push your branch and open a pull request. Get an independent review with the `review-change` skill.
+7. On GitHub, push your branch and open a pull request. Use `review-change` for independent review in all layouts.
 8. At T2, merge only when CI `required` passes and the independent review has no open blocker.
 
 Check the tier before you act. An architecture decision record (ADR) documents a design decision.
@@ -794,6 +797,10 @@ Compare the records with actual questions and pull requests before you draw conc
 6. Apply the reviewed plan with `harness upgrade --from ~/src/agent-harness-template`.
    Confirm that the result retains the local edits and includes only the planned changes.
 7. Read the `held:` lines even on exit 0. Check the runner revision in CI after merge.
+8. Compare the project’s `How to work` section with the [current map](../../template/AGENTS.md#how-to-work).
+   Upgrade keeps the project text outside the managed block. If the old instructions still require
+   a new test for every edit, adapt the [test selection steps](#4-how-agents-work-in-the-project).
+   Retain stricter local requirements.
 
 ### Recover a missing working copy from the Git index
 

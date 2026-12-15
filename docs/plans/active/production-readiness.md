@@ -5717,3 +5717,17 @@ All successful builds produced the same SHA-256. A same-size edit to the first l
 Cargo reported the marker, returned 101 and left no executable. Restoring the file gave
 36 hits and the original binary. These times exclude queueing, network and server startup.
 The second trial ran alongside tests. Compare hit counts across trials. Measure R2 separately.
+
+## Can an older worker run the package?
+
+The [ARM64 Ubuntu build](https://github.com/malivix/agent-harness-template/actions/runs/49514143474)
+at `2291511` passed both pins on Debian 12. Startup failed because the worker lacked glibc 2.39.
+Do not distribute those Linux artifacts.
+
+For a local trial, Rust 1.100.0 on Apple ARM64 built the same source for `aarch64-unknown-linux-musl`.
+The Debian 12 container used Rust 1.100.1 for the packager host check. This trial cannot establish build provenance.
+With the proposed packaging changes, a fresh core project ran all five generated install commands
+without network access. The worker used a read-only mirror and a local archive.
+Four tools-only restores took 0.095–0.101 s. Upgrade took 1.818 s.
+All five executables reported the pinned revision. Removing the archive stopped setup.
+Check the native workflow builds on target workers before publication.

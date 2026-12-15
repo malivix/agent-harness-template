@@ -18,9 +18,9 @@ TARGET = {
     "darwin": "aarch64-apple-darwin"
     if platform.machine() == "arm64"
     else "x86_64-apple-darwin",
-    "linux": "aarch64-unknown-linux-gnu"
+    "linux": "aarch64-unknown-linux-musl"
     if platform.machine() == "aarch64"
-    else "x86_64-unknown-linux-gnu",
+    else "x86_64-unknown-linux-musl",
     "win32": "x86_64-pc-windows-msvc",
 }[sys.platform]
 
@@ -60,6 +60,41 @@ class Bundle(unittest.TestCase):
         self.assertIn(b"runner-architecture", result.stderr)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.bundle.exists())
+
+    def test_foreign_cpu_in_native_format(self):
+        from tools.runner_bundle import native_header
+
+        header = self.root / "candidate"
+        pe = b"MZ".ljust(60, b"\0") + (64).to_bytes(4, "little") + b"PE\0\0"
+        cases = {
+            "aarch64-apple-darwin": b"\xcf\xfa\xed\xfe\x07\0\0\1",
+            "x86_64-apple-darwin": b"\xcf\xfa\xed\xfe\x0c\0\0\1",
+            "x86_64-pc-windows-msvc": pe + b"\x64\xaa",
+        }
+        for target, data in cases.items():
+            with self.subTest(target=target):
+                header.write_bytes(data)
+                self.assertFalse(native_header(header, target))
+
+    def test_linux_package_must_run_without_a_dynamic_loader(self):
+        from tools.runner_bundle import standalone_elf
+
+        self.assertFalse(standalone_elf("  INTERP   0x0000\n"))
+        self.assertFalse(
+            standalone_elf(" 0x00001 (NEEDED) Shared library: [libc.so.6]")
+        )
+        self.assertFalse(standalone_elf(""))
+        self.assertTrue(standalone_elf("  LOAD  0x000\n  DYNAMIC 0x0200\n"))
+
+    def test_loadable_elf_rejects_each_dynamic_requirement(self):
+        from tools.runner_bundle import standalone_elf
+
+        load = "  LOAD  0x000\n"
+        self.assertTrue(standalone_elf(load))
+        self.assertFalse(standalone_elf(load + "  INTERP  0x0020\n"))
+        self.assertFalse(
+            standalone_elf(load + "  0x01 (NEEDED)  Shared library: [libc.so.6]")
+        )
 
     def test_wrong_revision_leaves_no_bundle(self):
         result = self.run_bundle(sys.executable)

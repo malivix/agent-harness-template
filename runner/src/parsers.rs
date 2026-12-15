@@ -52,7 +52,7 @@ pub const EMPTY_FIXES: &[(&str, &str)] = &[
     ("test-all", test::REPORT_FIX),
     (
         "junit",
-        "write a new JUnit XML file at the requested path with at least one test result and no file links",
+        "write a fresh JUnit file without links. Check the path, test results and suite failure and error counts",
     ),
     (
         "svelte-check",

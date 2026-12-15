@@ -20,8 +20,11 @@ on:
       - tools/test_release_assets.py
       - tools/runner_bundle.py
       - tools/test_runner_bundle.py
+      - tools/test_build_revision.py
       - tools/ci_runner.py
       - runner/build.rs
+      - runner/src/child.rs
+      - runner/src/output/stdout.rs
       - runner/rust-toolchain.toml
 
 permissions:
@@ -125,6 +128,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
           if [[ "$RUNNER_OS" == macOS ]] && command -v python3.13 >/dev/null; then python=python3.13; fi
           if [[ "$RUNNER_OS" == Linux ]]; then "$python" -B -m unittest tools.test_release_assets; fi
+          if [[ "$TARGET" == x86_64-unknown-linux-musl ]]; then "$python" -B -m unittest tools.test_build_revision; fi
           binary=runner/target/release/harness
           if [[ "$RUNNER_OS" == Linux ]]; then binary="runner/target/$TARGET/release/harness"; fi
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi

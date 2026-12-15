@@ -59,6 +59,21 @@ does not establish a speed gain. Client latency varied. We used one
 machine and each command was cheap. The comparisons test the entire
 checklist. They cannot isolate the effect of one sentence.
 
+### Where did the added time go?
+
+| C, all 16 answers | Earlier | Revised | Change |
+| --- | ---: | ---: | ---: |
+| Client response ms | 34,634 | 41,584 | +6,950 |
+| Command execution ms | 1,081 | 1,022 | −59 |
+| Commands | 23 | 20 | −3 |
+
+The clients caused the rise. The commands did not.
+Two first-round answers for the separate-command task took 7,974 and 7,867 ms.
+Their second-round twins took 3,553 and 5,452 ms. The other six pairs differ by 49 ms in total.
+Response time also rose in trials A and B, by 7,018 and 1,442 ms.
+Thus a real cost of the revised text is possible. Eight answers per side cannot separate it from latency variation.
+Each removed command saved about 20 ms. The saving needs slow project commands to exceed the response variation.
+
 ## How to repeat
 
 1. Use [the original](https://github.com/malivix/agent-harness-template/blob/54dd43ee81896213af0c16fe0220b5ea6e3087249f57c99811b2bb2175b5f86a/docs/guide/short-agent-map.txt)

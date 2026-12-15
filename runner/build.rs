@@ -66,9 +66,7 @@ fn watch(name: &str) -> io::Result<bool> {
 }
 
 fn revision() -> io::Result<Option<String>> {
-    if !Path::new("../.git").exists()
-        || git(&["rev-parse", "--show-prefix"]).as_deref() != Some("runner/")
-    {
+    if git(&["rev-parse", "--show-prefix"]).as_deref() != Some("runner/") {
         return Ok(None);
     }
     // A linked worktree has its own HEAD and can share refs with another checkout.
@@ -87,7 +85,13 @@ fn revision() -> io::Result<Option<String>> {
 
 fn main() -> io::Result<()> {
     stdout::line("cargo:rerun-if-changed=build.rs")?;
-    let head = revision()?;
+    let checkout = Path::new("../.git").exists();
+    let head = if checkout { revision()? } else { None };
+    if checkout && head.is_none() {
+        // Cargo retries a missing input on the next build. Never create it.
+        // A transient Git failure must not cache "unknown" for the whole checkout.
+        stdout::line("cargo:rerun-if-changed=../.git/harness-retry-revision")?;
+    }
     stdout::line(&format!(
         "cargo:rustc-env=HARNESS_BUILD_REVISION={}",
         head.as_deref().unwrap_or("unknown")

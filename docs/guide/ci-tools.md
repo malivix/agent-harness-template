@@ -22,6 +22,7 @@ Only the binary fingerprint verifies the executable.
 | --- | --- |
 | The template clone asks for a username | Check worker access before you rerun CI. A public URL needs anonymous read access. For private source, use an isolated pool and a read-only mirror. |
 | A PR preview reports missing or invalid `GITHUB_REPOSITORY` | Restore the target repository name from the job environment. For a local replay, use `owner/name`. |
+| A local build reports `unknown` in a Git checkout | Check `git rev-parse HEAD`. Repeat the build after Git recovers. Compare `harness --version` with that commit. |
 | A clean checkout reports generated drift | Compare the build revision with the trusted `[harness] runner_rev`. Install that revision and check again before you run `harness sync`. |
 | CI stopped before the checks ran | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Deferred steps report `UNKNOWN`. Restore CI and check the same commit. |
 

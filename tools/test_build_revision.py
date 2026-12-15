@@ -1,5 +1,6 @@
 """Check the real Cargo revision stamp across incremental builds."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -37,19 +38,40 @@ class BuildRevision(unittest.TestCase):
             def stamp():
                 return run("cargo", "run", "--offline", "--quiet")
 
+            def check_reuse():
+                events = run("cargo", "build", "--offline", "--message-format=json")
+                builds = (json.loads(line) for line in events.splitlines())
+                binaries = [
+                    row["fresh"] for row in builds
+                    if row["reason"] == "compiler-artifact" and row["target"]["kind"] == ["bin"]
+                ]
+                self.assertEqual(binaries, [True])
+
             def commit():
                 run("git", "-c", "user.email=trial@example.test", "-c", "user.name=trial",
                     "commit", "--allow-empty", "-qm", "trial")
-                self.assertEqual(stamp(), run("git", "rev-parse", "HEAD"))
+                return run("git", "rev-parse", "HEAD")
 
             run("git", "init", "-q", "--template=", "-b", "main", "..")
             run("git", "add", "src", "build.rs", "Cargo.toml")
-            commit()
-            commit()
+            broken = root / "broken.config"
+            broken.write_text("[incomplete")
+            for _ in range(2):
+                head = commit()
+                env["GIT_CONFIG_GLOBAL"] = str(broken)
+                self.assertEqual(stamp(), "unknown")
+                env["GIT_CONFIG_GLOBAL"] = os.devnull
+                self.assertEqual(stamp(), head)
+                check_reuse()
+            for _ in range(2):
+                head = commit()
+                self.assertEqual(stamp(), head)
             run("git", "pack-refs", "--all")
             self.assertEqual(stamp(), run("git", "rev-parse", "HEAD"))
-            commit()
+            head = commit()
+            self.assertEqual(stamp(), head)
             run("git", "switch", "-q", "--detach", "HEAD~1")
             self.assertEqual(stamp(), run("git", "rev-parse", "HEAD"))
             (root / ".git").rename(root / "metadata")
             self.assertEqual(stamp(), "unknown")
+            check_reuse()

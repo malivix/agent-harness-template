@@ -54,6 +54,8 @@ For a [compressed copy](guide/ci-tools.md#restore-a-compressed-runner), R-221 al
 A [worker directory](guide/ci-tools.md#run-two-runner-revisions-on-one-worker) can hold several pinned builds during an upgrade (R-255).
 A worker can [restore only the tools](guide/ci-tools.md#restore-only-the-template-tools) for routine jobs with a required binary (R-257).
 The upgrade check still needs the full checkout.
+In a Git checkout, retry an unknown build revision on the next Cargo build (R-309).
+Keep source archives without Git metadata eligible for normal build reuse.
 Only `release:` and `github:` request a runner download. [Versioned releases](guide/ci-tools.md#publish-a-versioned-release) use `release:`.
 For the installed `harness`, the generated commit install uses the fast setup limit.
 Use [the pinned script](../runner/ci-install.sh) for a private `harness-ci` build when present.

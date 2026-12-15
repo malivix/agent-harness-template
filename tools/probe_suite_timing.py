@@ -82,11 +82,11 @@ def require_overlap_seconds(intervals):
 
 def make_environment():
     """Only the disposable checkout should control Git and its child commands."""
-    env = {
+    environment = {
         key: value for key, value in os.environ.items() if not key.startswith("GIT_")
     }
     return dict(
-        env,
+        environment,
         GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=os.devnull,
         GIT_NO_REPLACE_OBJECTS="1",
@@ -139,7 +139,7 @@ def run_cargo(folder, suite, *extra):
     )
 
 
-def measure(folders, is_parallel):
+def measure(folders, mode):
     def run(suite):
         start = monotonic()
         result = run_cargo(folders[suite], suite)
@@ -148,11 +148,11 @@ def measure(folders, is_parallel):
         return result, (start, end)
 
     start = monotonic()
-    with ThreadPoolExecutor(max_workers=2 if is_parallel else 1) as pool:
+    with ThreadPoolExecutor(max_workers=2 if mode == "split" else 1) as pool:
         samples = dict(zip(SUITES, pool.map(run, SUITES), strict=True))
     duration = monotonic() - start
     intervals = [interval for _, interval in samples.values()]
-    overlap = require_overlap_seconds(intervals) if is_parallel else 0
+    overlap = require_overlap_seconds(intervals) if mode == "split" else 0
     return samples, {
         "seconds": round(duration, 3),
         "suite_seconds": {
@@ -178,16 +178,18 @@ def compare(folder, revision):
     }
     expected = {}
     # Reverse the warm order to expose drift in machine load.
-    for is_warm, order in ((False, (False, True)), (True, (True, False, False, True))):
-        for is_parallel in order:
-            folders = split if is_parallel else serial
-            name = ("warm_" if is_warm else "cold_") + (
-                "split" if is_parallel else "serial"
-            )
+    schedules = {
+        "cold": ("serial", "split"),
+        "warm": ("split", "serial", "serial", "split"),
+    }
+    for phase, order in schedules.items():
+        for mode in order:
+            folders = split if mode == "split" else serial
+            name = f"{phase}_{mode}"
             print(f"running {name}", file=sys.stderr, flush=True)
-            samples, times = measure(folders, is_parallel)
+            samples, times = measure(folders, mode)
             for suite, (result, _) in samples.items():
-                if not is_warm:
+                if phase == "cold":
                     found = read_inventory(run_cargo(folders[suite], suite, "--list"))
                     if expected.setdefault(suite, found) != found:
                         raise ValueError(f"{suite} inventories differ across checkouts")

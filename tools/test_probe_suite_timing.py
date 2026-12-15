@@ -2,13 +2,15 @@
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from tools import probe_suite_timing as trial
 
+GIT_SETUP_TIMEOUT_SECONDS = 10
+CHILD_TIMEOUT_SECONDS = 15
 LIST = b"first: test\nsecond: test\n\n2 tests, 0 benchmarks\n"
 RUN = (
     b"\nrunning 2 tests\ntest second ... ok\ntest first ... ok\n\n"
@@ -81,6 +83,7 @@ class TestSuiteTiming(unittest.TestCase):
                 subprocess.run(
                     ["git", "init", "-q", "-b", "main", str(folder / name)],
                     check=True,
+                    timeout=GIT_SETUP_TIMEOUT_SECONDS,
                     env={"PATH": os.environ["PATH"], "HOME": work},
                 )
             alternate = folder / "alternate"
@@ -90,18 +93,26 @@ class TestSuiteTiming(unittest.TestCase):
                 "GIT_WORK_TREE": str(source),
                 "GIT_INDEX_FILE": str(alternate),
             }
-            with patch.dict(os.environ, inherited):
-                copy = folder / "copy"
-                self.assertEqual(
-                    trial.run_git(copy, "rev-parse", "--show-toplevel"), str(copy)
-                )
-                self.assertEqual(
-                    trial.run_git(copy, "rev-parse", "--git-path", "index"),
-                    ".git/index",
-                )
-                self.assertEqual(
-                    trial.run_git(copy, "symbolic-ref", "HEAD"), "refs/heads/main"
-                )
+            copy = folder / "copy"
+            script = """
+import sys
+from tools.probe_suite_timing import run_git
+print(run_git(sys.argv[1], "rev-parse", "--show-toplevel"))
+print(run_git(sys.argv[1], "rev-parse", "--git-path", "index"))
+print(run_git(sys.argv[1], "symbolic-ref", "HEAD"))
+"""
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", script, str(copy)],
+                cwd=trial.ROOT,
+                env={"PATH": os.environ["PATH"], "HOME": work, **inherited},
+                timeout=CHILD_TIMEOUT_SECONDS,
+                check=True,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            self.assertEqual(
+                result.stdout.splitlines(), [str(copy), ".git/index", "refs/heads/main"]
+            )
             self.assertEqual(alternate.read_bytes(), b"untouched")
             self.assertEqual(
                 (source / ".git/HEAD").read_text(), "ref: refs/heads/main\n"

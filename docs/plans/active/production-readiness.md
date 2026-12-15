@@ -5677,3 +5677,15 @@ Split before each second-level heading. Count each heading with its section.
    Both matched. Edit each old guide and repeat. Both edits survived beside a new `.harness-new` copy.
 4. Give a fresh reader a staged pass and unrelated edits. The reader required a clean run for the final commit.
    Repeat with both clients before drawing conclusions about delivery time.
+
+## Can jobs share a runner download?
+
+Four parallel jobs requested one archive from a local test double.
+Before the change they made four requests. With the worker cache they made one.
+A later hit worked offline. A corrupt entry caused a new download.
+A wrong executable fingerprint prevented installation and cache publication.
+Reproduce with `python3 -B -m unittest tools.test_ci_runner.RunnerCache`.
+
+On Apple ARM64, restoring a local 7.7 MiB archive took 0.144, 0.148 and 0.169 seconds.
+This includes Python startup. It excludes network and queue time.
+The owner still needs to verify and publish a trusted build for public use.

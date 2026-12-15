@@ -1,0 +1,76 @@
+name: Runner bundles
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/runner-bundles.yml
+      - tools/runner_bundle.py
+      - tools/test_runner_bundle.py
+      - tools/ci_runner.py
+      - runner/build.rs
+      - runner/rust-toolchain.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-bundles-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: '0'
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: '1.100.0'
+      - name: Build once at the checked out revision
+        working-directory: runner
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cargo build --locked --release --bin harness
+      - name: Verify the native bundle and its embedded revision
+        run: |
+          python=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
+          if [[ "$RUNNER_OS" == macOS ]]; then python=python3.13; fi
+          binary=runner/target/release/harness
+          if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
+          TEST_HARNESS_BINARY="$binary" TEST_HARNESS_TARGET="$TARGET" \
+            "$python" -B -m unittest tools.test_runner_bundle
+          "$python" -I -B tools/runner_bundle.py "$GITHUB_SHA" "$TARGET" "$binary" "$RUNNER_TEMP/bundle"
+      - name: Save for owner review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-${{ github.sha }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

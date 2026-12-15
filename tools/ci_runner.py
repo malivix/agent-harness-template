@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bounded_output import CHUNK_BYTES
-from ci_releases import MAX_ARCHIVE, download
+from ci_releases import MAX_ARCHIVE, cached_download, download, worker_cache
 from ci_tools import MAX_EXECUTABLE, MAX_PINS, chunks
 
 RELEASE = (
@@ -92,20 +92,6 @@ def read_local_image(name, limit):
         raise ImageError(Miss.READ) from None
 
 
-def verified_archive(archive):
-    pin = ARCHIVE_PIN.fullmatch(archive)
-    if not pin:
-        raise ValueError("invalid archive pin")
-    source, digest = pin.groups()
-    if source == "github":
-        data = download(f"{RELEASE}/{digest}.gz")
-    else:
-        data = b"".join(read_local_image(f"{digest}.gz", MAX_ARCHIVE))
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ImageError(Miss.ARCHIVE) from None
-    return data
-
-
 def expand(data):
     """Stream one gzip member. Bound the input and output of each call."""
     member = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -153,25 +139,66 @@ def stage(revision, binary, directory):
     return pin, digest
 
 
+def write_verified(candidate, revision, expected, parts):
+    with candidate.open("xb") as out:
+        try:
+            out.writelines(parts)
+        except (ValueError, zlib.error):
+            raise ImageError(Miss.FORMAT) from None
+    try:
+        actual = fingerprint(revision, candidate)
+    except ValueError:
+        raise ImageError(Miss.BUILD) from None
+    if actual != expected:
+        raise ImageError(Miss.BUILD)
+
+
+def restore_archive(candidate, revision, expected, archive):
+    pin = ARCHIVE_PIN.fullmatch(archive)
+    if not pin:
+        raise ValueError("invalid archive pin")
+    source, digest = pin.groups()
+
+    def accept(data):
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("archive digest")
+        write_verified(candidate, revision, expected, expand(data))
+
+    try:
+        if source == "file":
+            accept(b"".join(read_local_image(f"{digest}.gz", MAX_ARCHIVE)))
+            return
+        cache = worker_cache(
+            Path(os.environ.get("GITHUB_WORKSPACE", ".")),
+            Path(__file__).resolve().parents[1],
+            candidate.parents[1],
+        )
+        url = f"{RELEASE}/{digest}.gz"
+        if cache is None:
+            accept(download(url))
+        else:
+            cached_download(
+                cache / f"harness-runner-{digest}.gz",
+                candidate,
+                lambda deadline: download(url, deadline),
+                accept,
+            )
+    except ValueError:
+        raise ImageError(Miss.ARCHIVE) from None
+
+
 def restore(revision, expected, root, archive=None):
     with tempfile.TemporaryDirectory(dir=root) as work:
         candidate = Path(work) / "harness"
-        with candidate.open("xb") as out:
-            parts = (
-                read_local_image(expected, MAX_EXECUTABLE)
-                if archive is None
-                else expand(verified_archive(archive))
+        if archive is None:
+            write_verified(
+                candidate,
+                revision,
+                expected,
+                read_local_image(expected, MAX_EXECUTABLE),
             )
-            try:
-                out.writelines(parts)
-            except (ValueError, zlib.error):
-                raise ImageError(Miss.FORMAT) from None
-        try:
-            actual = fingerprint(revision, candidate)
-        except ValueError:
-            raise ImageError(Miss.BUILD) from None
-        if actual != expected:
-            raise ImageError(Miss.BUILD)
+        else:
+            restore_archive(candidate, revision, expected, archive)
         candidate.chmod(0o755)
         (root / "bin").mkdir()
         candidate.rename(root / "bin/harness")

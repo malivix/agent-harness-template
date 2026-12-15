@@ -23,6 +23,92 @@ def digest(revision):
     return hashlib.sha256(label.encode() + GOOD).hexdigest()
 
 
+class RunnerCache(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        self.data = gzip.compress(GOOD, mtime=0)
+        self.sha = hashlib.sha256(self.data).hexdigest()
+        self.payload = self.root / "payload"
+        self.payload.write_bytes(self.data)
+        self.requests = self.root / "requests"
+        self.requests.touch()
+        curl = self.root / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            "from pathlib import Path\n"
+            "import sys, time\n"
+            "root = Path(__file__).parent\n"
+            "with (root/'requests').open('ab') as out: out.write(b'1')\n"
+            "time.sleep(0.08)\n"
+            "sys.stdout.buffer.write((root/'payload').read_bytes())\n"
+        )
+        curl.chmod(0o755)
+
+    def fetch(self, name, pin=None, **extra):
+        job = self.root / name
+        job.mkdir()
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                SCRIPT,
+                REV,
+                pin or digest(REV),
+                job,
+                "github:" + self.sha,
+            ],
+            env={
+                "PATH": str(self.root),
+                "HARNESS_RELEASE_CACHE": str(self.cache),
+                **extra,
+            },
+            cwd=job,
+            capture_output=True,
+            check=False,
+            timeout=PROCESS_SECONDS,
+        )
+        if result.returncode:
+            self.assertFalse((job / "bin").exists())
+            return False
+        self.assertEqual((job / "bin/harness").read_bytes(), GOOD)
+        return True
+
+    def test_one_download_for_parallel_jobs_and_offline_retry(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(list(pool.map(self.fetch, "abcd")), [True] * 4)
+        self.assertEqual(self.requests.read_bytes(), b"1")
+        self.payload.unlink()
+        self.assertTrue(self.fetch("offline"))
+        self.assertFalse(self.fetch("wrong-pin", "b" * 64))
+        self.assertEqual(self.requests.read_bytes(), b"1")
+
+    def test_corrupt_archive_never_installs_and_is_repaired(self):
+        self.assertTrue(self.fetch("fill"))
+        (entry,) = self.cache.iterdir()
+        entry.write_bytes(b"partial")
+        self.payload.write_bytes(b"partial")
+        self.assertFalse(self.fetch("bad"))
+        self.payload.write_bytes(self.data)
+        self.assertTrue(self.fetch("repair"))
+        self.assertEqual(entry.read_bytes(), self.data)
+        self.assertEqual(self.requests.read_bytes(), b"111")
+
+    def test_a_bad_fingerprint_cannot_seed_the_cache(self):
+        self.assertFalse(self.fetch("bad", "b" * 64))
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_no_cache_inside_project(self):
+        self.assertTrue(self.fetch("nested", GITHUB_WORKSPACE=str(self.root)))
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+
 class Runner(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()

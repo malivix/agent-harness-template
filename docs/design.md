@@ -43,7 +43,7 @@ The design rejected Python with `uv`. Ease of editing conflicts with D-7's contr
 
 For version 1, run `(cd runner && cargo install --locked --path .)` in a local clone.
 This lets rustup find the runner's toolchain file.
-The plan calls for prebuilt binaries after the owner publishes the repository.
+CI prepares [native binaries](guide/ci-tools.md#prepare-a-runner-bundle) for owner review. Only the owner can publish them.
 
 **Installation and version checks.** A [required binary](guide/ci-tools.md#require-a-verified-runner) excludes custom installs and source builds (R-254).
 By default, generated CI uses `[ci] install_harness` if the project sets it.

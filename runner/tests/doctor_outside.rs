@@ -136,7 +136,7 @@ mod tests {
             "{}.0.0",
             env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() + 1
         );
-        let notice = format!("pins runner_version {other}");
+        let notice = format!("pins runner_version {other}. Install that runner and check again");
         for (crate_dir, reported) in [("", true), ("runner", false)] {
             let root = Scratch::new("doctor_version");
             std::fs::create_dir_all(root.join("harness")).unwrap();

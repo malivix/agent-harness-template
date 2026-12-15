@@ -289,12 +289,12 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let mut facts = collect(&repo::main_checkout()?)?;
     // A project that does not load fails only the full report; `--quiet` skips the notice.
     let project = crate::config::project::trusted::load(&checkout, None);
-    // The install line is a CI command that holds the template URL, so only the cause prints.
+    // The install line is a CI command that holds the template URL, so it stays out.
     if let Ok(Err(HarnessError::Environment { what, .. })) = project
         .as_ref()
         .map(|project| runner_pin::check(project, runner_pin::RUNNING))
     {
-        facts.runner_pin = Some(what);
+        facts.runner_pin = Some(format!("{what}. Install that runner and check again"));
     }
     let (lines, code) = if quiet_run {
         quiet(&facts)

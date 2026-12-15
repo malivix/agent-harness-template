@@ -113,6 +113,7 @@ pub(super) fn row(
             .to_owned(),
     };
     Ok(Some(Row {
+        report_findings: None,
         id: ID.to_owned(),
         kind: RowKind::Unknown,
         lines: vec![

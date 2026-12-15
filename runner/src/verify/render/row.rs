@@ -9,6 +9,8 @@ pub struct Row {
     pub id: String,
     /// The kind of row.
     pub kind: RowKind,
+    /// Number of findings from a report-only check, before any status conversions.
+    pub report_findings: Option<usize>,
     /// The summary first, then the detail lines.
     pub lines: Vec<String>,
 }

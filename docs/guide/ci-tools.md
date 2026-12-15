@@ -75,9 +75,16 @@ For each job, look for a line such as `fast rows PASS=4 REPORT-PASS=1 SKIP=1`.
 Only PASS counts as a gate pass. REPORT-PASS shows a pass that became advisory.
 Check other REPORT statuses in the original job. The counts cover the branch or installed run only.
 
-The probe checks the optional `Step results v1` line against the totals and saves its SHA-256 digest.
-A changed or missing line after the save fails the comparison. Expect `rows unavailable` for older logs.
-In that case, use the original gate record for individual steps.
+| CI line | Merge probe | Meaning |
+| --- | --- | --- |
+| `Step results v2 REPORT:4=lint REPORT:0=scan` | `REPORT=2 report-findings=4` | Two report-only checks found four issues in total. |
+| `Step results v1 REPORT=lint` | `REPORT=1 report-findings=unavailable` | The old runner omitted the count. Read the gate record. |
+| No line | `rows unavailable` | Read the gate record for individual steps. |
+
+Use the updated probe for v2 logs. Earlier probes reject them.
+The count covers plain REPORT rows only. A converted core result such as REPORT-FAIL keeps its status.
+The probe checks the step totals and saves the SHA-256 digest of the entire line.
+If one count changes or the line disappears after the save, the comparison fails.
 
 The runner prints the line for successful whole Git gates in CI when space permits.
 For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.

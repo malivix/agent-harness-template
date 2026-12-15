@@ -709,6 +709,7 @@ fn execute_plan(
         && !view.unchanged(records.root)?
     {
         rows.push(Row {
+            report_findings: None,
             id: "staged".to_owned(),
             kind: RowKind::Unknown,
             lines: vec![
@@ -1101,6 +1102,7 @@ fn as_report(row: Row) -> Row {
         | RowKind::GateDiff) => {
             let summary = row.lines.first().map_or("", String::as_str);
             Row {
+                report_findings: None,
                 lines: vec![format!("was {}: {summary}", kind.label())],
                 kind: RowKind::Report,
                 id: row.id,

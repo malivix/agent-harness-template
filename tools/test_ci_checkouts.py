@@ -138,6 +138,48 @@ class Checkouts(unittest.TestCase):
                 self.api[key] = changed
                 self.invoke(mode, 1, "differs", value)
 
+    def test_counted_reports_bind_findings_even_when_the_totals_match(self):
+        key = "actions/jobs/96/logs"
+        rows = "Step results v2 REPORT:4=check SKIP=fmt SKIP=test@#3 SKIP=#4"
+        saved = log("fast").replace(BRANCH_TOTAL, rows + "\n" + STAMP + BRANCH_TOTAL)
+        self.api[key] = saved
+        report = self.invoke("--save", 0, "fast rows REPORT=1 SKIP=3 report-findings=4")
+        self.assertNotIn("=check", report)
+        self.assertNotIn("=check", self.file.read_text())
+        digest = sha256(self.file.read_bytes()).hexdigest()
+        self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
+        self.run["pull_requests"] = []
+        for mode, value in (("--check", None), ("--check-digest", digest)):
+            self.api[key] = saved
+            self.invoke(mode, 0, "tree matches", value)
+            self.api[key] = saved.replace("REPORT:4", "REPORT:0")
+            self.invoke(mode, 1, "differs", value)
+
+    def test_counted_reports_require_complete_canonical_counts(self):
+        key = "actions/jobs/96/logs"
+        for field in ("REPORT", "PASS:0", "REPORT-FAIL:1", "REPORT:", "REPORT:-1", "REPORT:04",
+                      "REPORT:1:0", "REPORT:４", "REPORT:18446744073709551616", "PASS"):
+            line = f"Step results v2 {field}=build SKIP=test SKIP=fmt SKIP=doc"
+            self.api[key] = log("fast").replace(BRANCH_TOTAL, line + "\n" + STAMP + BRANCH_TOTAL)
+            self.invoke("--save", 1, "checkout-rows")
+
+    def test_installed_report_counts_keep_unit_order_in_the_digest(self):
+        self.use_installed_jobs()
+        key = "actions/jobs/96/logs"
+        rows = ("Step results v2 REPORT:0=test@#1 REPORT:4=test@#2 REPORT:9=scan "
+                "REPORT-FAIL=core PASS=c PASS=d PASS=e PASS=f SKIP=g SKIP=h")
+        saved = self.api[key].replace(INSTALLED_TOTAL, rows + "\n" + STAMP + INSTALLED_TOTAL)
+        self.api[key] = saved
+        args = ["7", "42", "--reviewed", BASE, HEAD, "--installed"]
+        report = self.compare_output(args + ["--save", str(self.file)], 0, "report-findings=13")
+        self.assertIn("REPORT-FAIL=1", report)
+        self.assertNotIn("test@", report)
+        self.pr.update(state="closed", merge_commit_sha=MERGE, merged_at="2026-01-01T10:00:02Z")
+        self.run["pull_requests"] = []
+        self.compare_output(args + ["--check", str(self.file)], 0, "tree matches")
+        self.api[key] = saved.replace("0=test@#1 REPORT:4", "4=test@#1 REPORT:0")
+        self.compare_output(args + ["--check", str(self.file)], 1, "differs")
+
     def test_installed_step_results_follow_timing_and_match_totals(self):
         self.use_installed_jobs()
         rows = "Step results v1 PASS=one REPORT=two PASS=a PASS=b PASS=c PASS=d PASS=e PASS=f SKIP=g SKIP=h"
@@ -147,6 +189,7 @@ class Checkouts(unittest.TestCase):
         args = ["7", "42", "--reviewed", BASE, HEAD, "--save", str(self.file), "--installed"]
         report = self.compare_output(args, 0, "fast rows PASS=7 REPORT=1 SKIP=2")
         self.assertIn("full rows PASS=7 REPORT=1 SKIP=2", report)
+        self.assertEqual(report.count("report-findings=unavailable"), 2)
         self.assertNotIn("=one", report)
         self.file.unlink()
         full = "actions/jobs/97/logs"

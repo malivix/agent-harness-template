@@ -179,7 +179,16 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
         state,
         findings,
     };
-    (Row { id, kind, lines }, record)
+    let report_findings = (kind == RowKind::Report).then_some(record.findings.len());
+    (
+        Row {
+            id,
+            kind,
+            report_findings,
+            lines,
+        },
+        record,
+    )
 }
 
 /// The fix line of a step that examined nothing.
@@ -413,6 +422,7 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
         Verdict::Defer => (RowKind::Defer, vec!["runs with --ci".to_owned()]),
     };
     Some(Row {
+        report_findings: None,
         id: id.clone(),
         kind,
         lines,
@@ -424,6 +434,7 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
 #[must_use]
 pub fn gate_diff_row(id: &str, reason: &str) -> Row {
     Row {
+        report_findings: None,
         id: id.to_owned(),
         kind: RowKind::GateDiff,
         lines: vec![reason.to_owned()],

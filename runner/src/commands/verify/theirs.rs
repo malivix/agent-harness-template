@@ -43,6 +43,7 @@ pub(super) fn attribute(
                     count += 1;
                     let summary = row.lines.first().map_or("", String::as_str);
                     Row {
+                        report_findings: None,
                         lines: vec![format!("THEIRS {holder}: was FAIL: {summary}")],
                         kind: RowKind::Report,
                         id: row.id,
@@ -107,6 +108,7 @@ mod tests {
 
     fn fail_row(id: &str) -> Row {
         Row {
+            report_findings: None,
             id: id.to_owned(),
             kind: RowKind::Fail,
             lines: vec!["1 failing findings".to_owned()],

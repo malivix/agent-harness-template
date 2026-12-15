@@ -36,7 +36,8 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
    Explain why in the body. Include the rejected option. Add GIT-02 trailers. Then commit.
    - `Harness-change:` for harness paths.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.
-   - `Fails-first:` for new bug regression tests. Give the command and failing line.
+   - `Fails-first:` for bug fixes, including reused tests. Give the command and failing line.
+   - `No-test:` for code in `code_globs` with no test change. Explain why and cite existing coverage.
 2. Check the clean final commit when using Git. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
    Reuse a passing whole tier only for that commit with unchanged inputs and undisputed evidence.
    Before handover, run missing tiers. All layouts require `harness verify fast`.

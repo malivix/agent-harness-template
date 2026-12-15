@@ -235,17 +235,26 @@ mod tests {
     }
 
     fn verify_preview(repo: &Repo, event: &str, preview: &str) -> Output {
+        verify_preview_in(repo, event, preview, Some("example/project"))
+    }
+
+    fn verify_preview_in(
+        repo: &Repo,
+        event: &str,
+        preview: &str,
+        repository: Option<&str>,
+    ) -> Output {
         let path = repo.root.join("target/event.json");
-        repo.xtask(
-            CORE_RUN,
-            &[
-                ("GITHUB_EVENT_NAME", event),
-                ("GITHUB_SHA", preview),
-                ("GITHUB_REF", "refs/pull/7/merge"),
-                ("GITHUB_REPOSITORY", "example/project"),
-                ("GITHUB_EVENT_PATH", path.to_str().unwrap()),
-            ],
-        )
+        let mut vars = vec![
+            ("GITHUB_EVENT_NAME", event),
+            ("GITHUB_SHA", preview),
+            ("GITHUB_REF", "refs/pull/7/merge"),
+            ("GITHUB_EVENT_PATH", path.to_str().unwrap()),
+        ];
+        if let Some(name) = repository {
+            vars.push(("GITHUB_REPOSITORY", name));
+        }
+        repo.xtask(CORE_RUN, &vars)
     }
 
     fn installed_preview(name: &str, gates: &str) -> (Repo, String) {
@@ -264,6 +273,38 @@ mod tests {
         repo.commit("docs: describe setup\n\nExplain how to start a local trial.");
         let preview = prepare_preview(&repo);
         (repo, preview)
+    }
+
+    #[test]
+    fn queued_preview_reports_missing_repository_instead_of_a_branch_merge() {
+        let (repo, preview) =
+            installed_preview("preview_missing_repository", &format!("{HEAD}{CORE}"));
+        let output = verify_preview_in(&repo, "pull_request", &preview, None);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
+        assert!(!text.contains("rebase the branch"), "{text}");
+        assert!(!repo.root.join(".artifacts/verify").exists());
+    }
+
+    #[test]
+    fn queued_preview_rejects_malformed_repository_before_base_build() {
+        let repo = workspace("preview_bad_repository", &format!("{HEAD}{CORE}"));
+        repo.write("README.md", "updated\n");
+        repo.commit("docs: describe setup");
+        let preview = prepare_preview(&repo);
+        let output = verify_preview_in(
+            &repo,
+            "pull_request_review",
+            &preview,
+            Some("invalid/repository/path"),
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(4), "{text}");
+        assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
+        assert!(!text.contains("invalid/repository/path"), "{text}");
+        assert!(!text.contains("merge-base build:"), "{text}");
+        assert!(repo.runner_temp_is_empty());
     }
 
     #[test]

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use super::event;
 use crate::exit::HarnessError;
 use crate::git;
+use crate::github::PullRequest;
 
 /// One checked event per process. Keep the payload out of diagnostics.
 #[derive(Clone, PartialEq, Eq)]
@@ -88,6 +89,16 @@ pub(super) fn resolve(
             .is_some_and(|name| !name.is_empty() && name != pull.base.name)
     {
         return Err(unavailable("event and branch names disagree"));
+    }
+    // The commits check uses the event head only for a recognized PR.
+    // Otherwise it would count the preview merge as a branch commit.
+    let repository = event::var(vars, "GITHUB_REPOSITORY").unwrap_or_default();
+    if PullRequest::from_ref(reference, repository).is_none() {
+        return Err(HarnessError::Environment {
+            what: "cannot verify the pull request preview (missing or invalid GITHUB_REPOSITORY)"
+                .to_owned(),
+            install: "set GITHUB_REPOSITORY to the target repository in owner/name form".to_owned(),
+        });
     }
     if !git::matches_preview(root, &pull.base.name, sha, &pull.base.sha, &pull.head.sha)? {
         return Err(unavailable(

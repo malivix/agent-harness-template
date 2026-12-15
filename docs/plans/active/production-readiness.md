@@ -5040,3 +5040,19 @@ with exit 101. It accepted the repaired pair.
 
 Keep required CI unchanged. These runs exclude the other suites and use independent build targets.
 Measure the complete job before changing how CI runs tests.
+
+## What if a preview lacks the repository name?
+
+**Proposed (R-265).** The fast job trial used a valid two-parent preview and omitted `GITHUB_REPOSITORY`.
+At `965aaf5`, the preview check accepted the event. The commits check could not select the PR head.
+It counted the preview merge, asked for a rebase and failed after the build.
+
+Run `cargo test --locked --offline --test ci_base queued_preview` in `runner/`.
+
+| Case | Expected result |
+| --- | --- |
+| Installed runner, missing repository | Exit 4. Name the variable before writing a gate record. |
+| Local crate, `invalid/repository/path` on review | Exit 4 before the base build. Omit the input value. |
+| Valid repository, PR merged during the wait | Check the original PR commit. |
+
+The format check cannot confirm the repository identity. Retain the event, parent and target history checks.

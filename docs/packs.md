@@ -269,6 +269,7 @@ An explicit `when_changed = []` removes the path filter. Other conditions still 
 If a shared file affects all units, include it in `[scope] build_inputs`.
 For example, add `"shared/**"` to the list for a common library outside the unit folders.
 A change there selects the programs in all unit folders. An edit within one unit still uses its path filters.
+With `packages = "cargo"`, a listed file inside a unit selects all crates only if that unit contains a crate.
 The TypeScript compiler steps include `.mts`, `.cts` and JavaScript inputs for projects that use `checkJs`.
 
 ### Check Svelte components

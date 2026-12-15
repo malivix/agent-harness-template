@@ -134,16 +134,18 @@ pub fn workspace_crates(root: &Path) -> Result<Vec<Crate>, HarnessError> {
 /// not, is touched too.
 #[must_use]
 pub fn changed_crates(crates: &[Crate], changed: &[PathBuf]) -> Vec<String> {
-    changed_crates_with(crates, changed, &ScopeInputs::default())
+    changed_crates_with(crates, changed, &ScopeInputs::default(), &|_| false)
 }
 
 /// [`changed_crates`] with the build inputs, harness inputs and harness packages of `scope`
-/// (`[scope]` of `harness/project.toml`).
+/// (`[scope]` of `harness/project.toml`). A build input that `unit_local` accepts marks no
+/// crate: it lies in a unit that holds no crate.
 #[must_use]
 pub fn changed_crates_with(
     crates: &[Crate],
     changed: &[PathBuf],
     scope: &ScopeInputs,
+    unit_local: &dyn Fn(&Path) -> bool,
 ) -> Vec<String> {
     let mut touched = BTreeSet::new();
     for path in changed {
@@ -156,6 +158,9 @@ pub fn changed_crates_with(
                 touched.insert(krate.name.clone());
             }
             None if matches_any(&scope.build_inputs, path) => {
+                if unit_local(path) {
+                    continue;
+                }
                 return crates.iter().map(|krate| krate.name.clone()).collect();
             }
             None if matches_any(&scope.harness_inputs, path) => {

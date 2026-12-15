@@ -1795,3 +1795,6 @@ fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
         ["totals"]
     );
 }
+
+#[cfg(unix)]
+mod go_pairs;

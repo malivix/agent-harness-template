@@ -5321,3 +5321,29 @@ Run `cargo test --locked --offline --lib nested_go_modules` in `runner/`. Expect
 Both initial setup and a later Go pack addition now give each folder a fast test and a full race check.
 A local full run caught a race only in `apps/api`. All three race checks passed after the repair.
 Automatic placement does not extend below depth two. Check existing unit lists before upgrade.
+
+## Can independent Go race checks finish sooner?
+
+**Proposed (R-275).** On macOS ARM64, a [paired run](../../packs.md#run-independent-go-race-checks-in-pairs)
+reduced the median time for full verification on twelve small modules.
+Keep the default detector settings. With a write 150 ms after the main goroutine started to exit,
+the default exit delay detected three races in three runs. A zero delay missed all three.
+
+1. In `runner/`, run `cargo test --locked --offline --lib go_pairs`.
+   Expect `test result: ok. 4 passed`. Before pairing, the first module timed out waiting for the second.
+2. Use Go 1.27.5 and a warm build cache. Create twelve sibling modules, one passing test each.
+   Give each module a `.golangci.yml` file with `version: "2"`.
+   Use the Go pack with pinned tools and a docs-only feature branch.
+3. Run the two [full commands](../../packs.md#run-independent-go-race-checks-in-pairs) in fresh copies.
+   Use serial, paired, paired, serial order. Expect `28 passed, 0 failed, 0 unknown, 13 deferred, 0 skipped.`
+   Compare test identities, JUnit counts, quality records and the ordered step IDs in `timing.json`.
+
+| Check | Result |
+| --- | --- |
+| Median time, two runs per mode | Serial took 30.155 s. Paired took 21.758 s, down 27.8%. |
+| Local full verification | Twelve race checks and twelve lint checks ran each time. Twelve advisory checks and the protected-file report were deferred. |
+| Two modules on macOS and offline Linux ARM64 | With neither, first, second, both and neither module affected, the failure counts were 0, 1, 1, 2 and 0. All ten reports per system kept their hashes. |
+| Cargo commands before and after the pair | After the first lookup, the test moved the Git folder. The second command reused the base answer (R-236). |
+| Three local CI cancellation trials | After both test programs signaled startup, stopping the caller stopped both children. No run wrote a completed gate. |
+
+These measurements cover independent fixtures. They do not predict hosted CI time or cover tests that share a service.

@@ -487,6 +487,7 @@ The optional keys below move to `[ci]`. Omit a key to keep its active value.
 | `runner_fingerprint` | Use a new [fingerprint](ci-tools.md) when a pinned binary changes revision. |
 | `runner_archive` | Use the archive pin for that binary. |
 | `require_runner_binary` | Keep both binaries available until queued jobs finish. |
+| `rust_on_runner_miss` | [Delay Rust setup](ci-tools.md#delay-rust-setup) if both runners support this key. |
 | `setup` | Supply the complete ordered list of commands. |
 
 Run required CI and obtain an independent review for each PR. Verify each merge.

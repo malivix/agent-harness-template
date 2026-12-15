@@ -184,26 +184,32 @@ fn install_from(clone: &str) -> String {
 /// selects must come from the same revision, including on an image miss.
 fn install_pinned(repository: &str, revision: &str, install: &str) -> String {
     let clone = clone_revision(repository, revision);
-    format!(
-        "{clone} && (cd {RUNNER_DIR}/runner && test \"$(git rev-parse HEAD)\" = {revision} && {install})"
-    )
+    let run = in_checkout(revision, install);
+    format!("{clone} && {run}")
+}
+
+fn in_checkout(revision: &str, install: &str) -> String {
+    format!("(cd {RUNNER_DIR}/runner && test \"$(git rev-parse HEAD)\" = {revision} && {install})")
 }
 
 const BUILD: &str = "sh ./ci-install.sh \"$root\"";
 
 /// A stable build path lets isolated workers reuse compiler cache entries.
 /// Claim a fresh folder. Never use a previous job's files, even on a retry.
+const CLAIM: &str = "root=\"${RUNNER_TEMP:?}/harness-install\" && \
+    { mkdir -m 700 \"$root\" 2>/dev/null || root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\"); }";
+const PUBLISH: &str =
+    "test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\"";
+
 fn install_privately(command: &str) -> String {
-    format!(
-        "root=\"${{RUNNER_TEMP:?}}/harness-install\" && \
-         {{ mkdir -m 700 \"$root\" 2>/dev/null || root=$(mktemp -d \"$RUNNER_TEMP/runner.XXXXXXXX\"); }} && {command} && \
-         test -x \"$root/bin/harness\" && printf '%s\\n' \"$root/bin\" >> \"$GITHUB_PATH\""
-    )
+    format!("{CLAIM} && {command} && {PUBLISH}")
 }
 
-/// Only installed runners can use a verified copy. Keep the scripts for tool setup.
-/// Give the fallback build its own output too, even on a worker with Cargo settings.
-fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
+/// Only installed runners can use a verified copy.
+fn image_arguments<'a>(
+    project: &'a Project,
+    repo: &str,
+) -> Result<(&'a str, String), &'static str> {
     // Split each line after the colon so YAML cannot read it as a mapping.
     const ERROR: &str = "printf '%s%s\\n' 'runner-pin:' ' invalid installed runner settings' \
         'help:' ' set `runner_fingerprint` to a lowercase SHA-256 digest and supply `template_repo` \
@@ -211,28 +217,38 @@ fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
     const ARCHIVE_ERROR: &str = "printf '%s%s\\n' 'runner-archive:' ' invalid `runner_archive`' \
         'help:' ' use `file:SHA256` or `github:SHA256` with a lowercase digest' >&2 && exit 1";
     let Some(Ok(rev)) = runner_rev(project) else {
-        return ERROR.to_owned();
+        return Err(ERROR);
     };
     let pin = &project.ci.runner_fingerprint;
     if repo.is_empty() || !is_installed_runner(project) || !is_digest(pin) {
-        return ERROR.to_owned();
+        return Err(ERROR);
     }
     let archive = match project.ci.runner_archive.as_str() {
         "" => String::new(),
         value if is_archive_pin(value) => format!(" {value}"),
-        _ => return ARCHIVE_ERROR.to_owned(),
+        _ => return Err(ARCHIVE_ERROR),
     };
-    let arguments = format!("{rev} {pin} \"$root\"{archive}");
+    Ok((rev, format!("{rev} {pin} \"$root\"{archive}")))
+}
+
+fn fallback() -> String {
+    format!(
+        "if test -f ci-install.sh; then {BUILD}; else \
+         CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
+         cargo install --locked --path . --bin harness --root \"$root\"; fi"
+    )
+}
+
+fn install_image(project: &Project, repo: &str, usage: TemplateUse) -> String {
+    let (rev, arguments) = match image_arguments(project, repo) {
+        Ok(valid) => valid,
+        Err(error) => return error.to_owned(),
+    };
     if project.ci.require_runner_binary {
         return install_binary(repo, rev, &arguments, usage);
     }
     let verify = format!("python3 -I -B ../tools/ci_runner.py {arguments}");
-    let restore = format!(
-        "({verify} || \
-         if test -f ci-install.sh; then {BUILD}; else \
-         CARGO_TARGET_DIR=\"$root/target\" CARGO_BUILD_BUILD_DIR=\"$root/build\" \
-         cargo install --locked --path . --bin harness --root \"$root\"; fi)"
-    );
+    let restore = format!("({verify} || {})", fallback());
     install_pinned(repo, rev, &install_privately(&restore))
 }
 
@@ -320,17 +336,18 @@ const INSTALL_TOOLS: &str = "tools install";
 /// request does not wait for one that only the scheduled tier uses.
 const INSTALL_PR_TOOLS: &str = "tools install --skip-scheduled";
 
-/// Scheduled installs include the core pack's Cargo tool. Upgrade checks
-/// only need the runner. Keep project components out of that job.
+/// Scheduled checks need Cargo for the link checker. Upgrade checks only need the runner.
+fn needs_rust(project: &Project, install: Option<&str>) -> bool {
+    install.is_some()
+        && (install != Some(INSTALL_PR_TOOLS)
+            || !project.ci.rust_components.is_empty()
+            || project.all_packs().iter().any(|pack| pack == "rust"))
+}
+
 fn toolchain(project: &Project, install: Option<&str>) -> String {
     let ci = &project.ci;
     let components = &ci.rust_components;
-    if ci.require_runner_binary
-        && (install.is_none()
-            || (install == Some(INSTALL_PR_TOOLS)
-                && components.is_empty()
-                && !project.all_packs().iter().any(|pack| pack == "rust")))
-    {
+    if ci.require_runner_binary && !needs_rust(project, install) {
         return String::new();
     }
     let mut step = format!(
@@ -345,19 +362,59 @@ fn toolchain(project: &Project, install: Option<&str>) -> String {
     step
 }
 
-/// The setup steps every job shares, up to and including the tool install command `install`.
-fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
-    let ci = &inputs.project.ci;
-    let runner = &inputs.project.project.runner;
-    let mut text = format!(
-        "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\
-         {}\
-         \x20     - uses: {GH}\n        with:\n          version: \"{}\"\n          github-token: {token}\n\
-         \x20     - run: {}\n",
-        toolchain(inputs.project, Some(install)),
-        ci.gh_version,
-        install_step(inputs.project, TemplateUse::Tools),
+/// Keep the default setup on a custom install or an invalid pin. The normal
+/// installer reports configuration errors.
+fn restore_first(project: &Project, install: Option<&str>) -> Option<String> {
+    let ci = &project.ci;
+    if !ci.rust_on_runner_miss
+        || ci.require_runner_binary
+        || !ci.install_harness.trim().is_empty()
+        || needs_rust(project, install)
+    {
+        return None;
+    }
+    let repo = quote_clone_argument(project.harness.template_repo.trim())?;
+    let (rev, args) = image_arguments(project, &repo).ok()?;
+    // Only the verifier can request a build. A failed checkout or PATH write stops the job.
+    let probe = format!(
+        "{CLAIM} && if python3 -I -B ../tools/ci_runner.py {args}; then \
+         {PUBLISH} && printf '%s\\n' restored=true >> \"$GITHUB_OUTPUT\"; else \
+         printf '%s\\n' restored=false >> \"$GITHUB_OUTPUT\"; fi"
     );
+    let restore = install_pinned(&repo, rev, &probe);
+    let build = in_checkout(rev, &install_privately(&fallback()));
+    let minutes = crate::config::gates::FAST_DEADLINE_S.div_ceil(60);
+    let rust = toolchain(project, install);
+    let condition = "if: steps.runner.outputs.restored != 'true'";
+    Some(format!(
+        "      - id: runner\n        run: {restore}\n        timeout-minutes: {minutes}\n\
+         {rust}        {condition}\n\
+         \x20     - {condition}\n        run: {build}\n        timeout-minutes: {minutes}\n"
+    ))
+}
+
+/// The setup steps every job shares, up to and including the tool install command 'install'.
+fn setup(inputs: &Inputs<'_>, token: &str, install: &str) -> String {
+    let project = inputs.project;
+    let ci = &project.ci;
+    let runner = &project.project.runner;
+    let gh = format!(
+        "      - uses: {GH}\n        with:\n          version: \"{}\"\n          github-token: {token}\n",
+        ci.gh_version,
+    );
+    let mut text = format!(
+        "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n"
+    );
+    if let Some(steps) = restore_first(project, Some(install)) {
+        text += &gh;
+        text += &steps;
+    } else {
+        text += &toolchain(project, Some(install));
+        text += &gh;
+        text += "      - run: ";
+        text += &install_step(project, TemplateUse::Tools);
+        text += "\n";
+    }
     for line in ci
         .setup
         .iter()
@@ -433,25 +490,28 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         return String::new();
     }
     let runner = &project.project.runner;
-    let (clone, source) = if project.ci.require_runner_binary {
-        (String::new(), RUNNER_DIR)
+    let (steps, source) = if let Some(steps) = restore_first(project, None) {
+        (steps, RUNNER_DIR)
     } else {
-        (
-            clone_template(project, repo, version),
-            "\"$RUNNER_TEMP/harness-template\"",
-        )
+        let (clone, source) = if project.ci.require_runner_binary {
+            (String::new(), RUNNER_DIR)
+        } else {
+            (
+                clone_template(project, repo, version),
+                "\"$RUNNER_TEMP/harness-template\"",
+            )
+        };
+        let rust = toolchain(project, None);
+        let line = install_step(project, TemplateUse::Full);
+        (format!("{rust}      - run: {line}\n{clone}"), source)
     };
     format!(
         "{}    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
-         {}\
-         \x20     - run: {}\n{}\
+         {steps}\
          \x20     - run: {runner} upgrade --check --from {source}\n\n",
         job_header("upgrade-check", ""),
         runs_on(inputs),
-        toolchain(project, None),
-        install_step(project, TemplateUse::Full),
-        clone,
     )
 }
 
@@ -1066,6 +1126,161 @@ mod tests {
         assert!(line.contains("runner-install:") && line.contains("help:"));
         assert!(line.contains("clear `install_harness`") && line.contains("exit 1"));
         assert!(!line.contains("cargo install"));
+    }
+
+    fn optional_image(repo: &str, rev: &str) -> Project {
+        toml::from_str(&format!(
+            "[project]\npacks = ['go', 'core']\nrunner_version = '0.1.0'\n\
+             [ci]\nrust_on_runner_miss = true\nrust_components = []\nrunner_fingerprint = '{}'\n\
+             [harness]\ncrate_dir = ''\ntemplate_repo = '{repo}'\nrunner_rev = '{rev}'",
+            "b".repeat(64)
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn rust_on_runner_miss_keeps_project_tools_and_limits() {
+        let fixture = crate::fixture::Fixture::new("conditional_rust");
+        let mut project = optional_image("https://example.test/t", &"a".repeat(64));
+        for archive in [
+            String::new(),
+            format!("file:{}", "c".repeat(64)),
+            format!("github:{}", "d".repeat(64)),
+        ] {
+            project.ci.runner_archive = archive;
+            let outputs = workflows(fixture.root(), &project);
+            for (file, jobs, conditional) in [("ci", 3, 3), ("scheduled", 2, 1)] {
+                let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
+                assert_eq!(workflow.matches("id: runner\n").count(), conditional);
+                assert_eq!(
+                    workflow
+                        .matches("if: steps.runner.outputs.restored != 'true'\n")
+                        .count(),
+                    2 * conditional
+                );
+                assert_eq!(workflow.matches(TOOLCHAIN).count(), jobs);
+                assert_eq!(workflow.matches("sh ./ci-install.sh").count(), jobs);
+                assert_eq!(
+                    workflow.matches("timeout-minutes: 8\n").count(),
+                    jobs + conditional
+                );
+                assert_eq!(workflow.matches("git clone ").count(), jobs);
+                assert_eq!(workflow.matches("ci_runner.py ").count(), jobs);
+            }
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            assert!(ci.contains("upgrade --check --from \"$RUNNER_TEMP/harness-runner\""));
+            assert!(ci.contains("needs: [fast, full]"));
+            let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+            assert!(
+                !scheduled
+                    .split_once("  scheduled:\n")
+                    .unwrap()
+                    .1
+                    .contains("id: runner")
+            );
+        }
+        project.ci.rust_components = vec!["clippy".into()];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("id: runner\n").count(), 1);
+        assert_eq!(ci.matches("components: clippy").count(), 2);
+        project.ci.rust_components.clear();
+        project.project.packs.push("rust".into());
+        let rust_jobs = workflows(fixture.root(), &project);
+        assert_eq!(
+            text_of(&rust_jobs, ".github/workflows/ci.yml")
+                .matches("id: runner\n")
+                .count(),
+            1
+        );
+    }
+
+    #[cfg(unix)]
+    fn step_command<'a>(ci: &'a str, needle: &str) -> &'a str {
+        ci.lines()
+            .find(|line| line.contains(needle))
+            .unwrap()
+            .trim()
+            .strip_prefix("run: ")
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rust_on_runner_miss_restores_or_builds_from_the_same_pin() {
+        use crate::fixture::Fixture;
+        let source = Fixture::new("optional image source");
+        source.git_init();
+        source.write(
+            "tools/ci_runner.py",
+            "import sys, os, pathlib\n\
+            if os.environ['TRIAL'] == 'miss': sys.exit(1)\n\
+            if os.environ['TRIAL'] == 'empty': sys.exit(0)\n\
+            binary = pathlib.Path(sys.argv[3]) / 'bin/harness'\n\
+            binary.parent.mkdir()\nbinary.write_text('image')\nbinary.chmod(0o700)\n",
+        );
+        source.write(
+            "runner/ci-install.sh",
+            "mkdir \"$1/bin\" && printf source > \"$1/bin/harness\" && chmod +x \"$1/bin/harness\"",
+        );
+        let project = optional_image(source.root().to_str().unwrap(), &source.commit("original"));
+        source.write("runner/other", "next");
+        source.commit("advance the source");
+        let job = Fixture::new("optional image job");
+        let outputs = workflows(job.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let restore = step_command(ci, "ci_runner.py ");
+        let build = step_command(ci, "sh ./ci-install.sh");
+        for trial in ["hit", "miss", "empty", "changed"] {
+            let temp = job.root().join(trial);
+            std::fs::create_dir(&temp).unwrap();
+            let path = temp.join("path");
+            let output = temp.join("output");
+            let run = |line: &str| {
+                let mut cmd = std::process::Command::new("sh");
+                crate::fixture::isolate(&mut cmd, job.root());
+                cmd.args(["-ec", line])
+                    .current_dir(job.root())
+                    .env("RUNNER_TEMP", &temp)
+                    .env("GITHUB_PATH", &path)
+                    .env("GITHUB_OUTPUT", &output)
+                    .env("TRIAL", if trial == "changed" { "miss" } else { trial })
+                    .output()
+                    .unwrap()
+            };
+            let result = run(restore);
+            if trial == "empty" {
+                assert!(!result.status.success() && !path.exists() && !output.exists());
+                continue;
+            }
+            assert!(result.status.success(), "{result:?}");
+            let signal = std::fs::read_to_string(&output).unwrap();
+            let expected = if trial == "hit" {
+                assert_eq!(signal, "restored=true\n");
+                "image"
+            } else {
+                assert_eq!(signal, "restored=false\n");
+                assert!(!path.exists());
+                if trial == "changed" {
+                    assert!(
+                        run(
+                            r#"git -C "$RUNNER_TEMP/harness-runner" checkout --detach origin/HEAD"#
+                        )
+                        .status
+                        .success()
+                    );
+                    assert!(!run(build).status.success() && !path.exists());
+                    continue;
+                }
+                let fallback = run(build);
+                assert!(fallback.status.success(), "{fallback:?}");
+                "source"
+            };
+            let entry = std::fs::read_to_string(path).unwrap();
+            assert_eq!(entry.lines().count(), 1);
+            let bin = std::path::Path::new(entry.trim_end()).join("harness");
+            assert_eq!(std::fs::read_to_string(bin).unwrap(), expected);
+        }
     }
 
     #[test]

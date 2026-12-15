@@ -16,6 +16,7 @@ pub struct NextCi {
     runner_fingerprint: Option<String>,
     runner_archive: Option<String>,
     require_runner_binary: Option<bool>,
+    rust_on_runner_miss: Option<bool>,
     setup: Option<Vec<String>>,
 }
 

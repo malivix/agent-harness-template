@@ -254,6 +254,28 @@ Unset the directory to use the single file again. GitHub downloads keep their ex
 Identical archives can share a file. If the contents conflict, staging stops. Check the build and directory before retrying.
 Use [binary mode](#require-a-verified-runner) to stop on a miss.
 
+## Delay Rust setup
+
+**Proposed (R-270).** Use this option when jobs can build the runner if the verified copy is unavailable.
+The default is `false`. A [required binary](#require-a-verified-runner) still stops on a miss.
+
+1. Upgrade to a runner that supports this key. Keep the default installer and a valid `runner_fingerprint`.
+2. Make sure that jobs can clone the pinned template and build from source.
+3. If custom tools or commands need Cargo, keep Rust setup or supply Cargo on the worker.
+4. [Stage the change](README.md#stage-a-ci-change). Set `rust_on_runner_miss = true` in the proposal.
+5. After activation, compare the step results with this table. Keep the same pins on each worker.
+
+| Job | Verified copy | Miss |
+| --- | --- | --- |
+| Fast, full and improve without a Rust pack or components | No Rust setup | Install Rust and build |
+| Fast, full and improve with Rust or components | Install Rust | Install Rust and build |
+| Upgrade check | No Rust setup | Install Rust and build |
+| Scheduled checks | Install Rust for the link checker | Install Rust and build |
+
+With delayed setup, the upgrade check uses the same pinned checkout.
+The restore and build steps each have an eight-minute limit. A checkout failure stops setup.
+To restore the previous order, stage `rust_on_runner_miss = false`.
+
 ## Require a verified runner
 
 **Proposed (R-254).** First use [the worker image procedure](#reuse-the-installed-runner).

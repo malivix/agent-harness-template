@@ -5202,3 +5202,23 @@ under emulation on macOS. It had a read-only template mirror and bundle, no netw
 
 The local timing includes the template clone through the mirror and the install. It excludes tool setup and checks.
 The emulated trial cannot establish a live speed gain or the reason for the original miss.
+
+## When does an optional runner need Rust?
+
+**Proposed (R-270).** On 2026-12-15, nine Go project jobs built the runner after a miss.
+The median interval from the miss to the Cargo install message was 8.32 seconds.
+This excludes the earlier Rust setup. The trial below measures a different environment.
+
+| Trial | Result |
+| --- | --- |
+| Generate both workflows from the same project with the default settings | Both files matched the installed workflows byte for byte. |
+| Enable delayed setup and parse both files | The four eligible jobs used the same restore and build commands. The scheduled checks and required job stayed unchanged. |
+| Run three restores together, three times, in the R-269 container | All nine matched the pin. Median time was 0.967 seconds with a local mirror. |
+| Repeat the four R-269 faults without Cargo | Each requested a build. Each build failed. PATH stayed unchanged. |
+| Remove the copy on macOS with offline Cargo | The installed file matched the build from the pinned checkout. The doctor check passed. |
+
+1. In `runner/`, run `cargo test --locked --offline --lib rust_on_runner_miss`. Expect three passes.
+2. Follow the [setup guide](../../guide/ci-tools.md#delay-rust-setup) in a disposable project.
+3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`.
+4. On an authorized worker, compare setup times with the copy present and absent.
+   Confirm that the same gates run. A local command replay cannot prove the Actions conditions ran.

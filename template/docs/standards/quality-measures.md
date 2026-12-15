@@ -476,7 +476,7 @@ On failure, it prints at most [40 lines](harness.md#33-verify-fast-and-verify-fu
 ### 4.2 Scheduled steps
 
 At installation, the core pack supplies one scheduled step. For QM-82, the `links-online` step uses lychee to check external links.
-Failures open issues and never block pull requests.
+Failures do not block pull requests. See [the reporting rules](harness.md#7-quality-gate).
 
 ## 5. Ratchet files
 

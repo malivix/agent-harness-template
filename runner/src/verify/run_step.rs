@@ -563,17 +563,33 @@ fn signal_group(child: &Child) -> std::io::Result<()> {
         return Err(std::io::Error::other("invalid group ID"));
     }
     let group = format!("-{id}");
-    // Give runners such as nextest time to forward termination, then escalate
-    // to their own test groups. Never reap the leader between signals.
-    let slot = CLEANUP_LIMIT / 20;
-    let grace = (0..2).try_for_each(|_| {
-        let start = Instant::now();
-        send_signal(&group, "-TERM", slot)?;
-        std::thread::sleep(slot.saturating_sub(start.elapsed()));
-        Ok(())
-    });
-    // Always force the original group to stop, even if a request failed.
-    send_signal(&group, "-KILL", CLEANUP_LIMIT.saturating_sub(slot * 2)).and(grace)
+    stop_group_with(|signal, limit| send_signal(&group, signal, limit))
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn stop_group_with(
+    mut send: impl FnMut(&str, Duration) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    // A helper can deliver TERM but fail to report it in time. Keep that
+    // diagnostic and give the runner its second request while time remains.
+    let start = Instant::now();
+    let reserve = CLEANUP_LIMIT / 4;
+    let grace_limit = CLEANUP_LIMIT.saturating_sub(reserve);
+    let remaining = || grace_limit.saturating_sub(start.elapsed());
+    let mut grace = Ok(());
+    for pause in [CLEANUP_LIMIT / 8, CLEANUP_LIMIT / 4] {
+        let left = remaining();
+        if left.is_zero() {
+            grace = grace.and(Err(std::io::Error::other("TERM budget exhausted")));
+            break;
+        }
+        let request = send("-TERM", left.min(CLEANUP_LIMIT / 4));
+        grace = grace.and(request);
+        // Give the runner time to forward shutdown after the helper returns.
+        std::thread::sleep(pause.min(remaining()));
+    }
+    // Keep the leader unreaped and always force the original group to stop.
+    send("-KILL", reserve + remaining()).and(grace)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -649,6 +665,24 @@ fn write_log(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn late_signal_helper_does_not_cancel_the_second_request() {
+        let mut requests = Vec::new();
+        let error = stop_group_with(|signal, limit| {
+            assert!(limit <= CLEANUP_LIMIT);
+            requests.push(signal.to_owned());
+            if requests.len() == 1 {
+                Err(std::io::Error::other("late helper"))
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert_eq!(requests, ["-TERM", "-TERM", "-KILL"]);
+        assert!(error.to_string().contains("late helper"), "{error}");
+    }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]

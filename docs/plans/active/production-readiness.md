@@ -5455,3 +5455,31 @@ At 50,000 unknowns, a 1,039,100-byte report replayed in 165 ms. Removing the fin
 The 17 tests passed on macOS and emulated Linux x64. In a disposable checkout, the fast step skipped an unrelated edit.
 Restoring the old probe produced four report findings. The current reader produced none.
 Check the findings separately from the tier exit. No existing gate or deadline changed.
+
+## Can a slow signal helper leave a test running?
+
+Yes. With the old runner, an error from the first helper cancelled the second TERM request.
+A test in a separate process group could keep its build lock after the runner died.
+[R-281](../../rulings.md) keeps the second attempt if time remains. The step still fails.
+
+1. In `runner/`, run `cargo test --locked --offline --test ci_base ci_timeout_`.
+   The delayed runner waits 175 ms before it forwards the second request.
+   The next step must acquire the lock before the test releases the worker.
+2. Run `cargo test --locked --offline --lib late_signal_helper`.
+   Simulate a late first helper. Check both TERM requests, the final KILL and the error.
+3. For the load trial, use a disposable Linux ARM64 container with one CPU of quota per 100 ms.
+   Prebuild one offline test. Run `cargo nextest run --locked --offline --no-tests=fail --retries 0` with nextest 0.9.152.
+   Let the test record TERM and keep waiting on a second lock held by the fixture.
+4. Confirm that the test owns the build lock in a different process group.
+   Start the competing CPU loops only then. Use a one-second limit on each step.
+   Count recovery only if the next step acquires the lock and the fixture can lock it again.
+   Stop the loops and release any survivor after each run. Alternate binary order in each pair.
+
+| Competing loops | Recovery at `29e3a4d` | Recovery with R-281 | Median time for both steps, old → new |
+| --- | ---: | ---: | ---: |
+| 8 | 4/6 | 6/6 | 1.44 → 1.75 s |
+| 12 | 2/6 | 6/6 | 2.93 → 2.03 s |
+
+All 24 first steps timed out. Longer pauses alone still lost two locks in an earlier 12-run trial.
+The extra wait can cost time after a timeout. It does not run on a normal exit.
+The samples cannot rule out survivors. Keep retries isolated under R-166.

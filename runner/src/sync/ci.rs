@@ -416,7 +416,7 @@ fn restore_first(project: &Project, install: Option<Tools>) -> Option<String> {
     let condition = "if: steps.runner.outputs.restored != 'true'";
     Some(format!(
         "      - id: runner\n        run: {start} && {restore}\n        timeout-minutes: {minutes}\n\
-         {rust}        {condition}\n\
+         {rust}        {condition}\n        timeout-minutes: {minutes}\n\
          \x20     - {condition}\n        run: {build}\n        timeout-minutes: {minutes}\n\
          \x20       env:\n          HARNESS_STARTED: ${{{{ steps.runner.outputs.started }}}}\n"
     ))
@@ -1197,7 +1197,11 @@ mod tests {
                 assert_eq!(workflow.matches("sh ./ci-install.sh").count(), jobs);
                 assert_eq!(
                     workflow.matches("timeout-minutes: 8\n").count(),
-                    jobs + conditional
+                    jobs + 2 * conditional
+                );
+                assert_eq!(
+                    workflow.matches("if: steps.runner.outputs.restored != 'true'\n        timeout-minutes: 8\n").count(),
+                    conditional
                 );
                 assert_eq!(workflow.matches("git clone ").count(), jobs);
                 assert_eq!(workflow.matches("ci_runner.py ").count(), jobs);

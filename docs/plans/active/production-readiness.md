@@ -5218,6 +5218,8 @@ This excludes the earlier Rust setup. The trial below measures a different envir
 | Remove the copy on macOS with offline Cargo | The installed file matched the build from the pinned checkout. The doctor check passed. |
 | Give a nine-second test build 2.5 seconds of the install limit | The build stopped after two seconds with exit 124. PATH stayed unchanged. |
 
+On Unix, the local tests need Python 3.11 or later and `timeout` with the `-k` option.
+
 1. In `runner/`, run `cargo test --locked --offline --lib rust_on_runner_miss`. Expect `test result: ok. 4 passed`.
 2. Follow the [setup guide](../../guide/ci-tools.md#delay-rust-setup) in a disposable project.
 3. Run `actionlint .github/workflows/ci.yml .github/workflows/scheduled.yml`. Expect exit 0 without diagnostics.

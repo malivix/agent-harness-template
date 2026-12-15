@@ -274,7 +274,8 @@ The default is `false`. A [required binary](#require-a-verified-runner) still st
 | Scheduled checks | Install Rust for the link checker | Install Rust and build |
 
 With delayed setup, the upgrade check uses the same pinned checkout.
-The build uses the time left in the eight-minute install limit after the checkout, restore and Rust setup.
+The restore and conditional Rust actions each stop after eight minutes.
+The build uses only the time left in the eight-minute install limit after the checkout, restore and Rust setup.
 A checkout failure or an expired limit stops installation.
 To restore the previous order, stage `rust_on_runner_miss = false`.
 

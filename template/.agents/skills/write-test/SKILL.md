@@ -6,8 +6,8 @@ description: Cover a missing behavior or regression before changing code.
 # Test one behavior
 
 1. Reuse a test that exposes the defect.
-2. If coverage is missing, prefer one table row that also catches a wrong fix.
-   Vary a constant column that affects the result.
+2. If coverage is missing, prefer one case that also catches a wrong fix.
+   In an existing table, vary a constant column if one affects the result.
    Use separate tests only for distinct behaviors or required layers.
 3. Name the behavior. Test the lowest layer that exposes the fault.
    Assert the caller’s result against a literal from the task or spec.

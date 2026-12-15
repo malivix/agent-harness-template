@@ -96,7 +96,7 @@ test_change_trailer = "Test-change"
 trailer_min_words = 8
 trailer_blocklist = ["fix", "update", "n/a", "none", "wip", "tbd"]
 non_code_types = ["docs", "chore"]   # GIT-04: these never touch code_globs
-code_globs = ["src/**"]              # the rust pack sets ["crates/*/src/**"]
+code_globs = ["src/**"]              # the rust pack sets ["crates/*/src/**", "src/**", "**/src/**/*.rs"]
 design_folders = ["docs/plans/", "docs/decisions/"]
 api_surfaces = []                    # COMPAT-01 surface IDs that an Api-change trailer may name
 # R-11: a commit that changes a harness path needs this trailer. Empty globs turn the check off.

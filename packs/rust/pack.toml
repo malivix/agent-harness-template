@@ -38,7 +38,7 @@ new_only = [
 # Keys the pack sets in harness/project.toml. `harness init` writes them; a list is merged with
 # the other packs' lists.
 [project]
-code_globs = ["crates/*/src/**", "src/**"]
+code_globs = ["crates/*/src/**", "src/**", "**/src/**/*.rs"]
 path_extensions = [".rs"]
 doctor_probes = [["rustc", "--version"]]
 ci_components = ["rustfmt", "clippy", "llvm-tools"]

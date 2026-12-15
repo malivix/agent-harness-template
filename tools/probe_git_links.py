@@ -19,6 +19,8 @@ else:
 
 OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 DUMP_BYTES = 4 * 1024 * 1024
+# At most 50,000 rows of a row number and a fixed reason, plus the summary.
+REPORT_BYTES = 2 * 1024 * 1024
 GIT_BYTES = 32 * 1024 * 1024
 GIT_SECONDS = 15
 
@@ -204,6 +206,25 @@ def probe(source, repo, rows, pin):
     return results, len(requests)
 
 
+def render(results, blobs, total, dump, repo, pin):
+    """Keep row order and selection private. Hash the bytes used to assign row numbers."""
+    selection = "\0".join(("git-links-v1", repo, pin or "")).encode()
+    counts = Counter(results.values())
+    broken = counts["missing-path"] + counts["invalid-line"]
+    unknown = len(results) - counts["found"] - broken
+    header = (
+        f"found={counts['found']} broken={broken} unknown={unknown} "
+        f"other={total - len(results)} blobs={blobs} "
+        f"dump-sha256={hashlib.sha256(dump).hexdigest()} "
+        f"selection-sha256={hashlib.sha256(selection).hexdigest()}\n"
+    )
+    details = "".join(
+        f"{row} {reason}\n" for row, reason in results.items() if reason != "found"
+    )
+    code = 2 if unknown or not results else int(bool(broken))
+    return (header + details).encode("ascii"), code
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", help="owner/repository")
@@ -214,8 +235,11 @@ def main():
     parser.add_argument(
         "--pin", help="map one simple branch name to a full commit ID, e.g. main=ID"
     )
+    parser.add_argument(
+        "--check-report", type=Path, help="recompute and require an exact saved report"
+    )
     args = parser.parse_args()
-    pin = args.pin.split("=", 1) if args.pin else None
+    pin = args.pin.split("=", 1) if args.pin is not None else None
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo, re.ASCII):
         parser.error("use owner/repository")
     if pin and (
@@ -232,19 +256,19 @@ def main():
         raise ValueError("empty, incomplete or oversized dump")
     rows = data.decode("utf-8").replace("\r\n", "\n").removesuffix("\n").split("\n")
     results, blobs = probe(Source(args.source), args.repo, rows, pin)
-    counts = Counter(results.values())
-    broken = counts["missing-path"] + counts["invalid-line"]
-    unknown = len(results) - counts["found"] - broken
-    print(
-        f"found={counts['found']} broken={broken} unknown={unknown} "
-        f"other={len(rows) - len(results)} blobs={blobs}"
-    )
-    for row, reason in results.items():
-        if reason != "found":
-            print(row, reason)
-    if unknown or not results:
-        return 2
-    return int(bool(broken))
+    report, code = render(results, blobs, len(rows), data, args.repo, args.pin)
+    if args.check_report is not None:
+        if not args.check_report.is_file():
+            raise ValueError("expected a report file")
+        with args.check_report.open("rb") as saved:
+            if saved.read(REPORT_BYTES + 1) != report:
+                print(
+                    "UNKNOWN: report mismatch. Check the original dump, selection and Git objects.",
+                    file=sys.stderr,
+                )
+                return 2
+    sys.stdout.buffer.write(report)
+    return code
 
 
 if __name__ == "__main__":
@@ -252,7 +276,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except (OSError, ValueError, subprocess.SubprocessError, OverflowError):
         print(
-            "UNKNOWN: check the repository, dump, Git version and probe limits",
+            "UNKNOWN: check the repository, dump, report, Git version and probe limits",
             file=sys.stderr,
         )
         sys.exit(2)

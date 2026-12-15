@@ -412,3 +412,29 @@ A complete line at the end cannot establish that the producer included every tar
 Use a UTF-8 dump with a final newline, at most 50,000 rows and 4 MiB.
 Git has one 15 s budget and 32 MiB of output across all commands.
 Run `python3 -B -m unittest tools.test_probe_git_links` in the template checkout.
+
+### Replay a saved link report
+
+**Proposed (R-279).** Keep the exact dump. A second Lychee run can change the row order.
+Save stdout separately from stderr. Repeat the same repository and any `--pin` option.
+
+```sh
+report=$(mktemp)
+python3 -B "$template/tools/probe_git_links.py" owner/repo "$source" "$dump" > "$report"
+python3 -B "$template/tools/probe_git_links.py" owner/repo "$source" "$dump" --check-report "$report"
+```
+
+| Field | SHA-256 input |
+| --- | --- |
+| `dump-sha256` | All original dump bytes, including line endings and unselected rows |
+| `selection-sha256` | UTF-8 fields separated by NUL. Use `git-links-v1`, the exact repository name and the pin string or an empty field. |
+
+Replay recomputes every result and compares the entire report, up to 2 MiB.
+A match prints the same report and preserves exit 0, 1 or 2.
+A mismatch prints no rows and returns 2 with a diagnostic on stderr.
+Keep the report private. A hash cannot prove who produced it.
+The checkout path can differ. The operator still verifies the repository mapping.
+
+In this template, changes to the probe, its tests or the shared process reader run
+`git-links-test` in the fast tier. Inspect the report and the test log.
+One command runs the suite. A report can contain failures even when the tier succeeds.

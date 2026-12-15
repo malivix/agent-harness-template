@@ -23,8 +23,19 @@ check = "links"
 id = "generated-drift"
 check = "generated-drift"
 
-# The runner crate (unit `runner`), with generic parsers because the crate keeps its own cargo
-# workspace in runner/. Fast-tier timeouts: 30 + 180 + 240 = 450 s, under the 480 s deadline.
+# Fast program timeouts total 475 s. The tier deadline stays at 480 s.
+[[fast]]
+id = "git-links-test"
+report_only = true
+program = "python3"
+args = ["-B", "-m", "unittest", "tools.test_probe_git_links"]
+when_changed = ["tools/probe_git_links.py", "tools/test_probe_git_links.py", "tools/bounded_output.py"]
+timeout_s = 25
+parser = "exit-code"
+pattern = '^(?P<msg>(FAIL|ERROR): .+)$'
+measure = "QM-38"
+
+# The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
 id = "runner-fmt"
 program = "cargo"

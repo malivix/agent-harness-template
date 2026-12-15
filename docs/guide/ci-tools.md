@@ -566,6 +566,34 @@ Keep the normal installer for version checks, other tools and cache misses.
 The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
 Use a trusted compiler on PATH. The tool records do not establish builder identity.
 
+### Keep two tool sets during an upgrade
+
+**Proposed (R-272).** Use one trusted builder account. Give workers read-only access.
+Use an existing absolute folder on a local disk that supports hard links and atomic directory renames.
+Set `store` to that folder. Set `pack` to `go` or `rust`.
+
+1. Follow the build instructions above. Run this command in the project root.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" .harness/tools/bin --stage "$store"
+   ```
+
+2. Save the printed SHA-256 separately. It matches `--fingerprint` for the same build.
+   Keep the old digest and folder until all old jobs finish.
+3. Give each job its trusted `pin` and the matching project revision.
+   Use the [image procedure](#use-the-image) with this restore command.
+
+   ```sh
+   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" "$store/$pin" --require "$pin"
+   ```
+
+Use `--expect` for the usual source fallback. Keep the normal installer.
+For rollback, select the previous revision and pin together.
+
+Each folder links to unchanged files in `objects/`. Never edit a stored file in place.
+If staging stops, retry with the same inputs. A conflict stops the command without a digest.
+Rebuild a damaged store in a fresh folder. The helper does not delete old or unused files.
+
 ## Use the image
 
 Use a fresh checkout per job with one writer. Check that the runner pin includes the helper and its pipe reader.

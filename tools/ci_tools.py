@@ -1,6 +1,7 @@
 """Restore Rust or Go pack tools before the normal installer. Python 3.11+, Linux or macOS."""
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -25,6 +26,14 @@ COMPILER_SECONDS = 10
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
 GO_TOOLS = ("golangci-lint", "gotestsum", "govulncheck")
 MAX_GO_BUILD = 128 * 1024
+BUILD_ERRORS = (
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    RecursionError,
+    subprocess.SubprocessError,
+)
 
 
 def chunks(source, limit):
@@ -42,16 +51,20 @@ def chunks(source, limit):
             yield part
 
 
+def tool_hash(path):
+    digest = hashlib.sha256()
+    for part in chunks(path, MAX_EXECUTABLE):
+        digest.update(part)
+    return digest.hexdigest()
+
+
 def copy_tool(source, dest):
     """Hash the private copy and make a fresh installer record for it."""
     target = dest / "bin" / source.name
     with target.open("xb") as out:
         for part in chunks(source, MAX_EXECUTABLE):
             out.write(part)
-    digest = hashlib.sha256()
-    for part in chunks(target, MAX_EXECUTABLE):
-        digest.update(part)
-    value = digest.hexdigest()
+    value = tool_hash(target)
     (dest / "sha256" / source.name).write_text(value + "\n")
     target.chmod(0o755)
     return value
@@ -132,7 +145,65 @@ def stage(folder, dest, pack, is_fingerprinting):
         hashlib.sha256(pins).hexdigest(),
         digests,
     ]
-    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    pin = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return pin, digests
+
+
+def publish_image(store, work, pin, digests):
+    """Cooperating builders only add complete objects and nonempty directories."""
+    objects = store / "objects"
+    objects.mkdir(exist_ok=True)
+    if not stat.S_ISDIR(objects.lstat().st_mode):
+        raise ValueError("invalid objects directory")
+    ready = work / "image"
+    ready.mkdir()
+    for key, digest in digests.items():
+        source = work / "bin" / key
+        source.chmod(0o444)
+        obj = objects / digest
+        try:
+            os.link(source, obj)
+        except FileExistsError:
+            if stat.S_IMODE(obj.lstat().st_mode) != 0o444 or tool_hash(obj) != digest:
+                raise ValueError("conflicting object") from None
+        os.link(obj, ready / key)
+    ready.chmod(0o755)
+    target = store / pin
+    if not os.path.lexists(target):
+        try:
+            ready.rename(target)
+            return
+        except OSError as error:
+            if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                raise
+    # A previous build or a concurrent writer must have made the same image.
+    if not stat.S_ISDIR(target.lstat().st_mode):
+        raise ValueError("invalid image directory")
+    missing = set(digests)
+    with os.scandir(target) as entries:
+        for entry in entries:
+            missing.remove(entry.name)
+            if not os.path.samestat(
+                entry.stat(follow_symlinks=False), (ready / entry.name).lstat()
+            ):
+                raise ValueError("conflicting image")
+    if missing:
+        raise ValueError("incomplete image")
+
+
+def stage_image(folder, store, pack):
+    try:
+        if not store.is_absolute() or not stat.S_ISDIR(store.lstat().st_mode):
+            raise ValueError("invalid store")
+        with tempfile.TemporaryDirectory(dir=store) as work:
+            pin, digests = stage(folder, Path(work), pack, True)
+            publish_image(store, Path(work), pin, digests)
+    except BUILD_ERRORS as error:
+        raise SystemExit(
+            f"tool-stage: cannot stage the {pack} image ({type(error).__name__})\n"
+            "help: check the build and use an absolute store with hard links and no conflicts"
+        ) from None
+    print(pin)
 
 
 def miss(reason, required_digest):
@@ -154,9 +225,18 @@ def main():
     mode.add_argument(
         "--fingerprint", action="store_true", help="print the trusted build digest"
     )
+    mode.add_argument(
+        "--stage",
+        type=Path,
+        metavar="STORE",
+        help="stage a trusted build and print its digest",
+    )
     mode.add_argument("--expect", help="restore only this independently pinned digest")
     mode.add_argument("--require", help="require a restore with this pinned digest")
     args = parser.parse_args()
+    if args.stage is not None:
+        stage_image(args.folder, args.stage, args.pack)
+        return
     expected = args.require if args.require is not None else args.expect
     if expected is not None and not re.fullmatch("[0-9a-f]{64}", expected):
         parser.error("use the SHA-256 from the trusted build")
@@ -172,15 +252,8 @@ def main():
         dest.mkdir()
         name = "Go" if args.pack == "go" else "Rust"
         try:
-            actual = stage(args.folder, dest, args.pack, args.fingerprint)
-        except (
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-            RecursionError,
-            subprocess.SubprocessError,
-        ) as error:
+            actual, _ = stage(args.folder, dest, args.pack, args.fingerprint)
+        except BUILD_ERRORS as error:
             if args.fingerprint:
                 raise SystemExit(
                     f"tool-fingerprint: cannot fingerprint the {name} pack tools ({error})\n"

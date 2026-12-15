@@ -61,6 +61,7 @@ mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
 use expansion::{PackageInputs, expansion};
 
+mod go_pairs;
 mod junit;
 
 mod pins;
@@ -686,7 +687,14 @@ fn execute_plan(
 ) -> Result<Report, HarnessError> {
     let expanded = per_unit::split(run);
     let over = over_budget(options.tier, &expanded);
-    let result = run_steps_in(run, records, &expanded)?;
+    let result = if options.tier == Tier::Full
+        && run.unpinned.is_empty()
+        && env_var(run.parent_env, "HARNESS_GO_RACE_PAIRS") == Some("1")
+    {
+        go_pairs::run(run, records, &expanded)?
+    } else {
+        run_steps_in(run, records, &expanded)?
+    };
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts

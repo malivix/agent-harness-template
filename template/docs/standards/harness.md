@@ -137,6 +137,12 @@ The check and any local fallback share that limit and the remaining fast tier ti
 Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.
 Each step keeps its own command and time limit.
 
+**Proposed.** Full verification can overlap two independent Go modules on Linux or macOS.
+Set `HARNESS_GO_RACE_PAIRS=1` only if sibling modules can run together without shared writes or service conflicts.
+The runner can overlap a race check and its advisory step with the next module’s lint and race checks.
+It preserves the plan order in reports. Compare the total time in `timing.json` with a serial run.
+Leave the variable unset for serial execution.
+
 For each tool version command, `init`, `tools install` and `doctor` use the first applicable `timeout_s`.
 With `--tier`, use only that tier. Otherwise, check fast, full and scheduled in order.
 Use the fast tier limit for a tool without a matching step and for each other doctor probe.

@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 
 use super::{Level, default_name, event, preview, runner_pin};
 use crate::config::project;
@@ -13,13 +14,28 @@ use crate::verify::plan::Place;
 /// A nested verifier compares its own inputs with this value. It never uses it to select a ref.
 const EXPECTED: &str = "HARNESS_EXPECTED_PR_INPUTS";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct PrInputs {
     pub(super) branch: String,
     pub(super) target: Option<ObjectId>,
-    pub(super) base: Option<ObjectId>,
-    pub(super) preview: Option<preview::Verified>,
     checkout: ObjectId,
+    comparison: Comparison,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum Comparison {
+    Direct(Option<ObjectId>),
+    Preview { base: ObjectId, event: Arc<str> },
+}
+
+// Keep the event payload out of diagnostics.
+impl std::fmt::Debug for PrInputs {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PrInputs")
+            .field("base", &self.base())
+            .finish_non_exhaustive()
+    }
 }
 
 fn changed() -> HarnessError {
@@ -37,11 +53,13 @@ impl PrInputs {
     ) -> Result<Self, HarnessError> {
         let inputs = if let Some(preview) = preview::resolve(root, vars)? {
             Self {
-                branch: preview.branch.clone(),
-                target: Some(preview.target.clone()),
-                base: Some(preview.base.clone()),
-                checkout: preview.checkout.clone(),
-                preview: Some(preview),
+                branch: preview.branch,
+                target: Some(preview.target),
+                checkout: preview.checkout,
+                comparison: Comparison::Preview {
+                    base: preview.base,
+                    event: preview.event,
+                },
             }
         } else {
             let branch = default_name(root, "", Place::CiPullRequest, vars)?
@@ -53,9 +71,8 @@ impl PrInputs {
             Self {
                 branch,
                 target,
-                base,
                 checkout,
-                preview: None,
+                comparison: Comparison::Direct(base),
             }
         };
         if level == Level::FromBase
@@ -73,24 +90,36 @@ impl PrInputs {
             "{}:{}:{}:{}",
             self.checkout.as_str(),
             self.target.as_ref().map_or("", ObjectId::as_str),
-            self.base.as_ref().map_or("", ObjectId::as_str),
+            self.base().map_or("", ObjectId::as_str),
             self.branch
         )
     }
 
-    pub(super) fn bind(&self, command: &mut Command) {
+    pub(super) fn base(&self) -> Option<&ObjectId> {
+        match &self.comparison {
+            Comparison::Direct(base) => base.as_ref(),
+            Comparison::Preview { base, .. } => Some(base),
+        }
+    }
+
+    pub(super) fn event(&self) -> Option<&str> {
+        match &self.comparison {
+            Comparison::Direct(_) => None,
+            Comparison::Preview { event, .. } => Some(event),
+        }
+    }
+
+    pub(super) fn bind(&self, root: &Path, command: &mut Command) -> Result<(), HarnessError> {
+        self.check(root)?;
         command.env(EXPECTED, self.identity());
+        Ok(())
     }
 
     pub(super) fn check_pin(&self, root: &Path) -> Result<(), HarnessError> {
-        if let Some(preview) = &self.preview {
-            return runner_pin::check_preview(root, preview.base.as_str());
+        if let Comparison::Preview { base, .. } = &self.comparison {
+            return runner_pin::check_preview(root, base.as_str());
         }
-        let revision = self
-            .base
-            .as_ref()
-            .or(self.target.as_ref())
-            .map(ObjectId::as_str);
+        let revision = self.base().or(self.target.as_ref());
         runner_pin::check(
             &project::trusted::load_at(root, revision)?,
             runner_pin::RUNNING,
@@ -98,8 +127,7 @@ impl PrInputs {
     }
 
     pub(super) fn effective_base(&self) -> Option<String> {
-        self.base
-            .as_ref()
+        self.base()
             .filter(|base| **base != self.checkout)
             .map(|base| base.as_str().to_owned())
     }

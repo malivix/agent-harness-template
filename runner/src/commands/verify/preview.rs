@@ -13,22 +13,12 @@ use crate::git;
 use crate::github::PullRequest;
 
 /// One checked event per process. Keep the payload out of diagnostics.
-#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Verified {
     pub(super) base: git::ObjectId,
     pub(super) checkout: git::ObjectId,
     pub(super) target: git::ObjectId,
     pub(super) branch: String,
     pub(super) event: Arc<str>,
-}
-
-impl std::fmt::Debug for Verified {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Verified")
-            .field("base", &self.base)
-            .finish_non_exhaustive()
-    }
 }
 
 #[derive(Deserialize)]

@@ -276,8 +276,11 @@ pub fn load(root: &Path, preferred: Option<&str>) -> Result<Project, HarnessErro
 }
 
 /// Keep the same first-adoption and no-VCS rules for a preselected comparison.
-pub(crate) fn load_at(root: &Path, revision: Option<&str>) -> Result<Project, HarnessError> {
-    load_with(root, |_| Ok(revision.map(str::to_owned)))
+pub(crate) fn load_at(
+    root: &Path,
+    revision: Option<&git::ObjectId>,
+) -> Result<Project, HarnessError> {
+    load_with(root, |_| Ok(revision.map(|id| id.as_str().to_owned())))
 }
 
 fn load_with(

@@ -529,12 +529,18 @@ mod tests {
         repo.commit("docs: add a sample\n\nExercise both passes.");
         let later = repo.git(&["commit-tree", "main^{tree}", "-p", "main", "-m", "later"]);
         repo.git(&["update-ref", "refs/heads/later", &later]);
+        let body = format!("git update-ref refs/remotes/origin/main refs/heads/later\n{gate}");
+        let output = run_nested_gate(&repo, &body, CORE_RUN);
+        (repo, later, output)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run_nested_gate(repo: &Repo, gate: &str, args: &[&str]) -> Output {
         std::fs::create_dir_all(repo.root.join("target")).unwrap();
-        std::os::unix::fs::symlink(
-            env!("CARGO_BIN_EXE_harness"),
-            repo.root.join("target/current"),
-        )
-        .unwrap();
+        let current = repo.root.join("target/current");
+        if !current.exists() {
+            std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_harness"), current).unwrap();
+        }
         let script = r#"#!/bin/sh
 set -eu
 if test "$1" != build; then PATH="${PATH#*:}" exec cargo "$@"; fi
@@ -543,13 +549,11 @@ gate="$CARGO_TARGET_DIR/release/xtask"
 cat > "$gate" <<'GATE'
 #!/bin/sh
 set -eu
-git update-ref refs/remotes/origin/main refs/heads/later
 GATE_BODY
 GATE
 chmod +x "$gate"
 "#;
-        let output = run_fake_build(&repo, &script.replace("GATE_BODY", gate));
-        (repo, later, output)
+        fake_build_args(repo, &script.replace("GATE_BODY", gate), args)
     }
 
     // Use this build for the nested verifier. Restore the ref before the parent resumes.
@@ -563,12 +567,7 @@ chmod +x "$gate"
         );
         let text = stdout(&output);
         assert_eq!(repo.git(&["branch", "-r"]), "");
-        assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(
-            text.contains("pr-inputs: pull request inputs changed")
-                && text.contains("retry in a fresh checkout"),
-            "{text}"
-        );
+        assert_pr_retry(&output);
         let records = pr_gate_records(&repo);
         assert_eq!(records.len(), 1, "{text}");
         assert_eq!(records[0]["code"], 4, "{records:?}");
@@ -618,12 +617,7 @@ chmod +x "$gate"
         let text = stdout(&output);
         assert_eq!(repo.git(&["rev-parse", "origin/main"]), later);
         assert!(text.contains("PASS      planted: clean"), "{text}");
-        assert_eq!(output.status.code(), Some(4), "{text}");
-        assert!(
-            text.contains("pr-inputs: pull request inputs changed")
-                && text.contains("retry in a fresh checkout"),
-            "{text}"
-        );
+        assert_pr_retry(&output);
         assert!(pr_gate_records(&repo).is_empty(), "{text}");
         assert!(repo.runner_temp_is_empty());
         repo.git(&["update-ref", "-d", "refs/remotes/origin/main"]);
@@ -634,27 +628,106 @@ chmod +x "$gate"
 
     #[test]
     fn pr_inputs_recheck_the_target_before_publishing_a_pass() {
-        let step = r#"[[fast]]
+        assert_publish_rechecks("refs/remotes/origin/main", "HEAD");
+    }
+
+    #[test]
+    fn pr_inputs_recheck_the_checkout_before_publishing_a_pass() {
+        assert_publish_rechecks("HEAD", "HEAD^");
+    }
+
+    fn assert_publish_rechecks(reference: &str, revision: &str) {
+        let step = format!(
+            r#"[[fast]]
 id = "record"
 program = "git"
-args = ["update-ref", "refs/remotes/origin/main", "HEAD"]
+args = ["update-ref", "{reference}", "{revision}"]
 parser = "exit-code"
 measure = "QM-01"
 timeout_s = 10
-"#;
+"#
+        );
         let repo = make_installed_branch("pr-inputs-before-publish", &format!("{HEAD}{step}"));
         repo.write("harness/quality.toml", "version=1\n[[row]]\nqm='QM-01'\nstep='record'\ntier='fast'\nmode='gate'\nstage='gate'\nthreshold='0'\ndirection='down'\ntool='git'\n");
-        let head = repo.commit("docs: add an example\n\nExercise the last check.");
+        repo.commit("docs: add an example\n\nExercise the last check.");
+        let expected = repo.git(&["rev-parse", revision]);
         let output = repo.xtask(&["verify", "fast", "--ci", "--step", "record"], PULL);
         let text = stdout(&output);
-        assert_eq!(repo.git(&["rev-parse", "origin/main"]), head);
+        assert_eq!(repo.git(&["rev-parse", reference]), expected);
+        assert_pr_retry(&output);
+        assert!(pr_gate_records(&repo).is_empty(), "{text}");
+    }
+
+    fn assert_pr_retry(output: &Output) {
+        let text = stdout(output);
         assert_eq!(output.status.code(), Some(4), "{text}");
         assert!(
             text.contains("pr-inputs: pull request inputs changed")
                 && text.contains("retry in a fresh checkout"),
             "{text}"
         );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn pr_inputs_keep_report_only_out_of_the_gate_and_ledger() {
+        let repo = workspace("pr-inputs-report", &format!("{HEAD}{CORE}"));
+        repo.write(
+            "harness/quality.toml",
+            r#"version=1
+[[row]]
+qm="QM-91"
+step="commits"
+tier="fast"
+mode="gate"
+stage="gate"
+threshold="0"
+direction="down"
+tool="git"
+"#,
+        );
+        let base = repo.commit("add a commit check");
+        repo.git(&["branch", "-f", "main", &base]);
+        repo.write("README.md", "updated");
+        repo.commit("invalid header");
+        let output = run_nested_gate(
+            &repo,
+            r#"exec ./target/current "$@""#,
+            &[
+                "verify",
+                "fast",
+                "--ci",
+                "--report-only",
+                "--step",
+                "commits",
+            ],
+        );
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert_eq!(
+            text.matches("REPORT    commits: was FAIL").count(),
+            2,
+            "{text}"
+        );
         assert!(pr_gate_records(&repo).is_empty(), "{text}");
+        assert!(
+            !repo.root.join(".harness/ledger/run.jsonl").exists(),
+            "{text}"
+        );
+        assert!(
+            !repo.root.join(".harness/ledger/verify.jsonl").exists(),
+            "{text}"
+        );
+        assert!(text.contains("branch run: all steps report"), "{text}");
+        assert!(repo.runner_temp_is_empty());
+
+        let gated = run_nested_gate(&repo, r#"exec ./target/current "$@""#, CORE_RUN);
+        let gated_text = stdout(&gated);
+        assert_eq!(gated.status.code(), Some(1), "{gated_text}");
+        let records = pr_gate_records(&repo);
+        assert_eq!(records.len(), 2, "{gated_text}");
+        assert!(records.iter().all(|gate| gate["code"] == 1), "{gated_text}");
+        assert!(repo.runner_temp_is_empty());
     }
 
     #[test]
@@ -2866,6 +2939,11 @@ timeout_s = 1
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn run_fake_build(repo: &Repo, script: &str) -> Output {
+        fake_build_args(repo, script, CORE_RUN)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn fake_build_args(repo: &Repo, script: &str, args: &[&str]) -> Output {
         use std::os::unix::fs::PermissionsExt;
 
         repo.write("target/bin/cargo", script);
@@ -2878,7 +2956,7 @@ timeout_s = 1
         .unwrap();
         let mut vars = PULL.to_vec();
         vars.push(("PATH", path.to_str().unwrap()));
-        repo.xtask(CORE_RUN, &vars)
+        repo.xtask(args, &vars)
     }
 
     /// One extra byte on stdout invalidates even a zero exit from Cargo.

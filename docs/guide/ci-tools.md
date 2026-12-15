@@ -202,6 +202,9 @@ A base report covers only the selected core checks. Read the final branch
 result fail even if all branch checks pass. Earlier runners could save zero
 in the branch record after a base failure.
 
+Use `--report-only` to inspect findings in both passes. This mode saves no gate
+or run history. Run verification without the flag to get a gate result.
+
 A [temporary target change](../plans/active/2026-12-15-feedback.md#can-two-passes-disagree)
 can escape detection while the base still uses an older runner. Keep the
 checkout private throughout the upgrade.

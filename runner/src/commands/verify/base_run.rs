@@ -99,14 +99,18 @@ pub(super) fn run(
             };
             // A fresh clock: the release build above must not use up the pass's deadline.
             let branch = super::run_in(root, &branch, vars, Instant::now());
-            Ok(with_branch_pass(gate, branch))
+            Ok(with_branch_pass(gate, branch, options.rows))
         }
     }
 }
 
-/// The merge-base run's report, then the branch pass under [`BRANCH_HEADER`]. The code is the
+/// The merge-base run's report, then the branch pass with its reporting mode. The code is the
 /// worse of the two ([`worse`]). A pass that stops with an error prints the error.
-fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Report {
+fn with_branch_pass(
+    gate: Report,
+    branch: Result<Report, HarnessError>,
+    rows: super::Rows,
+) -> Report {
     let branch = branch.unwrap_or_else(|error| Report {
         lines: error.to_string().lines().map(str::to_owned).collect(),
         code: error.exit_code(),
@@ -123,7 +127,11 @@ fn with_branch_pass(gate: Report, branch: Result<Report, HarnessError>) -> Repor
         lines = fit_pass(lines, base_room);
         details = fit_pass(details, room - base_room);
     }
-    lines.push(BRANCH_HEADER.to_owned());
+    let header = match rows {
+        super::Rows::Gate => BRANCH_HEADER,
+        super::Rows::ReportOnly => "branch run: all steps report",
+    };
+    lines.push(header.to_owned());
     lines.extend(details);
     Report { lines, code }
 }
@@ -521,8 +529,7 @@ fn build_then_run(
         .envs(vars.iter().map(|(key, value)| (key, value)))
         .args(base_args(options));
     if let Some(pr) = &options.pr {
-        pr.check(root)?;
-        pr.bind(&mut gate);
+        pr.bind(root, &mut gate)?;
     }
     let ran = match crate::verify::run_step::capture_output(&mut gate, None) {
         Ok(Listing::Output(output)) => output,
@@ -584,6 +591,9 @@ fn base_args(options: &Options) -> Vec<String> {
         "--ci".to_owned(),
         "--from-base".to_owned(),
     ];
+    if options.rows == super::Rows::ReportOnly {
+        args.push("--report-only".to_owned());
+    }
     if options.staged {
         args.push("--staged".to_owned());
     }
@@ -675,7 +685,7 @@ mod tests {
                 code: ExitCode::Failed,
             }
         };
-        let report = with_branch_pass(failed("base"), Ok(failed("branch")));
+        let report = with_branch_pass(failed("base"), Ok(failed("branch")), Rows::Gate);
         assert_eq!(report.code, ExitCode::Failed);
         for id in ["base", "branch"] {
             assert!(report.lines.contains(&format!("fix: retry {id}")));
@@ -711,7 +721,7 @@ mod tests {
         ];
         lines.extend(gate.lines);
         gate.lines = lines;
-        let report = with_branch_pass(gate, Ok(failed("branch")));
+        let report = with_branch_pass(gate, Ok(failed("branch")), Rows::Gate);
         assert!(report.lines.len() <= 40);
         let text = report.lines.join("\n");
         for expected in [
@@ -886,16 +896,16 @@ mod tests {
             code,
         };
         let error = || HarnessError::Usage("unknown step `x`".to_owned());
-        let report = with_branch_pass(gate(ExitCode::Success), Err(error()));
+        let report = with_branch_pass(gate(ExitCode::Success), Err(error()), Rows::Gate);
         assert_eq!(report.code, ExitCode::Usage);
         assert_eq!(report.lines, ["gate", BRANCH_HEADER, "unknown step `x`"]);
-        let failed = with_branch_pass(gate(ExitCode::Failed), Err(error()));
+        let failed = with_branch_pass(gate(ExitCode::Failed), Err(error()), Rows::Gate);
         assert_eq!(failed.code, ExitCode::Usage);
         let passed = Report {
             lines: vec!["REPORT    a".to_owned()],
             code: ExitCode::Success,
         };
-        let reported = with_branch_pass(gate(ExitCode::Failed), Ok(passed));
+        let reported = with_branch_pass(gate(ExitCode::Failed), Ok(passed), Rows::Gate);
         assert_eq!(reported.code, ExitCode::Failed);
         assert_eq!(reported.lines, ["gate", BRANCH_HEADER, "REPORT    a"]);
     }
@@ -907,9 +917,17 @@ mod tests {
             lines: vec!["x".to_owned()],
             code,
         };
-        let run = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Failed)));
+        let run = with_branch_pass(
+            report(ExitCode::Success),
+            Ok(report(ExitCode::Failed)),
+            Rows::Gate,
+        );
         assert_eq!(run.code, ExitCode::Failed);
-        let both = with_branch_pass(report(ExitCode::Success), Ok(report(ExitCode::Success)));
+        let both = with_branch_pass(
+            report(ExitCode::Success),
+            Ok(report(ExitCode::Success)),
+            Rows::Gate,
+        );
         assert_eq!(both.code, ExitCode::Success);
         assert_eq!(
             worse(ExitCode::Environment, ExitCode::Failed),

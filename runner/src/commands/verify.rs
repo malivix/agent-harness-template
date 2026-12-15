@@ -454,7 +454,7 @@ fn merge_base_of(
         return Ok(None);
     }
     let found = match &options.pr {
-        Some(pr) => pr.base.as_ref().map(|base| base.as_str().to_owned()),
+        Some(pr) => pr.base().map(|base| base.as_str().to_owned()),
         None => git::merge_base_at(root, policy.commit.as_ref())?,
     };
     if place == Place::Local && found.is_none() {
@@ -1189,8 +1189,8 @@ fn approval_of(
         return Ok(None);
     }
     let fallback;
-    let event = if let Some(verified) = options.pr.as_ref().and_then(|pr| pr.preview.as_ref()) {
-        Some(verified.event.as_ref())
+    let event = if let Some(text) = options.pr.as_ref().and_then(PrInputs::event) {
+        Some(text)
     } else {
         fallback = event::read(vars).ok();
         fallback.as_deref()

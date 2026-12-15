@@ -23,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks::{self, CHECKS, CheckContext, ParseContext, ParserFn};
 use crate::commands::Report;
-use crate::config::gates::{Action, FAST_DEADLINE_S, GatesFile, Step};
+use crate::config::gates::{Action, GatesFile, Step};
 use crate::config::project::{Project, Vcs};
 use crate::config::quality::QualityFile;
 use crate::exit::{ExitCode, HarnessError};
@@ -263,6 +263,8 @@ struct Inputs {
     name: String,
     copy: DefaultCopy,
     merge_base: Option<String>,
+    /// Keep the reviewed revision even when HEAD equals the base and scope expands.
+    deadline_base: Option<String>,
     /// A local checkout at the trusted tip can still lose a configured input.
     /// Keep its commit for `uses` only. Scope selection must still cover every crate.
     local_tip: Option<String>,
@@ -282,6 +284,24 @@ struct Inputs {
 }
 
 impl Inputs {
+    fn limit(
+        &self,
+        root: &Path,
+        tier: Tier,
+        policy: &Project,
+    ) -> Result<Option<Duration>, HarnessError> {
+        if tier != Tier::Fast {
+            return Ok(None);
+        }
+        let seconds = match (self.merge_base.as_ref(), self.deadline_base.as_deref()) {
+            (None, Some(base)) => {
+                Project::load_trusted(root, Some(base), &self.project)?.fast_deadline_s()
+            }
+            _ => policy.fast_deadline_s(),
+        };
+        Ok(Some(Duration::from_secs(u64::from(seconds))))
+    }
+
     /// The reason each `GATE-DIFF` row prints: the first run's, else the default copy's.
     fn gate_diff_reason(&self) -> String {
         match &self.first_run {
@@ -348,7 +368,7 @@ fn read_inputs(
     };
     plan::check_history(place, copy.baseline(), found.as_deref())?;
     let had_base = found.is_some();
-    let merge_base = effective_merge_base(root, found)?;
+    let merge_base = effective_merge_base(root, found.clone())?;
     // Only `HEAD` at the default branch commit counts as the tip. A `HEAD` behind the tip
     // also equals its merge base, but a CI run there is still refused (fail closed).
     let history = if had_base && merge_base.is_none() && at_tip {
@@ -383,6 +403,7 @@ fn read_inputs(
         name,
         copy,
         merge_base,
+        deadline_base: found.or_else(|| tip.clone()),
         local_tip: if place == Place::Local { tip } else { None },
         history,
         place,
@@ -500,6 +521,7 @@ fn read_inputs_no_vcs(
         branch,
         quality,
         merge_base: None,
+        deadline_base: None,
         local_tip: None,
         history: if recover {
             History::RecoverSnapshot
@@ -616,7 +638,9 @@ fn run_with_main(
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
     let pinning = pin_policy(options, vars);
-    let runtime = pins::Runtime::new(path_var(vars), options.tier, started, inputs.place);
+    let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
+    let limit = inputs.limit(root, options.tier, &policy)?;
+    let runtime = pins::Runtime::new(path_var(vars), limit, started, inputs.place);
     let unpinned = pins::check(root, tools_root, &planned, pinning, &runtime)?;
     // Keep reports after the private tree is gone. Never use a staged
     // scratch setting to clear a different folder in the caller's checkout.
@@ -639,7 +663,6 @@ fn run_with_main(
         .ci
         .then(|| approval_of(root, vars, merge_base, &planned, options.preview.as_ref()));
     let approval = approval.transpose()?.flatten();
-    let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
     let context = CheckContext {
         root,
         merge_base,
@@ -690,7 +713,7 @@ fn execute_plan(
     (measured, staged): ((Option<String>, bool), Option<&git::staged::Snapshot>),
 ) -> Result<Report, HarnessError> {
     let expanded = per_unit::split(run);
-    let over = over_budget(options.tier, &expanded);
+    let over = over_budget(run.deadline, &expanded);
     let result = if options.tier == Tier::Full
         && run.unpinned.is_empty()
         && env_var(run.parent_env, "HARNESS_GO_RACE_PAIRS") == Some("1")
@@ -792,13 +815,13 @@ fn unchecked_row(
 fn notes(
     report: Report,
     first_run: Option<&str>,
-    over_budget: Option<u64>,
+    over_budget: Option<String>,
     steps: &[StepTime],
 ) -> Report {
     let mut report = first_run_note(report, first_run);
     let mut notes = Vec::new();
-    if let Some(total) = over_budget {
-        notes.push(budget_note(total));
+    if let Some(note) = over_budget {
+        notes.push(note);
     }
     let waiting = steps
         .iter()
@@ -832,10 +855,10 @@ fn prepend_notes(report: &mut Report, mut notes: Vec<String>) {
 }
 
 /// The planned budget of a fast run when it passes the deadline (ruling R-19).
-fn over_budget(tier: Tier, planned: &[per_unit::Invocation<'_>]) -> Option<u64> {
-    (tier == Tier::Fast)
-        .then(|| planned_budget(planned))
-        .filter(|total| *total > u64::from(FAST_DEADLINE_S))
+fn over_budget(limit: Option<Duration>, planned: &[per_unit::Invocation<'_>]) -> Option<String> {
+    let seconds = limit?.as_secs();
+    let total = planned_budget(planned);
+    (total > seconds).then(|| budget_note(total, seconds))
 }
 
 /// The sum of the `timeout_s` values of the steps the run plans to run (ruling R-19).
@@ -850,9 +873,9 @@ fn planned_budget(planned: &[per_unit::Invocation<'_>]) -> u64 {
 }
 
 /// The sum of the limits can exceed the deadline even on a short run (R-19).
-fn budget_note(total: u64) -> String {
+fn budget_note(total: u64, seconds: u64) -> String {
     format!(
-        "budget: the planned fast steps allow {total} s, over the {FAST_DEADLINE_S} s deadline. \
+        "budget: the planned fast steps allow {total} s, over the {seconds} s deadline. \
          Check actual step times in timing.json."
     )
 }

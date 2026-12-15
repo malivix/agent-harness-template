@@ -658,6 +658,8 @@ pub struct Repo {
     /// How `{packages}` renders one package; `{name}` and `{path}` expand. `None` gives
     /// `["-p", "{name}"]` for cargo and `["{path}"]` otherwise.
     pub package_arg: Option<Vec<String>>,
+    /// Optional fast verification limit in seconds. Use the reviewed value in Git.
+    pub fast_deadline_s: Option<u32>,
     /// Variables a step keeps from the parent environment, on top of the built-in list.
     pub env_passthrough: Vec<String>,
 }
@@ -728,6 +730,14 @@ impl Project {
     /// Returns [`HarnessError::Config`] for a TOML fault, an unknown key or a bad value.
     pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
         let mut project: Self = crate::config::parse_toml(text, path)?;
+        let max = super::gates::MAX_TIMEOUT_S;
+        if !(1..=max).contains(&project.fast_deadline_s()) {
+            return Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message: format!("repo.fast_deadline_s must be 1 to {max} seconds"),
+            });
+        }
         if let Some(next) = &project.next_ci {
             next.validate(&project, path, "next_ci")?;
         }
@@ -765,6 +775,14 @@ impl Project {
             Some(text) => Self::parse(&text, &PathBuf::from(format!("{base}:{FILE}"))),
             None => Ok(Self::default()),
         }
+    }
+
+    /// Fast verification only. Setup and individual step limits remain separate.
+    #[must_use]
+    pub fn fast_deadline_s(&self) -> u32 {
+        self.repo
+            .fast_deadline_s
+            .unwrap_or(super::gates::FAST_DEADLINE_S)
     }
 
     /// The scratch folder under `root`, as [`Paths::scratch`] says.
@@ -829,6 +847,25 @@ pub fn scratch_of(root: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
+
+    #[test]
+    fn reviewed_fast_deadline_stays_at_the_merge_base() {
+        let fixture = Fixture::new("trusted_fast_deadline");
+        fixture.git_init();
+        fixture.write(FILE, "[repo]\nfast_deadline_s = 550\n");
+        let base = fixture.commit("test: reviewed deadline");
+        fixture.write(FILE, "[repo]\nfast_deadline_s = 900\n");
+        let head = Project::load(fixture.root()).unwrap();
+        let trusted = Project::load_trusted(fixture.root(), Some(&base), &head).unwrap();
+        assert_eq!(trusted.fast_deadline_s(), 550);
+        assert_eq!(head.fast_deadline_s(), 900);
+        assert_eq!(Project::default().fast_deadline_s(), 480);
+        for bound in [0, 3601] {
+            let text = format!("[repo]\nfast_deadline_s = {bound}\n");
+            let err = Project::parse(&text, Path::new(FILE)).unwrap_err();
+            assert!(err.to_string().contains("fast_deadline_s"), "{err}");
+        }
+    }
 
     #[test]
     fn missing_file_uses_the_public_identity() {

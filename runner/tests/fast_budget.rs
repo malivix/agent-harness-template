@@ -84,9 +84,9 @@ tool = "harness"
         std::fs::write(full, text).unwrap();
     }
 
-    fn folder() -> PathBuf {
+    fn folder(case: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("harness-fast-budget-{}", std::process::id()));
+            .join(format!("harness-fast-budget-{case}-{}", std::process::id()));
         if root.exists() {
             std::fs::remove_dir_all(&root).unwrap();
         }
@@ -100,21 +100,52 @@ tool = "harness"
 
     #[test]
     fn an_over_budget_fast_tier_runs_and_says_so() {
-        let root = folder();
-        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
-            .args(["verify", "fast"])
-            .current_dir(&root)
-            .env_remove("GITHUB_ACTIONS")
-            .env_remove("CI")
-            .output()
-            .unwrap();
-        let text = String::from_utf8_lossy(&output.stdout).into_owned();
-        assert_eq!(output.status.code(), Some(0), "{text}");
+        let root = folder("default");
+        let (code, text) = fast(&root);
+        assert_eq!(code, Some(0), "{text}");
         assert!(
             text.contains("budget: the planned fast steps allow 600 s"),
             "{text}"
         );
         assert!(text.contains("4 passed"), "{text}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn fast(root: &Path) -> (Option<i32>, String) {
+        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+            .args(["verify", "fast"])
+            .current_dir(root)
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("CI")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn fast_deadline_changes_the_warning_and_the_actual_clock() {
+        let root = folder("deadline");
+        let project = |limit| format!("{PROJECT}[repo]\nfast_deadline_s = {limit}\n");
+        write(&root, "harness/project.toml", &project(600));
+        let (code, text) = fast(&root);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(!text.contains("budget:"), "{text}");
+        assert!(text.contains("4 passed"), "{text}");
+
+        write(&root, "harness/project.toml", &project(1));
+        write(
+            &root,
+            "harness/gates.toml",
+            &GATES.replacen("\"true\"", "\"exec sleep 3\"", 1),
+        );
+        let (timeout_code, summary) = fast(&root);
+        assert_eq!(timeout_code, Some(1), "{summary}");
+        assert!(summary.contains("over the 1 s deadline"), "{summary}");
+        assert!(summary.contains("timeout"), "{summary}");
+        assert!(summary.contains("did not start"), "{summary}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

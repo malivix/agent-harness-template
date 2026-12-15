@@ -1578,7 +1578,12 @@ fn budget_note_fits_a_full_failure_report_and_keeps_the_log_path() {
         lines,
         code: ExitCode::Failed,
     };
-    let report = notes(report, None, Some(600), &vec![waiting_step(); 45]);
+    let report = notes(
+        report,
+        None,
+        Some(budget_note(600, 480)),
+        &vec![waiting_step(); 45],
+    );
     assert_eq!(report.lines.len(), render::RUN_MAX);
     assert!(report.lines[0].contains("600 s"));
     assert!(report.lines[0].starts_with("FAIL      lint: timeout"));
@@ -1617,7 +1622,7 @@ fn full_failure_keeps_the_codex_note_and_unit_budget() {
         code: ExitCode::Failed,
     };
     let report = with_key_notes(fixture.root(), report, &planned);
-    let report = notes(report, None, Some(600), &[]);
+    let report = notes(report, None, Some(budget_note(600, 480)), &[]);
     let text = report.lines.join("\n");
     assert!(
         text.contains("sandbox_mode") && text.contains("600 s"),
@@ -1844,3 +1849,46 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
 
 #[cfg(unix)]
 mod link_locations;
+
+#[test]
+fn staged_deadline_at_the_default_tip_uses_the_committed_limit() {
+    let repo = Fixture::new("tip_deadline");
+    repo.git_init();
+    repo.write(
+        "harness/gates.toml",
+        r#"version = 1
+[repo]
+default_branch = "main"
+[[fast]]
+id = "fmt"
+program = "true"
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 600
+"#,
+    );
+    repo.write("harness/quality.toml", "version = 1\n");
+    repo.write(".gitignore", "/.artifacts/\n/target/\n/.harness/\n");
+    let file = "harness/project.toml";
+    repo.write(file, "[repo]\nfast_deadline_s = 550\n");
+    repo.commit("base");
+    repo.commit("tip");
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    repo.git(&["switch", "--quiet", "-c", "feat/change"]);
+    repo.write(file, "[repo]\nfast_deadline_s = 900\n");
+    repo.git(&["add", file]);
+    let opts = parse_options(&args(&["fast", "--staged", "--step", "fmt"])).unwrap();
+    let env = vec![(OsString::from("PATH"), std::env::var_os("PATH").unwrap())];
+    let report = run_in(repo.root(), &opts, &env, Instant::now()).unwrap();
+    assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+    assert!(
+        report.lines.join("\n").contains("over the 550 s deadline"),
+        "{:?}",
+        report.lines
+    );
+}

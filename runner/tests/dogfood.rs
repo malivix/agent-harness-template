@@ -23,6 +23,23 @@ mod tests {
     }
 
     #[test]
+    fn only_ci_turns_off_incremental_output_for_clippy_and_tests() {
+        let gates = harness_runner::config::gates::GatesFile::from_toml(include_str!(
+            "../../harness/gates.toml"
+        ))
+        .unwrap();
+        for id in ["runner-clippy", "runner-test"] {
+            let step = gates.fast.iter().find(|step| step.id == id).unwrap();
+            assert!(!step.env.contains_key("CARGO_INCREMENTAL"), "{id}");
+            assert_eq!(
+                step.ci_env.get("CARGO_INCREMENTAL").map(String::as_str),
+                Some("0"),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn the_engine_and_what_it_installs_are_core_paths() {
         let policy = table(POLICY);
         let paths: Vec<&str> = policy["core"]["paths"]

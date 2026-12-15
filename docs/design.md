@@ -146,7 +146,8 @@ If a step changes the setting, the next run uses the new folder.
 
 Program steps inherit `CARGO_TARGET_DIR`, `CARGO_BUILD_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` (R-199).
 A program step can set fixed values in `env`. With `--ci`, apply its `ci_env` last (R-238).
-Set the tool search order after both tables. This repository sets `CARGO_INCREMENTAL=0` only for runner tests in CI.
+Set the tool search order after both tables. In this repository, `runner-clippy` and `runner-test`
+set `CARGO_INCREMENTAL=0` only with `--ci` (R-300).
 For recovery, use fresh target and intermediate folders for each checkout.
 Rust test discovery and the merge base runner build each use a fresh `.harness-cargo` folder
 in their own temporary worktree (R-201, R-202). Cleanup removes both folders with the worktrees.

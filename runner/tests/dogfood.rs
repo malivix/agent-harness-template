@@ -4,6 +4,9 @@
 
 #[cfg(test)]
 mod tests {
+    use harness_runner::config::gates::GatesFile;
+
+    const GATES: &str = include_str!("../../harness/gates.toml");
     const PROJECT: &str = include_str!("../../harness/project.toml");
     const POLICY: &str = include_str!("../../harness/policy.toml");
     const QUALITY: &str = include_str!("../../harness/quality.toml");
@@ -20,6 +23,44 @@ mod tests {
         assert_eq!(harness["crate_dir"].as_str(), Some("runner"));
         assert_eq!(harness["crate"].as_str(), Some("harness-runner"));
         assert_eq!(harness["binary"].as_str(), Some("harness"));
+    }
+
+    #[test]
+    fn only_ci_turns_off_incremental_output_for_clippy_and_tests() {
+        let gates = GatesFile::from_toml(GATES).unwrap();
+        for id in ["runner-clippy", "runner-test"] {
+            let step = gates.fast.iter().find(|step| step.id == id).unwrap();
+            assert!(!step.env.contains_key("CARGO_INCREMENTAL"), "{id}");
+            assert_eq!(
+                step.ci_env.get("CARGO_INCREMENTAL").map(String::as_str),
+                Some("0"),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn runner_tests_cover_the_configuration_they_embed() {
+        let gates = GatesFile::from_toml(GATES).unwrap();
+        let step = gates
+            .fast
+            .iter()
+            .find(|step| step.id == "runner-test")
+            .unwrap();
+        let matches = |path| {
+            step.when_changed
+                .iter()
+                .any(|pattern| harness_runner::walk::glob_matches(pattern, path))
+        };
+        for path in [
+            "harness/gates.toml",
+            "harness/policy.toml",
+            "harness/project.toml",
+            "harness/quality.toml",
+        ] {
+            assert!(matches(path), "{path}");
+        }
+        assert!(!matches("docs/guide/ci-tools.md"));
     }
 
     #[test]

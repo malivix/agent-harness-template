@@ -48,6 +48,7 @@ measure = "QM-01"
 
 [[fast]]
 id = "runner-clippy"
+ci_env = { CARGO_INCREMENTAL = "0" }
 program = "cargo"
 args = ["clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warnings"]
 dir = "runner"
@@ -62,7 +63,10 @@ ci_env = { CARGO_INCREMENTAL = "0" }
 program = "cargo"
 args = ["test", "--locked", "--offline"]
 dir = "runner"
-when_changed = ["runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**"]
+when_changed = [
+    "runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**",
+    "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
+]
 timeout_s = 240
 parser = "exit-code"
 measure = "QM-38"

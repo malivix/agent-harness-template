@@ -236,6 +236,26 @@ Keep the merge-base build separate. Check the [branch trial](../plans/active/pro
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
   Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
 
+### Measure one branch install
+
+Use a disposable Linux worker with Python 3.11+, Git, Rust and sccache.
+The [workflow](../../.github/workflows/compiler-cache.yml) verifies the
+[0.21.0 tool](https://github.com/mozilla/sccache/releases/tag/v0.21.0)
+before use. Keep the tool outside the checkout. Use no remote cache.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0
+(cd runner && cargo fetch --locked)
+python3 -B -m unittest tools.test_probe_compiler_cache tools.test_probe_build_reuse
+for change in source lock profile; do
+  python3 -I -B tools/probe_compiler_cache.py "$change" || exit 1
+done
+```
+
+Check the [expected results](../plans/active/2026-12-15-feedback.md#when-does-a-compiler-cache-save-time)
+and the final revision for each case. Compare times within one worker.
+A local saving must cover transfer and tool setup before it can shorten CI.
+
 ### Reuse compiler work for the base verifier
 
 A job that builds the base runner tries `$RUNNER_TEMP/ci-base` first.

@@ -32,8 +32,10 @@ Detection: met for a fault that does not depend on features. Not met for the gat
 A batched call builds the shared library with all features of the selected packages.
 Thus a package without the `active` feature compiled a call that needs it. The serial call reported E0425.
 
-The agent read the gated call as the known trade-off, after a pilot showed the miss.
-With that reading: an opt-in key with this risk in its docs. Without it: a docs note. The owner decides.
+**Result.** The rule is not met. Add no batched key.
+One call per unit stays the default, because it keeps the features of each unit.
+A project that accepts this risk can write a step without `{packages}`. That step runs once.
+A pilot showed the miss before the timed runs. The rule itself did not change.
 
 ## Limits
 

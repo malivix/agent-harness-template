@@ -57,6 +57,7 @@ Each changed file selects all units that contain it. Outside the units, a `build
 Otherwise, a `harness_inputs` match outside the units selects `harness_packages`.
 
 With `scope = "changed-units"` and `{packages}` in `args`, a program runs once per selected unit.
+One Cargo call per unit keeps the features of that unit. One call for all units can hide a missing feature.
 Other layouts run it once for all selected units.
 The runner expands `{packages}` with `[repo]` setting `package_arg`. Each `<step>@<unit>` uses the quality rows for `<step>`.
 

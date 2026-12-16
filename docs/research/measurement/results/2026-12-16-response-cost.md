@@ -30,7 +30,8 @@ of 950 to 1,670 ms. Thus 40 pairs detect about 740 ms. Ten pairs cannot.
 | One command covers all (complete groups) | 20 | 222 | −338 to 845 | 96 | 12 |
 | Separate commands (shipping) | 20 | −403 | −1,103 to 195 | −228 | 7 |
 
-**No cost of the earlier size.** The prediction held. The earlier rise was latency variation.
+**No cost of the earlier size.** The prediction held. The earlier rise is consistent with latency variation.
+These runs do not show its cause.
 Only the first row is the test. The other rows describe the data.
 
 | 40 answers per side | Original | New |
@@ -55,22 +56,25 @@ The shipping task ran three commands per answer on both sides.
 | Reasoning tokens | −4 | 0 |
 | Input tokens | 19 | −1 |
 
-- Claude Code reported reasoning tokens only on shipping: a mean of 124 with the original and 116 with the new text.
+- Claude Code reported reasoning tokens only on shipping: a mean of 124 with the original and 117 with the new text.
 - Codex reported zero reasoning tokens in each call. It emits completed items only, so its first content is the final message.
-- Process exit added 678 ms (Claude Code) and 526 ms (Codex) after the last event on both sides.
+- Process exit added a mean of 678 ms (Claude Code) and 526 ms (Codex) after the last event. Response time includes it.
+  From start to the last event, the difference for all pairs is −169 ms (−618 to 218).
 - Claude Code read 649 cached tokens in each call. Codex read 14,336 cached tokens in three original calls and in no new call. Those three calls were not faster (6,652 ms against 6,776 ms).
 
 ## Do slow commands change the result?
 
 This is arithmetic. No slow command ran, because a client without tools cannot see command time.
-The text removed 0.75 test commands per answer on complete groups. The upper bound of the response
-difference there is 845 ms. Thus a test command slower than 1.2 s repays the largest cost that these data allow.
+The text removed 0.75 test commands per answer on complete groups. The mean response difference there
+is 222 ms, so the break-even test command takes 0.3 s (222 / 0.75). At the upper bound of 845 ms it takes 1.1 s.
 On shipping, no command was removed and no cost was found.
 
 ## Limits
 
 - One macOS host, five minutes, low effort, no client tools, scripted edits, two tasks.
 - A cost below about 350 ms per answer is not excluded.
+- The largest response was 11,730 ms (Codex, shipping, original). Without its pair the mean is 45 ms (−315 to 433). The outcome is the same.
+- The intervals depend on the order of the pairs. Another order gave −542 to 349.
 - Codex response time varied most (standard deviation 2,049 ms for 20 differences).
 - The Claude Code model was set to the model of the earlier trial. It is not the default of this client today.
 
@@ -84,4 +88,5 @@ On shipping, no command was removed and no cost was found.
    and Claude Code with the new text. Reverse on shipping. Run the two clients at the same time, one call each.
 5. Record a time for each stream event. Never retry. Remove the pair of a failed call.
 
-Raw records: `.artifacts/cost/`. The protocol and the analysis script have hashes from before the scored calls.
+Raw records: `.artifacts/cost/`. The protocol and the driver have hashes from before the first call.
+The analysis script got its hash after one of the 80 scored calls and before any result was read.

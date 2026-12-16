@@ -73,6 +73,7 @@ Their second-round twins took 3,354 and 5,268 ms. The other six pairs differ by 
 Response time also rose in trials A and B, by 7,018 and 1,442 ms.
 Thus a real cost of the revised text is possible. Eight answers per side cannot separate it from latency variation.
 The three removed commands saved a net 59 ms. The saving needs slow project commands to exceed the response variation.
+A [repeat with 40 pairs](2026-12-16-response-cost.md) found no response cost of this size.
 
 ## How to repeat
 

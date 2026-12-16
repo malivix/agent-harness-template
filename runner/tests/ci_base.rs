@@ -2049,6 +2049,11 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         );
     }
 
+    /// The limit covers the whole check. The earlier phases must end before it,
+    /// or it expires before the worker blocks. A loaded host took 1.7 s there.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    const BLOCKED_LIMIT_S: u64 = 5;
+
     // Exercise the real child process and a grandchild that holds the simulated Cargo lock.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn blocked_result<T>(repo: &Repo, run: impl FnOnce() -> (Output, T)) -> (Output, T) {
@@ -2062,7 +2067,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         std::thread::scope(|scope| {
             // Release a stranded worker even on a broken runner.
             let watchdog = scope.spawn(move || {
-                let signal = guard.recv_timeout(std::time::Duration::from_secs(8));
+                let signal = guard.recv_timeout(std::time::Duration::from_secs(20));
                 drop(release);
                 signal
             });
@@ -2093,7 +2098,7 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         let repo = inventory(name, None);
         repo.write(
             "harness/gates.toml",
-            &format!("{HEAD}[[full]]\nid='{step}'\ncheck='{step}'\ntimeout_s=1\n"),
+            &format!("{HEAD}[[full]]\nid='{step}'\ncheck='{step}'\ntimeout_s={BLOCKED_LIMIT_S}\n"),
         );
         repo.write(
             "harness/project.toml",
@@ -2117,7 +2122,9 @@ argv=['cargo-nextest','nextest','list','--locked','--message-format','json']
         let (output, dir) = blocked_result(&repo, || run_inventory_step(&repo, step));
         let text = stdout(&output);
         assert!(
-            text.contains(&format!("FAIL      {step}: timeout after 1 s")),
+            text.contains(&format!(
+                "FAIL      {step}: timeout after {BLOCKED_LIMIT_S} s"
+            )),
             "{text}"
         );
         assert_eq!(
@@ -3104,8 +3111,9 @@ fi"#,
     #[test]
     fn inventory_timeout_stops_the_registration_query() {
         let repo = inventory("inventory-checkout-limit", None);
-        let gates =
-            format!("{HEAD}[[full]]\nid='test-integrity'\ncheck='test-integrity'\ntimeout_s=1\n");
+        let gates = format!(
+            "{HEAD}[[full]]\nid='test-integrity'\ncheck='test-integrity'\ntimeout_s={BLOCKED_LIMIT_S}\n"
+        );
         repo.write("harness/gates.toml", &gates);
         let base = repo.commit("limit the inventory");
         repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
@@ -3132,7 +3140,7 @@ fi"#,
             )
         });
         assert!(
-            stdout(&output).contains("timeout after 1 s"),
+            stdout(&output).contains(&format!("timeout after {BLOCKED_LIMIT_S} s")),
             "{}",
             stdout(&output)
         );

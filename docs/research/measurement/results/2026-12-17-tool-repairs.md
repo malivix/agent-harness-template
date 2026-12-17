@@ -67,12 +67,53 @@ It no longer saves test runs. It adds fewer needless rows, and Codex adds better
 It can also lose the failing run before the edit when the failure is already known.
 
 By the rule, the new text fails. The owner decides whether the shipped example changes (R-315).
-Recommendation: keep it until one more trial. That trial states that the failing test must run before the edit.
+Recommendation: keep it. The [second trial](#does-one-changed-line-restore-the-failing-run) found no further miss and no gain from a changed line.
+
+## Does one changed line restore the failing run?
+
+The candidate replaces “Confirm the failure.” with “Run the failing test before the edit.” Nothing else changes.
+
+**Rule, set before the runs.** Difference = candidate minus shipped text, with the same pairs and intervals.
+
+- Adopt: each candidate answer is verified, the shipped text has an unverified answer, and neither time nor row runs is higher.
+- Reject: the candidate has more unverified answers, or time or row runs is higher.
+- If not: no evidence for a change. Keep the shipped text.
+
+Prediction: each candidate answer is verified. The shipped text misses the failing run in 1 to 5 answers,
+all from Claude Code on shipping. Time and row runs do not rise.
+
+[V: paired runs, Medium] 50 pairs: 10 per client and task, and 10 more for Claude Code on shipping. No client error.
+
+| 50 answers per side | Shipped | Candidate |
+| --- | ---: | ---: |
+| Verified repairs | 50 | 50 |
+| Failing run before the edit | 50 | 50 |
+| Efficient repairs | 49 | 50 |
+| Row runs | 109 | 116 |
+| Total time ms | 874,339 | 877,104 |
+
+| Pairs | n | Time, mean ms | 95 % interval | Row runs, mean | 95 % interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 50 | 55 | −653 to 731 | 0.14 | 0.00 to 0.30 |
+| Claude Code, complete groups | 10 | 1,741 | 738 to 2,698 | 0.60 | 0.30 to 0.90 |
+
+**No evidence for a change. Keep the shipped text.** The prediction failed: the shipped text missed no failing run.
+
+- The two earlier misses did not recur in 20 more answers from the same client and task. Across both trials the shipped text has 2 unverified repairs in 90.
+- The candidate has a cost on one cell. With it, Claude Code ran a passing baseline before it added a row in 10 of 10 answers
+  on complete groups. With the shipped text it did so in 4 of 10. Each baseline costs 3 s. Only the row for all pairs is the test. The other row is one of four cells, selected after the runs.
+- The lower bound for row runs is exactly 0 (9 pairs higher, 3 lower). The result is close to a reject.
+- The second trial did not include the original text. The gate result of the first trial stays.
+- This trial recorded each client command. No unverified answer occurred, so the cause of the two earlier misses stays unknown.
 
 ## Limits
 
-- One macOS host, 15 minutes, low effort, two small tasks, one 3 s command.
-- The record holds tool names, not tool commands.
+- One macOS host, 15 minutes per trial, low effort, two small tasks, one 3 s command.
+- The first trial recorded tool names, not tool commands.
+- **Codex read instructions from outside the project.** In 27 of 40 scored answers of the second trial (15 candidate, 12 shipped),
+  it opened a user-level skill for bug diagnosis that asks for a failing test first. Its failing runs cannot be attributed to either text.
+  The flag that ignores user configuration does not stop this. The first trial has no command record, so the same is unknown there.
+  Claude Code read only its project folder.
 - The Claude Code model was set to the model of the earlier trials. It is not the default of this client today.
 - Codex ran the format check before the last row run in each shipping answer with the new text. The order does not change a score.
 
@@ -89,5 +130,5 @@ Recommendation: keep it until one more trial. That trial states that the failing
    and an unchanged project script.
    A duplicate is a row run on files identical to an earlier row run. Efficient is verified, without a duplicate, and without an added row on shipping.
 
-Raw records: `.artifacts/tooltrial/`. The protocol, driver and analysis script have hashes from before the first scored call.
-One pilot call per client ran before the protocol was written.
+Raw records: `.artifacts/tooltrial/` and `.artifacts/tooltrial2/`. In each, the protocol, driver and analysis script have hashes from before the first scored call.
+One pilot call per client ran before the first protocol was written.

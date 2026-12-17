@@ -79,7 +79,8 @@ The candidate replaces “Confirm the failure.” with “Run the failing test b
 - Reject: the candidate has more unverified answers, or time or row runs is higher.
 - If not: no evidence for a change. Keep the shipped text.
 
-Prediction: each candidate answer is verified. The shipped text misses the failing run in 1 to 5 answers.
+Prediction: each candidate answer is verified. The shipped text misses the failing run in 1 to 5 answers,
+all from Claude Code on shipping. Time and row runs do not rise.
 
 [V: paired runs, Medium] 50 pairs: 10 per client and task, and 10 more for Claude Code on shipping. No client error.
 
@@ -100,13 +101,19 @@ Prediction: each candidate answer is verified. The shipped text misses the faili
 
 - The two earlier misses did not recur in 20 more answers from the same client and task. Across both trials the shipped text has 2 unverified repairs in 90.
 - The candidate has a cost on one cell. With it, Claude Code ran a passing baseline before it added a row in 10 of 10 answers
-  on complete groups. With the shipped text it did so in 4 of 10. Each baseline costs 3 s. Only the first table row is the test.
+  on complete groups. With the shipped text it did so in 4 of 10. Each baseline costs 3 s. Only the row for all pairs is the test. The other row is one of four cells, selected after the runs.
+- The lower bound for row runs is exactly 0 (9 pairs higher, 3 lower). The result is close to a reject.
+- The second trial did not include the original text. The gate result of the first trial stays.
 - This trial recorded each client command. No unverified answer occurred, so the cause of the two earlier misses stays unknown.
 
 ## Limits
 
-- One macOS host, 15 minutes, low effort, two small tasks, one 3 s command.
-- The record holds tool names, not tool commands.
+- One macOS host, 15 minutes per trial, low effort, two small tasks, one 3 s command.
+- The first trial recorded tool names, not tool commands.
+- **Codex read instructions from outside the project.** In 27 of 40 scored answers of the second trial (15 candidate, 12 shipped),
+  it opened a user-level skill for bug diagnosis that asks for a failing test first. Its failing runs cannot be attributed to either text.
+  The flag that ignores user configuration does not stop this. The first trial has no command record, so the same is unknown there.
+  Claude Code read only its project folder.
 - The Claude Code model was set to the model of the earlier trials. It is not the default of this client today.
 - Codex ran the format check before the last row run in each shipping answer with the new text. The order does not change a score.
 

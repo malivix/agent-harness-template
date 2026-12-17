@@ -1470,7 +1470,7 @@ fn run_one(
         begun.elapsed()
     };
     let tail = output.tail(step, &ending);
-    let (mut row, record) = render::run_row(
+    let (mut row, mut record) = render::run_row(
         &StepEnd {
             step,
             ending: &ending,
@@ -1481,7 +1481,7 @@ fn run_one(
         },
         check.incomplete,
     );
-    output.present(&mut row, &ending, input.quality);
+    output.present(&mut row, &mut record, &ending, input.quality);
     if row.kind.fails()
         && let Some(path) = ran
         && let Some(note) = fallback_note(input, step, &path)

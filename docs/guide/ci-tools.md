@@ -1045,6 +1045,10 @@ FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.
 | T4 | Timeouts in the same file |
 | 1.1,3.1 | Line 1 column 1 and line 3 column 1, as reported by Lychee |
 
+A report with timeouts and no error does not fail the run (R-325). A server can stall the address of the worker.
+The row is `REPORT    links-online: 2 timeouts, 0 errors. Link locations v1 <commit> <sha256> T4:1.1,2.1`.
+Decode it from `Link locations`. Check the links by hand if the row repeats.
+
 ### Decode one report locally
 
 1. Save one complete failure line in `report.txt`. Start at `FAIL` or `Link locations`. Omit the timestamp.

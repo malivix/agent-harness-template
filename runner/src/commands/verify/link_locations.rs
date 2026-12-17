@@ -38,6 +38,9 @@ const UNAVAILABLE: &str = "Link locations unavailable.";
 pub(super) struct Report<'a> {
     head: &'a logs::MeasuredHead,
     pub(super) line: String,
+    /// The timeout count of a proven report with no error. A timeout does not
+    /// show a dead link: a server can stall the address of the worker.
+    pub(super) timeouts_only: Option<usize>,
 }
 
 impl<'a> Report<'a> {
@@ -45,6 +48,7 @@ impl<'a> Report<'a> {
         Self {
             head,
             line: UNAVAILABLE.to_owned(),
+            timeouts_only: None,
         }
     }
 
@@ -67,9 +71,11 @@ impl<'a> Report<'a> {
         if run.output.status == Some(2)
             && !run.timed_out
             && run.fault.is_none()
-            && let Some(line) = locations(root, self.head, &run.output.stdout, deadline)
+            && let Some((line, timeouts_only)) =
+                locations(root, self.head, &run.output.stdout, deadline)
         {
             self.line = line;
+            self.timeouts_only = timeouts_only;
         }
         run.output.stdout = self.line.as_bytes().to_vec();
         run.output.stderr.clear();
@@ -108,15 +114,16 @@ fn locations(
     head: &logs::MeasuredHead,
     bytes: &[u8],
     deadline: run_step::Deadline,
-) -> Option<String> {
+) -> Option<(String, Option<usize>)> {
     if !head.clean || bytes.len() > MAX_REPORT_BYTES {
         return None;
     }
     let summary = parse(bytes)?;
+    let timeouts_only = (summary.errors == 0).then_some(summary.timeouts);
     let tree = read_tree(root, &head.commit, deadline)?;
     let indexes = source_indexes(&tree, &summary);
     let line = render(&head.commit, bytes, summary, &indexes)?;
-    clean_at_commit(root, &head.commit, deadline).then_some(line)
+    clean_at_commit(root, &head.commit, deadline).then_some((line, timeouts_only))
 }
 
 fn read_tree(root: &Path, commit: &str, deadline: run_step::Deadline) -> Option<Vec<u8>> {

@@ -214,6 +214,15 @@ fn scheduled_timeouts_still_fail_with_an_error_or_an_unproven_report() {
         unproven.contains("Link locations unavailable"),
         "{unproven}"
     );
+    let hidden = TIMEOUTS.replace(
+        "\"error_map\":{}",
+        r#""error_map":{"README.md":[{"span":{"line":3,"column":1}}]}"#,
+    );
+    let (_, unlisted) = check("scheduled_timeouts_hidden_error", &hidden, CI);
+    assert!(
+        unlisted.contains("Link locations unavailable"),
+        "{unlisted}"
+    );
     check(
         "local_timeouts_only",
         TIMEOUTS,

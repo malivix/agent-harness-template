@@ -1047,7 +1047,7 @@ FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.
 
 A report with timeouts and no error does not fail the run (R-325). A server can stall the address of the worker.
 The row is `REPORT    links-online: 2 timeouts, 0 errors. Link locations v1 <commit> <sha256> T4:1.1,2.1`.
-Decode it from `Link locations`. Check the links by hand if the row repeats.
+The row needs QM-82 at the report stage and the shipped step. Decode it from `Link locations`. Check the links by hand if the row repeats.
 
 ### Decode one report locally
 
@@ -1055,7 +1055,7 @@ Decode it from `Link locations`. Check the links by hand if the row repeats.
 2. Open a checkout at the reported commit. Run `harness link-locations < report.txt`.
 3. Read the JSON. Each group gives the committed path, error or timeout, and line and column pairs.
    Keep the output local. It contains file names. Exit 0 means the decoder read the report.
-   The original check still failed.
+   The original check still failed, or gave the REPORT row.
 
 The decoder allows 2 seconds to read the saved line and 10 seconds for both Git calls.
 Close a pipe after the line. Use `harness link-locations --help` for the command syntax.

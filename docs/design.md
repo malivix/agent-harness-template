@@ -165,6 +165,7 @@ The head keeps its own build for later tests.
 **CI display (R-268, R-280).** For a successful whole Git gate, the top-level CI run can print
 `Step results` after the timings and before the totals. Use v2 when a report-only step returns REPORT.
 Include each such count from the step record, for example `REPORT:4=lint`. Use v1 otherwise.
+A `links-online` row with timeouts and no error is a REPORT too (R-325). Its count is the timeout count.
 A core step that becomes a report
 keeps its original status. For example, `REPORT-PASS=commits` adds one report.
 The line uses the final pass only. The merge base keeps its own result.

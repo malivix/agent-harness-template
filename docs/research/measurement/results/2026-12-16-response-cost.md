@@ -72,6 +72,7 @@ On shipping, no command was removed and no cost was found.
 ## Limits
 
 - One macOS host, five minutes, low effort, no client tools, scripted edits, two tasks.
+- A [trial with client tools](2026-12-17-tool-repairs.md) did not repeat the saved test runs. Verified repairs fell from 40 to 38 there.
 - A cost below about 350 ms per answer is not excluded.
 - The largest response was 11,730 ms (Codex, shipping, original). Without its pair the mean is 45 ms (−315 to 433). The outcome is the same.
 - The intervals depend on the order of the pairs. Another order gave −542 to 349.

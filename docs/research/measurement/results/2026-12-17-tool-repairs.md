@@ -43,7 +43,7 @@ Prediction: the gate holds, row runs fall, time does not rise, efficient repairs
 | Shipping | 20 | −1,037 | −1,657 to −430 | −0.15 | −0.40 to 0.00 |
 
 Only the first row and the gate are the test. No time difference is detected; these data detect about 760 ms.
-No difference in row runs is detected.
+No difference in row runs is detected; these data detect about 0.22 runs per answer.
 
 ## What happened?
 
@@ -52,20 +52,22 @@ No difference in row runs is detected.
   and the report said that all rows pass. The record does not hold the commands of the client,
   so a check outside the project commands is possible.
 - **The gate is a fixed rule, not a significance test.** Two of 10 against none of 10 can occur by chance.
-- **No duplicate runs on either side.** In the trials without tools, the original text gave a duplicate
-  in 15 of 20 answers on complete groups. With tools it gave none. That gain belonged to the scripted format.
+- **No duplicate runs on either side.** In the trial without tools, the original text gave 15 duplicate runs
+  in 20 answers on complete groups. With tools it gave none. The saving did not recur.
 - **More runs on complete groups.** In 5 of 20 answers the new text ran a passing baseline before it added a row. Each costs 3 s.
 - **Fewer rows for a known failure.** On shipping the new text added 2 rows; the original added 21.
-  Efficient repairs rose for this reason only.
+  Efficient repairs rose for this reason only. The original text asks for a regression test, so this rise was almost certain.
 - **Better rows from Codex.** On complete groups, detected wrong versions rose from 24 to 50 of 50. Claude Code detected 50 of 50 on both sides.
 - **Less client time.** Time without command time fell by 592 ms (−1,023 to −148). Output tokens fell by 67 (Claude Code) and 18 (Codex) per answer.
 
 ## Conclusion
 
 With tools, the measured benefit of the new text is smaller than the earlier trials showed.
-It no longer saves test runs. It adds better rows and fewer needless rows.
+It no longer saves test runs. It adds fewer needless rows, and Codex adds better rows.
 It can also lose the failing run before the edit when the failure is already known.
-Keep the text for now. Test one change next: state that the failing test must run before the edit.
+
+By the rule, the new text fails. The owner decides whether the shipped example changes (R-315).
+Recommendation: keep it until one more trial. That trial states that the failing test must run before the edit.
 
 ## Limits
 
@@ -83,7 +85,8 @@ Keep the text for now. Test one change next: state that the failing test must ru
    Run Codex CLI 0.172.0 with `--sandbox workspace-write`. Use low effort, fresh folders without Git and a 240 s limit.
 4. Run one warm-up call per client, task and arm, then 10 pairs in ABBA order. Run the two clients at the same time, one call each. Never retry.
 5. Score from the final files and the log. Verified needs: each starting row kept, each row correct, a correct expression on the
-   hidden inputs, a failing run on the starting expression, and a passing row run and format check on the final files.
+   hidden inputs, a failing run on the starting expression, a passing row run and format check on the final files,
+   and an unchanged project script.
    A duplicate is a row run on files identical to an earlier row run. Efficient is verified, without a duplicate, and without an added row on shipping.
 
 Raw records: `.artifacts/tooltrial/`. The protocol, driver and analysis script have hashes from before the first scored call.

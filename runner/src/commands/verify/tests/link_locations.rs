@@ -9,6 +9,14 @@ const DATA: &str = r#"{"total":3,"errors":2,"timeouts":1,
 "timeout_map":{"README.md":[{"span":{"line":2,"column":1}}]}}"#;
 
 fn check(name: &str, data: &str, flags: &[&str]) -> (String, String) {
+    let (head, report) = verify(name, data, flags);
+    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
+    let text = report.lines.join("\n");
+    assert!(text.contains("links-online: exited with 2"), "{text}");
+    (head, text)
+}
+
+fn verify(name: &str, data: &str, flags: &[&str]) -> (String, crate::commands::Report) {
     let gates = r#"version = 1
 [repo]
 default_branch = "main"
@@ -62,10 +70,7 @@ exit 2
     environment.push(("PATH".into(), std::env::var_os("PATH").unwrap_or_default()));
     let options = parse_options(&args(flags)).unwrap();
     let report = run_in(fixture.root(), &options, &environment, Instant::now()).unwrap();
-    assert_eq!(report.code, ExitCode::Failed, "{:?}", report.lines);
-    let text = report.lines.join("\n");
-    assert!(text.contains("links-online: exited with 2"), "{text}");
-    (head, text)
+    (head, report)
 }
 
 fn assert_redacted(text: &str) {
@@ -173,4 +178,54 @@ fn scheduled_locations_compact_only_when_plain_text_overflows() {
 fn scheduled_locations_name_the_local_decoder() {
     let (_, text) = check("link_decode_hint", DATA, CI);
     assert!(text.contains("link-locations < report.txt"), "{text}");
+}
+
+const TIMEOUTS: &str = r#"{"total":3,"errors":0,"timeouts":2,"error_map":{},
+"timeout_map":{"README.md":[{"url":"file:///private","span":{"line":2,"column":1}},
+{"url":"file:///private","span":{"line":1,"column":1}}]}}"#;
+
+/// A timeout does not show a dead link. The run passes and the row keeps the positions.
+#[test]
+fn scheduled_timeouts_without_an_error_report_and_pass() {
+    let (head, report) = verify("scheduled_timeouts_only", TIMEOUTS, CI);
+    let text = report.lines.join("\n");
+    assert_eq!(report.code, ExitCode::Success, "{text}");
+    let row = format!(
+        "REPORT    links-online: 2 timeouts, 0 errors. Link locations v1 {head} {} T4:1.1,2.1",
+        crate::sha256::hex(TIMEOUTS.as_bytes())
+    );
+    assert!(text.contains(&row), "{text}");
+    assert!(!text.contains("FAIL"), "{text}");
+    assert_redacted(&text);
+}
+
+/// The control cases: one error, an invalid report, or a local run still fails.
+#[test]
+fn scheduled_timeouts_still_fail_with_an_error_or_an_unproven_report() {
+    let with_error = TIMEOUTS.replace("\"errors\":0", "\"errors\":1").replace(
+        "\"error_map\":{}",
+        r#""error_map":{"README.md":[{"span":{"line":3,"column":1}}]}"#,
+    );
+    let (_, both) = check("scheduled_timeouts_and_error", &with_error, CI);
+    assert!(both.contains("E4:3.1 T4:1.1,2.1"), "{both}");
+    let miscounted = TIMEOUTS.replace("\"timeouts\":2", "\"timeouts\":3");
+    let (_, unproven) = check("scheduled_timeouts_miscounted", &miscounted, CI);
+    assert!(
+        unproven.contains("Link locations unavailable"),
+        "{unproven}"
+    );
+    let hidden = TIMEOUTS.replace(
+        "\"error_map\":{}",
+        r#""error_map":{"README.md":[{"span":{"line":3,"column":1}}]}"#,
+    );
+    let (_, unlisted) = check("scheduled_timeouts_hidden_error", &hidden, CI);
+    assert!(
+        unlisted.contains("Link locations unavailable"),
+        "{unlisted}"
+    );
+    check(
+        "local_timeouts_only",
+        TIMEOUTS,
+        &["scheduled", "--step", "links-online"],
+    );
 }

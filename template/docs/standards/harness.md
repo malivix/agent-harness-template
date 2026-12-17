@@ -231,7 +231,7 @@ Read the merge-base build time separately.
 | UNKNOWN | `examined = 0` or no count, though the step has inputs ([HAR-09](#har-09-a-step-that-examined-nothing-fails)). | yes |
 | DEFER | `defer_to_ci = true` without `--ci`. | no |
 | SKIP | `scope = "changed-units"` and no unit changed, `when_changed` matched nothing, or the check needs history and the workspace has no version control (reason `no VCS`). | no |
-| REPORT | `report_only = true`, and the check finished within its limit and the tier deadline. A timeout, a signal, a fault or a non-zero exit without findings is FAIL. A check that examined nothing is UNKNOWN. | no |
+| REPORT | `report_only = true`, and the check finished within its limit and the tier deadline. A timeout, a signal, a fault or a non-zero exit without findings is FAIL. A check that examined nothing is UNKNOWN. Also `links-online` with `--ci`, when Lychee reports timeouts and no error. | no |
 | GATE-DIFF | The branch removed or changed a default-branch step. | no |
 
 ### 3.4 Other commands

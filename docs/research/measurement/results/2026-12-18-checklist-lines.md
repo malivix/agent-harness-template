@@ -27,7 +27,8 @@ Prediction: the gate holds. Line 5 is necessary and sufficient. Lines 4 and 9 ar
 
 [V: paired runs, Medium] One task, two clients, eight texts, 20 blocks per client: 320 scored calls. One call hit the time limit. No call read outside the project.
 
-**The gate held, and line 4 is necessary and sufficient.** The prediction named the wrong line.
+**The gate held. Line 4 is necessary and sufficient. Line 5 is sufficient alone and not necessary.** The prediction named line 5 as the necessary one and was wrong.
+The result rests on Claude Code: Codex passed in 159 of 160 answers and had no room to change.
 
 | Text | Hidden check passes, of 40 | Claude Code, of 20 | Codex, of 20 | Failing test run first, of 40 | Time, mean s |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -52,23 +53,25 @@ The time for the full text omits the call that hit the limit. That call is the o
 | Without line 9 minus full | 0.025 | 0.000 to 0.075 | No difference (detectable 0.07) |
 | Line 9 alone minus none | 0.050 | -0.125 to 0.225 | No difference (detectable 0.26) |
 
-- **The whole effect is in Claude Code.** Codex passed 19 or 20 of 20 with every text. In the earlier trial it passed 7 of 10 without text. The trials do not explain that difference.
-- **Line 5 works alone and not in the text.** Alone it raised the passes from 30 to 39. The text without line 4 still holds line 5 and passed 29. Some other line appears to cancel it. The trial does not show which.
-- **Each failed check has the same form.** Claude Code changed the one file that the issue names (29 answers). Each passing answer also changed the second faulty file.
-- **Claude Code almost never ran a failing test first**: 7 of 139 answers with a text. With line 4 it added tests in each answer and ran them after the repair.
+- **The whole effect is in Claude Code.** Codex passed 19 or 20 of 20 with every text. In the earlier trial it passed 7 of 10 without text; that difference can be chance. For Claude Code alone, 20 pairs: full minus none 0.400 (0.200 to 0.600), without line 4 minus full -0.500 (-0.750 to -0.250), line 4 alone minus none 0.450 (0.250 to 0.650), line 5 alone minus none 0.400 (0.200 to 0.600).
+- **Line 5 works alone and not in the text.** Alone it raised the passes from 30 to 39. The text without line 4 still holds line 5 and passed 29. The two lines interact with the other lines. A guess, made after the run and not tested: another line cancels line 5. With line 5 alone, Claude Code changed no test in 20 answers; with line 4 it added tests in 80 of 80.
+- **Each failed repair has the same form.** The answer changed only the file of the function that the issue names: 29 answers from Claude Code and 1 from Codex. Each passing answer also changed the second faulty file. The other failed score is the call that hit the time limit.
+- **Claude Code almost never ran a failing test first**: 7 of 139 answers with a text. With line 4 it added tests in each answer, and in 73 of 80 it ran them only after the repair.
 - **Codex ran a failing test first when line 4 was present or line 5 stood alone**: 94 of 100 answers. With no text, line 9 alone or the text without line 4, it did so in 1 of 60. The text without line 4 holds line 5 and gave 0 of 20.
 - **The price follows the line.** Against no text, line 4 alone cost 5.2 s per repair (3.7 to 6.7), line 5 alone 3.2 s (2.2 to 4.3), line 9 alone 0.1 s (-0.7 to 1.0) and the full text 6.1 s (4.3 to 7.8).
 - Three Codex answers renamed a starting test and added an assertion to it. The scorer counts them as a changed test. All three pass the hidden check.
 
 ## Recommendation
 
-Keep the shipped text ([R-315](../../../rulings.md)). Line 4 carries the measured gain on this task and must stay.
-The result gives no reason to remove a line: lines 5 and 9 showed no gain here, but line 9 covers a case that this task does not hold, and seven lines were not tested.
+Keep the shipped text ([R-315](../../../rulings.md)). Line 4 carried the measured gain on this task in Claude Code; the text without it gained nothing.
+The result gives no reason to remove a line. The text lost nothing without line 5 or line 9, and line 9 alone gained nothing. But line 5 alone gained as much as line 4, line 9 covers a case that this task does not hold, and seven lines were not tested.
 The decision stays with the owner.
 
 ## Limits
 
 - One synthetic task, one fault pattern, one macOS host, low effort. Another task can name another line.
+- The line results rest on 20 blocks of one client. The two rows with a detectable size of 0.07 compare 39 or 40 passes of 40 on each side, so that size says little.
+- The protocol text states the reversal of the order for the wrong client. The driver reversed it for Claude Code on even blocks and for Codex on odd blocks. Both were fixed before the run, and the order is balanced over the arms.
 - A line holds up to three sentences. The trial cannot separate them.
 - Six comparisons without correction. The two readings for line 4 agree with each other and with the per-arm counts; one alone would be a lead.
 - Four calls ran at the same time, against two in the earlier trial. Times are comparable inside this trial only.
@@ -79,7 +82,7 @@ The decision stays with the owner.
 
 1. Use the units task, the clients and the flags of the [larger-repair trial](2026-12-18-larger-repairs.md#how-to-repeat).
 2. Make eight instruction files: none, the ten lines, the ten lines without line 4, 5 or 9, and each of those lines alone. Add the random label to each.
-3. Run one warm-up call per client for none and the full text. Then run 20 blocks per client with each text once per block. Rotate the order by the block number, and reverse it for one client on odd blocks and for the other on even blocks. Never retry.
+3. Run one warm-up call per client for none and the full text. Then run 20 blocks per client with each text once per block. Rotate the order by the block number, and reverse it for Claude Code on even blocks and for Codex on odd blocks. Never retry.
 4. Score the hidden check in a separate process. Keep the final files and the complete commands in each record.
 
 Raw records: `.artifacts/linetrial/`. The protocol, driver, task, texts and analysis script have hashes from before the first scored call.

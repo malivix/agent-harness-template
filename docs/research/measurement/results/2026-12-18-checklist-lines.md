@@ -55,7 +55,7 @@ The time for the full text omits the call that hit the limit. That call is the o
 
 - **The whole effect is in Claude Code.** Codex passed 19 or 20 of 20 with every text. In the earlier trial it passed 7 of 10 without text; that difference can be chance. For Claude Code alone, 20 pairs: full minus none 0.400 (0.200 to 0.600), without line 4 minus full -0.500 (-0.750 to -0.250), line 4 alone minus none 0.450 (0.250 to 0.650), line 5 alone minus none 0.400 (0.200 to 0.600).
 - **Line 5 works alone and not in the text.** Alone it raised the passes from 30 to 39. The text without line 4 still holds line 5 and passed 29. The two lines interact with the other lines. A guess, made after the run and not tested: another line cancels line 5. With line 5 alone, Claude Code changed no test in 20 answers; with line 4 it added tests in 80 of 80.
-- **Each failed repair has the same form.** The answer changed only the file of the function that the issue names: 29 answers from Claude Code and 1 from Codex. Each passing answer also changed the second faulty file. The other failed score is the call that hit the time limit.
+- **Each failed repair has the same form.** The answer changed only `stock/parse.py`, the parser that the named function calls: 29 answers from Claude Code and 1 from Codex. Each passing answer also changed the second faulty file. The other failed score is the call that hit the time limit.
 - **Claude Code almost never ran a failing test first**: 7 of 139 answers with a text. With line 4 it added tests in each answer, and in 73 of 80 it ran them only after the repair.
 - **Codex ran a failing test first when line 4 was present or line 5 stood alone**: 94 of 100 answers. With no text, line 9 alone or the text without line 4, it did so in 1 of 60. The text without line 4 holds line 5 and gave 0 of 20.
 - **The price follows the line.** Against no text, line 4 alone cost 5.2 s per repair (3.7 to 6.7), line 5 alone 3.2 s (2.2 to 4.3), line 9 alone 0.1 s (-0.7 to 1.0) and the full text 6.1 s (4.3 to 7.8).
@@ -64,14 +64,14 @@ The time for the full text omits the call that hit the limit. That call is the o
 ## Recommendation
 
 Keep the shipped text ([R-315](../../../rulings.md)). Line 4 carried the measured gain on this task in Claude Code; the text without it gained nothing.
-The result gives no reason to remove a line. The text lost nothing without line 5 or line 9, and line 9 alone gained nothing. But line 5 alone gained as much as line 4, line 9 covers a case that this task does not hold, and seven lines were not tested.
+The result gives no reason to remove a line. The text lost nothing without line 5 or line 9, and line 9 alone gained nothing. But line 5 alone gained about as much as line 4 (39 and 40 passes), line 9 covers a case that this task does not hold, and seven lines were not tested.
 The decision stays with the owner.
 
 ## Limits
 
 - One synthetic task, one fault pattern, one macOS host, low effort. Another task can name another line.
 - The line results rest on 20 blocks of one client. The two rows with a detectable size of 0.07 compare 39 or 40 passes of 40 on each side, so that size says little.
-- The protocol text states the reversal of the order for the wrong client. The driver reversed it for Claude Code on even blocks and for Codex on odd blocks. Both were fixed before the run, and the order is balanced over the arms.
+- The protocol text states the reversal of the order for the wrong client. The driver reversed it for Claude Code on even blocks and for Codex on odd blocks. Both were fixed before the run, and the order is balanced over the arms for the two clients together.
 - A line holds up to three sentences. The trial cannot separate them.
 - Six comparisons without correction. The two readings for line 4 agree with each other and with the per-arm counts; one alone would be a lead.
 - Four calls ran at the same time, against two in the earlier trial. Times are comparable inside this trial only.

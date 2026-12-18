@@ -248,6 +248,29 @@ fn show_missing_path_is_none() {
     );
 }
 
+/// A present file needs one read after the commit lookup. The other answers do not change.
+#[test]
+fn show_reads_a_present_file_once_and_keeps_its_other_answers() {
+    let fixture = Fixture::new("show_reads_a_present_file_once");
+    fixture.git_init();
+    fixture.write("docs/README.md", "base\n");
+    fixture.commit("base");
+    let root = fixture.root();
+    CALLS.set(0);
+    assert_eq!(
+        show(root, "main", "docs/README.md").unwrap().as_deref(),
+        Some("base\n")
+    );
+    assert_eq!(CALLS.replace(0), 2, "one commit lookup and one read");
+    assert_eq!(show(root, "main", "docs/nope").unwrap(), None);
+    assert_eq!(CALLS.replace(0), 3);
+    // A folder is present but is no file: the read error stays an error.
+    assert!(matches!(
+        show(root, "main", "docs"),
+        Err(HarnessError::Environment { ref what, .. }) if what.contains("cat-file blob")
+    ));
+}
+
 #[test]
 fn files_at_lists_the_tree_of_a_revision() {
     let (fixture, base) = on_branch("files_at_lists_the_tree_of_a_revision");

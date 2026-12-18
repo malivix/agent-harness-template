@@ -52,4 +52,5 @@ In the CI run of the change, the step took 42.0 s. Six earlier CI runs took 55.0
 - The library tests already use all four processors. A 50 ms timeout test there has a 1 s cleanup limit.
 - An adopting project has other tests. This result is for this repository.
 - An earlier trial of 8 threads on a 12-processor Mac showed no gain. That host already used 12 threads.
+- For Git process starts, see [the count](2026-12-18-git-starts.md).
 - The build did not change. It took 32 s with an empty target folder in the trial. Fewer integration targets would save under 5 s.

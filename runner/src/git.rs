@@ -688,10 +688,13 @@ pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harnes
         )));
     };
     let object = format!("{sha}:{path}");
-    if !run(root, &["cat-file", "-e", &object])?.status.success() {
+    // Read first: a present file needs no separate presence check.
+    let read = ["cat-file", "blob", &object];
+    let output = run(root, &read)?;
+    if !output.status.success() && !run(root, &["cat-file", "-e", &object])?.status.success() {
         return Ok(None);
     }
-    run_ok(root, &["cat-file", "blob", &object]).map(Some)
+    output_text(root, &read, &output).map(Some)
 }
 
 /// True when the commit `rev` holds `path`, by `git cat-file -e <rev>:<path>`.

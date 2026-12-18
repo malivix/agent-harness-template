@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.2.3 · Selected changes since v0.2.2
+
+- feat(sync): restore a build cache in CI and save it on default pushes (018daa0)
+- feat(workon): run a project setup command in each new worktree (5bcf541)
+- perf(runner): read a committed file with one git start (4bb83d1)
+- perf(ci): run the runner tests with 8 threads in CI (2a5f489)
+- perf(runner): reuse the base build path with fresh output (48c4bc3)
+- feat(runner): isolate nextest reports per invocation on request (0e5699a)
+- feat(runner): send one optional local fast check notice (45def33)
+
 ## 0.2.2 · Changes since v0.2.1
 
 - feat(runner): honor the reviewed fast verification deadline (994fc5e)

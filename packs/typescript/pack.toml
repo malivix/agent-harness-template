@@ -7,7 +7,7 @@ version = 1
 
 [pack]
 name = "typescript"
-version = "0.2.2"
+version = "0.2.3"
 description = "TypeScript and JavaScript: the project's own test and lint scripts, prettier, eslint, tsc, svelte-check, npm audit."
 detect = ["tsconfig.json", "package.json"]
 per_unit = true

@@ -127,13 +127,37 @@ fn create_at(
     if let Err(text) = worktree::add(root, &full, path, &start)? {
         return Ok(failed(format!("workon: git worktree add refused: {text}")));
     }
+    let mut lines = vec![format!("workon: created branch {full} from {start}")];
+    lines.extend(run_setup(path));
+    lines.push(path.display().to_string());
     Ok(Report {
-        lines: vec![
-            format!("workon: created branch {full} from {start}"),
-            path.display().to_string(),
-        ],
+        lines,
         code: ExitCode::Success,
     })
+}
+
+/// Runs `[workspace] workon_setup` of the new worktree's own `harness/project.toml` in that
+/// worktree. Its output goes to stderr, so the path stays the last line of stdout. A setup that
+/// cannot start or fails gives a warning line and keeps the worktree: the setup only saves time,
+/// and the worktree is ready without it.
+fn run_setup(path: &Path) -> Option<String> {
+    let argv = match crate::config::project::Project::load(path) {
+        Ok(project) => project.workspace.workon_setup,
+        Err(error) => return Some(format!("workon: warning: setup not run: {error}")),
+    };
+    let (program, args) = argv.split_first()?;
+    let shown = argv.join(" ");
+    let status = std::process::Command::new(program)
+        .args(args)
+        .current_dir(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::io::stderr())
+        .status();
+    match status {
+        Ok(status) if status.success() => Some(format!("workon: setup `{shown}` passed")),
+        Ok(status) => Some(format!("workon: warning: setup `{shown}` failed ({status})")),
+        Err(error) => Some(format!("workon: warning: setup `{shown}` did not start: {error}")),
+    }
 }
 
 fn list(root: &Path) -> Result<Report, HarnessError> {

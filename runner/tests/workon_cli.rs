@@ -359,4 +359,61 @@ mod tests {
         assert!(setup.worktree("chore-two").is_dir());
         assert!(!inside.join(".worktrees").exists());
     }
+
+    /// As [`remote_repo`], with `[workspace] workon_setup` set to `argv` on `main`.
+    fn repo_with_setup(name: &str, argv: &str) -> Setup {
+        let setup = remote_repo(name);
+        std::fs::write(
+            setup.repo.join("harness").join("project.toml"),
+            format!("[workspace]\nworkon_setup = {argv}\n"),
+        )
+        .expect("write project.toml");
+        commit_in(&setup, &setup.repo, "setup.md", "setup");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "main"],
+        );
+        setup
+    }
+
+    #[test]
+    fn runs_the_setup_command_in_the_new_worktree() {
+        let setup = repo_with_setup(
+            "runs_the_setup_command_in_the_new_worktree",
+            r#"["git", "init", "--quiet", "marker"]"#,
+        );
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let folder = setup.worktree("chore-smoke");
+        assert!(folder.join("marker").join(".git").exists());
+        assert!(!setup.repo.join("marker").exists());
+        let text = stdout(&out);
+        let last = text.lines().last().expect("a last line");
+        assert_eq!(
+            Path::new(last).canonicalize().unwrap(),
+            folder.canonicalize().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_failing_setup_command_keeps_the_worktree() {
+        for (name, argv) in [
+            ("setup_exits_nonzero", r#"["git", "no-such-subcommand"]"#),
+            ("setup_program_missing", r#"["no-such-program-of-this-test"]"#),
+        ] {
+            let setup = repo_with_setup(name, argv);
+            let out = workon(&setup, &["chore/smoke"]);
+            assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+            let folder = setup.worktree("chore-smoke");
+            assert!(folder.is_dir());
+            let text = stdout(&out);
+            assert!(text.contains("workon: warning: setup"), "{text}");
+            let last = text.lines().last().expect("a last line");
+            assert_eq!(
+                Path::new(last).canonicalize().unwrap(),
+                folder.canonicalize().unwrap()
+            );
+        }
+    }
 }

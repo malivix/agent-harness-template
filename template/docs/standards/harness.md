@@ -106,6 +106,7 @@ harness workon --remove [<repo>] <type>/<name>
 - Without `--from`, the runner uses `origin/<default_branch>` if available, then the local default branch.
   Never start the reference with `-`.
 - `--remove` keeps the branch. Local edits or unpushed commits prevent removal.
+- After it creates a worktree, `workon` runs `[workspace] workon_setup` of `harness/project.toml` there: a program and its arguments, with no shell. Its output goes to stderr. A setup that fails or cannot start prints a warning, and the worktree stays.
 
 ### 3.3 verify fast and verify full
 

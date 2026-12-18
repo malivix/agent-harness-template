@@ -4,11 +4,11 @@ Status: **Proposed**
 Owner: agent
 Date: 2026-12-18
 
-The `runner-test` step is the longest part of the fast CI job: about 65 s of 82 s.
+The `runner-test` step is the longest part of `harness verify fast --ci`: 55 to 65 s of 70 to 82 s in three runs on `main`.
 
 ## Where the time goes
 
-[V: one hosted Linux x64 worker, 4 processors, Low] One run of `cargo test --locked --offline` in `runner/`.
+[V: two hosted Linux x64 jobs, 4 processors, Low] `cargo test --locked --offline` in `runner/`. The build parts come from the second job.
 
 | Part | Time |
 | --- | ---: |
@@ -20,8 +20,9 @@ The `runner-test` step is the longest part of the fast CI job: about 65 s of 82 
 | of that: library, 1,200 tests | 12.7 s wall, 39.9 s processor |
 | of that: `ci_base`, 103 tests | 17.5 s wall, 17.6 s processor |
 
-`ci_base` used one processor of four. Its tests wait for child processes and limits.
-The library tests started 8,208 Git processes and `ci_base` 4,918. One start took 1.2 ms on this worker and 10 ms on macOS.
+`ci_base` used one processor of four. The likely cause is that its tests wait for child processes and limits.
+The library tests started at least 8,208 Git processes and `ci_base` 4,918, counted on `PATH`.
+One start took 1.2 ms on this worker and 10 ms on macOS.
 
 ## Trial
 
@@ -39,13 +40,16 @@ The rule was set after the first 12 runs and before the 20 repeats.
 
 ## Conclusion
 
-Met. Eight threads saved about 9 s per run, 25 %. No run failed in 28 runs with more than 4 threads.
+Met. Eight threads saved about 9 s per test run, 25 %. That is about 15 % of the step. No run failed: 24 runs at 8 threads and 4 at 16.
+The trial did not record which test target gained the time.
+In the CI run of the change, the step took 42.0 s. Six earlier CI runs took 55.0 to 64.7 s. That run is not a matched comparison.
 `harness/gates.toml` now sets `RUST_TEST_THREADS = "8"` in `ci_env` of `runner-test` (R-326). Local runs do not change.
 
 ## Limits
 
-- Two hosted workers on one day. Worker speed differed by 9 s between the first and second measurement.
-- 28 runs cannot exclude a rare failure under load. Four timeout tests failed under load before (#233).
+- Three hosted jobs on one day. Worker speed differed by 9 s between the first and second measurement.
+- 24 runs at 8 threads bound the failure rate at about 12 % per run. Four timeout tests failed under load before (#233).
+- The library tests already use all four processors. A 50 ms timeout test there has a 1 s cleanup limit.
 - An adopting project has other tests. This result is for this repository.
 - An earlier trial of 8 threads on a 12-processor Mac showed no gain. That host already used 12 threads.
-- The build is 32 s and did not change. Fewer integration targets would save under 5 s.
+- The build did not change. It took 32 s with an empty target folder in the trial. Fewer integration targets would save under 5 s.

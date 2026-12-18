@@ -59,7 +59,9 @@ measure = "QM-05"
 
 [[fast]]
 id = "runner-test"
-ci_env = { CARGO_INCREMENTAL = "0" }
+# Many tests wait for a child process. On a hosted worker with 4 processors, 8 test threads
+# ran the suite in 27 s and 4 threads in 36 s (R-326).
+ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8" }
 program = "cargo"
 args = ["test", "--locked", "--offline"]
 dir = "runner"

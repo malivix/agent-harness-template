@@ -27,7 +27,8 @@ A copy took 9.9 ms. A fresh build took 125.6 ms with 8 starts.
 A template cache in the two main repository builders removed 205 starts: 8,339 to 8,134. All tests passed.
 
 **Not met. Not adopted.** About 30 tests use those two builders. The other fixtures come from helpers in about 25 modules.
-A change to all of them saves at most 2,400 starts: about 6 s of 106 s on the Mac and under 1 s on Linux.
+A change to all of them saves at most 2,400 starts. That is 24 s of processor time on the Mac and 3 s on Linux.
+The tests run in parallel, so the wall time saved is a fraction of that. It was not measured.
 
 ## Trial 2: read a file from a commit with one start
 
@@ -43,7 +44,8 @@ A change to all of them saves at most 2,400 starts: about 6 s of 106 s on the Ma
 | Library tests | 8,339 | 8,088 |
 | One verify run in this repository, `cat-file` starts | 6 | 3 |
 
-**Met.** A verify run reads three present configuration files. It saves 3 of about 30 starts: about 30 ms on the Mac and 4 ms on Linux, by the cost of one start. No matched timing was made.
+**Met.** `harness verify fast --step links` reads three present configuration files here. It saves 3 of 30 starts: about 30 ms on the Mac and 4 ms on Linux, by the cost of one start. No matched timing was made.
+The test covers a present file, a missing file and a folder. A review compared more cases with plain Git commands: a symbolic link, an empty file, a path with spaces, a submodule, a corrupt object and a partial clone. Old and new gave the same answer in each.
 
 ## Not changed
 
@@ -54,4 +56,5 @@ They stay until each one is shown to be a repeat of a fixed input.
 
 - The counts include only starts that find `git` on `PATH`.
 - One Mac and one hosted worker. The time per start is the mean of 300 `rev-parse` calls.
-- A project without `harness/project.toml` at the base pays one more start for that file.
+- Each missing file costs one more start. Examples: a project without `docs/harness/in-flight.md`, and each new Rust file that the doc example check reads at the base. A branch that adds many files can lose more starts than it saves.
+- In a partial clone with an unreachable remote, a file that is not fetched yet causes two failed fetches, not one.

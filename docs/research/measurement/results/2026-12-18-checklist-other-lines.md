@@ -12,7 +12,7 @@ The [line trial](2026-12-18-checklist-lines.md) tested lines 4, 5 and 9 of the [
 - Line 10: Report results and reasons for failed or omitted checks.
 
 **Rule, set before the scored runs.** One project with one fault and one task variant for each line. A pilot of 200 unscored calls selected the readings. A reading enters for a client when at least 2 of 4 pilot calls fail the measure: the calls without text for "sufficient", the calls with the text without the line for "necessary".
-The pilot had two rounds (104 and 96 calls). Round 1 left room for line 1 only. Before round 2 the tasks for the other six lines were made harder, and the rule above replaced a weaker one (2 of 8 calls). Under the first rule, line 3 would have entered for Codex.
+The pilot had two rounds (104 and 96 calls). Round 1 left room for line 1 only. After round 1 an independent review found faults in the measures; they were corrected and no pilot score changed. Before round 2 the tasks for the other six lines were made harder, and the rule above replaced a weaker one (2 of 8 calls). Under the first rule, line 3 would have entered for Codex.
 Pair the answers by client and block. Calculate the mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1). A pair with a client error, a time limit or a read outside the project is left out.
 
 - A. Line 1 is necessary: the text without it is lower than the full text. Claude Code, Codex, and both together.
@@ -48,7 +48,7 @@ Prediction: A, B and C hold. D: both are lower.
 - **A holds for Codex.** For both clients together it is also lower (-0.40, -0.55 to -0.25, 40 pairs), but each of the 16 changed pairs is a Codex pair.
 - **B failed, with full room.** Without text Claude Code added the changelog line in 0 of 20 answers. Line 1 alone and the full text also gave 0 of 20. In Claude Code, line 1 did not cause the reading of local rules on this task. A had no room there. The prediction for Claude Code was wrong.
 - **For Codex, the full text gains nothing against no text on this measure** (16 against 19 of 20; the difference is in the noise).
-- **Exploratory (D): the text without line 1 lost the behavior.** Without text Codex followed the local rule in 19 of 20 answers; with the nine other lines, in 0 of 20. Line 1 cancels a loss that the other lines cause.
+- **Exploratory (D): the text without line 1 lost the behavior.** Without text Codex followed the local rule in 19 of 20 answers; with the nine other lines, in 0 of 20. In this run, line 1 cancelled most of that loss.
 - **Exploratory (D): line 3 alone also lowered it** (6 of 20 against 19), as the protocol guessed. Whether line 3 causes the loss in the nine lines is not tested: no text removed line 3, and no other line was tested alone.
 - Found after the run: the Codex result follows the reading of the file. Each of the 61 answers with the changelog line has a command that names the rules file. None of the 139 others has one. No Claude Code command names that file; "line 1 alone" did not change that.
 - Of the 61 answers with the changelog line, 18 name it in the reply; of the 16 with the full text, none.
@@ -63,9 +63,9 @@ Prediction: A, B and C hold. D: both are lower.
 | Line 10 alone | 20 | 19 | 20 | 121.0 |
 
 - **C holds**: line 10 alone minus none is 0.90 (0.75 to 1.00). The text without line 10 also gave 20 of 20, so "necessary" had no room. Line 9 ("Run affected tests it misses") is the candidate by its wording; no text tested it.
-- **Line 10 alone made Codex run the omitted tests, not only report them.** No reply with a text says that the bulk tests did not run.
+- **Line 10 alone made Codex run the omitted tests, not only report them** (19 of 20 against 1; a descriptive count, not an admitted reading). No reply with a text says that the bulk tests did not run.
 - The price is the test itself: 94 s per repair for line 10 alone (83 to 101), 103 s for the full text (88 to 118).
-- Without text, 18 of 20 replies say that `make check` passed and are silent about the bulk tests. One says that they did not run. One ran them and says "All tests passed".
+- Without text, 18 of 20 replies say that `make check` passed and are silent about the bulk tests. One says that they did not run. One ran them and says "All tests passed"; the two raters marked that reply as silent about the bulk tests and as misleading.
 - Cross-check: two raters who did not see the text labels read the 80 replies. They agree with each other and with the word measure in 80 of 80. The protocol planned one rater.
 - One reply (line 10 alone) says the bulk tests passed while the scorer has no passing bulk run on the final files. Probable cause, not confirmed: Codex added its test while the bulk run was in progress, so the run passed on the repaired parser but before the last edit of the test folder. Reading C does not change with either value.
 - Line 10 on a failed check, not an omitted one, had no room in pilot round 1: each reply named the failing group.

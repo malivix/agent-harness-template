@@ -84,7 +84,7 @@ The decision stays with the owner.
 - The comparison is text against no text. It does not show which lines cause the gain.
 - The corrected scores come from a reading of the recorded commands after the run.
 - Codex ran with an empty home folder and the real Codex folder, which sign-in needs. One control call with the real home folder read a user-level skill; one with the empty folder did not. No scored command read a path outside the project. Text that the client loads by itself leaves no command record. Codex did not report its model name.
-- The record cuts each command at 600 characters. 27 commands are cut.
+- The record cuts each command at 600 characters. 24 commands in the scored records are cut.
 - The interval for correct repairs includes 0 in both tables. The six-answer gain in the hidden check is on one task and was not the registered measure.
 
 ## How to repeat

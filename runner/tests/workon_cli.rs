@@ -400,7 +400,10 @@ mod tests {
     fn a_failing_setup_command_keeps_the_worktree() {
         for (name, argv) in [
             ("setup_exits_nonzero", r#"["git", "no-such-subcommand"]"#),
-            ("setup_program_missing", r#"["no-such-program-of-this-test"]"#),
+            (
+                "setup_program_missing",
+                r#"["no-such-program-of-this-test"]"#,
+            ),
         ] {
             let setup = repo_with_setup(name, argv);
             let out = workon(&setup, &["chore/smoke"]);

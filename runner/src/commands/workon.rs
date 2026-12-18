@@ -137,27 +137,45 @@ fn create_at(
 }
 
 /// Runs `[workspace] workon_setup` of the new worktree's own `harness/project.toml` in that
-/// worktree. Its output goes to stderr, so the path stays the last line of stdout. A setup that
-/// cannot start or fails gives a warning line and keeps the worktree: the setup only saves time,
-/// and the worktree is ready without it.
-fn run_setup(path: &Path) -> Option<String> {
+/// worktree. Its stderr passes through, and its stdout lines come before the path, so the path
+/// stays the last line. A setup that cannot start or fails gives a warning line and keeps the
+/// worktree: the setup only saves time, and the worktree is ready without it.
+fn run_setup(path: &Path) -> Vec<String> {
     let argv = match crate::config::project::Project::load(path) {
         Ok(project) => project.workspace.workon_setup,
-        Err(error) => return Some(format!("workon: warning: setup not run: {error}")),
+        Err(error) => return vec![format!("workon: warning: setup not run: {error}")],
     };
-    let (program, args) = argv.split_first()?;
+    let Some((program, args)) = argv.split_first() else {
+        return Vec::new();
+    };
     let shown = argv.join(" ");
-    let status = std::process::Command::new(program)
+    let output = std::process::Command::new(program)
         .args(args)
         .current_dir(path)
         .stdin(std::process::Stdio::null())
-        .stdout(std::io::stderr())
-        .status();
-    match status {
-        Ok(status) if status.success() => Some(format!("workon: setup `{shown}` passed")),
-        Ok(status) => Some(format!("workon: warning: setup `{shown}` failed ({status})")),
-        Err(error) => Some(format!("workon: warning: setup `{shown}` did not start: {error}")),
-    }
+        .stderr(std::process::Stdio::inherit())
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => {
+            return vec![format!(
+                "workon: warning: setup `{shown}` did not start: {error}"
+            )];
+        }
+    };
+    let mut lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    lines.push(if output.status.success() {
+        format!("workon: setup `{shown}` passed")
+    } else {
+        format!(
+            "workon: warning: setup `{shown}` failed ({})",
+            output.status
+        )
+    });
+    lines
 }
 
 fn list(root: &Path) -> Result<Report, HarnessError> {

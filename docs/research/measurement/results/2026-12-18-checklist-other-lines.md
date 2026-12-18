@@ -76,6 +76,8 @@ Keep the shipped text; remove no line on this evidence ([R-315](../../../rulings
 Two things to act on. In Claude Code, no text made the agent read the local rules (0 of 100). In Codex, a lead: the nine other lines stopped that reading, and line 3 alone gave a large part of the loss. Test the text without line 3, and a line 3 that names local rules, before a change.
 The decision stays with the owner.
 
+Later: the [line 3 trial](2026-12-18-checklist-line3.md) tested the lead. Line 3 is not the cause, and the cause in the other lines is not named. In the long text, line 1 prevents the loss.
+
 ## Limits
 
 - One synthetic project, one fault, one macOS host, low effort. Five lines have no result.

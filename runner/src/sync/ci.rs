@@ -481,7 +481,7 @@ fn build_cache(ci: &Ci, install: Tools) -> String {
         None => String::new(),
         Some(Err(())) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_paths` or `cache_key_files`' >&2 && exit 1\n".to_owned(),
         Some(Ok((paths, prefix))) => format!(
-            "      - uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: {prefix}${{{{ github.sha }}}}\n          restore-keys: |\n            {prefix}\n"
+            "      - uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n"
         ),
     }
 }
@@ -491,7 +491,7 @@ fn build_cache(ci: &Ci, install: Tools) -> String {
 fn build_cache_save(ci: &Ci, install: Tools) -> String {
     match cache_parts(ci, install) {
         Some(Ok((paths, prefix))) => format!(
-            "      - if: github.event_name == 'push'\n        uses: {SAVE}\n        with:\n          path: |\n{paths}          key: {prefix}${{{{ github.sha }}}}\n"
+            "      - if: github.event_name == 'push'\n        uses: {SAVE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n"
         ),
         None | Some(Err(())) => String::new(),
     }
@@ -508,15 +508,19 @@ fn cache_parts(ci: &Ci, install: Tools) -> Option<Result<(String, String), ()>> 
     if ci.cache_paths.is_empty() {
         return None;
     }
+    // Letters, digits and `._-/*~` only: no quote, colon, brace, space or line break can
+    // reach the workflow text.
     let plain = |value: &String| {
         !value.is_empty()
-            && !value.contains("${{")
-            && value
-                .chars()
-                .all(|c| !c.is_control() && !matches!(c, '\'' | '"' | '#' | '`'))
-            && !value.starts_with([' ', '-', '|', '>'])
+            && !value.starts_with('-')
+            && value.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*' | '~')
+            })
     };
-    if !ci.cache_paths.iter().all(plain) || !ci.cache_key_files.iter().all(plain) {
+    if ci.cache_key_files.is_empty()
+        || !ci.cache_paths.iter().all(plain)
+        || !ci.cache_key_files.iter().all(plain)
+    {
         return Some(Err(()));
     }
     let files: Vec<String> = ci
@@ -1075,7 +1079,7 @@ mod tests {
             );
             assert!(
                 ci.contains(&format!(
-                    "        with:\n          path: |\n            target\n          key: {prefix}${{{{ github.sha }}}}\n          restore-keys: |\n            {prefix}\n"
+                    "        with:\n          path: |\n            target\n          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n"
                 )),
                 "{tier}: {ci}"
             );
@@ -1096,6 +1100,11 @@ mod tests {
             (vec!["target"], vec!["it's.lock"]),
             (vec!["target"], vec!["${{ github.ref }}"]),
             (vec![""], vec!["Cargo.lock"]),
+            (vec!["target"], vec![]),
+            (vec!["target"], vec!["a: b.lock"]),
+            (vec!["target"], vec!["a}}.lock"]),
+            (vec!["target\u{2028}next"], vec!["Cargo.lock"]),
+            (vec!["-target"], vec!["Cargo.lock"]),
         ] {
             let mut project = Project::default();
             project.ci.cache_paths = paths.iter().map(|p| (*p).to_owned()).collect();

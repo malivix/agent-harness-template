@@ -171,6 +171,9 @@ pub struct Workspace {
     pub vcs: Option<Vcs>,
     /// The default branch; `sync` renders it into the deny rules and the workflow.
     pub default_branch: Option<String>,
+    /// A command `workon` runs in each new worktree, as a program and its arguments with no
+    /// shell, such as a step that copies dependency builds. Empty means none (**Proposed**).
+    pub workon_setup: Vec<String>,
 }
 
 /// The project layout (design D-4).

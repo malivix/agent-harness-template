@@ -127,13 +127,98 @@ fn create_at(
     if let Err(text) = worktree::add(root, &full, path, &start)? {
         return Ok(failed(format!("workon: git worktree add refused: {text}")));
     }
+    let mut lines = vec![format!("workon: created branch {full} from {start}")];
+    lines.extend(run_setup(root, path));
+    lines.push(path.display().to_string());
     Ok(Report {
-        lines: vec![
-            format!("workon: created branch {full} from {start}"),
-            path.display().to_string(),
-        ],
+        lines,
         code: ExitCode::Success,
     })
+}
+
+/// How long the setup may run before `workon` stops it.
+const SETUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Runs `[workspace] workon_setup` in the new worktree at `path` (R-327). The command comes
+/// from the default branch's `harness/project.toml`, never from a `--from` ref, so a branch
+/// cannot pick it. It runs as a gate program does: a cleared environment without the review
+/// token, the pinned `PATH`, closed stdin and a deadline. Its stdout lines come before the
+/// path, so the path stays the last line; its stderr goes to the log. A setup that cannot
+/// start, fails or times out gives a warning line and keeps the worktree: the setup only
+/// saves time, and the worktree is ready without it.
+fn run_setup(root: &Path, path: &Path) -> Vec<String> {
+    let argv = match trusted_setup(root) {
+        Ok(argv) => argv,
+        Err(error) => return vec![format!("workon: warning: setup not run: {error}")],
+    };
+    let Some((program, args)) = argv.split_first() else {
+        return Vec::new();
+    };
+    let shown = argv.join(" ");
+    let warn = |why: String| vec![format!("workon: warning: setup `{shown}` {why}")];
+    let parent: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os().collect();
+    let env = match crate::verify::run_step::step_env(
+        &parent,
+        root,
+        crate::verify::plan::Place::Local,
+        &std::collections::BTreeMap::new(),
+    ) {
+        Ok(env) => env,
+        Err(error) => return warn(format!("not run: {error}")),
+    };
+    let logs = path.join(".artifacts").join("workon");
+    if let Err(error) = std::fs::create_dir_all(&logs) {
+        return warn(format!("not run: {error}"));
+    }
+    let run = crate::verify::run_step::run_program(&crate::verify::run_step::ProgramSpec {
+        program: crate::verify::run_step::resolve_program(program, &env),
+        args: args.to_vec(),
+        env,
+        cwd: path.to_path_buf(),
+        timeout: SETUP_TIMEOUT,
+        log: logs.join("setup.log"),
+    });
+    let mut lines: Vec<String> = String::from_utf8_lossy(&run.output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let log = logs.join("setup.log");
+    lines.extend(if let Some(fault) = run.fault {
+        warn(format!(
+            "did not finish cleanly: {fault}; log: {}",
+            log.display()
+        ))
+    } else if run.timed_out {
+        warn(format!(
+            "stopped after {} s; log: {}",
+            SETUP_TIMEOUT.as_secs(),
+            log.display()
+        ))
+    } else if run.output.status == Some(0) {
+        vec![format!("workon: setup `{shown}` passed")]
+    } else {
+        warn(format!("failed; log: {}", log.display()))
+    });
+    lines
+}
+
+/// `[workspace] workon_setup` of the default branch's `harness/project.toml`: `origin/<default>`,
+/// else the local default branch. Empty when neither holds the file.
+fn trusted_setup(root: &Path) -> Result<Vec<String>, HarnessError> {
+    let default = default_branch(root)?;
+    let Some(commit) = git::branch_commit(root, &default)? else {
+        return Ok(Vec::new());
+    };
+    let file = crate::config::project::FILE;
+    match git::show(root, &commit, file)? {
+        Some(text) => Ok(crate::config::project::Project::parse(
+            &text,
+            Path::new(&format!("{commit}:{file}")),
+        )?
+        .workspace
+        .workon_setup),
+        None => Ok(Vec::new()),
+    }
 }
 
 fn list(root: &Path) -> Result<Report, HarnessError> {

@@ -44,7 +44,7 @@ verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass w
   `explicit_identity_overrides_the_defaults` compares a legacy file with the public defaults.
   The project name, prefix and command come from that file.
 - Tables: `[project]` (name, env_prefix, runner_version), `[paths]` (harness_dir, scratch,
-  worktrees), `[workspace]` (layout, vcs), `[[unit]]`, `[agents]` (root map, Claude file and
+  worktrees), `[workspace]` (layout, vcs, default_branch, workon_setup), `[[unit]]`, `[agents]` (root map, Claude file and
   import, the 100/20/40 line limits, the `##` sections), `[docs]` (agent_files, link_scope,
   path_extensions), `[commits]` (header 72, types, checked trailers, API surfaces, design
   folders, trailer floor 8 and blocklist, code_globs, non-code types, Test-change trailer),

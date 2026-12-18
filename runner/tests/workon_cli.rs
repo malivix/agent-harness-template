@@ -359,4 +359,128 @@ mod tests {
         assert!(setup.worktree("chore-two").is_dir());
         assert!(!inside.join(".worktrees").exists());
     }
+
+    /// As [`remote_repo`], with `[workspace] workon_setup` set to `argv` on `main`.
+    fn repo_with_setup(name: &str, argv: &str) -> Setup {
+        let setup = remote_repo(name);
+        std::fs::write(
+            setup.repo.join("harness").join("project.toml"),
+            format!("[workspace]\nworkon_setup = {argv}\n"),
+        )
+        .expect("write project.toml");
+        commit_in(&setup, &setup.repo, "setup.md", "setup");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "main"],
+        );
+        setup
+    }
+
+    #[test]
+    fn runs_the_setup_command_in_the_new_worktree() {
+        let setup = repo_with_setup(
+            "runs_the_setup_command_in_the_new_worktree",
+            r#"["git", "init", "--quiet", "marker"]"#,
+        );
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let folder = setup.worktree("chore-smoke");
+        assert!(folder.join("marker").join(".git").exists());
+        assert!(!setup.repo.join("marker").exists());
+        let text = stdout(&out);
+        let last = text.lines().last().expect("a last line");
+        assert_eq!(
+            Path::new(last).canonicalize().unwrap(),
+            folder.canonicalize().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_failing_setup_command_keeps_the_worktree() {
+        for (name, argv) in [
+            ("setup_exits_nonzero", r#"["git", "no-such-subcommand"]"#),
+            (
+                "setup_program_missing",
+                r#"["no-such-program-of-this-test"]"#,
+            ),
+        ] {
+            let setup = repo_with_setup(name, argv);
+            let out = workon(&setup, &["chore/smoke"]);
+            assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+            let folder = setup.worktree("chore-smoke");
+            assert!(folder.is_dir());
+            let text = stdout(&out);
+            assert!(text.contains("workon: warning: setup"), "{text}");
+            let last = text.lines().last().expect("a last line");
+            assert_eq!(
+                Path::new(last).canonicalize().unwrap(),
+                folder.canonicalize().unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn setup_output_comes_before_the_path() {
+        let setup = repo_with_setup(
+            "setup_output_comes_before_the_path",
+            r#"["git", "--version"]"#,
+        );
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let text = stdout(&out);
+        let lines: Vec<&str> = text.lines().collect();
+        let version = lines
+            .iter()
+            .position(|line| line.starts_with("git version"))
+            .expect("the setup's stdout line");
+        assert!(version + 1 < lines.len());
+        assert_eq!(
+            Path::new(lines[lines.len() - 1]).canonicalize().unwrap(),
+            setup.worktree("chore-smoke").canonicalize().unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn setup_gets_no_review_token() {
+        let setup = repo_with_setup("setup_gets_no_review_token", r#"["/usr/bin/env"]"#);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+        isolate(&mut command, &setup.root);
+        let out = command
+            .env("GH_TOKEN", "review-token-of-this-test")
+            .args(["workon", "chore/smoke"])
+            .current_dir(&setup.repo)
+            .output()
+            .expect("xtask runs");
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let text = stdout(&out);
+        assert!(text.contains("PATH="), "{text}");
+        assert!(!text.contains("review-token-of-this-test"), "{text}");
+    }
+
+    #[test]
+    fn a_from_ref_cannot_pick_the_setup() {
+        let setup = remote_repo("a_from_ref_cannot_pick_the_setup");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["switch", "--quiet", "-c", "side"],
+        );
+        std::fs::write(
+            setup.repo.join("harness").join("project.toml"),
+            "[workspace]\nworkon_setup = [\"git\", \"init\", \"--quiet\", \"marker\"]\n",
+        )
+        .expect("write project.toml");
+        let side = commit_in(&setup, &setup.repo, "side.md", "side");
+        git(&setup.root, &setup.repo, &["switch", "--quiet", "main"]);
+        let out = workon(&setup, &["chore/smoke", "--from", &side]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert!(!setup.worktree("chore-smoke").join("marker").exists());
+        assert!(
+            !stdout(&out).lines().any(|line| line.contains(": setup `")),
+            "{}",
+            stdout(&out)
+        );
+    }
 }

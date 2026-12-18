@@ -184,7 +184,10 @@ fn run_setup(root: &Path, path: &Path) -> Vec<String> {
         .collect();
     let log = logs.join("setup.log");
     lines.extend(if let Some(fault) = run.fault {
-        warn(format!("did not start: {fault}"))
+        warn(format!(
+            "did not finish cleanly: {fault}; log: {}",
+            log.display()
+        ))
     } else if run.timed_out {
         warn(format!(
             "stopped after {} s; log: {}",

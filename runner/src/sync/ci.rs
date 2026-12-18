@@ -5,13 +5,15 @@
 //! project. Whole files: YAML has no managed block here.
 
 use super::{Inputs, Output};
-use crate::config::project::{Project, ToolInstall, is_archive_pin, is_digest};
+use crate::config::project::{Ci, Project, ToolInstall, is_archive_pin, is_digest};
 
 const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
 const TOOLCHAIN: &str = "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master";
 pub(super) const GH: &str =
     "sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0";
 const UPLOAD: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2";
+const RESTORE: &str = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
+const SAVE: &str = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
 
 /// `ci.yml` and `scheduled.yml` when `[ci] schedule`
 /// has a line.
@@ -438,6 +440,7 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
     let mut text = format!(
         "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n"
     );
+    text += &build_cache(ci, install);
     if let Some(steps) = restore_first(project, Some(install)) {
         text += &gh;
         text += &steps;
@@ -468,6 +471,72 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
     format!("{text}      - run: {runner} {tools}\n")
 }
 
+/// The restore step of a verification job (R-328) and its key: `[ci] cache_paths` under a
+/// key of the tier, the OS, the contents of `[ci] cache_key_files` and the commit. A run
+/// restores the newest entry with the same files. Only a push to the default branch saves
+/// ([`build_cache_save`]), so a pull request cannot change what later runs restore (section
+/// 12.3). A value that could change the workflow text gives a failing step instead.
+fn build_cache(ci: &Ci, install: Tools) -> String {
+    match cache_parts(ci, install) {
+        None => String::new(),
+        Some(Err(())) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_paths` or `cache_key_files`' >&2 && exit 1\n".to_owned(),
+        Some(Ok((paths, prefix))) => format!(
+            "      - uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: {prefix}${{{{ github.sha }}}}\n          restore-keys: |\n            {prefix}\n"
+        ),
+    }
+}
+
+/// The save step of a verification job: after a passing run of a push to the default
+/// branch, the only push event the workflow has.
+fn build_cache_save(ci: &Ci, install: Tools) -> String {
+    match cache_parts(ci, install) {
+        Some(Ok((paths, prefix))) => format!(
+            "      - if: github.event_name == 'push'\n        uses: {SAVE}\n        with:\n          path: |\n{paths}          key: {prefix}${{{{ github.sha }}}}\n"
+        ),
+        None | Some(Err(())) => String::new(),
+    }
+}
+
+/// The path lines and key prefix of the cache, `None` when the job has none, and `Err` for a
+/// value that is empty or could change the workflow text.
+fn cache_parts(ci: &Ci, install: Tools) -> Option<Result<(String, String), ()>> {
+    let tier = match install {
+        Tools::Fast => "fast",
+        Tools::Full => "full",
+        Tools::Improve | Tools::Scheduled => return None,
+    };
+    if ci.cache_paths.is_empty() {
+        return None;
+    }
+    let plain = |value: &String| {
+        !value.is_empty()
+            && !value.contains("${{")
+            && value
+                .chars()
+                .all(|c| !c.is_control() && !matches!(c, '\'' | '"' | '#' | '`'))
+            && !value.starts_with([' ', '-', '|', '>'])
+    };
+    if !ci.cache_paths.iter().all(plain) || !ci.cache_key_files.iter().all(plain) {
+        return Some(Err(()));
+    }
+    let files: Vec<String> = ci
+        .cache_key_files
+        .iter()
+        .map(|f| format!("'{f}'"))
+        .collect();
+    let prefix = format!(
+        "build-{tier}-${{{{ runner.os }}}}-${{{{ hashFiles({}) }}}}-",
+        files.join(", ")
+    );
+    let mut paths = String::new();
+    for path in &ci.cache_paths {
+        paths.push_str("            ");
+        paths.push_str(path);
+        paths.push('\n');
+    }
+    Some(Ok((paths, prefix)))
+}
+
 // A submitted comment cannot change the owner's decision. Unknown states run CI.
 const COMMENT: &str = "github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'commented'";
 
@@ -494,10 +563,12 @@ fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
     format!(
         "{}    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
          \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
+         {}\
          \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
         job_header(tier, ""),
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", install),
+        build_cache_save(&inputs.project.ci, install),
     )
 }
 
@@ -969,6 +1040,73 @@ mod tests {
                     assert!(output.text.contains("exit 1"), "{bad:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn no_build_cache_is_written_by_default() {
+        let fixture = crate::fixture::Fixture::new("ci_no_build_cache");
+        let outputs = workflows(fixture.root(), &Project::default());
+        assert!(!text_of(&outputs, ".github/workflows/ci.yml").contains("actions/cache"));
+    }
+
+    #[test]
+    fn each_tier_restores_and_saves_its_own_build_cache() {
+        let fixture = crate::fixture::Fixture::new("ci_build_cache");
+        let mut project = Project::default();
+        project.ci.cache_paths = vec!["target".to_owned()];
+        project.ci.cache_key_files =
+            vec!["Cargo.lock".to_owned(), "rust-toolchain.toml".to_owned()];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches(RESTORE).count(), 2, "{ci}");
+        assert_eq!(ci.matches(SAVE).count(), 2, "{ci}");
+        assert_eq!(
+            ci.matches(
+                "      - if: github.event_name == 'push'\n        uses: actions/cache/save@"
+            )
+            .count(),
+            2,
+            "{ci}"
+        );
+        for tier in ["fast", "full"] {
+            let prefix = format!(
+                "build-{tier}-${{{{ runner.os }}}}-${{{{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}}}-"
+            );
+            assert!(
+                ci.contains(&format!(
+                    "        with:\n          path: |\n            target\n          key: {prefix}${{{{ github.sha }}}}\n          restore-keys: |\n            {prefix}\n"
+                )),
+                "{tier}: {ci}"
+            );
+        }
+        let checkout = ci.find("actions/checkout@").unwrap();
+        let cache = ci.find(RESTORE).unwrap();
+        let verify = ci.find(" verify fast --ci").unwrap();
+        let save = ci.find(SAVE).unwrap();
+        assert!(checkout < cache && cache < verify && verify < save);
+    }
+
+    #[test]
+    fn a_build_cache_value_cannot_reach_the_workflow_text() {
+        let fixture = crate::fixture::Fixture::new("ci_build_cache_input");
+        for (paths, files) in [
+            (vec!["target\nnext"], vec!["Cargo.lock"]),
+            (vec!["${{ github.ref }}"], vec!["Cargo.lock"]),
+            (vec!["target"], vec!["it's.lock"]),
+            (vec!["target"], vec!["${{ github.ref }}"]),
+            (vec![""], vec!["Cargo.lock"]),
+        ] {
+            let mut project = Project::default();
+            project.ci.cache_paths = paths.iter().map(|p| (*p).to_owned()).collect();
+            project.ci.cache_key_files = files.iter().map(|f| (*f).to_owned()).collect();
+            let outputs = workflows(fixture.root(), &project);
+            let ci = text_of(&outputs, ".github/workflows/ci.yml");
+            assert!(!ci.contains("actions/cache/"), "{paths:?} {files:?}");
+            assert!(
+                ci.contains("'build-cache:' ' invalid"),
+                "{paths:?} {files:?}"
+            );
         }
     }
 

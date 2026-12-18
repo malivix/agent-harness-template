@@ -150,6 +150,12 @@ pub struct Ci {
     pub tool_install: ToolInstall,
     /// The cron lines of the scheduled workflow; empty writes no scheduled workflow.
     pub schedule: Vec<String>,
+    /// Folders the fast and full jobs restore before setup and save after the job, through
+    /// the forge's cache service, each tier under its own key. Empty (the default) writes no
+    /// cache step (**Proposed**, R-328).
+    pub cache_paths: Vec<String>,
+    /// The files whose contents name the cache, such as a lock file and a toolchain file.
+    pub cache_key_files: Vec<String>,
 }
 
 impl Default for Ci {
@@ -168,6 +174,8 @@ impl Default for Ci {
             setup_full: Vec::new(),
             tool_install: ToolInstall::Shared,
             schedule: strings(&["17 3 * * *"]),
+            cache_paths: Vec::new(),
+            cache_key_files: Vec::new(),
         }
     }
 }

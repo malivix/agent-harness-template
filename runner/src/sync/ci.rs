@@ -508,14 +508,15 @@ fn cache_parts(ci: &Ci, install: Tools) -> Option<Result<(String, String), ()>> 
     if ci.cache_paths.is_empty() {
         return None;
     }
-    // Letters, digits and `._-/*~` only: no quote, colon, brace, space or line break can
-    // reach the workflow text.
+    // Letters, digits and `._-/*` only: no quote, colon, brace, space or line break can
+    // reach the workflow text. A path stays inside the checkout: no leading `/`, no `..`.
     let plain = |value: &String| {
         !value.is_empty()
-            && !value.starts_with('-')
-            && value.chars().all(|c| {
-                c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*' | '~')
-            })
+            && !value.starts_with(['-', '/'])
+            && !value.split('/').any(|part| part == "..")
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*'))
     };
     if ci.cache_key_files.is_empty()
         || !ci.cache_paths.iter().all(plain)
@@ -1105,6 +1106,9 @@ mod tests {
             (vec!["target"], vec!["a}}.lock"]),
             (vec!["target\u{2028}next"], vec!["Cargo.lock"]),
             (vec!["-target"], vec!["Cargo.lock"]),
+            (vec!["/usr/local/bin"], vec!["Cargo.lock"]),
+            (vec!["~/.cargo/bin"], vec!["Cargo.lock"]),
+            (vec!["../outside"], vec!["Cargo.lock"]),
         ] {
             let mut project = Project::default();
             project.ci.cache_paths = paths.iter().map(|p| (*p).to_owned()).collect();

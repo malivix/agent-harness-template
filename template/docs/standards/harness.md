@@ -557,9 +557,9 @@ An approval, a request for changes or a review dismissal starts both tiers again
 
 ### 12.3 CI caches
 
-Generated workflows have no cache step unless `[ci] cache_paths` names folders (**Proposed**, R-328). Then the fast and full jobs restore them, each tier under its own key from `[ci] cache_key_files` (required, letters, digits and `._-/*~` only), and only a passing push to the default branch saves them.
+Generated workflows have no cache step unless `[ci] cache_paths` names folders (**Proposed**, R-328). Then the fast and full jobs restore them, each tier under its own key from `[ci] cache_key_files` (required; letters, digits and `._-/*` only, inside the checkout), and only a passing push to the default branch saves them.
 If the project adds other caching, retain all checks and verify binary digests.
-Save caches only on default branch pushes. Exclude project units and the merge-base build, except where the build tool rebuilds a unit whose sources are newer than its outputs, as Cargo does after a fresh checkout; the generated cache relies on that.
+Save caches only on default branch pushes. Exclude the merge-base build. Exclude project units too, unless the build tool rebuilds a unit whose sources are newer than its outputs, as Cargo does after a fresh checkout; the generated cache relies on that.
 Persistent hosts can retain toolchain or runner changes.
 
 ## Rules in language packs

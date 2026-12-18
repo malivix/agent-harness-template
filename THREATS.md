@@ -61,9 +61,9 @@ Use isolated workers. A Cargo source build has no fixed binary digest.
 | Asset | The running PR checks and the required result. |
 | Attacker | A reviewer submits comments during verification. A pull request author tries to plant build output for later runs. |
 | STRIDE | Denial of service, tampering |
-| Mitigation | Separate comment runs by group and job name. Recheck dismissed reviews. Require both tiers to pass. Save the opt-in build cache only after a passing push to the default branch, so a pull request can restore an entry but never write one. Accept only letters, digits and `._-/*~` in cache paths and key files, and quote the key. Rely on the build tool to rebuild the project's own units, whose checked-out sources are newer than restored outputs. |
+| Mitigation | Separate comment runs by group and job name. Recheck dismissed reviews. Require both tiers to pass. Save the opt-in build cache only after a passing push to the default branch, so a pull request can restore an entry but never write one. Accept only letters, digits and `._-/*` in cache paths and key files, keep paths inside the checkout, and quote the key. Rely on the build tool to rebuild the project's own units, whose checked-out sources are newer than restored outputs. |
 | Test | [Comment and dismissal trials](docs/plans/active/production-readiness.md#can-a-review-comment-replace-required-checks), [build cache](runner/src/sync/ci.rs) |
-| Last review | 2026-12-14 |
+| Last review | 2026-12-18 |
 
 Check the job result for the reviewed commit. A successful workflow alone cannot prove that the jobs ran.
 The owner controls required checks and review rules on the forge.

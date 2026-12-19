@@ -1884,9 +1884,10 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
     };
     let root = Path::new(".");
     let folders = expansion.folders();
-    let plan = |layout| {
+    let plan = |layout, one_run| {
         let mut project = Project::default();
         project.workspace.layout = layout;
+        project.repo.one_run_per_step = one_run;
         let mut ctx = context(root);
         ctx.project = &project;
         let mut run = input(root, &planned, &ctx, &quality, &[]);
@@ -1909,7 +1910,7 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
     };
     let row = |id: &str, words: &[&str], mark| (id.to_owned(), args(words), mark);
     assert_eq!(
-        plan(Layout::Repo),
+        plan(Layout::Repo, false),
         [row(
             "lint",
             &["lib path", "{diff_file}", "app", "changes.patch"],
@@ -1917,12 +1918,14 @@ fn ready_programs_keep_library_selection_and_literal_paths_in_both_layouts() {
         )]
     );
     assert_eq!(
-        plan(Layout::Monorepo),
+        plan(Layout::Monorepo, false),
         [
             row("lint@left", &["lib path", "app", "changes.patch"], false),
             row("lint@right", &["{diff_file}", "app", "changes.patch"], true),
         ]
     );
+    // R-332: `[repo] one_run_per_step` gives a monorepo one run with every unit.
+    assert_eq!(plan(Layout::Monorepo, true), plan(Layout::Repo, false));
 }
 
 fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {

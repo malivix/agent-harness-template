@@ -9,7 +9,7 @@ use super::Report;
 use super::init::{Who, who};
 use crate::exit::{ExitCode, HarnessError};
 
-const USAGE: &str = "usage: harness trust";
+pub(super) const USAGE: &str = "usage: harness trust";
 
 /// Runs `trust` in the current project.
 ///

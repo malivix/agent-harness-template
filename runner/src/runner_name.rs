@@ -13,18 +13,30 @@ pub const WRITTEN: &str = "cargo xtask";
 static NAME: OnceLock<String> = OnceLock::new();
 
 /// Sets the runner name from the project file found at or above `start`. A later call changes
-/// nothing; a harness with no project file, or a bad one, leaves the messages as written.
+/// nothing; a harness with no project file leaves the messages as written. A project file
+/// that does not load, such as one with a key from a newer runner, still names its runner
+/// when its `[project] runner` reads as a string, and else `harness`.
 pub fn init_from(start: &Path) {
     let Some(root) = crate::repo::harness_root(start) else {
         set("harness");
         return;
     };
-    if !root.join(crate::config::project::FILE).is_file() {
+    let path = root.join(crate::config::project::FILE);
+    if !path.is_file() {
         return;
     }
-    if let Ok(project) = crate::config::project::Project::load(&root) {
-        set(&project.project.runner);
+    match crate::config::project::Project::load(&root) {
+        Ok(project) => set(&project.project.runner),
+        Err(_) => set(&raw_runner(&path).unwrap_or_else(|| "harness".to_owned())),
     }
+}
+
+/// `[project] runner` of the TOML file at `path`, read without the project's key checks.
+fn raw_runner(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let table: toml::Table = toml::from_str(&text).ok()?;
+    let runner = table.get("project")?.get("runner")?.as_str()?.trim();
+    (!runner.is_empty()).then(|| runner.to_owned())
 }
 
 /// Sets the runner name; the first call wins.
@@ -52,6 +64,23 @@ pub fn rename_to(text: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_project_file_still_names_its_runner() {
+        let fixture = crate::fixture::Fixture::new("runner_name_raw");
+        fixture.write(
+            crate::config::project::FILE,
+            "version = 1\n[project]\nrunner = \"harness\"\n[ci]\nunknown = 1\n",
+        );
+        let path = fixture.root().join(crate::config::project::FILE);
+        crate::config::project::Project::load(fixture.root()).unwrap_err();
+        assert_eq!(raw_runner(&path).as_deref(), Some("harness"));
+        fixture.write(
+            crate::config::project::FILE,
+            "version = 1\n[ci]\nunknown = 1\n",
+        );
+        assert_eq!(raw_runner(&path), None);
+    }
 
     #[test]
     fn rename_to_swaps_every_written_name() {

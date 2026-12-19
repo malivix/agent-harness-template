@@ -245,7 +245,7 @@ Read the merge-base build time separately.
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
 | `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-a-test-or-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
-| `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
+| `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
 | `harness bench` | Runs the benchmarks and writes a JSON report under `.artifacts/bench/<time>/`. |
 | `harness accept <milestone>` | Runs every acceptance test of `harness/milestones.toml` up to that milestone, through the pack's test runner. Exit 1 when an ID has no test or a test fails. |
 | `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version ([install runbook](../runbooks/install-harness.md)). |

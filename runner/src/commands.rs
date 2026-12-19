@@ -58,6 +58,44 @@ pub(crate) fn revision_hint(pin: &str) -> Option<String> {
     ))
 }
 
+/// The usage line of command `name`, for `harness <name> --help`. A command with no usage
+/// line of its own gets the general one; an unknown command is a usage error.
+fn help(name: &str) -> Result<Report, HarnessError> {
+    let usage = match name {
+        "verify" => verify::USAGE,
+        "doctor" => doctor::USAGE,
+        "tools" => tools_install::USAGE,
+        "pinned" => pinned::USAGE,
+        "workon" => workon::USAGE,
+        "commit-msg" => commit_msg::USAGE,
+        "blocked" => blocked::USAGE,
+        "ratchet" => ratchet_update::USAGE,
+        "bench" => bench::USAGE,
+        "accept" => accept::USAGE,
+        "workspace" => workspace_cmd::USAGE,
+        "lease" => lease::USAGE,
+        "ledger" => ledger_cmd::USAGE,
+        "improve" => improve::USAGE,
+        "owner-queue" => owner_queue::USAGE,
+        "stats" => stats::USAGE,
+        "upstream" => upstream::USAGE,
+        "sync" => sync::USAGE,
+        "init" => init::USAGE,
+        "upgrade" => upgrade::USAGE,
+        "trust" => trust_cmd::USAGE,
+        "check-harness" | "check" | "version" | "help" => USAGE,
+        other => {
+            return Err(HarnessError::Usage(format!(
+                "unknown command `{other}`\n{USAGE}"
+            )));
+        }
+    };
+    Ok(Report {
+        lines: vec![usage.to_owned()],
+        code: ExitCode::Success,
+    })
+}
+
 /// What a command prints on stdout and how it ends.
 #[derive(Debug)]
 pub struct Report {
@@ -82,6 +120,12 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
             lines: vec![version()],
             code: ExitCode::Success,
         }),
+        // `link-locations` prints its own usage.
+        Some((name, [flag]))
+            if matches!(flag.as_str(), "--help" | "-h") && name != "link-locations" =>
+        {
+            help(name)
+        }
         Some((name, rest)) if name == "check-harness" => check_harness::run_harness(rest),
         Some((name, rest)) if name == "check" => check_harness::run_check(rest),
         Some((name, rest)) if name == "doctor" => doctor::run(rest),
@@ -111,5 +155,27 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
             "unknown command `{name}`\n{USAGE}"
         ))),
         None => Err(HarnessError::Usage(USAGE.to_owned())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    #[test]
+    fn each_command_prints_its_usage_for_help() {
+        let verify = run(&args(&["verify", "--help"])).unwrap();
+        assert_eq!(verify.code, ExitCode::Success);
+        assert!(verify.lines[0].starts_with("usage: cargo xtask verify <fast|full|scheduled>"));
+        assert_eq!(
+            run(&args(&["doctor", "-h"])).unwrap().lines,
+            [doctor::USAGE]
+        );
+        assert_eq!(run(&args(&["check", "--help"])).unwrap().lines, [USAGE]);
+        run(&args(&["nope", "--help"])).unwrap_err();
     }
 }

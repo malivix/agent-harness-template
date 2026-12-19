@@ -25,7 +25,7 @@ use crate::scaffold::project_file::{self, Settings};
 use crate::scaffold::source::{self, Source};
 use crate::scaffold::unfinished;
 
-const USAGE: &str = "usage: harness init [--packs <a,b>] [--layout folder|repo|monorepo|multi-repo] \
+pub(super) const USAGE: &str = "usage: harness init [--packs <a,b>] [--layout folder|repo|monorepo|multi-repo] \
                      [--vcs git|none] [--name <name>] [--owner <login>] [--from <dir>] [--yes]";
 
 /// The project file path.

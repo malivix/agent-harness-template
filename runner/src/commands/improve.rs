@@ -32,7 +32,8 @@ pub(super) const IN_FLIGHT: &str = crate::checks::in_flight::FILE;
 /// The default most proposals one run writes.
 const DEFAULT_MAX: usize = 3;
 
-const USAGE: &str = "usage: harness improve [--max <n>] [--since <YYYY-MM-DD>] [--force]";
+pub(super) const USAGE: &str =
+    "usage: harness improve [--max <n>] [--since <YYYY-MM-DD>] [--force]";
 
 fn usage(text: &str) -> HarnessError {
     HarnessError::Usage(format!("{text}\n{USAGE}"))

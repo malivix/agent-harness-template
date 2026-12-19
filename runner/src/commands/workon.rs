@@ -14,7 +14,7 @@ use crate::repo;
 
 mod workspace;
 
-const USAGE: &str =
+pub(super) const USAGE: &str =
     "usage: cargo xtask workon <type>/<name> [--from <ref>] | --list | --remove <type>/<name>";
 
 /// What the command line asks for.

@@ -27,7 +27,8 @@ use crate::scaffold::source::{self, Source};
 use crate::scaffold::upgrade::{self, Action, Planned};
 use crate::scaffold::{files, migrations};
 
-const USAGE: &str = "usage: harness upgrade [--from <dir> | <dir>] [--packs <a,b> | --check]";
+pub(super) const USAGE: &str =
+    "usage: harness upgrade [--from <dir> | <dir>] [--packs <a,b> | --check]";
 
 /// Whether the upgrade writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

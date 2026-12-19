@@ -9,7 +9,7 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 
-const USAGE: &str = "usage: harness sync [--pinned | --check [--fail-held]]";
+pub(super) const USAGE: &str = "usage: harness sync [--pinned | --check [--fail-held]]";
 
 /// Runs `sync` in the current checkout.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {

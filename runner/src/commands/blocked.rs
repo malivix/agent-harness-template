@@ -22,7 +22,7 @@ use crate::verify::{GateRecord, failure, gate_record, logs};
 use crate::{artifacts, clock, repo};
 
 /// The usage line.
-const USAGE: &str = "usage: cargo xtask blocked \"<reason>\"";
+pub(super) const USAGE: &str = "usage: cargo xtask blocked \"<reason>\"";
 
 /// The text of a heading the agent fills in.
 const FILL: &str = "fill this in";

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 
-const USAGE: &str = "usage: harness upstream <proposal.md> [--to <template-dir>]";
+pub(super) const USAGE: &str = "usage: harness upstream <proposal.md> [--to <template-dir>]";
 
 /// The export folder, relative to the template repository.
 pub(super) const FOLDER: &str = "docs/harness/upstream";

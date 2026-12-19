@@ -20,7 +20,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::{commit_message, git, repo};
 
 /// The usage line.
-const USAGE: &str = "usage: cargo xtask commit-msg <file>";
+pub(super) const USAGE: &str = "usage: cargo xtask commit-msg <file>";
 
 /// The check ID each line prints with.
 const CHECK: &str = "commits";

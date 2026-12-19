@@ -102,7 +102,7 @@ mod per_unit;
 mod workspace;
 
 /// The usage line of `verify`.
-const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
+pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
                      [--all-units | --all-crates] [--report-only] [--from-base]";
 
 /// How many log lines a failure with no parsed diagnostic prints.

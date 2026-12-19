@@ -16,7 +16,7 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::lease::{self, Taken};
 
-const USAGE: &str = "usage: harness lease take <paths...> [--ttl <n>s|m|h] [--session <id>] | \
+pub(super) const USAGE: &str = "usage: harness lease take <paths...> [--ttl <n>s|m|h] [--session <id>] | \
                      release [<paths...>] [--session <id>] | list";
 
 fn usage(text: &str) -> HarnessError {

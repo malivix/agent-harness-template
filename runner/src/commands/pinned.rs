@@ -11,7 +11,7 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 
-const USAGE: &str = "usage: cargo xtask pinned";
+pub(super) const USAGE: &str = "usage: cargo xtask pinned";
 
 /// The line printed above the section.
 const HEADER: &str = "Hard rules from AGENTS.md, after compaction:";

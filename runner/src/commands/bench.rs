@@ -12,7 +12,7 @@ use crate::clock;
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 
-const USAGE: &str = "usage: cargo xtask bench";
+pub(super) const USAGE: &str = "usage: cargo xtask bench";
 
 /// Runs `bench` in the current checkout, stamped with the current UTC time.
 ///

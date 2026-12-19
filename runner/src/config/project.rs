@@ -666,6 +666,10 @@ pub struct Repo {
     pub fast_deadline_s: Option<u32>,
     /// Variables a step keeps from the parent environment, on top of the built-in list.
     pub env_passthrough: Vec<String>,
+    /// In a monorepo, run a `{packages}` step once with every changed unit, as other layouts
+    /// do, instead of once per unit. One cargo command then builds the shared dependencies
+    /// once (**Proposed**, R-332). False (the default) keeps one row per unit.
+    pub one_run_per_step: bool,
 }
 
 /// The default harness paths of `[commits] harness_change_globs` (ruling R-11). nexo's xtask

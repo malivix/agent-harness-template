@@ -156,6 +156,10 @@ pub struct Ci {
     pub cache_paths: Vec<String>,
     /// The files whose contents name the cache, such as a lock file and a toolchain file.
     pub cache_key_files: Vec<String>,
+    /// Git glob pathspecs, such as `**/*.rs` and `Cargo.lock`. When set, a pull request
+    /// restores the build cache only if its merge commit changes a matching path, so a docs
+    /// change downloads no build. Empty (the default) always restores (**Proposed**, R-332).
+    pub cache_when_changed: Vec<String>,
     /// Full-tier steps that run in their own CI jobs, beside the `full` job, which skips
     /// them. Empty (the default) keeps every full step in the `full` job (**Proposed**, R-331).
     pub jobs: Vec<CiJob>,
@@ -264,6 +268,7 @@ impl Default for Ci {
             schedule: strings(&["17 3 * * *"]),
             cache_paths: Vec::new(),
             cache_key_files: Vec::new(),
+            cache_when_changed: Vec::new(),
             jobs: Vec::new(),
         }
     }

@@ -84,7 +84,7 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
 1. Lead with result, tier and applicable queue ID. Cite the run folder.
    For Git, give branch, commits and any PR. Require matching `head` and `clean: true` for commit results.
    Separate earlier heads, local edits, staged runs and selected `steps`.
-   Whole tiers require empty `steps` and `staged: false`.
+   Whole tiers require empty `steps`, no `skip` or `shard`, and `staged: false`.
 2. Isolate inputs. Without Git, save paths and hashes before and after each run with its log.
    Compare both sets with reviewed and delivered files. Repeat review and checks for changes.
    Save and compare each successful whole tier's snapshot. Use `.harness/state/snapshot.json` for fast and `.harness/state/snapshot-full.json` for full.

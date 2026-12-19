@@ -32,6 +32,29 @@ fn gate_record_holds_tier_head_lines() {
     assert!(read.staged);
 }
 
+/// R-331: a `--skip` or `--shard` run checks only part of its tier. It records its skipped
+/// steps and its shard, so no reader takes it for a whole tier, and it is partial, so it
+/// moves no snapshot and writes no step results. A whole run records neither.
+#[test]
+fn a_skip_or_shard_run_records_itself_as_partial() {
+    let lines = vec!["1 passed".to_owned()];
+    let skip = parse_options(&args(&["full", "--ci", "--skip", "test-all"])).unwrap();
+    let skipped = gate_record(&skip, (None, true), &lines, ExitCode::Success);
+    assert!(skip.partial());
+    assert_eq!(skipped.skip, ["test-all"]);
+    assert_eq!(skipped.shard, None);
+    let shard = parse_options(&args(&["full", "--ci", "--shard", "1/2"])).unwrap();
+    let sharded = gate_record(&shard, (None, true), &lines, ExitCode::Success);
+    assert!(shard.partial());
+    assert_eq!(sharded.shard.as_deref(), Some("1/2"));
+    let whole = parse_options(&args(&["full", "--ci"])).unwrap();
+    let record = gate_record(&whole, (None, true), &lines, ExitCode::Success);
+    assert!(!whole.partial());
+    assert!(record.skip.is_empty() && record.shard.is_none());
+    let text = serde_json::to_string(&record).unwrap();
+    assert!(!text.contains("skip") && !text.contains("shard"), "{text}");
+}
+
 #[test]
 fn clean_at_end_sees_mid_run_changes() {
     let fixture = Fixture::new("clean_at_end_sees_mid_run_changes");

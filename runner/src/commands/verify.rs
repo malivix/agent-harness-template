@@ -157,9 +157,9 @@ struct Options {
 }
 
 impl Options {
-    /// True when the run covers only part of its tier: `--step` or `--skip`.
+    /// True when the run covers only part of its tier: `--step`, `--skip` or `--shard`.
     fn partial(&self) -> bool {
-        !self.filter.is_empty() || !self.skip.is_empty()
+        !self.filter.is_empty() || !self.skip.is_empty() || self.shard.is_some()
     }
 
     fn check_pr(&self, root: &Path) -> Result<(), HarnessError> {
@@ -1764,6 +1764,10 @@ fn gate_record(
         code: code as u8,
         lines: lines.to_vec(),
         steps: options.filter.clone(),
+        skip: options.skip.clone(),
+        shard: options
+            .shard
+            .map(|(shard, shards)| format!("{shard}/{shards}")),
         staged: options.staged,
         advisory: None,
     }

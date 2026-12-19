@@ -29,6 +29,12 @@ pub struct GateRecord {
     pub lines: Vec<String>,
     /// The `--step` IDs of the run. A run limited to some steps is not a whole tier.
     pub steps: Vec<String>,
+    /// The `--skip` IDs of the run: another job runs them, so the run is not a whole tier.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<String>,
+    /// `k/n` for a `--shard` run, which ran only its part of each sharded step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shard: Option<String>,
     /// True for a `--staged` run, which reads the staged files only.
     pub staged: bool,
     /// Set when the verdict is advisory, such as `advisory: no VCS` for a checkout with no
@@ -120,6 +126,8 @@ mod tests {
                 "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped. Logs: x".to_owned(),
             ],
             steps: Vec::new(),
+            skip: Vec::new(),
+            shard: None,
             staged: false,
             advisory: None,
         }

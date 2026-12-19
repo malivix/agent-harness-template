@@ -12,7 +12,7 @@ use crate::repo;
 use crate::verify::plan::Tier;
 use crate::verify::run_step::{Deadline, Listing, OutputMode, bounded_output};
 
-const USAGE: &str = "usage: cargo xtask tools install [--skip-scheduled | --tier <fast|full|scheduled>] [--timeout-s <seconds>]";
+pub(super) const USAGE: &str = "usage: cargo xtask tools install [--skip-scheduled | --tier <fast|full|scheduled>] [--timeout-s <seconds>]";
 /// Leaves out the tools that only the scheduled tier's steps name.
 const SKIP_SCHEDULED: &str = "--skip-scheduled";
 /// A generic client name for outside requests.

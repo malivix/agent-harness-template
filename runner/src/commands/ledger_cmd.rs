@@ -15,7 +15,7 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::ledger::{self, Class, Entry};
 
-const USAGE: &str = "usage: harness ledger verify | list [--kind <kind>] | add [--kind note] \
+pub(super) const USAGE: &str = "usage: harness ledger verify | list [--kind <kind>] | add [--kind note] \
                      --check <id> --class <class> [--rule <ID>]... --summary \"<text>\"";
 
 fn usage(text: &str) -> HarnessError {

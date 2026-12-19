@@ -20,7 +20,7 @@ use crate::ratchet::{self, RatchetResult};
 use crate::record::{Finding, StepRecord, StepState};
 use crate::repo;
 
-const USAGE: &str = "usage: cargo xtask ratchet update";
+pub(super) const USAGE: &str = "usage: cargo xtask ratchet update";
 
 /// The fix of a missing step record.
 const FIX_RECORD: &str = "run cargo xtask verify full first";

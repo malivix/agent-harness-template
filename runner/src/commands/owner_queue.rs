@@ -20,7 +20,7 @@ use crate::ledger::{self, Class, Entry};
 /// The page, relative to the root.
 pub(super) const FILE: &str = "docs/owner-queue.md";
 
-const USAGE: &str = "usage: harness owner-queue add --item \"<text>\" --why \"<text>\" \
+pub(super) const USAGE: &str = "usage: harness owner-queue add --item \"<text>\" --why \"<text>\" \
                      --proposed \"<text>\" [--blocks \"<text>\"] | list | ask";
 
 const OPEN: &str = "## Open";

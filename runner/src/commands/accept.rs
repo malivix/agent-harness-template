@@ -17,7 +17,7 @@ use crate::config::milestones::{Milestone, MilestonesFile};
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
 
-const USAGE: &str = "usage: cargo xtask accept <milestone>";
+pub(super) const USAGE: &str = "usage: cargo xtask accept <milestone>";
 
 /// The tests of a milestone range.
 #[derive(Debug, PartialEq, Eq)]

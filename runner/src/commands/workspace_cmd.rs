@@ -12,7 +12,8 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::workspace::{self, Edit, Source, Workspace};
 
-const USAGE: &str = "usage: harness workspace list | check-edit <path> (at a workspace root)";
+pub(super) const USAGE: &str =
+    "usage: harness workspace list | check-edit <path> (at a workspace root)";
 
 /// The files and folders a repo may inherit from the root.
 pub(super) const INHERITED: &[&str] = &[

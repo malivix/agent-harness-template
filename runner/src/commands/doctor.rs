@@ -14,9 +14,12 @@ use crate::repo;
 use crate::verify::run_step::{Listing, capture_output};
 
 mod doctor_facts;
+mod version_gap;
 pub use doctor_facts::DoctorFacts;
 
 const INSTALL_TOOLS: &str = "cargo xtask tools install";
+/// The usage line of `doctor`.
+pub(super) const USAGE: &str = "usage: cargo xtask doctor [--quiet]";
 /// The folder `core.hooksPath` must name for the hooks to count as on, when
 /// `[git] hooks_path` of `harness/project.toml` does not say.
 #[cfg(test)]
@@ -269,9 +272,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         [] => false,
         [flag] if flag == "--quiet" => true,
         _ => {
-            return Err(HarnessError::Usage(
-                "usage: cargo xtask doctor [--quiet]".to_owned(),
-            ));
+            return Err(HarnessError::Usage(USAGE.to_owned()));
         }
     };
     let here = std::env::current_dir().unwrap_or_default();
@@ -286,6 +287,17 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             code: ExitCode::Success,
         });
     };
+    if let Some(gap) = version_gap::report(&checkout, runner_pin::RUNNING) {
+        let lines = if quiet_run {
+            vec![gap.quiet]
+        } else {
+            gap.lines
+        };
+        return Ok(Report {
+            lines,
+            code: version_gap::Gap::CODE,
+        });
+    }
     let mut facts = collect(&repo::main_checkout()?)?;
     // A project that does not load fails only the full report; `--quiet` skips the notice.
     let project = crate::config::project::trusted::load(&checkout, None);

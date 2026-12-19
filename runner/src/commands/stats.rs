@@ -17,7 +17,7 @@ use crate::ledger::{Class, Line};
 /// The smallest sample a rate is printed for.
 pub(super) const MIN_N: usize = 10;
 
-const USAGE: &str = "usage: harness stats [--since <YYYY-MM-DD>]";
+pub(super) const USAGE: &str = "usage: harness stats [--since <YYYY-MM-DD>]";
 
 /// Runs the command.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {

@@ -33,7 +33,7 @@ Each of the four states of a change needs evidence. Only the owner changes a rul
 
 ### DONE-05 Each change type meets its checklist
 
-- Rule: Before you claim done, meet every row that applies to your change. Every change must also meet DONE-02, DONE-03, [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits), [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers), [GIT-04](git-review.md#git-04-one-logical-change-per-commit-and-the-type-matches-the-diff), [GIT-06](git-review.md#git-06-pull-requests-stay-small), [AGT-02](agent-conduct.md#agt-02-stay-inside-the-plans-paths), the pack's suppression rule (HAR-04 in the rust pack) and [GIT-08](git-review.md#git-08-an-independent-review-approves-every-change). Each language pack supplement adds its own requirements.
+- Rule: Before you claim done, meet every row that applies to your change. Every change must also meet DONE-02, DONE-03, [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits), [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers), [GIT-04](git-review.md#git-04-one-logical-change-per-commit-and-the-type-matches-the-diff), [GIT-06](git-review.md#git-06-pull-requests-stay-small), [AGT-02](agent-conduct.md#agt-02-stay-inside-the-plans-paths-or-the-tasks-files), the pack's suppression rule (HAR-04 in the rust pack) and [GIT-08](git-review.md#git-08-an-independent-review-approves-every-change). Each language pack supplement adds its own requirements.
 
 | Type | Also meets |
 | --- | --- |

@@ -466,17 +466,12 @@ fn setup_cached(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<
         text += &install_step(project, TemplateUse::Tools);
         text += "\n";
     }
-    for line in &ci.setup {
-        text += "      - run: ";
-        text += line;
-        text += "\n";
-    }
-    let commands = match install {
+    let tier = match install {
         Tools::Fast => &ci.setup_fast,
         Tools::Full => &ci.setup_full,
         Tools::Improve | Tools::Scheduled => &[][..],
     };
-    for command in commands {
+    for command in ci.setup.iter().chain(tier) {
         // A quoted scalar keeps colons, comments and line breaks inside one shell step.
         text += "      - run: ";
         text += &serde_json::Value::String(command.clone()).to_string();
@@ -1489,6 +1484,29 @@ mod tests {
         for output in workflows(fixture.root(), &project) {
             assert!(output.text.contains("- run: echo custom\n"));
             assert!(!output.text.contains("timeout-minutes: 8\n"));
+        }
+    }
+
+    /// A `[ci] setup` line is one quoted YAML scalar, so a ` #` stays in the command and a
+    /// line that starts with `"` or holds `: ` still parses as one step.
+    #[test]
+    fn setup_lines_are_quoted_scalars() {
+        let fixture = crate::fixture::Fixture::new("ci_setup_quoted");
+        let mut project = pinned("https://example.test/t", Some("0.1.0"));
+        project.ci.setup = vec![
+            "cargo clippy --quiet # lint".to_owned(),
+            "\"$HOME/bin/tool\" --mode: fast".to_owned(),
+        ];
+        for output in workflows(fixture.root(), &project) {
+            for line in &project.ci.setup {
+                let quoted = serde_json::Value::String(line.clone()).to_string();
+                assert!(
+                    output.text.contains(&format!("      - run: {quoted}\n")),
+                    "{}: {line}",
+                    output.path
+                );
+                assert!(!output.text.contains(&format!("      - run: {line}\n")));
+            }
         }
     }
 

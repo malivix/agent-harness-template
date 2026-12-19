@@ -514,15 +514,25 @@ fn diff_coverage_without_merge_base_skips() {
     }
 }
 
+/// R-331: a `[[ci.jobs]]` row runs `--step <id>` and the `full` job `--skip <id>`. When the
+/// branch removes or renames that step, the row job plans it as removed, so it prints the
+/// `GATE-DIFF` row once, and the `full` job leaves it out. Neither is a usage error.
 #[test]
-fn removed_step_is_unknown_to_a_step_filter() {
+fn a_removed_step_named_by_step_or_skip_is_marked_once() {
     let mut case = Case::new(&[LAYERS]);
     case.base = Base::Copy(gates(&[FMT, LAYERS]));
     case.filter = vec!["fmt".to_owned()];
-    let error = case.plan().unwrap_err();
-    assert_eq!(error.exit_code(), ExitCode::Usage);
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["fmt"]);
+    assert_eq!(planned[0].verdict, Verdict::Removed);
+    assert!(planned[0].gate_diff);
     case.filter = vec!["layers".to_owned()];
     assert_eq!(ids(&case.plan().unwrap()), ["layers"]);
+    case.filter = Vec::new();
+    case.skip = vec!["fmt".to_owned()];
+    assert_eq!(ids(&case.plan().unwrap()), ["agents-md", "layers"]);
+    case.skip = vec!["nope".to_owned()];
+    assert_eq!(case.plan().unwrap_err().exit_code(), ExitCode::Usage);
 }
 
 /// The merge-base run passes the default copy as the branch file, so it plans the

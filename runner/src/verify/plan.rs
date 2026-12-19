@@ -125,8 +125,16 @@ pub(crate) fn plan_for_project(
     }
     let selected_dirs = all_unit_dirs(input, project);
     let candidates = harness_first(input.registry, merged(input));
-    check_filter(input.filter, &candidates)?;
-    check_filter(input.skip, &candidates)?;
+    // A step the branch removed is known too: a `[[ci.jobs]]` row names it with `--step`
+    // and the `full` job with `--skip` (R-331), and the row job prints its `GATE-DIFF` row.
+    let removed_steps = removed(input);
+    let known: Vec<&str> = candidates
+        .iter()
+        .map(|(step, _)| step.id.as_str())
+        .chain(removed_steps.iter().map(|step| step.id.as_str()))
+        .collect();
+    check_filter(input.filter, &known)?;
+    check_filter(input.skip, &known)?;
     let mut planned = Vec::new();
     for (step, gate_diff) in candidates {
         if (!input.filter.is_empty() && !input.filter.contains(&step.id))
@@ -154,16 +162,20 @@ pub(crate) fn plan_for_project(
             gate_diff,
         });
     }
-    if input.filter.is_empty() {
-        let removed = removed(input)
+    let named = |step: &Step| {
+        !input.skip.contains(&step.id)
+            && (input.filter.is_empty() || input.filter.contains(&step.id))
+    };
+    planned.extend(
+        removed_steps
             .into_iter()
-            .filter(|step| !input.skip.contains(&step.id));
-        planned.extend(removed.map(|step| PlannedStep {
-            step,
-            verdict: Verdict::Removed,
-            gate_diff: true,
-        }));
-    }
+            .filter(named)
+            .map(|step| PlannedStep {
+                step,
+                verdict: Verdict::Removed,
+                gate_diff: true,
+            }),
+    );
     Ok(planned)
 }
 
@@ -341,14 +353,10 @@ fn harness_step(id: &str) -> Step {
     }
 }
 
-/// Refuses a `--step` ID that names no candidate step.
-fn check_filter(filter: &[String], candidates: &[(Step, bool)]) -> Result<(), HarnessError> {
+/// Refuses a `--step` or `--skip` ID that names no candidate or removed step.
+fn check_filter(filter: &[String], known: &[&str]) -> Result<(), HarnessError> {
     for id in filter {
-        if !candidates.iter().any(|(step, _)| &step.id == id) {
-            let known: Vec<&str> = candidates
-                .iter()
-                .map(|(step, _)| step.id.as_str())
-                .collect();
+        if !known.contains(&id.as_str()) {
             return Err(HarnessError::Usage(format!(
                 "unknown step `{id}`; known steps: {}",
                 if known.is_empty() {

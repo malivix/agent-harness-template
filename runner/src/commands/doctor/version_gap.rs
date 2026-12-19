@@ -41,6 +41,12 @@ pub(super) fn report(root: &Path, running: &str) -> Option<Gap> {
     if pinned.is_empty() || pinned == running {
         return None;
     }
+    // The file does not load, so the pin may hold anything: print only a plain version.
+    let pinned = if plain_version(pinned) {
+        pinned
+    } else {
+        "(not a plain version)"
+    };
     let order = match (numbers(running), numbers(pinned)) {
         (Some(have), Some(want)) if have < want => "<",
         (Some(have), Some(want)) if have > want => ">",
@@ -68,6 +74,16 @@ pub(super) fn report(root: &Path, running: &str) -> Option<Gap> {
     })
 }
 
+/// Letters, digits and `.-+` only, such as `0.2.4` or `1.0.0-rc.1`: no shell or terminal
+/// control character can reach the printed report or command.
+fn plain_version(version: &str) -> bool {
+    !version.is_empty()
+        && !version.starts_with('-')
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c))
+}
+
 /// `1.2.3` as numbers; `None` for any other form, such as a pre-release suffix.
 fn numbers(version: &str) -> Option<Vec<u64>> {
     version.split('.').map(|part| part.parse().ok()).collect()
@@ -85,6 +101,10 @@ fn install_command(repo: &str, rev: &str, version: &str) -> String {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "._-/:@+~".contains(c))
     };
+    if !plain_version(version) {
+        return "install the pinned harness as the template README says, under \"Install\""
+            .to_owned();
+    }
     if !plain(repo) {
         return format!("install harness {version} as the template README says, under \"Install\"");
     }
@@ -173,5 +193,37 @@ mod tests {
             "install harness 1.0.0 as the template README says, under \"Install\""
         );
         assert!(install_command("https://x/y.git", "--bad", "1.0.0").contains("--detach v1.0.0 "));
+    }
+
+    /// The pinned version comes from a file this runner cannot read, so it may hold anything.
+    /// Only a plain version reaches the printed shell line; anything else, such as a shell
+    /// command after a `;`, prints the README pointer, and the report shows no raw pin.
+    #[test]
+    fn an_unsafe_pinned_version_is_not_printed_as_a_command() {
+        for bad in [
+            "9.9.9; touch pwned; #",
+            "9.9.9 && id",
+            "$(id)",
+            "1.0\n\u{1b}[2J",
+        ] {
+            let command = install_command("https://x/y.git", "", bad);
+            assert_eq!(
+                command,
+                "install the pinned harness as the template README says, under \"Install\"",
+                "{bad:?}"
+            );
+        }
+        let fixture = Fixture::new("doctor_version_gap_unsafe_pin");
+        fixture.write(
+            FILE,
+            "version = 1\n[project]\nrunner_version = \"9.9.9; touch pwned; #\"\n\
+             [workspace]\nvcs = \"none\"\n[harness]\ntemplate_repo = \"https://example.com/t.git\"\n\
+             [ci]\nnew_key_from_a_newer_runner = 1\n",
+        );
+        let gap = report(fixture.root(), "0.2.2").unwrap();
+        for line in gap.lines.iter().chain([&gap.quiet]) {
+            assert!(!line.contains("touch"), "{line}");
+            assert!(!line.contains("git clone"), "{line}");
+        }
     }
 }

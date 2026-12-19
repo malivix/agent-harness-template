@@ -126,9 +126,12 @@ pub(crate) fn plan_for_project(
     let selected_dirs = all_unit_dirs(input, project);
     let candidates = harness_first(input.registry, merged(input));
     check_filter(input.filter, &candidates)?;
+    check_filter(input.skip, &candidates)?;
     let mut planned = Vec::new();
     for (step, gate_diff) in candidates {
-        if !input.filter.is_empty() && !input.filter.contains(&step.id) {
+        if (!input.filter.is_empty() && !input.filter.contains(&step.id))
+            || input.skip.contains(&step.id)
+        {
             continue;
         }
         let verdict = match uses(input.root, &step) {
@@ -152,7 +155,10 @@ pub(crate) fn plan_for_project(
         });
     }
     if input.filter.is_empty() {
-        planned.extend(removed(input).into_iter().map(|step| PlannedStep {
+        let removed = removed(input)
+            .into_iter()
+            .filter(|step| !input.skip.contains(&step.id));
+        planned.extend(removed.map(|step| PlannedStep {
             step,
             verdict: Verdict::Removed,
             gate_diff: true,
@@ -321,6 +327,7 @@ fn harness_step(id: &str) -> Step {
         tool: None,
         env: std::collections::BTreeMap::new(),
         ci_env: std::collections::BTreeMap::new(),
+        shard_args: Vec::new(),
         env_passthrough: Vec::new(),
         scope: Scope::Workspace,
         packages: PackageFilter::All,

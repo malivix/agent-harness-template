@@ -230,6 +230,7 @@ mod tests {
                 tool: tool.map(str::to_owned),
                 env: BTreeMap::new(),
                 ci_env: BTreeMap::new(),
+                shard_args: Vec::new(),
                 env_passthrough: Vec::new(),
                 scope: Scope::Workspace,
                 packages: PackageFilter::All,

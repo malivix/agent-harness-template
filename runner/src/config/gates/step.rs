@@ -17,6 +17,9 @@ pub struct Step {
     pub env: BTreeMap<String, String>,
     /// Fixed values applied after `env` only for `verify --ci`.
     pub ci_env: BTreeMap<String, String>,
+    /// Arguments added to a program step in one shard of `verify --shard <k>/<n>`, with
+    /// `{shard}` as `k` and `{shards}` as `n`; empty runs the whole step in every shard.
+    pub shard_args: Vec<String>,
     /// Extra parent variables to pass to this program by exact name.
     pub env_passthrough: Vec<String>,
     /// Which crates the step covers.

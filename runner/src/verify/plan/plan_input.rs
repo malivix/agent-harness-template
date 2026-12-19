@@ -24,6 +24,8 @@ pub struct PlanInput<'a> {
     pub registry: &'a [CheckEntry],
     /// The `--step` IDs. Empty means every step.
     pub filter: &'a [String],
+    /// The `--skip` IDs: steps left out of the run. Empty leaves none out.
+    pub skip: &'a [String],
     /// The changed paths, relative to the root.
     pub changed_files: &'a [PathBuf],
     /// The changed crates.

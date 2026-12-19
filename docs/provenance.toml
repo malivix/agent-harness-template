@@ -3924,9 +3924,9 @@ reason = ""
 [[rule]]
 id = "AGT-02"
 title = "Stay inside the plan's paths"
-action = "keep"
+action = "generalize"
 target = "template/docs/standards/agent-conduct.md#AGT-02"
-reason = ""
+reason = "with no plan, a small change stays inside the files the task names (R-330, Proposed)"
 
 [[rule]]
 id = "AGT-03"

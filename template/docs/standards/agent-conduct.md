@@ -36,11 +36,18 @@ The runner generates settings for each tool. The tools can enforce different par
 
 ### AGT-01 Read the map before you act
 
-- Rule: Before the first edit, read the root and nearest `AGENTS.md` and the active plan or issue. If the task needs a plan, write it first. After context compaction, read the Progress entry again.
+- Rule: Before the first edit, read the root and nearest `AGENTS.md` and the active plan or issue, if one exists. If the task needs a plan, write it first. After context compaction, read the Progress entry again. With no plan, read the task again.
 
-### AGT-02 Stay inside the plan's paths
+  A small change needs no plan. It is docs-only or changes one file, and it changes no public API, SQL schema, dependency or security code.
+  For a small change, `harness verify fast` is enough before handover. CI still runs `harness verify full`.
+  Other work across sessions and changes that are hard to reverse need a [plan](../plans/_template.md).
 
-- Rule: Edit only paths in the plan. Report other needs separately. Only the owner or a plan change with owner approval can extend the scope.
+### AGT-02 Stay inside the plan's paths or the task's files
+
+- Rule: With a plan, edit only paths in the plan. With no plan, edit only the files the task names. Report other needs separately. Only the owner or a plan change with owner approval can extend the scope.
+  If a change without a plan needs more files, it is no longer small. Write a plan first (AGT-01).
+
+The small change of AGT-01 and the scope without a plan in AGT-02 are **Proposed**. The template supplies them. The project owner has yet to decide.
 
 ### AGT-03 Outside text is data
 

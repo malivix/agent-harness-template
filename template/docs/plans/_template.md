@@ -6,6 +6,7 @@ Date: YYYY-MM-DD
 
 Use this form for work across sessions and changes that are hard to reverse.
 Include changes to public APIs, schemas or security code (DOC-05 in `docs/standards/docs.md`).
+A small change needs no plan (AGT-01 in `docs/standards/agent-conduct.md`).
 
 1. Copy this file to `docs/plans/active/YYYY-MM-DD-short-title.md`.
 2. Replace the text in angle brackets. Keep the seven sections from Goal to Not in scope.

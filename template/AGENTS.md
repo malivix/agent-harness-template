@@ -38,11 +38,13 @@ Rules by ID are in `docs/standards/`.
 
 ## How to work
 
-1. Trace the caller. Fix the cause. Reuse existing code before adding a helper.
-2. For bugs and behavior changes, reproduce the failure first. Reuse a failing test. For missing coverage, use `write-test`.
+1. A [small change](docs/standards/agent-conduct.md#agt-01-read-the-map-before-you-act) is docs-only or one file, with no public API, SQL schema, dependency or security code change.
+   It needs no plan. Edit only the files the task names. `{{runner}} verify fast` is enough before handover.
+2. Trace the caller. Fix the cause. Reuse existing code before adding a helper.
+3. For bugs and behavior changes, reproduce the failure first. Reuse a failing test. For missing coverage, use `write-test`.
    For refactors, compare existing results before and after. For prose, check text and links.
-3. Repeat the focused check. Use `debug-a-failure` for unexpected failures.
-4. Use `ship-a-change` for commits, review and delivery.
+4. Repeat the focused check. Use `debug-a-failure` for unexpected failures.
+5. Use `ship-a-change` for commits, review and delivery.
 
 ## Rules easy to get wrong here
 

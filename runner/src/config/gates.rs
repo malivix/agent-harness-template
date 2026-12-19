@@ -189,7 +189,8 @@ fn program_input_name(name: &str) -> bool {
 }
 
 /// Keep the same meaning on workers where variable names ignore case.
-/// `shard_args` must name `{shard}`, and holds no other brace or null character.
+/// `shard_args` must name `{shard}` and `{shards}`, and holds no other brace or null
+/// character. A fixed count would leave tests in no shard when it differs from `shards`.
 fn check_shard_args(id: &str, args: &[String]) -> Result<(), String> {
     if args.is_empty() {
         return Ok(());
@@ -198,7 +199,8 @@ fn check_shard_args(id: &str, args: &[String]) -> Result<(), String> {
         let rest = arg.replace("{shards}", "").replace("{shard}", "");
         !arg.is_empty() && !rest.contains(['{', '}', '\0'])
     };
-    if !args.iter().all(plain) || !args.iter().any(|arg| arg.contains("{shard}")) {
+    let names = |name: &str| args.iter().any(|arg| arg.contains(name));
+    if !args.iter().all(plain) || !names("{shard}") || !names("{shards}") {
         return Err(format!(
             "step `{id}`: invalid `shard_args`\n\
              help: name the shard as `{{shard}}` and the count as `{{shards}}`, such as \
@@ -812,7 +814,14 @@ mod tests {
         ));
         let step = &parsed.unwrap().fast[0];
         assert_eq!(step.shard_args, ["--partition", "count:{shard}/{shards}"]);
-        for bad in ["['--all']", "['{shard}', '{other}']", "['']"] {
+        // A fixed count, such as `count:{shard}/4` in a row of 2 shards, would leave parts of
+        // the suite in no shard, so the count must be `{shards}`.
+        for bad in [
+            "['--all']",
+            "['{shard}', '{other}']",
+            "['']",
+            "['--partition', 'count:{shard}/4']",
+        ] {
             let message = config_message(parse(&format!("{PROGRAM}shard_args = {bad}\n")));
             assert!(message.contains("shard_args"), "{bad}: {message}");
         }

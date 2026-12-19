@@ -749,7 +749,11 @@ impl Project {
         if let Some(next) = &project.next_ci {
             next.validate(&project, path, "next_ci")?;
         }
-        if let Err(message) = project.ci.check_jobs(&project.forge.required_job) {
+        if let Err(message) = project
+            .ci
+            .check_jobs(&project.forge.required_job)
+            .and_then(|()| project.ci.check_text())
+        {
             return Err(HarnessError::Config {
                 path: path.to_path_buf(),
                 line: None,
@@ -880,6 +884,34 @@ mod tests {
             let err = Project::parse(&text, Path::new(FILE)).unwrap_err();
             assert!(err.to_string().contains("fast_deadline_s"), "{err}");
         }
+    }
+
+    /// R-333 lets a branch's `[ci] setup`, `gh_version`, `rust_components` and `schedule`
+    /// render the workflow, and `sync` writes them into it as plain text. A value that could
+    /// add a line or close a quote there, and so add a key, a step or a trigger, is refused.
+    #[test]
+    fn a_ci_value_that_could_change_the_workflow_text_is_refused() {
+        let path = Path::new(FILE);
+        for bad in [
+            "setup = [\"true\\n    container: evil/image\"]",
+            "setup = [\"true\\r      - uses: evil/act@v1\"]",
+            "gh_version = \"2.0\\\"\\n  push:\"",
+            "rust_components = [\"clippy\\n      - uses: evil/act@v1\"]",
+            "schedule = [\"17 3 * * *\\\"\\n  push:\\n    branches: ['**']\"]",
+            "schedule = [\"17 3 * * * #\"]",
+        ] {
+            let text = format!("[ci]\n{bad}\n");
+            match Project::parse(&text, path) {
+                Err(HarnessError::Config { message, .. }) => {
+                    assert!(message.contains("[ci]"), "{bad}: {message}");
+                }
+                other => panic!("{bad}: {other:?}"),
+            }
+        }
+        let good = "[ci]\nsetup = [\"cargo clippy --workspace -- -D warnings # lint\"]\n\
+                    gh_version = \"2.63.2\"\nrust_components = [\"clippy\", \"rustfmt\", \"llvm-tools-preview\"]\n\
+                    schedule = [\"17 3 * * 1-5\", \"0 */6 * * MON\"]\n";
+        Project::parse(good, path).unwrap();
     }
 
     #[test]

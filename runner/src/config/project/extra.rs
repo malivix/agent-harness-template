@@ -201,6 +201,47 @@ fn one() -> u32 {
 const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "scheduled"];
 
 impl Ci {
+    /// Checks the `[ci]` values that `sync` writes into the workflow as plain text: no line
+    /// break in a `setup` line, and only plain characters in `gh_version`, `rust_components`
+    /// and `schedule`, so no value can add a key, a step or a trigger (R-333).
+    ///
+    /// # Errors
+    ///
+    /// Returns the fault and its fix.
+    pub fn check_text(&self) -> Result<(), String> {
+        let fault = |key: &str, value: &str, allowed: &str| {
+            Err(format!(
+                "`[ci] {key}` value {value:?} could change the workflow text\n\
+                 help: use only {allowed}"
+            ))
+        };
+        for line in &self.setup {
+            if line.contains(['\n', '\r']) {
+                return fault("setup", line, "one line per command");
+            }
+        }
+        let plain = |value: &str, extra: &str| {
+            !value.is_empty()
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+        };
+        if !plain(&self.gh_version, ".-+") {
+            return fault("gh_version", &self.gh_version, "letters, digits and `.-+`");
+        }
+        for component in &self.rust_components {
+            if !plain(component, "-_") {
+                return fault("rust_components", component, "letters, digits and `-_`");
+            }
+        }
+        for cron in &self.schedule {
+            if !plain(cron, " */,-?") {
+                return fault("schedule", cron, "letters, digits, spaces and `*/,-?`");
+            }
+        }
+        Ok(())
+    }
+
     /// Checks `jobs`: kebab-case IDs that no other job of the workflow has, once each, at
     /// least one kebab-case step, no step in two rows, and 1 to 16 shards.
     ///

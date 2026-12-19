@@ -414,6 +414,8 @@ mod tests {
             code: 0,
             lines: Vec::new(),
             steps: Vec::new(),
+            skip: Vec::new(),
+            shard: None,
             staged: false,
             advisory: None,
         };

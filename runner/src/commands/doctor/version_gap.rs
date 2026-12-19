@@ -73,8 +73,10 @@ fn numbers(version: &str) -> Option<Vec<u64>> {
     version.split('.').map(|part| part.parse().ok()).collect()
 }
 
-/// The local install command of the pinned runner: from the template repository at the
-/// pinned commit or tag, else a pointer to the install guide.
+/// The local install command of the pinned runner: a clone of the template repository at the
+/// pinned commit or tag, built with `cargo install --path`, else a pointer to the install
+/// guide. `cargo install --git` cannot clone a SHA-256 repository, so the command clones with
+/// git, as the CI install does.
 fn install_command(repo: &str, rev: &str, version: &str) -> String {
     let plain = |value: &str| {
         !value.is_empty()
@@ -87,11 +89,14 @@ fn install_command(repo: &str, rev: &str, version: &str) -> String {
         return format!("install harness {version} as the template README says, under \"Install\"");
     }
     let at = if plain(rev) {
-        format!("--rev {rev}")
+        rev.to_owned()
     } else {
-        format!("--tag v{version}")
+        format!("v{version}")
     };
-    format!("cargo install --locked --git {repo} {at} --bin harness harness-runner")
+    format!(
+        "git clone --quiet {repo} harness-src && git -C harness-src checkout --quiet --detach {at} \
+         && (cd harness-src/runner && cargo install --locked --path . --bin harness)"
+    )
 }
 
 #[cfg(test)]
@@ -126,8 +131,9 @@ mod tests {
         );
         assert_eq!(
             lines[1],
-            "fix: cargo install --locked --git https://example.com/template.git --tag v9.1.0 \
-             --bin harness harness-runner"
+            "fix: git clone --quiet https://example.com/template.git harness-src && git -C \
+             harness-src checkout --quiet --detach v9.1.0 && (cd harness-src/runner && cargo \
+             install --locked --path . --bin harness)"
         );
         assert!(
             gap.quiet.contains("installed 0.2.2 < pinned 9.1.0"),
@@ -145,7 +151,7 @@ mod tests {
             lines[0].contains("installed 9.2.0 > pinned 9.1.0"),
             "{lines:?}"
         );
-        assert!(lines[1].contains(&format!("--rev {rev} ")), "{lines:?}");
+        assert!(lines[1].contains(&format!("--detach {rev} ")), "{lines:?}");
     }
 
     #[test]
@@ -166,9 +172,6 @@ mod tests {
             install_command("https://x/y.git; rm -rf ~", "", "1.0.0"),
             "install harness 1.0.0 as the template README says, under \"Install\""
         );
-        assert_eq!(
-            install_command("https://x/y.git", "--bad", "1.0.0"),
-            "cargo install --locked --git https://x/y.git --tag v1.0.0 --bin harness harness-runner"
-        );
+        assert!(install_command("https://x/y.git", "--bad", "1.0.0").contains("--detach v1.0.0 "));
     }
 }

@@ -29,6 +29,11 @@ If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a
 5. For a folder with no instructions, copy the example to `AGENTS.md`.
    Use the command from step 1. List any separate test commands from step 2.
    Keep local rules and approvals.
+   If the project has a rules file, replace `local rules` in line 1 of the copy
+   with its name, for example `Work here. Read the task and CONTRIBUTING.md.`
+   In a [trial with one rules file](../research/measurement/results/2026-12-19-checklist-named-file.md),
+   Claude Code read that file only when the text named it.
+   Name each rules file; more than one is not tested.
 6. In the disposable copy, add a unique label to `AGENTS.md`. Start each client
    in that folder. Ask for the label without tools. If Claude Code misses it,
    add `@AGENTS.md` on its own line in `CLAUDE.md`. Keep any existing notes.

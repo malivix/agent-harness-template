@@ -69,6 +69,8 @@ By the rule set before the run, the two forms qualify, and the line 1 form is re
 The shipped example cannot hold a file name that fits each project, so this is a sentence in the guide and not a change of the ten lines.
 One caution: the line 1 form removes the words "local rules", and this project has one rules file. The added line keeps those words and had the same result here. But neither form is tested for rules in a second place, and in Claude Code the words "local rules" without a name opened no file. A project with rules in more places must name each file. The shipped text does not change here. The decision stays with the owner.
 
+Later (2026-12-19): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) tells an adopter to name the rules file in line 1. The shipped text does not change.
+
 ## Limits
 
 - One synthetic project, one rule (a changelog line), one file name. `CONTRIBUTING.md` is a common name; a rare name or a rule that is hard to follow can give another result.

@@ -100,7 +100,7 @@ By the rules set before the run:
 Rule 2b allows the wording "`<name>` and other local rules" as an addition, and the scripts print it as met. I do not propose it; this is my decision and not the rule's. It recovered the second file in Codex only, that file has the common name, it did nothing in Claude Code, and it is not tested with a publish guard. On the one-file task it changed no time detectably (Claude Code 0.0 s, -1.6 to 1.1; Codex 0.2 s, -1.0 to 1.3), and a file other than the fault file, its test file and the changelog changed in 3 of 24 Claude Code answers against 14 of 24 with the shipped text (in each case one or two further test files, once also a source file; Codex 0 and 0).
 The guide and the shipped text do not change here. The decision stays with the owner.
 
-Later (2026-12-19): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) holds this wording with a link to this document. The shipped text does not change.
+Later (2026-12-19): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) holds this result with a link to this document. The shipped text does not change.
 
 ## Limits
 

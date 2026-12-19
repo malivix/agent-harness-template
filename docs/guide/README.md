@@ -35,8 +35,9 @@ If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a
    Claude Code read that file only when the text named it.
    Name each rules file. In a [trial with two rules files](../research/measurement/results/2026-12-19-checklist-two-rules-files.md),
    each answer followed the two rules with each file named (60 of 60).
-   With only one named in place of `local rules`, no answer followed the rule in the other file (0 of 120);
-   in Codex the shipped text gave 29 of 40.
+   With only one named in place of `local rules`, no answer followed the rule in the other file (0 of 120).
+   In Codex, with `local rules` unchanged, 29 of 40 answers followed the two rules;
+   with one name, 0 of 40 followed the other rule.
 6. In the disposable copy, add a unique label to `AGENTS.md`. Start each client
    in that folder. Ask for the label without tools. If Claude Code misses it,
    add `@AGENTS.md` on its own line in `CLAUDE.md`. Keep any existing notes.

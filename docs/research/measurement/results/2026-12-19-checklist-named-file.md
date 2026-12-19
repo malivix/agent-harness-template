@@ -71,6 +71,8 @@ One caution: the line 1 form removes the words "local rules", and this project h
 
 Later (2026-12-19): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) tells an adopter to name the rules file in line 1. The shipped text does not change.
 
+Later (2026-12-19): the [trial with two rules files](2026-12-19-checklist-two-rules-files.md) tested a second file and an uncommon name. With one name in place of `local rules`, Codex followed the rule in the other file in 0 of 40 answers against 29 of 40 with the shipped text. With each file named, each answer followed the two rules.
+
 ## Limits
 
 - One synthetic project, one rule (a changelog line), one file name. `CONTRIBUTING.md` is a common name; a rare name or a rule that is hard to follow can give another result.

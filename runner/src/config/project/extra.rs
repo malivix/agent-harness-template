@@ -120,6 +120,10 @@ pub enum ToolInstall {
 }
 
 /// `[ci]`: what the generated workflow installs before it calls the runner.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool mirrors one key of the [ci] table of harness/project.toml"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Ci {
@@ -156,6 +160,20 @@ pub struct Ci {
     pub cache_paths: Vec<String>,
     /// The files whose contents name the cache, such as a lock file and a toolchain file.
     pub cache_key_files: Vec<String>,
+    /// Git glob pathspecs, such as `**/*.rs` and `Cargo.lock`. When set, a pull request
+    /// restores the build cache only if its merge commit changes a matching path, so a docs
+    /// change downloads no build. Empty (the default) always restores (**Proposed**, R-332).
+    pub cache_when_changed: Vec<String>,
+    /// Read from the trusted copy only: let a branch's `[ci]` setup, tool, schedule, cache
+    /// and job keys ([`super::trusted::ONE_PR_KEYS`]) render the workflow in the pull request
+    /// that changes them, so one pull request carries both the key and the workflow. The
+    /// runner install and pin keys stay held. False (the default) keeps R-80 (**Proposed**,
+    /// R-333).
+    pub one_pr_changes: bool,
+    /// Start a CI run on a submitted or dismissed pull request review, so owner-approval
+    /// rows read the new review. False starts none; re-run the jobs by hand after an
+    /// approval that a gating row needs (**Proposed**, R-333). Default true.
+    pub rerun_on_review: bool,
     /// Full-tier steps that run in their own CI jobs, beside the `full` job, which skips
     /// them. Empty (the default) keeps every full step in the `full` job (**Proposed**, R-331).
     pub jobs: Vec<CiJob>,
@@ -264,6 +282,9 @@ impl Default for Ci {
             schedule: strings(&["17 3 * * *"]),
             cache_paths: Vec::new(),
             cache_key_files: Vec::new(),
+            cache_when_changed: Vec::new(),
+            one_pr_changes: false,
+            rerun_on_review: true,
             jobs: Vec::new(),
         }
     }

@@ -495,10 +495,56 @@ fn build_cache(ci: &Ci, cache: Option<&str>) -> String {
     match cache_parts(ci, cache) {
         None => String::new(),
         Some(Err(())) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_paths` or `cache_key_files`' >&2 && exit 1\n".to_owned(),
-        Some(Ok((paths, prefix))) => format!(
-            "      - uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n"
-        ),
+        Some(Ok((paths, prefix))) => match cache_inputs(ci) {
+            Err(()) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_when_changed`' >&2 && exit 1\n".to_owned(),
+            Ok(inputs) => format!(
+                "{}      - {}uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n",
+                inputs.as_ref().map_or("", |(step, _)| step.as_str()),
+                inputs.as_ref().map_or("", |(_, condition)| condition.as_str()),
+            ),
+        },
     }
+}
+
+/// The step that tells whether a pull request changes a `[ci] cache_when_changed` path, and
+/// the condition of the restore step on it (R-332). `None` when the key is empty, and `Err`
+/// for a value that could change the workflow text. A pull request checkout is a merge commit
+/// whose first parent is the base tip, so `git diff HEAD^1 HEAD` is the change. Any other
+/// event, or a checkout that is no merge commit, restores.
+fn cache_inputs(ci: &Ci) -> Result<Option<(String, String)>, ()> {
+    if ci.cache_when_changed.is_empty() {
+        return Ok(None);
+    }
+    if !ci.cache_when_changed.iter().all(|glob| plain_path(glob)) {
+        return Err(());
+    }
+    let specs: Vec<String> = ci
+        .cache_when_changed
+        .iter()
+        .map(|glob| format!("':(glob){glob}'"))
+        .collect();
+    let step = format!(
+        "      - id: build-inputs\n        run: if case \"$GITHUB_EVENT_NAME\" in pull_request*) true;; *) false;; esac \
+         && git rev-parse --verify --quiet HEAD^2 >/dev/null \
+         && git diff --quiet HEAD^1 HEAD -- {}; \
+         then echo changed=false >> \"$GITHUB_OUTPUT\"; else echo changed=true >> \"$GITHUB_OUTPUT\"; fi\n",
+        specs.join(" ")
+    );
+    Ok(Some((
+        step,
+        "if: steps.build-inputs.outputs.changed == 'true'\n        ".to_owned(),
+    )))
+}
+
+/// Letters, digits and `._-/*` only: no quote, colon, brace, space or line break can reach
+/// the workflow text. A path stays inside the checkout: no leading `/`, no `..`.
+fn plain_path(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with(['-', '/'])
+        && !value.split('/').any(|part| part == "..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*'))
 }
 
 /// The save step of a verification job: after a passing run of a push to the default
@@ -519,16 +565,7 @@ fn cache_parts(ci: &Ci, cache: Option<&str>) -> Option<Result<(String, String), 
     if ci.cache_paths.is_empty() {
         return None;
     }
-    // Letters, digits and `._-/*` only: no quote, colon, brace, space or line break can
-    // reach the workflow text. A path stays inside the checkout: no leading `/`, no `..`.
-    let plain = |value: &String| {
-        !value.is_empty()
-            && !value.starts_with(['-', '/'])
-            && !value.split('/').any(|part| part == "..")
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*'))
-    };
+    let plain = |value: &String| plain_path(value);
     if ci.cache_key_files.is_empty()
         || !ci.cache_paths.iter().all(plain)
         || !ci.cache_key_files.iter().all(plain)
@@ -664,11 +701,16 @@ fn ci(inputs: &Inputs<'_>) -> String {
     let jobs: String = specs.iter().map(|spec| job(inputs, spec)).collect();
     let needs: Vec<&str> = specs.iter().map(|spec| spec.id.as_str()).collect();
     let results = vec!["success"; needs.len()].join(" ");
+    let review = if inputs.project.ci.rerun_on_review {
+        "  pull_request_review:\n    types: [submitted, dismissed]\n"
+    } else {
+        ""
+    };
     format!(
         "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
          # CI installs the toolchain, the runner and the pinned tools and calls the runner; it holds\n\
          # no gate logic. Branch rules require only the `{required}` job.\n\
-         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted, dismissed]\n\n\
+         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n{review}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
          jobs:\n{jobs}{}\
@@ -1237,6 +1279,68 @@ mod tests {
         ci.check_jobs("check").unwrap();
     }
 
+    /// R-332: with `cache_when_changed`, the restore runs only when the pull request's merge
+    /// commit changes a matching path, or on any other event.
+    #[test]
+    fn a_pull_request_restores_the_build_only_when_a_build_input_changed() {
+        let fixture = crate::fixture::Fixture::new("ci_cache_inputs");
+        let mut project = Project::default();
+        project.ci.cache_paths = vec!["target".to_owned()];
+        project.ci.cache_key_files = vec!["Cargo.lock".to_owned()];
+        project.ci.cache_when_changed = vec!["**/*.rs".to_owned(), "Cargo.lock".to_owned()];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("      - id: build-inputs\n").count(), 2, "{ci}");
+        assert_eq!(
+            ci.matches("      - if: steps.build-inputs.outputs.changed == 'true'\n        uses: actions/cache/restore@")
+                .count(),
+            2,
+            "{ci}"
+        );
+        let line = step_command(ci, "git rev-parse --verify --quiet HEAD^2");
+        let repo = crate::fixture::Fixture::new("ci_cache_inputs_repo");
+        repo.write("Cargo.lock", "a\n");
+        repo.write("README.md", "a\n");
+        repo.git_init();
+        repo.commit("base");
+        let changed = |event: &str| {
+            let out = repo.root().join("out");
+            let status = std::process::Command::new("sh")
+                .args(["-c", line])
+                .current_dir(repo.root())
+                .env("GITHUB_EVENT_NAME", event)
+                .env("GITHUB_OUTPUT", &out)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            let text = std::fs::read_to_string(&out).unwrap();
+            std::fs::remove_file(&out).unwrap();
+            text.trim().to_owned()
+        };
+        let merge = |path: &str| {
+            repo.git(&[
+                "switch",
+                "--quiet",
+                "-c",
+                &format!("topic-{}", path.replace('/', "-")),
+            ]);
+            repo.write(path, "b\n");
+            repo.commit("change");
+            repo.git(&["switch", "--quiet", "main"]);
+            repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "-"]);
+        };
+        merge("README.md");
+        assert_eq!(changed("pull_request"), "changed=false");
+        assert_eq!(changed("push"), "changed=true");
+        merge("src/lib.rs");
+        assert_eq!(changed("pull_request"), "changed=true");
+        project.ci.cache_when_changed = vec!["a b".to_owned()];
+        let refused = workflows(fixture.root(), &project);
+        assert!(
+            text_of(&refused, ".github/workflows/ci.yml").contains("invalid `cache_when_changed`")
+        );
+    }
+
     #[test]
     fn each_tier_restores_and_saves_its_own_build_cache() {
         let fixture = crate::fixture::Fixture::new("ci_build_cache");
@@ -1313,6 +1417,22 @@ mod tests {
         assert!(ci.contains("  pull_request_review:\n    types: [submitted, dismissed]\n"));
         assert!(ci.contains("  pull_request:\n  push:\n"));
         assert_eq!(ci.matches(" verify full --ci\n").count(), 1);
+    }
+
+    /// R-333: with `rerun_on_review = false`, a review starts no run; a person re-runs the
+    /// jobs when an approval must be read again.
+    #[test]
+    fn a_review_can_start_no_run() {
+        let fixture = crate::fixture::Fixture::new("ci_review_no_rerun");
+        let mut project = Project::default();
+        project.ci.rerun_on_review = false;
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(!ci.contains("  pull_request_review:\n"), "{ci}");
+        assert!(
+            ci.contains("on:\n  pull_request:\n  push:\n    branches: [main]\n\n"),
+            "{ci}"
+        );
     }
 
     #[test]

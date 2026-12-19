@@ -32,6 +32,39 @@ pub const TRUST_KEYS: &[(&str, Option<&str>)] = &[
     ("workspace", Some("default_branch")),
 ];
 
+/// The `[ci]` keys a branch's copy renders when the trusted copy sets `[ci] one_pr_changes`
+/// (R-333): what the jobs set up and cache, never how the runner is installed or pinned
+/// (`install_harness`, `runner_fingerprint`, `runner_archive`, `require_runner_binary`,
+/// `rust_on_runner_miss`, `rust_toolchain`) and never the switch itself.
+pub const ONE_PR_KEYS: &[(&str, &str)] = &[
+    ("ci", "setup"),
+    ("ci", "setup_fast"),
+    ("ci", "setup_full"),
+    ("ci", "tool_install"),
+    ("ci", "schedule"),
+    ("ci", "gh_version"),
+    ("ci", "rust_components"),
+    ("ci", "cache_paths"),
+    ("ci", "cache_key_files"),
+    ("ci", "cache_when_changed"),
+    ("ci", "jobs"),
+    ("ci", "rerun_on_review"),
+];
+
+/// `keep` and, when the trusted table sets `[ci] one_pr_changes = true`, [`ONE_PR_KEYS`].
+fn with_one_pr<'a>(trusted: &toml::Table, keep: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    let mut all = keep.to_vec();
+    let on = trusted
+        .get("ci")
+        .and_then(|ci| ci.get("one_pr_changes"))
+        .and_then(toml::Value::as_bool)
+        == Some(true);
+    if on {
+        all.extend_from_slice(ONE_PR_KEYS);
+    }
+    all
+}
+
 /// Only CODEOWNERS uses the branch crate path. Do not list it as held in sync.
 /// Workflows, the merge-base build and `protected-diff` use the trusted directory.
 pub const RENDERED_FROM_HEAD: &[(&str, &str)] = &[("harness", "crate_dir")];
@@ -181,6 +214,7 @@ fn resolve_ci(
     if base.contains_key("next_ci") {
         Project::parse(text, &named)?;
     }
+    let keep = &with_one_pr(&base, keep)[..];
     let current = overlay(head, &base, keep);
     if current.1.is_empty() {
         return Ok(current);

@@ -568,10 +568,12 @@ To merge, the agent still needs a successful `required` result.
 **Proposed.** A submitted review comment starts no worker. Its jobs have separate names.
 Check the result of the verification run for the head commit.
 An approval, a request for changes or a review dismissal starts both tiers again.
+With `[ci] rerun_on_review = false`, a review starts no run (**Proposed**, R-333). The approval rows then read reviews from the last run, so re-run the jobs by hand when a gating row waits for an approval.
 
 ### 12.3 CI caches
 
 Generated workflows have no cache step unless `[ci] cache_paths` names folders (**Proposed**, R-328). Then the fast and full jobs restore them, each tier under its own key from `[ci] cache_key_files` (required; letters, digits and `._-/*` only, inside the checkout), and only a passing push to the default branch saves them.
+`[ci] cache_when_changed` lists git glob paths, such as `["**/*.rs", "**/Cargo.toml", "Cargo.lock"]` (**Proposed**, R-332). A pull request then restores only when its merge commit changes a matching path, so a docs change downloads no build. Every other event restores.
 If the project adds other caching, retain all checks and verify binary digests.
 Save caches only on default branch pushes. Exclude the merge-base build. Exclude project units too, unless the build tool rebuilds a unit whose sources are newer than its outputs, as Cargo does after a fresh checkout; the generated cache relies on that.
 Persistent hosts can retain toolchain or runner changes.

@@ -15,7 +15,7 @@ description: Write or change a document, prompt, plan, research note or architec
 1. Copy `docs/plans/_template.md` to `docs/plans/active/YYYY-MM-DD-<title>.md`.
 2. Complete all seven required sections. Give one proof command for each step.
 3. For a harness plan, add the verdicts and at most one lesson per batch (HAR-15).
-4. End each session with the date, last result and next step. Move a completed plan to `docs/plans/done/` with its status change.
+4. At the end of each session, replace the Progress entry with the date, last result and next step. Move a completed plan to `docs/plans/done/` with its status change.
 
 ## ADR
 
@@ -32,7 +32,8 @@ description: Write or change a document, prompt, plan, research note or architec
 ## Examine the text
 
 1. For a prompt or agent map, give `fresh-reader` the files and one question. Do not include the expected answer.
-2. Correct each ambiguity. Compare the result with the procedure. Use `harness verify fast`.
+2. Correct each ambiguity. Compare the result with the procedure.
+3. Do a plain-language pass. Read the whole text again as a new reader. Rewrite each sentence that sounds inflated, padded or formulaic in plain words, and keep its meaning. Keep commands, IDs and numbers exact. Count the words with `wc -w` and compare the count with the maximum for the doc kind (DOC-16). If a humanizer skill is installed, you can use it as an aid. Then run `harness verify fast`.
 
 ## Reporting
 

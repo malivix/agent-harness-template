@@ -202,7 +202,7 @@ const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "sched
 
 impl Ci {
     /// Checks the `[ci]` values that `sync` writes into the workflow as plain text: no line
-    /// break in a `setup` line, and only plain characters in `gh_version`, `rust_components`
+    /// break or control character in a `setup` line, and only plain characters in `gh_version`, `rust_components`
     /// and `schedule`, so no value can add a key, a step or a trigger (R-333).
     ///
     /// # Errors
@@ -216,7 +216,12 @@ impl Ci {
             ))
         };
         for line in &self.setup {
-            if line.contains(['\n', '\r']) {
+            // Control characters and the Unicode line and paragraph separators, which a
+            // YAML 1.1 reader takes as line breaks.
+            if line
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+            {
                 return fault("setup", line, "one line per command");
             }
         }

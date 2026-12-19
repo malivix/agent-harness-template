@@ -895,6 +895,9 @@ mod tests {
         for bad in [
             "setup = [\"true\\n    container: evil/image\"]",
             "setup = [\"true\\r      - uses: evil/act@v1\"]",
+            "setup = [\"true\\u0085      - uses: evil/act@v1\"]",
+            "setup = [\"true\\u2028      - uses: evil/act@v1\"]",
+            "setup = [\"true\\u0009x\"]",
             "gh_version = \"2.0\\\"\\n  push:\"",
             "rust_components = [\"clippy\\n      - uses: evil/act@v1\"]",
             "schedule = [\"17 3 * * *\\\"\\n  push:\\n    branches: ['**']\"]",

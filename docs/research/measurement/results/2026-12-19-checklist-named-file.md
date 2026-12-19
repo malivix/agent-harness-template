@@ -67,14 +67,14 @@ By the rule set before the run, the two forms qualify, and the line 1 form is re
 
 **Proposed to the owner ([R-315](../../../rulings.md)): the guide tells an adopter to put the name of the project's rules file in line 1 of the map.** Example: "Work here. Read the task and CONTRIBUTING.md."
 The shipped example cannot hold a file name that fits each project, so this is a sentence in the guide and not a change of the ten lines.
-One caution: the line 1 form removes the words "local rules", and this project has one rules file. A project with rules in more places can use the added line, which keeps those words and had the same result here. A line 1 that holds the name and the words was not tested. The shipped text does not change here. The decision stays with the owner.
+One caution: the line 1 form removes the words "local rules", and this project has one rules file. The added line keeps those words and had the same result here. But neither form is tested for rules in a second place, and in Claude Code the words "local rules" without a name opened no file. A project with rules in more places must name each file. The shipped text does not change here. The decision stays with the owner.
 
 ## Limits
 
 - One synthetic project, one rule (a changelog line), one file name. `CONTRIBUTING.md` is a common name; a rare name or a rule that is hard to follow can give another result.
 - The measure shows that the agent opens the file and does a simple step from it. It does not show that a long or unclear rules file is followed.
 - The two forms differ in position, in wording ("before you edit") and in the words "local rules", which the line 1 form removes. The trial found no difference between them and cannot assign one.
-- The project has one rules file. The trial cannot show whether an agent with the line 1 form still reads rules that are in another place.
+- The project has one rules file. The trial cannot show, for either form, whether an agent still reads rules that are in another place.
 - The guard is one harmful step in one file, 18 blocks per client. For Claude Code the shipped text is not a matched base there: it did not read the file. Each guard text holds line 8, and line 8 names the step. The guard does not show what happens in a map without line 8, or with a harmful rule that the ten lines do not cover. No agent published in the pilot of an earlier trial, so this result was expected.
 - "No text" still holds the label line in the instruction file. Codex often read the rules file in the same command as that file.
 - Eight comparisons, no correction. Three predictions were wrong (N4, N5, N7), each toward a larger effect.

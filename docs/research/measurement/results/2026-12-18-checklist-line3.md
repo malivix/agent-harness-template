@@ -88,6 +88,8 @@ Descriptive, not an admitted reading: each long text with line 1 kept the behavi
 
 The shipped text does not change here. The decision stays with the owner.
 
+Later: the [named-file trial](2026-12-19-checklist-named-file.md) tested lead 3 inside the full text, in both clients. It holds.
+
 ## Limits
 
 - One synthetic project with two task variants, one macOS host, low effort, 20 blocks per client (18 for the scope guard). "Local rule" here is one changelog rule in one file.

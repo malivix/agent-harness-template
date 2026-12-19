@@ -388,7 +388,7 @@ fn init_keeps_an_existing_ci_workflow_and_hook() {
         &read(&fixture, "harness/project.toml").replace("setup = []", "setup = [\"echo more\"]"),
     );
     crate::commands::sync::run_in(fixture.root(), crate::commands::sync::Mode::Write).unwrap();
-    assert!(read(&fixture, ".github/workflows/ci.yml").contains("run: echo more"));
+    assert!(read(&fixture, ".github/workflows/ci.yml").contains("run: \"echo more\""));
 }
 
 /// Finding 15: a link where init writes a seed file, even a broken one, is the project's.

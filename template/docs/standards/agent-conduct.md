@@ -36,7 +36,7 @@ The runner generates settings for each tool. The tools can enforce different par
 
 ### AGT-01 Read the map before you act
 
-- Rule: Before the first edit, read the root and nearest `AGENTS.md` and the active plan or issue. If the task needs a plan, write it first. After context compaction, read the last Progress entry again.
+- Rule: Before the first edit, read the root and nearest `AGENTS.md` and the active plan or issue. If the task needs a plan, write it first. After context compaction, read the Progress entry again.
 
 ### AGT-02 Stay inside the plan's paths
 

@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Only the owner changes a rule. These rules cover Markdown, skills, agent prompts, commit bodies and CLI messages. Reviewers check the text. No automatic check can verify the meaning.
+Only the owner changes a rule. These rules cover Markdown, skills, agent prompts, commit bodies and CLI messages. Reviewers check the text. No automatic check can verify the meaning. The word maximum for each doc kind and the rule against history in reference docs are in [docs.md section 11](docs.md#11-length-and-history).
 
 ## How to apply Simplified Technical English
 

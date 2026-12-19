@@ -9,6 +9,7 @@ Include changes to public APIs, schemas or security code (DOC-05 in `docs/standa
 
 1. Copy this file to `docs/plans/active/YYYY-MM-DD-short-title.md`.
 2. Replace the text in angle brackets. Keep the seven sections from Goal to Not in scope.
+   Keep the plan within its word maximum (DOC-16 in `docs/standards/docs.md`).
 3. For harness plans, keep Verdicts and Lessons. Remove optional sections that do not affect a decision.
 4. At completion, set `Status: done`. Move the file to `docs/plans/done/` in the same commit.
    For a milestone, wait for the owner to accept it first.
@@ -37,7 +38,7 @@ Check project and forge rules for required reviews.
 
 ## Progress
 
-<Add one dated entry per session.>
+<Keep one dated entry for the last session. Replace it each session. Git keeps the earlier entries.>
 
 - YYYY-MM-DD: <change>. Proof: `<command>` printed `<line>`. Next: step <N>.
 

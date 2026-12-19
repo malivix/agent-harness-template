@@ -89,6 +89,7 @@ struct RawStep {
     tool: Option<String>,
     env: Option<BTreeMap<String, String>>,
     ci_env: Option<BTreeMap<String, String>>,
+    shard_args: Option<Vec<String>>,
     env_passthrough: Option<Vec<String>>,
     #[serde(default)]
     scope: Scope,
@@ -188,6 +189,25 @@ fn program_input_name(name: &str) -> bool {
 }
 
 /// Keep the same meaning on workers where variable names ignore case.
+/// `shard_args` must name `{shard}`, and holds no other brace or null character.
+fn check_shard_args(id: &str, args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Ok(());
+    }
+    let plain = |arg: &String| {
+        let rest = arg.replace("{shards}", "").replace("{shard}", "");
+        !arg.is_empty() && !rest.contains(['{', '}', '\0'])
+    };
+    if !args.iter().all(plain) || !args.iter().any(|arg| arg.contains("{shard}")) {
+        return Err(format!(
+            "step `{id}`: invalid `shard_args`\n\
+             help: name the shard as `{{shard}}` and the count as `{{shards}}`, such as \
+             [\"--partition\", \"count:{{shard}}/{{shards}}\"]"
+        ));
+    }
+    Ok(())
+}
+
 fn check_ci_env(id: &str, values: &BTreeMap<String, String>) -> Result<(), String> {
     let mut names = BTreeSet::new();
     for (name, value) in values {
@@ -293,11 +313,12 @@ fn action(raw: &mut RawStep, registry: Option<&[CheckEntry]>) -> Result<Action, 
             if raw.args.is_some()
                 || raw.env.is_some()
                 || raw.ci_env.is_some()
+                || raw.shard_args.is_some()
                 || raw.tool.is_some()
                 || raw.env_passthrough.is_some()
             {
                 return Err(format!(
-                    "step `{id}`: a check step takes no `args`, `env`, `ci_env`, `env_passthrough` or `tool`"
+                    "step `{id}`: a check step takes no `args`, `env`, `ci_env`, `shard_args`, `env_passthrough` or `tool`"
                 ));
             }
             if registry.is_some_and(|known| checks::find(known, &check).is_none()) {
@@ -426,12 +447,14 @@ fn check_step(
     };
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
     let ci_env = raw.ci_env.unwrap_or_default();
+    let shard_args = raw.shard_args.unwrap_or_default();
     let env_passthrough = raw.env_passthrough.unwrap_or_default();
     check_timeout(&id, raw.timeout_s, &action)
         .and_then(|()| check_dir(&id, raw.dir.as_deref(), &action))
         .and_then(|()| check_packages(&id, raw.packages, raw.scope, raw.dir.as_deref()))
         .and_then(|()| check_env(&id, raw.env.as_ref()))
         .and_then(|()| check_ci_env(&id, &ci_env))
+        .and_then(|()| check_shard_args(&id, &shard_args))
         .and_then(|()| check_passthrough(&id, &env_passthrough))
         .and_then(|()| check_globs(&id, &raw.when_changed))
         .map_err(|message| (line, message))?;
@@ -441,6 +464,7 @@ fn check_step(
         tool: raw.tool,
         env: raw.env.unwrap_or_default(),
         ci_env,
+        shard_args,
         env_passthrough,
         scope: raw.scope,
         packages: raw.packages,
@@ -779,6 +803,21 @@ mod tests {
     fn rejects_brace_in_program() {
         let text = "[[fast]]\nid = \"a\"\nprogram = \"{packages}\"\ntimeout_s = 5\n";
         assert!(config_message(parse(text)).contains("program"));
+    }
+
+    #[test]
+    fn shard_args_name_the_shard_and_only_program_steps_take_them() {
+        let parsed = parse(&format!(
+            "{PROGRAM}shard_args = ['--partition', 'count:{{shard}}/{{shards}}']\n"
+        ));
+        let step = &parsed.unwrap().fast[0];
+        assert_eq!(step.shard_args, ["--partition", "count:{shard}/{shards}"]);
+        for bad in ["['--all']", "['{shard}', '{other}']", "['']"] {
+            let message = config_message(parse(&format!("{PROGRAM}shard_args = {bad}\n")));
+            assert!(message.contains("shard_args"), "{bad}: {message}");
+        }
+        let check = "[[fast]]\nid='links'\ncheck='links'\nshard_args=['{shard}']\n";
+        assert!(config_message(parse(check)).contains("shard_args"));
     }
 
     #[test]

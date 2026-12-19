@@ -60,6 +60,7 @@ With `scope = "changed-units"` and `{packages}` in `args`, a program runs once p
 One Cargo call per unit keeps the features of that unit. One call for all units can hide a missing feature.
 Other layouts run it once for all selected units.
 The runner expands `{packages}` with `[repo]` setting `package_arg`. Each `<step>@<unit>` uses the quality rows for `<step>`.
+With `[repo] one_run_per_step = true`, the step runs once with every changed unit in `{packages}`, as in other layouts, so one cargo command builds the shared dependencies once (**Proposed**, R-332). The row is then `<step>`. One `timeout_s` then covers all units, and the setting applies to the `{packages}` steps of every pack.
 
 For a Rust root with units, `init` sets `packages = "cargo"` in `[repo]`.
 Rust steps run by crate. Other units keep their steps.

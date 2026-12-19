@@ -4,7 +4,8 @@
 //! arguments hold `{packages}` runs once per changed unit, as the row `<step>@<unit>`. Each run's
 //! `{packages}` renders that one unit through `[repo] package_arg` (`{name}`, `{path}`), so a
 //! failure names its unit. The quality rows of `<step>` judge every `<step>@<unit>` row. Any
-//! other layout keeps one run with every changed unit in `{packages}`.
+//! other layout, and a monorepo with `[repo] one_run_per_step`, keeps one run with every
+//! changed unit in `{packages}`.
 
 use crate::config::project::Layout;
 use crate::exit::HarnessError;
@@ -38,7 +39,9 @@ impl Invocation<'_> {
 
 /// Select one invocation per changed unit for a per-unit program.
 pub(super) fn split<'a>(input: &'a RunInput<'_>) -> Vec<Invocation<'a>> {
-    let monorepo = input.context.project.workspace.layout == Layout::Monorepo;
+    let project = input.context.project;
+    // `[repo] one_run_per_step` (R-332) keeps one run, as in every other layout.
+    let monorepo = project.workspace.layout == Layout::Monorepo && !project.repo.one_run_per_step;
     let mut out = Vec::new();
     for planned in input.planned {
         let units = input.expansion.selected(planned.step.packages);

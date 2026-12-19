@@ -428,8 +428,23 @@ fn restore_first(project: &Project, install: Option<Tools>) -> Option<String> {
     ))
 }
 
+/// The build cache tier of the jobs of `install`: the tier name, or `None` for a job with
+/// no build cache.
+fn cache_tier(install: Tools) -> Option<&'static str> {
+    match install {
+        Tools::Fast => Some("fast"),
+        Tools::Full => Some("full"),
+        Tools::Improve | Tools::Scheduled => None,
+    }
+}
+
 /// The setup steps every job shares, up to and including the tool install command 'install'.
 fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
+    setup_cached(inputs, token, install, cache_tier(install))
+}
+
+/// [`setup`] with the build cache of `cache`, a tier or job ID, or none.
+fn setup_cached(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<&str>) -> String {
     let project = inputs.project;
     let ci = &project.ci;
     let runner = &project.project.runner;
@@ -440,7 +455,7 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
     let mut text = format!(
         "      - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n"
     );
-    text += &build_cache(ci, install);
+    text += &build_cache(ci, cache);
     if let Some(steps) = restore_first(project, Some(install)) {
         text += &gh;
         text += &steps;
@@ -476,20 +491,66 @@ fn setup(inputs: &Inputs<'_>, token: &str, install: Tools) -> String {
 /// restores the newest entry with the same files. Only a push to the default branch saves
 /// ([`build_cache_save`]), so a pull request cannot change what later runs restore (section
 /// 12.3). A value that could change the workflow text gives a failing step instead.
-fn build_cache(ci: &Ci, install: Tools) -> String {
-    match cache_parts(ci, install) {
+fn build_cache(ci: &Ci, cache: Option<&str>) -> String {
+    match cache_parts(ci, cache) {
         None => String::new(),
         Some(Err(())) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_paths` or `cache_key_files`' >&2 && exit 1\n".to_owned(),
-        Some(Ok((paths, prefix))) => format!(
-            "      - uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n"
-        ),
+        Some(Ok((paths, prefix))) => match cache_inputs(ci) {
+            Err(()) => "      - run: printf '%s%s\\n' 'build-cache:' ' invalid `cache_when_changed`' >&2 && exit 1\n".to_owned(),
+            Ok(inputs) => format!(
+                "{}      - {}uses: {RESTORE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n          restore-keys: |\n            {prefix}\n",
+                inputs.as_ref().map_or("", |(step, _)| step.as_str()),
+                inputs.as_ref().map_or("", |(_, condition)| condition.as_str()),
+            ),
+        },
     }
+}
+
+/// The step that tells whether a pull request changes a `[ci] cache_when_changed` path, and
+/// the condition of the restore step on it (R-332). `None` when the key is empty, and `Err`
+/// for a value that could change the workflow text. A pull request checkout is a merge commit
+/// whose first parent is the base tip, so `git diff HEAD^1 HEAD` is the change. Any other
+/// event, or a checkout that is no merge commit, restores.
+fn cache_inputs(ci: &Ci) -> Result<Option<(String, String)>, ()> {
+    if ci.cache_when_changed.is_empty() {
+        return Ok(None);
+    }
+    if !ci.cache_when_changed.iter().all(|glob| plain_path(glob)) {
+        return Err(());
+    }
+    let specs: Vec<String> = ci
+        .cache_when_changed
+        .iter()
+        .map(|glob| format!("':(glob){glob}'"))
+        .collect();
+    let step = format!(
+        "      - id: build-inputs\n        run: if case \"$GITHUB_EVENT_NAME\" in pull_request*) true;; *) false;; esac \
+         && git rev-parse --verify --quiet HEAD^2 >/dev/null \
+         && git diff --quiet HEAD^1 HEAD -- {}; \
+         then echo changed=false >> \"$GITHUB_OUTPUT\"; else echo changed=true >> \"$GITHUB_OUTPUT\"; fi\n",
+        specs.join(" ")
+    );
+    Ok(Some((
+        step,
+        "if: steps.build-inputs.outputs.changed == 'true'\n        ".to_owned(),
+    )))
+}
+
+/// Letters, digits and `._-/*` only: no quote, colon, brace, space or line break can reach
+/// the workflow text. A path stays inside the checkout: no leading `/`, no `..`.
+fn plain_path(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with(['-', '/'])
+        && !value.split('/').any(|part| part == "..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*'))
 }
 
 /// The save step of a verification job: after a passing run of a push to the default
 /// branch, the only push event the workflow has.
-fn build_cache_save(ci: &Ci, install: Tools) -> String {
-    match cache_parts(ci, install) {
+fn build_cache_save(ci: &Ci, cache: Option<&str>) -> String {
+    match cache_parts(ci, cache) {
         Some(Ok((paths, prefix))) => format!(
             "      - if: github.event_name == 'push'\n        uses: {SAVE}\n        with:\n          path: |\n{paths}          key: \"{prefix}${{{{ github.sha }}}}\"\n"
         ),
@@ -499,25 +560,12 @@ fn build_cache_save(ci: &Ci, install: Tools) -> String {
 
 /// The path lines and key prefix of the cache, `None` when the job has none, and `Err` for a
 /// value that is empty or could change the workflow text.
-fn cache_parts(ci: &Ci, install: Tools) -> Option<Result<(String, String), ()>> {
-    let tier = match install {
-        Tools::Fast => "fast",
-        Tools::Full => "full",
-        Tools::Improve | Tools::Scheduled => return None,
-    };
+fn cache_parts(ci: &Ci, cache: Option<&str>) -> Option<Result<(String, String), ()>> {
+    let tier = cache?;
     if ci.cache_paths.is_empty() {
         return None;
     }
-    // Letters, digits and `._-/*` only: no quote, colon, brace, space or line break can
-    // reach the workflow text. A path stays inside the checkout: no leading `/`, no `..`.
-    let plain = |value: &String| {
-        !value.is_empty()
-            && !value.starts_with(['-', '/'])
-            && !value.split('/').any(|part| part == "..")
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/' | '*'))
-    };
+    let plain = |value: &String| plain_path(value);
     if ci.cache_key_files.is_empty()
         || !ci.cache_paths.iter().all(plain)
         || !ci.cache_key_files.iter().all(plain)
@@ -558,43 +606,120 @@ fn job_header(id: &str, condition: &str) -> String {
     )
 }
 
-fn job(inputs: &Inputs<'_>, tier: &str, minutes: u32) -> String {
-    let install = if tier == "fast" {
-        Tools::Fast
-    } else {
-        Tools::Full
-    };
+/// One verification job: `id` names it, `install` picks its setup and tools, `cache` its
+/// build cache key and `verify` the arguments after `verify`. Only a job that `saves` writes
+/// the build cache, so the shards of one `[[ci.jobs]]` row do not race for one key.
+struct VerifyJob<'a> {
+    id: String,
+    install: Tools,
+    cache: &'a str,
+    verify: String,
+    saves: bool,
+    minutes: u32,
+}
+
+fn job(inputs: &Inputs<'_>, spec: &VerifyJob<'_>) -> String {
     let runner = &inputs.project.project.runner;
+    let cache = Some(spec.cache);
+    let save = if spec.saves {
+        build_cache_save(&inputs.project.ci, cache)
+    } else {
+        String::new()
+    };
     format!(
-        "{}    runs-on: {}\n    timeout-minutes: {minutes}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
-         \x20     - run: {runner} verify {tier} --ci\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
-         {}\
-         \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{tier}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
-        job_header(tier, ""),
+        "{}    runs-on: {}\n    timeout-minutes: {}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
+         \x20     - run: {runner} verify {}\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
+         {save}\
+         \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
+        job_header(&spec.id, ""),
         runs_on(inputs),
-        setup(inputs, "${{ github.token }}", install),
-        build_cache_save(&inputs.project.ci, install),
+        spec.minutes,
+        setup_cached(inputs, "${{ github.token }}", spec.install, cache),
+        spec.verify,
+        spec.id,
     )
+}
+
+/// The verification jobs: `fast`, `full` with `--skip` for each step of `[[ci.jobs]]`, and
+/// one job per row and shard (R-331). Every full step runs in exactly one of them.
+fn verify_jobs(ci: &Ci) -> Vec<VerifyJob<'_>> {
+    let mut full = "full --ci".to_owned();
+    for step in ci.jobs.iter().flat_map(|job| &job.steps) {
+        full += " --skip ";
+        full += step;
+    }
+    let mut jobs = vec![
+        VerifyJob {
+            id: "fast".to_owned(),
+            install: Tools::Fast,
+            cache: "fast",
+            verify: "fast --ci".to_owned(),
+            saves: true,
+            minutes: 60,
+        },
+        VerifyJob {
+            id: "full".to_owned(),
+            install: Tools::Full,
+            cache: "full",
+            verify: full,
+            saves: true,
+            minutes: 120,
+        },
+    ];
+    for row in &ci.jobs {
+        let mut steps = String::new();
+        for step in &row.steps {
+            steps += " --step ";
+            steps += step;
+        }
+        for shard in 1..=row.shards {
+            let (id, verify) = if row.shards > 1 {
+                (
+                    format!("{}-{shard}", row.id),
+                    format!("full --ci{steps} --shard {shard}/{}", row.shards),
+                )
+            } else {
+                (row.id.clone(), format!("full --ci{steps}"))
+            };
+            jobs.push(VerifyJob {
+                id,
+                install: Tools::Full,
+                cache: &row.id,
+                verify,
+                saves: shard == 1,
+                minutes: 120,
+            });
+        }
+    }
+    jobs
 }
 
 fn ci(inputs: &Inputs<'_>) -> String {
     let branch = inputs.default_branch();
     let required = &inputs.project.forge.required_job;
+    let specs = verify_jobs(&inputs.project.ci);
+    let jobs: String = specs.iter().map(|spec| job(inputs, spec)).collect();
+    let needs: Vec<&str> = specs.iter().map(|spec| spec.id.as_str()).collect();
+    let results = vec!["success"; needs.len()].join(" ");
+    let review = if inputs.project.ci.rerun_on_review {
+        "  pull_request_review:\n    types: [submitted, dismissed]\n"
+    } else {
+        ""
+    };
     format!(
         "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
          # CI installs the toolchain, the runner and the pinned tools and calls the runner; it holds\n\
          # no gate logic. Branch rules require only the `{required}` job.\n\
-         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted, dismissed]\n\n\
+         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n{review}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
-         jobs:\n{}{}{}\
-         {}    needs: [fast, full]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
-         \x20     - run: test \"$RESULTS\" = \"success success\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
+         jobs:\n{jobs}{}\
+         {}    needs: [{}]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
+         \x20     - run: test \"$RESULTS\" = \"{results}\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
         comment_suffix(),
-        job(inputs, "fast", 60),
-        job(inputs, "full", 120),
         upgrade_job(inputs),
         job_header(required, "always() && "),
+        needs.join(", "),
         required_runs_on(inputs),
     )
 }
@@ -1055,6 +1180,167 @@ mod tests {
         assert!(!text_of(&outputs, ".github/workflows/ci.yml").contains("actions/cache"));
     }
 
+    fn job_text<'a>(ci: &'a str, id: &str) -> &'a str {
+        let start = ci
+            .find(&format!("\n  {id}:\n"))
+            .unwrap_or_else(|| panic!("no job {id}: {ci}"));
+        let rest = &ci[start + 1..];
+        let end = rest.find("\n\n").unwrap_or(rest.len());
+        &rest[..end]
+    }
+
+    /// R-331: each `[[ci.jobs]]` row is a job per shard beside `full`, which skips its steps,
+    /// so every full step runs in exactly one job; `check` needs every verification job.
+    #[test]
+    fn ci_jobs_run_their_steps_beside_full() {
+        let fixture = crate::fixture::Fixture::new("ci_jobs");
+        let mut project = Project::default();
+        project.ci.cache_paths = vec!["target".to_owned()];
+        project.ci.cache_key_files = vec!["Cargo.lock".to_owned()];
+        project.ci.jobs = vec![
+            crate::config::project::CiJob {
+                id: "integrity".to_owned(),
+                steps: vec!["test-integrity".to_owned()],
+                shards: 1,
+            },
+            crate::config::project::CiJob {
+                id: "tests".to_owned(),
+                steps: vec!["test-all".to_owned(), "diff-coverage".to_owned()],
+                shards: 2,
+            },
+        ];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let full = job_text(ci, "full");
+        assert!(
+            full.contains(
+                " verify full --ci --skip test-integrity --skip test-all --skip diff-coverage\n"
+            ),
+            "{full}"
+        );
+        let integrity = job_text(ci, "integrity");
+        assert!(
+            integrity.contains(" verify full --ci --step test-integrity\n"),
+            "{integrity}"
+        );
+        assert!(
+            integrity.contains("name: verify-logs-integrity\n"),
+            "{integrity}"
+        );
+        assert!(integrity.contains("build-integrity-"), "{integrity}");
+        for shard in [1, 2] {
+            let text = job_text(ci, &format!("tests-{shard}"));
+            assert!(
+                text.contains(&format!(
+                    " verify full --ci --step test-all --step diff-coverage --shard {shard}/2\n"
+                )),
+                "{text}"
+            );
+            assert!(
+                text.contains(&format!("name: tests-{shard}${{{{")),
+                "{text}"
+            );
+            assert!(text.contains("key: \"build-tests-"), "{text}");
+            assert_eq!(text.contains(SAVE), shard == 1, "{text}");
+        }
+        assert!(
+            ci.contains("    needs: [fast, full, integrity, tests-1, tests-2]\n"),
+            "{ci}"
+        );
+        assert!(
+            ci.contains("run: test \"$RESULTS\" = \"success success success success success\"\n"),
+            "{ci}"
+        );
+    }
+
+    #[test]
+    fn ci_jobs_refuse_a_clash_or_a_bad_row() {
+        let row = |id: &str, steps: &[&str], shards: u32| crate::config::project::CiJob {
+            id: id.to_owned(),
+            steps: steps.iter().map(|step| (*step).to_owned()).collect(),
+            shards,
+        };
+        let mut ci = Ci::default();
+        for jobs in [
+            vec![row("full", &["a"], 1)],
+            vec![row("check", &["a"], 1)],
+            vec![row("Bad_Id", &["a"], 1)],
+            vec![row("a", &[], 1)],
+            vec![row("a", &["x y"], 1)],
+            vec![row("a", &["x"], 0)],
+            vec![row("a", &["x"], 17)],
+            vec![row("a", &["x"], 1), row("b", &["x"], 1)],
+            vec![row("a", &["x"], 2), row("a-1", &["y"], 1)],
+        ] {
+            ci.jobs = jobs;
+            assert!(ci.check_jobs("check").is_err(), "{:?}", ci.jobs);
+        }
+        ci.jobs = vec![row("tests", &["test-all"], 2)];
+        ci.check_jobs("check").unwrap();
+    }
+
+    /// R-332: with `cache_when_changed`, the restore runs only when the pull request's merge
+    /// commit changes a matching path, or on any other event.
+    #[test]
+    fn a_pull_request_restores_the_build_only_when_a_build_input_changed() {
+        let fixture = crate::fixture::Fixture::new("ci_cache_inputs");
+        let mut project = Project::default();
+        project.ci.cache_paths = vec!["target".to_owned()];
+        project.ci.cache_key_files = vec!["Cargo.lock".to_owned()];
+        project.ci.cache_when_changed = vec!["**/*.rs".to_owned(), "Cargo.lock".to_owned()];
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert_eq!(ci.matches("      - id: build-inputs\n").count(), 2, "{ci}");
+        assert_eq!(
+            ci.matches("      - if: steps.build-inputs.outputs.changed == 'true'\n        uses: actions/cache/restore@")
+                .count(),
+            2,
+            "{ci}"
+        );
+        let line = step_command(ci, "git rev-parse --verify --quiet HEAD^2");
+        let repo = crate::fixture::Fixture::new("ci_cache_inputs_repo");
+        repo.write("Cargo.lock", "a\n");
+        repo.write("README.md", "a\n");
+        repo.git_init();
+        repo.commit("base");
+        let changed = |event: &str| {
+            let out = repo.root().join("out");
+            let status = std::process::Command::new("sh")
+                .args(["-c", line])
+                .current_dir(repo.root())
+                .env("GITHUB_EVENT_NAME", event)
+                .env("GITHUB_OUTPUT", &out)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            let text = std::fs::read_to_string(&out).unwrap();
+            std::fs::remove_file(&out).unwrap();
+            text.trim().to_owned()
+        };
+        let merge = |path: &str| {
+            repo.git(&[
+                "switch",
+                "--quiet",
+                "-c",
+                &format!("topic-{}", path.replace('/', "-")),
+            ]);
+            repo.write(path, "b\n");
+            repo.commit("change");
+            repo.git(&["switch", "--quiet", "main"]);
+            repo.git(&["merge", "--quiet", "--no-ff", "--no-edit", "-"]);
+        };
+        merge("README.md");
+        assert_eq!(changed("pull_request"), "changed=false");
+        assert_eq!(changed("push"), "changed=true");
+        merge("src/lib.rs");
+        assert_eq!(changed("pull_request"), "changed=true");
+        project.ci.cache_when_changed = vec!["a b".to_owned()];
+        let refused = workflows(fixture.root(), &project);
+        assert!(
+            text_of(&refused, ".github/workflows/ci.yml").contains("invalid `cache_when_changed`")
+        );
+    }
+
     #[test]
     fn each_tier_restores_and_saves_its_own_build_cache() {
         let fixture = crate::fixture::Fixture::new("ci_build_cache");
@@ -1131,6 +1417,22 @@ mod tests {
         assert!(ci.contains("  pull_request_review:\n    types: [submitted, dismissed]\n"));
         assert!(ci.contains("  pull_request:\n  push:\n"));
         assert_eq!(ci.matches(" verify full --ci\n").count(), 1);
+    }
+
+    /// R-333: with `rerun_on_review = false`, a review starts no run; a person re-runs the
+    /// jobs when an approval must be read again.
+    #[test]
+    fn a_review_can_start_no_run() {
+        let fixture = crate::fixture::Fixture::new("ci_review_no_rerun");
+        let mut project = Project::default();
+        project.ci.rerun_on_review = false;
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(!ci.contains("  pull_request_review:\n"), "{ci}");
+        assert!(
+            ci.contains("on:\n  pull_request:\n  push:\n    branches: [main]\n\n"),
+            "{ci}"
+        );
     }
 
     #[test]

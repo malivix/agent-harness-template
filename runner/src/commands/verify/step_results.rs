@@ -15,7 +15,7 @@ pub(super) fn collect(options: &Options, rows: &[Row]) -> Option<String> {
         || options.level != Level::Top
         || options.staged
         || options.rows != Rows::Gate
-        || !options.filter.is_empty()
+        || options.partial()
         || options
             .base_result
             .is_some_and(|code| code != ExitCode::Success)

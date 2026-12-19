@@ -89,6 +89,8 @@ pub(super) fn run(
         BasePlan::BaseCore { sha, steps } => {
             let core = Options {
                 filter: steps.clone(),
+                skip: Vec::new(),
+                shard: None,
                 ..options.clone()
             };
             let gate = gate_from_base(root, &core, vars, &sha)?;
@@ -272,7 +274,10 @@ fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, Har
     if harness.crate_dir.trim_matches('/').is_empty() {
         return Ok(BaseFacts {
             engine: base::Engine::Installed,
-            core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+            core_steps: without(
+                base::core_steps(text.as_deref(), options.tier, &options.filter),
+                &options.skip,
+            ),
             merge_base: Some(merge_base),
             ..BaseFacts::default()
         });
@@ -283,9 +288,18 @@ fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, Har
         engine: base::Engine::Crate,
         base_has_xtask: git::has_path(root, &merge_base, &manifest)?,
         base_has_base_run: git::has_path(root, &merge_base, &base_run)?,
-        core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+        core_steps: without(
+            base::core_steps(text.as_deref(), options.tier, &options.filter),
+            &options.skip,
+        ),
         merge_base: Some(merge_base),
     })
+}
+
+/// `steps` without the `--skip` IDs: another CI job runs those core steps.
+fn without(mut steps: Vec<String>, skip: &[String]) -> Vec<String> {
+    steps.retain(|id| !skip.contains(id));
+    steps
 }
 
 /// Builds the merge base in [`reserve_checkout`] and runs its core steps. The worktree is removed
@@ -851,6 +865,25 @@ mod tests {
         );
     }
 
+    /// R-331: the `full` job's `--skip` and a `[[ci.jobs]]` row's `--step` split the core
+    /// steps of the merge-base run, so each runs at the merge base in exactly one job.
+    #[test]
+    fn skip_and_step_split_the_merge_base_core_steps() {
+        let text = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                    [[full]]\nid = \"commits\"\ncheck = \"commits\"\n\
+                    [[full]]\nid = \"test-integrity\"\ncheck = \"test-integrity\"\n\
+                    [[full]]\nid = \"protected-diff\"\ncheck = \"protected-diff\"\n\
+                    [[full]]\nid = \"test-all\"\nprogram = \"cargo\"\ntimeout_s = 9\n";
+        let moved = vec!["test-integrity".to_owned(), "test-all".to_owned()];
+        let full = without(base::core_steps(Some(text), Tier::Full, &[]), &moved);
+        let own = base::core_steps(Some(text), Tier::Full, &moved);
+        assert_eq!(full, ["commits", "protected-diff"]);
+        assert_eq!(own, ["test-integrity"]);
+        let mut all = [full, own].concat();
+        all.sort();
+        assert_eq!(all, ["commits", "protected-diff", "test-integrity"]);
+    }
+
     #[test]
     fn base_args_forward_the_run() {
         let options = Options {
@@ -858,6 +891,8 @@ mod tests {
             staged: false,
             ci: true,
             filter: vec!["test-all".to_owned()],
+            skip: Vec::new(),
+            shard: None,
             crates: CrateScope::All,
             rows: Rows::Gate,
             level: Level::Top,

@@ -120,6 +120,10 @@ pub enum ToolInstall {
 }
 
 /// `[ci]`: what the generated workflow installs before it calls the runner.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool mirrors one key of the [ci] table of harness/project.toml"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Ci {
@@ -156,6 +160,108 @@ pub struct Ci {
     pub cache_paths: Vec<String>,
     /// The files whose contents name the cache, such as a lock file and a toolchain file.
     pub cache_key_files: Vec<String>,
+    /// Git glob pathspecs, such as `**/*.rs` and `Cargo.lock`. When set, a pull request
+    /// restores the build cache only if its merge commit changes a matching path, so a docs
+    /// change downloads no build. Empty (the default) always restores (**Proposed**, R-332).
+    pub cache_when_changed: Vec<String>,
+    /// Read from the trusted copy only: let a branch's `[ci]` setup, tool, schedule, cache
+    /// and job keys ([`super::trusted::ONE_PR_KEYS`]) render the workflow in the pull request
+    /// that changes them, so one pull request carries both the key and the workflow. The
+    /// runner install and pin keys stay held. False (the default) keeps R-80 (**Proposed**,
+    /// R-333).
+    pub one_pr_changes: bool,
+    /// Start a CI run on a submitted or dismissed pull request review, so owner-approval
+    /// rows read the new review. False starts none; re-run the jobs by hand after an
+    /// approval that a gating row needs (**Proposed**, R-333). Default true.
+    pub rerun_on_review: bool,
+    /// Full-tier steps that run in their own CI jobs, beside the `full` job, which skips
+    /// them. Empty (the default) keeps every full step in the `full` job (**Proposed**, R-331).
+    pub jobs: Vec<CiJob>,
+}
+
+/// One `[[ci.jobs]]` row: a CI job that runs some full-tier steps in parallel with the
+/// `full` job.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CiJob {
+    /// The job ID, in kebab case. With `shards` over 1 the jobs are `<id>-1` to `<id>-<n>`.
+    pub id: String,
+    /// The full-tier step IDs the job runs, with `verify full --ci --step <id>`.
+    pub steps: Vec<String>,
+    /// How many jobs share the steps, each with `--shard <k>/<n>`; 1 (the default) is one job.
+    #[serde(default = "one")]
+    pub shards: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// The job IDs the generated workflow writes itself; a `[[ci.jobs]]` row may not take one.
+const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "scheduled"];
+
+impl Ci {
+    /// Checks `jobs`: kebab-case IDs that no other job of the workflow has, once each, at
+    /// least one kebab-case step, no step in two rows, and 1 to 16 shards.
+    ///
+    /// # Errors
+    ///
+    /// Returns the fault and its fix.
+    pub fn check_jobs(&self, required_job: &str) -> Result<(), String> {
+        let mut ids = Vec::new();
+        let mut steps = Vec::new();
+        for job in &self.jobs {
+            let names: Vec<String> = if job.shards > 1 {
+                (1..=job.shards)
+                    .map(|k| format!("{}-{k}", job.id))
+                    .collect()
+            } else {
+                vec![job.id.clone()]
+            };
+            if !crate::config::gates::is_kebab(&job.id)
+                || names
+                    .iter()
+                    .any(|name| FIXED_JOBS.contains(&name.as_str()) || name == required_job)
+            {
+                return Err(format!(
+                    "`[[ci.jobs]]` id `{}` must be kebab case and not a job the workflow \
+                     already has ({}, {required_job})",
+                    job.id,
+                    FIXED_JOBS.join(", ")
+                ));
+            }
+            if !(1..=16).contains(&job.shards) {
+                return Err(format!(
+                    "`[[ci.jobs]]` `{}`: set `shards` to 1 to 16",
+                    job.id
+                ));
+            }
+            if job.steps.is_empty()
+                || !job
+                    .steps
+                    .iter()
+                    .all(|id| crate::config::gates::is_kebab(id))
+            {
+                return Err(format!(
+                    "`[[ci.jobs]]` `{}`: name one or more full-tier step IDs in `steps`",
+                    job.id
+                ));
+            }
+            for name in names {
+                if ids.contains(&name) {
+                    return Err(format!("`[[ci.jobs]]`: job `{name}` appears twice"));
+                }
+                ids.push(name);
+            }
+            for step in &job.steps {
+                if steps.contains(step) {
+                    return Err(format!("`[[ci.jobs]]`: step `{step}` is in two jobs"));
+                }
+                steps.push(step.clone());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for Ci {
@@ -176,6 +282,10 @@ impl Default for Ci {
             schedule: strings(&["17 3 * * *"]),
             cache_paths: Vec::new(),
             cache_key_files: Vec::new(),
+            cache_when_changed: Vec::new(),
+            one_pr_changes: false,
+            rerun_on_review: true,
+            jobs: Vec::new(),
         }
     }
 }

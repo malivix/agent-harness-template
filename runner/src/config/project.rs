@@ -16,7 +16,7 @@ use crate::exit::HarnessError;
 mod extra;
 mod next_ci;
 mod runner_upgrade;
-pub use extra::{Ci, Forge, Owner, Quality, TestList, ToolInstall};
+pub use extra::{Ci, CiJob, Forge, Owner, Quality, TestList, ToolInstall};
 pub use next_ci::NextCi;
 pub(crate) use next_ci::{is_archive_pin, is_digest};
 pub(crate) use runner_upgrade::check_staged;
@@ -666,6 +666,10 @@ pub struct Repo {
     pub fast_deadline_s: Option<u32>,
     /// Variables a step keeps from the parent environment, on top of the built-in list.
     pub env_passthrough: Vec<String>,
+    /// In a monorepo, run a `{packages}` step once with every changed unit, as other layouts
+    /// do, instead of once per unit. One cargo command then builds the shared dependencies
+    /// once (**Proposed**, R-332). False (the default) keeps one row per unit.
+    pub one_run_per_step: bool,
 }
 
 /// The default harness paths of `[commits] harness_change_globs` (ruling R-11). nexo's xtask
@@ -744,6 +748,13 @@ impl Project {
         }
         if let Some(next) = &project.next_ci {
             next.validate(&project, path, "next_ci")?;
+        }
+        if let Err(message) = project.ci.check_jobs(&project.forge.required_job) {
+            return Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message,
+            });
         }
         if let Some(files) = project.agents.agent_files.clone() {
             project.docs.agent_files = files;

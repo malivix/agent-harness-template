@@ -277,6 +277,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `tool` | string | A key in `harness/tools.toml`. A missing or wrong version exits 4. |
 | `env` | table of strings | Fixed values for the program. These override inherited values. |
 | `ci_env` | table of strings | With `--ci`, apply these after `env`. Use fixed, nonsecret values. Keep names unique across case. |
+| `shard_args` | list of strings | Program steps only. Added to `args` in a `verify --shard <k>/<n>` run, with `{shard}` as `k` and `{shards}` as `n`, such as `["--partition", "count:{shard}/{shards}"]` for nextest. Without it the step runs whole in every shard. |
 | `scope` | `"workspace"` or `"changed-units"` | Default `"workspace"`. |
 | `packages` | `"all"` or `"lib"` | Default `"all"`. `"lib"` keeps only changed units with a library target, and needs `scope = "changed-units"`. |
 | `when_changed` | list of globs | Skip unless a changed path matches. |
@@ -490,8 +491,9 @@ Under Codex, start a separate read-only run with the same prompt file.
 | Job | Runs |
 | --- | --- |
 | `fast` | `harness verify fast --ci` |
-| `full` | `harness verify full --ci`. The only job that runs `defer_to_ci` steps |
-| `required` | Uses `always()` on verification runs. Fails unless `fast` and `full` succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
+| `full` | `harness verify full --ci`, with `--skip <id>` for each step of `[[ci.jobs]]`. Only full-tier jobs run `defer_to_ci` steps |
+| each `[[ci.jobs]]` row | `harness verify full --ci --step <id>...` beside `full` (**Proposed**, R-331). With `shards = n`, jobs `<id>-1` to `<id>-<n>` each add `--shard <k>/<n>`. Each row has its own build cache key; only its first shard saves it |
+| `required` | Uses `always()` on verification runs. Fails unless every verification job succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
 | scheduled | `harness verify scheduled --ci` nightly and weekly. Reports failures as described in [section 7](#7-quality-gate) |
 
 - The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
@@ -500,6 +502,18 @@ Under Codex, start a separate read-only run with the same prompt file.
 - Actions use commit IDs. Checkout includes full history for the merge base.
 - Only the owner changes default branch rules. Require `required` and linear history (`ruleset:linear-history`).
   The owner can require signed commits.
+
+A slow full step can leave the `full` job for one of its own. Name it in `harness/project.toml`:
+
+```toml
+[[ci.jobs]]
+id = "tests"
+steps = ["test-all"]
+shards = 2   # optional; the step needs `shard_args`
+```
+
+A step that reads another step's output in the same run, such as a coverage report, goes in the same row. In a sharded row it reads that shard's output only.
+`verify --skip` takes no core step out of the merge-base run that its own job runs. `--step` and `--skip` are usage errors together, and an unknown ID is a usage error.
 
 ### 12.1 Merge-base checks
 
@@ -554,10 +568,12 @@ To merge, the agent still needs a successful `required` result.
 **Proposed.** A submitted review comment starts no worker. Its jobs have separate names.
 Check the result of the verification run for the head commit.
 An approval, a request for changes or a review dismissal starts both tiers again.
+With `[ci] rerun_on_review = false`, a review starts no run (**Proposed**, R-333). The approval rows then read reviews from the last run, so re-run the jobs by hand when a gating row waits for an approval.
 
 ### 12.3 CI caches
 
 Generated workflows have no cache step unless `[ci] cache_paths` names folders (**Proposed**, R-328). Then the fast and full jobs restore them, each tier under its own key from `[ci] cache_key_files` (required; letters, digits and `._-/*` only, inside the checkout), and only a passing push to the default branch saves them.
+`[ci] cache_when_changed` lists git glob paths, such as `["**/*.rs", "**/Cargo.toml", "Cargo.lock"]` (**Proposed**, R-332). A pull request then restores only when its merge commit changes a matching path, so a docs change downloads no build. Every other event restores.
 If the project adds other caching, retain all checks and verify binary digests.
 Save caches only on default branch pushes. Exclude the merge-base build. Exclude project units too, unless the build tool rebuilds a unit whose sources are newer than its outputs, as Cargo does after a fresh checkout; the generated cache relies on that.
 Persistent hosts can retain toolchain or runner changes.

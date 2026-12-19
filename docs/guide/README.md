@@ -487,6 +487,10 @@ Compare them with the default branch on the forge. Run `harness sync` and review
 Use `harness sync --check --fail-held` to return 1 for held keys or file differences.
 Plain `--check` returns 1 only for file differences. Neither check fetches remote changes.
 
+**Proposed (R-333).** To change job setup in one pull request, the owner sets `[ci] one_pr_changes = true` once. That takes the usual two pull requests.
+After that merges, a branch's `[ci]` setup, tool, schedule, cache, job and review-trigger keys render the workflow in the same pull request. `sync` writes the workflow and `generated-drift` passes, so the default branch stays green.
+The runner install and pin keys, `rust_toolchain` and the switch itself stay held. The workflow change is a core change, so review it as one.
+
 ### Stage a CI change
 
 **Proposed (R-262).** Keep the default branch in sync during a runner or setup change.

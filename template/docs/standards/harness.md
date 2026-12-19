@@ -568,6 +568,7 @@ To merge, the agent still needs a successful `required` result.
 **Proposed.** A submitted review comment starts no worker. Its jobs have separate names.
 Check the result of the verification run for the head commit.
 An approval, a request for changes or a review dismissal starts both tiers again.
+With `[ci] rerun_on_review = false`, a review starts no run (**Proposed**, R-333). The approval rows then read reviews from the last run, so re-run the jobs by hand when a gating row waits for an approval.
 
 ### 12.3 CI caches
 

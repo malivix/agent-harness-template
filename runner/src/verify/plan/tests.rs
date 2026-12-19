@@ -84,6 +84,7 @@ struct Case {
     branch: GatesFile,
     base: Base,
     filter: Vec<String>,
+    skip: Vec<String>,
     changed: Vec<PathBuf>,
     packages: Vec<String>,
     lib_packages: Vec<String>,
@@ -100,6 +101,7 @@ impl Case {
             branch: gates(steps),
             base: Base::Copy(gates(steps)),
             filter: Vec::new(),
+            skip: Vec::new(),
             changed: vec![PathBuf::from("xtask/src/lib.rs")],
             packages: Vec::new(),
             lib_packages: Vec::new(),
@@ -125,6 +127,7 @@ impl Case {
             },
             registry: REGISTRY,
             filter: &self.filter,
+            skip: &self.skip,
             changed_files: &self.changed,
             packages: &self.packages,
             lib_packages: &self.lib_packages,
@@ -154,6 +157,20 @@ fn step_filter_keeps_named_steps() {
     let mut case = Case::new(&[FMT, TEST, AGENTS]);
     case.filter = vec!["fmt".to_owned()];
     assert_eq!(ids(&case.plan().unwrap()), ["fmt"]);
+}
+
+/// `--skip` leaves out the named steps and keeps every other one, a step the branch removed
+/// included; an unknown ID is a usage error, as for `--step`.
+#[test]
+fn skip_leaves_out_only_the_named_steps() {
+    let mut case = Case::new(&[FMT, TEST, AGENTS]);
+    case.skip = vec!["fmt".to_owned()];
+    let plan = case.plan().unwrap();
+    let planned = ids(&plan);
+    assert!(!planned.contains(&"fmt"), "{planned:?}");
+    assert!(planned.contains(&"agents-md"), "{planned:?}");
+    case.skip = vec!["nope".to_owned()];
+    assert_eq!(case.plan().unwrap_err().exit_code(), ExitCode::Usage);
 }
 
 #[test]

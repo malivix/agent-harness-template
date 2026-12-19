@@ -89,6 +89,8 @@ pub(super) fn run(
         BasePlan::BaseCore { sha, steps } => {
             let core = Options {
                 filter: steps.clone(),
+                skip: Vec::new(),
+                shard: None,
                 ..options.clone()
             };
             let gate = gate_from_base(root, &core, vars, &sha)?;
@@ -272,7 +274,10 @@ fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, Har
     if harness.crate_dir.trim_matches('/').is_empty() {
         return Ok(BaseFacts {
             engine: base::Engine::Installed,
-            core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+            core_steps: without(
+                base::core_steps(text.as_deref(), options.tier, &options.filter),
+                &options.skip,
+            ),
             merge_base: Some(merge_base),
             ..BaseFacts::default()
         });
@@ -283,9 +288,18 @@ fn facts(root: &Path, options: &Options, pr: &PrInputs) -> Result<BaseFacts, Har
         engine: base::Engine::Crate,
         base_has_xtask: git::has_path(root, &merge_base, &manifest)?,
         base_has_base_run: git::has_path(root, &merge_base, &base_run)?,
-        core_steps: base::core_steps(text.as_deref(), options.tier, &options.filter),
+        core_steps: without(
+            base::core_steps(text.as_deref(), options.tier, &options.filter),
+            &options.skip,
+        ),
         merge_base: Some(merge_base),
     })
+}
+
+/// `steps` without the `--skip` IDs: another CI job runs those core steps.
+fn without(mut steps: Vec<String>, skip: &[String]) -> Vec<String> {
+    steps.retain(|id| !skip.contains(id));
+    steps
 }
 
 /// Builds the merge base in [`reserve_checkout`] and runs its core steps. The worktree is removed
@@ -858,6 +872,8 @@ mod tests {
             staged: false,
             ci: true,
             filter: vec!["test-all".to_owned()],
+            skip: Vec::new(),
+            shard: None,
             crates: CrateScope::All,
             rows: Rows::Gate,
             level: Level::Top,

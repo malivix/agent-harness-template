@@ -16,7 +16,7 @@ use crate::exit::HarnessError;
 mod extra;
 mod next_ci;
 mod runner_upgrade;
-pub use extra::{Ci, Forge, Owner, Quality, TestList, ToolInstall};
+pub use extra::{Ci, CiJob, Forge, Owner, Quality, TestList, ToolInstall};
 pub use next_ci::NextCi;
 pub(crate) use next_ci::{is_archive_pin, is_digest};
 pub(crate) use runner_upgrade::check_staged;
@@ -744,6 +744,13 @@ impl Project {
         }
         if let Some(next) = &project.next_ci {
             next.validate(&project, path, "next_ci")?;
+        }
+        if let Err(message) = project.ci.check_jobs(&project.forge.required_job) {
+            return Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message,
+            });
         }
         if let Some(files) = project.agents.agent_files.clone() {
             project.docs.agent_files = files;

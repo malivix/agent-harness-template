@@ -201,9 +201,10 @@ fn one() -> u32 {
 const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "scheduled"];
 
 impl Ci {
-    /// Checks the `[ci]` values that `sync` writes into the workflow as plain text: no line
-    /// break or control character in a `setup` line, and only plain characters in `gh_version`, `rust_components`
-    /// and `schedule`, so no value can add a key, a step or a trigger (R-333).
+    /// Checks the `[ci]` values that `sync` writes into the workflow: no line break or control
+    /// character in a `setup` line, which `sync` writes as a quoted scalar, and only plain
+    /// characters in `gh_version`, `rust_components` and `schedule`, which it writes as plain
+    /// text, so no value can add a key, a step or a trigger (R-333).
     ///
     /// # Errors
     ///

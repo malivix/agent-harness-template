@@ -701,11 +701,16 @@ fn ci(inputs: &Inputs<'_>) -> String {
     let jobs: String = specs.iter().map(|spec| job(inputs, spec)).collect();
     let needs: Vec<&str> = specs.iter().map(|spec| spec.id.as_str()).collect();
     let results = vec!["success"; needs.len()].join(" ");
+    let review = if inputs.project.ci.rerun_on_review {
+        "  pull_request_review:\n    types: [submitted, dismissed]\n"
+    } else {
+        ""
+    };
     format!(
         "# Written by `harness sync` from harness/project.toml [ci] and [forge]; do not edit.\n\
          # CI installs the toolchain, the runner and the pinned tools and calls the runner; it holds\n\
          # no gate logic. Branch rules require only the `{required}` job.\n\
-         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n  pull_request_review:\n    types: [submitted, dismissed]\n\n\
+         name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n{review}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
          jobs:\n{jobs}{}\
@@ -1412,6 +1417,22 @@ mod tests {
         assert!(ci.contains("  pull_request_review:\n    types: [submitted, dismissed]\n"));
         assert!(ci.contains("  pull_request:\n  push:\n"));
         assert_eq!(ci.matches(" verify full --ci\n").count(), 1);
+    }
+
+    /// R-333: with `rerun_on_review = false`, a review starts no run; a person re-runs the
+    /// jobs when an approval must be read again.
+    #[test]
+    fn a_review_can_start_no_run() {
+        let fixture = crate::fixture::Fixture::new("ci_review_no_rerun");
+        let mut project = Project::default();
+        project.ci.rerun_on_review = false;
+        let outputs = workflows(fixture.root(), &project);
+        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        assert!(!ci.contains("  pull_request_review:\n"), "{ci}");
+        assert!(
+            ci.contains("on:\n  pull_request:\n  push:\n    branches: [main]\n\n"),
+            "{ci}"
+        );
     }
 
     #[test]

@@ -1032,7 +1032,7 @@ mod tests {
         fixture.git_init();
         let rendered = render_held(fixture.root(), None).unwrap();
         let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
-        assert!(ci.contains("run: echo head"), "{ci}");
+        assert!(ci.contains("run: \"echo head\""), "{ci}");
         assert_eq!(rendered.held, Vec::<String>::new());
     }
 

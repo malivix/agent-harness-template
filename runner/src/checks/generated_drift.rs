@@ -147,7 +147,7 @@ mod tests {
         let rendered = crate::sync::render(fixture.root()).unwrap();
         crate::sync::write(fixture.root(), &rendered).unwrap();
         let ci = std::fs::read_to_string(fixture.root().join(".github/workflows/ci.yml")).unwrap();
-        assert!(ci.contains("      - run: echo branch\n"), "{ci}");
+        assert!(ci.contains("      - run: \"echo branch\"\n"), "{ci}");
         fixture.commit("edit the CI setup and sync in one change");
         let context = |root| CheckContext {
             project: &DEFAULTS,
@@ -203,7 +203,7 @@ mod tests {
             .unwrap()
             .replace(
                 "      - run: harness tools install",
-                "      - run: echo branch\n      - run: harness tools install",
+                "      - run: \"echo branch\"\n      - run: harness tools install",
             );
         fixture.write(".github/workflows/ci.yml", &ci);
         fixture.commit("edit the CI setup on the branch");

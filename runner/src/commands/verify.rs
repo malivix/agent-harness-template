@@ -102,7 +102,8 @@ mod per_unit;
 mod workspace;
 
 /// The usage line of `verify`.
-pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] [--step <id>]... \
+pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] \
+                     [--step <id>... | --skip <id>...] [--shard <k>/<n>] \
                      [--all-units | --all-crates] [--report-only] [--from-base]";
 
 /// How many log lines a failure with no parsed diagnostic prints.
@@ -137,6 +138,11 @@ struct Options {
     staged: bool,
     ci: bool,
     filter: Vec<String>,
+    /// The `--skip` IDs: every step of the tier but these runs. Another CI job runs them.
+    skip: Vec<String>,
+    /// `--shard <k>/<n>`: this run is shard `k` of `n`, and each planned program step with
+    /// `shard_args` gets them ([`with_shard`]).
+    shard: Option<(u32, u32)>,
     crates: CrateScope,
     rows: Rows,
     level: Level,
@@ -151,6 +157,11 @@ struct Options {
 }
 
 impl Options {
+    /// True when the run covers only part of its tier: `--step` or `--skip`.
+    fn partial(&self) -> bool {
+        !self.filter.is_empty() || !self.skip.is_empty()
+    }
+
     fn check_pr(&self, root: &Path) -> Result<(), HarnessError> {
         if let Some(pr) = &self.pr {
             pr.check(root)?;
@@ -173,6 +184,8 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         staged: false,
         ci: false,
         filter: Vec::new(),
+        skip: Vec::new(),
+        shard: None,
         crates: CrateScope::Changed,
         rows: Rows::Gate,
         level: Level::Top,
@@ -197,10 +210,65 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
                 Some(id) if !id.starts_with('-') => options.filter.push(id.clone()),
                 Some(_) | None => return Err(usage("`--step` needs a step ID")),
             },
+            "--skip" => match rest.next() {
+                Some(id) if !id.starts_with('-') => options.skip.push(id.clone()),
+                Some(_) | None => return Err(usage("`--skip` needs a step ID")),
+            },
+            "--shard" => match rest.next().and_then(|value| parse_shard(value)) {
+                Some(shard) if options.shard.is_none() => options.shard = Some(shard),
+                _ => {
+                    return Err(usage(
+                        "`--shard` needs one `<k>/<n>` with 1 <= k <= n <= 64",
+                    ));
+                }
+            },
             other => return Err(usage(&format!("unknown argument `{other}`"))),
         }
     }
+    if !options.filter.is_empty() && !options.skip.is_empty() {
+        return Err(usage("use `--step` or `--skip`, not both"));
+    }
     Ok(options)
+}
+
+/// `k/n` with `1 <= k <= n <= 64`.
+fn parse_shard(value: &str) -> Option<(u32, u32)> {
+    let (shard, shards) = value.split_once('/')?;
+    let (shard, shards): (u32, u32) = (shard.parse().ok()?, shards.parse().ok()?);
+    ((1..=shards).contains(&shard) && shards <= 64).then_some((shard, shards))
+}
+
+/// `planned` with the `shard_args` of each program step added to its arguments, `{shard}`
+/// and `{shards}` replaced, when the run is one shard. A shard run in which no planned step
+/// has `shard_args` is a usage error: each shard would run the same steps.
+fn with_shard(
+    mut planned: Vec<PlannedStep>,
+    shard: Option<(u32, u32)>,
+) -> Result<Vec<PlannedStep>, HarnessError> {
+    let Some((shard, shards)) = shard else {
+        return Ok(planned);
+    };
+    let mut found = false;
+    for entry in &mut planned {
+        let step = &mut entry.step;
+        if step.shard_args.is_empty() {
+            continue;
+        }
+        if let Action::Program { args, .. } = &mut step.action {
+            found = true;
+            args.extend(step.shard_args.iter().map(|arg| {
+                arg.replace("{shards}", &shards.to_string())
+                    .replace("{shard}", &shard.to_string())
+            }));
+        }
+    }
+    if found {
+        Ok(planned)
+    } else {
+        Err(usage(
+            "`--shard` needs a planned step with `shard_args` in harness/gates.toml",
+        ))
+    }
 }
 
 /// Runs `verify` on the current checkout. The deadline clock starts once the run holds the
@@ -568,6 +636,7 @@ fn plan_run(
             baseline: inputs.copy.baseline(),
             registry: CHECKS,
             filter,
+            skip: &options.skip,
             changed_files: &inputs.changed,
             packages: &inputs.packages,
             lib_packages: &inputs.lib_packages,
@@ -628,7 +697,7 @@ fn run_with_main(
             code: ExitCode::Success,
         });
     };
-    let mut planned = plan_run(root, &inputs, options, &filter)?;
+    let mut planned = with_shard(plan_run(root, &inputs, options, &filter)?, options.shard)?;
     mark_unavailable(&mut planned, inputs.place, vars);
     check_parsers(&planned, PARSERS)?;
     let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
@@ -791,7 +860,7 @@ fn unchecked_row(
     inputs: &Inputs,
     rows: &[Row],
 ) -> Result<Option<Row>, HarnessError> {
-    if options.filter.is_empty() && options.tier != Tier::Scheduled && !inputs.from_base {
+    if !options.partial() && options.tier != Tier::Scheduled && !inputs.from_base {
         unchecked::row(
             root,
             &inputs.project,
@@ -984,7 +1053,7 @@ fn finish_run(
     let (mut report, record) = advisory_result(root, options, run_dir, rows);
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
-    if report.code == ExitCode::Success && options.filter.is_empty() {
+    if report.code == ExitCode::Success && !options.partial() {
         record.write_after(run_dir, || snapshot::stage(root, options.tier, taken))?;
         // The completed gate is authoritative. A leftover marker makes
         // the next run recheck the inputs, so report the extra work.

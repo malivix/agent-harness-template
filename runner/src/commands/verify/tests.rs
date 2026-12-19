@@ -86,6 +86,72 @@ fn bad_command_lines_are_usage() {
     }
 }
 
+/// `--skip` and `--shard` parse; `--step` with `--skip`, a second `--shard` and a shard
+/// outside `1..=n` or over 64 are usage errors.
+#[test]
+fn skip_and_shard_parse_and_refuse_bad_forms() {
+    let options = parse_options(&args(&[
+        "full", "--ci", "--skip", "test-all", "--skip", "lint", "--shard", "2/3",
+    ]))
+    .unwrap();
+    assert_eq!(options.skip, ["test-all", "lint"]);
+    assert_eq!(options.shard, Some((2, 3)));
+    assert!(options.partial());
+    assert!(!parse_options(&args(&["full"])).unwrap().partial());
+    for words in [
+        &["full", "--step", "a", "--skip", "b"][..],
+        &["full", "--skip"][..],
+        &["full", "--shard", "0/2"][..],
+        &["full", "--shard", "3/2"][..],
+        &["full", "--shard", "1/65"][..],
+        &["full", "--shard", "2"][..],
+        &["full", "--shard", "1/2", "--shard", "2/2"][..],
+    ] {
+        let error = parse_options(&args(words)).unwrap_err();
+        assert_eq!(error.exit_code(), ExitCode::Usage, "{words:?}");
+    }
+}
+
+fn shard_step(id: &str, shard_args: &[&str]) -> PlannedStep {
+    let mut step = crate::config::gates::GatesFile::from_toml(&format!(
+        "version = 1\n[repo]\ndefault_branch = \"main\"\n[[full]]\nid = \"{id}\"\n\
+         program = \"cargo\"\nargs = [\"nextest\", \"run\"]\ntimeout_s = 30\n"
+    ))
+    .unwrap()
+    .full
+    .pop()
+    .unwrap();
+    step.shard_args = shard_args.iter().map(|arg| (*arg).to_owned()).collect();
+    PlannedStep {
+        step,
+        verdict: Verdict::Run,
+        gate_diff: false,
+    }
+}
+
+/// A shard run adds each step's `shard_args`, with the shard and count filled in, and leaves
+/// a step without them whole. A shard run with no such step is a usage error.
+#[test]
+fn a_shard_adds_the_shard_arguments() {
+    let planned = vec![
+        shard_step("test-all", &["--partition", "count:{shard}/{shards}"]),
+        shard_step("other", &[]),
+    ];
+    let sharded = with_shard(planned.clone(), Some((2, 3))).unwrap();
+    let args = |entry: &PlannedStep| match &entry.step.action {
+        Action::Program { args, .. } => args.clone(),
+        Action::Check(_) => Vec::new(),
+    };
+    assert_eq!(
+        args(&sharded[0]),
+        ["nextest", "run", "--partition", "count:2/3"]
+    );
+    assert_eq!(args(&sharded[1]), ["nextest", "run"]);
+    assert_eq!(with_shard(planned.clone(), None).unwrap(), planned);
+    let error = with_shard(vec![shard_step("other", &[])], Some((1, 2))).unwrap_err();
+    assert_eq!(error.exit_code(), ExitCode::Usage);
+}
+
 #[test]
 fn ci_place_reads_the_event_name() {
     let local = parse_options(&args(&["fast"])).unwrap();
@@ -111,6 +177,7 @@ fn program_step_without_parser_is_config() {
         tool: None,
         env: std::collections::BTreeMap::new(),
         ci_env: std::collections::BTreeMap::new(),
+        shard_args: Vec::new(),
         env_passthrough: Vec::new(),
         scope: crate::config::gates::Scope::Workspace,
         packages: PackageFilter::All,
@@ -275,6 +342,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
             tool: None,
             env: std::collections::BTreeMap::new(),
             ci_env: std::collections::BTreeMap::new(),
+            shard_args: Vec::new(),
             env_passthrough: Vec::new(),
             scope: crate::config::gates::Scope::Workspace,
             packages: PackageFilter::All,
@@ -841,6 +909,7 @@ fn run_on_the_default_branch_checks_every_crate() {
         baseline: Baseline::Default(&gates),
         registry: &[],
         filter: &[],
+        skip: &[],
         changed_files: &[],
         packages: &packages,
         lib_packages: &packages,

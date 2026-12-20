@@ -15,7 +15,7 @@ For a timeout or cancellation, start with [After an interruption](../ship-a-chan
    If no unit changed, try `--all-units`. For a `when_changed` skip, run the missing check directly.
    For DEFER, identify the necessary CI check.
 5. Predict the effect of one change. Make the change and repeat the check. Undo the change if it did not help.
-6. Fix the cause. Never weaken a test. If a test contradicts the specification, correct the test and say so in your report. If the specification looks wrong, run `harness blocked "<reason>"` and stop.
+6. Fix the cause. Never weaken a test. If a test contradicts the specification and nothing newer in the project supports the test, correct the test and say so in your report. If the specification looks wrong, run `harness blocked "<reason>"` and stop.
 
 For command options, see [verification](../../../docs/standards/harness.md#33-verify-fast-and-verify-full).
 For test results and changed assertions, see [test measures](../../../docs/standards/quality-measures.md#35-tests-pass-integrity-and-hygiene).

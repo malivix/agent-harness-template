@@ -27,7 +27,7 @@ use crate::walk;
 
 const QM: &str = "QM-96";
 // The limits and the `##` sections come from `[agents]` of `harness/project.toml`; the
-// defaults are nexo's: 100, 20 and 40 lines and the sections of harness.md section 3.1.
+// defaults are nexo's: 100, 20 and 40 lines and six sections.
 
 /// The Codex file that replaces the `AGENTS.md` of its folder.
 const OVERRIDES: &str = "**/AGENTS.override.md";
@@ -40,8 +40,19 @@ fn claude_fix(config: &Agents) -> String {
         config.claude_file, config.claude_import
     )
 }
-const ORDER_FIX: &str =
-    "put the sections in the order of [agents] sections in harness/project.toml";
+/// The `##` section names of `[agents] sections`, in order.
+fn section_names(config: &Agents) -> String {
+    let names: Vec<&str> = config
+        .sections
+        .iter()
+        .map(|section| section.name.as_str())
+        .collect();
+    names.join(", ")
+}
+/// The fix line of a section out of order.
+fn order_fix(config: &Agents) -> String {
+    format!("put the sections in this order: {}", section_names(config))
+}
 
 /// Runs the check.
 ///
@@ -65,8 +76,9 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             None,
             format!("{} is missing", config.root_map),
             &format!(
-                "add {} with the sections that [agents] sections in harness/project.toml lists",
-                config.root_map
+                "add {} with the sections {}, in this order",
+                config.root_map,
+                section_names(config)
             ),
         )),
     }
@@ -90,7 +102,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
                     config.max_nested_lines
                 ),
                 &format!(
-                    "cut the crate AGENTS.md to {} lines; link the detail instead",
+                    "cut this AGENTS.md to {} lines; link the detail instead",
                     config.max_nested_lines
                 ),
             ));
@@ -262,7 +274,7 @@ fn order_findings(sections: &[(u32, String, usize)], config: &Agents) -> Vec<Fin
                         path,
                         Some(*number),
                         format!("`## {title}` comes after a section it must precede"),
-                        ORDER_FIX,
+                        &order_fix(config),
                     ));
                 }
             }
@@ -495,7 +507,10 @@ mod tests {
         );
         assert_eq!(
             fixes(&findings),
-            ["put the sections in the order of [agents] sections in harness/project.toml"],
+            [
+                "put the sections in this order: Safety, Commands, Where things live, How to work, \
+                 Rules easy to get wrong here, Done means"
+            ],
             "{findings:?}"
         );
     }
@@ -541,7 +556,7 @@ mod tests {
         );
         assert_eq!(
             fixes(&findings),
-            ["cut the crate AGENTS.md to 40 lines; link the detail instead"],
+            ["cut this AGENTS.md to 40 lines; link the detail instead"],
             "{findings:?}"
         );
     }
@@ -602,7 +617,8 @@ mod tests {
         assert_eq!(
             fixes(&findings),
             [
-                "add AGENTS.md with the sections that [agents] sections in harness/project.toml lists",
+                "add AGENTS.md with the sections Safety, Commands, Where things live, How to work, \
+                 Rules easy to get wrong here, Done means, in this order",
                 "add CLAUDE.md whose first line is @AGENTS.md"
             ]
         );

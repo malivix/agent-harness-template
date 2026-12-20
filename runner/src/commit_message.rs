@@ -68,9 +68,11 @@ pub fn commit_type_with<'a>(message: &'a str, policy: &Commits) -> Option<&'a st
     form(header_of(message), policy).ok()
 }
 
+/// The reason of a header that is not in the form of GIT-01 or has an unknown type or scope.
+const SHAPE: &str = "is not in the form type(scope): summary";
+
 /// The type of `header`, or the reason its form is wrong.
 fn form<'a>(header: &'a str, policy: &Commits) -> Result<&'a str, &'static str> {
-    const SHAPE: &str = "is not in the form type(scope): summary";
     let (head, summary) = header.split_once(": ").ok_or(SHAPE)?;
     let head = head.strip_suffix('!').unwrap_or(head);
     let (kind, scope) = match head.split_once('(') {
@@ -114,7 +116,12 @@ pub fn check_with(message: &str, policy: &Commits) -> Vec<Finding> {
     let mut found = Vec::new();
     let header = header_of(message);
     if let Err(reason) = form(header, policy) {
-        found.push(finding(format!("the header `{header}` {reason}"), FIX_FORM));
+        let fix = if reason == SHAPE {
+            format!("{FIX_FORM}; types: {}", policy.types.join(", "))
+        } else {
+            FIX_FORM.to_owned()
+        };
+        found.push(finding(format!("the header `{header}` {reason}"), &fix));
     }
     let length = header.chars().count();
     let max = policy.max_header;
@@ -289,5 +296,15 @@ mod tests {
         let found = header_finding("feat(x): add y\t\n");
         assert_eq!(found.fix, "write the header as type(scope): summary");
         assert!(found.message.contains("trailing white space"));
+    }
+
+    #[test]
+    fn unknown_type_lists_the_types() {
+        let found = header_finding("feature: add y\n");
+        assert_eq!(
+            found.fix,
+            "write the header as type(scope): summary; types: feat, fix, chore, docs, refactor, \
+             test, perf, ci, build, style, revert"
+        );
     }
 }

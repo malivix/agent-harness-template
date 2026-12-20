@@ -29,8 +29,6 @@ use crate::git::{self, Commit};
 use crate::record::Finding;
 use crate::trailers;
 
-/// The fix line of a `docs` or `chore` commit that changes `crates/*/src`.
-pub const FIX_TYPE: &str = "use a code type; docs and chore never change crates/*/src";
 /// The fix line of a merge commit.
 pub const FIX_MERGE: &str = "rebase the branch; history is linear";
 
@@ -106,15 +104,11 @@ fn type_against_paths(commit: &Commit, policy: &Commits) -> Option<Finding> {
         .files
         .iter()
         .find(|path| in_code(path, &policy.code_globs))?;
-    let fix = if policy.code_globs == Commits::default().code_globs {
-        FIX_TYPE.to_owned()
-    } else {
-        format!(
-            "use a code type; {} never change {}",
-            policy.non_code_types.join(" and "),
-            policy.code_globs.join(", ")
-        )
-    };
+    let fix = format!(
+        "use a code type; {} never change {}",
+        policy.non_code_types.join(" and "),
+        policy.code_globs.join(", ")
+    );
     Some(Finding {
         qm: commit_message::QM.to_owned(),
         path: Some(file.clone()),
@@ -219,7 +213,9 @@ mod tests {
     fn planted_commits_form_one() {
         assert_eq!(
             fixes_of("planted_commits_form_one", "added stuff"),
-            ["write the header as type(scope): summary"]
+            [
+                "write the header as type(scope): summary; types: feat, fix, chore, docs, refactor, test, perf, ci, build, style, revert"
+            ]
         );
     }
 
@@ -227,7 +223,9 @@ mod tests {
     fn planted_commits_form_two() {
         assert_eq!(
             fixes_of("planted_commits_form_two", "Feat: add x"),
-            ["write the header as type(scope): summary"]
+            [
+                "write the header as type(scope): summary; types: feat, fix, chore, docs, refactor, test, perf, ci, build, style, revert"
+            ]
         );
     }
 
@@ -329,7 +327,7 @@ mod tests {
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(
             output.findings[0].fix,
-            "use a code type; docs and chore never change crates/*/src"
+            "use a code type; docs and chore never change crates/*/src/**"
         );
         assert_eq!(output.findings[0].path.as_deref(), Some(Path::new(FILE)));
     }

@@ -212,6 +212,13 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
         how.starts_with("Work here. Read the task and local rules.\n"),
         "{tail}"
     );
+    assert!(
+        how.contains(
+            "\nBefore handover, search the project for each other place that the change \
+             affects: callers, copies and documents. Check each one.\n"
+        ),
+        "{tail}"
+    );
     assert!(!tail.contains("## Rules easy to get wrong here"), "{tail}");
     assert!(!tail.contains("1. "), "{tail}");
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");

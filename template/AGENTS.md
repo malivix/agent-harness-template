@@ -37,7 +37,7 @@
 Work here. Read the task and local rules.
 For bugs and behavior changes, reuse a failing test. Add cases only for gaps. Vary relevant inputs.
 Confirm the failure. Fix its cause. Check a nearby valid input.
-Before handover, check other callers and copies of the faulty code with a nearby valid input.
+Before handover, search the project for each other place that the change affects: callers, copies and documents. Check each one.
 Run `{{runner}} verify fast` before handover. Run affected tests it misses. Report results and reasons for failed or omitted checks.
 
 ## Done means

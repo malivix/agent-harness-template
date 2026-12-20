@@ -917,6 +917,38 @@ mod tests {
         Project::parse(good, path).unwrap();
     }
 
+    /// `sync` writes `setup_fast` and `setup_full` lines into the workflow as `setup` lines
+    /// are, so the same characters that a YAML reader folds or refuses are refused there, and
+    /// the message names the key that holds them.
+    #[test]
+    fn a_tier_setup_line_that_could_change_the_workflow_text_is_refused() {
+        let path = Path::new(FILE);
+        for (key, bad) in [
+            // The reported forms: a NEL and a line separator.
+            ("setup_fast", "true\\u0085      - uses: evil/act@v1"),
+            ("setup_full", "true\\u2028      - uses: evil/act@v1"),
+            // Written another way: DEL, a C1 control, a paragraph separator, a raw newline.
+            ("setup_fast", "true\\u007f"),
+            ("setup_full", "true\\u009b"),
+            ("setup_fast", "true\\u2029x"),
+            ("setup_full", "true\\n    container: evil/image"),
+        ] {
+            let text = format!("[ci]\n{key} = [\"echo ok\", \"{bad}\"]\n");
+            match Project::parse(&text, path) {
+                Err(HarnessError::Config { message, .. }) => {
+                    assert!(
+                        message.contains(&format!("`[ci] {key}`")),
+                        "{bad}: {message}"
+                    );
+                }
+                other => panic!("{key} {bad}: {other:?}"),
+            }
+        }
+        let good = "[ci]\nsetup_fast = [\"cargo test --no-run # warm: build\"]\n\
+                    setup_full = [\"echo 'full: only'\"]\n";
+        Project::parse(good, path).unwrap();
+    }
+
     #[test]
     fn missing_file_uses_the_public_identity() {
         let fixture = Fixture::new("project_missing_file");

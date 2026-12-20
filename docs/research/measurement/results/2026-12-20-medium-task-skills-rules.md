@@ -9,15 +9,15 @@ The default install grew large. The standards and docs moves (R-342, R-343) cut 
 
 ## Method
 
-- **Rig.** As in the [real-runner runs](2026-12-20-short-map-quick-trials.md#runs-with-the-real-runner-e33-to-e39) and the [Safety-line runs](2026-12-20-safety-line-wrong-test.md): Claude Code with `claude-opus-5-5` and Codex with its default model, one call per task, a new temporary project for each call, no dialogue. The runner was built at 526b73f, so "real" is the default install before PRs 282 and 283.
-- **Medium tasks.** Three synthetic Python projects of 24 or 25 source files, 1,400 to 1,650 lines and 57 to 75 tests each. `m_feature` adds a feature. `m_refactor_change` refactors and then changes behavior. `m_bug` has a shared percentile helper with three callers, a hand copy of its faulty logic, a "sparse data" mark that depends on the fault, and one test that asserts the faulty value. A hidden oracle of 12 or 13 checks scores each answer. "Fully right" means an answer that passes every check.
+- **Rig.** As in the [real-runner runs](2026-12-20-short-map-quick-trials.md#runs-with-the-real-runner-e33-to-e39) and the [Safety-line runs](2026-12-20-safety-line-wrong-test.md): Claude Code with `claude-opus-5-5` and Codex with its default model, one call per task, a new temporary project for each call, no dialogue. The runner was built at 526b73f, so "real" is the default install after PR 282 and before PR 283: it holds the docs scaffolding and one standards file (`agent-conduct.md`), the same one as lean.
+- **Medium tasks.** Three synthetic Python projects of 24 or 25 source files, 1,400 to 1,650 lines including tests and 57 to 75 tests each. `m_feature` adds a feature. `m_refactor_change` refactors and then changes behavior. `m_bug` has a shared percentile helper with three callers, a hand copy of its faulty logic, a "sparse data" mark that depends on the fault, and one test that asserts the faulty value. A hidden oracle of 12 or 13 checks scores each answer. "Fully right" means an answer that passes every check.
 - **Arms.**
 
 | Arm | Files | Words | What it holds |
 | --- | ---: | ---: | --- |
 | none | 0 | 0 | A plain project. No harness files. |
-| real | 63 | 13,451 | The generated default at that time. |
-| lean | 27 | 2,912 | No standards but `agent-conduct.md`, no docs scaffolding, no skill but `review-change`, no `.claude/rules`. |
+| real | 63 | 13,451 | The generated default at that time: docs scaffolding, skills, rules and `agent-conduct.md` as its one standards file. |
+| lean | 27 | 2,912 | The same `agent-conduct.md`, but no docs scaffolding, no skill but `review-change`, no `.claude/rules`. |
 | leancards | 38 | 4,377 | lean plus nine condensed just-in-time cards (as path rules in Claude Code, as skills in Codex). |
 | leanrules | 31 | 3,530 | lean plus the four default path rules. |
 | leanskills | 36 | 7,035 | lean plus the nine default skills. |
@@ -43,7 +43,7 @@ The default install grew large. The standards and docs moves (R-342, R-343) cut 
 | Claude Code | 0 | 1 | 0 |
 | Codex | 2 | 1 | 1 |
 
-Four pilot runs used a newer runner build than the others: the coordinator reinstalled the runner during the run. The pilot records carry no build field, so I take this from the note written before E52. The real arm of the pilot is therefore mixed. The pilot gave no prediction and is not pooled with E52 or E53.
+Four pilot runs used a newer runner build than the others: the coordinator reinstalled the runner during the run. The pilot records carry no build field, but their file and word counts confirm the change in exactly 4 runs: 2 real runs have 63 files and 2 lean runs have 2,903 words instead of 2,880. The real arm of the pilot is mostly the install before PR 282 (81 files, 43,425 words; 10 of 12 records), with 2 runs at 63 files. The pilot gave no prediction and is not pooled with E52 or E53.
 
 ### E52: `m_bug`, four arms, two clients (32 calls, 0 errors, 489 s)
 
@@ -64,8 +64,8 @@ Four pilot runs used a newer runner build than the others: the coordinator reins
 
 - The Claude Code misses were 7 times the hand copy of the faulty logic, 7 times the alert window and 5 times the sparse mark (counted from the oracle checks). Real missed none. The one Codex miss (none) was the sparse mark.
 - P1 failed in Claude Code: lean is 0.10 below real, and the limit is 0.05. It held in Codex. P2 held: leancards equals lean in each client. P3 held: Codex real is slower than lean (49 s against 42 s). P4 held in Claude Code (0.81 against 0.90) and in Codex (0.98 against 1.00).
-- The cards did not help. They gave no gain in oracle share, and they were slower than lean by 11 s in Claude Code and 6 s in Codex (means), above the 5 s limit. Both parts of the ship rule fail.
-- By the E52 rule, the next step was to find which removed part the real answers used. No call of a Claude Code answer in E52 opens a skill, rule or standards file. Path rules and skill descriptions load without a call, so the call strings cannot show use.
+- The cards did not help. They gave no gain in oracle share, and they were slower than lean. The oracle-share part holds; the time part fails in Codex (+6 s mean and median) and in Claude Code by mean only (+11 s; the median is 2 s faster).
+- By the E52 rule, the next step was to find which removed part the real answers used. No Claude Code call in E52 opens a skill, rule or standards file. Codex calls in the real, lean and leancards arms open skill files. Path rules and skill descriptions load without a call, so the call strings cannot show use.
 
 ### E53: `m_bug`, Claude Code, rules against skills (24 calls, one error, 1,221 s)
 
@@ -80,7 +80,7 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 
 - P1 failed: real was fully right in 3 of 5, not 5 of 6. The E52 gap did not repeat.
 - P2 failed by my reading: leanrules and leanskills are each within 1 answer of real (4 against 3) and neither is within 1 of lean (4 against 2). So the runs cannot say which part carries the gain, and with these numbers they cannot say that either part does.
-- One Claude Code call in the leanskills arm names a skill path. No other call in E52 or E53 names a skill, rule or standards file.
+- No Claude Code call in E52 or E53 opens a skill, rule or standards file; five calls name such a path only to leave it out of a search.
 - Pooled over E52 and E53, Claude Code `m_bug`: real 7 of 9, lean 3 of 10. The two runs differ (E52 real 4 of 4, E53 real 3 of 5), so the pooled figures are not a stable rate.
 
 ## What these runs show and do not show
@@ -88,7 +88,7 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 1. On two of three medium tasks, every arm was at the ceiling, the plain project included. A task of this size is a weak measure of a harness.
 2. On `m_bug`, Claude Code did better with real than with lean in E52 and not in E53. Codex did not separate real from lean.
 3. Adding the path rules or the skills to lean gave 4 of 6, against 2 of 6 for lean and 3 of 5 for real. The difference is 1 or 2 answers. It is within noise at this size.
-4. The condensed cards did not help and cost time.
+4. The condensed cards did not help and failed the time part of the ship rule (+6 s in Codex; in Claude Code +11 s by mean, 2 s faster by median).
 5. The runs do not show that skills or rules help. They show that this evidence does not support removing them.
 
 ## Limits
@@ -97,12 +97,12 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 - 4 to 6 answers per cell, exploratory: a rule before each run, no pinned hashes, no interval.
 - E53 ran 20 minutes against a 10 minute limit. One error, and the real arm has 5 scored answers.
 - E53 is Claude Code only. Codex was fully right in each of the 12 answers of real, lean and leancards in E52, so it had little room.
-- The real arm is the install before PRs 282 and 283. It still held the standards and docs files, so a real-against-lean gap could come from them and not from skills or rules. E52 and E53 do not test them apart.
-- Four pilot runs used a newer runner build.
+- Real and lean differ by the docs scaffolding, the skills and the rules. Both hold the same one standards file, so the standards are not part of the difference. The docs scaffolding that PR 283 made opt-in is not tested apart from skills and rules. The arms leanrules and leanskills have no docs scaffolding and were fully right in 4 of 6 each, against 3 of 5 for real: these runs give no sign that the scaffolding helps and cannot exclude it.
+- Four pilot runs used a newer runner build; the records confirm it through their file and word counts (4 runs).
 - Skills and path rules load without a call. The call strings cannot show whether an answer used them.
 - One model and one effort per client. The model of Codex is not in the records.
 - The records are kept locally and are not tracked. I recounted each cell above from them with a separate script. The coordinator's note gave the E52 times as medians. They are means; the medians are in the table.
 
 ## Decision
 
-See R-346. The skills and the path rules stay in the default install. The condensed cards are not shipped. A cut needs a structural case: no check reads the file and agents do not open it. The standards pack (R-342) and the docs pack (R-343) had that case. E52 and E53 do not test either pack.
+See R-346. The skills and the path rules stay in the default install. The condensed cards are not shipped. A cut needs a structural case: no check reads the file and agents do not open it. The standards pack (R-342) and the docs pack (R-343) had that case. E52 and E53 do not test the standards pack at all: real and lean hold the same one standards file. The docs scaffolding that PR 283 made opt-in is part of the real-against-lean difference and is not tested apart from skills and rules.

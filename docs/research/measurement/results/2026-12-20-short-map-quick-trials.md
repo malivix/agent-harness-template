@@ -377,12 +377,12 @@ Both texts passed the hidden check on both tasks, so the check had no room. E12 
 
 [V: exploratory paired runs, rule before the run, Low]
 
-Tasks `handles`, `pages`, `rates` and `discount2`; arms tmpl1 (577 words) and core (399 words); 5 blocks; 80 calls (40 per client), no client error, 677 s. The rule file was written 0.1 s before the first call started (exploratory, no pins). Question: against the default text with the copies line (tmpl1), what does the short core cost or save? Decision line of the rule: the run gives numbers to the owner; no text changes from it. Each folder held the same files: the template's `docs/standards/` and `.agents/skills/`, the stubs and `harness.sh`.
+Tasks `handles`, `pages`, `rates` and `discount2`; arms tmpl1 (577 words) and core (399 words); 5 blocks; 80 calls (40 per client), no client error, 677 s. The rule file was written 0.1 s before the first call started (exploratory, no pins). Question: against the default text with the copies line (tmpl1), what does the short core cost or save? Decision line of the rule: the run gives numbers to the owner; no text changes from it. Both decision lines stand against this change: the E13 rule says no text changes from that run, and the E10 rule proposed core only if it was at least 4 s faster in Codex, which failed (-1.9 s). The change is put to the owner on E13's cost numbers, outside both rules. Each folder held the same files: the template's `docs/standards/` and `.agents/skills/`, the stubs and `harness.sh`.
 
 | Prediction | Verdict |
 | --- | --- |
 | P1: hidden equal, 20 of 20 in each arm and client. | Held. |
-| P2: core is faster in Codex by at least 3 s, mean. | Held on the mean: 37.4 s against 40.9 s, -3.6 s (-7.2 to +0.2) over 20 pairs. The pooled interval reaches zero. Separated on `handles` and `pages` only. |
+| P2: core is faster in Codex by at least 3 s, mean. | Held on the mean: 37.4 s against 40.9 s, -3.6 s (-7.2 to about 0) over 20 pairs. The upper bound falls between -0.1 and +0.2 s with the order of the pairs, so the pooled difference sits at the edge of separation. Separated on `handles` and `pages` only. |
 | P3: core uses at least 10 % fewer Codex input tokens. | Held: mean 96k against 121k, about 21 % fewer. Lower on three of four tasks; on `rates` core used more (+4.6k, not separated). |
 | P4: Claude Code red is higher with core. | Held by count: 3 against 0 of 20, all on `rates` (separated there: +0.60, 0.20 to 1.00). |
 
@@ -421,7 +421,7 @@ E10 ran core against tmpl and tmpl2 (above): hidden 18 of 18 with core in each c
 - E12 hidden had no room (both texts pass on `discount2` and `parcel`), so it tests harm and time only.
 - Exploratory: a rule before each run, no pins.
 - In E10, core was as good as tmpl2 on hidden, but not measurably faster than tmpl. In E13 it ran against tmpl1 with 5 pairs per cell, and hidden had no room.
-- The measured core had no "Done means" section and no "Where things live" heading. The managed block was in each arm, so it was never varied. The stand-in runner, no Git and no pull request flow leave the delivery rules, the use of skills and the pointers to `docs/standards/` untested. The rig has no multi-file feature, refactor, docs or release task, where the removed sections may matter.
+- The measured core had no "Done means" section and no "Where things live" heading. The managed block was in each arm, so it was never varied. The stand-in runner, no Git and no pull request flow leave the delivery rules, the use of skills, Claude Code's path-scoped `.claude/rules/` files (the route that still carries several removed rules for Claude Code) and the pointers to `docs/standards/` untested. In E13, Codex read the project and policy files in 18 of 20 calls and the ship-a-change skill in 13 of 20 with tmpl1, and in none with core; with core it read write-test in 19 against 7. The rig cannot show what these reads change. The rig has no multi-file feature, refactor, docs or release task, where the removed sections may matter.
 
 ## Limits
 

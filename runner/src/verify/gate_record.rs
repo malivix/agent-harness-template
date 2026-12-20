@@ -56,6 +56,16 @@ fn environment(what: String) -> HarnessError {
 }
 
 impl GateRecord {
+    /// True when the run covered only part of its tier: `--step`, `--skip`, `--shard` or
+    /// `--pre-commit`.
+    #[must_use]
+    pub fn partial(&self) -> bool {
+        !self.steps.is_empty()
+            || !self.skip.is_empty()
+            || self.shard.is_some()
+            || self.selection.is_some()
+    }
+
     /// Writes the record to `gate.json` in `run_dir`.
     ///
     /// # Errors

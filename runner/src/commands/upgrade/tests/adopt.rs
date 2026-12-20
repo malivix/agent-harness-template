@@ -76,6 +76,91 @@ fn adopt_pack_keeps_locked_files_without_drift() {
     assert!(!planned(&again).contains("adopt"), "{}", planned(&again));
 }
 
+/// The manifest of a source whose `OWN.md` is a local file, wherever it comes from.
+const LOCAL_OWN: &str =
+    "version = 1\nlocal = [\"harness/project.toml\", \"harness/policy.toml\", \"OWN.md\"]\n";
+
+/// A local file that moves into a pack stays the project's own (ruling R-343): the project
+/// had its own `OWN.md` before `init`, and the upgrade that adopts the pack neither replaces
+/// it nor proposes a copy, even when the pack's text differs; the lock row stays `local`.
+/// A new project that asks for the pack and has its own copy keeps it the same way.
+#[test]
+fn a_local_file_in_a_pack_stays_the_projects_own() {
+    let fixture = Fixture::new("upgrade_adopt_pack_local");
+    let v1 = source_at(
+        &fixture,
+        "v1",
+        "0.1.0",
+        &[("docs/rules/a.md", "a\n"), ("OWN.md", "own template\n")],
+    );
+    fixture.write("v1/harness-template.toml", LOCAL_OWN);
+    let v1 = source::open(&v1.dir).unwrap();
+    let root = fixture.root().join("app");
+    fixture.write("app/OWN.md", "ours\n");
+    let options = Options {
+        from: Some(v1.dir),
+        packs: Some(Vec::new()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(&root, &options, Who::Agent).unwrap();
+    assert_eq!(read(&fixture, "OWN.md"), "ours\n");
+
+    let v2 = source_at(&fixture, "v2", "0.1.0", &[]);
+    fixture.write("v2/harness-template.toml", LOCAL_OWN);
+    fixture.write(
+        "v2/packs/extra/pack.toml",
+        "version = 1\n[pack]\nname = \"extra\"\nversion = \"0.1.0\"\n\
+         description = \"Moved docs.\"\n[files]\n\
+         \"docs/a.md\" = \"docs/rules/a.md\"\n\"root/OWN.md\" = \"OWN.md\"\n",
+    );
+    fixture.write("v2/packs/extra/docs/a.md", "a\n");
+    fixture.write("v2/packs/extra/root/OWN.md", "own template, new text\n");
+    fixture.write("v2/migrations/0.2.0.toml", MOVED);
+    let v2 = source::open(&v2.dir).unwrap();
+
+    let report = run_in(&root, &v2, Mode::Apply).unwrap();
+    let applied = planned(&report);
+    assert!(applied.contains("migrate: adopt pack extra"), "{applied}");
+    assert_eq!(read(&fixture, "OWN.md"), "ours\n", "{applied}");
+    assert!(!root.join("OWN.md.harness-new").exists(), "{applied}");
+    let lock = Lock::load(&root).unwrap().unwrap();
+    assert_eq!(
+        lock.entry("OWN.md").map(|entry| entry.class),
+        Some(Class::Local)
+    );
+    assert_eq!(
+        lock.entry("docs/rules/a.md").map(|entry| entry.class),
+        Some(Class::Pack)
+    );
+    let again = run_in(&root, &v2, Mode::Check).unwrap();
+    assert_eq!(again.code, ExitCode::Success, "{}", planned(&again));
+
+    let fresh = fixture.root().join("fresh");
+    fixture.write("fresh/OWN.md", "theirs\n");
+    let asked = Options {
+        from: Some(v2.dir),
+        packs: Some(vec!["extra".to_owned()]),
+        yes: true,
+        ..Options::default()
+    };
+    let init = init::run_in(&fresh, &asked, Who::Agent).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(fresh.join("OWN.md")).unwrap(),
+        "theirs\n"
+    );
+    assert!(
+        !fresh.join("OWN.md.harness-new").exists(),
+        "{:?}",
+        init.lines
+    );
+    let fresh_lock = Lock::load(&fresh).unwrap().unwrap();
+    assert_eq!(
+        fresh_lock.entry("OWN.md").map(|entry| entry.class),
+        Some(Class::Local)
+    );
+}
+
 /// A project that never held the moved files is not given the pack.
 #[test]
 fn adopt_pack_skips_a_project_without_the_files() {

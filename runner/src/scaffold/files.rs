@@ -87,10 +87,21 @@ pub(crate) fn desired_with_project(
         items.extend(
             pack_items(&[pack], root, &raw, &project.project.runner)?
                 .into_iter()
-                .filter(|item| new || held(&item.path) || !pack.meta.new_only.contains(&item.path)),
+                .filter(|item| new || held(&item.path) || !pack.meta.new_only.contains(&item.path))
+                .map(|item| as_local(&manifest, item)),
         );
     }
     Ok(items)
+}
+
+/// A pack file at a path the manifest lists as local is the project's own, as it was when the
+/// template installed it (ruling R-343): `init` keeps a copy the project has, and `upgrade`
+/// never replaces it.
+fn as_local(manifest: &Manifest, mut item: Item) -> Item {
+    if item.class == Class::Pack && manifest.class_of(&item.path) == Class::Local {
+        item.class = Class::Local;
+    }
+    item
 }
 
 /// Every file under `template/` of `source`, classed by `manifest`.

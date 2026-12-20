@@ -155,6 +155,16 @@ tool = "cargo test"
 
 [[row]]
 qm = "QM-38"
+step = "test-targets-script"
+tier = "full"
+mode = "gate"
+stage = "gate"
+threshold = "0"
+direction = "down"
+tool = "python3 unittest"
+
+[[row]]
+qm = "QM-38"
 step = "release-guide"
 tier = "full"
 mode = "gate"

@@ -142,7 +142,9 @@ mod tests {
         assert_eq!(code, Some(1), "{text}");
         assert!(text.contains("has no Harness-change: trailer"), "{text}");
         assert!(
-            text.contains("git commit --trailer 'Harness-change: harness/gates.toml'"),
+            text.contains(
+                "repeat your `git commit` command with `--trailer 'Harness-change: harness/gates.toml'`"
+            ),
             "{text}"
         );
         assert!(!text.contains("--amend"), "{text}");

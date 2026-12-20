@@ -62,11 +62,12 @@ measure = "QM-05"
 id = "runner-test"
 # On a hosted worker with 4 processors, 8 test threads ran the suite in 27 s and 4 threads
 # in 36 s (R-326). Remove the setting if a timeout test fails under load.
-# The script builds once, as `cargo test --no-run` does, and runs two test binaries at a time
-# locally (R-337). In CI one job runs plain `cargo test`: concurrent targets are untested there.
+# The script builds once and runs test binaries two at a time locally, the doc tests included
+# (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
+# only the script, so its own deadline stops the test binaries 10 s before the step's.
 ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
 program = "python3"
-args = ["-I", "-B", "../tools/cargo_test_targets.py", "--", "--locked", "--offline"]
+args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]
 dir = "runner"
 when_changed = [
     "runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**",

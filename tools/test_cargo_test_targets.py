@@ -2,8 +2,10 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,8 +34,9 @@ sys.exit(int((root / "plain-exit").read_text()) if (root / "plain-exit").exists(
 """
 
 FAKE_TEST = """#!/bin/sh
-echo "{name} cwd=$(pwd) manifest=$CARGO_MANIFEST_DIR"
+echo "{name} cwd=$(pwd) manifest=$CARGO_MANIFEST_DIR args=$* toolchain=$RUSTUP_TOOLCHAIN"
 echo "{name} stderr" >&2
+{body}
 exit {code}
 """
 
@@ -51,9 +54,9 @@ class TargetRunner(unittest.TestCase):
         self.cargo.chmod(0o755)
         self.artifacts = []
 
-    def target(self, name, kind, code=0):
+    def target(self, name, kind, code=0, body=""):
         exe = self.root / f"{name}-0123"
-        exe.write_text(FAKE_TEST.format(name=name, code=code))
+        exe.write_text(FAKE_TEST.format(name=name, code=code, body=body))
         exe.chmod(0o755)
         self.artifacts.append({
             "reason": "compiler-artifact",
@@ -63,20 +66,38 @@ class TargetRunner(unittest.TestCase):
             "executable": str(exe),
         })
 
-    def run_script(self, *args):
+    def command(self, *args, cargo_args=("--locked", "--offline")):
         (self.root / "artifacts.jsonl").write_text(
             "".join(json.dumps(item) + "\n" for item in self.artifacts)
         )
-        env = {k: v for k, v in os.environ.items() if k != "HARNESS_TEST_JOBS"}
+        env = {k: v for k, v in os.environ.items() if k not in ("HARNESS_TEST_JOBS", "RUSTUP_TOOLCHAIN")}
         env["CARGO"] = str(self.cargo)
+        env.update(self.extra_env)
+        return [sys.executable, "-B", str(SCRIPT), *args, "--", *cargo_args], env
+
+    extra_env = {}
+
+    def run_script(self, *args, cargo_args=("--locked", "--offline")):
+        command, env = self.command(*args, cargo_args=cargo_args)
         return subprocess.run(
-            [sys.executable, "-B", str(SCRIPT), *args, "--", "--locked", "--offline"],
-            cwd=self.package,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=30,
+            command, cwd=self.package, env=env, capture_output=True, text=True, timeout=30,
         )
+
+    def hang(self):
+        """A target that prints a line, records its pid and sleeps."""
+        self.pid_file = self.root / "hang.pid"
+        self.target("hang", "test", body=f'echo partial-line\necho $$ > "{self.pid_file}"\nsleep 60')
+
+    def assert_hang_stopped(self):
+        pid = int(self.pid_file.read_text())
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(pid, signal.SIGKILL)
+        self.fail("the hanging test binary outlived the script")
 
     def calls(self):
         return (self.root / "calls.txt").read_text().splitlines()
@@ -91,6 +112,8 @@ class TargetRunner(unittest.TestCase):
             self.assertIn(f"manifest={self.package}", result.stdout)
             self.assertIn(f"{name} stderr", result.stdout)
         self.assertIn("Doc-tests demo", result.stdout)
+        self.assertIn("Starting demo", result.stdout)
+        self.assertIn("Starting slow", result.stdout)
         self.assertEqual(
             self.calls(),
             ["test --locked --offline --no-run --message-format=json-render-diagnostics",
@@ -105,7 +128,60 @@ class TargetRunner(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("broken stderr", result.stdout)
         self.assertIn("other cwd=", result.stdout, "a failure must not hide later targets")
-        self.assertIn("failed: broken", result.stdout)
+        self.assertIn("failed: broken (exit 101)", result.stdout)
+
+    def test_a_signal_stays_in_the_failure_line(self):
+        self.target("demo", "lib", body="kill -ABRT $$")
+        result = self.run_script("--jobs", "2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("failed: demo (signal 6)", result.stdout)
+
+    def test_test_arguments_follow_the_cargo_separator(self):
+        self.target("demo", "lib")
+        result = self.run_script("--jobs", "2", cargo_args=("--locked", "--", "--test-threads=3"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("demo cwd=", result.stdout)
+        self.assertIn("args=--test-threads=3", result.stdout)
+        self.assertEqual(
+            self.calls(),
+            ["test --locked --no-run --message-format=json-render-diagnostics",
+             "test --locked --doc -- --test-threads=3"],
+        )
+
+    def test_rustup_toolchain_reaches_the_binaries(self):
+        self.target("demo", "lib")
+        self.extra_env = {"RUSTUP_TOOLCHAIN": "pinned-1"}
+        result = self.run_script("--jobs", "2")
+        self.assertIn("toolchain=pinned-1", result.stdout)
+
+    def test_the_deadline_stops_a_hanging_target(self):
+        self.target("demo", "lib")
+        self.hang()
+        result = self.run_script("--jobs", "2", "--deadline-s", "2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("deadline of 2 s", result.stdout)
+        self.assertIn("unfinished: hang", result.stdout)
+        self.assertIn("partial-line", result.stdout)
+        self.assert_hang_stopped()
+
+    def test_sigterm_stops_the_children(self):
+        self.target("demo", "lib")
+        self.hang()
+        command, env = self.command("--jobs", "2")
+        process = subprocess.Popen(
+            command, cwd=self.package, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True,
+        )
+        for _ in range(100):
+            if self.pid_file.exists() and self.pid_file.read_text().strip():
+                break
+            time.sleep(0.1)
+        process.send_signal(signal.SIGTERM)
+        output, _ = process.communicate(timeout=20)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("unfinished: hang", output)
+        self.assertIn("partial-line", output)
+        self.assert_hang_stopped()
 
     def test_one_job_runs_plain_cargo_test(self):
         (self.root / "plain-exit").write_text("101")
@@ -117,10 +193,10 @@ class TargetRunner(unittest.TestCase):
     def test_a_target_that_cannot_run_fails_the_run(self):
         self.target("demo", "lib")
         self.target("odd", "test")
-        del self.artifacts[1]["target"]["src_path"]
+        self.artifacts[1]["executable"] = str(self.root / "missing")
         result = self.run_script("--jobs", "2")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("failed: odd", result.stdout)
+        self.assertIn("failed: odd (could not start)", result.stdout)
         self.assertIn("demo cwd=", result.stdout)
 
     def test_failed_doc_tests_fail_the_run(self):

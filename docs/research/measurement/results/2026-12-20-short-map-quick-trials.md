@@ -256,7 +256,7 @@ E9 to E12 asked the same question of the default `template/AGENTS.md`. Its "How 
   - tmpl2: tmpl plus shipped line 5 and the new line, as items 4 and 5.
   - core: the title, the managed Safety and Commands block, then min5 as "How to work", with `make check` replaced by `./harness.sh verify fast` (399 words). The other four sections are removed.
   - min5 and none as in E8 and E1.
-- **Rule.** Each run had a rule file. Its file time is before the first record of the run (E9 by 39 s, E10 and E11 by less than 2 s). Each rule calls the run exploratory. No pins.
+- **Rule.** Each run had a rule file. Its file time is before the first record of the run (E9 by 39 s, E10 and E11 by less than 2 s, E12 by 0.2 s). Each rule calls the run exploratory. No pins.
 - 276 calls, no client error: E9 96 calls in 399 s, E10 108 in 687 s, E11 72 in 464 s. E12 (48 calls, 303 s) is below.
 
 ### E9: tmpl against min5 and none
@@ -362,7 +362,7 @@ Tasks `discount2` and `parcel`; arms tmpl and tmpl1; 6 blocks; 48 calls (24 per 
 | Prediction | Verdict |
 | --- | --- |
 | P1: tmpl1 hidden is 12 of 12 in each client (no wrong fix). | Held: 6 of 6 in each of the 4 cells, with tmpl1 and with tmpl. |
-| P2: tmpl1 costs at most 3 s mean against tmpl in each client. | Held: no cell separated. |
+| P2: tmpl1 costs at most 3 s mean against tmpl in each client. | Held on the means: -0.0 s in Claude Code and -0.3 s in Codex (cells -1.2 to +1.1 s). The intervals reach +6.6 s, so a cost above 3 s is not ruled out. |
 
 Time, tmpl1 minus tmpl, 6 pairs per cell:
 

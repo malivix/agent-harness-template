@@ -9,6 +9,7 @@ pub enum Selection {
     /// Every step of the tier.
     #[default]
     Tier,
-    /// `--pre-commit`: the in-process checks and the program steps with `pre_commit = true`.
+    /// `--pre-commit`: the in-process checks but `commits`, and the program steps with
+    /// `pre_commit = true` (R-345).
     PreCommit,
 }

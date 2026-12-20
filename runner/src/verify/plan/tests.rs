@@ -176,8 +176,9 @@ fn skip_leaves_out_only_the_named_steps() {
     assert_eq!(case.plan().unwrap_err().exit_code(), ExitCode::Usage);
 }
 
-/// R-336: `--pre-commit` keeps every in-process check and only the program steps marked
-/// `pre_commit = true`. With `--step` both limits apply.
+/// R-336, R-345: `--pre-commit` keeps every in-process check except `commits` (it judges
+/// commits that exist) and only the program steps marked `pre_commit = true`. With `--step`
+/// both limits apply.
 #[test]
 fn pre_commit_keeps_checks_and_marked_steps() {
     const QUICK_FMT: &str = "[[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\nargs = [\"fmt\"]\n\
@@ -188,7 +189,7 @@ fn pre_commit_keeps_checks_and_marked_steps() {
     let plan = case.plan().unwrap();
     let mut planned = ids(&plan);
     planned.sort_unstable();
-    assert_eq!(planned, ["agents-md", "commits", "fmt"]);
+    assert_eq!(planned, ["agents-md", "fmt"]);
     case.filter = vec!["test".to_owned()];
     assert_eq!(ids(&case.plan().unwrap()), Vec::<&str>::new());
 }

@@ -184,12 +184,16 @@ pub(crate) fn plan_for_project(
     Ok(planned)
 }
 
+/// The checks that judge commits already made. A hook cannot fix a past commit, and the
+/// commit-msg hook, a plain `verify fast` and CI judge it (R-345).
+const HISTORY_CHECKS: &[&str] = &["commits"];
+
 /// True unless the run is `--pre-commit` and `step` is a program step without
-/// `pre_commit = true` (R-336).
+/// `pre_commit = true` (R-336), or a check of [`HISTORY_CHECKS`] (R-345).
 fn pre_commit_keeps(input: &PlanInput<'_>, step: &Step) -> bool {
     input.selection == Selection::Tier
         || step.pre_commit == PreCommit::Run
-        || matches!(step.action, Action::Check(_))
+        || matches!(&step.action, Action::Check(id) if !HISTORY_CHECKS.contains(&id.as_str()))
 }
 
 /// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow

@@ -72,7 +72,7 @@ fn commit_findings(commit: &Commit, policy: &Commits) -> Vec<Finding> {
     } else {
         let mut found = commit_message::check_with(&commit.message, policy);
         found.extend(type_against_paths(commit, policy));
-        found.extend(harness_change(commit, policy));
+        found.extend(harness_change(&commit.message, &commit.files, policy));
         found
     };
     for finding in &mut found {
@@ -120,15 +120,20 @@ fn type_against_paths(commit: &Commit, policy: &Commits) -> Option<Finding> {
     })
 }
 
-/// The finding for a commit that changes a harness path and has no `Harness-change:` trailer
-/// with a value.
-fn harness_change(commit: &Commit, policy: &Commits) -> Option<Finding> {
+/// The finding for a commit with the message `message` that changes `files`, one of them a
+/// harness path, and has no `Harness-change:` trailer with a value. The `commit-msg` hook calls
+/// [`harness_change_for_new_commit`] with the staged paths, so the hook and this check cannot
+/// disagree on the message; only the fix differs.
+pub(crate) fn harness_change(
+    message: &str,
+    files: &[std::path::PathBuf],
+    policy: &Commits,
+) -> Option<Finding> {
     let key = &policy.harness_change_trailer;
-    let file = commit
-        .files
+    let file = files
         .iter()
         .find(|path| in_code(path, &policy.harness_change_globs))?;
-    let has = trailers::find(&commit.message, key)
+    let has = trailers::find(message, key)
         .iter()
         .any(|value| !value.trim().is_empty());
     (!has).then(|| Finding {
@@ -147,6 +152,23 @@ fn harness_change(commit: &Commit, policy: &Commits) -> Option<Finding> {
             file.display()
         ),
     })
+}
+
+/// [`harness_change`] for the `commit-msg` hook: the same finding, with a fix for a commit that
+/// does not exist yet. `--amend` there would fold the staged change into `HEAD`.
+pub(crate) fn harness_change_for_new_commit(
+    message: &str,
+    files: &[std::path::PathBuf],
+    policy: &Commits,
+) -> Option<Finding> {
+    let mut finding = harness_change(message, files, policy)?;
+    let key = &policy.harness_change_trailer;
+    let file = finding.path.as_ref()?.display().to_string();
+    finding.fix = format!(
+        "add a `{key}: <rule ID or file>` trailer (ruling R-11) to this message and commit \
+         again, for example `git commit --trailer '{key}: {file}'`"
+    );
+    Some(finding)
 }
 
 /// True when `path` matches one of `globs`.

@@ -84,6 +84,7 @@ The project owns **local** files. An upgrade keeps them.
 
 A new project gets only `agent-conduct.md` of the standards (R-342). To add the other rule files, run `harness upgrade --packs standards`, or name the pack at install: `harness init --packs <language packs>,standards`.
 A project installed before the move keeps them: its upgrade adds the pack.
+The same holds for the docs scaffolding (R-343): a new project gets `docs/owner-queue.md` and no other doc template. Add the doc index, ADR and plan templates, runbooks, product pages, `ARCHITECTURE.md`, `SECURITY.md` and `THREATS.md` with `harness upgrade --packs docs`. Upgrade a project made before the move with a runner that has R-343: the runner before it gives the moved local files class `pack` and replaces a `SECURITY.md` or other local file that the project had before `init`.
 
 1. In a trusted template clone, run `template=$PWD`.
 2. In the installed project root, run `python3 -B "$template/tools/read_standard.py" docs/standards TEST-04 QM-41`.

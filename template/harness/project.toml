@@ -73,7 +73,7 @@ agent_files = ["**/AGENTS.md", "CLAUDE.md", ".agents/skills/**/*.md", ".claude/r
 max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
 max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
-max_rules_lines = 40                 # a .claude/rules file (harness.md section 3)
+max_rules_lines = 40                 # a .claude/rules file; no runner check reads it yet
 max_how_to_work_steps = 7
 # The project's own deny rules for Claude Code; `harness sync` adds them to the policy's.
 own_deny = []
@@ -110,6 +110,7 @@ hooks = ["pre-commit", "commit-msg"]
 [scope]
 # Files that mark every unit as changed. Packs add their build inputs (Cargo.toml, package.json).
 build_inputs = []
+# docs/standards/harness.md comes with the standards pack; without the pack it matches nothing.
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
 
 [accept]

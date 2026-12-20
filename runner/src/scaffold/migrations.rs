@@ -154,8 +154,8 @@ fn pack_name(name: &str) -> bool {
 /// Unlike a rename, an adoption does not wait for the version: it only adds a pack, so it is
 /// safe to run on any upgrade, and an upgrade from a template of the same version (a commit
 /// between releases) must keep the files too. Once the pack owns the files, the lock rows have
-/// class `pack` and the step no longer applies; a project that later drops the pack from
-/// `packs` is not given it again.
+/// class `pack` and the step no longer applies. A pack cannot be removed: the lock keeps it
+/// when `packs` of the project file drops it.
 ///
 /// # Errors
 ///

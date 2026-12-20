@@ -1,5 +1,5 @@
-# The dependency allowlist (security.md section 4.1, QM-62). This file is protected: only the
-# owner changes it, through a pull request. Owner class: local.
+# The dependency allowlist (QM-62; security.md section 4.1 of the standards pack). This file is
+# protected: only the owner changes it, through a pull request. Owner class: local.
 #
 # One `[[crate]]` row per direct dependency in any manifest, with no version (the lockfile is
 # the pin). Keys: `name`, `tier` ("runtime" for what ships to users, "dev" otherwise),

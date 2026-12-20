@@ -255,6 +255,7 @@ A pack can supply gate steps, quality rows, tool pins, additional standards and 
 | `rust` | The nexo Rust setup, including lints, Clippy, cargo-deny, nextest, planted lint cases, `unsafe-scope` and `test-integrity`. |
 | `python`, `typescript`, `go` | Baseline steps with generic parsers and a [Svelte check](packs.md#check-svelte-components). |
 | `standards` | The rule files under `docs/standards/` except `agent-conduct.md`. No step reads them, nothing detects the pack, and a project opts in (R-342). |
+| `docs` | The project documentation scaffolding: the doc index, ADR and plan templates, research and runbook folders, product pages, the improvement and layout guides, `ARCHITECTURE.md`, `SECURITY.md`, `THREATS.md`. No step needs them, nothing detects the pack, and a project opts in (R-343). |
 
 To add a language, use [`harness upgrade --packs`](packs.md#add-a-pack-later).
 Keep existing tool settings. Keep Cargo package selection for a root Rust pack unless the project specifies a provider.
@@ -499,10 +500,10 @@ runner/                 Rust crate, binary `harness` (extracted xtask)
 template/               files installed into a project (core pack content)
   AGENTS.md             with a managed section
   docs/standards/       agent-conduct.md; the other standards are the standards pack (R-342)
-  docs/{decisions,plans,research,runbooks}/  skeletons and templates
+  docs/owner-queue.md   the owner queue; the other docs scaffolding is the docs pack (R-343)
   .agents/{skills,agents}/
   harness/              initial settings
-packs/{core,rust,python,typescript,go,standards}/
+packs/{core,rust,python,typescript,go,standards,docs}/
 migrations/
 fixtures/               acceptance projects
 docs/                   this design, the guide, research, provenance.toml

@@ -221,7 +221,7 @@ The review trial covers `tools/score_reviews.py`, `tools/test_score_reviews.py`,
 The local comparison also covers `README.md`, `docs/guide/README.md`, `docs/guide/short-agent-map.txt` and
 `docs/research/measurement/results/*.md`. Check the guide with `tools/probe_local_checks.py` and `tools/test_probe_local_checks.py`.
 
-The [workspace trial](#can-a-workspace-share-one-standards-folder) adds `template/docs/layouts.md` and `tools/test_compare_standards.py` to the lookup paths.
+The [workspace trial](#can-a-workspace-share-one-standards-folder) adds `packs/docs/project/docs/layouts.md` and `tools/test_compare_standards.py` to the lookup paths.
 
 The offline lookup covers `tools/read_standard.py`, `tools/test_read_standard.py`, `tools/compare_standards.py`, the guide, the rulings and this plan.
 
@@ -230,7 +230,7 @@ The [interruption trial](#can-a-stopped-verifier-change-a-later-result) adds `to
 
 The concurrency trial covers `tools/probe_fixtures.py`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
-The setup trial covers `README.md`, `docs/guide/README.md`, `template/docs/runbooks/install-harness.md`,
+The setup trial covers `README.md`, `docs/guide/README.md`, `packs/docs/project/docs/runbooks/install-harness.md`,
 `docs/design.md`, `docs/rulings.md`, `docs/owner-queue.md` and this plan.
 
 The [settings trial](#can-an-installation-fail-after-it-writes-the-lock) adds `tools/check_existing.py` and `tools/test_check_existing.py` to the setup paths.

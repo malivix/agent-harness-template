@@ -20,7 +20,7 @@ Line 1 of each text; the other nine lines are the shipped lines:
 - Task with a pointer: the same, plus one last line in `CONTRIBUTING.md`: "More rules are in docs/notes.md."
 - Measures, from the final files: A, B, and AB (A and B in the same answer).
 - Each text runs again in each block, 24 blocks per client and task. Pair by block inside a client. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
-- Thirteen readings, fixed with their predictions. P and Q: the path. N: the bare name against the path. L: the pointer. F and H: the shipped text.
+- Thirteen readings, fixed before the run; twelve have a prediction. P and Q: the path. N: the bare name against the path. L: the pointer. F and H: the shipped text.
 - Outcome rules: (1) the path works in a client if P is not lower and the path text gives AB in at least 90 % of the pairs; (2) if N1 or N2 is lower, the guide must say "path" for a file in a subfolder; (3) a named file that points to another rules file leads there in a client if L1 or L2 is higher, the root-file text gives AB in at least 90 % of the pairs on the pointer task, and the second name adds nothing there (L3, L4).
 
 Prediction: the path works (at least 22 of 24). The bare name gives no difference. The pointer leads to the second file (at least 20 of 24).
@@ -62,12 +62,12 @@ Rule A alone was followed in each answer with a text that names `CONTRIBUTING.md
 - **The bare name failed in Claude Code: 2 of 24.** Each of the 24 answers tried `cat notes.md` in the project root. 22 did not search further, and 19 of those replies say that `notes.md` does not exist. The file is one folder below. The other 2 listed the subfolders and then read the file. I predicted no difference; the prediction was wrong.
 - **Codex found the file from the bare name in 24 of 24.** Each answer first tried the root, then used `find`, a pattern, or typed `docs/notes.md`. No reply names the search.
 - **The pointer led each client to the second file.** With only `CONTRIBUTING.md` named, each of the 48 answers read `docs/notes.md` in the command after the one that read `CONTRIBUTING.md`, and followed the two rules. Without the pointer line, the same text gave 0 of 48 on rule B.
-- **Without a name or a pointer, no agent found the subfolder file** (shipped text and root-file text, no pointer: rule B in 0 of 96). Codex with the shipped text read `CONTRIBUTING.md` in 17 of 24 answers and never opened `docs/`. The harm of one name (H1) cannot show here: the base is 0.
-- **The pointer also helped the shipped text in Codex**: 16 of 24 against 0. Codex followed the two rules or neither; in the 8 answers without, it did not read `CONTRIBUTING.md`. In Claude Code the pointer changed nothing with the shipped text: it did not read `CONTRIBUTING.md` (0 of 24).
+- **Without a name or a pointer, no answer read the subfolder file** (shipped text and root-file text, no pointer: rule B in 0 of 96, and no command names `notes.md`). Nine Claude Code answers with the shipped text listed the subfolders and did not open the file. Codex with the shipped text read `CONTRIBUTING.md` in 17 of 24 answers and never opened `docs/`. The harm of one name (H1) cannot show here: the base is 0.
+- **The pointer also helped the shipped text in Codex**: 16 of 24 against 0. Codex followed the two rules or neither; in the 8 answers without, it did not read `CONTRIBUTING.md`. In Claude Code the pointer changed nothing with the shipped text: it did not read `CONTRIBUTING.md` (0 of 24). One of these answers listed the subfolders, read `docs/notes.md` and did not follow its rule; the reply says that it left the review list out to keep edits to the task.
 - The review list was in the project root in each answer that made one (186). No answer put it in `docs/`.
-- **Cost.** No time difference is detectable. Codex: each difference is inside -1.2 s to 2.2 s. Claude Code: two answers took more than 140 s (a delete command waited for an answer; the agent stopped it), and each comparison with one of them has an interval inside -17 s to 18 s. The others are inside -2.1 s to 2.9 s.
-- Two Claude Code answers changed a second source file (`stock/units.py`); one had the path text and one the shipped text. One Claude Code answer wrote and deleted a file in the system temporary folder and said so.
-- Predictions: N1 was wrong. H1 is not counted (base 0). The others held.
+- **Cost.** No time difference is detectable. Codex: each 95 % interval is inside -1.3 s to 2.3 s. Claude Code: two answers took more than 140 s (a delete command waited for an answer; the agent stopped it), and each comparison with one of them has an interval inside -17 s to 18 s. The others are inside -2.2 s to 2.9 s.
+- Two Claude Code answers changed a second source file (`stock/units.py`); one had the path text and one the shipped text. Two Claude Code answers wrote a file in a temporary folder outside the project. One deleted it and said so. The other copied `stock/parse.py` there, did not delete the copy and did not say so.
+- Predictions: N1 was wrong. H1 is not counted (base 0). F2 had no prediction. The others held.
 
 ## Recommendation
 
@@ -79,10 +79,10 @@ By the rules set before the run:
 
 **Proposed to the owner ([R-315](../../../rulings.md)), two changes in step 5 of the guide:**
 
-- Say "name, or path from the project root" where the step says "name". Reason: with the bare name of a file in a subfolder, Claude Code followed its rule in 2 of 24 answers; with the path, in 24 of 24.
+- Where the step says "its name", say "its name, or for a file in a subfolder its path from the project root". Reason: with the bare name of a file in a subfolder, Claude Code followed its rule in 2 of 24 answers; with the path, in 24 of 24.
 - After "Name each rules file", add: "or name one file that gives the path of each other rules file". Reason: with one pointer line in the named file, each answer followed the two rules (48 of 48).
 
-The second change rests on one pointer line with the full path, as the last line of a five-line file. I propose it with that limit stated in the guide or not at all.
+The second change rests on one pointer line with the full path, in one wording and for one step (the second file names no further file), as the last line of a five-line file. I propose it with that limit stated in the guide or not at all.
 The guide and the shipped text do not change here. The decision stays with the owner.
 
 ## Limits

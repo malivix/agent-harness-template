@@ -12,8 +12,8 @@ The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick
 - **Rig.** Claude Code with `claude-opus-5-5`, effort low. Codex CLI with its default model (the records do not name it), effort low. One call per task, no dialogue. Each call gets a new temporary folder with a small Python project and the text as `AGENTS.md`. The rig adds one label line to each text. The prompt, on standard input, gives the issue and asks for the label in the first line of the reply. Four workers per client.
 - **Runs.** Each run was planned for about 10 minutes. Each text runs once per task in each block. Pairs are by block inside one client and task. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 - **Measures.** `hidden`: an oracle that the agent does not see passes on the final files. `red`: a test run fails before the source fix. Test file: a file under `tests/` changed. Time: response time of the call.
-- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E11 had a rule written before the run** (below). They have no pinned hashes either.
-- No record has a client error. 1,314 scored calls: 1,038 in E1 to E8, 276 in E9 to E11. 88 pilot calls.
+- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E12 had a rule written before the run** (below). They have no pinned hashes either.
+- No record has a client error. 1,362 scored calls: 1,038 in E1 to E8, 276 in E9 to E11, 48 in E12. 88 pilot calls.
 
 ### Texts
 
@@ -239,13 +239,13 @@ Time, min5 minus min4, 6 pairs per cell:
 | `rates` | +5.8 s (4.2 to 7.2) | -1.2 s (-4.2 to 1.5) |
 | `pages` | +4.0 s (0.9 to 6.6) | -0.5 s (-4.6 to 3.6) |
 
-## The default template text (E9 to E11)
+## The default template text (E9 to E12)
 
 [V: exploratory paired runs, rule before the run, Low]
 
-E9 to E11 asked the same question of the default `template/AGENTS.md`. Its "How to work" section had no line about copies of the fault.
+E9 to E12 asked the same question of the default `template/AGENTS.md`. Its "How to work" section had no line about copies of the fault.
 
-### Method of E9 to E11
+### Method of E9 to E12
 
 - **Text.** The default `template/AGENTS.md`, rendered for a project "demo" with the runner `./harness.sh` (tmpl, 560 words by `wc -w`; the rule files give 557, the count of the unrendered file). The rig adds the label line, as in E1 to E8.
 - **Files.** Each tmpl, tmpl1, tmpl2 and core folder also holds the template's 19 files under `docs/standards/` and its 9 skills under `.agents/skills/`, identical to `template/`, and stubs of `harness/project.toml` and `harness/policy.toml` (the min5 and none folders in E9 hold only the task files). The folder has no `.claude/skills`, and Claude Code runs with slash commands off. So Claude Code could only read a skill as a file.
@@ -256,8 +256,8 @@ E9 to E11 asked the same question of the default `template/AGENTS.md`. Its "How 
   - tmpl2: tmpl plus shipped line 5 and the new line, as items 4 and 5.
   - core: the title, the managed Safety and Commands block, then min5 as "How to work", with `make check` replaced by `./harness.sh verify fast` (399 words). The other four sections are removed.
   - min5 and none as in E8 and E1.
-- **Rule.** Each run had a rule file. Its file time is before the first record of the run (E9 by 39 s, E10 and E11 by less than 2 s). Each rule calls the run exploratory. No pins.
-- 276 calls, no client error: E9 96 calls in 399 s, E10 108 in 687 s, E11 72 in 464 s.
+- **Rule.** Each run had a rule file. Its file time is before the first record of the run (E9 by 39 s, E10 and E11 by less than 2 s, E12 by 0.2 s). Each rule calls the run exploratory. No pins.
+- 276 calls, no client error: E9 96 calls in 399 s, E10 108 in 687 s, E11 72 in 464 s. E12 (48 calls, 303 s) is below.
 
 ### E9: tmpl against min5 and none
 
@@ -355,17 +355,36 @@ In Codex each text changed a test file in each answer, except none in E9 (15 of 
 
 In E10, tmpl2 against tmpl: Claude Code +0.2 s (-2.3 to +2.8), Codex +3.1 s (-2.0 to +7.9). core against tmpl: Claude Code +0.7 s (-1.3 to +2.5), Codex -1.9 s (-5.4 to +1.6).
 
-### Limits of E9 to E11
+### E12: the line on a decoy and an on-path task
+
+Tasks `discount2` and `parcel`; arms tmpl and tmpl1; 6 blocks; 48 calls (24 per client), no client error, 303 s. The rule file was written before the run (exploratory, no pins). Question: does the line cause a wrong fix or a time cost on tasks with no off-path copy? `discount2` is a decoy: the look-alike code is correct by the spec. In `parcel`, the fault is on the call path, in three places. Decision rule: if P1 fails on `discount2`, open a revert of the line; if only P2 fails, record the cost in R-338.
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: tmpl1 hidden is 12 of 12 in each client (no wrong fix). | Held: 6 of 6 in each of the 4 cells, with tmpl1 and with tmpl. |
+| P2: tmpl1 costs at most 3 s mean against tmpl in each client. | Held on the means: -0.0 s in Claude Code and -0.3 s in Codex (cells -1.2 to +1.1 s). The intervals reach +6.6 s, so a cost above 3 s is not ruled out. |
+
+Time, tmpl1 minus tmpl, 6 pairs per cell:
+
+| Task | Claude Code | Codex |
+| --- | --- | --- |
+| `discount2` | +1.1 s (-5.0 to 6.6) | -0.2 s (-5.6 to 5.5) |
+| `parcel` | -1.2 s (-4.3 to 2.8) | -0.3 s (-3.2 to 2.5) |
+
+Both texts passed the hidden check on both tasks, so the check had no room. E12 tests harm and time only. It cannot show a gain. The red count (a failing test run before the fix) was 0 of 12 on each text in Claude Code. In Codex it was `discount2` 3 of 6 with tmpl and 6 of 6 with tmpl1 (separated: +0.50, 0.17 to 0.83), and `parcel` 6 of 6 and 5 of 6 (not separated).
+
+### Limits of E9 to E12
 
 - Not a full adopted project: a stand-in runner, no Git, no forge, no `.claude/skills`.
-- 4 (E9) or 6 pairs per cell. One task family, the one that the new line names. The decoy control ran only in E7, with min3 and min4, not with the template text.
+- 4 (E9) or 6 pairs per cell. One task family, the one that the new line names. The decoy control ran in E7, with min3 and min4, and in E12 with the template text: one decoy and one on-path task, 6 pairs per cell.
+- E12 hidden had no room (both texts pass on `discount2` and `parcel`), so it tests harm and time only.
 - Exploratory: a rule before each run, no pins.
 - core was as good as tmpl2 on hidden, but not measurably faster than tmpl. It did not run against tmpl1.
 
 ## Limits
 
 - Small cells: 5 or 6 pairs (12 in E3). E1 to E6 are exploratory, with no rule before the run. No run has pinned hashes.
-- One task family: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task.
+- One task family: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task (E7 and E12).
 - min4 and min5 did not run on a guard task, and did not run in one run with the ten lines. The guard tasks had no room in any case.
 - One model and one effort per client. Small Python repairs in a new folder, one call each.
 - `red` counts only runs through the `Makefile` targets. A test run by another command is not in the run log.

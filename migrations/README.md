@@ -3,7 +3,8 @@
 `harness upgrade` runs each `migrations/<version>.toml` whose version is above the project's
 `harness/harness.lock` `template_version` and at most the new template's `VERSION`, in version
 order, before it plans the file actions. A migration handles what a digest compare cannot see:
-a file that moved, and a key that moved in a local file. Status: **Proposed** format.
+a file that moved, a key that moved in a local file, and template files that a pack now
+installs. Status: **Proposed** format.
 
 ```toml
 version = 1
@@ -19,6 +20,13 @@ to = "docs/standards/new-name.md"
 file = "harness/project.toml"
 from = "docs.old_key"
 to = "paths.new_key"
+
+# Adds the pack to `packs` of harness/project.toml when the lock holds one of the pack's
+# install paths as a template file, so the upgrade keeps those files. Unlike the steps above,
+# it runs on every upgrade, whatever the versions: it only adds a pack, and once the pack owns
+# the files the step no longer applies.
+[[adopt_pack]]
+pack = "standards"
 ```
 
 `harness upgrade --check` lists the migrations it would run and changes nothing.

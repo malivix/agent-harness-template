@@ -114,10 +114,12 @@ fn run_with(
         mut lines,
         projected,
         packs_due,
+        packs,
     } = migrate_and_add(root, source, mode, asked, &mut lock)?;
+    let names = planned_packs(&lock, mode, &packs);
     let items = match &projected {
-        Some(text) => files::desired_with_project(root, source, &lock.packs, text)?,
-        None => files::desired(root, source, &lock.packs)?,
+        Some(text) => files::desired_with_project(root, source, &names, text)?,
+        None => files::desired(root, source, &names)?,
     };
     let plan = upgrade::plan(root, &items, &lock)?;
     lines.extend(plan_lines(&plan));
@@ -214,10 +216,24 @@ fn sync_upgrade(
     Ok(held)
 }
 
+/// The packs the file plan uses. A read-only plan shows the files of the packs it would add,
+/// as the upgrade installs them; an applied upgrade has added them to the lock already.
+fn planned_packs(lock: &Lock, mode: Mode, added: &[String]) -> Vec<String> {
+    let mut names = lock.packs.clone();
+    if mode == Mode::Check {
+        for name in added {
+            add_packs::add_name(&mut names, name);
+        }
+    }
+    names
+}
+
 struct Preparation {
     lines: Vec<String>,
     projected: Option<String>,
     packs_due: bool,
+    /// The packs added, or for a check the packs that would be added.
+    packs: Vec<String>,
 }
 
 /// Check the requested packs against the migrated settings. For a read-only check, return
@@ -234,6 +250,15 @@ fn migrate_and_add(
         lock.template_version, source.version
     )];
     let pending = migrations::pending(&source.dir, &lock.template_version, &source.version)?;
+    // A pack that took over template files the lock holds: adding it keeps those files.
+    let adopted = migrations::adoptions(&source.dir, &source.packs(), lock)?;
+    for name in &adopted {
+        lines.push(format!(
+            "migrate: adopt pack {name}; the lock holds files it now installs"
+        ));
+    }
+    let asked: Vec<String> = asked.iter().cloned().chain(adopted).collect();
+    let asked = asked.as_slice();
     // Reject incompatible packs before the first move. Plan again after migration because
     // a key or file move can change the local settings that the addition must preserve.
     let preview = migrations::preview_project(root, &pending)?;
@@ -274,6 +299,7 @@ fn migrate_and_add(
         lines,
         projected,
         packs_due: !packs.is_empty(),
+        packs,
     })
 }
 

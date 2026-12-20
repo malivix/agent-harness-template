@@ -3,6 +3,7 @@ use crate::commands::init::{self, Options, Who};
 use crate::fixture::Fixture;
 use crate::scaffold::lock::Class;
 
+mod adopt;
 mod placement;
 mod preflight;
 

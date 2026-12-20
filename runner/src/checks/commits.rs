@@ -162,13 +162,18 @@ pub(crate) fn harness_change_for_new_commit(
     policy: &Commits,
 ) -> Option<Finding> {
     let mut finding = harness_change(message, files, policy)?;
-    let key = &policy.harness_change_trailer;
-    let file = finding.path.as_ref()?.display().to_string();
-    finding.fix = format!(
-        "add a `{key}: <rule ID or file>` trailer (ruling R-11) to this message and commit \
-         again, for example `git commit --trailer '{key}: {file}'`"
-    );
+    finding.fix = new_commit_fix(&policy.harness_change_trailer, finding.path.as_deref());
     Some(finding)
+}
+
+/// The fix text for a commit that does not exist yet. The path only fills the example; a finding
+/// without one keeps its fix and names `<file>`.
+fn new_commit_fix(key: &str, file: Option<&Path>) -> String {
+    let file = file.map_or_else(|| "<file>".to_owned(), |path| path.display().to_string());
+    format!(
+        "add a `{key}: <rule ID or file>` trailer (ruling R-11) and commit again: repeat your \
+         `git commit` command with `--trailer '{key}: {file}'`"
+    )
 }
 
 /// True when `path` matches one of `globs`.
@@ -644,5 +649,24 @@ mod tests {
             ),
             [harness_fix("runner/src/main.rs")]
         );
+    }
+
+    #[test]
+    fn new_commit_fix_repeats_the_commit_command_with_the_trailer() {
+        let fix = new_commit_fix("Harness-change", Some(Path::new("harness/gates.toml")));
+        assert_eq!(
+            fix,
+            "add a `Harness-change: <rule ID or file>` trailer (ruling R-11) and commit again: \
+             repeat your `git commit` command with `--trailer 'Harness-change: harness/gates.toml'`"
+        );
+        assert!(!fix.contains("--amend"), "{fix}");
+    }
+
+    #[test]
+    fn new_commit_fix_without_a_path_still_gives_a_fix() {
+        let fix = new_commit_fix("Harness-change", None);
+        assert!(fix.contains("trailer (ruling R-11)"), "{fix}");
+        assert!(fix.contains("--trailer 'Harness-change: <file>'"), "{fix}");
+        assert!(!fix.contains("--amend"), "{fix}");
     }
 }

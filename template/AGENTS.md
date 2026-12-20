@@ -32,31 +32,14 @@
 
 ## Where things live
 
-Before editing, read the nearest `AGENTS.md` and the active plan or issue.
-Check `[workspace]` and `[forge]` in `harness/project.toml`, then the tier in `harness/policy.toml`.
-Rules by ID are in `docs/standards/`.
-
 ## How to work
 
-1. A [small change](docs/standards/agent-conduct.md#agt-01-read-the-map-before-you-act) is docs-only or one file, with no public API, SQL schema, dependency or security code change.
-   It needs no plan. Edit only the files the task names. `{{runner}} verify fast` is enough before handover.
-2. Trace the caller. Fix the cause. Reuse existing code before adding a helper.
-3. For bugs and behavior changes, reproduce the failure first. Reuse a failing test. For missing coverage, use `write-test`.
-   For refactors, compare existing results before and after. For prose, check text and links.
-4. Repeat the focused check. Use `debug-a-failure` for unexpected failures.
-5. Before handover, check other callers and copies of the faulty code with a nearby valid input.
-6. Use `ship-a-change` for commits, review and delivery.
-
-## Rules easy to get wrong here
-
-- Isolate test results per attempt. For [reports](.agents/skills/ship-a-change/SKILL.md#check-test-reports), check IDs and exit status.
-- Before Cargo, Python, retries, shared inputs or tests without Git, read the [applicable rows](.agents/skills/ship-a-change/SKILL.md#check-and-deliver).
-- Justify new direct dependencies in `harness/allowlist.toml`.
-- Use `improve-harness` for experiments, `upgrade-harness` for upgrades and `write-docs` for documents.
-- Follow [Writing](docs/standards/writing.md) for prompts and reports.
+Work here. Read the task and local rules.
+For bugs and behavior changes, reuse a failing test. Add cases only for gaps. Vary relevant inputs.
+Confirm the failure. Fix its cause. Check a nearby valid input.
+Before handover, check other callers and copies of the faulty code with a nearby valid input. Search the project for documents and messages that state the changed behavior.
+Run `{{runner}} verify fast` before handover. Run affected tests it misses. Report results and reasons for failed or omitted checks.
 
 ## Done means
 
-Require `{{runner}} verify fast` before handover. Resolve FAIL and UNKNOWN.
-Confirm CI and independent review on the final PR head.
-Report result, summary quote, commits, CI and reasons for failed or omitted checks.
+Resolve FAIL and UNKNOWN rows. Confirm CI and independent review on the final PR head.

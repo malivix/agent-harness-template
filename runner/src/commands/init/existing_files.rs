@@ -198,6 +198,33 @@ fn an_agents_file_passes_agents_md() {
     assert!(messages(&agents_md(&fixture)).contains(&"no `## How to work` section"));
 }
 
+/// A new project's map is the measured short core (R-339) and passes `agents-md`: the
+/// required sections the core lacks are kept as small as the check allows.
+#[test]
+fn a_new_map_is_the_short_core_and_passes_agents_md() {
+    let fixture = Fixture::new("existing_agents_short_core");
+    fixture.write("harness/project.toml", PROJECT);
+    init(&fixture);
+    let map = read(&fixture, "AGENTS.md");
+    let tail = map.split_once(crate::sync::agents_md::END).unwrap().1;
+    let how = tail.split_once("## How to work\n\n").unwrap().1;
+    assert!(
+        how.starts_with("Work here. Read the task and local rules.\n"),
+        "{tail}"
+    );
+    assert!(
+        how.contains(
+            "\nBefore handover, check other callers and copies of the faulty code with a \
+             nearby valid input. Search the project for documents and messages that state \
+             the changed behavior.\n"
+        ),
+        "{tail}"
+    );
+    assert!(!tail.contains("## Rules easy to get wrong here"), "{tail}");
+    assert!(!tail.contains("1. "), "{tail}");
+    assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
+}
+
 /// A project file that was there first is not edited; the report names the sections to list.
 #[test]
 fn an_agents_file_with_a_kept_project_file_names_the_next_step() {

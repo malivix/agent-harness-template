@@ -46,7 +46,7 @@ No `m_perf_bug` answer met the task's regression-test criterion: 0 of 12. This w
 | Both tasks, real | 8 of 8 | 1 of 8 | 1 of 8 | |
 | Both tasks, realcl | 7 of 7 | 6 of 7 | 4 of 7 | |
 
-P1 held: realcl 6 of 7 (the rule asked for at least 6 of 8; the missing answer is the error below) and real 1 of 8. The ship rule held: hidden was not lower, and the mean time was not higher on either task. The `m_perf_bug` `docs_ok` stayed low in both arms because that check also needs an example in the user guide.
+P1 held: realcl 6 of 7 (the rule asked for at least 6 of 8; the missing answer is the error below) and real 1 of 8. The ship rule held: hidden was not lower, and the mean time was within the +10 s limit (`m_perf_bug` +3 s). The `m_contract` gap (127 s against 64 s) comes mostly from one slow answer (293 s); the medians are 74 against 67 s, so the time differences on both tasks are noise at this n. The `m_perf_bug` `docs_ok` stayed low in both arms because that check also needs an example in the user guide.
 
 ### E57c: Claude Code, the harm check (12 calls, 0 errors, 313 s)
 
@@ -59,7 +59,7 @@ P1 held: realcl 6 of 7 (the rule asked for at least 6 of 8; the missing answer i
 | Both tasks, real | 6 of 6 | 3 of 6 | | |
 | Both tasks, realcl | 6 of 6 | 6 of 6 | | |
 
-Hidden fully right: 12 of 12. The sentence did no harm that these runs can show. The mean time differences are noise at this n.
+Hidden fully right: 12 of 12. The sentence did no harm that these runs can show. The mean time differences are noise at this n: the `m_contract` gap comes mostly from one slow answer (194 s), and the medians are 84 against 73 s.
 
 ### What failed
 
@@ -70,7 +70,7 @@ Hidden fully right: 12 of 12. The sentence did no harm that these runs can show.
 ## What these runs show and do not show
 
 - On two tasks that keep a changelog, the sentence moved the changelog count in Codex from 1 of 8 to 6 of 7, and in Claude Code from 3 of 6 to 6 of 6. The Claude Code change comes from `m_perf_bug` only (0 of 3 to 3 of 3); on `m_contract` it already added the entry in 3 of 3.
-- Correctness of this size class does not separate the arms for these models: hidden was fully right in every scored answer of every arm. What separates them is completeness work: changelog entries and documents.
+- On these two tasks correctness did not separate the arms (both at ceiling); on m_bug, a task of the same size, it did for Claude Code (R-346). Here hidden was fully right in every scored answer of every arm; what varied was the changelog and the documents.
 - The sentence did not raise `docs_ok` on `m_perf_bug`. It did on `m_contract` in Codex (1 of 4 to 3 of 3).
 
 ## Limits
@@ -78,7 +78,8 @@ Hidden fully right: 12 of 12. The sentence did no harm that these runs can show.
 - Two synthetic tasks, and both have a changelog. A project without one was not tested. Whether the agent creates a changelog file is not measured.
 - 3 to 4 answers per cell. The time differences are noise at this n.
 - `docs_ok` for `m_perf_bug` stayed low in all arms because the check needs a user-guide example.
-- No `m_perf_bug` answer met the regression-test criterion in E56 (0 of 12), and 0 of 8 in E57. Not investigated.
+- The `m_perf_bug` regression-test criterion was met in 0 of 12 answers (E56), 0 of 8 (E57) and 2 of 6 (E57c, 1 of 3 per arm). Not investigated.
+- Entries for changes that need none (refactors, internal or docs-only changes) were not measured: the sentence may add needless entries.
 - The rule says "a changelog": it was not tested with other names (`CHANGES`, `HISTORY`, release notes).
 - The sentence is outside the managed block. An adopted project gets it in `harness/templates/AGENTS.md.in` and adds it to its own `AGENTS.md` by hand.
 - The records are kept locally and are not tracked. I recounted each cell above from them.

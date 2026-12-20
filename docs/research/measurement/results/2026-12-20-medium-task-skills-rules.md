@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
-The default install grew large. The standards and docs moves (R-342, R-343) cut files that no check reads. The next candidates were the nine skills and the four path rules under `.claude/rules`. Small tasks sit at the ceiling: each arm passes. So a pilot looked for a larger task, and two runs (E52, E53) used it. This file records the pilot, both runs and the decision. The skills and rules stay. The condensed cards do not ship. Further cuts need a structural case. All runs are exploratory. They do not show that skills or rules help. They show only that this evidence does not support removing them.
+The default install grew large. The standards and docs moves (R-342, R-343) cut files that no check reads. The next candidates were the nine skills and the four path rules under `.claude/rules`. Small tasks sit at the ceiling: each arm passes. So a pilot looked for a larger task, and two runs (E52, E53) used it. Two later runs (E54, E55) tested the default after the docs cut. This file records the pilot, the four runs and the decision. The skills and rules stay. The condensed cards do not ship. Further cuts need a structural case. All runs are exploratory. They do not show that skills or rules help. They show only that this evidence does not support removing them.
 
 ## Method
 
@@ -83,6 +83,60 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 - No Claude Code call in E52 or E53 opens a skill, rule or standards file; five calls name such a path only to leave it out of a search.
 - Pooled over E52 and E53, Claude Code `m_bug`: real 7 of 9, lean 3 of 10. The two runs differ (E52 real 4 of 4, E53 real 3 of 5), so the pooled figures are not a stable rate.
 
+### E54 and E55: the default after the docs cut (16 calls each)
+
+**Question.** PRs 283 to 288 made the default install smaller: no docs scaffolding, no trailer rule, four fast steps. Does it still do `m_bug` as well as the 63-file default of E52 and E53? If Claude Code does worse, does the docs scaffolding explain it?
+
+**Build and arms.** Runner build 78c5b8b. The default install is 42 files; the run records count 39 harness files and 7,695 words in the project. In E55 the arm `realdocs` is the default plus the docs pack (`harness init --packs docs`): 63 harness files and 13,600 words in the records. Same rig, task and oracle as above.
+
+**Rules, written before each run.**
+
+- E54: real and none, both clients, 4 answers per cell, limit 10 minutes. Alarm: real fully right in at most 1 of 4 in Claude Code, or at most 2 of 4 in Codex, is a sign of a regression from the cut. Then run a larger comparison before any further cut. Otherwise: no sign of a regression, and no claim that the cut is harmless.
+- E55: Claude Code only, real against realdocs, 8 answers per cell, one process, interleaved blocks. P1 (the cut hurt): realdocs is fully right in at least 3 more answers than real. If the cells differ by 2 or fewer, there is no sign that the scaffolding matters on this task, and the E52 and E54 results are noise of this task at small n. Errors are not scored.
+
+**E54: 16 calls, 1 error, 629 s.**
+
+| Cell | Fully right | Oracle share | Time (mean; median) | Files |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Code, real | 1 of 3 | 0.89 | 37 s; 39 s | 39 |
+| Claude Code, none | 1 of 4 | 0.90 | 25 s; 25 s | 0 |
+| Codex, real | 4 of 4 | 1.00 | 43 s; 42 s | 39 |
+| Codex, none | 4 of 4 | 1.00 | 36 s; 37 s | 0 |
+
+The alarm fired: Claude Code real was fully right in 1 of 3 scored answers. The fourth Claude Code real answer hit the 600 s limit. It is an error and is not scored.
+
+**E55: 16 calls, 0 errors, 208 s.**
+
+| Arm | Fully right | Oracle share | Time (mean; median) | Files; words |
+| --- | ---: | ---: | ---: | ---: |
+| real | 3 of 8 | 0.90 | 86 s; 53 s | 39; 7,695 |
+| realdocs | 4 of 8 | 0.94 | 69 s; 40 s | 63; 13,600 |
+
+P1 did not hold: the difference is 1 answer, and the rule asked for 3. By the rule, there is no sign that the scaffolding matters on this task. The run cannot exclude a small effect.
+
+**What failed.**
+
+- **No rig control before E54.** The rig has a control that runs before each experiment. The coordinator piped it through `tail`, which hid its failing exit status, and E54 ran on. The control failed because of one stale expectation: it required that the default holds more than five paths that the lean arm removes. After PRs 282 and 283 the default holds two: the path rules and the skills. The expectation now says "at least two". The control then passed (158 s) before E55. A diff of the scoring script against its last saved copy shows two changes and no scoring change: the arm option `docs` (it installs the docs pack for `realdocs`) and the corrected expectation. So E54 and E55 score answers in the same way. E54 itself ran without a passing control.
+- **Time overrun.** E54 was planned for 10 minutes and ran for 629 s, 10 minutes 29 s. The one error above caused it.
+
+**Pooled, Claude Code, `m_bug`, fully right.** The runs differ in hour and in build.
+
+| Arm | Runs | Fully right |
+| --- | --- | ---: |
+| 42-file default (real, build 78c5b8b) | E54, E55 | 4 of 11 |
+| Default with the scaffolding (63 files) | E52, E53 (build 526b73f), E55 (7 of 9 and 4 of 8) | 11 of 17 |
+| No harness | E52, E54 | 2 of 8 |
+
+One-sided Fisher exact test, scaffolded default higher than the 42-file default: p = 0.14. It is not significant. The same test for the 42-file default against no harness: p = 0.49. The pooling mixes runs from different hours and builds. E55 is the only run that compares the two defaults in one process on one build, and there the cells are 3 and 4 of 8.
+
+**Reading.**
+
+- The 4 of 4 of E52 was at the top of this task's range. The scaffolding effect, if one exists, is smaller than this task can show at 8 per cell.
+- For Claude Code on this task, the default is only weakly above no harness (4 of 11 against 2 of 8). I make no claim from it.
+- Codex was fully right in every scored answer, with and without files. It had no room.
+- The alarm of E54 and the null of E55 together give no sign of a regression from the docs cut. They do not show that the scaffolding does nothing, and they do not show that the cut is safe. One task, small n: an indication only.
+- The decision of R-343 stands. E55 is the first direct test of R-346's "not tested apart" line.
+
 ## What these runs show and do not show
 
 1. On two of three medium tasks, every arm was at the ceiling, the plain project included. A task of this size is a weak measure of a harness.
@@ -90,6 +144,7 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 3. Adding the path rules or the skills to lean gave 4 of 6, against 2 of 6 for lean and 3 of 5 for real. The difference is 1 or 2 answers. It is within noise at this size.
 4. The condensed cards did not help and failed the time part of the ship rule (+6 s in Codex; in Claude Code +11 s by mean, 2 s faster by median).
 5. The runs do not show that skills or rules help. They show that this evidence does not support removing them.
+6. E54 and E55 gave no sign of a regression from the docs cut: realdocs 4 of 8 against real 3 of 8. They did not test it well. The E54 alarm fired once, the control had not passed before E54, and 8 answers per cell cannot show a small effect.
 
 ## Limits
 
@@ -97,7 +152,10 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 - 4 to 6 answers per cell, exploratory: a rule before each run, no pinned hashes, no interval.
 - E53 ran 20 minutes against a 10 minute limit. One error, and the real arm has 5 scored answers.
 - E53 is Claude Code only. Codex was fully right in each of the 12 answers of real, lean and leancards in E52, so it had little room.
-- Real and lean differ by the docs scaffolding, the skills and the rules. Both hold the same one standards file, so the standards are not part of the difference. The docs scaffolding that PR 283 made opt-in is not tested apart from skills and rules. The arms leanrules and leanskills have no docs scaffolding and were fully right in 4 of 6 each, against 3 of 5 for real: these runs give no sign that the scaffolding helps and cannot exclude it.
+- Real and lean differ by the docs scaffolding, the skills and the rules. Both hold the same one standards file, so the standards are not part of the difference. The docs scaffolding that PR 283 made opt-in is not tested apart from skills and rules in E52 and E53; E55 tests it directly (3 of 8 without, 4 of 8 with). The arms leanrules and leanskills have no docs scaffolding and were fully right in 4 of 6 each, against 3 of 5 for real: these runs give no sign that the scaffolding helps and cannot exclude it.
+- E54 and E55 ran on build 78c5b8b, E52 and E53 on 526b73f. The pooled counts mix both builds and different hours.
+- E54 ran without a passing rig control, and it overran its 10 minute limit. E55 ran after the control passed.
+- E55 is Claude Code only, one task, 8 answers per cell. The pooled Fisher p of 0.14 is not significant, and a small scaffolding effect is not excluded.
 - Four pilot runs used a newer runner build; the records confirm it through their file and word counts (4 runs).
 - Skills and path rules load without a call. The call strings cannot show whether an answer used them.
 - One model and one effort per client. The model of Codex is not in the records.
@@ -106,3 +164,5 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 ## Decision
 
 See R-346. The skills and the path rules stay in the default install. The condensed cards are not shipped. A cut needs a structural case: no check reads the file and agents do not open it. The standards pack (R-342) and the docs pack (R-343) had that case. E52 and E53 do not test the standards pack at all: real and lean hold the same one standards file. The docs scaffolding that PR 283 made opt-in is part of the real-against-lean difference and is not tested apart from skills and rules.
+
+E54 and E55 add a first direct test of the docs scaffolding: the 42-file default fully right in 3 of 8 against 4 of 8 with the docs pack, Claude Code, one task. That is no sign that the scaffolding matters on this task. It does not exclude a small effect, and it does not show the scaffolding useless. The decision of R-343 (opt-in) stands, still **Proposed**.

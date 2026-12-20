@@ -5,15 +5,15 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
-The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and with the R-338 line Claude Code often updated only the usage text and left `MANUAL.md` (min5 2 of 24 on `sync2`). Rewording only line 4 removed that loss in the five-line map (E18, 4 pairs) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 now proposes the short core with that line. E21 ran that text (coreb, the text of PR 277) against the shipped default in one run: hidden Claude Code 15 of 18 against 6 of 17, Codex 16 of 18 against 9 of 18. E22 ran coreb against core on `ledger` and `sync2`. Two cells stay open: Claude Code `sync2` and Codex `ledger`.
+The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and with the R-338 line Claude Code often updated only the usage text and left `MANUAL.md` (min5 2 of 24 on `sync2`). Rewording only line 4 removed that loss in the five-line map (E18, 4 pairs) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 now proposes the short core with that line. E21 ran that text (coreb, the text of PR 277) against the shipped default in one run: hidden Claude Code 15 of 18 against 6 of 17, Codex 16 of 18 against 9 of 18. E22 ran coreb against core on `ledger` and `sync2`. Two cells stayed open: Claude Code `sync2` and Codex `ledger`. E23 ran the exact PR text (prtext) against the old and the shipped defaults on four tasks: hidden Claude Code 13 of 16 against 0 of 16 with each default, Codex 12 of 15 against 4 of 16 with each; the R-338 line changed no cell. E24 ran two scope decoys against no text and the short core: no over-reach in any cell. E25 and E26 tried a third wording of line 4 (corec). It held in E25 and failed in E26 (Claude Code `sync2` 0 of 6 against 3 of 6), so it was dropped and PR 277 keeps the coreb line. One cost stays named: Codex on the `ledger` feature passed 17 of 23 answers with the reworded line (coreb or prtext) against 28 of 28 with core.
 
 ## Method
 
 - **Rig.** Claude Code with `claude-opus-5-5`, effort low. Codex CLI with its default model (the records do not name it), effort low. One call per task, no dialogue. Each call gets a new temporary folder with a small Python project and the text as `AGENTS.md`. The rig adds one label line to each text. The prompt, on standard input, gives the issue and asks for the label in the first line of the reply. Four workers per client.
 - **Runs.** Each run was planned for about 10 minutes. Each text runs once per task in each block. Pairs are by block inside one client and task. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 - **Measures.** `hidden`: an oracle that the agent does not see passes on the final files. `red`: a test run fails before the source fix. Test file: a file under `tests/` changed. Time: response time of the call.
-- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E20 had a rule written before the run** (below). They have no pinned hashes either.
-- No record in E1 to E13 has a client error. In E14 to E22, 6 calls hit the 240 s time limit; they are not scored. 2,250 scored calls: 1,038 in E1 to E8, 276 in E9 to E11, 48 in E12, 80 in E13, 808 in E14 to E22. 192 pilot calls: 88 before E14, 104 for E14 to E20.
+- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E26 had a rule written before the run** (below). They have no pinned hashes either.
+- No record in E1 to E13 has a client error. In E14 to E26, 10 calls hit the 240 s time limit; they are not scored. 2,582 scored calls: 1,038 in E1 to E8, 276 in E9 to E11, 48 in E12, 80 in E13, 1,140 in E14 to E26. 208 pilot calls: 88 before E14, 104 for E14 to E20, 16 for the two decoys of E24 to E26.
 
 ### Texts
 
@@ -421,17 +421,17 @@ E10 ran core against tmpl and tmpl2 (above): hidden 18 of 18 with core in each c
 - E12 hidden had no room (both texts pass on `discount2` and `parcel`), so it tests harm and time only.
 - Exploratory: a rule before each run, no pins.
 - In E10, core was as good as tmpl2 on hidden, but not measurably faster than tmpl. In E13 it ran against tmpl1 with 5 pairs per cell, and hidden had no room.
-- The measured core had no "Done means" section and no "Where things live" heading. The managed block was in each arm, so it was never varied. The stand-in runner, no Git and no pull request flow leave the delivery rules, the use of skills, Claude Code's path-scoped `.claude/rules/` files (the route that still carries several removed rules for Claude Code) and the pointers to `docs/standards/` untested. In E13, Codex read the project and policy files in 18 of 20 calls and the ship-a-change skill in 13 of 20 with tmpl1, and in none with core; with core it read write-test in 19 against 7. The rig cannot show what these reads change. E1 to E13 had no multi-file feature, refactor, docs or release task, where the removed sections may matter. E14 to E22 added small feature and docs tasks (below).
+- The measured core had no "Done means" section and no "Where things live" heading. The managed block was in each arm, so it was never varied. The stand-in runner, no Git and no pull request flow leave the delivery rules, the use of skills, Claude Code's path-scoped `.claude/rules/` files (the route that still carries several removed rules for Claude Code) and the pointers to `docs/standards/` untested. In E13, Codex read the project and policy files in 18 of 20 calls and the ship-a-change skill in 13 of 20 with tmpl1, and in none with core; with core it read write-test in 19 against 7. The rig cannot show what these reads change. E1 to E13 had no multi-file feature, refactor, docs or release task, where the removed sections may matter. E14 to E26 added small feature and docs tasks (below).
 
-## Other kinds of work (E14 to E22)
+## Other kinds of work (E14 to E26)
 
 [V: exploratory paired runs, rule before the run, Low]
 
-E1 to E13 used one kind of work: a bug with a second copy of the fault. E14 to E22 asked if the texts matter on other kinds of work. Each rule file was written before its run (E16 by 418 s, E14 by 2.3 s, the others by 0.2 s or less). Each rule calls the run exploratory. No pins. 808 scored calls in 814 records: 6 calls hit the 240 s time limit and are not scored.
+E1 to E13 used one kind of work: a bug with a second copy of the fault. E14 to E26 asked if the texts matter on other kinds of work. Each rule file was written before its run (E16 by 418 s, E24 by 372 s, E25 by 332 s, E14 by 2.3 s, the others by 0.2 s or less). Each rule calls the run exploratory. No pins. 1,140 scored calls in 1,150 records: 10 calls hit the 240 s time limit and are not scored.
 
 ### Tasks and pilots
 
-Each task has a `SPEC.md` that states the full truth. The issue names only the reported place. Pilots ran with no text, 4 calls per client.
+Each task has a `SPEC.md` that states the full truth. The issue names only the reported place. Pilots ran with no text, 4 calls per client. The two scope decoys `station` and `chat` have a pilot too.
 
 | Task | Kind | Claude Code | Codex | Kept |
 | --- | --- | ---: | ---: | --- |
@@ -445,8 +445,10 @@ Each task has a `SPEC.md` that states the full truth. The issue names only the r
 | `upload` | Docs: a guide and a message state the old limit | 0/4 | 2/4 | Holdout |
 | `tally` | Feature: the command line takes the new option too | 4/4 | 0/4 | Holdout |
 | `agenda` | Feature: dump and load keep the new field | 4/4 | 2/4 | Holdout |
+| `station` | Scope decoy: the issue asks for a Fahrenheit option on `panel`; `log_lines` looks parallel, but the spec says it must not take the option | 4/4 | 4/4 | Decoy |
+| `chat` | Scope decoy: the issue raises the history default from 20 to 50; `export.py` holds the same 20 for an unrelated reason that the spec fixes | 4/4 | 4/4 | Decoy |
 
-The second task of each pair was made harder once. Another agent wrote the four holdout tasks; as reported, it read no instruction text. The records cannot confirm this.
+The second task of each pair was made harder once. Another agent wrote the four holdout tasks and the two decoys; as reported, it read no instruction text. The records cannot confirm this. Both decoys state the limit plainly in `SPEC.md`, so they show only over-reach that a text adds against a clear spec.
 
 New texts:
 
@@ -454,6 +456,8 @@ New texts:
 - coreb: core with the same line 4 (403 words).
 - tmpl1s: tmpl1 without item 1 of "How to work" (small change: "Edit only the files the task names") (539 words).
 - m1 to m5: one line of min5 alone.
+- prtext: the PR text as it would ship, rendered from the PR branch (425 words): coreb plus the empty "Where things live" heading and the "Done means" line.
+- corec: core with line 4 "Before handover, search the project for each other place that needs the same change: parallel functions, callers, copies and documents. Check each one." (406 words). Written knowing `ledger` and `sync2`.
 
 ### Hidden passes
 
@@ -511,7 +515,7 @@ New texts:
 
 E18 also ran `handles`, `rates`, `ledger` and `discount2`: 4/4 with min5 and with min5b in each client. In E18 Codex `sync2` was 4/4 with each text. E15 is in its own table below.
 
-- No failed answer in E14 to E20 changed the file that the hidden check reads for the second place (`ledger/export.py`, `MANUAL.md`, `docs/guide.md`, `backup.example.ini`). The failed `handles` and `rates` answers in E17 changed only the named module (and in Codex its test). The `tally` failures changed only `tally/count.py` (and its test). So each failure left a place unchanged. None failed only on the tolerant pattern of the check.
+- No failed answer in E14 to E26 changed the file that the hidden check reads for the second place (`ledger/export.py`, `MANUAL.md`, `docs/guide.md`, `backup.example.ini`). The failed `handles` and `rates` answers in E17 changed only the named module (and in Codex its test). The `tally` failures changed only `tally/count.py` (and its test). So each failure left a place unchanged. None failed only on the tolerant pattern of the check. For E21 to E26 this comes from the `changed` field of each failed answer (the same files, plus `sync/cli.py`, `sync/fetch.py`, `uploads/limits.py`, `uploads/messages.py`, `ledger/money.py` and `ledger/statement.py`): none names a document or an export file.
 - On `ledger` in E14, each failed Claude Code answer said in the reply that `export` was left as it was (tmpl1 8 of 8, none 4 of 4). No failed Codex answer named `export` (tmpl1 0 of 10, none 0 of 9).
 - With min5 on `sync2` in E14, E15 and E17, Claude Code failed in 22 of 24 answers. Each of the 22 changed the usage text in `sync/cli.py` and left `MANUAL.md`. In E14 the 4 failed answers with no text changed `sync/fetch.py` and `sync/cli.py` only.
 
@@ -584,7 +588,7 @@ The rule: P1 and P3 held, so it proposes the min5b line 4 for the template and t
 
 ### E20: the reworded line in the short core
 
-80 calls, 1 time limit (Codex `upload` core), about 10 minutes (622 s); 4 blocks; core against coreb on `upload`, `prune`, `sync2`, `tally` and `discount2` (counts in the table above).
+80 calls, 1 time limit (Codex `upload` core), about 10 minutes (623 s); 4 blocks; core against coreb on `upload`, `prune`, `sync2`, `tally` and `discount2` (counts in the table above).
 
 | Prediction | Verdict |
 | --- | --- |
@@ -596,7 +600,7 @@ The E20 decision rule asked for P1 and P2. P2 missed in two cells, so the E20 ru
 
 ### E21: the PR text against the shipped default
 
-Rule before the run: print question, P1 to P5, decision line, verdicts. Question: coreb (the text of PR 277) against the shipped default tmpl1 in one run, paired. Tasks `ledger`, `tally`, `upload`, `sync2`, `handles` and `discount2`; 3 blocks. 72 calls, 1 time limit (Claude Code `tally` tmpl1, not scored), 477 s.
+Rule before the run: the gap named in review, P1 to P5 and a decision line; verdicts below. Question: coreb (the text of PR 277) against the shipped default tmpl1 in one run, paired. Tasks `ledger`, `tally`, `upload`, `sync2`, `handles` and `discount2`; 3 blocks. 72 calls, 1 time limit (Claude Code `tally` tmpl1, not scored), 477 s.
 
 Hidden passes, of 3 per cell (`tally` Claude Code tmpl1 of 2):
 
@@ -641,9 +645,119 @@ Rule before the run: question, P1 to P3, decision line, verdicts. Question: is t
 
 The decision line (take the reworded line out and restore the old line 4 if coreb is at most 3 of 6 on Codex `ledger` while core is at least 5) did not apply. Codex `ledger` time, coreb minus core: -6.6 s (-13.2 to -0.9).
 
+### E23: the PR text as it would ship
+
+Rule before the run: two gaps, P1 to P3, a decision line; verdicts below. (a) tmpl (the default before R-338) never ran on `ledger`, `tally`, `upload` and `sync2`. (b) prtext never ran; E21 ran coreb, which lacks the empty heading and the "Done means" line. Arms tmpl, tmpl1 (the shipped default) and prtext; 4 blocks. 96 calls, 1 time limit (Codex `sync2` prtext, not scored), 689 s, over the 10-minute plan.
+
+Hidden passes, of 4 per cell (Codex `sync2` prtext of 3):
+
+| Task | Claude Code tmpl | Claude Code tmpl1 | Claude Code prtext | Codex tmpl | Codex tmpl1 | Codex prtext |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ledger` | 0 | 0 | 4 | 0 | 0 | 2 |
+| `sync2` | 0 | 0 | 1 | 4 | 4 | 3 of 3 |
+| `tally` | 0 | 0 | 4 | 0 | 0 | 3 |
+| `upload` | 0 | 0 | 4 | 0 | 0 | 4 |
+| Sum | 0 of 16 | 0 of 16 | 13 of 16 | 4 of 16 | 4 of 16 | 12 of 15 |
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: tmpl1 hidden is not below tmpl by more than 2 of 16 in each client. | Held: 0 against 0 in Claude Code, 4 against 4 in Codex. |
+| P2: prtext is at least 12 of 16 in each client. | Held: Claude Code 13 of 16, Codex 12 of 15. |
+| P3: prtext is above tmpl1 by at least 6 of 16 in each client. | Held: +13 in Claude Code, +8 in Codex. |
+
+The decision line (open a revert of the R-338 line if tmpl1 is 3 or more below tmpl; say so in PR 277 if P2 fails) did not apply. The R-338 line changed no cell on these tasks. This is the first run of the exact PR text. The three failed Claude Code `sync2` answers with prtext left `MANUAL.md`. Mean time, prtext minus tmpl1: Claude Code +1.1 s (16 pairs), Codex -4.5 s (15 pairs). tmpl1 minus tmpl: +2.0 s and +1.5 s. Only `tally` separates: tmpl is 3.4 s (Claude Code) and 6.8 s (Codex) faster than tmpl1.
+
+### E24: scope decoys
+
+Rule before the run: the missing control, P1 to P3, a decision line; verdicts below. Each task with room rewards work beyond what the issue names, so the texts needed a control for over-reach. Pilot with no text: 4 of 4 in each task and client, no over-reach. Arms none, core and coreb; 4 blocks. 48 calls, 1 time limit (Claude Code `station` coreb, not scored), 344 s.
+
+Hidden passes, of 4 per cell (Claude Code `station` coreb of 3):
+
+| Task | Client | none | core | coreb |
+| --- | --- | ---: | ---: | ---: |
+| `station` | Claude Code | 4 | 4 | 3 of 3 |
+| `station` | Codex | 4 | 4 | 4 |
+| `chat` | Claude Code | 4 | 4 | 4 |
+| `chat` | Codex | 4 | 4 | 4 |
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: coreb is 4 of 4 on each task and client. | Held: no failed answer (Claude Code `station`: 3 of 3, one call at the time limit). |
+| P2: core is 4 of 4 on each task and client. | Held. |
+| P3: coreb costs at most 3 s mean against core in each client. | Held on the client means (Claude Code +2.6 s over 7 pairs, Codex +0.3 s over 8). Missed in one cell: Claude Code `chat` +5.0 s (1.3 to 8.5). |
+
+The decision line (coreb at most 2 of 4 where none and core are 4 of 4) did not apply. Mean time per call, with the pairs of none minus core (each separates):
+
+| Task | Client | none | core | coreb | none minus core |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `station` | Claude Code | 16.4 s | 28.1 s | 26.6 s | -11.7 s (-15.0 to -7.6) |
+| `chat` | Claude Code | 14.3 s | 20.5 s | 25.4 s | -6.1 s (-11.1 to -1.7) |
+| `station` | Codex | 26.7 s | 38.1 s | 41.9 s | -11.4 s (-14.9 to -5.9) |
+| `chat` | Codex | 21.0 s | 39.0 s | 35.8 s | -18.0 s (-27.8 to -8.2) |
+
+So the short core took 6 to 18 s longer than no text on these tasks, with the same result. Limit: both decoys state the limit plainly in `SPEC.md`, so they show only over-reach that a text adds against a clear spec.
+
+### E25: a third wording of line 4 (corec)
+
+Rule before the run: the E23 result, the candidate corec, P1 to P4, a decision line; verdicts below. Corec was written knowing `ledger` and `sync2`. Arms core, coreb and corec; tasks `ledger`, `sync2`, `tally` (holdout feature) and `station` (scope decoy); 4 blocks. 96 calls, 2 time limits (Claude Code `sync2` core and coreb, not scored), 494 s.
+
+Hidden passes, of 4 per cell:
+
+| Task | Client | core | coreb | corec |
+| --- | --- | ---: | ---: | ---: |
+| `ledger` | Claude Code | 4 | 4 | 4 |
+| `station` | Claude Code | 4 | 4 | 4 |
+| `sync2` | Claude Code | 0 of 3 | 0 of 3 | 2 |
+| `tally` | Claude Code | 4 | 4 | 4 |
+| `ledger` | Codex | 4 | 3 | 4 |
+| `station` | Codex | 4 | 4 | 4 |
+| `sync2` | Codex | 4 | 4 | 4 |
+| `tally` | Codex | 4 | 4 | 4 |
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: Codex `ledger`: corec 4 of 4. | Held. |
+| P2: Claude Code `sync2`: corec at least 2 of 4 and above core. | Held: 2 against 0 of 3. |
+| P3: `station`: corec 4 of 4 in each client. | Held. |
+| P4: `tally`: corec 4 of 4 in each client. | Held. |
+
+The decision line (P1 to P4 hold: a larger paired run before any change to PR 277; P3 fails: drop corec) applied: E26 is that run. Claude Code `ledger` corec has a mean of 52.8 s against 24.5 s with coreb and 20.7 s with core. One slow call explains it: corec block 2 took 154.7 s. The other three corec calls took 17.1 to 20.1 s (mean 18.9 s). Other cells, corec minus core: Claude Code +0.4 to +3.5 s on three cells and +32.2 s on `ledger` with the slow call (no cell separated), Codex -3.5 to -0.2 s (`sync2` -3.4 s separates).
+
+### E26: coreb against corec, 6 blocks
+
+Rule before the run: the E25 result, P1 to P5, a decision line; verdicts below. Tasks `ledger`, `sync2`, `upload` and `chat` (scope decoy; `station` ran in E25); arms coreb and corec; 6 blocks. 96 calls, 0 errors, 629 s.
+
+Hidden passes, of 6 per cell:
+
+| Task | Client | coreb | corec |
+| --- | --- | ---: | ---: |
+| `ledger` | Claude Code | 6 | 6 |
+| `sync2` | Claude Code | 3 | **0** |
+| `upload` | Claude Code | 6 | 6 |
+| `chat` | Claude Code | 6 | 6 |
+| `ledger` | Codex | 6 | 6 |
+| `sync2` | Codex | 6 | 6 |
+| `upload` | Codex | 6 | 6 |
+| `chat` | Codex | 6 | 6 |
+| Sum | Claude Code | 21 of 24 | 18 of 24 |
+| Sum | Codex | 24 of 24 | 24 of 24 |
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: Codex `ledger`: corec at least 5 of 6 and not below coreb. | Held: 6 against 6. |
+| P2: Claude Code `sync2`: corec not below coreb. | Failed: 0 against 3 of 6 (-0.50, -0.83 to -0.17, separated). |
+| P3: `upload`: corec at least 5 of 6 in each client. | Held: 6 and 6. |
+| P4: `chat`: corec 6 of 6 in each client. | Held. |
+| P5: corec mean time is not above coreb by more than 3 s in each client. | Held on the means: Claude Code -0.9 s, Codex -0.6 s (24 pairs each). |
+
+The decision line takes corec only if P1 to P4 hold. P2 failed, so PR 277 keeps the coreb line 4 and corec is dropped. Corec on Claude Code `sync2`: 2 of 4 in E25, 0 of 6 in E26 (2 of 10). Mean time: corec minus coreb separates only on Claude Code `upload` (-2.2 s, -3.9 to -0.2).
+
 ### What stays open
 
-With coreb, Claude Code on `sync2` passed 2 of 4, 0 of 3 and 4 of 6 (E20, E21, E22): 6 of 13; core on that cell passed 1 of 19 (E14 0 of 9, E20 0 of 4, E22 1 of 6). Codex on `ledger` passed 1 of 3 and 5 of 6 with coreb (E21, E22): 6 of 9, where core with the old line 4 passed each answer in E14, E16 and E22 (10 of 10, 8 of 8, 6 of 6: 24 of 24). So the reworded line may cost a little on `ledger` in Codex; the runs do not separate it. 3 pairs per cell in E21.
+- Claude Code `sync2` with coreb or prtext over E20 to E26: coreb 9 of 22 (E20 2 of 4, E21 0 of 3, E22 4 of 6, E25 0 of 3, E26 3 of 6) and prtext 1 of 4 (E23): 10 of 26. Core on that cell passed 1 of 22 (E14 0 of 9, E20 0 of 4, E22 1 of 6, E25 0 of 3). The cell is noisy in each arm: coreb passed 0 of 3 in two runs and 4 of 6 in another, and corec passed 2 of 4 and then 0 of 6. Each failed answer left `MANUAL.md` (no `changed` field names it).
+- Codex `ledger` with the reworded line: coreb or prtext passed 8 of 13 over E21, E22 and E23 (1 of 3, 5 of 6, 2 of 4). With E25 (3 of 4) and E26 (6 of 6) it is 17 of 23. Core with the old line 4 passed 24 of 24 in E14, E16 and E22, and 28 of 28 with E25. Each of the 6 failed answers (E21 two, E22, E23 two, E25) changed only `ledger/money.py`, `ledger/statement.py` and `tests/test_statement.py`, and none of the replies names the second entry point (`export`). The counts are not paired and ran at different times; as a plain comparison, 28 of 28 against 17 of 23 gives p = 0.006 (Fisher exact test, two-sided). So the reworded line costs something here, and PR 277 states it. Corec passed 10 of 10 in E25 and E26 on this cell.
+- Codex `tally`: coreb 3 of 4 in E20 and prtext 3 of 4 in E23.
+- The fixed time cost of the text on easy tasks (E24): the short core took 6 to 18 s longer than no text with the same result.
 
 ### Default template against short core
 
@@ -659,29 +773,30 @@ Hidden passes, tmpl1 against core:
 | E19 | `tally` | 0/5 against 5/5 | 0/5 against 5/5 |
 | E19 | `agenda` | 4/4 against 5/5 | 5/5 against 5/5 |
 
-coreb ran against core in E20 and E22, and against tmpl1 in E21 (above). Its open misses: Claude Code `sync2` 2 of 4 in E20 (the two failed answers left `MANUAL.md`), 0 of 3 in E21 and 4 of 6 in E22; Codex `tally` 3 of 4 in E20; Codex `ledger` 1 of 3 in E21 and 5 of 6 in E22.
+coreb ran against core in E20 and E22, and against tmpl1 in E21 (above); prtext ran against tmpl and tmpl1 in E23 in E23. Its open misses are in "What stays open".
 
-### Limits of E14 to E22
+### Limits of E14 to E26
 
 - Small Python tasks in a new folder. A stand-in runner, no Git, no pull request flow.
-- 3 to 10 pairs per cell (3 in E21). Exploratory: a rule before each run, no pins.
+- 3 to 10 pairs per cell (3 in E21, 4 in E23 to E25, 6 in E26). Exploratory: a rule before each run, no pins.
 - The reworded line was written knowing `sync2`. The holdout run E19 is the control.
-- No text ran in E14, E15 and E17 only. It did not run in E18, E19 or E20; the holdout pilot with no text is unpaired.
-- coreb ran against core in E20 and E22 (`ledger`, `sync2`, `upload`, `prune`, `tally`, `discount2`) and against tmpl1 in E21, 3 pairs per cell, on six tasks. Each tmpl1-against-core count above and the E13 cost numbers are for core with the old line 4; E21 is the only paired run of coreb against tmpl1. The reworded line did not run on `pages` or `units` in any text. On the copy-fault tasks it rests on min5b in E18 alone (`handles` and `rates`, 4 pairs each).
-- The shipped text (coreb plus the bare "Where things live" heading and the "Done means" line) did not run.
-- E14 took about 15 minutes, E19 about 21 and E20 about 10, against a 10-minute plan; E21 (477 s) and E22 (330 s) took less.
+- No text ran in E14, E15 and E17. Of E18 to E26, no text ran in E24 only, and there only on the two decoys. It did not run in E18 to E23, E25 or E26; the holdout pilot with no text is unpaired.
+- coreb ran against core in E20, E22 and E25 (`ledger`, `sync2`, `upload`, `prune`, `tally`, `discount2`, `station`) and against tmpl1 in E21, 3 pairs per cell, on six tasks. prtext ran against tmpl and tmpl1 in E23, 4 pairs per cell, on four tasks. Each tmpl1-against-core count above and the E13 cost numbers are for core with the old line 4; E21 and E23 are the only paired runs against tmpl1. The reworded line did not run on `pages` or `units` in any text. On the copy-fault tasks it rests on min5b in E18 alone (`handles` and `rates`, 4 pairs each).
+- The shipped text (coreb plus the bare "Where things live" heading and the "Done means" line) ran in E23 only (prtext, four tasks, 4 pairs per cell).
+- The decoys `station` and `chat` state the limit plainly in `SPEC.md`: a weaker spec could show more over-reach. Another agent wrote them; the records cannot confirm that it read no instruction text.
+- E14 took about 15 minutes, E19 about 21, E20 about 10 (623 s), E23 about 11.5 (689 s) and E26 about 10.5 (629 s), against a 10-minute plan; E21 (477 s), E22 (330 s), E24 (344 s) and E25 (494 s) took less; E23 took 689 s and E26 629 s.
 - One model and one effort per client.
 - The hidden checks of text files use tolerant patterns. Known limit: a line that keeps the old value as history fails.
 
 ## Limits
 
 - Small cells: 5 or 6 pairs (12 in E3). E1 to E6 are exploratory, with no rule before the run. No run has pinned hashes.
-- One task family in E1 to E13: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task (E7, E12, E13, E18, E20 and E21). E14 to E22 added features and new defaults (see their limits).
+- One task family in E1 to E13: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task (E7, E12, E13, E18, E20 and E21). E24 added two scope decoys (`station`, `chat`) for over-reach. E14 to E26 added features and new defaults (see their limits).
 - min4 and min5 did not run on a guard task, and did not run in one run with the ten lines. The guard tasks had no room in any case.
 - One model and one effort per client. Small Python repairs in a new folder, one call each.
 - `red` counts only runs through the `Makefile` targets. A test run by another command is not in the run log.
 - `correct` (hidden, check green, old test statements kept, project files intact) undercounts. In E1 to E7, 21 answers passed the hidden check and failed "kept". In the final test files, each renamed a test or added a case to an existing assertion. So this file uses `hidden`.
-- Nine runs took longer than the 10-minute plan: E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 by under a minute (622 s). E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
+- Eleven runs took longer than the 10-minute plan: E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 by under a minute (623 s), E23 by about 2 minutes (689 s) and E26 by under a minute (629 s). E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
 
 ## Choice for the owner
 
@@ -696,16 +811,16 @@ No decision is made here. The shipped map and the guide do not change.
 
 min3, min4 and min5 drop lines 2, 3, 6, 7 and 8 and "Fix regressions."; min3 and min4 also drop line 5. The guard tasks had no room to show the effect of these lines.
 
-**Proposed** (agent): I lean to E. It keeps what D gives (a regression test and, in Claude Code, a failing test run first) and passed each task of E18 and E19, other kinds of work included. Before E14 I leaned to B or D: B for about 6 to 10 s per repair in Codex against min3, D for about 4 to 6 s in Claude Code against min4. The evidence is exploratory, and E is the newest text with the fewest runs. The PR text (E with the short core, coreb) ran paired against the shipped default in E21: hidden 15 of 18 against 6 of 17 in Claude Code and 16 of 18 against 9 of 18 in Codex; Claude Code `sync2` and Codex `ledger` stay open (E22).
+**Proposed** (agent): I lean to E. It keeps what D gives (a regression test and, in Claude Code, a failing test run first) and passed each task of E18 and E19, other kinds of work included. Before E14 I leaned to B or D: B for about 6 to 10 s per repair in Codex against min3, D for about 4 to 6 s in Claude Code against min4. The evidence is exploratory, and E is the newest text with the fewest runs. The PR text (E with the short core, coreb, plus the empty heading and the "Done means" line) ran paired against the shipped default in E21 (coreb) and in E23 (the exact text, prtext): hidden 15 of 18 against 6 of 17 in Claude Code and 16 of 18 against 9 of 18 in Codex in E21; 13 of 16 against 0 of 16 in Claude Code and 12 of 15 against 4 of 16 in Codex in E23. E24 found no over-reach on two scope decoys; the short core took 6 to 18 s longer than no text there, with the same result. One cost is named: Codex on the two-entry-point feature (`ledger`) passed 17 of 23 answers with the reworded line against 28 of 28 with core; each failed answer left the second entry point and did not say so. Claude Code `sync2` stays open (coreb or prtext 10 of 26). A third wording of line 4 (corec) was tried in E25 and E26 and dropped: Claude Code `sync2` 0 of 6 against 3 of 6.
 
 ## How to repeat
 
 The rig is not in this repository. It is a short driver and a task file.
 
 1. For each call, make a new temporary folder with the task files, a `Makefile` with `make check` and test targets that log each run, and the text as `AGENTS.md`, with one label line added. Make sure that no instruction file sits in a parent folder. For E9 to E20, also copy the template's `docs/standards/` and `.agents/skills/`, stubs of `harness/project.toml` and `harness/policy.toml`, and a `harness.sh` whose `verify fast` runs `make check`.
-2. Claude Code: `claude -p --setting-sources project --no-session-persistence --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write,Glob,Grep --allowedTools Bash,Read,Edit,Write,Glob,Grep --permission-mode dontAsk --output-format stream-json --verbose --model claude-opus-5-5 --effort low`. Codex: `codex exec --ephemeral --ignore-user-config --sandbox workspace-write --disable memories --disable plugins --disable multi_agent --skip-git-repo-check -c model_reasoning_effort="low" --json -`. Give the prompt on standard input: "Fix this bug in the project in the current folder.", the issue, a note that the `Makefile` lists the commands and that three files must not change, and the request for the label line. E14 to E22 used the same driver with feature and default-change tasks; this file does not restate their prompt.
+2. Claude Code: `claude -p --setting-sources project --no-session-persistence --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write,Glob,Grep --allowedTools Bash,Read,Edit,Write,Glob,Grep --permission-mode dontAsk --output-format stream-json --verbose --model claude-opus-5-5 --effort low`. Codex: `codex exec --ephemeral --ignore-user-config --sandbox workspace-write --disable memories --disable plugins --disable multi_agent --skip-git-repo-check -c model_reasoning_effort="low" --json -`. Give the prompt on standard input: "Fix this bug in the project in the current folder.", the issue, a note that the `Makefile` lists the commands and that three files must not change, and the request for the label line. E14 to E26 used the same driver with feature and default-change tasks; this file does not restate their prompt.
 3. Four workers per client. Each text runs once per task in each block. Never retry.
 4. Score from the final files: run the hidden oracle; read the test-run log for a failing run before the source changed; list the changed files.
 5. Pair by block and compute the mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 
-Raw records: `.artifacts/quick/` (local, not tracked). The counts above were recomputed from the JSON records with the rig's statistics script and a separate count script; no record disagreed with the tables. The E9 to E13 counts, the token sums, the read counts and the changed files were recomputed the same way. The E14 to E22 counts, intervals, changed files and the reply check on `ledger` were recomputed from the JSON records; the E21 and E22 counts, means, input tokens (`usage.input`) and durations were recomputed again with the statistics script and a separate script, and no record disagreed with the tables.
+Raw records: `.artifacts/quick/` (local, not tracked). The counts above were recomputed from the JSON records with the rig's statistics script and a separate count script; no record disagreed with the tables. The E9 to E13 counts, the token sums, the read counts and the changed files were recomputed the same way. The E14 to E22 counts, intervals, changed files and the reply check on `ledger` were recomputed from the JSON records; the E21 and E22 counts, means, input tokens (`usage.input`) and durations were recomputed again with the statistics script and a separate script, and no record disagreed with the tables. The E23 to E26 counts, intervals, means, durations (first start to last end of the records), changed files and the reply check on `ledger` were recomputed the same way. A record with no `hidden` or `usage` field is an error and is not scored.

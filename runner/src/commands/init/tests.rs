@@ -77,7 +77,10 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     fixture.write("crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
     fixture.write("apps/web/package.json", "{}\n");
     fixture.write(".gitignore", "/dist\n");
-    fixture.write("docs/standards/code.md", "# our own code rules\n");
+    fixture.write(
+        "docs/standards/agent-conduct.md",
+        "# our own conduct rules\n",
+    );
     let report = run_in(fixture.root(), &options(), Who::Agent).unwrap();
     let text = report.lines.join("\n");
     assert!(
@@ -85,7 +88,7 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
         "{text}"
     );
     assert!(
-        text.contains("docs/standards/code.md.harness-new"),
+        text.contains("docs/standards/agent-conduct.md.harness-new"),
         "{text}"
     );
     let project = Project::load(fixture.root()).unwrap();

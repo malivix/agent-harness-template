@@ -181,7 +181,7 @@ Each fixture ran `harness init`, then `harness tools install`, then `harness ver
 
 - v2 was this checkout copied to scratch (without `.git` and build output), with:
   - `VERSION` set to `0.2.0`;
-  - a line added to `template/docs/standards/testing.md` and to `template/docs/layouts.md`.
+  - a line added to `packs/standards/docs/testing.md` and to `template/docs/layouts.md`.
 - v1: `harness init --from <this checkout> --layout folder --vcs none` on a python folder.
   `harness.lock` says `template_version = "0.1.0"`.
 - The project added a local line to `docs/standards/testing.md`.
@@ -219,7 +219,7 @@ The 3 gaps are the forms the policy marks as Claude-only:
   is at `review`.
   - The last `review` row was the `gen` command, which nexo's API-10 named but nexo never had.
     Per ruling R-1 it is now `drop`. Its target is
-    `template/docs/standards/api-design.md#API-10`, which no longer names a `gen` command.
+    `packs/standards/docs/api-design.md#API-10`, which no longer names a `gen` command.
 - With `NEXO_DIR` set to the nexo checkout, the two ignored tests pass:
   - `provenance: 647 files, 261 rules, 203 measures, 14 steps, 6 skills, 2 agents, all with
     rows`;

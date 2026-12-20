@@ -8,4 +8,4 @@ Describe each part in the [architecture document](docs/architecture/architecture
 | <layer> | <what this layer holds> | <parts in it> |
 
 A part can depend on parts in its own layer or a lower layer.
-Keep dependencies free of cycles. See [CODE-12](docs/standards/code.md#code-12-dependencies-point-down).
+Keep dependencies free of cycles. Dependencies point down (CODE-12).

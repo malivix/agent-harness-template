@@ -10,7 +10,7 @@ Can a shorter guide keep the decisions and commands for an offline project?
 This fact check compares IDs, instructions, links, upgrade results and one scripted task.
 It excludes model performance and real team deployments.
 
-Keep the edited [harness guide](../../../template/docs/standards/harness.md). Reject the automatic cut.
+Keep the edited [harness guide](../../../packs/standards/docs/harness.md). Reject the automatic cut.
 The fresh core still exceeds the [15,000-word target](2026-12-10-good-version-plan.md).
 This trial extends the [reference study](../../plans/done/2026-12-12-reference-scope.md).
 
@@ -144,7 +144,7 @@ A reader could still infer the command from other sections. This trial tests one
            check(1, ["api"], "--step", "lint")
            return "API failure"
 
-   guide = Path("template/docs/standards/harness.md")
+   guide = Path("packs/standards/docs/harness.md")
    original = (Path(sys.argv[1]) / guide).read_text()
    missing = "\n".join(s for s in original.splitlines() if "--step lint" not in s)
    print(retry(original), retry(guide.read_text()), retry(missing))
@@ -199,6 +199,6 @@ Compare task results with a short map before changing what a project installs.
 
 Read on 2026-12-12.
 
-- [V] The [standards](../../../template/docs/standards/README.md) define rule IDs and decision labels.
+- [V] The [standards](../../../packs/standards/docs/README.md) define rule IDs and decision labels.
 - [V] The [workflow generator](../../../runner/src/sync/ci.rs) and [doctor](../../../runner/src/commands/doctor.rs) define the operations in the guide.
 - [V] The [installation probe](../../../tools/probe_template.py) counts installed words and tests a broken link.

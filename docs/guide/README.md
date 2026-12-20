@@ -66,7 +66,7 @@ Keep the full controls in a managed project. Use the procedure below for team ad
 | Part | Location | Who changes it |
 | --- | --- | --- |
 | Agent instructions | `AGENTS.md`, `CLAUDE.md` | The project maintains its text. The runner generates the managed block. |
-| Standards with rule IDs | `docs/standards/` and `docs/standards/<pack>/` | The template supplies them. The project keeps local edits. |
+| Standards with rule IDs | `docs/standards/agent-conduct.md`; the rest of `docs/standards/` with the opt-in `standards` pack; `docs/standards/<pack>/` | The template and packs supply them. The project keeps local edits. |
 | Skills and subagents | `.agents/skills/`, `.agents/agents/` | The template supplies them. Links in `.claude/` point to them. |
 | Instructions for specific paths | `.claude/rules/` and nested `AGENTS.md` files | The template and packs |
 | Gate runner | The `harness` binary | The template repository only (design D-7) |
@@ -81,6 +81,9 @@ The runner checks **generated** files against the output of `harness sync`.
 The project owns **local** files. An upgrade keeps them.
 
 ### Find a rule or measure offline
+
+A new project gets only `agent-conduct.md` of the standards (R-342). To add the other rule files, run `harness upgrade --packs standards`, or name the pack at install: `harness init --packs <language packs>,standards`.
+A project installed before the move keeps them: its upgrade adds the pack.
 
 1. In a trusted template clone, run `template=$PWD`.
 2. In the installed project root, run `python3 -B "$template/tools/read_standard.py" docs/standards TEST-04 QM-41`.
@@ -172,7 +175,7 @@ It does not run project commands. Keep the inputs stable. Do not supply files th
 - Exit 2 means the trial could not confirm the result. Follow the help line.
   Use regular files of at most 1 MiB each. Review larger files separately.
 
-With `--step-settings`, exit 1 can also indicate a conflict with this template's [step rules](../../template/docs/standards/harness.md#5-harnessgatestoml).
+With `--step-settings`, exit 1 can also indicate a conflict with this template's [step rules](../../packs/standards/docs/harness.md#5-harnessgatestoml).
 Count all steps from 1 within each tier, including built-in checks.
 For example, this result identifies a missing tool row for the first `[[scheduled]]` step.
 

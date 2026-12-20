@@ -4,7 +4,7 @@ Status: draft
 Owner: the owner
 Date: YYYY-MM-DD
 
-This page describes how the project is built: its parts, their layers, the data flow and the contracts other code relies on. Rules for code live in [standards](../standards/README.md). See [ADRs](../decisions/README.md). Keep section numbers stable once another page links them.
+This page describes how the project is built: its parts, their layers, the data flow and the contracts other code relies on. See [ADRs](../decisions/README.md). Keep section numbers stable once another page links them.
 
 ## 1. A call, end to end
 

@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules that add to the template's `docs/standards/docs.md`. Rule IDs are shared with the template and never reused. This file installs next to the template standards when the rust pack is on.
+Rust rules that add to the standards pack's `docs/standards/docs.md`. Rule IDs are shared with the template and never reused. This file installs next to the template standards when the rust pack is on.
 
 ## 1. Rustdoc
 

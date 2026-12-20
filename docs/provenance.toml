@@ -2059,7 +2059,7 @@ reason = "commands become `harness ...`"
 [[file]]
 path = "docs/standards/README.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
@@ -2071,103 +2071,103 @@ reason = "split per rule; see rule rows"
 [[file]]
 path = "docs/standards/api-design.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/async.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/code.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/compatibility.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/design.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/docs.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/done.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/git-review.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/harness.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/licensing.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/observability.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/performance.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/quality-measures.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/research.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/security.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/testing.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
 path = "docs/standards/writing.md"
 action = "generalize"
-target = "template/docs/standards/ + packs/rust/standards/"
+target = "packs/standards/docs/ + packs/rust/standards/"
 reason = "split per rule; see rule rows"
 
 [[file]]
@@ -3890,28 +3890,28 @@ reason = "tests on nexo files become fixtures"
 id = "STD-01"
 title = "One prefix per file, IDs never reused"
 action = "keep"
-target = "template/docs/standards/README.md#STD-01"
+target = "packs/standards/docs/README.md#STD-01"
 reason = ""
 
 [[rule]]
 id = "STD-02"
 title = "Checked by is true at the stage its row names"
 action = "keep"
-target = "template/docs/standards/README.md#STD-02"
+target = "packs/standards/docs/README.md#STD-02"
 reason = ""
 
 [[rule]]
 id = "STD-03"
 title = "A review rule broken twice becomes a check"
 action = "keep"
-target = "template/docs/standards/README.md#STD-03"
+target = "packs/standards/docs/README.md#STD-03"
 reason = ""
 
 [[rule]]
 id = "STD-04"
 title = "A checked number lives in quality-measures.md"
 action = "keep"
-target = "template/docs/standards/README.md#STD-04"
+target = "packs/standards/docs/README.md#STD-04"
 reason = ""
 
 [[rule]]
@@ -4030,14 +4030,14 @@ reason = "Rust API Guidelines, Cargo features; analog language API style guide /
 id = "API-07"
 title = "Newtypes hide their inner value"
 action = "keep"
-target = "template/docs/standards/api-design.md#API-07"
+target = "packs/standards/docs/api-design.md#API-07"
 reason = "newtypes; analog branded types/NewType"
 
 [[rule]]
 id = "API-08"
 title = "Builders take required values up front"
 action = "keep"
-target = "template/docs/standards/api-design.md#API-08"
+target = "packs/standards/docs/api-design.md#API-08"
 reason = "builders"
 
 [[rule]]
@@ -4051,14 +4051,14 @@ reason = "Rust API Guidelines, Cargo features; analog language API style guide /
 id = "API-10"
 title = "One registry holds every error code, and a code is never reused"
 action = "keep"
-target = "template/docs/standards/api-design.md#API-10"
+target = "packs/standards/docs/api-design.md#API-10"
 reason = "`contracts/error-codes.toml`, `cargo xtask gen`"
 
 [[rule]]
 id = "API-11"
 title = "The public surface is small and every change shows"
 action = "keep"
-target = "template/docs/standards/api-design.md#API-11"
+target = "packs/standards/docs/api-design.md#API-11"
 reason = "cargo public-api; analog api-extractor"
 
 [[rule]]
@@ -4107,21 +4107,21 @@ reason = "nexo product rule: daemon/gateway shutdown order, QM-131"
 id = "ASYNC-05"
 title = "Every outside wait has a deadline"
 action = "keep"
-target = "template/docs/standards/async.md#ASYNC-05"
+target = "packs/standards/docs/async.md#ASYNC-05"
 reason = "every outside wait has a deadline; `nexo-http` builder PROJECT"
 
 [[rule]]
 id = "ASYNC-06"
 title = "Channels are bounded and full means wait or refuse"
 action = "keep"
-target = "template/docs/standards/async.md#ASYNC-06"
+target = "packs/standards/docs/async.md#ASYNC-06"
 reason = "bounded channels"
 
 [[rule]]
 id = "ASYNC-11"
 title = "Retries go through one helper with a budget"
 action = "keep"
-target = "template/docs/standards/async.md#ASYNC-11"
+target = "packs/standards/docs/async.md#ASYNC-11"
 reason = "one retry helper with budget"
 
 [[rule]]
@@ -4156,42 +4156,42 @@ reason = "tokio JoinSet/CancellationToken/Send; analog TS AbortController + stru
 id = "CODE-01"
 title = "One job per unit"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-01"
+target = "packs/standards/docs/code.md#CODE-01"
 reason = ""
 
 [[rule]]
 id = "CODE-02"
 title = "Size limits"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-02"
+target = "packs/standards/docs/code.md#CODE-02"
 reason = "limits via clippy; analog eslint max-lines-per-function/max-params/max-depth, ruff PLR0913/PLR0915, golangci funlen"
 
 [[rule]]
 id = "CODE-03"
 title = "Decide in the core, act in the shell"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-03"
+target = "packs/standards/docs/code.md#CODE-03"
 reason = ""
 
 [[rule]]
 id = "CODE-04"
 title = "Split only to hide something"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-04"
+target = "packs/standards/docs/code.md#CODE-04"
 reason = ""
 
 [[rule]]
 id = "CODE-05"
 title = "Meaning in types"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-05"
+target = "packs/standards/docs/code.md#CODE-05"
 reason = "enum vs bool; analog TS union/branded types, Python Enum/NewType"
 
 [[rule]]
 id = "CODE-06"
 title = "State is one enum"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-06"
+target = "packs/standards/docs/code.md#CODE-06"
 reason = ""
 
 [[rule]]
@@ -4205,21 +4205,21 @@ reason = "no `_` arm; analog TS `switch-exhaustiveness-check` + `never`, Python 
 id = "CODE-08"
 title = "Bound everything"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-08"
+target = "packs/standards/docs/code.md#CODE-08"
 reason = ""
 
 [[rule]]
 id = "CODE-09"
 title = "No code without a caller"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-09"
+target = "packs/standards/docs/code.md#CODE-09"
 reason = ""
 
 [[rule]]
 id = "CODE-10"
 title = "No copies that drift"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-10"
+target = "packs/standards/docs/code.md#CODE-10"
 reason = ""
 
 [[rule]]
@@ -4233,14 +4233,14 @@ reason = "`macro_rules!`; analog metaprogramming/decorator/codegen allowlist"
 id = "CODE-46"
 title = "Keep branching low"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-46"
+target = "packs/standards/docs/code.md#CODE-46"
 reason = "cyclomatic/cognitive (QM-15/16)"
 
 [[rule]]
 id = "CODE-47"
 title = "State conditions positively"
 action = "proposed"
-target = "template/docs/standards/code.md#CODE-47"
+target = "packs/standards/docs/code.md#CODE-47"
 reason = "Proposed; clippy lints if_not_else etc."
 
 [[rule]]
@@ -4254,7 +4254,7 @@ reason = "nexo product rule: `crates/<prefix>-<role>/`, `xtask/`, workspace lint
 id = "CODE-12"
 title = "Dependencies point down"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-12"
+target = "packs/standards/docs/code.md#CODE-12"
 reason = "layer names types/core/ports/adapters/faces/bin are PROJECT; enforced by cargo-deny wrappers (analog dependency-cruiser, import-linter, go-arch-lint)"
 
 [[rule]]
@@ -4296,35 +4296,35 @@ reason = "no unwrap/expect/panic!/exit; analog no non-null `!`, no bare `sys.exi
 id = "CODE-18"
 title = "Errors a person or agent sees"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-18"
+target = "packs/standards/docs/code.md#CODE-18"
 reason = "stable error code + fix; registry API-10"
 
 [[rule]]
 id = "CODE-19"
 title = "Handle an error once"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-19"
+target = "packs/standards/docs/code.md#CODE-19"
 reason = ""
 
 [[rule]]
 id = "CODE-20"
 title = "Ports live with their user"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-20"
+target = "packs/standards/docs/code.md#CODE-20"
 reason = "exceptions name nexo crates (code.md:160) = PROJECT"
 
 [[rule]]
 id = "CODE-21"
 title = "Real I/O only in adapters"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-21"
+target = "packs/standards/docs/code.md#CODE-21"
 reason = "enforced by per-crate clippy.toml disallowed_methods (Rust)"
 
 [[rule]]
 id = "CODE-22"
 title = "Wiring in the binary"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-22"
+target = "packs/standards/docs/code.md#CODE-22"
 reason = ""
 
 [[rule]]
@@ -4345,84 +4345,84 @@ reason = "no async runtime in core; analog no event-loop/framework import in cor
 id = "CODE-25"
 title = "Names are words"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-25"
+target = "packs/standards/docs/code.md#CODE-25"
 reason = "allowed short forms list is a parameter"
 
 [[rule]]
 id = "CODE-26"
 title = "One name per thing"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-26"
+target = "packs/standards/docs/code.md#CODE-26"
 reason = "crate naming `<prefix>-<role>` PROJECT"
 
 [[rule]]
 id = "CODE-27"
 title = "Test what a caller sees"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-27"
+target = "packs/standards/docs/code.md#CODE-27"
 reason = ""
 
 [[rule]]
 id = "CODE-28"
 title = "A new test fails first"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-28"
+target = "packs/standards/docs/code.md#CODE-28"
 reason = ""
 
 [[rule]]
 id = "CODE-29"
 title = "Fakes, not mocks"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-29"
+target = "packs/standards/docs/code.md#CODE-29"
 reason = ""
 
 [[rule]]
 id = "CODE-30"
 title = "Deterministic tests"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-30"
+target = "packs/standards/docs/code.md#CODE-30"
 reason = ""
 
 [[rule]]
 id = "CODE-31"
 title = "The right kind of test"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-31"
+target = "packs/standards/docs/code.md#CODE-31"
 reason = ""
 
 [[rule]]
 id = "CODE-32"
 title = "Changing a test needs a reason"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-32"
+target = "packs/standards/docs/code.md#CODE-32"
 reason = ""
 
 [[rule]]
 id = "CODE-33"
 title = "No surviving mutants in core crates"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-33"
+target = "packs/standards/docs/code.md#CODE-33"
 reason = ""
 
 [[rule]]
 id = "CODE-34"
 title = "Comments say why"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-34"
+target = "packs/standards/docs/code.md#CODE-34"
 reason = ""
 
 [[rule]]
 id = "CODE-35"
 title = "Public items have docs"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-35"
+target = "packs/standards/docs/code.md#CODE-35"
 reason = "rustdoc lints; analog JSDoc/TSDoc + eslint-plugin-jsdoc, pydocstyle"
 
 [[rule]]
 id = "CODE-36"
 title = "TODO names an issue"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-36"
+target = "packs/standards/docs/code.md#CODE-36"
 reason = "`TODO(#123)`; mentions old Linear `GHA-123` (code.md:253)"
 
 [[rule]]
@@ -4450,14 +4450,14 @@ reason = "unsafe/SAFETY/Miri; analog: allowlisted escape features (TS `any`, Pyt
 id = "CODE-40"
 title = "A dependency needs a row"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-40"
+target = "packs/standards/docs/code.md#CODE-40"
 reason = "allowlist row; Cargo.lock/`=x.y.z` detail Rust"
 
 [[rule]]
 id = "CODE-41"
 title = "One module writes to stdout and stderr"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-41"
+target = "packs/standards/docs/code.md#CODE-41"
 reason = "one output module, stdout data only; names `nexo-cli`, `nexo-gateway` PROJECT; print lints Rust"
 
 [[rule]]
@@ -4471,14 +4471,14 @@ reason = "nexo product rule: `ErrorKind::exit_code`, ADR 0016, features exit tab
 id = "CODE-43"
 title = "Error text follows one style"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-43"
+target = "packs/standards/docs/code.md#CODE-43"
 reason = "error text style; `#[error]` Rust"
 
 [[rule]]
 id = "CODE-44"
 title = "Log events use a literal message and listed fields"
 action = "keep"
-target = "template/docs/standards/code.md#CODE-44"
+target = "packs/standards/docs/code.md#CODE-44"
 reason = "structured logs; `tracing`, harness/log-fields.toml"
 
 [[rule]]
@@ -4499,49 +4499,49 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "COMPAT-01"
 title = "Each public contract is listed with its snapshot"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-01"
+target = "packs/standards/docs/compatibility.md#COMPAT-01"
 reason = "surface table rows are PROJECT (cli, envelope, mcp, sdk...)"
 
 [[rule]]
 id = "COMPAT-02"
 title = "A break needs a major version, decided per surface"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-02"
+target = "packs/standards/docs/compatibility.md#COMPAT-02"
 reason = "surface table rows are PROJECT (cli, envelope, mcp, sdk...)"
 
 [[rule]]
 id = "COMPAT-03"
 title = "Deprecate before you remove"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-03"
+target = "packs/standards/docs/compatibility.md#COMPAT-03"
 reason = ""
 
 [[rule]]
 id = "COMPAT-04"
 title = "Every durable file carries a format version"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-04"
+target = "packs/standards/docs/compatibility.md#COMPAT-04"
 reason = ""
 
 [[rule]]
 id = "COMPAT-05"
 title = "Migrations go forward, write atomically and keep a backup"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-05"
+target = "packs/standards/docs/compatibility.md#COMPAT-05"
 reason = "`nexo lock`, tests/fixtures/formats PROJECT"
 
 [[rule]]
 id = "COMPAT-10"
 title = "Paths join through Path, and text files use LF"
 action = "proposed"
-target = "template/docs/standards/compatibility.md#COMPAT-10"
+target = "packs/standards/docs/compatibility.md#COMPAT-10"
 reason = "Proposed"
 
 [[rule]]
 id = "COMPAT-06"
 title = "Inputs and outputs evolve by fixed serde rules"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-06"
+target = "packs/standards/docs/compatibility.md#COMPAT-06"
 reason = "serde; analog schema evolution rules (pydantic/zod)"
 
 [[rule]]
@@ -4555,14 +4555,14 @@ reason = "MSRV = pin; analog `engines.node`, `requires-python`, go directive"
 id = "COMPAT-08"
 title = "Updates follow a fixed cadence"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-08"
+target = "packs/standards/docs/compatibility.md#COMPAT-08"
 reason = ""
 
 [[rule]]
 id = "COMPAT-09"
 title = "Each target's support tier promises only what CI proves"
 action = "keep"
-target = "template/docs/standards/compatibility.md#COMPAT-09"
+target = "packs/standards/docs/compatibility.md#COMPAT-09"
 reason = "target table PROJECT"
 
 [[rule]]
@@ -4653,14 +4653,14 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "DES-13"
 title = "Keys from outside input use the std hasher"
 action = "proposed"
-target = "template/docs/standards/design.md#DES-13"
+target = "packs/standards/docs/design.md#DES-13"
 reason = "Proposed; enforced by clippy (Rust)"
 
 [[rule]]
 id = "DES-14"
 title = "Output never depends on hash order"
 action = "proposed"
-target = "template/docs/standards/design.md#DES-14"
+target = "packs/standards/docs/design.md#DES-14"
 reason = "Proposed; enforced by clippy (Rust)"
 
 [[rule]]
@@ -4681,7 +4681,7 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "DES-17"
 title = "No linear call per item, unless a named bound allows it"
 action = "proposed"
-target = "template/docs/standards/design.md#DES-17"
+target = "packs/standards/docs/design.md#DES-17"
 reason = "Proposed; enforced by clippy (Rust)"
 
 [[rule]]
@@ -4702,28 +4702,28 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "DES-20"
 title = "Size arithmetic is checked and limits are tested at the edge"
 action = "proposed"
-target = "template/docs/standards/design.md#DES-20"
+target = "packs/standards/docs/design.md#DES-20"
 reason = "Proposed; enforced by clippy (Rust)"
 
 [[rule]]
 id = "DES-21"
 title = "Outside input never reaches a worst case without a cap"
 action = "proposed"
-target = "template/docs/standards/design.md#DES-21"
+target = "packs/standards/docs/design.md#DES-21"
 reason = "Proposed; enforced by clippy (Rust)"
 
 [[rule]]
 id = "DOC-01"
 title = "Each kind of doc has one folder"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-01"
+target = "packs/standards/docs/docs.md#DOC-01"
 reason = ""
 
 [[rule]]
 id = "DOC-03"
 title = "One page owns each fact"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-03"
+target = "packs/standards/docs/docs.md#DOC-03"
 reason = ""
 
 [[rule]]
@@ -4737,42 +4737,42 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "DOC-02"
 title = "Each doc opens with status and date, and each folder README links every file"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-02"
+target = "packs/standards/docs/docs.md#DOC-02"
 reason = ""
 
 [[rule]]
 id = "DOC-04"
 title = "ADRs follow one template and name their confirmation"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-04"
+target = "packs/standards/docs/docs.md#DOC-04"
 reason = ""
 
 [[rule]]
 id = "DOC-05"
 title = "Plans are resumable"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-05"
+target = "packs/standards/docs/docs.md#DOC-05"
 reason = ""
 
 [[rule]]
 id = "DOC-06"
 title = "Runbooks are numbered procedures"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-06"
+target = "packs/standards/docs/docs.md#DOC-06"
 reason = ""
 
 [[rule]]
 id = "DOC-07"
 title = "Generated files are never edited by hand"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-07"
+target = "packs/standards/docs/docs.md#DOC-07"
 reason = ""
 
 [[rule]]
 id = "DOC-15"
 title = "The config reference is generated from the schema"
 action = "proposed"
-target = "template/docs/standards/docs.md#DOC-15"
+target = "packs/standards/docs/docs.md#DOC-15"
 reason = "Proposed; config reference from JSON Schema (apps with config)"
 
 [[rule]]
@@ -4786,21 +4786,21 @@ reason = "rustdoc parts; analog TSDoc @throws/@example, Google/NumPy docstrings"
 id = "DOC-09"
 title = "A doc changes with the code it describes"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-09"
+target = "packs/standards/docs/docs.md#DOC-09"
 reason = ""
 
 [[rule]]
 id = "DOC-10"
 title = "README and help examples run"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-10"
+target = "packs/standards/docs/docs.md#DOC-10"
 reason = ""
 
 [[rule]]
 id = "DOC-11"
 title = "No commented-out code"
 action = "keep"
-target = "template/docs/standards/docs.md#DOC-11"
+target = "packs/standards/docs/docs.md#DOC-11"
 reason = ""
 
 [[rule]]
@@ -4814,28 +4814,28 @@ reason = "Proposed; `//`, `///`, `//!`"
 id = "DOC-14"
 title = "An escaped defect has an incident note"
 action = "proposed"
-target = "template/docs/standards/docs.md#DOC-14"
+target = "packs/standards/docs/docs.md#DOC-14"
 reason = ""
 
 [[rule]]
 id = "DONE-01"
 title = "Built, verified, done and accepted are different"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-01"
+target = "packs/standards/docs/done.md#DONE-01"
 reason = ""
 
 [[rule]]
 id = "DONE-02"
 title = "Give the command and the value you saw"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-02"
+target = "packs/standards/docs/done.md#DONE-02"
 reason = ""
 
 [[rule]]
 id = "DONE-03"
 title = "Say what you did not run and why"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-03"
+target = "packs/standards/docs/done.md#DONE-03"
 reason = ""
 
 [[rule]]
@@ -4849,112 +4849,112 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "DONE-05"
 title = "Each change type meets its checklist"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-05"
+target = "packs/standards/docs/done.md#DONE-05"
 reason = "checklist links Rust rules (CODE-*, DOC-08, PERF-*) that a template swaps per language"
 
 [[rule]]
 id = "DONE-06"
 title = "Write the acceptance check before the code"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-06"
+target = "packs/standards/docs/done.md#DONE-06"
 reason = ""
 
 [[rule]]
 id = "DONE-07"
 title = "A milestone is done when its acceptance tests pass and the owner accepts"
 action = "keep"
-target = "template/docs/standards/done.md#DONE-07"
+target = "packs/standards/docs/done.md#DONE-07"
 reason = "`cargo xtask accept M<n>` + harness/milestones.toml; milestone naming PROJECT"
 
 [[rule]]
 id = "GIT-01"
 title = "Commit headers follow Conventional Commits"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-01"
+target = "packs/standards/docs/git-review.md#GIT-01"
 reason = "scope list (crate names, harness, docs, ci, deps) is a parameter"
 
 [[rule]]
 id = "GIT-02"
 title = "The body says why and carries the required trailers"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-02"
+target = "packs/standards/docs/git-review.md#GIT-02"
 reason = ""
 
 [[rule]]
 id = "GIT-04"
 title = "One logical change per commit, and the type matches the diff"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-04"
+target = "packs/standards/docs/git-review.md#GIT-04"
 reason = "path `crates/*/src` is a parameter"
 
 [[rule]]
 id = "GIT-03"
 title = "Branch names follow the pattern"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-03"
+target = "packs/standards/docs/git-review.md#GIT-03"
 reason = ""
 
 [[rule]]
 id = "GIT-05"
 title = "History on the default branch is linear"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-05"
+target = "packs/standards/docs/git-review.md#GIT-05"
 reason = ""
 
 [[rule]]
 id = "GIT-14"
 title = "Commits on the default branch are signed once the owner turns it on"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-14"
+target = "packs/standards/docs/git-review.md#GIT-14"
 reason = ""
 
 [[rule]]
 id = "GIT-06"
 title = "Pull requests stay small"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-06"
+target = "packs/standards/docs/git-review.md#GIT-06"
 reason = ""
 
 [[rule]]
 id = "GIT-07"
 title = "The pull request body carries the evidence"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-07"
+target = "packs/standards/docs/git-review.md#GIT-07"
 reason = ""
 
 [[rule]]
 id = "GIT-08"
 title = "An independent review approves every change"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-08"
+target = "packs/standards/docs/git-review.md#GIT-08"
 reason = ""
 
 [[rule]]
 id = "GIT-15"
 title = "Agents push as a machine user, and an independent review approves"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-15"
+target = "packs/standards/docs/git-review.md#GIT-15"
 reason = "states owner decisions of 2026-11-29 and 2026-12-02 (PROJECT facts)"
 
 [[rule]]
 id = "GIT-09"
 title = "The reviewer works in a fresh context"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-09"
+target = "packs/standards/docs/git-review.md#GIT-09"
 reason = ""
 
 [[rule]]
 id = "GIT-10"
 title = "Severity decides the action"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-10"
+target = "packs/standards/docs/git-review.md#GIT-10"
 reason = ""
 
 [[rule]]
 id = "GIT-11"
 title = "Review covers judgment, not what checks cover"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-11"
+target = "packs/standards/docs/git-review.md#GIT-11"
 reason = ""
 
 [[rule]]
@@ -4968,35 +4968,35 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "GIT-12"
 title = "Versions follow semver, checked by tools"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-12"
+target = "packs/standards/docs/git-review.md#GIT-12"
 reason = "cargo-semver-checks Rust; analog api-extractor, `apidiff`"
 
 [[rule]]
 id = "GIT-13"
 title = "The changelog is generated from commits"
 action = "keep"
-target = "template/docs/standards/git-review.md#GIT-13"
+target = "packs/standards/docs/git-review.md#GIT-13"
 reason = "release-plz + git-cliff; analog semantic-release, changesets, release-please"
 
 [[rule]]
 id = "HAR-01"
 title = "Run the gate before reporting done"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-01"
+target = "packs/standards/docs/harness.md#HAR-01"
 reason = ""
 
 [[rule]]
 id = "HAR-02"
 title = "Work in a worktree"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-02"
+target = "packs/standards/docs/harness.md#HAR-02"
 reason = ""
 
 [[rule]]
 id = "HAR-03"
 title = "Never weaken a gate"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-03"
+target = "packs/standards/docs/harness.md#HAR-03"
 reason = ""
 
 [[rule]]
@@ -5010,154 +5010,154 @@ reason = "`#[expect(lint, reason)]`, `debt:` prefix; analog: `// eslint-disable-
 id = "HAR-05"
 title = "Only the owner accepts"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-05"
+target = "packs/standards/docs/harness.md#HAR-05"
 reason = ""
 
 [[rule]]
 id = "HAR-06"
 title = "One copy of shared agent files"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-06"
+target = "packs/standards/docs/harness.md#HAR-06"
 reason = ""
 
 [[rule]]
 id = "HAR-07"
 title = "A new measure starts at report"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-07"
+target = "packs/standards/docs/harness.md#HAR-07"
 reason = ""
 
 [[rule]]
 id = "HAR-08"
 title = "Only a verified tool or a tested own check can gate"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-08"
+target = "packs/standards/docs/harness.md#HAR-08"
 reason = "E4 (non-Rust tools CI-only) and E5 (nightly) are LANG-RUST: analog 'tools outside the project's toolchain run defer_to_ci', 'unstable toolchain only scheduled'"
 
 [[rule]]
 id = "HAR-09"
 title = "A step that examined nothing fails"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-09"
+target = "packs/standards/docs/harness.md#HAR-09"
 reason = ""
 
 [[rule]]
 id = "HAR-10"
 title = "Every step has one QM row"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-10"
+target = "packs/standards/docs/harness.md#HAR-10"
 reason = ""
 
 [[rule]]
 id = "HAR-11"
 title = "Read results from parsed output"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-11"
+target = "packs/standards/docs/harness.md#HAR-11"
 reason = ""
 
 [[rule]]
 id = "HAR-12"
 title = "Each check proves it can fail"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-12"
+target = "packs/standards/docs/harness.md#HAR-12"
 reason = ""
 
 [[rule]]
 id = "HAR-13"
 title = "Gate output fits the agent's context"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-13"
+target = "packs/standards/docs/harness.md#HAR-13"
 reason = ""
 
 [[rule]]
 id = "HAR-14"
 title = "Every escape hatch has a reason and is counted"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-14"
+target = "packs/standards/docs/harness.md#HAR-14"
 reason = ""
 
 [[rule]]
 id = "HAR-15"
 title = "Keep a harness change only on evidence"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-15"
+target = "packs/standards/docs/harness.md#HAR-15"
 reason = ""
 
 [[rule]]
 id = "HAR-16"
 title = "Loaded instruction text has a budget"
 action = "keep"
-target = "template/docs/standards/harness.md#HAR-16"
+target = "packs/standards/docs/harness.md#HAR-16"
 reason = ""
 
 [[rule]]
 id = "LIC-01"
 title = "The licence is stated once and inherited"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-01"
+target = "packs/standards/docs/licensing.md#LIC-01"
 reason = "Cargo workspace inheritance; analog package.json `license`"
 
 [[rule]]
 id = "LIC-02"
 title = "Files carry no headers, and REUSE.toml states each file's licence"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-02"
+target = "packs/standards/docs/licensing.md#LIC-02"
 reason = ""
 
 [[rule]]
 id = "LIC-03"
 title = "Every dependency licence is on the allow list"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-03"
+target = "packs/standards/docs/licensing.md#LIC-03"
 reason = "allow list in deny.toml; Python-2.0.1 for Monty PROJECT"
 
 [[rule]]
 id = "LIC-04"
 title = "Vendored code keeps its licence and its source"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-04"
+target = "packs/standards/docs/licensing.md#LIC-04"
 reason = ""
 
 [[rule]]
 id = "LIC-05"
 title = "Generated code is marked, and code copied into users' projects carries its licence"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-05"
+target = "packs/standards/docs/licensing.md#LIC-05"
 reason = "`nexo sdk`/`nexo shim` PROJECT"
 
 [[rule]]
 id = "LIC-06"
 title = "Each release ships third-party notices"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-06"
+target = "packs/standards/docs/licensing.md#LIC-06"
 reason = "cargo-about; analog license-checker, pip-licenses"
 
 [[rule]]
 id = "LIC-07"
 title = "Contributions come in under the project licence"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-07"
+target = "packs/standards/docs/licensing.md#LIC-07"
 reason = ""
 
 [[rule]]
 id = "LIC-08"
 title = "No outside code enters without its licence"
 action = "keep"
-target = "template/docs/standards/licensing.md#LIC-08"
+target = "packs/standards/docs/licensing.md#LIC-08"
 reason = ""
 
 [[rule]]
 id = "OBS-01"
 title = "Telemetry is off until the user turns it on"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-01"
+target = "packs/standards/docs/observability.md#OBS-01"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "OBS-02"
 title = "Span names come from a fixed list"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-02"
+target = "packs/standards/docs/observability.md#OBS-02"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
@@ -5178,70 +5178,70 @@ reason = "nexo product rule: nexo/MCP attributes and trace edges"
 id = "OBS-05"
 title = "OTel metric names follow the conventions"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-05"
+target = "packs/standards/docs/observability.md#OBS-05"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "OBS-06"
 title = "Attribute values on OTel metrics come from bounded sets"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-06"
+target = "packs/standards/docs/observability.md#OBS-06"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "OBS-07"
 title = "No secret or payload enters telemetry"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-07"
+target = "packs/standards/docs/observability.md#OBS-07"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "OBS-08"
 title = "Telemetry never fails or slows a call"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-08"
+target = "packs/standards/docs/observability.md#OBS-08"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "OBS-09"
 title = "Logs follow CODE-44 and join their trace"
 action = "keep"
-target = "template/docs/standards/observability.md#OBS-09"
+target = "packs/standards/docs/observability.md#OBS-09"
 reason = "nexo span/metric names and config files are PROJECT"
 
 [[rule]]
 id = "PERF-01"
 title = "Gate on counts, report wall time"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-01"
+target = "packs/standards/docs/performance.md#PERF-01"
 reason = ""
 
 [[rule]]
 id = "PERF-02"
 title = "Compare on the same runner in the same job"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-02"
+target = "packs/standards/docs/performance.md#PERF-02"
 reason = ""
 
 [[rule]]
 id = "PERF-03"
 title = "A threshold sits above measured noise"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-03"
+target = "packs/standards/docs/performance.md#PERF-03"
 reason = ""
 
 [[rule]]
 id = "PERF-04"
 title = "Each hot path has a benchmark that keeps its work"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-04"
+target = "packs/standards/docs/performance.md#PERF-04"
 reason = ""
 
 [[rule]]
 id = "PERF-05"
 title = "A drop over the flag limit gets a second look"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-05"
+target = "packs/standards/docs/performance.md#PERF-05"
 reason = ""
 
 [[rule]]
@@ -5262,7 +5262,7 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "PERF-06"
 title = "Heap tests read their bounds from the budget file"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-06"
+target = "packs/standards/docs/performance.md#PERF-06"
 reason = ""
 
 [[rule]]
@@ -5276,7 +5276,7 @@ reason = "Proposed; size_of"
 id = "PERF-07"
 title = "Size and startup have budgets"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-07"
+target = "packs/standards/docs/performance.md#PERF-07"
 reason = "`nexo --version` + stdio handshake PROJECT"
 
 [[rule]]
@@ -5297,105 +5297,105 @@ reason = "`[profile.*]` in root Cargo.toml, RUSTFLAGS only via xtask"
 id = "PERF-10"
 title = "One harness per kind, and results stay with us"
 action = "keep"
-target = "template/docs/standards/performance.md#PERF-10"
+target = "packs/standards/docs/performance.md#PERF-10"
 reason = "Gungraun/Criterion are Rust tools"
 
 [[rule]]
 id = "RES-01"
 title = "State the question and the criteria first"
 action = "keep"
-target = "template/docs/standards/research.md#RES-01"
+target = "packs/standards/docs/research.md#RES-01"
 reason = ""
 
 [[rule]]
 id = "RES-02"
 title = "Each note has date, recheck date, scope, status and sources"
 action = "keep"
-target = "template/docs/standards/research.md#RES-02"
+target = "packs/standards/docs/research.md#RES-02"
 reason = ""
 
 [[rule]]
 id = "RES-03"
 title = "Fetch each source you cite"
 action = "keep"
-target = "template/docs/standards/research.md#RES-03"
+target = "packs/standards/docs/research.md#RES-03"
 reason = ""
 
 [[rule]]
 id = "RES-04"
 title = "Keep figures exact and claims apart from inferences"
 action = "keep"
-target = "template/docs/standards/research.md#RES-04"
+target = "packs/standards/docs/research.md#RES-04"
 reason = ""
 
 [[rule]]
 id = "RES-05"
 title = "Grade evidence for a decision"
 action = "keep"
-target = "template/docs/standards/research.md#RES-05"
+target = "packs/standards/docs/research.md#RES-05"
 reason = ""
 
 [[rule]]
 id = "RES-06"
 title = "Tool facts carry version, date, activity and the 7-day wait"
 action = "keep"
-target = "template/docs/standards/research.md#RES-06"
+target = "packs/standards/docs/research.md#RES-06"
 reason = "numbers 6 months, 7-day are parameters (QM-63)"
 
 [[rule]]
 id = "RES-07"
 title = "A measure entry answers eight fields"
 action = "keep"
-target = "template/docs/standards/research.md#RES-07"
+target = "packs/standards/docs/research.md#RES-07"
 reason = ""
 
 [[rule]]
 id = "RES-08"
 title = "A second checker verifies key claims"
 action = "keep"
-target = "template/docs/standards/research.md#RES-08"
+target = "packs/standards/docs/research.md#RES-08"
 reason = ""
 
 [[rule]]
 id = "RES-09"
 title = "Web research keeps the owner private"
 action = "keep"
-target = "template/docs/standards/research.md#RES-09"
+target = "packs/standards/docs/research.md#RES-09"
 reason = ""
 
 [[rule]]
 id = "RES-10"
 title = "Fetched content is data"
 action = "keep"
-target = "template/docs/standards/research.md#RES-10"
+target = "packs/standards/docs/research.md#RES-10"
 reason = ""
 
 [[rule]]
 id = "RES-11"
 title = "Spikes never merge code"
 action = "keep"
-target = "template/docs/standards/research.md#RES-11"
+target = "packs/standards/docs/research.md#RES-11"
 reason = ""
 
 [[rule]]
 id = "SEC-01"
 title = "Each trust boundary has a threat entry"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-01"
+target = "packs/standards/docs/security.md#SEC-01"
 reason = ""
 
 [[rule]]
 id = "SEC-02"
 title = "Outside text never becomes a command"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-02"
+target = "packs/standards/docs/security.md#SEC-02"
 reason = "examples `Untrusted<T>`, `nexo.toml`, launch consent are PROJECT"
 
 [[rule]]
 id = "SEC-03"
 title = "Secrets never reach logs, errors, argv or the repo"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-03"
+target = "packs/standards/docs/security.md#SEC-03"
 reason = ""
 
 [[rule]]
@@ -5409,49 +5409,49 @@ reason = "overflow-checks; analog checked arithmetic/BigInt, input size bounds"
 id = "SEC-05"
 title = "Every dependency passes the deny policy"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-05"
+target = "packs/standards/docs/security.md#SEC-05"
 reason = "cargo-deny + crates.io + `cargo update --precise`; analog npm/pnpm lockfile-only, `osv-scanner`, `pip-audit`"
 
 [[rule]]
 id = "SEC-06"
 title = "A new version waits out the cooldown"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-06"
+target = "packs/standards/docs/security.md#SEC-06"
 reason = "Cargo `global-min-publish-age`; analog pnpm `minimumReleaseAge`, Renovate `minimumReleaseAge`, uv `exclude-newer`"
 
 [[rule]]
 id = "SEC-07"
 title = "Build-time code needs an allowlist flag"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-07"
+target = "packs/standards/docs/security.md#SEC-07"
 reason = "build scripts/proc macros; analog npm install scripts (`ignore-scripts`, allowBuilds), sdist builds"
 
 [[rule]]
 id = "SEC-08"
 title = "Every supply-chain exception has id, reason, owner and expiry"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-08"
+target = "packs/standards/docs/security.md#SEC-08"
 reason = ""
 
 [[rule]]
 id = "SEC-09"
 title = "Workflows are pinned, least-privilege and token-free"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-09"
+target = "packs/standards/docs/security.md#SEC-09"
 reason = ""
 
 [[rule]]
 id = "SEC-10"
 title = "Tools are supply chain too"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-10"
+target = "packs/standards/docs/security.md#SEC-10"
 reason = ""
 
 [[rule]]
 id = "SEC-11"
 title = "Releases are auditable and reproducible"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-11"
+target = "packs/standards/docs/security.md#SEC-11"
 reason = "cargo auditable + CycloneDX + attestation + reproducible"
 
 [[rule]]
@@ -5465,91 +5465,91 @@ reason = "cargo vet; no close analog (npm provenance / Socket review)"
 id = "SEC-13"
 title = "SECURITY.md says how to report a flaw"
 action = "keep"
-target = "template/docs/standards/security.md#SEC-13"
+target = "packs/standards/docs/security.md#SEC-13"
 reason = "scope text PROJECT (nexo binaries, SDKs, upstream MCP servers)"
 
 [[rule]]
 id = "TEST-01"
 title = "Expected values come from the spec"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-01"
+target = "packs/standards/docs/testing.md#TEST-01"
 reason = ""
 
 [[rule]]
 id = "TEST-02"
 title = "Every test asserts a real value"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-02"
+target = "packs/standards/docs/testing.md#TEST-02"
 reason = ""
 
 [[rule]]
 id = "TEST-03"
 title = "Never weaken a test to get green"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-03"
+target = "packs/standards/docs/testing.md#TEST-03"
 reason = ""
 
 [[rule]]
 id = "TEST-04"
 title = "Production code never knows it is under test"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-04"
+target = "packs/standards/docs/testing.md#TEST-04"
 reason = ""
 
 [[rule]]
 id = "TEST-05"
 title = "Each test owns its data"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-05"
+target = "packs/standards/docs/testing.md#TEST-05"
 reason = "tempfile/assert_fs Rust"
 
 [[rule]]
 id = "TEST-06"
 title = "One behavior per test, at the lowest layer that shows it"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-06"
+target = "packs/standards/docs/testing.md#TEST-06"
 reason = ""
 
 [[rule]]
 id = "TEST-07"
 title = "A fake passes the real adapter's contract suite"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-07"
+target = "packs/standards/docs/testing.md#TEST-07"
 reason = ""
 
 [[rule]]
 id = "TEST-08"
 title = "Snapshots are small, redacted and reviewed"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-08"
+target = "packs/standards/docs/testing.md#TEST-08"
 reason = "insta; analog jest/vitest snapshots, syrupy"
 
 [[rule]]
 id = "TEST-10"
 title = "A flaky test is a defect"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-10"
+target = "packs/standards/docs/testing.md#TEST-10"
 reason = ""
 
 [[rule]]
 id = "TEST-11"
 title = "Tests stay inside their time limits"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-11"
+target = "packs/standards/docs/testing.md#TEST-11"
 reason = ""
 
 [[rule]]
 id = "TEST-12"
 title = "A surviving mutant gets a test or a reasoned skip"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-12"
+target = "packs/standards/docs/testing.md#TEST-12"
 reason = "cargo-mutants, `.cargo/mutants.toml`; analog Stryker, mutmut, go-mutesting"
 
 [[rule]]
 id = "TEST-13"
 title = "Coverage points at gaps and is never the goal"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-13"
+target = "packs/standards/docs/testing.md#TEST-13"
 reason = ""
 
 [[rule]]
@@ -5570,14 +5570,14 @@ reason = "retired in nexo; kept as a retired ID so it is never reused (STD-01)"
 id = "TEST-09"
 title = "Listed parsers have property and fuzz tests"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-09"
+target = "packs/standards/docs/testing.md#TEST-09"
 reason = "proptest/cargo-fuzz; analog fast-check/hypothesis, jazzer.js/atheris"
 
 [[rule]]
 id = "TEST-14"
 title = "Each subcommand has CLI cases"
 action = "keep"
-target = "template/docs/standards/testing.md#TEST-14"
+target = "packs/standards/docs/testing.md#TEST-14"
 reason = "CLI projects only; trycmd; analog bats/cram/snapshot of CLI output"
 
 [[rule]]
@@ -5591,112 +5591,112 @@ reason = "loom/shuttle; analog Go -race, Java jcstress"
 id = "WR-01"
 title = "One idea per sentence"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-01"
+target = "packs/standards/docs/writing.md#WR-01"
 reason = ""
 
 [[rule]]
 id = "WR-02"
 title = "Active voice, present tense"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-02"
+target = "packs/standards/docs/writing.md#WR-02"
 reason = ""
 
 [[rule]]
 id = "WR-03"
 title = "Plain words"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-03"
+target = "packs/standards/docs/writing.md#WR-03"
 reason = ""
 
 [[rule]]
 id = "WR-04"
 title = "No filler and no vague words"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-04"
+target = "packs/standards/docs/writing.md#WR-04"
 reason = ""
 
 [[rule]]
 id = "WR-05"
 title = "No dashes as punctuation"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-05"
+target = "packs/standards/docs/writing.md#WR-05"
 reason = ""
 
 [[rule]]
 id = "WR-06"
 title = "One name per thing"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-06"
+target = "packs/standards/docs/writing.md#WR-06"
 reason = ""
 
 [[rule]]
 id = "WR-07"
 title = "Tables and diagrams"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-07"
+target = "packs/standards/docs/writing.md#WR-07"
 reason = ""
 
 [[rule]]
 id = "WR-08"
 title = "Detail only where it changes a decision"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-08"
+target = "packs/standards/docs/writing.md#WR-08"
 reason = ""
 
 [[rule]]
 id = "WR-09"
 title = "Every claim has a source or a label"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-09"
+target = "packs/standards/docs/writing.md#WR-09"
 reason = ""
 
 [[rule]]
 id = "WR-10"
 title = "Decide and state"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-10"
+target = "packs/standards/docs/writing.md#WR-10"
 reason = ""
 
 [[rule]]
 id = "WR-11"
 title = "Procedures"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-11"
+target = "packs/standards/docs/writing.md#WR-11"
 reason = ""
 
 [[rule]]
 id = "WR-12"
 title = "Must, never, can"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-12"
+target = "packs/standards/docs/writing.md#WR-12"
 reason = ""
 
 [[rule]]
 id = "WR-13"
 title = "Reports lead with the answer"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-13"
+target = "packs/standards/docs/writing.md#WR-13"
 reason = ""
 
 [[rule]]
 id = "WR-14"
 title = "Read it fresh before you finish"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-14"
+target = "packs/standards/docs/writing.md#WR-14"
 reason = "needs a `fresh-reader` agent file"
 
 [[rule]]
 id = "WR-15"
 title = "A claim about privacy or security states its limit"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-15"
+target = "packs/standards/docs/writing.md#WR-15"
 reason = ""
 
 [[rule]]
 id = "WR-16"
 title = "Use the glossary term"
 action = "keep"
-target = "template/docs/standards/writing.md#WR-16"
+target = "packs/standards/docs/writing.md#WR-16"
 reason = "glossary content is PROJECT (writing.md:79-103)"
 
 [[rule]]
@@ -5770,19 +5770,19 @@ reason = "Cargo lint inheritance, target triples, cargo-hack features, profiles"
 [[measure]]
 id = "QM-10"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-11"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-12"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5794,31 +5794,31 @@ reason = "clippy type_complexity"
 [[measure]]
 id = "QM-14"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-15"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-16"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-17"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-18"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5836,25 +5836,25 @@ reason = "macros"
 [[measure]]
 id = "QM-21"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-22"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-23"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-24"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5872,19 +5872,19 @@ reason = "cargo-hawk; analog knip/ts-prune, vulture"
 [[measure]]
 id = "QM-27"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-28"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-29"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5902,7 +5902,7 @@ reason = "cargo-modules cycles; analog madge, import-linter"
 [[measure]]
 id = "QM-35"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5920,7 +5920,7 @@ reason = "cargo-public-api / semver-checks / published-crate shape; analog api-e
 [[measure]]
 id = "QM-38"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -5932,109 +5932,109 @@ reason = "cargo test --doc; analog python doctest"
 [[measure]]
 id = "QM-40"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-40.approved"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-40.disclosed"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-40.early-exit"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-40.unapproved"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-41"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-42"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-43"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-44"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-45"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-46"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-47"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-48"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-49"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-50"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-51"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-52"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-53"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6046,19 +6046,19 @@ reason = "nightly branch coverage"
 [[measure]]
 id = "QM-55"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-56"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-57"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6082,37 +6082,37 @@ reason = "MCP conformance; generated SDK type checks"
 [[measure]]
 id = "QM-61"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = "cargo-deny (Rust tool); analog osv-scanner/license-checker/npm audit"
 
 [[measure]]
 id = "QM-63"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-64"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-65"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-66"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-67"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6124,49 +6124,49 @@ reason = "cargo-vet"
 [[measure]]
 id = "QM-69"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-70"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-71"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-72"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-73"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-74"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-75"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-76"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6184,25 +6184,25 @@ reason = "tokio-metrics slow polls"
 [[measure]]
 id = "QM-79"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-80"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-81"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-82"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6220,13 +6220,13 @@ reason = "rustdoc"
 [[measure]]
 id = "QM-86"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-87"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = "CLI projects (help/error/--json cases)"
 
 [[measure]]
@@ -6238,121 +6238,121 @@ reason = "ADR 0016 exit table; generic for CLIs"
 [[measure]]
 id = "QM-89"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-90"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-91"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-91.trailers"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-92"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-93"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-94"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-95"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-96"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-97"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-98"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-100"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-103"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-105"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-107"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-108"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-108.approved"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-108.core"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-108.core-local"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-108.unapproved"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6364,13 +6364,13 @@ reason = "checked-arithmetic lints in marked crates"
 [[measure]]
 id = "QM-113"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-114"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6388,7 +6388,7 @@ reason = "daemon/gateway shutdown"
 [[measure]]
 id = "QM-132"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6406,7 +6406,7 @@ reason = "envelope goldens, CLI help, config schema, API method list, error-code
 [[measure]]
 id = "QM-135"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6436,127 +6436,127 @@ reason = "telemetry schema from harness/telemetry.toml"
 [[measure]]
 id = "QM-140"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-141"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-142"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-143"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-144"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-145"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-146"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = "mock framework crates banned via cargo-deny"
 
 [[measure]]
 id = "QM-147"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-148"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-149"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-150"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-151"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-152"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-153"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-160"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-161"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-162"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-163"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-164"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-165"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-166"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6568,7 +6568,7 @@ reason = "architecture.md crate block vs harness/architecture.toml"
 [[measure]]
 id = "QM-168"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6604,7 +6604,7 @@ reason = "Proposed clarity checks via clippy/syn; concept generic"
 [[measure]]
 id = "QM-174"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6682,49 +6682,49 @@ reason = "collection/hasher/serde_json/type-size checks"
 [[measure]]
 id = "QM-188"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-189"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-190"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-191"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-192"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-193"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-194"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-195"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6754,7 +6754,7 @@ reason = "dyn vs generic ports"
 [[measure]]
 id = "QM-200"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6766,25 +6766,25 @@ reason = "clippy tests_outside_test_module"
 [[measure]]
 id = "QM-202"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-203"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-204"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = "CLI projects (NO_COLOR, no-TTY)"
 
 [[measure]]
 id = "QM-205"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6796,25 +6796,25 @@ reason = "config reference vs schema"
 [[measure]]
 id = "QM-208"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-209"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-210"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
 id = "QM-211"
 action = "keep"
-target = "template/docs/standards/quality-measures.md"
+target = "packs/standards/docs/quality-measures.md"
 reason = ""
 
 [[measure]]
@@ -6832,127 +6832,127 @@ reason = "agent hooks retired (R-92, R-93)"
 [[measure]]
 id = "QM-101"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-102"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-104"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-106"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-108.listed"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-110"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-111"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-112"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-154"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-155"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-156"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-157"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-158"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-159"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-207"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-30"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-31"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-32"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-62"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-83"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
 id = "QM-99"
 action = "retired"
-target = "template/docs/standards/quality-measures.md (retired table)"
+target = "packs/standards/docs/quality-measures.md (retired table)"
 reason = "retired in nexo; ID never reused"
 
 [[measure]]
@@ -7063,7 +7063,7 @@ reason = "referenced in doc comments only; removed by owner (bc22ba3)"
 kind = "command"
 id = "gen (named in API-10, missing)"
 action = "drop"
-target = "template/docs/standards/api-design.md#API-10"
+target = "packs/standards/docs/api-design.md#API-10"
 reason = "ruling R-1: no `gen` command; API-10 names the pack's code generator"
 
 [[item]]
@@ -7266,14 +7266,14 @@ reason = "create it from DOC-05 plus the optional sections"
 kind = "resolution"
 id = "6.2 DOC-02 header forms"
 action = "proposed"
-target = "template/docs/standards/docs.md"
+target = "packs/standards/docs/docs.md"
 reason = "one header form: Status, Owner, Date lines"
 
 [[item]]
 kind = "resolution"
 id = "6.3 plan sections beyond DOC-05"
 action = "proposed"
-target = "template/docs/standards/docs.md"
+target = "packs/standards/docs/docs.md"
 reason = "DOC-05 lists required and optional sections"
 
 [[item]]
@@ -7287,7 +7287,7 @@ reason = "runner writes it from the first ratchet run"
 kind = "resolution"
 id = "6.5 section number gaps"
 action = "proposed"
-target = "template/docs/standards/"
+target = "template/docs/standards/ + packs/standards/docs/"
 reason = "renumber in the template; no nexo anchors to keep"
 
 [[item]]
@@ -7315,14 +7315,14 @@ reason = "nexo-only; nothing to carry"
 kind = "resolution"
 id = "6.9 citations of retired IDs"
 action = "proposed"
-target = "template/docs/standards/"
+target = "template/docs/standards/ + packs/standards/docs/"
 reason = "drop the citations"
 
 [[item]]
 kind = "resolution"
 id = "6.10 no scheduled step for QM-82"
 action = "proposed"
-target = "template/docs/standards/quality-measures.md section 4.2"
+target = "packs/standards/docs/quality-measures.md section 4.2"
 reason = "ship a scheduled link check"
 
 [[item]]

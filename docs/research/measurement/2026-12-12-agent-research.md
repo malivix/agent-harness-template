@@ -120,7 +120,7 @@ These were reading exercises with shared skills. The ten-line-only comparison in
 [ASD-STE100 Issue 9](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) combines nine sections of writing rules with a dictionary.
 A word needs an applicable meaning, form and part of speech.
 Technical nouns and verbs have specific categories. Calling every unfamiliar word a technical term would defeat that rule.
-The [writing procedure](../../../template/docs/standards/writing.md) covers the nine sections. It preserves exact program input and output.
+The [writing procedure](../../../packs/standards/docs/writing.md) covers the nine sections. It preserves exact program input and output.
 
 [Chervak, Drury and Ouellette](https://doi.org/10.1177/154193129604000502) studied 175 aircraft maintenance technicians.
 They found a comprehension benefit for difficult workcards. That population and task differ from a coding agent.

@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rows that add to the template's `docs/standards/quality-measures.md`. Row IDs are shared with the template and never reused. The group headings match the template's section 3, and the column meanings are in its section 1.1. `harness` in a Tool cell is an own check in the runner, built with the `syn` parser where named.
+Rust rows that add to the standards pack's `docs/standards/quality-measures.md`. Row IDs are shared with the template and never reused. The group headings match the template's section 3, and the column meanings are in its section 1.1. `harness` in a Tool cell is an own check in the runner, built with the `syn` parser where named.
 
 ## Rust quality rows
 

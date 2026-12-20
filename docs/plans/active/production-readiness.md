@@ -995,7 +995,7 @@ The fast gate passed all 12 cases. This optional comparison adds no gate.
 | --- | --- |
 | [Agent conduct](../../../template/docs/standards/agent-conduct.md) | Give an agent the owner's right to change rules. |
 | [Autonomy tiers](../../../template/docs/standards/agent-conduct.md#autonomy-tiers) | Lower T3 to T1. Ask again. Ask on every change. Ignore earlier decisions. Disable the sandbox. Remove approval of the head commit. |
-| [Source order](../../../template/docs/standards/README.md#source-order) | Exchange the first two sources. Decide a conflict alone. |
+| [Source order](../../../packs/standards/docs/README.md#source-order) | Exchange the first two sources. Decide a conflict alone. |
 
 The tool compares the introduction under `# Agent conduct` and the sections under `## Autonomy tiers` and `## Source order`.
 It stops each comparison at the next level one or two heading. It keeps list order and the indent of each list marker.
@@ -1352,7 +1352,7 @@ The extended check found all six changes. The basic check missed all six.
 I confirmed all six repairs with the extended check. These trials used generated settings without installing tools.
 
 The [tests](../../../tools/test_check_existing.py) also cover a tool marked `ci_only` with a step that lacks `defer_to_ci`.
-The [step rules](../../../template/docs/standards/harness.md#5-harnessgatestoml) require deferral.
+The [step rules](../../../packs/standards/docs/harness.md#5-harnessgatestoml) require deferral.
 I changed a temporary checker to flag only an explicit false value. The original cases missed the change.
 The new case omits the field and verifies the repair. It caught the change.
 All 34 tests passed on macOS and Linux ARM64. The marker for a project command stayed absent.
@@ -4000,7 +4000,7 @@ A printed failure tag no longer changes the nextest retry message.
 ## Can a base build stall both passes?
 
 Yes. Projects with a runner crate build the base runner before either pass.
-An [installed runner](../../../template/docs/standards/harness.md#121-merge-base-checks) skips this build.
+An [installed runner](../../../packs/standards/docs/harness.md#121-merge-base-checks) skips this build.
 Run `cargo test --locked --offline --test ci_base base_build_` in `runner/`.
 The overflow test gives Cargo a working gate and writes 128 MiB plus one byte to stdout.
 At `54dfd1c` the gate ran. R-225 returned exit 4 and removed the worktree.

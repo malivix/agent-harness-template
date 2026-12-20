@@ -4,7 +4,7 @@ Status: draft
 Owner: the owner
 Date: YYYY-MM-DD
 
-This file says how to report a vulnerability in the project (SEC-13). The rules behind it are in [security.md](docs/standards/security.md), and the threat model is in [THREATS.md](THREATS.md).
+This file says how to report a vulnerability in the project (SEC-13). The threat model is in [THREATS.md](THREATS.md).
 
 ## Scope
 

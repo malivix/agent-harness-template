@@ -813,4 +813,41 @@ func TestSharedCounter(t *testing.T) {
         let check = demo.harness(&["upgrade", "--from", &from, "--check"]);
         assert!(check.status.success(), "{}", text(&check));
     }
+
+    /// Each language pack, with and without the opt-in standards pack, installs docs whose
+    /// links and agent maps pass: no file of the default install links to a standards file
+    /// that only the standards pack installs (ruling R-342). The steps need no toolchain.
+    #[test]
+    fn each_pack_installs_docs_with_working_links() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let from = source.to_string_lossy();
+        for language in ["", "python", "rust", "go", "typescript"] {
+            for standards in [false, true] {
+                let packs: Vec<&str> = [language, if standards { "standards" } else { "" }]
+                    .into_iter()
+                    .filter(|name| !name.is_empty())
+                    .collect();
+                let name = format!("links-{}", packs.join("-"));
+                let demo = Demo::new(&name, &[("README.md", "# Demo\n")]);
+                demo.ok("git", &["init", "--quiet", "--initial-branch", "main"]);
+                demo.commit("feat: start the project");
+                let joined = packs.join(",");
+                let mut args = vec!["init", "--from", &from, "--owner", "someone"];
+                if !packs.is_empty() {
+                    args.extend(["--packs", joined.as_str()]);
+                }
+                let init = demo.harness(&args);
+                assert!(init.status.success(), "{name}: {}", text(&init));
+                let found = std::fs::read_dir(demo.path("docs/standards"))
+                    .unwrap()
+                    .filter(|entry| entry.as_ref().unwrap().path().is_file())
+                    .count();
+                assert_eq!(found, if standards { 19 } else { 1 }, "{name}");
+                for step in ["links", "agents-md"] {
+                    let output = demo.harness(&["verify", "fast", "--step", step]);
+                    assert!(output.status.success(), "{name} {step}: {}", text(&output));
+                }
+            }
+        }
+    }
 }

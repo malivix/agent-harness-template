@@ -1,0 +1,6 @@
+# Ruling R-342: the standards files moved from template/ to the opt-in standards pack. A project
+# whose lock holds them as template files gets the pack, so the upgrade keeps every file as it is.
+version = 1
+
+[[adopt_pack]]
+pack = "standards"

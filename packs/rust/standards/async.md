@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules that add to the template's `docs/standards/async.md`. Rule IDs are shared with the template and never reused. Related Rust rules: CODE-24 (pure crates), PERF-08 (no blocking), TEST-15 (lock models).
+Rust rules that add to the standards pack's `docs/standards/async.md`. Rule IDs are shared with the template and never reused. Related Rust rules: CODE-24 (pure crates), PERF-08 (no blocking), TEST-15 (lock models).
 
 | Term | Rust meaning |
 | --- | --- |

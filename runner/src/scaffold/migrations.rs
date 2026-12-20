@@ -1,11 +1,12 @@
 //! `migrations/<version>.toml` (format in `migrations/README.md`): file renames and moved keys
-//! that `harness upgrade` applies before it plans, for each version above the lock's.
+//! that `harness upgrade` applies before it plans, for each version above the lock's, and packs
+//! that a project adopts when its lock still holds their files as template files.
 
 use std::path::Path;
 
 use serde::Deserialize;
 
-use super::lock::Lock;
+use super::lock::{Class, Lock};
 use super::{config, io_error, toml_text};
 use crate::exit::HarnessError;
 use crate::pack::render::inline;
@@ -32,6 +33,15 @@ pub struct MoveKey {
     pub to: String,
 }
 
+/// A pack that took over template files: a project whose lock holds one of the pack's install
+/// paths as a template file gets the pack, so the upgrade keeps those files.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdoptPack {
+    /// The pack name, a folder of `packs/`.
+    pub pack: String,
+}
+
 /// One migration file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +54,9 @@ pub struct Migration {
     /// Key moves.
     #[serde(default)]
     pub move_key: Vec<MoveKey>,
+    /// Packs that took over template files.
+    #[serde(default)]
+    pub adopt_pack: Vec<AdoptPack>,
 }
 
 /// `major.minor.patch` as numbers; a part that is not a number counts as 0.
@@ -61,11 +74,22 @@ pub fn version_key(text: &str) -> Vec<u64> {
 ///
 /// Returns [`HarnessError::Config`] for an invalid migration file.
 pub fn pending(dir: &Path, from: &str, to: &str) -> Result<Vec<(String, Migration)>, HarnessError> {
+    let (low, high) = (version_key(from), version_key(to));
+    Ok(every(dir)?
+        .into_iter()
+        .filter(|(version, _)| {
+            let key = version_key(version);
+            key > low && key <= high
+        })
+        .collect())
+}
+
+/// Every migration under `dir/migrations`, in version order.
+fn every(dir: &Path) -> Result<Vec<(String, Migration)>, HarnessError> {
     let folder = dir.join("migrations");
     let Ok(entries) = std::fs::read_dir(&folder) else {
         return Ok(Vec::new());
     };
-    let (low, high) = (version_key(from), version_key(to));
     let mut found = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -76,35 +100,87 @@ pub fn pending(dir: &Path, from: &str, to: &str) -> Result<Vec<(String, Migratio
         else {
             continue;
         };
-        let key = version_key(version);
-        if key > low && key <= high {
-            let migration: Migration =
-                crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
-            let paths = migration
-                .rename
-                .iter()
-                .flat_map(|rename| [&rename.from, &rename.to])
-                .chain(migration.move_key.iter().map(|step| &step.file));
-            if let Some(bad) = paths
-                .into_iter()
-                .find(|named| !super::lock::is_inside(named))
-            {
-                return Err(config(
-                    &path,
-                    format!(
-                        "`{bad}` is no path inside the project; a migration path is relative, \
-                         with no `..`"
-                    ),
-                ));
-            }
-            found.push((key, version.to_owned(), migration));
+        let migration: Migration = crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
+        let paths = migration
+            .rename
+            .iter()
+            .flat_map(|rename| [&rename.from, &rename.to])
+            .chain(migration.move_key.iter().map(|step| &step.file));
+        if let Some(bad) = paths
+            .into_iter()
+            .find(|named| !super::lock::is_inside(named))
+        {
+            return Err(config(
+                &path,
+                format!(
+                    "`{bad}` is no path inside the project; a migration path is relative, \
+                     with no `..`"
+                ),
+            ));
         }
+        if let Some(bad) = migration
+            .adopt_pack
+            .iter()
+            .find(|step| !pack_name(&step.pack))
+        {
+            return Err(config(
+                &path,
+                format!(
+                    "`{}` is no pack name; use lower-case letters, digits and `-`",
+                    bad.pack
+                ),
+            ));
+        }
+        found.push((version_key(version), version.to_owned(), migration));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(found
         .into_iter()
         .map(|(_, version, migration)| (version, migration))
         .collect())
+}
+
+fn pack_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// The packs of `[[adopt_pack]]` in any migration of the source at `dir` that the project
+/// with `lock` must take: the lock holds one of the pack's install paths as a template file,
+/// and the pack is not chosen yet.
+///
+/// Unlike a rename, an adoption does not wait for the version: it only adds a pack, so it is
+/// safe to run on any upgrade, and an upgrade from a template of the same version (a commit
+/// between releases) must keep the files too. Once the pack owns the files, the lock rows have
+/// class `pack` and the step no longer applies; a project that later drops the pack from
+/// `packs` is not given it again.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for an invalid migration file or pack.
+pub fn adoptions(dir: &Path, packs_dir: &Path, lock: &Lock) -> Result<Vec<String>, HarnessError> {
+    let mut names: Vec<String> = Vec::new();
+    for (_, migration) in every(dir)? {
+        for step in migration.adopt_pack {
+            if lock.packs.contains(&step.pack) || names.contains(&step.pack) {
+                continue;
+            }
+            let pack = crate::pack::load(packs_dir, &step.pack)?;
+            let held = pack.files.values().any(|target| {
+                let to = match target {
+                    crate::pack::Target::Path(to) | crate::pack::Target::When { to, .. } => to,
+                };
+                lock.entry(to)
+                    .is_some_and(|entry| entry.class == Class::Template)
+            });
+            if held {
+                names.push(step.pack);
+            }
+        }
+    }
+    Ok(names)
 }
 
 /// Applies `migration` to the project at `root` and its `lock`; the lines say what moved.

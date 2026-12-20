@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: names, bool shapes, negation, flat flow, parse at the edge, total functions, handled failures and exhaustive matches, with the clippy lints and own syn checks that measure them. It feeds [code.md](../../../template/docs/standards/code.md).
+Scope: names, bool shapes, negation, flat flow, parse at the edge, total functions, handled failures and exhaustive matches, with the clippy lints and own syn checks that measure them. It feeds [code.md](../../../packs/standards/docs/code.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which clarity rules for Rust code can a clippy lint or an own syn check measure, and at what start value?

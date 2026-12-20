@@ -6,6 +6,7 @@ A pack adds the checks, files and tool settings for a language (design D-5).
 Each pack has a manifest at `packs/<name>/pack.toml`.
 The [reader](../runner/src/pack.rs) loads the manifest. The [merge code](../runner/src/pack/merge.rs) combines the selected packs.
 The runner supports Rust, Python, TypeScript and Go. Every installation includes the core pack.
+The `standards` pack holds the rule files of `docs/standards/` other than `agent-conduct.md`. Nothing detects it: name it, as in `harness init --packs rust,standards`, because `--packs` replaces detection (R-342).
 
 ## Where a pack applies
 
@@ -311,7 +312,7 @@ An empty, repeated or cut final report cannot prove a pass.
 
 The packs use QM-01 for format and QM-05 for lint and type errors.
 They use QM-38 for failed tests, QM-40 for test integrity and QM-64 for advisories.
-The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](../template/docs/standards/quality-measures.md#16-proposed-row-changes).
+The type check for QM-05 is **Proposed** in [quality-measures.md section 1.6](../packs/standards/docs/quality-measures.md#16-proposed-row-changes).
 
 ## Check Go tests for data races
 

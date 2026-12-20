@@ -21,3 +21,5 @@ At a [workspace root](docs/layouts.md#multi-repo-workspace), check the count aft
 - [How to report a vulnerability](SECURITY.md)
 - [Threat model](THREATS.md)
 - [Design, plans and standards](docs/README.md)
+
+The rule files behind the rule IDs (CODE, TEST, HAR, QM and others) are the opt-in standards pack. Add them with `harness upgrade --packs standards`.

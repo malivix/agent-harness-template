@@ -154,7 +154,7 @@ fn record_additions(lock: &mut Lock, prior: &Merged, all: &Merged) {
 }
 
 /// Adds the pack `name`, with `core` kept last.
-fn add_name(packs: &mut Vec<String>, name: &str) {
+pub(super) fn add_name(packs: &mut Vec<String>, name: &str) {
     let core = packs.iter().any(|held| held == "core");
     packs.retain(|held| held != "core");
     packs.push(name.to_owned());

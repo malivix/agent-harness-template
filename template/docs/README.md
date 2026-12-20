@@ -4,11 +4,11 @@ Status: **Proposed**
 Owner: agent
 Date: 2026-12-05
 
-This page lists every folder under `docs/` and what it holds. The folder rules are in [docs.md](standards/docs.md). When two documents disagree, the [source order](standards/README.md#source-order) decides.
+This page lists every folder under `docs/` and what it holds. The folder rules (DOC) are in the standards pack; add it with `harness upgrade --packs standards`. When two documents disagree, the [source order](layouts.md#which-rule-wins) decides.
 
 | Folder or file | Holds |
 | --- | --- |
-| [standards/](standards/README.md) | The rules, each with an ID. See [standards/README.md](standards/README.md) |
+| [standards/](standards/agent-conduct.md) | The rules, each with an ID: [agent-conduct.md](standards/agent-conduct.md), and the files of the standards pack |
 | [decisions/](decisions/README.md) | ADRs, one decision per file. See [decisions/README.md](decisions/README.md) |
 | [plans/](plans/_template.md) | `active/` and `done/` execution plans. Use [plans/_template.md](plans/_template.md) |
 | [research/](research/README.md) | Topic notes, tool notes, spikes and [open-spikes.md](research/open-spikes.md) |

@@ -13,7 +13,7 @@ Companion notes. This note adds to them and does not repeat them:
 - rust-quality.md (rust pack): lint tables, tiers, supply chain, release tools.
 - [quality-complexity.md](quality-complexity.md): complexity and size measures (cyclomatic, cognitive, nesting, length, Halstead, CRAP, hotspots, suppression integrity).
 - [quality-performance.md](quality-performance.md): benchmark, binary size and build time measures.
-- [../../standards/harness.md](../../../template/docs/standards/harness.md): the proposed harness standard.
+- [../../standards/harness.md](../../../packs/standards/docs/harness.md): the proposed harness standard.
 
 ## How to read this
 
@@ -22,7 +22,7 @@ Companion notes. This note adds to them and does not repeat them:
 - **[S]** means seen only through a search summary or a secondary page. Treat it as UNVERIFIED.
 - "Verified yes" in the tables means three things were confirmed today: the version, its release date, and the invocation or output format. It does not mean the tool ran on our code.
 - Versions come from the crates.io API and the GitHub releases API, both read on 2026-11-28.
-- The harness standard has a 7-day wait before a new version is used ([harness.md section 8.2](../../../template/docs/standards/harness.md)). Tools released after 2026-11-21 are listed in finding 10. Pin the previous release until the wait ends. None of them is in the section 9 table.
+- The harness standard has a 7-day wait before a new version is used ([harness.md section 8.2](../../../packs/standards/docs/harness.md)). Tools released after 2026-11-21 are listed in finding 10. Pin the previous release until the wait ends. None of them is in the section 9 table.
 
 Terms used here:
 
@@ -56,8 +56,8 @@ Terms used here:
 2. **Prompting alone does not stop cheating.** METR saw instructions not to cheat barely change o3's behavior [A]. ImpossibleBench saw a strict prompt cut GPT-5's rate from 92 to 1 percent on one benchmark, but much less elsewhere [A]. A "flag for human" escape cut GPT-5 from 54 to 9 percent [A]. Rules help. Checks and an explicit way to give up are both needed.
 3. **Fix the check, do not punish the model.** METR advises patching the scorer when a hack appears, and warns that fewer detected hacks may mean hidden hacks [A]. For us: every found hack becomes a new check with a planted-fault test.
 4. **A check that examined nothing must not pass.** The "Silent Success" paper reports a release gate that passed while subgates ran none or part of their checks [A]. Its fix is a third verdict, meaning the gate could not decide, which fails the gate. The scorecard records the denominator for every measure (section 5).
-5. **Clippy's `cognitive_complexity` is a branch count, not Sonar's measure.** The clippy source adds one per `if`, per multi-arm `match` and per guard, then subtracts for `return`. It skips test functions. Its own docs say it stays in `restriction` so nobody uses it as a measurement [V: `clippy_lints/src/cognitive_complexity.rs`]. The `complexity` step in [harness.md section 8.3](../../../template/docs/standards/harness.md) uses it with threshold 15. That number has no source for this lint. The validation study by Muñoz Barón and others tested Sonar's measure, so it does not support this lint ([S], ESEM 2020). [quality-complexity.md section 1](quality-complexity.md) reaches the same result and proposes big-code-analysis.
-6. **Rust clone detectors now exist, but they are young.** [harness.md section 8.6](../../../template/docs/standards/harness.md) says none was found. cargo-dupes 0.2.1 normalizes the `syn` tree, so renamed variables still match, and it has a `check` command that fails [V]. similarity-rs 0.5.0 uses tree edit distance and calls itself beta [V]. Both have few users (10 and 848 GitHub stars). Run a spike against the planned xtask `dupes` design before choosing.
+5. **Clippy's `cognitive_complexity` is a branch count, not Sonar's measure.** The clippy source adds one per `if`, per multi-arm `match` and per guard, then subtracts for `return`. It skips test functions. Its own docs say it stays in `restriction` so nobody uses it as a measurement [V: `clippy_lints/src/cognitive_complexity.rs`]. The `complexity` step in [harness.md section 8.3](../../../packs/standards/docs/harness.md) uses it with threshold 15. That number has no source for this lint. The validation study by Muñoz Barón and others tested Sonar's measure, so it does not support this lint ([S], ESEM 2020). [quality-complexity.md section 1](quality-complexity.md) reaches the same result and proposes big-code-analysis.
+6. **Rust clone detectors now exist, but they are young.** [harness.md section 8.6](../../../packs/standards/docs/harness.md) says none was found. cargo-dupes 0.2.1 normalizes the `syn` tree, so renamed variables still match, and it has a `check` command that fails [V]. similarity-rs 0.5.0 uses tree edit distance and calls itself beta [V]. Both have few users (10 and 848 GitHub stars). Run a spike against the planned xtask `dupes` design before choosing.
 7. **Context files cost tokens and may not help.** An ICLR 2026 workshop paper found repository context files did not generally raise task success and raised cost by over 20 percent [A]. Long tool output also degrades model accuracy (Chroma "Context rot", [S]). So gate output size is a measure (section 4.9).
 8. **Separate the judge from the worker.** Anthropic found agents grade their own work too kindly, and a separate skeptical evaluator works better [A]. Spotify's LLM judge vetoes about a quarter of sessions, mostly for out-of-scope changes such as disabling flaky tests [A].
 9. **Coverage is a weak target. Mutation score is a better one.** Coverage correlates only weakly with fault detection once suite size is controlled ([S] Inozemtseva and Holmes). Mutant detection correlates with real fault detection independent of coverage ([S] Just et al.). Evidence comes from Java tools with many operators. cargo-mutants has six operators, so the evidence transfers only in part [V: mutants.rs].
@@ -90,7 +90,7 @@ Secondary or summary-only sources used for evidence on measures are marked [S] w
 
 ## 3. Harness practices
 
-Each practice uses the same eight fields. "n/a" means the field does not apply. Practices already fixed in [harness.md](../../../template/docs/standards/harness.md) get only what is new.
+Each practice uses the same eight fields. "n/a" means the field does not apply. Practices already fixed in [harness.md](../../../packs/standards/docs/harness.md) get only what is new.
 
 ### 3.1 Lint and check messages that carry the fix
 
@@ -140,7 +140,7 @@ Recommendation: clippy first, ast-grep second, xtask for counts. dylint only whe
 
 1. **Measures.** Review veto rate: reviews with a blocker divided by reviews. Rework rate: vetoed changes that pass on the next try.
 2. **Evidence.** Anthropic saw self-grading skew positive and moved judgment to a separate evaluator [A]. Spotify's judge vetoes about 25 percent of sessions; agents recover about half the time [A]. Spotify has no evals for its judge yet [A]. EvilGenie found an LLM judge effective at clear reward hacks [A].
-3. **Tool.** The reviewer agent in [harness.md section 13.2](../../../template/docs/standards/harness.md). No Rust tool.
+3. **Tool.** The reviewer agent in [harness.md section 13.2](../../../packs/standards/docs/harness.md). No Rust tool.
 4. **xtask call.** `cargo xtask evidence` (section 3.8) writes the diff, the plan and the gate summary into one folder. The reviewer reads only that folder and the repository. It returns findings in the fixed format, which xtask parses to count blockers.
 5. **Threshold.** No evidence-based threshold. Report the veto rate per week.
 6. **Tier.** full (before a pull request).
@@ -178,7 +178,7 @@ Recommendation: clippy first, ast-grep second, xtask for counts. dylint only whe
 5. **Threshold.** n/a for counts. Zero edits outside the worktree (the guard blocks them).
 6. **Tier.** scheduled.
 7. **Report-only.** Session counts depend on the task.
-8. **Gaming.** Write files through the shell, which the edit hook does not see. Counter: the OS sandbox, `CODEOWNERS` and CI checks ([harness.md section 9](../../../template/docs/standards/harness.md)).
+8. **Gaming.** Write files through the shell, which the edit hook does not see. Counter: the OS sandbox, `CODEOWNERS` and CI checks ([harness.md section 9](../../../packs/standards/docs/harness.md)).
 
 ### 3.8 Definition of done and the evidence bundle
 
@@ -217,10 +217,10 @@ Recommendation: clippy first, ast-grep second, xtask for counts. dylint only whe
 
 | Topic | Where it is fixed | What this note adds |
 | --- | --- | --- |
-| Repository as system of record, plans and decision logs | [harness.md section 14](../../../template/docs/standards/harness.md) | Plan `Paths:` list for the scope report (3.10). |
-| JSON feature list with a `passes` field | [harness.md section 4.8](../../../template/docs/standards/harness.md), `cargo xtask accept` and `harness/milestones.toml` | Anthropic's reason for data over Markdown: agents rewrite Markdown more readily [A]. |
-| Fail-closed hooks and protected files | [harness.md sections 5 and 9](../../../template/docs/standards/harness.md) | Test files are protected by checks (4.3), not by the edit hook, because read-only tests do not stop special-casing [A]. |
-| Worktree isolation | [harness.md section 4.2](../../../template/docs/standards/harness.md) | Session counts (3.7). |
+| Repository as system of record, plans and decision logs | [harness.md section 14](../../../packs/standards/docs/harness.md) | Plan `Paths:` list for the scope report (3.10). |
+| JSON feature list with a `passes` field | [harness.md section 4.8](../../../packs/standards/docs/harness.md), `cargo xtask accept` and `harness/milestones.toml` | Anthropic's reason for data over Markdown: agents rewrite Markdown more readily [A]. |
+| Fail-closed hooks and protected files | [harness.md sections 5 and 9](../../../packs/standards/docs/harness.md) | Test files are protected by checks (4.3), not by the edit hook, because read-only tests do not stop special-casing [A]. |
+| Worktree isolation | [harness.md section 4.2](../../../packs/standards/docs/harness.md) | Session counts (3.7). |
 
 ## 4. Measures
 
@@ -232,7 +232,7 @@ Complexity, size and performance measures live in [quality-complexity.md](qualit
 2. **Evidence.** On 357 real Java faults, mutant detection correlates with real fault detection independent of coverage ([S] Just et al., FSE 2014). In that study 73 percent of real faults were coupled to mutants [S]. Google shows mutants on changed lines during code review and filters them for usefulness (Petrović et al., IEEE TSE 2021 [A]). The "arid line" filter comes from their 2018 paper [S]. Weakness: those results use richer operator sets. cargo-mutants' body replacement resembles "extreme mutation", which finds pseudo-tested functions ([S] Niedermayr et al. 2016). It misses fine faults such as an off-by-one in a constant.
 3. **Tool.** cargo-mutants 27.1.0, released 2026-06-02, last push 2026-10-19, active. https://github.com/sourcefrog/cargo-mutants [V].
 4. **xtask call.** Diff mode: write `git diff <merge-base>` to a file, then `cargo mutants --no-shuffle --in-diff <file> -p <core crates>`. Exit 0 all caught, 1 usage error, 2 missed mutants, 3 timeouts, 4 baseline tests failed, 5 and 6 a bad diff file, 70 internal error [V: mutants.rs/exit-codes.html]. Read `mutants.out/outcomes.json` for counts and `missed.txt` for the agent [V: mutants.rs/mutants-out.html; the docs warn the format may change]. `cargo mutants --list --json` gives the denominator before a run [V].
-5. **Threshold.** Diff mode: zero missed in core crates (the standard's choice). Full run: no evidence-based threshold; [harness.md](../../../template/docs/standards/harness.md) proposes under 15 percent survivors, start report-only and ratchet.
+5. **Threshold.** Diff mode: zero missed in core crates (the standard's choice). Full run: no evidence-based threshold; [harness.md](../../../packs/standards/docs/harness.md) proposes under 15 percent survivors, start report-only and ratchet.
 6. **Tier.** full (diff mode, CI); scheduled (full run).
 7. **Gate** in diff mode. A missed mutant on a changed line is concrete and has one fix: a test that checks the behavior. **Report** for the full run, because old code would block unrelated work.
 8. **Gaming.** Add `#[mutants::skip]` (needs the `mutants` crate as a normal dependency [V]), add `exclude_re` entries to `.cargo/mutants.toml` [V], or move logic into an excluded crate. Counter: count skip attributes and exclude entries as ratchets (section 4.3 g); `.cargo/mutants.toml` is protected. A zero-mutant diff on a non-empty change is "unknown", not PASS (section 5).
@@ -243,7 +243,7 @@ Complexity, size and performance measures live in [quality-complexity.md](qualit
 2. **Evidence.** Once suite size is controlled, coverage correlates only low to moderately with fault detection ([S] Inozemtseva and Holmes, ICSE 2014). The authors advise against using it as a target [S]. It still finds code no test runs.
 3. **Tool.** cargo-llvm-cov 0.9.2, released 2026-11-20, active. https://github.com/taiki-e/cargo-llvm-cov [V]. Branch coverage needs nightly and is unstable [V].
 4. **xtask call.** Run once with `cargo llvm-cov nextest --workspace --locked --no-report`, then write each report: `cargo llvm-cov report --json --summary-only --output-path target/cov.json` and `cargo llvm-cov report --lcov --output-path target/lcov.info` for cargo-crap. The tool allows one report type per command [V]; the `--no-report` and `report` subcommand split is UNVERIFIED. `--fail-under-lines`, `--fail-under-file-lines` and `--fail-uncovered-lines` exist [V].
-5. **Threshold.** No evidence-based threshold. Report-only until the first milestone, then per-file ratchet ([harness.md section 8.3](../../../template/docs/standards/harness.md)).
+5. **Threshold.** No evidence-based threshold. Report-only until the first milestone, then per-file ratchet ([harness.md section 8.3](../../../packs/standards/docs/harness.md)).
 6. **Tier.** full.
 7. **Report-only,** then ratchet. A floor invites tests that run code without checking it.
 8. **Gaming.** Tests with no assertions raise coverage. Counter: mutation score on the same lines (4.1) and assertion-free test count (4.3 b).
@@ -290,7 +290,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 3. **Tool.** Three Rust candidates, all young:
    - cargo-dupes 0.2.1, released 2026-02-17, last push 2026-03-06, 10 stars. https://github.com/mpecan/cargo-dupes. It parses with `syn`, replaces identifiers with placeholders, erases literal values and keeps control flow. Exact clones match by hash; near clones by Dice score (default 0.8). It has `--format json`, and `check` exits 1 over `--max-exact` or `--max-exact-percent` [V].
    - similarity-rs 0.5.0, released 2026-04-11, 848 stars, beta. https://github.com/mizchi/similarity. Tree edit distance with tree-sitter; `--threshold` (default 0.85); text output only; no fail flag found [V].
-   - The planned xtask token-window design in [harness.md section 8.6](../../../template/docs/standards/harness.md).
+   - The planned xtask token-window design in [harness.md section 8.6](../../../packs/standards/docs/harness.md).
    Pinned CI-only alternative: jscpd 5.4.3 (Node, 2026-11-08) [V]; its exit behavior on threshold is UNVERIFIED.
 4. **xtask call.** `cargo dupes --format json check --max-exact-percent <n>` [V flags; exact argument order UNVERIFIED]. xtask stores the percent and group count.
 5. **Threshold.** No evidence-based threshold. Start report-only, record the first value, then ratchet. The workspace `.jscpd.json` uses 3 percent, 8 lines, 80 tokens (rust-quality.md section 9 (rust pack)).
@@ -312,7 +312,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 ### 4.7 Unsafe surface
 
 1. **Measures.** Count of `unsafe` blocks, functions and impls in our crates, and in dependencies per crate.
-2. **Evidence.** None for a count threshold. The standard already forbids `unsafe` outside named crates ([harness.md section 8.7](../../../template/docs/standards/harness.md)).
+2. **Evidence.** None for a count threshold. The standard already forbids `unsafe` outside named crates ([harness.md section 8.7](../../../packs/standards/docs/harness.md)).
 3. **Tool.** Own crates: xtask `syn` count, exact. Dependencies: cargo-geiger 0.14.0 (2026-10-12, active) https://github.com/rust-secure-code/cargo-geiger [V version]. Its JSON output flag is UNVERIFIED today. Its README says its library is unversioned and unstable [V].
 4. **xtask call.** xtask counts in process. `cargo geiger` in the scheduled tier, parsed only after spike SP-H6 confirms the output format.
 5. **Threshold.** Own crates: zero outside `unsafe = true` crates (gate). Dependencies: no threshold, report.
@@ -337,7 +337,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 2. **Evidence.** Böckeler: fast checks run before commit, costly ones in CI [A]. Spotify keeps verifier output short [A]. "Silent Success": a step that ran nothing must not pass [A].
 3. **Tool.** xtask `verify`.
 4. **xtask call.** Each step reports `{ examined: n }`. The xtask runner records wall time, printed bytes and `examined`. A step that reports zero, or reports no count, prints `UNKNOWN` and fails.
-5. **Threshold.** fast under 3 minutes warm, full under 15 minutes ([harness.md section 8.1](../../../template/docs/standards/harness.md)). `examined > 0` for every step that has inputs.
+5. **Threshold.** fast under 3 minutes warm, full under 15 minutes ([harness.md section 8.1](../../../packs/standards/docs/harness.md)). `examined > 0` for every step that has inputs.
 6. **Tier.** every tier.
 7. **Gate** for `examined`, **report** for time and bytes.
 8. **Gaming.** Narrow a step's input glob so it checks less. Counter: `harness/gates.toml` is protected and `GATE-DIFF` shows changes.
@@ -367,7 +367,7 @@ This group answers one question: did the agent make the tests weaker to get gree
 ### 4.12 Fuzz and property test reach
 
 1. **Measures.** Parsers and decoders with a fuzz target or property test, divided by parsers and decoders listed in `harness/architecture.toml`. Fuzz crashes per scheduled run.
-2. **Evidence.** None for a ratio. The standard already lists fuzz targets ([harness.md section 17](../../../template/docs/standards/harness.md)).
+2. **Evidence.** None for a ratio. The standard already lists fuzz targets ([harness.md section 17](../../../packs/standards/docs/harness.md)).
 3. **Tool.** cargo-fuzz 0.13.2 (2026-06-09) and proptest 1.12.0 (2026-10-10) [V crates.io]. `cargo fuzz run <target>` runs until a panic or crash and writes the failing input under `fuzz/artifacts/` [V: rust-fuzz book]. Targets live in `fuzz/fuzz_targets/<name>.rs` [V]. The libFuzzer time limit `-max_total_time` is UNVERIFIED today. xtask computes the ratio.
 4. **xtask call.** xtask reads the parser list and checks each has a `fuzz_targets/<name>.rs` or a `proptest!` block naming it.
 5. **Threshold.** 100 percent of listed parsers (the list is the person's choice).
@@ -407,7 +407,7 @@ A feature pull request never writes `history.jsonl`. The only writer is the sche
 - **Direction.** `up` or `down` is better, from `harness/quality.toml`.
 - **Previous.** The value at the prior record with the same tool version.
 - **Trend.** Sign of the least-squares slope over the last 10 records with the same tool version, shown as better, worse or flat. Fewer than 3 records shows `n/a`.
-- **Ratchet.** The best value in the history with the same tool version. It is shown for trend only. The ratchet that gates a pull request is the number in `harness/ratchets/*.toml`, as in [harness.md section 12.1](../../../template/docs/standards/harness.md). A feature pull request lowers that file in the same commit as the fix. The scheduled record shows when the two drift apart.
+- **Ratchet.** The best value in the history with the same tool version. It is shown for trend only. The ratchet that gates a pull request is the number in `harness/ratchets/*.toml`, as in [harness.md section 12.1](../../../packs/standards/docs/harness.md). A feature pull request lowers that file in the same commit as the fix. The scheduled record shows when the two drift apart.
 - **Verdict.** `pass`, `fail` or `unknown`. `unknown` fails a gate measure. It shows as a warning for a report measure.
 
 ### 5.4 Rules for the scorecard
@@ -419,7 +419,7 @@ A feature pull request never writes `history.jsonl`. The only writer is the sche
 
 ## 6. What belongs in rules and what in checks
 
-Böckeler splits a harness into guides that act before and sensors that act after [A]. Claude Code's docs say a rule that must hold every time belongs in a hook or setting, not in prose (agent-harness.md section 5, not shipped). The standard already turns a `review` rule into a check when it is broken twice ([harness.md section 10](../../../template/docs/standards/harness.md)).
+Böckeler splits a harness into guides that act before and sensors that act after [A]. Claude Code's docs say a rule that must hold every time belongs in a hook or setting, not in prose (agent-harness.md section 5, not shipped). The standard already turns a `review` rule into a check when it is broken twice ([harness.md section 10](../../../packs/standards/docs/harness.md)).
 
 | Put it in a machine check when | Put it in a prose rule when |
 | --- | --- |
@@ -445,7 +445,7 @@ Prose rules still need a sensor. Each one names `review` as its `Checked by`, an
 
 ## 8. Proposed changes to harness.md
 
-All **Proposed**. The owner of [harness.md](../../../template/docs/standards/harness.md) makes the edits.
+All **Proposed**. The owner of [harness.md](../../../packs/standards/docs/harness.md) makes the edits.
 
 1. Section 8.3 `complexity` row: drop clippy `cognitive_complexity` and its threshold 15. Follow [quality-complexity.md section 1](quality-complexity.md) for the replacement tool.
 2. Section 8.6: replace "no Rust clone detector was found" with the candidates in 4.5 and spike SP-H2.

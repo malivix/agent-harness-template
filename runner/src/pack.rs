@@ -215,7 +215,10 @@ mod tests {
     #[test]
     fn every_shipped_pack_loads() {
         let names = names(&packs_dir());
-        assert_eq!(names, ["core", "go", "python", "rust", "typescript"]);
+        assert_eq!(
+            names,
+            ["core", "go", "python", "rust", "standards", "typescript"]
+        );
         for name in names {
             let pack = load(&packs_dir(), &name).unwrap();
             assert_eq!(pack.meta.name, name);

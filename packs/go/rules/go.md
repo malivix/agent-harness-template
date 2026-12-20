@@ -6,7 +6,7 @@ paths:
 
 # Go code
 
-gofmt, go vet and golangci-lint enforce most style; these are the judgment rules. Grep the ID in `docs/standards/`.
+gofmt, go vet and golangci-lint enforce most style; these are the judgment rules. With the standards pack installed, grep the ID in `docs/standards/`.
 
 - CODE-01: one job per function and package, statable in one sentence without "and".
 - CODE-05: parse untrusted input once, at the edge, into a struct with named types.

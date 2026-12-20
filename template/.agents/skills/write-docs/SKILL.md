@@ -6,7 +6,7 @@ description: Write or change a document, prompt, plan, research note or architec
 # Write a document
 
 1. Identify the reader and the action or decision. Give the answer first.
-2. Use the [writing rules](../../../docs/standards/writing.md) and their glossary. Keep each fact in one place.
+2. Use the writing rules (WR) and their glossary if the project has the standards pack (`harness upgrade --packs standards`). Keep each fact in one place.
 3. For project documents, give the title, status, owner, date and scope (DOC-02).
 4. Select the applicable procedure below. Preserve exact commands, IDs, field names and output.
 

@@ -5,7 +5,7 @@ paths:
 
 # Docs
 
-- Use the writing guide in `docs/standards/writing.md`. Give the answer first. Give one action per sentence.
+- Give the answer first. Give one action per sentence.
 - DOC-02: a doc opens with `# Title`, then `Status:`, `Owner:` and `Date:` lines and one scope paragraph.
 - DOC-03: each fact has one home. Link to it instead of copying it.
 - WR-05: no em or en dashes.

@@ -4,7 +4,7 @@ Status: **Proposed**
 Owner: agent
 Date: 2026-12-12
 
-This folder contains project research. The [research standard](../standards/research.md) gives the method for each type of question.
+This folder contains project research. The research standard (RES) gives the method for each type of question; it is in the standards pack, added with `harness upgrade --packs standards`.
 
 ## Folders
 
@@ -22,7 +22,7 @@ Use the template revision for your project.
 
 ## Note header
 
-Use the [DOC-02 header](../standards/docs.md#doc-02-each-doc-opens-with-status-and-date-and-each-folder-readme-links-every-file) with the two extra lines from RES-02.
+Use the DOC-02 header with the two extra lines from RES-02.
 
 ```text
 # Title

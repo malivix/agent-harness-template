@@ -76,7 +76,7 @@ fn check_text_with(
 ) -> Report {
     let message = message_body(text, comment);
     let mut found = commit_message::check_with(&message, policy);
-    found.extend(crate::checks::commits::harness_change(
+    found.extend(crate::checks::commits::harness_change_for_new_commit(
         &message, staged, policy,
     ));
     let mut lines: Vec<String> = found

@@ -141,7 +141,11 @@ mod tests {
         let (code, text) = msg_code(&root, "fix(x): change gates\n\nWhy.\n");
         assert_eq!(code, Some(1), "{text}");
         assert!(text.contains("has no Harness-change: trailer"), "{text}");
-        assert!(text.contains("git commit --amend --trailer"), "{text}");
+        assert!(
+            text.contains("git commit --trailer 'Harness-change: harness/gates.toml'"),
+            "{text}"
+        );
+        assert!(!text.contains("--amend"), "{text}");
         let (accepted, shown) = msg_code(
             &root,
             "fix(x): change gates\n\nWhy.\n\nHarness-change: harness/gates.toml\n",

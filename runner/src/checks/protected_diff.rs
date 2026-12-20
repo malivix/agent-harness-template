@@ -133,8 +133,19 @@ const CRATE_PREFIX: &str = "xtask/";
 /// The policy file whose `[core] paths` the check adds, read from the merge base.
 const POLICY: &str = "harness/policy.toml";
 
-/// The fix line of every finding.
-pub const FIX: &str = "review the change against the project rules and keep local state out of Git";
+/// The fix line of a protected or core path. Such a finding is a report: the change stays and a
+/// code owner approves the head commit in review (ruling R-189).
+pub const FIX_PATH: &str = "leave the change; a code owner approves it in review";
+/// The fix line of a `.worktrees/`, `.harness/` or `.artifacts/` path.
+pub const FIX_LOCAL: &str = "remove the path from the commit; keep local state out of Git";
+/// The fix line of an ADR that a commit marks Accepted.
+pub const FIX_ACCEPT: &str = "set the status back to Proposed; only the owner sets Accepted";
+/// The fix line of an ADR with a second status line.
+pub const FIX_ONE_STATUS: &str = "keep one Status: line";
+/// The fix line of a line that another content rule of the project matches.
+pub const FIX_CONTENT: &str = "remove the added line that the message names";
+/// The start of the reason of the ADR acceptance rule.
+const ACCEPT_REASON: &str = "only the owner accepts an ADR";
 
 /// The rules file, relative to the root.
 const RULES: &str = "harness/protected.toml";
@@ -301,12 +312,25 @@ fn latest_by_owner<'a>(reviews: &'a [Review], owners: &[String]) -> Vec<&'a Revi
 
 /// The finding of one hit. `protected` is the message of a protected path.
 fn finding(qm: &str, path: PathBuf, hit: Hit, protected: &str) -> Finding {
-    let (line, message) = match hit {
-        Hit::Protected => (None, protected.to_owned()),
-        Hit::Core => (None, protected.replacen(NO_APPROVAL, CORE, 1)),
-        Hit::Worktree => (None, WORKTREE.to_owned()),
-        Hit::LocalState(folder) => (None, format!("a path under {folder}/ is in the diff")),
-        Hit::Content { line, reason } => (line, reason),
+    let (line, message, fix) = match hit {
+        Hit::Protected => (None, protected.to_owned(), FIX_PATH),
+        Hit::Core => (None, protected.replacen(NO_APPROVAL, CORE, 1), FIX_PATH),
+        Hit::Worktree => (None, WORKTREE.to_owned(), FIX_LOCAL),
+        Hit::LocalState(folder) => (
+            None,
+            format!("a path under {folder}/ is in the diff"),
+            FIX_LOCAL,
+        ),
+        Hit::Content { line, reason } => {
+            let fix = if reason == MANY_STATUS {
+                FIX_ONE_STATUS
+            } else if reason.starts_with(ACCEPT_REASON) {
+                FIX_ACCEPT
+            } else {
+                FIX_CONTENT
+            };
+            (line, reason, fix)
+        }
     };
     Finding {
         qm: qm.to_owned(),
@@ -315,7 +339,7 @@ fn finding(qm: &str, path: PathBuf, hit: Hit, protected: &str) -> Finding {
         value: None,
         limit: None,
         message,
-        fix: FIX.to_owned(),
+        fix: fix.to_owned(),
     }
 }
 
@@ -611,9 +635,6 @@ mod tests {
     use crate::github::{ACTIONS_BOT, CodeOwners, OWNER_APPROVAL_CONTEXT};
     use crate::verify::render::{Ending, RowKind, StepEnd, step_row};
 
-    /// The fix line of the task table, written out so a typo in [`FIX`] fails a test.
-    const FIX_LINE: &str =
-        "review the change against the project rules and keep local state out of Git";
     const RULES_TEXT: &str = include_str!("../../tests/data/nexo/harness/protected.toml");
     const QUALITY_TEXT: &str = include_str!("../../tests/data/nexo/harness/quality.toml");
     const GATES_TEXT: &str = include_str!("../../tests/data/nexo/harness/gates.toml");
@@ -687,11 +708,11 @@ mod tests {
     }
 
     /// Runs the gate and checks the one finding: its path, message and fix line.
-    fn one_finding(output: &CheckOutput, path: &str, message: &str) {
+    fn one_finding(output: &CheckOutput, path: &str, message: &str, fix: &str) {
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(output.findings[0].path.as_deref(), Some(Path::new(path)));
         assert_eq!(output.findings[0].message, message);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(output.findings[0].fix, fix);
         assert_eq!(output.findings[0].qm, "QM-108");
     }
 
@@ -701,7 +722,10 @@ mod tests {
         assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
         assert_eq!(output.findings[0].path.as_deref(), Some(Path::new(path)));
         assert_eq!(output.findings[0].message, message);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(
+            output.findings[0].fix,
+            "leave the change; a code owner approves it in review"
+        );
         assert_eq!(output.findings[0].qm, "QM-108.unapproved");
     }
 
@@ -800,7 +824,12 @@ mod tests {
             "# ADR 1\n\n**Status:** Accepted\n",
         );
         let output = run(&context(&fixture, &base, None)).unwrap();
-        one_finding(&output, ADR, "only the owner accepts an ADR");
+        one_finding(
+            &output,
+            ADR,
+            "only the owner accepts an ADR",
+            "set the status back to Proposed; only the owner sets Accepted",
+        );
         assert_eq!(output.findings[0].line, Some(3));
     }
 
@@ -812,7 +841,12 @@ mod tests {
             "version = 1\n",
         );
         let output = run(&context(&fixture, &base, None)).unwrap();
-        one_finding(&output, ".worktrees/x/harness/guard.toml", WORKTREE);
+        one_finding(
+            &output,
+            ".worktrees/x/harness/guard.toml",
+            WORKTREE,
+            "remove the path from the commit; keep local state out of Git",
+        );
     }
 
     #[test]
@@ -965,7 +999,10 @@ mod tests {
         fixture.commit("docs: accept and drop the example");
         let output = run(&context(&fixture, &base, None)).unwrap();
         assert_eq!(lines(&output), [(Some(3), ACCEPT)]);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(
+            output.findings[0].fix,
+            "set the status back to Proposed; only the owner sets Accepted"
+        );
     }
 
     #[test]
@@ -978,7 +1015,10 @@ mod tests {
         fixture.commit("docs: drop the real status line");
         let output = run(&context(&fixture, &base, None)).unwrap();
         assert_eq!(lines(&output), [(Some(6), ACCEPT)]);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(
+            output.findings[0].fix,
+            "set the status back to Proposed; only the owner sets Accepted"
+        );
     }
 
     #[test]
@@ -990,7 +1030,10 @@ mod tests {
         fixture.commit("docs: accept with a stray byte");
         let output = run(&context(&fixture, &base, None)).unwrap();
         assert_eq!(lines(&output), [(Some(3), ACCEPT)]);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(
+            output.findings[0].fix,
+            "set the status back to Proposed; only the owner sets Accepted"
+        );
     }
 
     #[test]
@@ -1002,7 +1045,11 @@ mod tests {
         );
         let output = run(&context(&fixture, &base, None)).unwrap();
         assert_eq!(lines(&output), [(Some(7), ACCEPT), (Some(7), MANY_STATUS)]);
-        assert_eq!(output.findings[0].fix, FIX_LINE);
+        assert_eq!(
+            output.findings[0].fix,
+            "set the status back to Proposed; only the owner sets Accepted"
+        );
+        assert_eq!(output.findings[1].fix, "keep one Status: line");
     }
 
     #[test]
@@ -1133,6 +1180,7 @@ mod tests {
                     &output,
                     path,
                     &format!("a path under {folder}/ is in the diff"),
+                    "remove the path from the commit; keep local state out of Git",
                 );
                 assert_eq!(output.findings[0].qm, QM);
             }
@@ -1148,7 +1196,12 @@ mod tests {
         );
         let given = approval(vec![review(OWNER, "APPROVED", &head)], &head);
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
-        one_finding(&output, ".worktrees/x/a.txt", WORKTREE);
+        one_finding(
+            &output,
+            ".worktrees/x/a.txt",
+            WORKTREE,
+            "remove the path from the commit; keep local state out of Git",
+        );
     }
 
     #[test]

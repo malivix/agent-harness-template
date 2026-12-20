@@ -41,7 +41,8 @@ const LINK_FIX: &str = "fix the path or remove the link";
 const ANCHOR_FIX: &str = "fix the anchor; it is the heading in lower case with dashes";
 const PATH_FIX: &str = "fix the path; a backticked repository path must exist";
 const CASE_FIX: &str = "rename one of the paths; two paths may not differ only by case";
-const AGENTS_FIX: &str = "rename the file; only the repository and crate maps are named AGENTS.md";
+const AGENTS_FIX: &str =
+    "rename the file; only the repository map and folder maps are named AGENTS.md";
 
 /// The paths of the checkout in their exact case.
 struct Tree {
@@ -556,6 +557,10 @@ mod tests {
             &[("docs/standards/agents.md", "# Agent rules\n")],
         );
         assert_eq!(fixes(&output), [AGENTS_FIX], "{:?}", output.findings);
+        assert_eq!(
+            AGENTS_FIX,
+            "rename the file; only the repository map and folder maps are named AGENTS.md"
+        );
     }
 
     #[test]

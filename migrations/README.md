@@ -37,4 +37,6 @@ step (rulings R-342, R-343) plans the moved files as dropped: it leaves those th
 project's docs link outside the lock and removes the unedited rest. `harness upgrade --packs
 <pack>` with a current runner then adds the removed files and takes them all back into the lock.
 
+A runner built between the packs-standards change (R-342) and the packs-docs change (R-343) classes a moved local file as a pack file and replaces a file the project had before `init` (restore it from git), so run the upgrade with a runner that has the `as_local` fix.
+
 `harness upgrade --check` lists the migrations it would run and changes nothing.

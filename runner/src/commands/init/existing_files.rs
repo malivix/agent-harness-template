@@ -225,6 +225,34 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
 }
 
+/// The managed Safety section tells an agent to correct a test that contradicts the
+/// specification and to stop only when the specification looks wrong (R-340).
+#[test]
+fn the_managed_block_corrects_a_test_that_contradicts_the_spec() {
+    let fixture = Fixture::new("existing_agents_wrong_test");
+    fixture.write("harness/project.toml", PROJECT);
+    init(&fixture);
+    let map = read(&fixture, "AGENTS.md");
+    let block = map
+        .split_once(crate::sync::agents_md::START)
+        .and_then(|(_, rest)| rest.split_once(crate::sync::agents_md::END))
+        .unwrap()
+        .0;
+    assert!(
+        block.contains(
+            "\n- If a test contradicts the specification, correct the test and say so in your \
+             report. If the specification looks wrong, use `harness blocked \"<reason>\"`. \
+             Stop.\n"
+        ),
+        "{block}"
+    );
+    assert!(
+        !block.contains("If a test or specification looks wrong"),
+        "{block}"
+    );
+    assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
+}
+
 /// A project file that was there first is not edited; the report names the sections to list.
 #[test]
 fn an_agents_file_with_a_kept_project_file_names_the_next_step() {

@@ -3944,7 +3944,7 @@ reason = ""
 
 [[rule]]
 id = "AGT-05"
-title = "When a test or spec looks wrong, stop and report blocked"
+title = "When the spec looks wrong, stop and report blocked"
 action = "keep"
 target = "template/docs/standards/agent-conduct.md#AGT-05"
 reason = "command names `cargo xtask blocked`/`check` are a parameter"

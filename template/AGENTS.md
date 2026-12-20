@@ -44,7 +44,8 @@ Rules by ID are in `docs/standards/`.
 3. For bugs and behavior changes, reproduce the failure first. Reuse a failing test. For missing coverage, use `write-test`.
    For refactors, compare existing results before and after. For prose, check text and links.
 4. Repeat the focused check. Use `debug-a-failure` for unexpected failures.
-5. Use `ship-a-change` for commits, review and delivery.
+5. Before handover, check other callers and copies of the faulty code with a nearby valid input.
+6. Use `ship-a-change` for commits, review and delivery.
 
 ## Rules easy to get wrong here
 

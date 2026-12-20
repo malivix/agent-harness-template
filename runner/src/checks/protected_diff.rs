@@ -335,7 +335,12 @@ fn finding(qm: &str, path: PathBuf, hit: Hit, protected: &str) -> Finding {
             (line, reason, fix)
         }
     };
-    let fix = if qm == QM_APPROVED { FIX_APPROVED } else { fix };
+    // An approval does not repair a file with a second status line: that row keeps its fix.
+    let fix = if qm == QM_APPROVED && fix != FIX_ONE_STATUS {
+        FIX_APPROVED
+    } else {
+        fix
+    };
     Finding {
         qm: qm.to_owned(),
         path: Some(path),
@@ -808,6 +813,31 @@ mod tests {
         assert_eq!(
             FIX_APPROVED,
             "no action; a code owner approved the head commit"
+        );
+    }
+
+    /// Review of PR 285: an approval does not repair a file with two `Status:` lines, so its
+    /// approved row keeps the fix that names them.
+    #[test]
+    fn an_approved_second_status_line_keeps_its_fix() {
+        let (fixture, base) = branch("an_approved_second_status_line_keeps_its_fix");
+        fixture.write(
+            ADR,
+            "# ADR 1\n\nStatus: Proposed\n\nText.\n\nStatus: Accepted\n",
+        );
+        let head = fixture.commit("accept twice");
+        let given = approval(vec![review(OWNER, "APPROVED", &head)], &head);
+        let output = run(&context(&fixture, &base, Some(&given))).unwrap();
+        let rows: Vec<(&str, &str)> = output
+            .findings
+            .iter()
+            .map(|found| (found.qm.as_str(), found.fix.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [(QM_APPROVED, FIX_APPROVED), (QM_APPROVED, FIX_ONE_STATUS)],
+            "{:?}",
+            output.findings
         );
     }
 

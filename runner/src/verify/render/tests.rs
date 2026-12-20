@@ -26,6 +26,7 @@ fn step(id: &str) -> Step {
         timeout_s: None,
         defer_to_ci: false,
         report_only: false,
+        pre_commit: crate::config::gates::PreCommit::Skip,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),

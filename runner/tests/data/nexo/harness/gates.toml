@@ -15,6 +15,7 @@ id = "fmt"
 program = "cargo"
 args = ["fmt", "--all", "--check", "--", "-v"]
 timeout_s = 30
+pre_commit = true
 
 # clippy lints the changed crates only, as test and doctest do; a shared build input such as
 # Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning

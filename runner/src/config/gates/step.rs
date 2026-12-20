@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Action, PackageFilter, ParseSpec, Scope};
+use super::{Action, PackageFilter, ParseSpec, PreCommit, Scope};
 
 /// One gate step.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,9 @@ pub struct Step {
     pub defer_to_ci: bool,
     /// True when the step's findings never fail the run.
     pub report_only: bool,
+    /// Whether `verify --pre-commit` runs the program step (R-336). In-process checks always
+    /// run there.
+    pub pre_commit: PreCommit,
     /// How a program step's output is read.
     pub parse: ParseSpec,
     /// The folder a program step runs in, relative to the root; `None` runs it at the root.

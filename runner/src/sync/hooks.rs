@@ -55,7 +55,7 @@ pub fn git_hooks(inputs: &Inputs<'_>) -> Vec<Output> {
     let runner = &inputs.project.project.runner;
     let folder = &inputs.project.git.hooks_path;
     let body = |name: &str| match name {
-        "pre-commit" => Some(format!("exec {runner} verify fast --staged")),
+        "pre-commit" => Some(format!("exec {runner} verify fast --staged --pre-commit")),
         "commit-msg" => Some(format!("exec {runner} commit-msg \"$1\"")),
         _ => None,
     };

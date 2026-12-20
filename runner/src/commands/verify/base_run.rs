@@ -892,6 +892,7 @@ mod tests {
             ci: true,
             filter: vec!["test-all".to_owned()],
             skip: Vec::new(),
+            selection: crate::verify::plan::Selection::Tier,
             shard: None,
             crates: CrateScope::All,
             rows: Rows::Gate,

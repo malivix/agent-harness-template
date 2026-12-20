@@ -85,6 +85,7 @@ struct Case {
     base: Base,
     filter: Vec<String>,
     skip: Vec<String>,
+    selection: Selection,
     changed: Vec<PathBuf>,
     packages: Vec<String>,
     lib_packages: Vec<String>,
@@ -102,6 +103,7 @@ impl Case {
             base: Base::Copy(gates(steps)),
             filter: Vec::new(),
             skip: Vec::new(),
+            selection: Selection::Tier,
             changed: vec![PathBuf::from("xtask/src/lib.rs")],
             packages: Vec::new(),
             lib_packages: Vec::new(),
@@ -128,6 +130,7 @@ impl Case {
             registry: REGISTRY,
             filter: &self.filter,
             skip: &self.skip,
+            selection: self.selection,
             changed_files: &self.changed,
             packages: &self.packages,
             lib_packages: &self.lib_packages,
@@ -171,6 +174,23 @@ fn skip_leaves_out_only_the_named_steps() {
     assert!(planned.contains(&"agents-md"), "{planned:?}");
     case.skip = vec!["nope".to_owned()];
     assert_eq!(case.plan().unwrap_err().exit_code(), ExitCode::Usage);
+}
+
+/// R-336: `--pre-commit` keeps every in-process check and only the program steps marked
+/// `pre_commit = true`. With `--step` both limits apply.
+#[test]
+fn pre_commit_keeps_checks_and_marked_steps() {
+    const QUICK_FMT: &str = "[[fast]]\nid = \"fmt\"\nprogram = \"cargo\"\nargs = [\"fmt\"]\n\
+                             timeout_s = 30\npre_commit = true\n";
+    let mut case = Case::new(&[QUICK_FMT, TEST, AGENTS, COMMITS]);
+    assert_eq!(ids(&case.plan().unwrap()).len(), 4);
+    case.selection = Selection::PreCommit;
+    let plan = case.plan().unwrap();
+    let mut planned = ids(&plan);
+    planned.sort_unstable();
+    assert_eq!(planned, ["agents-md", "commits", "fmt"]);
+    case.filter = vec!["test".to_owned()];
+    assert_eq!(ids(&case.plan().unwrap()), Vec::<&str>::new());
 }
 
 #[test]

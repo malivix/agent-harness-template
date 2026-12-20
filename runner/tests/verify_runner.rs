@@ -63,6 +63,7 @@ mod tests {
             timeout_s: Some(1),
             defer_to_ci: false,
             report_only: false,
+            pre_commit: harness_runner::config::gates::PreCommit::Skip,
             parse: harness_runner::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),

@@ -45,6 +45,7 @@ pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
 measure = "QM-01"
 uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#scripts.*=prettier"]
 timeout_s = 15
+pre_commit = true
 
 # QM-05: the project's `lint` script, whatever linter it runs. A line that names a problem in
 # the eslint stylish form, or one like it, is a finding; else the failed run is one.

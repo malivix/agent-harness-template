@@ -16,6 +16,9 @@ pub use package_filter::PackageFilter;
 mod step;
 pub use step::Step;
 
+mod pre_commit;
+pub use pre_commit::PreCommit;
+
 mod nextest_report;
 pub use nextest_report::NextestReport;
 
@@ -102,6 +105,7 @@ struct RawStep {
     defer_to_ci: bool,
     #[serde(default)]
     report_only: bool,
+    pre_commit: Option<bool>,
     parser: Option<String>,
     measure: Option<String>,
     report: Option<String>,
@@ -474,6 +478,11 @@ fn check_step(
         timeout_s: raw.timeout_s,
         defer_to_ci: raw.defer_to_ci,
         report_only: raw.report_only,
+        pre_commit: if raw.pre_commit == Some(true) {
+            PreCommit::Run
+        } else {
+            PreCommit::Skip
+        },
         parse,
         dir: raw.dir,
         uses: raw.uses,

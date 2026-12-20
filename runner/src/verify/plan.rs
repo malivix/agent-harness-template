@@ -24,7 +24,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
-use crate::config::gates::{Action, GatesFile, PackageFilter, Scope, Step};
+use crate::config::gates::{Action, GatesFile, PackageFilter, PreCommit, Scope, Step};
 use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
@@ -48,6 +48,9 @@ pub use planned_step::PlannedStep;
 
 mod plan_input;
 pub use plan_input::PlanInput;
+
+mod selection;
+pub use selection::Selection;
 
 mod history;
 pub use history::History;
@@ -139,6 +142,7 @@ pub(crate) fn plan_for_project(
     for (step, gate_diff) in candidates {
         if (!input.filter.is_empty() && !input.filter.contains(&step.id))
             || input.skip.contains(&step.id)
+            || !pre_commit_keeps(input, &step)
         {
             continue;
         }
@@ -165,6 +169,7 @@ pub(crate) fn plan_for_project(
     let named = |step: &Step| {
         !input.skip.contains(&step.id)
             && (input.filter.is_empty() || input.filter.contains(&step.id))
+            && pre_commit_keeps(input, step)
     };
     planned.extend(
         removed_steps
@@ -177,6 +182,14 @@ pub(crate) fn plan_for_project(
             }),
     );
     Ok(planned)
+}
+
+/// True unless the run is `--pre-commit` and `step` is a program step without
+/// `pre_commit = true` (R-336).
+fn pre_commit_keeps(input: &PlanInput<'_>, step: &Step) -> bool {
+    input.selection == Selection::Tier
+        || step.pre_commit == PreCommit::Run
+        || matches!(step.action, Action::Check(_))
 }
 
 /// Refuses a CI run with no default-branch ref or no merge base. Both come from a shallow
@@ -347,6 +360,7 @@ fn harness_step(id: &str) -> Step {
         timeout_s: None,
         defer_to_ci: false,
         report_only: false,
+        pre_commit: PreCommit::Skip,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),

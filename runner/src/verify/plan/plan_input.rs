@@ -4,7 +4,7 @@ use crate::checks::CheckEntry;
 use crate::config::gates::GatesFile;
 use std::path::{Path, PathBuf};
 
-use super::{Baseline, CrateScope, History, Place, Tier};
+use super::{Baseline, CrateScope, History, Place, Selection, Tier};
 
 /// Everything the planner reads. No field comes from the process environment.
 #[derive(Clone, Copy, Debug)]
@@ -26,6 +26,8 @@ pub struct PlanInput<'a> {
     pub filter: &'a [String],
     /// The `--skip` IDs: steps left out of the run. Empty leaves none out.
     pub skip: &'a [String],
+    /// Which steps of the tier the run may plan.
+    pub selection: Selection,
     /// The changed paths, relative to the root.
     pub changed_files: &'a [PathBuf],
     /// The changed crates.

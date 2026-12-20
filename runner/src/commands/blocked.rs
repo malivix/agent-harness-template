@@ -417,6 +417,7 @@ mod tests {
             skip: Vec::new(),
             shard: None,
             staged: false,
+            selection: None,
             advisory: None,
         };
         let check_previous = || {

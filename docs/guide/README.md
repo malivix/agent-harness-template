@@ -30,14 +30,20 @@ If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a
    Use the command from step 1. List any separate test commands from step 2.
    Keep local rules and approvals.
    If the project has a rules file, replace `local rules` in line 1 of the copy
-   with its name, for example `Work here. Read the task and CONTRIBUTING.md.`
+   with its name, or for a file in a subfolder its path from the project root,
+   for example `Work here. Read the task and CONTRIBUTING.md.`
    In a [trial with one rules file](../research/measurement/results/2026-12-19-checklist-named-file.md),
    Claude Code read that file only when the text named it.
-   Name each rules file. In a [trial with two rules files](../research/measurement/results/2026-12-19-checklist-two-rules-files.md),
+   Name each rules file, or name one file that gives the path of each other rules file.
+   In a [trial with two rules files](../research/measurement/results/2026-12-19-checklist-two-rules-files.md),
    each answer followed the two rules with each file named (60 of 60).
-   With only one named in place of `local rules`, no answer followed the rule in the other file (0 of 120).
+   With only one named in place of `local rules`, and no file that names the other, no answer followed the rule in the other file (0 of 120).
    In Codex, with `local rules` unchanged, 29 of 40 answers followed the two rules;
    with one name, 0 of 40 followed the other rule.
+   In a [trial with a rules file in a subfolder](../research/measurement/results/2026-12-20-checklist-subfolder-rules-file.md),
+   Claude Code followed its rule in 24 of 24 answers with the path `docs/notes.md` and in 2 of 24 with the bare name `notes.md`.
+   With one line in the named file that gives that path, each answer followed the two rules (48 of 48).
+   Tested: one such line with the full path, in a short file; the second file named no further file.
 6. In the disposable copy, add a unique label to `AGENTS.md`. Start each client
    in that folder. Ask for the label without tools. If Claude Code misses it,
    add `@AGENTS.md` on its own line in `CLAUDE.md`. Keep any existing notes.

@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: when a change needs a design record, what an ADR or design section holds, fitness functions, and checks that the docs match the code. It feeds the Design records section of [design.md](../../../template/docs/standards/design.md).
+Scope: when a change needs a design record, what an ADR or design section holds, fitness functions, and checks that the docs match the code. It feeds the Design records section of [design.md](../../../packs/standards/docs/design.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: when does a change need a design record, and which parts of that record can a machine check?

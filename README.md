@@ -122,7 +122,7 @@ Check the queue on the relevant branch. A different checkout can show a differen
 - [Unit retries and offline upgrade trials](docs/plans/done/2026-12-12-unit-retries.md)
 - [Verification times and failure reports](docs/plans/done/2026-12-12-fast-cycle.md)
 - [Short experiments](docs/research/measurement/2026-12-12-learning-loops.md)
-- [Writing guide](template/docs/standards/writing.md) for instructions, reports and documentation
+- [Writing guide](packs/standards/docs/writing.md) for instructions, reports and documentation
 
 ## Status
 

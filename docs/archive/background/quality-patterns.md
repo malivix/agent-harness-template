@@ -4,7 +4,7 @@ Background research from the nexo project, dated 2026-11-28; kept unchanged. Lin
 
 Date: 2026-11-28
 Recheck: 2027-05-28
-Scope: which Rust design pattern fits which use case, and which pattern smells a clippy lint or an own syn pass can count. It feeds the Design patterns section of [design.md](../../../template/docs/standards/design.md).
+Scope: which Rust design pattern fits which use case, and which pattern smells a clippy lint or an own syn pass can count. It feeds the Design patterns section of [design.md](../../../packs/standards/docs/design.md).
 Status: research notes, **Proposed**. Every recommendation is Proposed. Only the owner accepts a rule.
 
 1. Question: which pattern fits each common use case in a Rust workspace, and which misuse can a machine check find?

@@ -38,7 +38,7 @@ Every measure has eight fields, in this order:
 - **Measures:** each commit header matches `type(scope)!: summary` from Conventional Commits 1.0.0. `!` or a `BREAKING CHANGE:` footer marks a break. Pass or fail per commit [V: conventionalcommits.org/en/v1.0.0].
 - **Evidence:** no study links the format to defects. Its value is mechanical: release-plz and git-cliff derive the version bump and changelog from it. A wrong type gives a wrong semver bump. Weakness: the type is self-reported and can lie.
 - **Tool:** `committed` 1.1.12, 2026-11-04, crate-ci, active [V: crates.io, GitHub release]. Config `committed.toml`. Keys: `style = "conventional"`, `subject_length` (default 50), `line_length` (72), `imperative_subject`, `subject_capitalized`, `subject_not_punctuated`, `no_fixup`, `no_wip`, `allowed_types`, `allowed_scopes`, `merge_commit`, `allowed_author_re` [V: `docs/reference.md`]. Range mode finds the merge base itself [V]. Alternatives: cocogitto 7.0.0 (2026-03-04, last push 2026-04-22) [V], convco 0.7.2 (2026-09-03) with `convco check <range>` and `--from-stdin` [V], commitlint-rs 0.2.4 [V]. The output format and exit codes of `committed` are not documented [U].
-- **xtask call:** the harness already owns `cargo xtask commit-msg <file>` and the `commits` check ([harness.md section 8.4](../../../template/docs/standards/harness.md)), because it adds trailer rules no tool has. Keep that. Read commits with `git log --format=%H%x00%B%x00 <base>..HEAD`. Emit one JSON line per failing commit: `{"sha","rule","detail"}`. Optionally run `committed <base>..HEAD --no-merge-commit` as a second opinion in the full tier.
+- **xtask call:** the harness already owns `cargo xtask commit-msg <file>` and the `commits` check ([harness.md section 8.4](../../../packs/standards/docs/harness.md)), because it adds trailer rules no tool has. Keep that. Read commits with `git log --format=%H%x00%B%x00 <base>..HEAD`. Emit one JSON line per failing commit: `{"sha","rule","detail"}`. Optionally run `committed <base>..HEAD --no-merge-commit` as a second opinion in the full tier.
 - **Threshold:** zero bad commits. Header at most 72 characters, which the harness already chose over the 50 default.
 - **Tier:** fast (commit-msg hook and pre-push).
 - **Gate:** gate. The release pipeline depends on it.
@@ -46,7 +46,7 @@ Every measure has eight fields, in this order:
 
 ### M02 Commit trailers
 
-- **Measures:** presence and form of required trailers. The harness requires `Test-change:` when a test or assertion is removed or weakened, and `Fails-first:` for a bug-fix test ([harness.md section 8.4](../../../template/docs/standards/harness.md)). Read with `git log --format='%(trailers:key=Test-change,valueonly)'` [V: git-scm.com pretty-formats].
+- **Measures:** presence and form of required trailers. The harness requires `Test-change:` when a test or assertion is removed or weakened, and `Fails-first:` for a bug-fix test ([harness.md section 8.4](../../../packs/standards/docs/harness.md)). Read with `git log --format='%(trailers:key=Test-change,valueonly)'` [V: git-scm.com pretty-formats].
 - **Evidence:** none direct. It turns a judgment rule into a mechanical prompt for the reviewer.
 - **Tool:** no Rust tool checks custom trailers. xtask only.
 - **xtask call:** in the `commits` check. Detect test removal from `git diff --numstat` and from removed lines that contain `assert`, `#[test]` or added `#[ignore]`.
@@ -164,7 +164,7 @@ Every measure has eight fields, in this order:
 - **Threshold:** zero failed rules.
 - **Tier:** full.
 - **Gate:** gate for mechanical rules; report for heuristics such as "src without tests".
-- **Gaming:** an agent adds an empty test file to satisfy "tests changed". Counter: the rule needs a new or changed `#[test]` function, and mutation testing on changed lines ([harness.md section 8.3](../../../template/docs/standards/harness.md) `mutants`) proves the test checks something.
+- **Gaming:** an agent adds an empty test file to satisfy "tests changed". Counter: the rule needs a new or changed `#[test]` function, and mutation testing on changed lines ([harness.md section 8.3](../../../packs/standards/docs/harness.md) `mutants`) proves the test checks something.
 
 ### M12 CODEOWNERS coverage
 
@@ -254,7 +254,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
 
 - **Measures:** count of comments with debt markers: `TODO`, `FIXME`, `HACK`, `XXX`, `workaround`, `temporary`. Ratio per 1000 code lines.
 - **Evidence:** Potdar and Shihab found such comments in 2.4 to 31 percent of files in four projects (ICSME 2014). Only 26.3 to 63.5 percent were later removed [V: abstract].
-- **Tool:** xtask regex over comments from `proc-macro2` or `syn` tokens. The harness `todo-comments` check already requires an issue id ([harness.md section 8.5](../../../template/docs/standards/harness.md)).
+- **Tool:** xtask regex over comments from `proc-macro2` or `syn` tokens. The harness `todo-comments` check already requires an issue id ([harness.md section 8.5](../../../packs/standards/docs/harness.md)).
 - **xtask call:** fast. JSON `{"path","line","marker","issue"}`.
 - **Threshold:** zero markers without an issue id (existing gate). Total count ratchets.
 - **Tier:** fast.
@@ -302,7 +302,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
 
 - **Measures:** whether the version bump matches the API change, per SemVer 2.0.0 [V: semver.org] and the Cargo SemVer guide [U: not re-read today].
 - **Evidence and tool:** covered in rust-quality.md section 7 (rust pack): cargo-semver-checks 0.51.0 (2026-10-03) [V today], exit 0 pass, 100 break [V there]. cargo-public-api 0.52.0 (2026-05-25) for a reviewed API snapshot [V today].
-- **Threshold, tier, gate:** as in [harness.md](../../../template/docs/standards/harness.md) `semver`: off until a crate is published, then a full-tier gate.
+- **Threshold, tier, gate:** as in [harness.md](../../../packs/standards/docs/harness.md) `semver`: off until a crate is published, then a full-tier gate.
 - **Gaming:** an agent marks items `#[doc(hidden)]` to dodge the check. Counter: xtask counts `doc(hidden)` on `pub` items and ratchets it.
 
 ### M22 Release artifacts
@@ -312,7 +312,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
 - **Threshold:** the release workflow passes on a dry run.
 - **Tier:** scheduled (dry run weekly) and on tags.
 - **Gate:** gate on tags.
-- **Gaming:** low risk; the workflow file is protected and zizmor lints it ([harness.md](../../../template/docs/standards/harness.md) `workflows`).
+- **Gaming:** low risk; the workflow file is protected and zizmor lints it ([harness.md](../../../packs/standards/docs/harness.md) `workflows`).
 
 ## 7. Decisions
 
@@ -322,7 +322,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
   - front matter: `status`, `date`, `decision-makers`, `consulted`, `informed`;
   - sections: Context and Problem Statement, Decision Drivers, Considered Options, Decision Outcome (with Consequences and **Confirmation**), Pros and Cons of the Options, More Information. Nygard's original form is Title, Status, Context, Decision, Consequences (2011 blog) [U].
 - **Evidence:** no defect study. The MADR Confirmation section maps to the harness "Checked by" idea: an ADR names how compliance is checked.
-- **Tool:** no maintained Rust ADR linter found. The harness `adr` check already enforces names, status, date and sections ([harness.md section 8.5](../../../template/docs/standards/harness.md)).
+- **Tool:** no maintained Rust ADR linter found. The harness `adr` check already enforces names, status, date and sections ([harness.md section 8.5](../../../packs/standards/docs/harness.md)).
 - **xtask call:** extend `adr`: an Accepted ADR needs a Confirmation line that names a `check:<id>` or says `manual: <who>`. Also: a PR that adds a dependency, a crate or a gate change needs an ADR reference in the body (M11 rule).
 - **Threshold:** zero failures.
 - **Tier:** fast.
@@ -363,7 +363,7 @@ Decision: run kimun pinned in the scheduled tier. Keep a fallback plan: each for
 
 ### M27 Prose rules
 
-- **Measures:** sentences over 30 words, em or en dashes, words from the vague list, in scoped docs. Already the harness `prose` check ([harness.md section 8.5](../../../template/docs/standards/harness.md)).
+- **Measures:** sentences over 30 words, em or en dashes, words from the vague list, in scoped docs. Already the harness `prose` check ([harness.md section 8.5](../../../packs/standards/docs/harness.md)).
 - **Evidence:** plain-language guides support short sentences [U: no single primary source checked today]. The 30-word limit is the workspace's own rule.
 - **Tool:** xtask (owned). Optional grammar layer: Harper 3.3.0 (2026-11-18, Rust, active) [V]. Its CLI crate `harper-cli` is `publish = false`, so install with `cargo install --git https://github.com/automattic/harper --tag v3.3.0 harper-cli` [V: Cargo.toml; install command U]. `harper-cli lint --format json` exists [V: source]. Vale 3.29.0 (Go, 2026-11-26) is the CI-only rule engine alternative [V].
 - **xtask call:** existing `prose`; Harper as a report in the full tier.

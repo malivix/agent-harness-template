@@ -431,6 +431,7 @@ See [layouts.md](../../template/docs/layouts.md) for workspace checks.
    For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
    If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
    The installed pre-commit hook runs `harness verify fast --staged --pre-commit`: the in-process checks and the format step. Tests and lint run in `harness verify fast` and CI.
+   An upgraded project adds `pre_commit = true` to its format step in `harness/gates.toml`; without it the hook runs only the built-in checks.
 6. In Git, use a Conventional Commits header. Include a `Harness-change:` trailer for a harness change.
 7. On GitHub, push your branch and open a pull request. Use `review-change` for independent review in all layouts.
 8. At T2, merge only when CI `required` passes and the independent review has no open blocker.

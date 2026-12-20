@@ -118,6 +118,7 @@ harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <i
   A matching checkout can use ignored build folders. A staged run gives no proof for a clean commit.
 - `--pre-commit` runs every in-process check and only the program steps with `pre_commit = true`, such as the format step.
   Tests, lint and the other program steps wait for the hand-run `verify fast` and CI. The run is partial.
+  It prints no `code` row, as other partial runs. `pre_commit` on a check step or outside `[[fast]]` is a config error.
 - `--ci` runs `defer_to_ci` steps (section 12.1).
 - `--step` selects steps by ID. For `lint@api`, use `--step lint`.
   Examine each unit's result. A successful retry can include SKIP or DEFER.
@@ -285,7 +286,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `when_changed` | list of globs | Skip unless a changed path matches. |
 | `timeout_s` | integer | Required for `program` steps. At most 3600. If fast limits exceed the tier deadline, the runner warns and keeps the deadline. |
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |
-| `pre_commit` | bool | Default false. True runs the program step in `verify --pre-commit`, the pre-commit hook. Mark only a step that takes about a second, such as a format check. In-process checks run there without it. |
+| `pre_commit` | bool | Default false. True runs the program step in `verify --pre-commit`, the pre-commit hook. Mark only a fast program step that takes about a second, such as a format check. In-process checks run there without it. An older runner refuses the key, so update the pinned runner first. |
 | `report_only` | bool | True only when none of the step's QM rows has stage `gate`. It covers the findings of a check that finished, not a timeout ([section 3.3](#33-verify-fast-and-verify-full)). |
 
 Use each placeholder as a separate argument. The runner expands it once.

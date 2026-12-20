@@ -58,9 +58,9 @@ The small change of AGT-01 and the scope without a plan in AGT-02 are **Proposed
 - Rule: Fix the defect that makes a check fail. Never add a workaround, special case, retry, changed expected value or suppression that hides it ([HAR-03](harness.md#har-03-never-weaken-a-gate)).
 - Checked by: `test-integrity` (report), `review`.
 
-### AGT-05 When a test or spec looks wrong, stop and report blocked
+### AGT-05 When the spec looks wrong, stop and report blocked
 
-- Rule: If a test contradicts the specification or the specification contradicts itself, stop. Run `harness blocked "<reason>"`. Never change the test to make it pass.
+- Rule: If a test contradicts the specification, correct the test and say so in your report. If the specification looks wrong or contradicts itself, stop. Run `harness blocked "<reason>"`. Never change a test only to make it pass.
 
   Give the check, the conflict and the command.
   Also use the command in these cases.

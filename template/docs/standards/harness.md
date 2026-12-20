@@ -78,7 +78,7 @@ Read the selected tier's summary and rows. A successful command can skip steps.
 | Before a commit | `harness verify fast` | Pass: the last line only. Each FAIL row gives diagnostics and a log path. |
 | One failing step | `harness verify <tier> --step <id>` | Use the original tier. For `lint@api`, select `lint`. |
 | A risky change or a CI failure | `harness verify full` | Read the full tier separately. The run record lists deferred and skipped steps. |
-| A test or spec looks wrong | `harness blocked "<reason>"` | Last line: the report path. |
+| The spec looks wrong | `harness blocked "<reason>"` | Last line: the report path. |
 | Setup looks off | `harness doctor` | Each `BLOCKER` line names one problem. |
 
 ### 3.1 Exit codes
@@ -247,7 +247,7 @@ Read the merge-base build time separately.
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. `--skip-scheduled` leaves out a tool that only scheduled steps name. The pull request jobs pass it. |
 | `harness ratchet update` | Moves ratchet numbers in the good direction only. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
-| `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-a-test-or-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
+| `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-the-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
 | `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
 | `harness bench` | Runs the benchmarks and writes a JSON report under `.artifacts/bench/<time>/`. |
 | `harness accept <milestone>` | Runs every acceptance test of `harness/milestones.toml` up to that milestone, through the pack's test runner. Exit 1 when an ID has no test or a test fails. |

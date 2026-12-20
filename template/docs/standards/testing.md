@@ -58,7 +58,7 @@ A named expected failure, an error propagated from the code under test or a help
 
 Examples include a removed test, a removed or changed assertion, a changed snapshot or a new skip.
 
-If a test or the specification looks wrong, stop and run `harness blocked "<reason>"`. Never edit a test to make it pass.
+If a test contradicts the specification, correct the test and explain it in `Test-change:`. If the specification looks wrong, stop and run `harness blocked "<reason>"`. Never edit a test only to make it pass.
 
 The `test-integrity` check detects removed tests, fewer assertions, new skips and a `return` before the first assertion. It also detects manifest settings that disable tests. The independent reviewer decides whether to block the change.
 

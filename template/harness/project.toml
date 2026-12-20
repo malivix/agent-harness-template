@@ -99,9 +99,10 @@ non_code_types = ["docs", "chore"]   # GIT-04: these never touch code_globs
 code_globs = ["src/**"]              # the rust pack sets ["crates/*/src/**", "src/**", "**/src/**/*.rs"]
 design_folders = ["docs/plans/", "docs/decisions/"]
 api_surfaces = []                    # COMPAT-01 surface IDs that an Api-change trailer may name
-# R-11: a commit that changes a harness path needs this trailer. Empty globs turn the check off.
+# R-11, R-344: a commit that changes a path of harness_change_globs needs this trailer. Off by
+# default (empty globs). To turn it on, list the paths, for example ["harness/**", ".agents/**"].
 harness_change_trailer = "Harness-change"
-harness_change_globs = ["harness/**", "packs/**", "runner/**", ".agents/**", "template/**"]
+harness_change_globs = []
 
 [git]
 hooks_path = ".githooks"

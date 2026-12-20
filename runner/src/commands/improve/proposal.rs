@@ -126,7 +126,7 @@ pub(super) fn text(candidate: &Candidate, now: u64) -> String {
          - [ ] Retirement rule: require a verified missed fault before considering retirement.\n\
          - [ ] In flight: add this file to docs/harness/in-flight.md as a list item with \
          `Status: open` and `Branch: <your branch>` when its pull request opens, and close it \
-         after the check date. The `in-flight` check reads the merge-base copy.\n",
+         after the check date. `harness improve` reads the merge-base copy.\n",
         rung = candidate.rung.name(),
         repo = candidate.repo,
         rule = candidate.rule,

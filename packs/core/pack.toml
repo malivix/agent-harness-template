@@ -20,12 +20,10 @@ build_inputs = []
 id = "commits"
 check = "commits"
 
-# Design D-7 item 5: one harness change in flight, read from the merge-base copy of
-# docs/harness/in-flight.md. New checks start in report stage (D-7 item 4).
-[[gates.fast]]
-id = "in-flight"
-check = "in-flight"
-report_only = true
+# The report-only `in-flight` check (design D-7 item 5) is no default step (R-344): it reads
+# docs/harness/in-flight.md, which a default install does not have, so it could only report
+# nothing. A project that keeps that file adds the step and its QM-91.in-flight row by hand,
+# as the docs pack's docs/improve.md ("One change in flight") shows.
 
 [[gates.fast]]
 id = "agents-md"
@@ -88,18 +86,6 @@ stage = "report"
 threshold = "trailer at least 8 words, inside the trailer block"
 direction = "down"
 tool = "git harness"
-
-# Proposed: no catalogue row covers the in-flight limit; the dotted part keeps it under the
-# commits row, whose Harness-change trailer it reads.
-[[quality]]
-qm = "QM-91.in-flight"
-step = "in-flight"
-tier = "fast"
-mode = "report"
-stage = "report"
-threshold = "0 harness changes added while another branch's change is open at the merge base"
-direction = "down"
-tool = "harness"
 
 [[quality]]
 qm = "QM-96"

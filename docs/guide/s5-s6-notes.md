@@ -49,7 +49,7 @@ Acceptance, all in `tests/multi_repo.rs` on `fixtures/multi-repo` (repo-a with g
 
 ## Deviations from the design
 
-- **Harness-change on by default.** nexo's xtask had no such check. The template default globs are `harness/**`, `packs/**`, `runner/**`, `.agents/**`, `template/**`; `[]` turns it off. The commit-msg hook does not check it; the `commits` step in verify does.
+- **Harness-change on by default.** nexo's xtask had no such check. The template default globs are `harness/**`, `packs/**`, `runner/**`, `.agents/**`, `template/**`; `[]` turns it off. The commit-msg hook does not check it; the `commits` step in verify does. Narrowed by R-344: `harness init` now writes `[]`, and only a file that omits the key gets these globs.
 - **THEIRS needs finding paths.** An exit-code step has no paths, so its failure stays `FAIL` even when the file is leased by another session.
 - **Flaky** is recorded only on a clean git head (a row passes on the head where it last failed). No-VCS repos never get `flaky`.
 - **Workspace verify refuses `--ci`.** CI runs inside each repo.

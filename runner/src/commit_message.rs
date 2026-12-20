@@ -45,6 +45,8 @@ pub const FIX_STRAY: &str = "move the trailer into the last paragraph with the o
      between them";
 /// The fix line of a message with text on line 2.
 pub const FIX_BLANK: &str = "leave line 2 of the message blank";
+/// The fix line of a header whose scope is empty or has a character outside the allowed set.
+pub const FIX_SCOPE: &str = "use a lower-case scope: a-z, 0-9, -, _ or .";
 
 // The longest header, the types, the checked trailers, the COMPAT-01 surfaces and the
 // design folders are `[commits]` of `harness/project.toml` (`Commits`); the defaults are
@@ -68,8 +70,13 @@ pub fn commit_type_with<'a>(message: &'a str, policy: &Commits) -> Option<&'a st
     form(header_of(message), policy).ok()
 }
 
-/// The reason of a header that is not in the form of GIT-01 or has an unknown type or scope.
+/// The reason of a header that is not in the form of GIT-01 or has an unknown type.
 const SHAPE: &str = "is not in the form type(scope): summary";
+
+/// The reason of a header with a known type and an empty scope or one with a character other
+/// than a-z, 0-9, `-`, `_` and `.`.
+const BAD_SCOPE: &str =
+    "has a scope that is empty or has a character other than a-z, 0-9, -, _ or .";
 
 /// The type of `header`, or the reason its form is wrong.
 fn form<'a>(header: &'a str, policy: &Commits) -> Result<&'a str, &'static str> {
@@ -85,8 +92,11 @@ fn form<'a>(header: &'a str, policy: &Commits) -> Result<&'a str, &'static str> 
                 c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.')
             })
     });
-    if !policy.types.iter().any(|known| known == kind) || !scope_ok {
+    if !policy.types.iter().any(|known| known == kind) {
         return Err(SHAPE);
+    }
+    if !scope_ok {
+        return Err(BAD_SCOPE);
     }
     let first = summary.chars().next().ok_or(SHAPE)?;
     if first.is_whitespace() {
@@ -116,10 +126,10 @@ pub fn check_with(message: &str, policy: &Commits) -> Vec<Finding> {
     let mut found = Vec::new();
     let header = header_of(message);
     if let Err(reason) = form(header, policy) {
-        let fix = if reason == SHAPE {
-            format!("{FIX_FORM}; types: {}", policy.types.join(", "))
-        } else {
-            FIX_FORM.to_owned()
+        let fix = match reason {
+            SHAPE => format!("{FIX_FORM}; types: {}", policy.types.join(", ")),
+            BAD_SCOPE => FIX_SCOPE.to_owned(),
+            _ => FIX_FORM.to_owned(),
         };
         found.push(finding(format!("the header `{header}` {reason}"), &fix));
     }
@@ -306,5 +316,24 @@ mod tests {
             "write the header as type(scope): summary; types: feat, fix, chore, docs, refactor, \
              test, perf, ci, build, style, revert"
         );
+    }
+
+    /// Review of PR 284: a bad scope names the scope rule, not the types, and an unknown type
+    /// with a good scope still lists the types.
+    #[test]
+    fn bad_scope_names_the_scope_rule() {
+        for header in [
+            "feat(Bad): add y\n",
+            "feat(): add y\n",
+            "feat(a b): add y\n",
+        ] {
+            let found = header_finding(header);
+            assert_eq!(found.fix, FIX_SCOPE, "{header}");
+            assert!(found.message.contains("has a scope"), "{}", found.message);
+            assert!(!found.fix.contains("types:"), "{}", found.fix);
+        }
+        let found = header_finding("feature(x): add y\n");
+        assert!(found.fix.contains("types: feat, fix"), "{}", found.fix);
+        assert!(!found.message.contains("has a scope"), "{}", found.message);
     }
 }

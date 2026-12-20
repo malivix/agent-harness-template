@@ -415,7 +415,7 @@ Checks that need history show `SKIP` with a reason.
 **Without Git**, edit in place. Each tier compares files with its own last successful complete run.
 Failure or a run with `--step` leaves that snapshot in place. The workspace uses the same history for each child.
 The first run of each tier after the change from shared history sees all current files.
-In a core project, the fast tier skips `commits` and `in-flight` with `no VCS`.
+In a core project, the fast tier skips `commits` with `no VCS`.
 The local full tier defers `protected-diff` to CI. Neither result proves that the check passed.
 See [layouts.md](../../packs/docs/project/docs/layouts.md) for workspace checks.
 
@@ -436,7 +436,7 @@ See [layouts.md](../../packs/docs/project/docs/layouts.md) for workspace checks.
    If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
    The installed pre-commit hook runs `harness verify fast --staged --pre-commit`: the in-process checks and the format step. Tests and lint run in `harness verify fast` and CI.
    An upgraded project adds `pre_commit = true` to its format step in `harness/gates.toml`; without it the hook runs only the built-in checks.
-6. In Git, use a Conventional Commits header. Include a `Harness-change:` trailer for a harness change.
+6. In Git, use a Conventional Commits header. If `[commits] harness_change_globs` lists paths, add a `Harness-change:` trailer to a commit that changes one; a new project lists none (R-344).
 7. On GitHub, push your branch and open a pull request. Use `review-change` for independent review in all layouts.
 8. At T2, merge only when CI `required` passes and the independent review has no open blocker.
 
@@ -797,7 +797,8 @@ Start the check as a report. Use the normal review and approval process.
 Keep one harness change open at a time in `docs/harness/in-flight.md`.
 Give each entry `Status:` and `Branch:` lines.
 An open entry stops new proposals. Only a person at a terminal outside an agent session can use `--force`.
-The fast `in-flight` check reports conflicts with the merge base. It does not block a merge.
+The `in-flight` check reports conflicts with the merge base. It does not block a merge.
+It is no default step (R-344): a project that keeps this file adds the step and its `QM-91.in-flight` row, as [improve.md](../../packs/docs/project/docs/improve.md#one-change-in-flight) shows.
 
 Agents can propose changes to project settings, packs, skills, rules and documentation.
 To propose a runner change, use `harness upstream <proposal> --to <template-dir>`.

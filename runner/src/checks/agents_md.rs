@@ -49,6 +49,22 @@ fn section_names(config: &Agents) -> String {
         .collect();
     names.join(", ")
 }
+/// The `##` section names of `[agents] sections`, in order, each optional one marked
+/// `(optional)`, for the fix line of a missing root map.
+fn sections_to_add(config: &Agents) -> String {
+    let names: Vec<String> = config
+        .sections
+        .iter()
+        .map(|section| {
+            if section.required {
+                section.name.clone()
+            } else {
+                format!("{} (optional)", section.name)
+            }
+        })
+        .collect();
+    names.join(", ")
+}
 /// The fix line of a section out of order.
 fn order_fix(config: &Agents) -> String {
     format!("put the sections in this order: {}", section_names(config))
@@ -78,7 +94,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             &format!(
                 "add {} with the sections {}, in this order",
                 config.root_map,
-                section_names(config)
+                sections_to_add(config)
             ),
         )),
     }
@@ -618,7 +634,7 @@ mod tests {
             fixes(&findings),
             [
                 "add AGENTS.md with the sections Safety, Commands, Where things live, How to work, \
-                 Rules easy to get wrong here, Done means, in this order",
+                 Rules easy to get wrong here (optional), Done means, in this order",
                 "add CLAUDE.md whose first line is @AGENTS.md"
             ]
         );

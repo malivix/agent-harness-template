@@ -127,15 +127,37 @@ Record the actual adoption date separately. If there are too few later cases, sa
 
 An open entry stops new proposals. Only a person at a terminal outside an agent session can use `--force`.
 
-The fast `in-flight` check reports multiple new entries.
+The `in-flight` check reports multiple new entries.
 It also reports a new entry or `Harness-change:` commit if the merge base lists another branch with an open entry.
 A missing branch name counts as another branch. This check reports only.
+It is no default step. Once you keep this file, add the step to `harness/gates.toml`:
+
+```toml
+[[fast]]
+id = "in-flight"
+check = "in-flight"
+report_only = true
+```
+
+Add its report row to `harness/quality.toml`:
+
+```toml
+[[row]]
+qm = "QM-91.in-flight"
+step = "in-flight"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 harness changes added while another branch's change is open at the merge base"
+direction = "down"
+tool = "harness"
+```
 
 ## Protect the judges
 
 Follow the core check procedure (harness.md section 12.1 in the standards pack; add it with `harness upgrade --packs standards`).
-Use a `Harness-change: <rule ID or file>` trailer for each path group in `[commits] harness_change_globs`.
-The runner reads the setting from the merge base. Empty globs disable the check.
+To mark harness changes, list their paths in `[commits] harness_change_globs`; each commit that changes one then needs a `Harness-change: <rule ID or file>` trailer.
+The runner reads the setting from the merge base. Empty globs, the default of a new project, disable the check.
 
 ## Owner queue
 

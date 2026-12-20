@@ -448,7 +448,7 @@ Each new item starts as a report in CI or a scheduled job.
   A full command with `--report-only` leaves no gate record or run history.
 - After ten or more clean executions and no other recorded outcome in the period, `improve` can propose a planted test.
   The runner has no verified source for a missed planted fault. It leaves retirement pending.
-- `improve` writes proposals. It cannot adopt a change. The `in-flight` check reports overlapping work.
+- `improve` writes proposals. It cannot adopt a change. The opt-in `in-flight` check reports overlapping work (no default step since R-344).
 - `harness stats` counts owner items and `blocked` records as interventions.
   It counts distinct PR numbers per repository in first-parent squash and merge subjects.
   It excludes agent notes. Only events with a named session contribute to session rates.

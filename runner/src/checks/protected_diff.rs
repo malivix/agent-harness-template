@@ -138,6 +138,9 @@ const POLICY: &str = "harness/policy.toml";
 pub const FIX_PATH: &str = "leave the change; a code owner approves it in review";
 /// The fix line of a `.worktrees/`, `.harness/` or `.artifacts/` path.
 pub const FIX_LOCAL: &str = "remove the path from the commit; keep local state out of Git";
+/// The fix line of a finding whose head commit a code owner approved: a report row that asks
+/// for nothing.
+pub const FIX_APPROVED: &str = "no action; a code owner approved the head commit";
 /// The fix line of an ADR that a commit marks Accepted.
 pub const FIX_ACCEPT: &str = "set the status back to Proposed; only the owner sets Accepted";
 /// The fix line of an ADR with a second status line.
@@ -332,6 +335,7 @@ fn finding(qm: &str, path: PathBuf, hit: Hit, protected: &str) -> Finding {
             (line, reason, fix)
         }
     };
+    let fix = if qm == QM_APPROVED { FIX_APPROVED } else { fix };
     Finding {
         qm: qm.to_owned(),
         path: Some(path),
@@ -777,6 +781,34 @@ mod tests {
         let output = run(&context(&fixture, &base, Some(&given))).unwrap();
         one_unapproved(&output, PROTECTED, NO_APPROVAL);
         assert_eq!(output.examined, 1);
+    }
+
+    /// Review of PR 284: once a code owner approved the head commit, an ADR moved to Accepted
+    /// and a protected path are approved report rows whose fix line asks for nothing, instead
+    /// of telling the agent to set the status back or to wait for an approval it has.
+    #[test]
+    fn an_approved_adr_acceptance_asks_for_no_action() {
+        let (fixture, base) = branch("an_approved_adr_acceptance_asks_for_no_action");
+        fixture.write(ADR, "# ADR 1\n\nStatus: Accepted\n");
+        fixture.write(PROTECTED, "# changed\n");
+        let head = fixture.commit("accept");
+        let given = approval(vec![review(OWNER, "APPROVED", &head)], &head);
+        let output = run(&context(&fixture, &base, Some(&given))).unwrap();
+        let rows: Vec<(&str, &str)> = output
+            .findings
+            .iter()
+            .map(|found| (found.qm.as_str(), found.fix.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [(QM_APPROVED, FIX_APPROVED), (QM_APPROVED, FIX_APPROVED),],
+            "{:?}",
+            output.findings
+        );
+        assert_eq!(
+            FIX_APPROVED,
+            "no action; a code owner approved the head commit"
+        );
     }
 
     #[test]

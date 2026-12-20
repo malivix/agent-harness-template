@@ -672,8 +672,10 @@ pub struct Repo {
     pub one_run_per_step: bool,
 }
 
-/// The default harness paths of `[commits] harness_change_globs` (ruling R-11). nexo's xtask
-/// had no such rule; a project that wants the old behaviour sets the key to `[]`.
+/// The default harness paths of `[commits] harness_change_globs` (ruling R-11) for a
+/// `project.toml` that omits the key. nexo's xtask had no such rule. Since R-344 `harness init`
+/// writes `harness_change_globs = []`, so a new project asks no trailer; this default stays so
+/// an adopted project whose file omits the key keeps the rule it had.
 pub const HARNESS_CHANGE_GLOBS: &[&str] = &[
     "harness/**",
     "packs/**",
@@ -1011,6 +1013,28 @@ mod tests {
         assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
         assert_eq!(project.owner.login, "owner-login");
         assert_eq!(project.docs.agent_files[0], "**/AGENTS.md");
+    }
+
+    /// R-344: a new project's file asks no `Harness-change:` trailer, and a file that omits
+    /// the key keeps the old default globs, so an adopted project that relies on it is
+    /// unchanged. This repository's own file keeps the rule.
+    #[test]
+    fn harness_change_is_off_in_a_new_project_only() {
+        let text = include_str!("../../../template/harness/project.toml");
+        let project = Project::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(project.commits.harness_change_globs, Vec::<String>::new());
+        let omitted = Project::parse("[commits]\nmax_header = 72\n", Path::new(FILE)).unwrap();
+        assert_eq!(
+            omitted.commits.harness_change_globs,
+            strings(HARNESS_CHANGE_GLOBS)
+        );
+        let own = include_str!("../../../harness/project.toml");
+        let own = Project::parse(own, Path::new(FILE)).unwrap();
+        assert!(
+            own.commits
+                .harness_change_globs
+                .contains(&"runner/**".to_owned())
+        );
     }
 
     #[test]

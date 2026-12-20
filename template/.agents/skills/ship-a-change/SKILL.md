@@ -34,7 +34,7 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
 
 1. Git only. Run `harness verify fast` before committing. Then stage only intended paths. Use a Conventional Commits header within the project limit.
    Explain why in the body. Include the rejected option. Add GIT-02 trailers. Then commit.
-   - `Harness-change:` for harness paths.
+   - `Harness-change:` for paths in `[commits] harness_change_globs` of `harness/project.toml`, if it lists any.
    - `Test-change:` for test removals, skips, assertion or snapshot changes.
    - `Fails-first:` for bug fixes, including reused tests. Give the command and failing line.
    - `No-test:` for `code_globs` changes without test edits in that unit. Explain why and cite coverage.

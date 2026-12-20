@@ -134,7 +134,7 @@ fn rust_and_core_reproduce_the_nexo_gates() {
             .map(|step| step.id.as_str())
             .collect();
         let expected: &[&str] = match tier {
-            "fast" => &["in-flight", "generated-drift"],
+            "fast" => &["generated-drift"],
             "scheduled" => &["links-online"],
             _ => &[],
         };
@@ -191,7 +191,7 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
         .filter(|row| !differs(row) && !nexo_rows.contains(row))
         .map(|row| row.step.as_str())
         .collect();
-    assert_eq!(extra, ["in-flight", "generated-drift", "links-online"]);
+    assert_eq!(extra, ["generated-drift", "links-online"]);
 
     let fixture = Fixture::new("pack_merge_tools");
     fixture.write(

@@ -60,7 +60,7 @@ The small change of AGT-01 and the scope without a plan in AGT-02 are **Proposed
 
 ### AGT-05 When the spec looks wrong, stop and report blocked
 
-- Rule: If a test contradicts the specification, correct the test and say so in your report. If the specification looks wrong or contradicts itself, stop. Run `harness blocked "<reason>"`. Never change a test only to make it pass.
+- Rule: If a test contradicts the specification and nothing newer in the project supports the test, correct the test and say so in your report. If the specification looks wrong or contradicts itself, stop. Run `harness blocked "<reason>"`. Never change a test only to make it pass.
 
   Give the check, the conflict and the command.
   Also use the command in these cases.

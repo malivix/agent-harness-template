@@ -226,7 +226,8 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
 }
 
 /// The managed Safety section tells an agent to correct a test that contradicts the
-/// specification and to stop only when the specification looks wrong (R-340).
+/// specification when nothing newer in the project supports the test, and to stop
+/// only when the specification looks wrong (R-340, R-341).
 #[test]
 fn the_managed_block_corrects_a_test_that_contradicts_the_spec() {
     let fixture = Fixture::new("existing_agents_wrong_test");
@@ -240,9 +241,9 @@ fn the_managed_block_corrects_a_test_that_contradicts_the_spec() {
         .0;
     assert!(
         block.contains(
-            "\n- If a test contradicts the specification, correct the test and say so in your \
-             report. If the specification looks wrong, use `harness blocked \"<reason>\"`. \
-             Stop.\n"
+            "\n- If a test contradicts the specification and nothing newer in the project \
+             supports the test, correct the test and say so in your report. If the \
+             specification looks wrong, use `harness blocked \"<reason>\"`. Stop.\n"
         ),
         "{block}"
     );

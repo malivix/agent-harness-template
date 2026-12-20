@@ -5,7 +5,7 @@ description: Cover a missing behavior or regression before changing code.
 
 # Test one behavior
 
-1. Reuse a test that exposes the defect. Correct a test that contradicts the spec and say so in your report.
+1. Reuse a test that exposes the defect. Correct a test that contradicts the spec when nothing newer in the project supports it, and say so in your report.
 2. If coverage is missing, prefer one case that also catches a wrong fix.
    In an existing table, vary a constant column if one affects the result.
    Use separate tests only for distinct behaviors or required layers.

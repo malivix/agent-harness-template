@@ -13,8 +13,7 @@ import json
 import os
 import subprocess
 import sys
-import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_JOBS = 2
@@ -79,14 +78,6 @@ def run_doc_tests(cargo, cargo_args):
     return "doc-tests", "   Doc-tests", process.returncode, process.stdout
 
 
-def outcome(done, name):
-    """Count a target that could not start as a failed target."""
-    try:
-        return done.result()
-    except OSError as error:
-        return name, f"     Running {name}", 1, f"error: {error}\n".encode()
-
-
 def main(argv):
     jobs, cargo_args = jobs_from(argv)
     cargo = os.environ.get("CARGO", "cargo")
@@ -94,24 +85,24 @@ def main(argv):
         sys.stdout.flush()
         return subprocess.run([cargo, "test", *cargo_args]).returncode
     targets = build(cargo, cargo_args)
-    lock = threading.Lock()
     failed = []
-
-    def report(result):
-        name, header, code, output = result
-        with lock:
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        work = {pool.submit(run_binary, target, cargo): target["target"].get("name", "?")
+                for target in targets}
+        work[pool.submit(run_doc_tests, cargo, cargo_args)] = "doc-tests"
+        # Report in the main thread: an error in a worker or in printing counts as a failure.
+        for future in as_completed(work):
+            name = work[future]
+            try:
+                _, header, code, output = future.result()
+            except Exception as error:  # noqa: BLE001 - any error is a failed target
+                header, code, output = f"     Running {name}", 1, f"error: {error!r}\n".encode()
+            if code != 0:
+                failed.append(name)
             sys.stdout.write(f"{header}\n")
             sys.stdout.flush()
             sys.stdout.buffer.write(output)
             sys.stdout.buffer.flush()
-            if code != 0:
-                failed.append(name)
-
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        work = [pool.submit(run_binary, target, cargo) for target in targets]
-        work.append(pool.submit(run_doc_tests, cargo, cargo_args))
-        for future, name in zip(work, [t["target"]["name"] for t in targets] + ["doc-tests"]):
-            future.add_done_callback(lambda done, name=name: report(outcome(done, name)))
     if failed:
         print(f"error: {len(failed)} test target(s) failed: {', '.join(failed)}")
         return 101

@@ -114,6 +114,15 @@ class TargetRunner(unittest.TestCase):
         self.assertIn("plain cargo test", result.stdout)
         self.assertEqual(self.calls(), ["test --locked --offline"])
 
+    def test_a_target_that_cannot_run_fails_the_run(self):
+        self.target("demo", "lib")
+        self.target("odd", "test")
+        del self.artifacts[1]["target"]["src_path"]
+        result = self.run_script("--jobs", "2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("failed: odd", result.stdout)
+        self.assertIn("demo cwd=", result.stdout)
+
     def test_failed_doc_tests_fail_the_run(self):
         self.target("demo", "lib")
         (self.root / "doc-exit").write_text("101")

@@ -361,7 +361,10 @@ fn init_keeps_an_existing_ci_workflow_and_hook() {
         "#!/bin/sh\necho ours\n"
     );
     assert!(read(&fixture, ".github/workflows/ci.yml.harness-new").contains("verify fast --ci"));
-    assert!(read(&fixture, ".githooks/pre-commit.harness-new").contains("verify fast --staged"));
+    assert!(
+        read(&fixture, ".githooks/pre-commit.harness-new")
+            .contains("verify fast --staged --pre-commit\n")
+    );
     let text = report.lines.join("\n");
     assert!(
         text.contains(".github/workflows/ci.yml.harness-new"),

@@ -125,6 +125,15 @@ fn failing_steps(root: &Path) -> Result<(Vec<String>, String), HarnessError> {
             {
                 continue;
             }
+            // A passing partial run, such as the pre-commit hook's, left steps out, so the
+            // run before it keeps the verdict (R-336).
+            if GateRecord::read(&run)
+                .ok()
+                .flatten()
+                .is_some_and(|gate| gate.code == 0 && gate.partial())
+            {
+                continue;
+            }
             let relative = path.strip_prefix(root).unwrap_or(&path);
             let mut source = format!("Gate record: `{}`\n\n", relative.display());
             let lines = meta
@@ -417,6 +426,7 @@ mod tests {
             skip: Vec::new(),
             shard: None,
             staged: false,
+            selection: None,
             advisory: None,
         };
         let check_previous = || {
@@ -468,6 +478,41 @@ mod tests {
         let second = std::fs::read_to_string(clean.lines.last().unwrap()).unwrap();
         assert!(section(&second, "## Failing check").starts_with("no failed step"));
         assert!(!second.contains("bad input") && !second.contains("stale"));
+    }
+
+    /// R-336: a passing partial run, such as the pre-commit hook's, proves nothing about the
+    /// steps it left out. The failing whole-tier run before it stays the verdict.
+    #[test]
+    fn a_passing_partial_run_does_not_hide_an_earlier_failure() {
+        let fixture = Fixture::new("passing_partial_run");
+        gate(&fixture, 2, 1);
+        fixture.write(
+            ".artifacts/verify/20261129T000000.000Z-2/failures.json",
+            r#"[{"step":"test","state":"fail","detail":"bad sum"}]"#,
+        );
+        for (suffix, partial) in [
+            (3, r#""selection":"pre-commit""#),
+            (4, r#""skip":["test"]"#),
+            (5, r#""shard":"1/2""#),
+        ] {
+            fixture.write(
+                &format!(".artifacts/verify/20261129T000000.000Z-{suffix}/gate.json"),
+                &format!(
+                    r#"{{"tier":"fast","head":null,"clean":false,"code":0,"lines":[],"steps":[],"staged":true,{partial}}}"#
+                ),
+            );
+        }
+        fixture.write(
+            ".artifacts/verify/20261129T000000.000Z-6/gate.json",
+            r#"{"tier":"fast","head":null,"clean":false,"code":0,"lines":[],"steps":["fmt"],"staged":false}"#,
+        );
+        let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
+        let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();
+        assert!(
+            section(&text, "## Failing check").contains("- test (fail): bad sum"),
+            "{text}"
+        );
+        assert!(section(&text, "## Evidence").contains("20261129T000000.000Z-2"));
     }
 
     #[test]

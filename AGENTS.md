@@ -18,7 +18,7 @@ The agent harness template: the `harness` runner, the template files and the lan
 | Need | Command |
 | --- | --- |
 | Build the runner | `(cd runner && cargo install --locked --path . --bin harness)` |
-| Check (pre-commit runs it on staged files) | `harness verify fast` |
+| Check (pre-commit runs only its built-in checks and format on staged files) | `harness verify fast` |
 | Rerun one failing step | `harness verify fast --step <id>` |
 | Run one test | `cargo test --locked --offline <test-name>` in `runner/` |
 | What CI runs | `harness verify full` |

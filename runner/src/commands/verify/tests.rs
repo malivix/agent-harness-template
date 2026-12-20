@@ -55,6 +55,24 @@ fn a_skip_or_shard_run_records_itself_as_partial() {
     assert!(!text.contains("skip") && !text.contains("shard"), "{text}");
 }
 
+/// R-336: a `--pre-commit` run checks only part of its tier, so it is partial and its record
+/// says so. A whole run leaves the key out.
+#[test]
+fn a_pre_commit_run_records_itself_as_partial() {
+    let lines = vec!["1 passed".to_owned()];
+    let quick = parse_options(&args(&["fast", "--staged", "--pre-commit"])).unwrap();
+    assert!(quick.selection == Selection::PreCommit && quick.partial());
+    let record = gate_record(&quick, (None, true), &lines, ExitCode::Success);
+    assert_eq!(record.selection, Some(Selection::PreCommit));
+    let text = serde_json::to_string(&record).unwrap();
+    assert!(text.contains(r#""selection":"pre-commit""#), "{text}");
+    let whole = parse_options(&args(&["fast"])).unwrap();
+    assert!(whole.selection == Selection::Tier && !whole.partial());
+    let whole_record = gate_record(&whole, (None, true), &lines, ExitCode::Success);
+    let whole_text = serde_json::to_string(&whole_record).unwrap();
+    assert!(!whole_text.contains("selection"), "{whole_text}");
+}
+
 #[test]
 fn clean_at_end_sees_mid_run_changes() {
     let fixture = Fixture::new("clean_at_end_sees_mid_run_changes");
@@ -208,6 +226,7 @@ fn program_step_without_parser_is_config() {
         timeout_s: Some(30),
         defer_to_ci: false,
         report_only: false,
+        pre_commit: crate::config::gates::PreCommit::Skip,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),
@@ -373,6 +392,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
             timeout_s: None,
             defer_to_ci: false,
             report_only: false,
+            pre_commit: crate::config::gates::PreCommit::Skip,
             parse: crate::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),
@@ -933,6 +953,7 @@ fn run_on_the_default_branch_checks_every_crate() {
         registry: &[],
         filter: &[],
         skip: &[],
+        selection: crate::verify::plan::Selection::Tier,
         changed_files: &[],
         packages: &packages,
         lib_packages: &packages,

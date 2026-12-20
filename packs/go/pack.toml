@@ -38,6 +38,7 @@ pattern = '^(?P<msg>(?P<path>\S+\.go))$'
 measure = "QM-01"
 when_changed = ["**/*.go"]
 timeout_s = 15
+pre_commit = true
 
 # QM-05: go vet diagnostics.
 [[gates.fast]]

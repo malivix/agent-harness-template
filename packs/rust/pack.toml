@@ -78,6 +78,7 @@ id = "fmt"
 program = "cargo"
 args = ["fmt", "--all", "--check", "--", "-v"]
 timeout_s = 30
+pre_commit = true
 
 [[gates.fast]]
 id = "clippy"

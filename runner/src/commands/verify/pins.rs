@@ -238,6 +238,7 @@ mod tests {
                 timeout_s: Some(10),
                 defer_to_ci: false,
                 report_only: false,
+                pre_commit: crate::config::gates::PreCommit::Skip,
                 parse: crate::config::gates::ParseSpec::NONE,
                 dir: None,
                 uses: Vec::new(),

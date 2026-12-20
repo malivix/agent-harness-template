@@ -454,6 +454,34 @@ fn go_and_python_units_merge_with_core() {
     assert_eq!(merged.seeds.test_lists.len(), 2);
 }
 
+/// R-336: in every language pack the format step, and only it, runs in the pre-commit hook
+/// (`verify --pre-commit`), and the merged `harness/gates.toml` keeps the key.
+#[test]
+fn only_the_format_step_of_each_pack_runs_before_a_commit() {
+    for (name, format) in [
+        ("rust", "fmt"),
+        ("python", "py-format"),
+        ("go", "go-format"),
+        ("typescript", "ts-format"),
+    ] {
+        let language = pack(name);
+        let apps = [Application {
+            pack: &language,
+            unit: root(),
+            new: true,
+        }];
+        let merged = merge(&apps, "main").unwrap();
+        let gates = GatesFile::from_toml(&merged.gates).unwrap();
+        let marked: Vec<&str> = [&gates.fast, &gates.full, &gates.scheduled]
+            .into_iter()
+            .flatten()
+            .filter(|step| step.pre_commit == crate::config::gates::PreCommit::Run)
+            .map(|step| step.id.as_str())
+            .collect();
+        assert_eq!(marked, [format], "{name}");
+    }
+}
+
 #[test]
 fn two_different_steps_with_one_id_are_a_config_error() {
     let mut first = pack("core");

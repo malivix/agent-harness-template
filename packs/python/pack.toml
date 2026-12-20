@@ -51,6 +51,7 @@ measure = "QM-01"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff.format", "ruff.toml#format", ".ruff.toml#format"]
 timeout_s = 15
+pre_commit = true
 
 # QM-05: ruff lint findings, one line each. The project's ruff settings decide the rules.
 [[gates.fast]]

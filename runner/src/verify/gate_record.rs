@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::exit::HarnessError;
+use crate::verify::plan::Selection;
 
 /// The record file in a run folder.
 pub const FILE: &str = "gate.json";
@@ -37,6 +38,10 @@ pub struct GateRecord {
     pub shard: Option<String>,
     /// True for a `--staged` run, which reads the staged files only.
     pub staged: bool,
+    /// `pre-commit` for a `--pre-commit` run, which ran only the checks and the marked steps;
+    /// left out for the whole tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
     /// Set when the verdict is advisory, such as `advisory: no VCS` for a checkout with no
     /// version control, whose history checks were skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,6 +56,16 @@ fn environment(what: String) -> HarnessError {
 }
 
 impl GateRecord {
+    /// True when the run covered only part of its tier: `--step`, `--skip`, `--shard` or
+    /// `--pre-commit`.
+    #[must_use]
+    pub fn partial(&self) -> bool {
+        !self.steps.is_empty()
+            || !self.skip.is_empty()
+            || self.shard.is_some()
+            || self.selection.is_some()
+    }
+
     /// Writes the record to `gate.json` in `run_dir`.
     ///
     /// # Errors
@@ -129,6 +144,7 @@ mod tests {
             skip: Vec::new(),
             shard: None,
             staged: false,
+            selection: None,
             advisory: None,
         }
     }

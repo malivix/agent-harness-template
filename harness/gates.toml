@@ -43,6 +43,7 @@ args = ["fmt", "--all", "--check"]
 dir = "runner"
 when_changed = ["runner/**"]
 timeout_s = 30
+pre_commit = true
 parser = "exit-code"
 measure = "QM-01"
 

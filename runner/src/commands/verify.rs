@@ -30,7 +30,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::parsers::{self, PARSERS};
 use crate::record::StepRecord;
 use crate::verify::plan::{
-    self, CrateScope, History, Place, PlanInput, PlannedStep, Tier, Verdict,
+    self, CrateScope, History, Place, PlanInput, PlannedStep, Selection, Tier, Verdict,
 };
 use crate::verify::render::{self, Ending, Row, RowKind, StepEnd};
 use crate::verify::run_step::{self, ProgramSpec};
@@ -102,7 +102,7 @@ mod per_unit;
 mod workspace;
 
 /// The usage line of `verify`.
-pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--ci] \
+pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] \
                      [--step <id>... | --skip <id>...] [--shard <k>/<n>] \
                      [--all-units | --all-crates] [--report-only] [--from-base]";
 
@@ -140,6 +140,8 @@ struct Options {
     filter: Vec<String>,
     /// The `--skip` IDs: every step of the tier but these runs. Another CI job runs them.
     skip: Vec<String>,
+    /// `--pre-commit` plans only the in-process checks and the steps marked `pre_commit`.
+    selection: Selection,
     /// `--shard <k>/<n>`: this run is shard `k` of `n`, and each planned program step with
     /// `shard_args` gets them ([`with_shard`]).
     shard: Option<(u32, u32)>,
@@ -159,7 +161,10 @@ struct Options {
 impl Options {
     /// True when the run covers only part of its tier: `--step`, `--skip` or `--shard`.
     fn partial(&self) -> bool {
-        !self.filter.is_empty() || !self.skip.is_empty() || self.shard.is_some()
+        !self.filter.is_empty()
+            || !self.skip.is_empty()
+            || self.shard.is_some()
+            || self.selection != Selection::Tier
     }
 
     fn check_pr(&self, root: &Path) -> Result<(), HarnessError> {
@@ -185,6 +190,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
         ci: false,
         filter: Vec::new(),
         skip: Vec::new(),
+        selection: Selection::Tier,
         shard: None,
         crates: CrateScope::Changed,
         rows: Rows::Gate,
@@ -197,6 +203,7 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--staged" => options.staged = true,
+            "--pre-commit" => options.selection = Selection::PreCommit,
             "--ci" => options.ci = true,
             "--all-units" => options.crates = CrateScope::AllUnits,
             "--all-crates" => {
@@ -637,6 +644,7 @@ fn plan_run(
             registry: CHECKS,
             filter,
             skip: &options.skip,
+            selection: options.selection,
             changed_files: &inputs.changed,
             packages: &inputs.packages,
             lib_packages: &inputs.lib_packages,
@@ -1769,6 +1777,7 @@ fn gate_record(
             .shard
             .map(|(shard, shards)| format!("{shard}/{shards}")),
         staged: options.staged,
+        selection: (options.selection != Selection::Tier).then_some(options.selection),
         advisory: None,
     }
 }

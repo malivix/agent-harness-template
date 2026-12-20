@@ -40,6 +40,7 @@ description: Commit, review or deliver a change. Resolve disputed checks and int
    - `No-test:` for `code_globs` changes without test edits in that unit. Explain why and cite coverage.
 2. Check the clean final commit when using Git. If unrelated edits remain, [use a fresh clone](#repeat-a-disputed-check).
    Reuse a passing whole tier only for that commit with unchanged inputs and undisputed evidence.
+   The pre-commit hook's run (`--pre-commit`) is partial, never a whole tier.
    Before handover, run missing tiers. All layouts require `harness verify fast`.
    Add `harness verify full` for risk, CI failure or project requirements.
    Run missing checks directly. Report gaps.

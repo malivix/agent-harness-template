@@ -428,7 +428,7 @@ Each new item starts as a report in CI or a scheduled job.
    Measure the fraction of planted defects that checks detect. Keep the defect set outside the agent's context.
    Apply minimum sample sizes when reporting results.
 
-**Implementation limits.** The [improvement guide](../template/docs/improve.md) describes the commands and the evidence each records.
+**Implementation limits.** The [improvement guide](../packs/docs/project/docs/improve.md) describes the commands and the evidence each records.
 
 - Git ignores the local ledger. A fresh scheduled job does not restore history from earlier jobs.
   In a linked worktree, proposal files can go to the main checkout.

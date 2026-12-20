@@ -30,7 +30,7 @@ Read only the standards for your change or search by rule ID. Only the owner cha
 | [licensing.md](licensing.md) | `LIC` | a dependency, outside code or release |
 | [design.md](design.md) | `DES` | a design choice, package, interface, collection or algorithm |
 
-In a new clone, run `harness tools install` and `harness doctor`. Follow the hook setup instructions from `harness init` ([install runbook](../runbooks/install-harness.md)). See [open-spikes.md](../research/open-spikes.md) for spike IDs `SQ-NN` and the [roadmap](../product/roadmap.md) for milestones.
+In a new clone, run `harness tools install` and `harness doctor`. Follow the hook setup instructions from `harness init` (install runbook `docs/runbooks/install-harness.md` of the docs pack). See `docs/research/open-spikes.md` (docs pack) for spike IDs `SQ-NN` and the roadmap (`docs/product/roadmap.md`, docs pack) for milestones.
 
 ## Status words and evidence labels
 
@@ -49,7 +49,7 @@ The stages of a quality measure (QM) are `planned`, `report`, `baseline`, `ratch
 
 ### Source names
 
-QM rows and research notes cite sources by short name. [quality-measures.md section 1.4](quality-measures.md#14-source-names) lists `R-...` notes. Find `ADR NNNN` in [docs/decisions](../decisions/README.md). The names `survey-*` refer to lead designer surveys outside the repository.
+QM rows and research notes cite sources by short name. [quality-measures.md section 1.4](quality-measures.md#14-source-names) lists `R-...` notes. Find `ADR NNNN` in the ADR index `docs/decisions/README.md` (docs pack). The names `survey-*` refer to lead designer surveys outside the repository.
 
 ## Source order
 

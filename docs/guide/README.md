@@ -307,7 +307,7 @@ Look for `doctor: ok`, `harness: ok` and `0 failed, 0 unknown` in each gate summ
 The fast and full tiers select separate lists of steps. Both include common harness checks.
 A full run alone does not cover every fast step.
 Check the rows for steps that did not run.
-Check the [core instructions](../../template/docs/runbooks/install-harness.md#core-instructions).
+Check the [core instructions](../../packs/docs/project/docs/runbooks/install-harness.md#core-instructions).
 
 If the fast step timeouts total more than 480 seconds, `init` prints a warning.
 A fast run with a planned budget above that deadline also reports the budget.
@@ -416,7 +416,7 @@ Failure or a run with `--step` leaves that snapshot in place. The workspace uses
 The first run of each tier after the change from shared history sees all current files.
 In a core project, the fast tier skips `commits` and `in-flight` with `no VCS`.
 The local full tier defers `protected-diff` to CI. Neither result proves that the check passed.
-See [layouts.md](../../template/docs/layouts.md) for workspace checks.
+See [layouts.md](../../packs/docs/project/docs/layouts.md) for workspace checks.
 
 ## 4. How agents work in the project
 
@@ -752,7 +752,7 @@ It cannot prove that a later merge will stop.
 
 Start with a short experiment. Record a prediction, a failure and the closest valid case.
 Change one item and repeat the two checks. Look for an independent case that could disprove the result.
-Use the [improvement procedure](../../template/docs/improve.md) for the evidence and decision.
+Use the [improvement procedure](../../packs/docs/project/docs/improve.md) for the evidence and decision.
 
 ```bash
 harness ledger verify

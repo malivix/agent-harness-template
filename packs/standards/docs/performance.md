@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This standard covers speed, memory, size and startup. Only the owner changes a rule. A rule marked **Proposed** is not in force. See QM-73 to QM-79 in [quality-measures.md section 3.8](quality-measures.md#38-performance-and-size) for thresholds. The benchmarks section of [architecture.md](../architecture/architecture.md) lists the benchmarks. See the [research index](../research/README.md) for the source notes.
+This standard covers speed, memory, size and startup. Only the owner changes a rule. A rule marked **Proposed** is not in force. See QM-73 to QM-79 in [quality-measures.md section 3.8](quality-measures.md#38-performance-and-size) for thresholds. The benchmarks section of `docs/architecture/architecture.md` (docs pack) lists the benchmarks. See the research index (`docs/research/README.md`, docs pack) for the source notes.
 
 **Ir** is the number of instructions that the program executes. An instruction-counting harness measures Ir (Gungraun under Valgrind in the Rust pack). A **hot path** runs on every request or call. `harness/perf.toml` lists these paths. Until the first benchmark exists, no performance step runs. Reviewers check every rule here during that period.
 

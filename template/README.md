@@ -4,7 +4,7 @@ Describe the project and its users in one sentence.
 
 ## Start here
 
-Read [AGENTS.md](AGENTS.md) before you make a change. For the first installation, use the [installation procedure](docs/runbooks/install-harness.md).
+Read [AGENTS.md](AGENTS.md) before you make a change.
 
 ## Check the harness
 
@@ -13,13 +13,10 @@ Read [AGENTS.md](AGENTS.md) before you make a change. For the first installation
 3. Run `harness verify fast`. For the full tier, run `harness verify full`.
 4. Check for `0 failed, 0 unknown` in each summary. Identify the steps that did not run.
 
-At a [workspace root](docs/layouts.md#multi-repo-workspace), check the count after `workspace: PASS`. Zero runs give no evidence.
+At a workspace root, check the count after `workspace: PASS`. Zero runs give no evidence.
 
 ## More
 
-- [Architecture map](ARCHITECTURE.md)
-- [How to report a vulnerability](SECURITY.md)
-- [Threat model](THREATS.md)
-- [Design, plans and standards](docs/README.md)
+The project documentation scaffolding (architecture map, security policy, threat model, ADR and plan templates, runbooks, layout and improvement guides) is the opt-in docs pack. Add it with `harness upgrade --packs docs`.
 
 The rule files behind the rule IDs (CODE, TEST, HAR, QM and others) are the opt-in standards pack. Add them with `harness upgrade --packs standards`.

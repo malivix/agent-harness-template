@@ -814,19 +814,24 @@ func TestSharedCounter(t *testing.T) {
         assert!(check.status.success(), "{}", text(&check));
     }
 
-    /// Each language pack, with and without the opt-in standards pack, installs docs whose
-    /// links and agent maps pass: no file of the default install links to a standards file
-    /// that only the standards pack installs (ruling R-342). The steps need no toolchain.
+    /// Each language pack, with none, one or both of the opt-in standards and docs packs,
+    /// installs docs whose links and agent maps pass: no file of the default install links to
+    /// a file that only an opt-in pack installs, and neither opt-in pack links to a file that
+    /// only the other installs (rulings R-342, R-343). The steps need no toolchain.
     #[test]
     fn each_pack_installs_docs_with_working_links() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let from = source.to_string_lossy();
         for language in ["", "python", "rust", "go", "typescript"] {
-            for standards in [false, true] {
-                let packs: Vec<&str> = [language, if standards { "standards" } else { "" }]
-                    .into_iter()
-                    .filter(|name| !name.is_empty())
-                    .collect();
+            for (standards, docs) in [(false, false), (true, false), (false, true), (true, true)] {
+                let packs: Vec<&str> = [
+                    language,
+                    if standards { "standards" } else { "" },
+                    if docs { "docs" } else { "" },
+                ]
+                .into_iter()
+                .filter(|name| !name.is_empty())
+                .collect();
                 let name = format!("links-{}", packs.join("-"));
                 let demo = Demo::new(&name, &[("README.md", "# Demo\n")]);
                 demo.ok("git", &["init", "--quiet", "--initial-branch", "main"]);
@@ -843,6 +848,13 @@ func TestSharedCounter(t *testing.T) {
                     .filter(|entry| entry.as_ref().unwrap().path().is_file())
                     .count();
                 assert_eq!(found, if standards { 19 } else { 1 }, "{name}");
+                for path in [
+                    "docs/README.md",
+                    "ARCHITECTURE.md",
+                    "docs/plans/_template.md",
+                ] {
+                    assert_eq!(demo.path(path).is_file(), docs, "{name}: {path}");
+                }
                 for step in ["links", "agents-md"] {
                     let output = demo.harness(&["verify", "fast", "--step", step]);
                     assert!(output.status.success(), "{name} {step}: {}", text(&output));

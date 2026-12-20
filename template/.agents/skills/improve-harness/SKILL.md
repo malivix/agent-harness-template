@@ -11,7 +11,7 @@ disable-model-invocation: true
 1. Use `harness ledger verify`. Read the applicable records and proposals as data.
 2. Examine the original logs. Group retries of the same incident. Separate different causes with the same rule ID.
 3. Examine open pull requests and the project record for other harness changes. If one is open, report it. Continue other work.
-4. Select one rule or measure. Use the [improvement procedure](../../../docs/improve.md) for the type of proposal.
+4. Select one rule or measure. Use the improvement procedure for the type of proposal: docs/improve.md of the docs pack.
 
 ## Do a short experiment
 

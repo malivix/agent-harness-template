@@ -4,11 +4,11 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This standard covers the project's attack surface and supply chain. Only the owner changes a rule. See [quality-measures.md section 3.7](quality-measures.md#37-supply-chain-and-security) for limits. See the [research index](../research/README.md) for the source notes. For panics, unsafe code and allowlist rows, see the pack supplement for `code.md` and [CODE-40](code.md#code-40-a-dependency-needs-a-row). Each pack supplement names the tools and files that enforce these rules for its language.
+This standard covers the project's attack surface and supply chain. Only the owner changes a rule. See [quality-measures.md section 3.7](quality-measures.md#37-supply-chain-and-security) for limits. See the research index (`docs/research/README.md`, docs pack) for the source notes. For panics, unsafe code and allowlist rows, see the pack supplement for `code.md` and [CODE-40](code.md#code-40-a-dependency-needs-a-row). Each pack supplement names the tools and files that enforce these rules for its language.
 
 ## 1. Threat model and trust boundaries
 
-`THREATS.md` at the root has one entry for each threat. Each entry has a stable `id` such as `T-05`, the asset, the attacker and the STRIDE class. It also gives the mitigation, the enforcing test and the last review date. The initial entries come from the threat section of [architecture.md](../architecture/architecture.md). `harness/trust-boundaries.toml` maps path globs to threat IDs.
+`THREATS.md` at the root has one entry for each threat. Each entry has a stable `id` such as `T-05`, the asset, the attacker and the STRIDE class. It also gives the mitigation, the enforcing test and the last review date. The initial entries come from the threat section of `docs/architecture/architecture.md` (docs pack). `harness/trust-boundaries.toml` maps path globs to threat IDs.
 
 ### SEC-01 Each trust boundary has a threat entry
 
@@ -127,7 +127,7 @@ A tool outside the pack's own ecosystem runs in CI only. A tool that also has a 
 
 ### SEC-13 SECURITY.md says how to report a flaw
 
-- Rule: The root [`SECURITY.md`](../../SECURITY.md) gives a private contact (`harness/project.toml` `[owner] contact`). List the forge's private vulnerability reporting option first. Give the scope and explain what happens after a report.
+- Rule: The root `SECURITY.md` (docs pack) gives a private contact (`harness/project.toml` `[owner] contact`). List the forge's private vulnerability reporting option first. Give the scope and explain what happens after a report.
 - Checked by: `review`.
 
 The scope includes the project's binaries, libraries and release files. It excludes upstream services that the project calls. Do not promise a response time until the owner sets one.

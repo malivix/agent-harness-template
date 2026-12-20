@@ -28,7 +28,7 @@ default_branch = "main"
 
 # Monorepo units. A changed file maps to its unit; steps with scope = "changed-units" run per unit.
 # path: a folder, a file glob with ** (one unit), or a folder glob such as "services/*" (one unit
-# per matched folder, named after it). docs/layouts.md has the details.
+# per matched folder, named after it). docs/layouts.md of the docs pack has the details.
 # [[unit]]
 # name = "api"
 # path = "services/api"

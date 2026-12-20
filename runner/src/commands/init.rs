@@ -634,8 +634,8 @@ fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
         .collect();
     repos.sort();
     let mut text = String::from(
-        "# The repos of this multi-repo workspace (docs/layouts.md). Each repo has its own\n\
-         # harness: run `harness init` inside it.\nversion = 1\n",
+        "# The repos of this multi-repo workspace (docs/layouts.md of the docs pack). Each repo\n\
+         # has its own harness: run `harness init` inside it.\nversion = 1\n",
     );
     for repo in &repos {
         text.push_str("\n[[repo]]\npath = \"");

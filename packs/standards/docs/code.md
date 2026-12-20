@@ -210,7 +210,7 @@ Prefer the standard library when it meets the need.
 
 ## Output and logs
 
-Agents and scripts depend on stable stdout, exit codes and error text. See the output section of [architecture.md](../architecture/architecture.md) for the formats.
+Agents and scripts depend on stable stdout, exit codes and error text. See the output section of `docs/architecture/architecture.md` (docs pack) for the formats.
 
 ### CODE-41 One module writes to stdout and stderr
 

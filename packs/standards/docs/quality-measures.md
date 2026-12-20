@@ -6,7 +6,7 @@ Date: 2026-12-05
 
 Only the owner changes a row. This file defines every number a check enforces ([STD-04](README.md#std-04-a-checked-number-lives-in-quality-measuresmd)).
 For steps that run, reviewers make sure that the rows agree with `harness/quality.toml` ([HAR-10](harness.md#har-10-every-step-has-one-qm-row)).
-See [harness.md](harness.md) for operation and [open-spikes.md](../research/open-spikes.md) for open spikes (`SQ-NN`).
+See [harness.md](harness.md) for operation and `docs/research/open-spikes.md` (docs pack) for open spikes (`SQ-NN`).
 Pack supplements add rows. IDs never change.
 
 ## 1. How to read a row
@@ -24,7 +24,7 @@ Review each QM row as a rule. The Step column gives the `Checked by` value ([STD
 | Stage | The stage now ([section 1.2](#12-stages)). |
 | Threshold | The limit the check applies. A "start value" is a first guess that a baseline replaces. |
 | Step | The step ID in `harness/gates.toml`. |
-| Gate trigger | What moves a planned row to `gate`: a milestone, an event such as the first release, a spike `SQ-NN`, `ADR`, or `never`. `M1` means the project's first product milestone, `M2` and `M3` the next ones ([roadmap](../product/roadmap.md)). An `SQ-NN` names a spike of the background research. The project runs it again or replaces it before the row gates. |
+| Gate trigger | What moves a planned row to `gate`: a milestone, an event such as the first release, a spike `SQ-NN`, `ADR`, or `never`. `M1` means the project's first product milestone, `M2` and `M3` the next ones (roadmap `docs/product/roadmap.md` of the docs pack). An `SQ-NN` names a spike of the background research. The project runs it again or replaces it before the row gates. |
 | Counter | How an agent could fake a good number, and what stops it. Rows with a running step only. |
 
 Planned rows show only ID, Measure, Tool, Step and Gate trigger. A **Proposed** planned row needs owner approval.
@@ -55,7 +55,7 @@ A clone is duplicate code.
 
 ### 1.4 Source names
 
-The template repository archives the original research. See the [research index](../research/README.md).
+The template repository archives the original research. See the research index (`docs/research/README.md`, docs pack).
 
 ### 1.5 How other files link a row
 

@@ -130,7 +130,28 @@ An open entry stops new proposals. Only a person at a terminal outside an agent 
 The `in-flight` check reports multiple new entries.
 It also reports a new entry or `Harness-change:` commit if the merge base lists another branch with an open entry.
 A missing branch name counts as another branch. This check reports only.
-It is no default step: add `[[fast]]` `id = "in-flight"`, `check = "in-flight"`, `report_only = true` to `harness/gates.toml` and a `QM-91.in-flight` report row to `harness/quality.toml` once you keep this file.
+It is no default step. Once you keep this file, add the step to `harness/gates.toml`:
+
+```toml
+[[fast]]
+id = "in-flight"
+check = "in-flight"
+report_only = true
+```
+
+Add its report row to `harness/quality.toml`:
+
+```toml
+[[row]]
+qm = "QM-91.in-flight"
+step = "in-flight"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 harness changes added while another branch's change is open at the merge base"
+direction = "down"
+tool = "harness"
+```
 
 ## Protect the judges
 

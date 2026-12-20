@@ -102,6 +102,8 @@ The guide and the shipped text do not change here. The decision stays with the o
 
 Later (2026-12-19): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) holds this result with a link to this document. The shipped text does not change.
 
+Later (2026-12-20): the [trial with a rules file in a subfolder](2026-12-20-checklist-subfolder-rules-file.md) tested a neutral name in a subfolder. With the path in line 1, each answer followed the two rules (48 of 48). With the bare name, Claude Code followed the rule in that file in 2 of 24 answers.
+
 ## Limits
 
 - The limits of the [named-file trial](2026-12-19-checklist-named-file.md#limits) apply: low effort, one macOS host, one model and version per client, one call without a dialogue, four calls at the same time, a short instruction file and short rules files.

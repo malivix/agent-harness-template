@@ -18,7 +18,7 @@
 | Need | Command |
 | --- | --- |
 | Build the runner | `(cd runner && cargo install --locked --path . --bin harness)` |
-| Check (pre-commit runs its checks and format on staged files) | `{{runner}} verify fast` |
+| Check (pre-commit runs only its built-in checks and format on staged files) | `{{runner}} verify fast` |
 | Rerun one failing step | `{{runner}} verify fast --step <id>` |
 | Run one test | `cargo test --locked --offline <test-name>` in `runner/` |
 | What CI runs | `{{runner}} verify full` |

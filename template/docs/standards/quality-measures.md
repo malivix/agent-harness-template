@@ -463,7 +463,7 @@ Only this table defines where tiers run.
 
 | Tier | Runs | Network | Budget | Report target |
 | --- | --- | --- | --- | --- |
-| fast | agent loop, pre-commit, CI on push | none | under 3 minutes warm | 30 seconds for a one-unit change |
+| fast | agent loop, CI on push. The pre-commit hook runs only its in-process checks and format steps | none | under 3 minutes warm | 30 seconds for a one-unit change |
 | full | CI on each pull request, required to merge. A local run is optional | registry, plus pinned CI-only packages for `defer_to_ci` steps | under 15 minutes | none |
 | scheduled | nightly CI, weekly jobs, release tags | yes | none | none |
 

@@ -64,7 +64,8 @@ id = "runner-test"
 # in 36 s (R-326). Remove the setting if a timeout test fails under load.
 # The script builds once and runs test binaries two at a time locally, the doc tests included
 # (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
-# only the script, so its own deadline stops the test binaries 10 s before the step's.
+# only the script, so its deadline, counted from its start, stops the build or the binaries
+# 10 s before the step timeout.
 ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
 program = "python3"
 args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]

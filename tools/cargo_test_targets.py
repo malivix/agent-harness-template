@@ -11,9 +11,13 @@ HARNESS_TEST_JOBS=1 in CI; a shell variable has no effect there. One job runs pl
 
 With more jobs, each target prints a start line, and its output is printed whole when it
 ends. The run fails if the build, any binary or the doc tests fail; every target still runs.
-On SIGTERM, SIGINT or the --deadline-s limit, the script stops the running targets, prints
-their partial output and exits non-zero. Children stay in the script's process group, so a
-group signal from the runner reaches them too.
+The --deadline-s limit counts from the start of the script, build included. On it, or on
+SIGTERM or SIGINT, the script kills the process group of each running target, prints their
+partial output, names the unfinished ones and exits 124, 143 or 130. Each target runs in its
+own process group, so nested cargo and rustc processes stop with it. A local timeout kills
+only the script, so set the deadline below the step timeout. A supervised run sends TERM to
+the script's group before KILL; the script handles TERM, but a KILL alone would leave the
+targets' own groups running.
 """
 
 import json
@@ -28,6 +32,8 @@ from pathlib import Path
 DEFAULT_JOBS = 2
 KIND_ORDER = {"lib": 0, "test": 1, "bin": 2}
 USAGE = "usage: cargo_test_targets.py [--jobs N] [--deadline-s S] [-- <cargo test arguments>]"
+STOP_CODES = {"SIGTERM": 143, "SIGINT": 130}
+SIGNALS = {signal.SIGTERM, signal.SIGINT}
 
 
 class Stop(Exception):
@@ -64,14 +70,31 @@ def options(argv):
     return jobs, deadline, cargo_args, test_args
 
 
-def build(cargo, cargo_args):
+def start(command, cwd=None, env=None, stdout=None):
+    """Start a command in its own process group, so a stop reaches its own children."""
+    log = tempfile.TemporaryFile()
+    process = subprocess.Popen(
+        command, cwd=cwd, env=env, stdout=stdout or log, stderr=None if stdout else log,
+        process_group=0,
+    )
+    return process, log
+
+
+def build(cargo, cargo_args, limit):
     """Build every test target once and return them in run order."""
     command = [cargo, "test", *cargo_args, "--no-run", "--message-format=json-render-diagnostics"]
-    process = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+    output = tempfile.TemporaryFile()
+    process, log = start(command, stdout=output)
+    try:
+        while process.poll() is None:
+            check(limit)
+            time.sleep(0.05)
+    except Stop as reason:
+        stop(reason, [("build", "   Building", process, log)], [])
     if process.returncode != 0:
         sys.exit(process.returncode)
     targets = []
-    for line in process.stdout.splitlines():
+    for line in read_back(output).decode().splitlines():
         message = json.loads(line) if line.startswith("{") else {}
         if (
             message.get("reason") == "compiler-artifact"
@@ -91,8 +114,6 @@ def plans(targets, cargo, cargo_args, test_args):
         name = message["target"].get("name", "?")
         manifest_dir = str(Path(message["manifest_path"]).parent)
         env = dict(os.environ, CARGO=cargo, CARGO_MANIFEST_DIR=manifest_dir)
-        if "RUSTUP_TOOLCHAIN" in os.environ:
-            env["RUSTUP_TOOLCHAIN"] = os.environ["RUSTUP_TOOLCHAIN"]
         header = f"     Running {message['target'].get('src_path', name)} ({message['executable']})"
         yield name, header, [message["executable"], *test_args], manifest_dir, env
     doc = [cargo, "test", *cargo_args, "--doc", *(["--", *test_args] if test_args else [])]
@@ -116,18 +137,49 @@ def read_back(log):
     return log.read()
 
 
-def run_all(work, jobs, deadline):
+received = []
+
+
+def on_signal(number, _frame):
+    """Only record the signal: the loops check it once each child is registered."""
+    received.append(signal.Signals(number).name)
+
+
+def check(limit):
+    """Raise Stop on a received signal or once `limit`, (end time, seconds), has passed."""
+    if received:
+        raise Stop(received[0])
+    if limit is not None and time.monotonic() > limit[0]:
+        raise Stop(f"deadline of {limit[1]} s")
+
+
+def stop(reason, running, waiting):
+    """Kill each running group, print its partial output, name the unfinished, and exit."""
+    for number in SIGNALS:
+        signal.signal(number, signal.SIG_IGN)
+    for name, header, process, log in running:
+        if process.poll() is None and process.pid > 1:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        process.wait()
+        emit(f"{header} (stopped)", read_back(log))
+    unfinished = [name for name, *_ in running] + [plan[0] for plan in waiting]
+    emit(f"error: stopped by {reason}; unfinished: {', '.join(unfinished) or 'none'}")
+    sys.exit(STOP_CODES.get(str(reason), 124))
+
+
+def run_all(work, jobs, limit):
     """Run the plans, `jobs` at a time, in the main thread. Return the failed names."""
-    end = None if deadline is None else time.monotonic() + deadline
     waiting, running, failed = list(work), [], []
     try:
         while waiting or running:
             while waiting and len(running) < jobs:
                 name, header, command, cwd, env = waiting.pop(0)
                 emit(f"    Starting {name}")
-                log = tempfile.TemporaryFile()
                 try:
-                    process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=log)
+                    process, log = start(command, cwd=cwd, env=env)
                 except OSError as error:
                     emit(header, f"error: {error}\n".encode())
                     failed.append(f"{name} (could not start)")
@@ -142,22 +194,11 @@ def run_all(work, jobs, deadline):
                 emit(header, read_back(log))
                 if code != 0:
                     failed.append(f"{name} ({describe(code)})")
-            if end is not None and time.monotonic() > end:
-                raise Stop(f"deadline of {deadline} s")
+            check(limit)
             time.sleep(0.05)
     except Stop as reason:
-        for name, header, process, log in running:
-            process.kill()
-            process.wait()
-            emit(f"{header} (stopped)", read_back(log))
-        unfinished = [name for name, *_ in running] + [plan[0] for plan in waiting]
-        emit(f"error: stopped by {reason}; unfinished: {', '.join(unfinished) or 'none'}")
-        sys.exit(124 if str(reason).startswith("deadline") else 130)
+        stop(reason, running, waiting)
     return failed
-
-
-def on_signal(number, _frame):
-    raise Stop(signal.Signals(number).name)
 
 
 def main(argv):
@@ -167,10 +208,12 @@ def main(argv):
         sys.stdout.flush()
         rest = ["--", *test_args] if test_args else []
         return subprocess.run([cargo, "test", *cargo_args, *rest]).returncode
-    signal.signal(signal.SIGTERM, on_signal)
-    signal.signal(signal.SIGINT, on_signal)
-    targets = build(cargo, cargo_args)
-    failed = run_all(list(plans(targets, cargo, cargo_args, test_args)), jobs, deadline)
+    # The deadline counts from here, so it covers the build.
+    limit = None if deadline is None else (time.monotonic() + deadline, deadline)
+    for number in SIGNALS:
+        signal.signal(number, on_signal)
+    targets = build(cargo, cargo_args, limit)
+    failed = run_all(list(plans(targets, cargo, cargo_args, test_args)), jobs, limit)
     if failed:
         emit(f"error: {len(failed)} test target(s) failed: {', '.join(failed)}")
         return 101

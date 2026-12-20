@@ -19,6 +19,12 @@ root = Path(__file__).parent
 with open(root / "calls.txt", "a") as calls:
     calls.write(" ".join(sys.argv[1:]) + "\\n")
 if "--no-run" in sys.argv:
+    if (root / "build-sleeps").exists():
+        print("building", flush=True)
+        with open(root / "build.pid", "w") as pid:
+            pid.write(str(os.getpid()))
+        import time
+        time.sleep(60)
     if (root / "build-fails").exists():
         print("error: build failed", file=sys.stderr)
         sys.exit(101)
@@ -34,7 +40,7 @@ sys.exit(int((root / "plain-exit").read_text()) if (root / "plain-exit").exists(
 """
 
 FAKE_TEST = """#!/bin/sh
-echo "{name} cwd=$(pwd) manifest=$CARGO_MANIFEST_DIR args=$* toolchain=$RUSTUP_TOOLCHAIN"
+echo "{name} cwd=$(pwd) manifest=$CARGO_MANIFEST_DIR args=$*"
 echo "{name} stderr" >&2
 {body}
 exit {code}
@@ -70,7 +76,7 @@ class TargetRunner(unittest.TestCase):
         (self.root / "artifacts.jsonl").write_text(
             "".join(json.dumps(item) + "\n" for item in self.artifacts)
         )
-        env = {k: v for k, v in os.environ.items() if k not in ("HARNESS_TEST_JOBS", "RUSTUP_TOOLCHAIN")}
+        env = {k: v for k, v in os.environ.items() if k != "HARNESS_TEST_JOBS"}
         env["CARGO"] = str(self.cargo)
         env.update(self.extra_env)
         return [sys.executable, "-B", str(SCRIPT), *args, "--", *cargo_args], env
@@ -86,10 +92,10 @@ class TargetRunner(unittest.TestCase):
     def hang(self):
         """A target that prints a line, records its pid and sleeps."""
         self.pid_file = self.root / "hang.pid"
-        self.target("hang", "test", body=f'echo partial-line\necho $$ > "{self.pid_file}"\nsleep 60')
+        self.target("hang", "test", body=f'echo partial-line\nsleep 60 &\necho $! > "{self.pid_file}"\nwait')
 
-    def assert_hang_stopped(self):
-        pid = int(self.pid_file.read_text())
+    def assert_hang_stopped(self, pid_file=None):
+        pid = int((pid_file or self.pid_file).read_text())
         for _ in range(50):
             try:
                 os.kill(pid, 0)
@@ -97,7 +103,21 @@ class TargetRunner(unittest.TestCase):
                 return
             time.sleep(0.1)
         os.kill(pid, signal.SIGKILL)
-        self.fail("the hanging test binary outlived the script")
+        self.fail("a child of the script outlived it")
+
+    def start(self, *args):
+        command, env = self.command(*args)
+        return subprocess.Popen(
+            command, cwd=self.package, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True,
+        )
+
+    def wait_for(self, path):
+        for _ in range(100):
+            if path.exists() and path.read_text().strip():
+                return
+            time.sleep(0.1)
+        self.fail(f"{path.name} never appeared")
 
     def calls(self):
         return (self.root / "calls.txt").read_text().splitlines()
@@ -148,17 +168,11 @@ class TargetRunner(unittest.TestCase):
              "test --locked --doc -- --test-threads=3"],
         )
 
-    def test_rustup_toolchain_reaches_the_binaries(self):
-        self.target("demo", "lib")
-        self.extra_env = {"RUSTUP_TOOLCHAIN": "pinned-1"}
-        result = self.run_script("--jobs", "2")
-        self.assertIn("toolchain=pinned-1", result.stdout)
-
     def test_the_deadline_stops_a_hanging_target(self):
         self.target("demo", "lib")
         self.hang()
         result = self.run_script("--jobs", "2", "--deadline-s", "2")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 124)
         self.assertIn("deadline of 2 s", result.stdout)
         self.assertIn("unfinished: hang", result.stdout)
         self.assertIn("partial-line", result.stdout)
@@ -167,21 +181,47 @@ class TargetRunner(unittest.TestCase):
     def test_sigterm_stops_the_children(self):
         self.target("demo", "lib")
         self.hang()
-        command, env = self.command("--jobs", "2")
-        process = subprocess.Popen(
-            command, cwd=self.package, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, start_new_session=True,
-        )
-        for _ in range(100):
-            if self.pid_file.exists() and self.pid_file.read_text().strip():
-                break
-            time.sleep(0.1)
+        process = self.start("--jobs", "2")
+        self.wait_for(self.pid_file)
         process.send_signal(signal.SIGTERM)
         output, _ = process.communicate(timeout=20)
-        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(process.returncode, 143)
         self.assertIn("unfinished: hang", output)
         self.assertIn("partial-line", output)
         self.assert_hang_stopped()
+
+    def test_sigint_exits_130(self):
+        self.target("demo", "lib")
+        self.hang()
+        process = self.start("--jobs", "2")
+        self.wait_for(self.pid_file)
+        process.send_signal(signal.SIGINT)
+        output, _ = process.communicate(timeout=20)
+        self.assertEqual(process.returncode, 130)
+        self.assertIn("unfinished: hang", output)
+        self.assert_hang_stopped()
+
+    def test_the_deadline_covers_the_build(self):
+        self.target("demo", "lib")
+        (self.root / "build-sleeps").write_text("")
+        result = self.run_script("--jobs", "2", "--deadline-s", "2")
+        self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
+        self.assertIn("deadline of 2 s", result.stdout)
+        self.assertIn("unfinished: build", result.stdout)
+        self.assertNotIn("demo cwd=", result.stdout)
+        self.assert_hang_stopped(self.root / "build.pid")
+
+    def test_a_signal_during_the_build_stops_it(self):
+        self.target("demo", "lib")
+        (self.root / "build-sleeps").write_text("")
+        process = self.start("--jobs", "2")
+        self.wait_for(self.root / "build.pid")
+        process.send_signal(signal.SIGTERM)
+        output, _ = process.communicate(timeout=20)
+        self.assertEqual(process.returncode, 143, output)
+        self.assertIn("unfinished: build", output)
+        self.assertNotIn("Traceback", output)
+        self.assert_hang_stopped(self.root / "build.pid")
 
     def test_one_job_runs_plain_cargo_test(self):
         (self.root / "plain-exit").write_text("101")

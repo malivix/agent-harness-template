@@ -85,6 +85,8 @@ By the rules set before the run:
 The second change rests on one pointer line with the full path, in one wording and for one step (the second file names no further file), as the last line of a five-line file. I propose it with that limit stated in the guide or not at all.
 The guide and the shipped text do not change here. The decision stays with the owner.
 
+Later (2026-12-20): on the owner's request, step 5 of the [guide](../../../guide/README.md#local-work-with-existing-checks) holds the two changes, with the limit of the second. The shipped text does not change.
+
 ## Limits
 
 - The limits of the [trial with two rules files](2026-12-19-checklist-two-rules-files.md#limits) apply: low effort, one macOS host, one model and version per client, one call without a dialogue, four calls at the same time, one synthetic project, one fault, short files, simple rules that do not conflict.

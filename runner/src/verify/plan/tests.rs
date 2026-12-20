@@ -534,6 +534,18 @@ fn diff_coverage_without_merge_base_skips() {
     }
 }
 
+/// R-336: a pre-commit run leaves out a removed program step without `pre_commit`, as it
+/// leaves out the step itself; a removed check keeps its `GATE-DIFF` row.
+#[test]
+fn a_pre_commit_run_leaves_out_a_removed_unmarked_step() {
+    let mut case = Case::new(&[AGENTS]);
+    case.base = Base::Copy(gates(&[FMT, AGENTS, LAYERS]));
+    case.selection = Selection::PreCommit;
+    let planned = case.plan().unwrap();
+    assert_eq!(ids(&planned), ["agents-md", "layers"]);
+    assert_eq!(planned[1].verdict, Verdict::Removed);
+}
+
 /// R-331: a `[[ci.jobs]]` row runs `--step <id>` and the `full` job `--skip <id>`. When the
 /// branch removes or renames that step, the row job plans it as removed, so it prints the
 /// `GATE-DIFF` row once, and the `full` job leaves it out. Neither is a usage error.

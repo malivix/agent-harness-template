@@ -452,6 +452,14 @@ fn check_step(
         pattern: raw.pattern.take(),
     };
     check_parse(&id, &parse, &action).map_err(|message| (line, message))?;
+    if matches!(action, Action::Check(_)) && raw.pre_commit.is_some() {
+        return Err((
+            line,
+            format!(
+                "step `{id}`: a check step takes no `pre_commit`; every check runs in `verify --pre-commit`"
+            ),
+        ));
+    }
     let ci_env = raw.ci_env.unwrap_or_default();
     let shard_args = raw.shard_args.unwrap_or_default();
     let env_passthrough = raw.env_passthrough.unwrap_or_default();
@@ -492,7 +500,7 @@ fn check_step(
 /// Checks every step of one tier, and that no ID repeats in it.
 fn check_tier(
     text: &str,
-    raw: Vec<RawStep>,
+    (tier, raw): (&str, Vec<RawStep>),
     registry: Option<&[CheckEntry]>,
 ) -> Result<Vec<Step>, Fault> {
     let mut seen = BTreeSet::new();
@@ -500,6 +508,15 @@ fn check_tier(
     for row in raw {
         let line = super::line_at(text, row.id.span().start);
         let step = check_step(text, row, registry)?;
+        if tier != "fast" && step.pre_commit == PreCommit::Run {
+            return Err((
+                line,
+                format!(
+                    "step `{}`: only a fast step takes `pre_commit`; the pre-commit hook runs the fast tier",
+                    step.id
+                ),
+            ));
+        }
         if !seen.insert(step.id.clone()) {
             return Err((
                 line,
@@ -535,12 +552,12 @@ fn check_file(
     // Ruling R-19: a fast tier whose `timeout_s` values sum past the deadline still loads, so a
     // monorepo with several packs works. `init` warns about it, and `verify` enforces the
     // deadline on the steps it plans, which in a monorepo are the changed units only.
-    let fast = check_tier(text, raw.fast, registry)?;
+    let fast = check_tier(text, ("fast", raw.fast), registry)?;
     Ok(GatesFile {
         default_branch,
         fast,
-        full: check_tier(text, raw.full, registry)?,
-        scheduled: check_tier(text, raw.scheduled, registry)?,
+        full: check_tier(text, ("full", raw.full), registry)?,
+        scheduled: check_tier(text, ("scheduled", raw.scheduled), registry)?,
     })
 }
 
@@ -566,6 +583,26 @@ mod tests {
     }
 
     const PROGRAM: &str = "[[fast]]\nid = \"t\"\nprogram = \"python3\"\ntimeout_s = 9\n";
+
+    /// R-336: `pre_commit = true` marks a fast program step. A check step always runs in
+    /// the hook, and only the fast tier has a hook run, so the key elsewhere is a fault.
+    #[test]
+    fn pre_commit_marks_only_a_fast_program_step() {
+        let file = parse(&format!("{PROGRAM}pre_commit = true\n")).unwrap();
+        assert_eq!(file.fast[0].pre_commit, PreCommit::Run);
+        assert_eq!(parse(PROGRAM).unwrap().fast[0].pre_commit, PreCommit::Skip);
+        let check = "[[fast]]\nid = \"links\"\ncheck = \"links\"\npre_commit = true\n";
+        assert!(
+            config_message(parse(check)).contains("a check step takes no `pre_commit`"),
+            "check"
+        );
+        let full = PROGRAM.replace("[[fast]]", "[[full]]");
+        let message = config_message(parse(&format!("{full}pre_commit = true\n")));
+        assert!(
+            message.contains("only a fast step takes `pre_commit`"),
+            "{message}"
+        );
+    }
 
     #[test]
     fn generic_parser_keys_load() {

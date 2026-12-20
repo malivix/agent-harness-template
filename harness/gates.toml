@@ -62,13 +62,18 @@ measure = "QM-05"
 id = "runner-test"
 # On a hosted worker with 4 processors, 8 test threads ran the suite in 27 s and 4 threads
 # in 36 s (R-326). Remove the setting if a timeout test fails under load.
-ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8" }
-program = "cargo"
-args = ["test", "--locked", "--offline"]
+# The script builds once and runs test binaries two at a time locally, the doc tests included
+# (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
+# only the script, so its deadline, counted from its start, stops the build or the binaries
+# 10 s before the step timeout.
+ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
+program = "python3"
+args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]
 dir = "runner"
 when_changed = [
     "runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**",
     "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
+    "tools/cargo_test_targets.py",
 ]
 timeout_s = 240
 parser = "exit-code"
@@ -84,6 +89,15 @@ timeout_s = 300
 parser = "exit-code"
 measure = "QM-05"
 env = { RUSTDOCFLAGS = "-D warnings" }
+
+[[full]]
+id = "test-targets-script"
+program = "python3"
+args = ["-B", "-m", "unittest", "tools.test_cargo_test_targets"]
+when_changed = ["tools/cargo_test_targets.py", "tools/test_cargo_test_targets.py"]
+timeout_s = 25
+parser = "exit-code"
+measure = "QM-38"
 
 # Check documentation edits without building the five release targets.
 [[full]]

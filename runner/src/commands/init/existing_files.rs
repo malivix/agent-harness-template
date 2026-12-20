@@ -214,8 +214,9 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
     );
     assert!(
         how.contains(
-            "\nBefore handover, search the project for each other place that the change \
-             affects: callers, copies and documents. Check each one.\n"
+            "\nBefore handover, check other callers and copies of the faulty code with a \
+             nearby valid input. Search the project for documents and messages that state \
+             the changed behavior.\n"
         ),
         "{tail}"
     );

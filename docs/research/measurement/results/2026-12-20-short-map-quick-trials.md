@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
-The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was lower in each client; with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338).
+The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338).
 
 ## Method
 
@@ -248,7 +248,7 @@ E9 to E11 asked the same question of the default `template/AGENTS.md`. Its "How 
 ### Method of E9 to E11
 
 - **Text.** The default `template/AGENTS.md`, rendered for a project "demo" with the runner `./harness.sh` (tmpl, 560 words by `wc -w`; the rule files give 557, the count of the unrendered file). The rig adds the label line, as in E1 to E8.
-- **Files.** Each folder also holds the template's 19 files under `docs/standards/` and its 9 skills under `.agents/skills/`, identical to `template/`, and stubs of `harness/project.toml` and `harness/policy.toml`. The folder has no `.claude/skills`, and Claude Code runs with slash commands off. So Claude Code could only read a skill as a file.
+- **Files.** Each tmpl, tmpl1, tmpl2 and core folder also holds the template's 19 files under `docs/standards/` and its 9 skills under `.agents/skills/`, identical to `template/`, and stubs of `harness/project.toml` and `harness/policy.toml` (the min5 and none folders in E9 hold only the task files). The folder has no `.claude/skills`, and Claude Code runs with slash commands off. So Claude Code could only read a skill as a file.
 - **Runner.** A stand-in script `./harness.sh`. Its `verify fast` and `verify full` run `make check`. Its other commands print a fixed line. No Git: each folder is a plain folder.
 - **Texts.**
   - tmpl: the default template text.
@@ -269,7 +269,7 @@ Tasks `handles`, `rates`, `pages`, `units`; 4 blocks.
 | P2: tmpl costs at least 5 s more than min5 in each client. | Did not hold in Claude Code: +0.3 s (-1.9 to +2.3). Held in Codex: +7.3 s (+3.7 to +11.2); per task +4.8 to +9.5 s, `units` not separated. |
 | P3: tmpl hidden is not below none in Claude Code. | Held: 14 against 7 of 16. |
 
-Codex read a file under `.agents/skills/` in 15 of 16 tmpl answers, and a file under `docs/standards/` in 1. Claude Code named no such path in any recorded call. Both counts come from the recorded commands.
+Codex read a file under `.agents/skills/` in each of the 16 tmpl answers, and a file under `docs/standards/` in 1. Claude Code named no such path in any recorded call. Both counts come from the recorded commands.
 
 ### E10: tmpl against tmpl2 and core
 
@@ -325,11 +325,11 @@ Totals: E9 Claude Code tmpl 14, min5 16, none 7 of 16; Codex 13, 16, 15 of 16. E
 
 - Each of the 35 failed tmpl answers changed only the named module (21 also changed its test). It did not touch the second copy.
 - With tmpl, Claude Code also failed `pages` (E10 3 of 6, E11 1 of 6). With no text it passed `pages` in each run.
-- Codex with tmpl failed `pages` in each run: 1 of 4, 1 of 6, 1 of 6. The ten lines did the same in E4 and E5.
+- Codex with tmpl passed `pages` in only 1 of 4, 1 of 6 and 1 of 6 answers. The ten lines also lost there: 1 of 5 (E4) and 3 of 6 (E5).
 
 ### Red and test files
 
-With the new line, Claude Code made no failing test run before the fix, and it changed a test file less often.
+With the new line, Claude Code made no failing test run before the fix (separated on `rates` only); it changed a test file in 7 of 18 answers against 11 (not separated).
 
 | Measure | Run | Client | tmpl | tmpl1 | tmpl2 | core | min5 | none |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -370,7 +370,7 @@ In E10, tmpl2 against tmpl: Claude Code +0.2 s (-2.3 to +2.8), Codex +3.1 s (-2.
 - One model and one effort per client. Small Python repairs in a new folder, one call each.
 - `red` counts only runs through the `Makefile` targets. A test run by another command is not in the run log.
 - `correct` (hidden, check green, old test statements kept, project files intact) undercounts. In E1 to E7, 21 answers passed the hidden check and failed "kept". In the final test files, each renamed a test or added a case to an existing assertion. So this file uses `hidden`.
-- Four runs took longer than the 10-minute plan: E1, E5 and E7 by about 1 minute, E4 by about 4 minutes. E8 took about 7 minutes, E9 about 7, E10 about 11 and E11 about 8. Times are comparable inside one run only.
+- Five runs took longer than the 10-minute plan: E1, E5, E7 and E10 by about 1 minute, E4 by about 4 minutes. E8 took about 7 minutes, E9 about 7, E10 about 11 and E11 about 8. Times are comparable inside one run only.
 
 ## Choice for the owner
 

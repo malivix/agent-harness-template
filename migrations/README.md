@@ -29,4 +29,12 @@ to = "paths.new_key"
 pack = "standards"
 ```
 
+Removing a pack is not supported: taking its name out of `packs` in `harness/project.toml`
+changes nothing, because the lock keeps the pack, so its files stay and keep their updates.
+
+Run an upgrade that adopts a pack with a runner that reads the step. A runner from before the
+step (rulings R-342, R-343) plans the moved files as dropped: it leaves those that the
+project's docs link outside the lock and removes the unedited rest. `harness upgrade --packs
+<pack>` with a current runner then adds the removed files and takes them all back into the lock.
+
 `harness upgrade --check` lists the migrations it would run and changes nothing.

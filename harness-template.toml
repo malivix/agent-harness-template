@@ -7,8 +7,9 @@
 # - merged: init and upgrade add each template line that is missing from the project file and
 #   keep every other line.
 #
-# Files that `harness sync` writes (class `generated`) and the files a language pack installs
-# (class `pack`) are not listed here; the lock records their class.
+# Files that `harness sync` writes (class `generated`) and the files a pack installs (class
+# `pack`) are not listed here; the lock records their class. A pack file whose install path a
+# `local` glob matches is class `local` too (ruling R-343): the docs pack installs some of them.
 
 version = 1
 

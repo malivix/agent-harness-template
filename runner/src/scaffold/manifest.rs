@@ -68,6 +68,8 @@ mod tests {
         let manifest = Manifest::load(&super::super::source::built_in()).unwrap();
         assert_eq!(manifest.class_of("README.md"), Class::Local);
         assert_eq!(manifest.class_of("docs/product/vision.md"), Class::Local);
+        assert_eq!(manifest.class_of("SECURITY.md"), Class::Local);
+        assert_eq!(manifest.class_of("docs/improve.md"), Class::Template);
         assert_eq!(manifest.class_of(".gitignore"), Class::Merged);
         assert_eq!(
             manifest.class_of("docs/standards/agent-conduct.md"),

@@ -85,4 +85,4 @@ Install spike tools only from `harness/tools.toml`. Never pipe `curl` to a shell
 
 - Rule: Run a spike on a `chore/sq-NN-<name>` branch and never merge the branch. Merge only the dated note in `docs/research/spikes/`. A spike can propose a rule change but must never make one.
 
-Get the ID from [open-spikes.md](../research/open-spikes.md). Include the question, setup, exact commands, results, answer and what the answer unblocks in the note.
+Get the ID from `docs/research/open-spikes.md` (docs pack). Include the question, setup, exact commands, results, answer and what the answer unblocks in the note.

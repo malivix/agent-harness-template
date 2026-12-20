@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This file defines the test rules. See [CODE-28](code.md#code-28-a-new-test-fails-first) for the requirement to see a new test fail first. Only the owner changes a rule. A rule marked **Proposed** is not in force. See [quality-measures.md](quality-measures.md) for limits and the [research index](../research/README.md) for sources. Each pack supplement lists its test tools.
+This file defines the test rules. See [CODE-28](code.md#code-28-a-new-test-fails-first) for the requirement to see a new test fail first. Only the owner changes a rule. A rule marked **Proposed** is not in force. See [quality-measures.md](quality-measures.md) for limits and the research index (`docs/research/README.md`, docs pack) for sources. Each pack supplement lists its test tools.
 
 ## 1. Scope and words used here
 
@@ -18,7 +18,7 @@ This file defines the test rules. See [CODE-28](code.md#code-28-a-new-test-fails
 
 ## 2. Layers and kinds
 
-See the layer table in the testing section of [architecture.md](../architecture/architecture.md). Select the first row that can show the behavior (TEST-06).
+See the layer table in the testing section of `docs/architecture/architecture.md` (docs pack). Select the first row that can show the behavior (TEST-06).
 
 | Kind | Use it when | Tool in the Rust pack |
 | --- | --- | --- |

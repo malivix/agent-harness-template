@@ -17,7 +17,7 @@ What stages S5 (layouts: monorepo, multi-repo, workon, leases) and S6 (ledger, i
 - Policy rule `multi-repo-outside-worktree` in `template/harness/policy.toml`, a new block only, `enforced_by = "hook:policy"`, with the Codex gap.
 - Monorepo: `[[unit]]` paths may be globs; changed files map to units; a shared build input marks every unit; a `scope = "changed-units"` step with `{packages}` runs per unit as `<step>@<unit>` (`runner/src/commands/verify/per_unit.rs`, `runner/src/verify/packages.rs`).
 - Leases: `harness lease take|release|list` (`runner/src/lease.rs`, `runner/src/commands/lease.rs`) and `THEIRS` rows (`runner/src/commands/verify/theirs.rs`).
-- Docs: `template/docs/layouts.md`, linked from `template/docs/README.md`.
+- Docs: `packs/docs/project/docs/layouts.md`, linked from `packs/docs/project/docs/README.md`.
 
 ### S6
 
@@ -26,7 +26,7 @@ What stages S5 (layouts: monorepo, multi-repo, workon, leases) and S6 (ledger, i
 - `harness owner-queue add|list|ask` (`runner/src/commands/owner_queue.rs`); `harness blocked` in a headless run prints that ask = deny and records the report.
 - Protect the judges: the commits check requires a `Harness-change:` trailer on commits that touch `[commits] harness_change_globs` (ruling R-11), read from the merge-base copy; a test pins that a branch changing a core check is judged by the merge-base copy (`runner/src/verify/base.rs`).
 - `harness stats [--since]` with a minimum sample of 10 (`runner/src/commands/stats.rs`).
-- Docs: `template/docs/improve.md`, linked from `template/docs/README.md`.
+- Docs: `packs/docs/project/docs/improve.md`, linked from `packs/docs/project/docs/README.md`.
 
 ## Test results
 
@@ -58,7 +58,7 @@ Acceptance, all in `tests/multi_repo.rs` on `fixtures/multi-repo` (repo-a with g
 - The ledger's last line is protected only by the `harness-state` policy rule, since nothing chains after it.
 - Inheritance is resolved and shown by `harness workspace list`; emitting the root's policy, standards and skills into a repo is left to `harness sync` (S4).
 - Not built from D-7: the catch rate on a seeded-defect set, and `harness upstream`.
-- The task named `docs/layouts.md`; the consumer docs went to `template/docs/layouts.md` and `template/docs/improve.md`, because a project reads them as `docs/` and the runner's messages point there.
+- The task named `docs/layouts.md`; the consumer docs went to `packs/docs/project/docs/layouts.md` and `packs/docs/project/docs/improve.md`, because a project reads them as `docs/` and the runner's messages point there.
 - `harness workspace check-edit` finds the workspace from any folder below it (a repo's own `harness/` does not hide it), resolves a relative path against the current folder, and resolves symlinks, so the absolute path an edit hook sends is judged the same as a root-relative one.
 
 ## Proposed decisions
@@ -72,4 +72,4 @@ All need the owner's yes:
 5. Ladder thresholds: twice for a rule or gate, 10 clean runs for a planted test; proposals default to 3 per run; prediction check date 14 days ahead; stats minimum sample 10.
 6. Harness-change default globs as above.
 7. The policy hook enforces `multi-repo-outside-worktree` by calling `harness workspace check-edit <path>`. The rule uses two keys the S4 policy parser must accept: `layout = "multi-repo"` and the `{repo}` placeholder in `globs`.
-8. The source order in `template/docs/layouts.md` adds recorded owner decisions between the owner in the task and accepted ADRs; the rest is the standards order (ADRs, standards, plans, research).
+8. The source order in `packs/docs/project/docs/layouts.md` adds recorded owner decisions between the owner in the task and accepted ADRs; the rest is the standards order (ADRs, standards, plans, research).

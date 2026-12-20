@@ -1022,7 +1022,7 @@ These are changes in this template. The trial gives no evidence about team adopt
 ### Can a workspace share one standards folder?
 
 Keep independent copies. A child without its standards met the size limit but failed 18 link checks.
-The [layout guide](../../../template/docs/layouts.md#inheritance) explains what the source labels mean.
+The [layout guide](../../../packs/docs/project/docs/layouts.md#inheritance) explains what the source labels mean.
 
 I predicted that sharing the root folder would break local links or lose a local rule.
 I used a core workspace and one child without Git. The control at `4cf2fce` had 39,633 words.
@@ -1455,7 +1455,7 @@ The optional check does not change `init`. See [OQ-006](../../owner-queue.md) fo
 
 ### Can an installation pass without its instructions?
 
-Yes. Use the [core list](../../../template/docs/runbooks/install-harness.md#core-instructions) in the installation guide.
+Yes. Use the [core list](../../../packs/docs/project/docs/runbooks/install-harness.md#core-instructions) in the installation guide.
 Each link lets the existing links check identify a missing file.
 
 We compared the template at `c6b5c13` with the revised guide on macOS with the same debug runner.

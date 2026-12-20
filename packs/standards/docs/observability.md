@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-These rules cover span names, OpenTelemetry (OTel) metric names, trace context and exclusions from telemetry. Only the owner changes a rule. See [CODE-44](code.md#code-44-log-events-use-a-literal-message-and-listed-fields) for log events and the observability section of [architecture.md](../architecture/architecture.md) for signals. The registry in `harness/telemetry.toml` lists all spans, attributes, OTel metrics and value sets. Until the project has telemetry code, review covers every rule.
+These rules cover span names, OpenTelemetry (OTel) metric names, trace context and exclusions from telemetry. Only the owner changes a rule. See [CODE-44](code.md#code-44-log-events-use-a-literal-message-and-listed-fields) for log events and the observability section of `docs/architecture/architecture.md` (docs pack) for signals. The registry in `harness/telemetry.toml` lists all spans, attributes, OTel metrics and value sets. Until the project has telemetry code, review covers every rule.
 
 ## 1. Off by default and local
 

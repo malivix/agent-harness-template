@@ -181,7 +181,7 @@ reason = "adds .claude/worktrees/ (agents report)"
 [[file]]
 path = ".worktreeinclude"
 action = "keep"
-target = "template/.worktreeinclude"
+target = "packs/docs/project/.worktreeinclude"
 reason = ""
 
 [[file]]
@@ -193,7 +193,7 @@ reason = "values from project.toml"
 [[file]]
 path = "ARCHITECTURE.md"
 action = "skeleton"
-target = "template/ARCHITECTURE.md"
+target = "packs/docs/project/ARCHITECTURE.md"
 reason = "product map; template ships a skeleton"
 
 [[file]]
@@ -235,13 +235,13 @@ reason = "nexo readme; template ships a skeleton"
 [[file]]
 path = "SECURITY.md"
 action = "generalize"
-target = "template/SECURITY.md"
+target = "packs/docs/project/SECURITY.md"
 reason = "owner contact comes from project.toml"
 
 [[file]]
 path = "THREATS.md"
 action = "skeleton"
-target = "template/THREATS.md"
+target = "packs/docs/project/THREATS.md"
 reason = "format kept, nexo threats dropped"
 
 [[file]]
@@ -1471,13 +1471,13 @@ reason = "layer wrappers generated from architecture.toml"
 [[file]]
 path = "docs/README.md"
 action = "generalize"
-target = "template/docs/README.md"
+target = "packs/docs/project/docs/README.md"
 reason = "docs index"
 
 [[file]]
 path = "docs/architecture/architecture.md"
 action = "skeleton"
-target = "template/docs/architecture/architecture.md"
+target = "packs/docs/project/docs/architecture/architecture.md"
 reason = "product design; template ships a skeleton"
 
 [[file]]
@@ -1543,85 +1543,85 @@ reason = "nexo ADR; kept only as a format example in the guide"
 [[file]]
 path = "docs/decisions/README.md"
 action = "generalize"
-target = "template/docs/decisions/README.md"
+target = "packs/docs/project/docs/decisions/README.md"
 reason = "one rule for the next ADR number (standards report 6.7)"
 
 [[file]]
 path = "docs/decisions/_template.md"
 action = "keep"
-target = "template/docs/decisions/_template.md"
+target = "packs/docs/project/docs/decisions/_template.md"
 reason = "ADR format"
 
 [[file]]
 path = "docs/plans/active/.gitkeep"
 action = "keep"
-target = "template/docs/plans/active/.gitkeep"
+target = "packs/docs/project/docs/plans/active/.gitkeep"
 reason = ""
 
 [[file]]
 path = "docs/plans/active/2026-12-04-m1-first-call.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/active/2026-12-05-path-to-1-0.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/active/2026-12-05-secret-references.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-11-28-m0-1-owner-actions-and-spikes.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-11-28-m0-2-workspace-and-guard.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-11-28-m0-3-verify-and-checks.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-11-28-m0-4-commands-ci-and-hooks.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-11-28-m0-harness-and-workspace.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-12-02-ci-merge-base-model.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-12-02-harness-simplification.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
 path = "docs/plans/done/2026-12-03-harness-research-round.md"
 action = "example"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "nexo plan; format extracted into the missing plan template (report 6.1)"
 
 [[file]]
@@ -1645,7 +1645,7 @@ reason = "nexo product docs; template ships an empty product/ skeleton"
 [[file]]
 path = "docs/quality/history.jsonl"
 action = "generalize"
-target = "template/docs/quality/history.jsonl"
+target = "packs/docs/project/docs/quality/history.jsonl"
 reason = "written by the runner from the first ratchet (report 6.4)"
 
 [[file]]
@@ -1663,7 +1663,7 @@ reason = "nexo product research"
 [[file]]
 path = "docs/research/open-spikes.md"
 action = "skeleton"
-target = "template/docs/research/open-spikes.md"
+target = "packs/docs/project/docs/research/open-spikes.md"
 reason = "format kept"
 
 [[file]]
@@ -2047,13 +2047,13 @@ reason = "nexo product research"
 [[file]]
 path = "docs/runbooks/README.md"
 action = "generalize"
-target = "template/docs/runbooks/README.md"
+target = "packs/docs/project/docs/runbooks/README.md"
 reason = "commands become `harness ...`"
 
 [[file]]
 path = "docs/runbooks/install-harness.md"
 action = "generalize"
-target = "template/docs/runbooks/install-harness.md"
+target = "packs/docs/project/docs/runbooks/install-harness.md"
 reason = "commands become `harness ...`"
 
 [[file]]
@@ -7259,7 +7259,7 @@ reason = "WR-14"
 kind = "resolution"
 id = "6.1 plan template missing"
 action = "proposed"
-target = "template/docs/plans/_template.md"
+target = "packs/docs/project/docs/plans/_template.md"
 reason = "create it from DOC-05 plus the optional sections"
 
 [[item]]
@@ -7301,7 +7301,7 @@ reason = "both generated from policy.toml"
 kind = "resolution"
 id = "6.7 ADR numbering"
 action = "proposed"
-target = "template/docs/decisions/README.md"
+target = "packs/docs/project/docs/decisions/README.md"
 reason = "next number = highest file number + 1"
 
 [[item]]
@@ -7343,7 +7343,7 @@ reason = "owner question; QM-92 gets a row"
 kind = "resolution"
 id = "6.13 SECURITY.md contact"
 action = "proposed"
-target = "template/SECURITY.md"
+target = "packs/docs/project/SECURITY.md"
 reason = "from project.toml [owner] contact"
 
 [[item]]

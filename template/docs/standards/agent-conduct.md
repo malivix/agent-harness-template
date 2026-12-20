@@ -40,7 +40,7 @@ The runner generates settings for each tool. The tools can enforce different par
 
   A small change needs no plan. It is docs-only or changes one file, and it changes no public API, SQL schema, dependency or security code.
   For a small change, `harness verify fast` is enough before handover. CI still runs `harness verify full`.
-  Other work across sessions and changes that are hard to reverse need a [plan](../plans/_template.md).
+  Other work across sessions and changes that are hard to reverse need a plan (DOC-05).
 
 ### AGT-02 Stay inside the plan's paths or the task's files
 

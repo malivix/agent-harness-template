@@ -217,7 +217,15 @@ mod tests {
         let names = names(&packs_dir());
         assert_eq!(
             names,
-            ["core", "go", "python", "rust", "standards", "typescript"]
+            [
+                "core",
+                "docs",
+                "go",
+                "python",
+                "rust",
+                "standards",
+                "typescript"
+            ]
         );
         for name in names {
             let pack = load(&packs_dir(), &name).unwrap();

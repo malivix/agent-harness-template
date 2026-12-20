@@ -46,7 +46,7 @@ Each of the four states of a change needs evidence. Only the owner changes a rul
 | Docs | [DOC-01](docs.md#doc-01-each-kind-of-doc-has-one-folder), [DOC-02](docs.md#doc-02-each-doc-opens-with-status-and-date-and-each-folder-readme-links-every-file), [DOC-04](docs.md#doc-04-adrs-follow-one-template-and-name-their-confirmation), [WR-14](writing.md#wr-14-read-it-fresh-before-you-finish) for agent files |
 | Dependency | The owner agreed first ([AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides)). Also meet [CODE-40](code.md#code-40-a-dependency-needs-a-row), [SEC-05](security.md#sec-05-every-dependency-passes-the-deny-policy), [SEC-06](security.md#sec-06-a-new-version-waits-out-the-cooldown), [SEC-07](security.md#sec-07-build-time-code-needs-an-allowlist-flag) and [PERF-07](performance.md#perf-07-size-and-startup-have-budgets). |
 | Gate change | The owner accepted the ADR. Also meet [HAR-03](harness.md#har-03-never-weaken-a-gate), [HAR-07](harness.md#har-07-a-new-measure-starts-at-report), [HAR-10](harness.md#har-10-every-step-has-one-qm-row) and [HAR-12](harness.md#har-12-each-check-proves-it-can-fail). |
-| Release | The owner starts the release ([AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides)). Meet [GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools), [GIT-13](git-review.md#git-13-the-changelog-is-generated-from-commits) and [SEC-11](security.md#sec-11-releases-are-auditable-and-reproducible). The last scheduled run must be green ([roadmap shared exit checks](../product/roadmap.md#shared-exit-checks)). |
+| Release | The owner starts the release ([AGT-07](agent-conduct.md#agt-07-ask-before-acts-the-owner-decides)). Meet [GIT-12](git-review.md#git-12-versions-follow-semver-checked-by-tools), [GIT-13](git-review.md#git-13-the-changelog-is-generated-from-commits) and [SEC-11](security.md#sec-11-releases-are-auditable-and-reproducible). The last scheduled run must be green (roadmap shared exit checks, `docs/product/roadmap.md` of the docs pack). |
 | Spike | [RES-11](research.md#res-11-spikes-never-merge-code), [RES-02](research.md#res-02-each-note-has-date-recheck-date-scope-status-and-sources) |
 
 ### DONE-06 Write the acceptance check before the code
@@ -57,7 +57,7 @@ Each of the four states of a change needs evidence. Only the owner changes a rul
 
 ### DONE-07 A milestone is done when its acceptance tests pass and the owner accepts
 
-- Rule: A milestone is verified when `harness accept <milestone>` and the [roadmap shared exit checks](../product/roadmap.md#shared-exit-checks) pass. It is done when the owner accepts it. Then move its plan to `docs/plans/done/`.
+- Rule: A milestone is verified when `harness accept <milestone>` and the roadmap shared exit checks (`docs/product/roadmap.md`, docs pack) pass. It is done when the owner accepts it. Then move its plan to `docs/plans/done/`.
 - Checked by: `test-all`.
 
 `harness/project.toml` lists milestone and feature ID patterns under `[accept]`. `harness/milestones.toml` lists acceptance IDs per milestone.

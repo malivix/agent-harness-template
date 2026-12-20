@@ -1,0 +1,44 @@
+# The docs pack: the project documentation scaffolding of the template (the doc index, the
+# architecture map, ADR and plan templates, research and runbook folders, the product pages,
+# the improvement and layout guides, SECURITY.md and THREATS.md). No core check needs them;
+# `harness owner-queue` writes docs/owner-queue.md, which every project gets. A project opts in
+# with `harness init --packs <language packs>,docs`, or by adding "docs" to `packs` in
+# harness/project.toml and running `harness upgrade`. Nothing detects it. The files install at
+# the paths the template used; those that `local` of harness-template.toml lists stay the
+# project's own. Ruling R-343.
+
+version = 1
+
+[pack]
+name = "docs"
+version = "0.2.3"
+description = "The template's project documentation scaffolding: docs/, ARCHITECTURE.md, SECURITY.md, THREATS.md."
+detect = []
+per_unit = false
+build_inputs = []
+
+[files]
+"project/.worktreeinclude" = ".worktreeinclude"
+"project/ARCHITECTURE.md" = "ARCHITECTURE.md"
+"project/SECURITY.md" = "SECURITY.md"
+"project/THREATS.md" = "THREATS.md"
+"project/docs/README.md" = "docs/README.md"
+"project/docs/architecture/architecture.md" = "docs/architecture/architecture.md"
+"project/docs/decisions/README.md" = "docs/decisions/README.md"
+"project/docs/decisions/_template.md" = "docs/decisions/_template.md"
+"project/docs/improve.md" = "docs/improve.md"
+"project/docs/layouts.md" = "docs/layouts.md"
+"project/docs/plans/_template.md" = "docs/plans/_template.md"
+"project/docs/plans/active/.gitkeep" = "docs/plans/active/.gitkeep"
+"project/docs/plans/done/.gitkeep" = "docs/plans/done/.gitkeep"
+"project/docs/product/features.md" = "docs/product/features.md"
+"project/docs/product/roadmap.md" = "docs/product/roadmap.md"
+"project/docs/product/vision.md" = "docs/product/vision.md"
+"project/docs/quality/history.jsonl" = "docs/quality/history.jsonl"
+"project/docs/research/README.md" = "docs/research/README.md"
+"project/docs/research/open-spikes.md" = "docs/research/open-spikes.md"
+"project/docs/research/spikes/.gitkeep" = "docs/research/spikes/.gitkeep"
+"project/docs/research/tools/.gitkeep" = "docs/research/tools/.gitkeep"
+"project/docs/research/topics/.gitkeep" = "docs/research/topics/.gitkeep"
+"project/docs/runbooks/README.md" = "docs/runbooks/README.md"
+"project/docs/runbooks/install-harness.md" = "docs/runbooks/install-harness.md"

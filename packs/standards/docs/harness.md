@@ -251,7 +251,7 @@ Read the merge-base build time separately.
 | `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
 | `harness bench` | Runs the benchmarks and writes a JSON report under `.artifacts/bench/<time>/`. |
 | `harness accept <milestone>` | Runs every acceptance test of `harness/milestones.toml` up to that milestone, through the pack's test runner. Exit 1 when an ID has no test or a test fails. |
-| `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version ([install runbook](../runbooks/install-harness.md)). |
+| `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version (install runbook `docs/runbooks/install-harness.md` of the docs pack). |
 | `harness improve`, `harness upstream` | Write harness change proposals from the ledger. Export an engine change to the template repository (the `improve-harness` skill). |
 
 ## 4. Hooks
@@ -385,7 +385,7 @@ CI uses merge-base checks (section 12.1). Never commit `.harness/`, `.worktrees/
 
 ### HAR-02 Work in a worktree
 
-- Rule: In a Git repository, start with `harness workon`. Edit only inside the printed worktree. Without Git, use the [project folder](../layouts.md#worktrees).
+- Rule: In a Git repository, start with `harness workon`. Edit only inside the printed worktree. Without Git, use the project folder (`docs/layouts.md`, docs pack).
 
 ### HAR-03 Never weaken a gate
 

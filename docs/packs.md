@@ -7,6 +7,7 @@ Each pack has a manifest at `packs/<name>/pack.toml`.
 The [reader](../runner/src/pack.rs) loads the manifest. The [merge code](../runner/src/pack/merge.rs) combines the selected packs.
 The runner supports Rust, Python, TypeScript and Go. Every installation includes the core pack.
 The `standards` pack holds the rule files of `docs/standards/` other than `agent-conduct.md`. Nothing detects it: name it, as in `harness init --packs rust,standards`, because `--packs` replaces detection (R-342).
+The `docs` pack holds the project documentation scaffolding at the paths the template used: `docs/` other than the owner queue and `agent-conduct.md`, and the root `ARCHITECTURE.md`, `SECURITY.md`, `THREATS.md` and `.worktreeinclude`. Name it the same way, as in `harness init --packs rust,docs`. A file at a path that `local` of `harness-template.toml` lists stays the project's own, as it was in the template (R-343).
 
 ## Where a pack applies
 

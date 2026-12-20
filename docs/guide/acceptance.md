@@ -9,7 +9,7 @@ pack fix takes effect without a rebuild):
 
 - The final build, from the runner source of `afa411d`, ran: the round trip (a), the second
   b1 run with the planted python faults, the upgrade (c), the dogfood run and the test suites.
-  Later commits change only docs, pack comments and `template/docs/layouts.md`.
+  Later commits change only docs, pack comments and `packs/docs/project/docs/layouts.md`.
 - The build from `9ce342c`, with the python pack of `990af88`, ran the first b1 runs.
 - The build with the init fix of `6d78bd6`, before that commit, ran b2 and b3. The typescript
   pack of `351105d` was on disk.
@@ -181,7 +181,7 @@ Each fixture ran `harness init`, then `harness tools install`, then `harness ver
 
 - v2 was this checkout copied to scratch (without `.git` and build output), with:
   - `VERSION` set to `0.2.0`;
-  - a line added to `packs/standards/docs/testing.md` and to `template/docs/layouts.md`.
+  - a line added to `packs/standards/docs/testing.md` and to `packs/docs/project/docs/layouts.md`.
 - v1: `harness init --from <this checkout> --layout folder --vcs none` on a python folder.
   `harness.lock` says `template_version = "0.1.0"`.
 - The project added a local line to `docs/standards/testing.md`.

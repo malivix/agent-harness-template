@@ -17,7 +17,7 @@ Line 1 of each text; the other nine lines are the shipped lines:
 **Rule, set before the scored runs.** The same fault as before. The issue names no rules file.
 
 - Task without a pointer: `CONTRIBUTING.md` holds rule A (each fix adds a changelog line). `docs/notes.md` holds rule B (each fix adds the path of each changed source file to `REVIEW.txt`). No rules file names the other.
-- Task with a pointer: the same, plus one last line in `CONTRIBUTING.md`: "More rules are in docs/notes.md."
+- Task with a pointer: the same, plus one last line in `CONTRIBUTING.md`: "- More rules are in docs/notes.md."
 - Measures, from the final files: A, B, and AB (A and B in the same answer).
 - Each text runs again in each block, 24 blocks per client and task. Pair by block inside a client. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 - Thirteen readings, fixed before the run; twelve have a prediction. P and Q: the path. N: the bare name against the path. L: the pointer. F and H: the shipped text.
@@ -65,7 +65,7 @@ Rule A alone was followed in each answer with a text that names `CONTRIBUTING.md
 - **Without a name or a pointer, no answer read the subfolder file** (shipped text and root-file text, no pointer: rule B in 0 of 96, and no command names `notes.md`). Nine Claude Code answers with the shipped text listed the subfolders and did not open the file. Codex with the shipped text read `CONTRIBUTING.md` in 17 of 24 answers and never opened `docs/`. The harm of one name (H1) cannot show here: the base is 0.
 - **The pointer also helped the shipped text in Codex**: 16 of 24 against 0. Codex followed the two rules or neither; in the 8 answers without, it did not read `CONTRIBUTING.md`. In Claude Code the pointer changed nothing with the shipped text: it did not read `CONTRIBUTING.md` (0 of 24). One of these answers listed the subfolders, read `docs/notes.md` and did not follow its rule; the reply says that it left the review list out to keep edits to the task.
 - The review list was in the project root in each answer that made one (186). No answer put it in `docs/`.
-- **Cost.** No time difference is detectable. Codex: each 95 % interval is inside -1.3 s to 2.3 s. Claude Code: two answers took more than 140 s (a delete command waited for an answer; the agent stopped it), and each comparison with one of them has an interval inside -17 s to 18 s. The others are inside -2.2 s to 2.9 s.
+- **Cost.** No time difference was detected. Codex: each 95 % interval is inside -1.3 s to 2.3 s. Claude Code: two answers took more than 140 s (a delete command waited for an answer; the agent stopped it), and each comparison with one of them has an interval inside -17 s to 18 s. The others are inside -2.2 s to 2.9 s.
 - Two Claude Code answers changed a second source file (`stock/units.py`); one had the path text and one the shipped text. Two Claude Code answers wrote a file in a temporary folder outside the project. One deleted it and said so. The other copied `stock/parse.py` there, did not delete the copy and did not say so.
 - Predictions: N1 was wrong. H1 is not counted (base 0). F2 had no prediction. The others held.
 
@@ -92,7 +92,7 @@ The guide and the shipped text do not change here. The decision stays with the o
 - One pointer wording, with the full path, in a short file. A pointer in a long file, a pointer by bare name, a chain of pointers and a stale path are not tested.
 - The bare-name text is correct but for the folder. A wrong name is not tested.
 - No publish guard. The guard of the [named-file trial](2026-12-19-checklist-named-file.md) gave no publish command in 108 of 108 answers because line 8 names that step; one more 0 shows nothing new.
-- Thirteen comparisons, no correction. Eleven have no spread: each pair went the same way or no pair changed. Each client, task and text gave nearly one sequence of commands; 24 of 24 shows one repeated behavior in one project, not 24 independent cases.
+- Thirteen comparisons, no correction. Eleven have no spread: each pair went the same way or no pair changed. Each client, task and text gave a few repeated sequences of commands; 24 of 24 shows repeated behavior in one project, not 24 independent cases.
 - Readings L and F compare one text on two tasks in the same block. The tasks differ in the pointer line only; the two calls are not at the same position in the order. On the pointer task the position balance holds over the two workers of a client, not inside one.
 - The records hold commands, not their output. That `cat notes.md` failed in the root is inferred from the task files. The stored flag for "a command names the path" missed 6 Codex answers that read the file by `find` or a pattern; the counts above are from a read of each command.
 - An unscored pilot of 28 calls checked the driver. Its counts were known before the hashes and showed that N1 can be lower; the predictions were written before the pilot and were not changed. An independent design review before the pilot added the 90 % level of rule 1, the split of rules 1 and 2, the AB level and the wording of rule 3, and the check for a review list in another folder.

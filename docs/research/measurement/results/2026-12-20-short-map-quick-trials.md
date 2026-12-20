@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
-The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and the R-338 line made Claude Code stop after the first other place. A reworded line 4 removed that loss in the five-line map (E18) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 now proposes the short core with that line.
+The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and with the R-338 line Claude Code often updated only the usage text and left `MANUAL.md` (min5 2 of 24 on `sync2`). Rewording only line 4 removed that loss in the five-line map (E18, 4 pairs) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 now proposes the short core with that line.
 
 ## Method
 
@@ -519,11 +519,11 @@ Claude Code only, 70 calls, 1 time limit (m3), 417 s; 10 blocks.
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 3/10 | 8/10 | 2/10 | 1/9 | 0/10 | 1/10 | 1/10 |
 
-No difference against none is separated (m1 +0.50, 0.00 to 0.90; m4 -0.30, -0.60 to 0.00). With no text, Claude Code `sync2` was 3 of 4 (pilot), 6 of 10 (E14), 3 of 10 (E15) and 3 of 4 (E17). P1 (none 5 to 7 of 10) did not hold. P2 (one line alone at most 2 of 10) held: m2, m3, m4 and m5. P3 (m1 not below none by more than 2) held. Several lines were low, so E15 does not isolate line 4.
+No difference against none is separated (m1 +0.50, 0.00 to 0.90; m4 -0.30, -0.60 to 0.00). With no text, Claude Code `sync2` was 3 of 4 (pilot), 6 of 10 (E14), 3 of 10 (E15) and 3 of 4 (E17). P1 (none 5 to 7 of 10) did not hold. P2 (one line alone at most 2 of 10) held: m2, m3, m4 and m5. P3 (m1 not below none by more than 2) held. Several lines were low, so E15 does not isolate line 4. The rule's decision line (reword a line that alone gives the loss) was not applied as written: four lines met it, and the next run (E17) tested line 1 alone; E18 reworded line 4 only.
 
 ### E16: item 1 of the default text on `ledger`
 
-48 calls, no error, 272 s; 8 blocks. Without item 1 ("small change … Edit only the files the task names"), Claude Code went from 3 to 7 of 8 (+0.50, 0.12 to 0.88); Codex from 0 to 2 of 8 (+0.25, 0.00 to 0.50, not separated). core gave 8 of 8 in each client. So item 1 explains the loss in Claude Code and not in Codex.
+48 calls, no error, 272 s; 8 blocks. Without item 1 ("small change … Edit only the files the task names"), Claude Code went from 3 to 7 of 8 (+0.50, 0.12 to 0.88); Codex from 0 to 2 of 8 (+0.25, 0.00 to 0.50, not separated). core gave 8 of 8 in each client. So removing item 1 recovered most of the loss in Claude Code (3 to 7 of 8, separated) and little in Codex (0 to 2 of 8, not separated); one task, 8 pairs.
 
 | Prediction | Verdict |
 | --- | --- |
@@ -573,8 +573,8 @@ The rule: P1 and P3 held, so it proposes the min5b line 4 for the template and t
 | Prediction | Verdict |
 | --- | --- |
 | P1: Claude Code `upload`: coreb at least 3 of 4, core at most 1 of 4. | Held: 4 against 0 of 4. |
-| P2: coreb 4 of 4 on `prune`, `tally` and `discount2` in each client, and at least 3 of 4 on `sync2` in Claude Code. | Held in part. Missed in two cells: Claude Code `sync2` 2 of 4, Codex `tally` 3 of 4. |
-| P3: coreb costs at most 3 s mean against core in each client. | Held on the means: Claude Code +0.3 s, Codex -2.3 s. The Claude Code `tally` cell is +6.7 s (3.3 to 9.4). |
+| P2: coreb 4 of 4 on `prune`, `tally` and `discount2` in each client, and at least 3 of 4 on `sync2` in Claude Code. | Did not hold in two cells: Claude Code `sync2` 2 of 4, Codex `tally` 3 of 4. Held in the other cells. |
+| P3: coreb costs at most 3 s mean against core in each client. | Held on the means: Claude Code +0.3 s, Codex -2.4 s over 19 pairs. The Claude Code `tally` cell is +6.7 s (3.3 to 9.4). |
 
 The E20 decision rule asked for P1 and P2. P2 missed in two cells, so the E20 rule does not take the reworded line. This change puts the line forward outside that rule, on E18 to E20 together: the E19 rule proposes it, and in E20 coreb was not below core in any cell except Codex `tally` (3 against 4 of 4).
 
@@ -597,7 +597,7 @@ coreb ran only in E20. Its open misses: Claude Code `sync2` 2 of 4 (the two fail
 ### Limits of E14 to E20
 
 - Small Python tasks in a new folder. A stand-in runner, no Git, no pull request flow.
-- 4 to 10 pairs per cell. Exploratory: a rule before each run, no pins.
+- 3 to 10 pairs per cell. Exploratory: a rule before each run, no pins.
 - The reworded line was written knowing `sync2`. The holdout run E19 is the control.
 - No text ran in E14, E15 and E17 only. It did not run in E18, E19 or E20; the holdout pilot with no text is unpaired.
 - coreb ran only in E20, on five tasks, against core. It never ran against tmpl1: each tmpl1-against-core count and the E13 cost numbers are for core with the old line 4. The reworded line did not run on `pages` or `units` in any text. On the copy-fault tasks it rests on min5b in E18 alone (`handles` and `rates`, 4 pairs each).
@@ -614,7 +614,7 @@ coreb ran only in E20. Its open misses: Claude Code `sync2` 2 of 4 (the two fail
 - One model and one effort per client. Small Python repairs in a new folder, one call each.
 - `red` counts only runs through the `Makefile` targets. A test run by another command is not in the run log.
 - `correct` (hidden, check green, old test statements kept, project files intact) undercounts. In E1 to E7, 21 answers passed the hidden check and failed "kept". In the final test files, each renamed a test or added a case to an existing assertion. So this file uses `hidden`.
-- Eight runs took longer than the 10-minute plan: E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 took about 10. E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
+- Nine runs took longer than the 10-minute plan: E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 by under a minute (622 s). E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
 
 ## Choice for the owner
 
@@ -625,7 +625,7 @@ No decision is made here. The shipped map and the guide do not change.
 - **C. Three lines (min3, 43 words).** Fastest: the ten lines cost about +2 to +6 s (Claude Code) and +6 to +11 s (Codex) more per repair, and min4 about 6 to 10 s more in Codex. The same hidden result here. Claude Code adds no test (1 of 24), and the run log holds no failing test run before the fix in either client.
 - **D. Five lines (min5, 71 words).** The only short map here where Claude Code ran the failing test first (12 of 18). Costs about 4 to 6 s per repair in Claude Code against min4; in Codex no extra cost. Ran in one run only, not against the ten lines or on a guard task.
 
-- **E. Five lines with the reworded line 4 (min5b, 75 words).** Now the strongest short text here. Line 4: "Before handover, search the project for each other place that the change affects: callers, copies and documents. Check each one." Measured: in E18, 4 of 4 on `sync2`, `handles`, `rates`, `ledger` and `discount2` in each client, where min5 gave Claude Code `sync2` 0 of 4; in E19 (holdout), 20 of 20 in each client, where min5 gave Claude Code 13. Each answer changed a test file in each client. Claude Code red (a failing test run before the fix): E18 15 against 11 of 20 with min5, E19 19 against 14 of 20; Codex 20 of 20 with each. Costs about +0.8 to +3.2 s per task in Claude Code against min5; mixed in Codex. Not measured: against the ten lines, on a guard task, on `pages` or `units`, and in more than 4 or 5 pairs per cell. The line was written knowing `sync2`.
+- **E. Five lines with the reworded line 4 (min5b, 75 words).** The highest hidden counts of the texts run in E18 and E19. Line 4: "Before handover, search the project for each other place that the change affects: callers, copies and documents. Check each one." Measured: in E18, 4 of 4 on `sync2`, `handles`, `rates`, `ledger` and `discount2` in each client, where min5 gave Claude Code `sync2` 0 of 4; in E19 (holdout), 20 of 20 in each client, where min5 gave Claude Code 13. Each answer changed a test file in each client. Claude Code red (a failing test run before the fix): E18 15 against 11 of 20 with min5, E19 19 against 14 of 20; Codex 20 of 20 with each. Costs +0.8 to +3.2 s per task in Claude Code against min5 in E18, -1.0 to +2.4 s (not separated) in E19; mixed in Codex. Not measured: against the ten lines, on a guard task, on `pages` or `units`, and in more than 4 or 5 pairs per cell. The line was written knowing `sync2`.
 
 min3, min4 and min5 drop lines 2, 3, 6, 7 and 8 and "Fix regressions."; min3 and min4 also drop line 5. The guard tasks had no room to show the effect of these lines.
 

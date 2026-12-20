@@ -5,7 +5,7 @@ paths:
 
 # Rust code
 
-clippy and rustfmt enforce most style; these are the judgment rules. Grep the ID in `docs/standards/` for detail.
+clippy and rustfmt enforce most style; these are the judgment rules. With the standards pack installed, grep the ID in `docs/standards/` for detail.
 
 - CODE-01: one job per function and module, statable in one sentence without "and".
 - CODE-04: a new unit hides real work behind a smaller interface; no one-line helper with one caller.

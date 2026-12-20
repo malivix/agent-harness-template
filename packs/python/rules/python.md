@@ -6,7 +6,7 @@ paths:
 
 # Python code
 
-ruff and mypy enforce most style; these are the judgment rules. Grep the ID in `docs/standards/`.
+ruff and mypy enforce most style; these are the judgment rules. With the standards pack installed, grep the ID in `docs/standards/`.
 
 - CODE-01: one job per function and module, statable in one sentence without "and".
 - CODE-05: parse untrusted input once, at the edge, into a dataclass or enum; no dict passed deep.

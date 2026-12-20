@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules that add to the template's `docs/standards/code.md`. Rule IDs are shared with the template and never reused. A rule marked **Proposed** is not in force. Scope: every crate, harness crates included.
+Rust rules that add to the standards pack's `docs/standards/code.md`. Rule IDs are shared with the template and never reused. A rule marked **Proposed** is not in force. Scope: every crate, harness crates included.
 
 ## 1. Checks for template rules
 

@@ -7,7 +7,7 @@
 # Owner class: local. The runner reads this file from the merge base, so a branch cannot loosen
 # the rules it is checked against. The [critical] list below has a floor compiled into the runner.
 # The rules and their reasons live in docs/standards/agent-conduct.md (Autonomy tiers, AGT-07)
-# and docs/standards/harness.md (deny lists, protected files).
+# and docs/standards/harness.md of the standards pack (deny lists, protected files).
 #
 # Tokens: `{default_branch}` expands to harness/project.toml [workspace] default_branch. The
 # examples expand the same way.

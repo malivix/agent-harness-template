@@ -69,6 +69,9 @@ mod tests {
         assert_eq!(manifest.class_of("README.md"), Class::Local);
         assert_eq!(manifest.class_of("docs/product/vision.md"), Class::Local);
         assert_eq!(manifest.class_of(".gitignore"), Class::Merged);
-        assert_eq!(manifest.class_of("docs/standards/code.md"), Class::Template);
+        assert_eq!(
+            manifest.class_of("docs/standards/agent-conduct.md"),
+            Class::Template
+        );
     }
 }

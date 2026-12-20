@@ -15,7 +15,7 @@ See `[workspace]` in `harness/project.toml`. [Select a layout](runbooks/install-
 
 ## Which rule wins
 
-[Source order](standards/README.md#source-order) with **Proposed** item 2
+Source order with **Proposed** item 2
 
 1. Current owner instructions
 2. Owner decisions in rulings or the [Answered table](owner-queue.md#answered)

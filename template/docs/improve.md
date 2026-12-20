@@ -14,7 +14,7 @@ The runner cannot adopt a proposal. Use the normal review and approval process f
 3. Run both examples on the original version. Identify the exact reason for the failure.
 4. Change one item. Repeat the two checks under the same conditions.
 5. Look for a separate case that could disprove the result. Record the cost of all attempts.
-6. Use [HAR-15](standards/harness.md#har-15-keep-a-harness-change-only-on-evidence) for the verdict. State what you will keep, remove or investigate next.
+6. Use HAR-15 for the verdict. State what you will keep, remove or investigate next.
 
 Use the fastest relevant check during the experiment. Keep the final checks for delivery.
 A short experiment can rule out a bad idea. It cannot prove a general benefit.
@@ -133,7 +133,7 @@ A missing branch name counts as another branch. This check reports only.
 
 ## Protect the judges
 
-Follow the [core check procedure](standards/harness.md#121-merge-base-checks).
+Follow the core check procedure (harness.md section 12.1 in the standards pack; add it with `harness upgrade --packs standards`).
 Use a `Harness-change: <rule ID or file>` trailer for each path group in `[commits] harness_change_globs`.
 The runner reads the setting from the merge base. Empty globs disable the check.
 

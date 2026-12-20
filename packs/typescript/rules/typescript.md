@@ -7,7 +7,7 @@ paths:
 
 # TypeScript code
 
-prettier, eslint and tsc enforce most style; these are the judgment rules. Grep the ID in `docs/standards/`.
+prettier, eslint and tsc enforce most style; these are the judgment rules. With the standards pack installed, grep the ID in `docs/standards/`.
 
 - CODE-01: one job per function and module, statable in one sentence without "and".
 - CODE-05: parse untrusted input once, at the edge, with a schema; then pass the typed value. No `any` in a public signature.

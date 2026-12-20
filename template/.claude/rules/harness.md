@@ -10,8 +10,6 @@ paths:
 
 # Harness
 
-`docs/standards/harness.md` describes the commands, hooks and gate config.
-
 - HAR-03: removing a step, adding a ratchet entry or a suppression needs a reason in the commit body. Raising a threshold needs an ADR the owner accepts.
 - HAR-09, HAR-11: a step reports how many items it examined (zero fails) and reads its tool's parsed output, never the exit code alone.
 - HAR-10: every step in `harness/gates.toml` has a row in `harness/quality.toml`.

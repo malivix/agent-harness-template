@@ -4,7 +4,7 @@ Status: **Proposed**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules that add to the template's `docs/standards/design.md`. The owner has not approved them. Rule IDs are shared with the template and never reused. Each rule states only what its lint checks; the lints are on in the pack's `Cargo.toml.fragment` or `clippy.toml`.
+Rust rules that add to the standards pack's `docs/standards/design.md`. The owner has not approved them. Rule IDs are shared with the template and never reused. Each rule states only what its lint checks; the lints are on in the pack's `Cargo.toml.fragment` or `clippy.toml`.
 
 ## 1. Checks for template rules
 

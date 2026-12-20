@@ -1,0 +1,35 @@
+# The standards pack: the rule files of the template (CODE, TEST, HAR, QM and the other
+# prefixes). No check reads them; each enforced rule is runner code. A project opts in with
+# `harness init --packs <language packs>,standards`, or by adding "standards" to `packs` in
+# harness/project.toml and running `harness upgrade`. Nothing detects it. The files install at
+# docs/standards/, beside agent-conduct.md, which every project gets. Ruling R-342.
+
+version = 1
+
+[pack]
+name = "standards"
+version = "0.2.3"
+description = "The template's rule files under docs/standards/, beside agent-conduct.md."
+detect = []
+per_unit = false
+build_inputs = []
+
+[files]
+"docs/README.md" = "docs/standards/README.md"
+"docs/api-design.md" = "docs/standards/api-design.md"
+"docs/async.md" = "docs/standards/async.md"
+"docs/code.md" = "docs/standards/code.md"
+"docs/compatibility.md" = "docs/standards/compatibility.md"
+"docs/design.md" = "docs/standards/design.md"
+"docs/docs.md" = "docs/standards/docs.md"
+"docs/done.md" = "docs/standards/done.md"
+"docs/git-review.md" = "docs/standards/git-review.md"
+"docs/harness.md" = "docs/standards/harness.md"
+"docs/licensing.md" = "docs/standards/licensing.md"
+"docs/observability.md" = "docs/standards/observability.md"
+"docs/performance.md" = "docs/standards/performance.md"
+"docs/quality-measures.md" = "docs/standards/quality-measures.md"
+"docs/research.md" = "docs/standards/research.md"
+"docs/security.md" = "docs/standards/security.md"
+"docs/testing.md" = "docs/standards/testing.md"
+"docs/writing.md" = "docs/standards/writing.md"

@@ -4,7 +4,7 @@ Status: draft
 Owner: the owner
 Date: YYYY-MM-DD
 
-This file holds one entry per threat. [security.md](docs/standards/security.md) defines the fields (SEC-01). `harness/trust-boundaries.toml` maps path globs to the entries when the project adds it.
+This file holds one entry per threat. SEC-01 defines the fields, in the standards pack (`harness upgrade --packs standards`). `harness/trust-boundaries.toml` maps path globs to the entries when the project adds it.
 
 ## Entry format
 

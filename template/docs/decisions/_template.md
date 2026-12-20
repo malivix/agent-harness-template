@@ -6,11 +6,11 @@ Date: YYYY-MM-DD
 Decision-makers: owner
 
 Use this form for each architecture decision record (ADR) in `docs/decisions/`.
-Keep the sections in this order ([DOC-04](../standards/docs.md#doc-04-adrs-follow-one-template-and-name-their-confirmation), MADR 4.0.0).
+Keep the sections in this order (DOC-04, MADR 4.0.0).
 
 1. Select the [next number](README.md#numbering).
 2. Copy this file to `NNNN-short-title.md`. Replace the text in angle brackets.
-3. Keep the status `Proposed`. Only the owner accepts an ADR ([HAR-05](../standards/harness.md#har-05-only-the-owner-accepts)).
+3. Keep the status `Proposed`. Only the owner accepts an ADR (HAR-05).
 
 ## Context and Problem Statement
 

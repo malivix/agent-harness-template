@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules that add to the template's `docs/standards/performance.md`. Rule IDs are shared with the template and never reused. A rule marked **Proposed** is not in force. The count harness is Gungraun (Valgrind, Linux CI only); the timing harness is Criterion (scheduled tier only).
+Rust rules that add to the standards pack's `docs/standards/performance.md`. Rule IDs are shared with the template and never reused. A rule marked **Proposed** is not in force. The count harness is Gungraun (Valgrind, Linux CI only); the timing harness is Criterion (scheduled tier only).
 
 ## 1. Types
 

@@ -27,7 +27,7 @@ The runner generates settings for each tool. The tools can enforce different par
 - Record each pending T3 decision in the [owner queue](../owner-queue.md). Mark your recommendation **Proposed**.
 - Continue independent work. Only when the queue blocks all remaining work, ask one question that covers all open items.
 - Use decisions in an approved plan or accepted ADR. Do not ask for those decisions again.
-- For accepted ADRs and stricter projects, check approval of the [head commit](harness.md#122-owner-approval-at-the-head-commit).
+- For accepted ADRs and stricter projects, check approval of the head commit (harness.md section 12.2 in the standards pack; add it with `harness upgrade --packs standards`).
 - With `unmatched = "allow"`, a command without a matching rule needs no policy question.
 - With no person available, deny an action that requires a reply. Record the denial with `harness blocked "<reason>"`.
 - Use the sandbox when the tool supports it.
@@ -55,7 +55,7 @@ The small change of AGT-01 and the scope without a plan in AGT-02 are **Proposed
 
 ### AGT-04 Fix the cause
 
-- Rule: Fix the defect that makes a check fail. Never add a workaround, special case, retry, changed expected value or suppression that hides it ([HAR-03](harness.md#har-03-never-weaken-a-gate)).
+- Rule: Fix the defect that makes a check fail. Never add a workaround, special case, retry, changed expected value or suppression that hides it (HAR-03).
 - Checked by: `test-integrity` (report), `review`.
 
 ### AGT-05 When the spec looks wrong, stop and report blocked
@@ -78,7 +78,7 @@ The small change of AGT-01 and the scope without a plan in AGT-02 are **Proposed
 ### AGT-07 Ask before acts the owner decides
 
 - Rule: Only the owner can perform T3 and T4 actions. Apply the [autonomy tiers](#autonomy-tiers) above.
-  The owner must accept an ADR for a threshold change ([HAR-03](harness.md#har-03-never-weaken-a-gate)).
+  The owner must accept an ADR for a threshold change (HAR-03).
 
   A rise in an exception count or ratchet needs owner approval (HAR-14, SEC-08).
   The owner can give a decision in this conversation, the queue or a review.

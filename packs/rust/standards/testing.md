@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Rust rules and checks that add to the template's `docs/standards/testing.md`. Rule IDs are shared with the template and never reused.
+Rust rules and checks that add to the standards pack's `docs/standards/testing.md`. Rule IDs are shared with the template and never reused.
 
 ## 1. Rust forms of template rules
 

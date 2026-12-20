@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-12
 
 This folder contains the architecture decision records (ADRs). Each file records one decision.
-Use the [ADR form](_template.md) for each record ([DOC-04](../standards/docs.md#doc-04-adrs-follow-one-template-and-name-their-confirmation)).
+Use the [ADR form](_template.md) for each record (DOC-04).
 
 ## Numbering
 
@@ -18,7 +18,7 @@ The [architecture](../architecture/architecture.md) can list decisions that need
 ## Lifecycle
 
 1. Set the status to `Proposed`. Add the index row in the same commit.
-2. Add the T3 decision to the [owner queue](../owner-queue.md). Only the owner sets `Accepted` ([HAR-05](../standards/harness.md#har-05-only-the-owner-accepts)).
+2. Add the T3 decision to the [owner queue](../owner-queue.md). Only the owner sets `Accepted` (HAR-05).
 3. If the owner rejects the ADR, keep the file with the status `Rejected`.
 
 After acceptance, only the status line can change.

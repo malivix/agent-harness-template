@@ -40,7 +40,8 @@ fn claude_fix(config: &Agents) -> String {
         config.claude_file, config.claude_import
     )
 }
-const ORDER_FIX: &str = "put the sections in the order of harness.md section 3.1";
+const ORDER_FIX: &str =
+    "put the sections in the order of [agents] sections in harness/project.toml";
 
 /// Runs the check.
 ///
@@ -64,7 +65,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
             None,
             format!("{} is missing", config.root_map),
             &format!(
-                "add {} with the sections of harness.md section 3.1",
+                "add {} with the sections that [agents] sections in harness/project.toml lists",
                 config.root_map
             ),
         )),
@@ -494,7 +495,7 @@ mod tests {
         );
         assert_eq!(
             fixes(&findings),
-            ["put the sections in the order of harness.md section 3.1"],
+            ["put the sections in the order of [agents] sections in harness/project.toml"],
             "{findings:?}"
         );
     }
@@ -601,7 +602,7 @@ mod tests {
         assert_eq!(
             fixes(&findings),
             [
-                "add AGENTS.md with the sections of harness.md section 3.1",
+                "add AGENTS.md with the sections that [agents] sections in harness/project.toml lists",
                 "add CLAUDE.md whose first line is @AGENTS.md"
             ]
         );

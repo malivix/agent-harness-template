@@ -5,12 +5,12 @@ Owner: agent
 Date: YYYY-MM-DD
 
 Use this form for work across sessions and changes that are hard to reverse.
-Include changes to public APIs, schemas or security code (DOC-05 in `docs/standards/docs.md`).
+Include changes to public APIs, schemas or security code (DOC-05).
 A small change needs no plan (AGT-01 in `docs/standards/agent-conduct.md`).
 
 1. Copy this file to `docs/plans/active/YYYY-MM-DD-short-title.md`.
 2. Replace the text in angle brackets. Keep the seven sections from Goal to Not in scope.
-   Keep the plan within its word maximum (DOC-16 in `docs/standards/docs.md`).
+   Keep the plan within its word maximum (DOC-16).
 3. For harness plans, keep Verdicts and Lessons. Remove optional sections that do not affect a decision.
 4. At completion, set `Status: done`. Move the file to `docs/plans/done/` in the same commit.
    For a milestone, wait for the owner to accept it first.
@@ -84,7 +84,7 @@ Add T3 items to `docs/owner-queue.md`. Continue independent work.>
 
 ## Verdicts
 
-<Required for harness plans (HAR-15 in `docs/standards/harness.md`). Optional otherwise.>
+<Required for harness plans (HAR-15). Optional otherwise.>
 
 <Before an experiment, state the prediction, sample size and result that would disprove it.>
 <Compare both versions on the same inputs. Give counts, cost and limits.>

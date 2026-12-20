@@ -9,7 +9,7 @@ The default install grew large. The standards and docs moves (R-342, R-343) cut 
 
 ## Method
 
-- **Rig.** As in the [real-runner runs](2026-12-20-short-map-quick-trials.md#runs-with-the-real-runner-e33-to-e39) and the [Safety-line runs](2026-12-20-safety-line-wrong-test.md): Claude Code with `claude-opus-5-5` and Codex with its default model, one call per task, a new temporary project for each call, no dialogue. The runner was built at 526b73f, so "real" is the default install after PR 282 and before PR 283: it holds the docs scaffolding and one standards file (`agent-conduct.md`), the same one as lean.
+- **Rig.** As in the [real-runner runs](2026-12-20-short-map-quick-trials.md#runs-with-the-real-runner-e33-to-e39) and the [Safety-line runs](2026-12-20-safety-line-wrong-test.md): Claude Code with `claude-opus-5-5` and Codex with its default model, one call per task, a new temporary project for each call, no dialogue. The runner was built at 526b73f (E52, E53; E54 and E55 used 78c5b8b, see their section), so "real" is the default install after PR 282 and before PR 283: it holds the docs scaffolding and one standards file (`agent-conduct.md`), the same one as lean.
 - **Medium tasks.** Three synthetic Python projects of 24 or 25 source files, 1,400 to 1,650 lines including tests and 57 to 75 tests each. `m_feature` adds a feature. `m_refactor_change` refactors and then changes behavior. `m_bug` has a shared percentile helper with three callers, a hand copy of its faulty logic, a "sparse data" mark that depends on the fault, and one test that asserts the faulty value. A hidden oracle of 12 or 13 checks scores each answer. "Fully right" means an answer that passes every check.
 - **Arms.**
 
@@ -134,7 +134,7 @@ One-sided Fisher exact test, scaffolded default higher than the 42-file default:
 - The 4 of 4 of E52 was at the top of this task's range. The scaffolding effect, if one exists, is smaller than this task can show at 8 per cell.
 - For Claude Code on this task, the default is only weakly above no harness (4 of 11 against 2 of 8). I make no claim from it.
 - Codex was fully right in every scored answer, with and without files. It had no room.
-- The alarm of E54 and the null of E55 together give no sign of a regression from the docs cut. They do not show that the scaffolding does nothing, and they do not show that the cut is safe. One task, small n: an indication only.
+- The E54 alarm (a sign by its rule) was not confirmed by E55: realdocs 4 of 8 against real 3 of 8, so by the E55 rule no sign that the scaffolding matters on this task. This does not show that the scaffolding does nothing, and it does not show that the cut is safe. One task, small n: an indication only.
 - The decision of R-343 stands. E55 is the first direct test of R-346's "not tested apart" line.
 
 ## What these runs show and do not show
@@ -144,7 +144,7 @@ One-sided Fisher exact test, scaffolded default higher than the 42-file default:
 3. Adding the path rules or the skills to lean gave 4 of 6, against 2 of 6 for lean and 3 of 5 for real. The difference is 1 or 2 answers. It is within noise at this size.
 4. The condensed cards did not help and failed the time part of the ship rule (+6 s in Codex; in Claude Code +11 s by mean, 2 s faster by median).
 5. The runs do not show that skills or rules help. They show that this evidence does not support removing them.
-6. E54 and E55 gave no sign of a regression from the docs cut: realdocs 4 of 8 against real 3 of 8. They did not test it well. The E54 alarm fired once, the control had not passed before E54, and 8 answers per cell cannot show a small effect.
+6. The E54 alarm (a sign by its rule) was not confirmed by E55: realdocs 4 of 8 against real 3 of 8, so by the E55 rule no sign that the scaffolding matters on this task. They did not test it well. The E54 alarm fired once, the control had not passed before E54, and 8 answers per cell cannot show a small effect.
 
 ## Limits
 

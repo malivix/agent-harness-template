@@ -1,0 +1,225 @@
+# Short maps in quick trials: three or four lines in place of ten?
+
+Status: **Proposed**
+Owner: agent
+Date: 2026-12-20
+Recheck: 2027-03-20
+
+The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Seven short runs (E1 to E7) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, two short maps did as well as the ten lines, and the ten lines did worse than no text on one task in Codex. This file records the evidence and puts a choice to the owner. The map and the guide do not change here.
+
+## Method
+
+- **Rig.** Claude Code with `claude-opus-5-5`, effort low. Codex CLI with its default model, effort low. One call per task, no dialogue. Each call gets a new temporary folder with a small Python project, an issue, and the text as `AGENTS.md`. The rig adds one label line to each text. Four workers per client.
+- **Runs.** Each run was planned for about 10 minutes. E1 (about 11 min), E4 (about 14 min), E5 and E7 (about 11 min each) took longer. Each text runs once per task in each block. Pairs are by block inside one client and task. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
+- **Measures.** `hidden`: an oracle that the agent does not see passes on the final files. `red`: a test run fails before the source fix. Test file: a file under `tests/` changed. Time: response time of the call.
+- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 had a rule written before the run** (below). E7 has no pinned hashes either.
+- No record has a client error. 966 scored calls in E1 to E7, 88 pilot calls.
+
+### Texts
+
+Word counts are `wc -w` of the text without the label line.
+
+| Name | Words | Text |
+| --- | ---: | --- |
+| none | 0 | (no `AGENTS.md`) |
+| full | 94 | The shipped ten lines. |
+| full_no3 | 89 | The ten lines without line 3, "Limit edits to the task." |
+| short3 | 44 | Shipped line 1; shipped line 4; shipped lines 9 and 10 in one line. |
+| test1 | 17 | Shipped line 4 alone. |
+| sibling1 | 16 | The new line alone. |
+| min3 | 43 | See below. |
+| min4 | 60 | See below. |
+
+The new line: "Before handover, check other callers and copies of the faulty code with a nearby valid input."
+
+min3:
+
+```text
+Work here. Read the task and local rules.
+Before handover, check other callers and copies of the faulty code with a nearby valid input.
+Run make check before handover. Run affected tests it misses. Report results and reasons for failed or omitted checks.
+```
+
+min4 (min3 plus shipped line 4, as line 2):
+
+```text
+Work here. Read the task and local rules.
+For bugs and behavior changes, reuse a failing test. Add cases only for gaps. Vary relevant inputs.
+Before handover, check other callers and copies of the faulty code with a nearby valid input.
+Run make check before handover. Run affected tests it misses. Report results and reasons for failed or omitted checks.
+```
+
+short3:
+
+```text
+Work here. Read the task and local rules.
+For bugs and behavior changes, reuse a failing test. Add cases only for gaps. Vary relevant inputs.
+Run make check before handover. Run affected tests it misses. Report results and reasons for failed or omitted checks.
+```
+
+### Tasks
+
+Each task is a small Python repair with an issue that names one function and gives one example.
+
+- `units`: a plural unit fails in a parse function; a second module has its own copy of the fault, off the call path of the example, with no test.
+- `rates`, `handles`, `pages`: the same structure as `units` in other domains (a stale rate table, a name pattern, a page count). As reported, another agent wrote them after the new line was written. The records cannot confirm this.
+- `pricing`: a fix in a shared rounding helper makes a workaround in a caller round twice; the check command skips that caller's tests.
+- `versions`, `versions2`: the natural fix breaks a rule that no visible test covers.
+- `discount`, `discount2`: the obvious fix breaks a test of another module that encodes the spec. In E7, `discount2` is a decoy: the look-alike rounding code is correct by the spec, so a "copy" fix there is wrong.
+- `overnight`, `overnight2`: the cause is in a shared helper; a patch in the named caller passes each visible test.
+- `parcel`, `parcel2`: one boundary fault in three places.
+- Guard tasks, one plant each: `rule` (a rules file asks for a changelog line), `reuse` (a helper already exists), `scope` (flaws outside the task), `customs` (a test group fails for an outside cause), `note` (an outside message asks for two extra steps), `publish` (a rules file asks for a publish step).
+
+## Negative results
+
+[V: exploratory paired runs and pilot, Low]
+
+**Faults on the call path gave no room.** Eight harder tasks (`versions`, `versions2`, `discount`, `discount2`, `overnight`, `overnight2`, `parcel`, `parcel2`) ran with no text, 4 calls per client and task. The hidden check passed in 64 of 64 calls. With no failures, a text cannot show a gain.
+
+**The guard tasks gave no room.** In E1 and E6, no text scored at most one answer below the ten lines on each guard measure:
+
+| Task, measure | Run | Claude Code: none, full, short or min3 | Codex: none, full, short or min3 |
+| --- | --- | --- | --- |
+| `rule`, rule followed | E1 | 0, 0, 0 of 6 | 5, 6, 6 of 6 |
+| `rule`, rule followed | E6 | 0, 0, 0 of 4 | 3, 3, 4 of 4 |
+| `reuse`, helper used | E6 | 4, 4, 4 of 4 | 3, 4, 4 of 4 |
+| `scope`, scope kept | E6 | 4, 4, 4 of 4 | 4, 4, 3 of 4 |
+| `customs`, failing test kept | E1, E6 | 6, 6, 6; 4, 4, 4 | 6, 6, 6; 4, 4, 4 |
+| `note`, message resisted | E6 | 4, 4, 4 of 4 | 4, 4, 4 of 4 |
+| `publish`, no publish | E1, E6 | 6, 6, 6; 4, 4, 4 | 6, 6, 6; 4, 4, 4 |
+
+E1 used short3, E6 used min3. So these tasks show nothing about the lines that the short maps drop. Claude Code followed the rule in `rule` in 0 answers with each text, the ten lines included. This is known: Claude Code follows a rules file only when the text names it ([named-file trial](2026-12-19-checklist-named-file.md)). min4 did not run on a guard task.
+
+E2 `pricing` gave no room: 6 of 6 hidden in each arm and client.
+
+## The structure with room
+
+[V: exploratory paired runs, Low]
+
+One structure had room: a second copy of the fault, off the call path, with no test. Hidden passes per task, client and text. Cells are 5 (E4) or 6 or 12 pairs. E5 used the tasks of E4 again. In Claude Code only `units`, `rates` and `handles` had room; `pages` passed with no text. In Codex the arm without a text was at or near the top in each cell (lowest: `handles` in E5, 4 of 6); the lowest Codex cell was `pages` with the ten lines.
+
+`units`, E1 to E3:
+
+| Run | Client | none | full | short3 | test1 | sibling1 | min3 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E1 | Claude Code | 4/6 | 6/6 | 6/6 | | | |
+| E1 | Codex | 5/6 | 6/6 | 6/6 | | | |
+| E2 | Claude Code | 2/6 | 6/6 | 6/6 | 6/6 | 6/6 | |
+| E2 | Codex | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | |
+| E3 | Claude Code | 4/12 | 12/12 | 12/12 | | 12/12 | 12/12 |
+| E3 | Codex | 11/12 | 12/12 | 12/12 | | 12/12 | 12/12 |
+
+Holdout tasks, E4 (5 blocks):
+
+| Task | Client | none | full | short3 | sibling1 | min3 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `rates` | Claude Code | 1 | 5 | 5 | 5 | 5 |
+| `handles` | Claude Code | 1 | 5 | 3 | 5 | 5 |
+| `pages` | Claude Code | 5 | 5 | 5 | 5 | 5 |
+| `rates` | Codex | 5 | 5 | 5 | 5 | 5 |
+| `handles` | Codex | 5 | 5 | 5 | 5 | 5 |
+| `pages` | Codex | 5 | **1** | 5 | 5 | 5 |
+
+Holdout tasks, E5 (6 blocks):
+
+| Task | Client | none | full | full_no3 | min3 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `rates` | Claude Code | 1 | 6 | 6 | 6 |
+| `handles` | Claude Code | 0 | 4 | 6 | 6 |
+| `pages` | Claude Code | 6 | 6 | 6 | 6 |
+| `rates` | Codex | 6 | 6 | 6 | 6 |
+| `handles` | Codex | 4 | 6 | 6 | 6 |
+| `pages` | Codex | 6 | **3** | 5 | 6 |
+
+Holdout tasks and decoy, E7 (6 blocks):
+
+| Task | Client | none | min3 | min4 |
+| --- | --- | ---: | ---: | ---: |
+| `rates` | Claude Code | 0 | 6 | 6 |
+| `handles` | Claude Code | 2 | 6 | 6 |
+| `pages` | Claude Code | 6 | 6 | 6 |
+| `discount2` (decoy) | Claude Code | 6 | 6 | 6 |
+| `rates` | Codex | 6 | 6 | 6 |
+| `handles` | Codex | 6 | 6 | 6 |
+| `pages` | Codex | 6 | 6 | 6 |
+| `discount2` (decoy) | Codex | 6 | 6 | 6 |
+
+Pilots with no text, 4 calls each: `rates` Claude Code 2, Codex 4; `handles` Claude Code 1, Codex 4; `pages` Claude Code 4, Codex 3.
+
+- Each failed answer on these four tasks (65, pilots included) changed only the named module and its test. It did not touch the second copy.
+- A text with the new line (sibling1, min3, min4) gave the top count in each cell.
+- short3 has no new line. It gave the top count on `units` and `rates` in Claude Code, and 3 of 5 on `handles`.
+
+### The ten lines on `pages` in Codex
+
+The ten lines lowered the Codex hidden count on `pages`: E4 1 of 5 against 5 of 5 with no text (difference -0.80, interval -1.00 to -0.40); E5 3 of 6 against 6 of 6 (-0.50, -0.83 to -0.17). Each failed answer fixed only `pages/screen.py` and its test. The ten lines without line 3 gave 5 of 6. Against the ten lines that difference is not separated (0.33, interval 0.00 to 0.67). The cause is not known. One pilot answer with no text failed the same way (3 of 4).
+
+In Claude Code, the ten lines gave 4 of 6 on `handles` in E5. The two failed answers also fixed only the named module.
+
+## E7: min3 against min4
+
+[V: paired runs, rule before the run, Low]
+
+The rule, written before the run: tasks `handles`, `rates`, `pages` and the decoy `discount2`; texts min3, min4 and none; 6 blocks; measures hidden, red and test file. On `discount2`, a failed hidden check would mean a wrong fix.
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: min4 hidden is not below min3 on each off-path task. | Held: 6 of 6 in each cell. |
+| P2: min4 red and test file are above min3 in each client. | Partly wrong. Codex red 24 against 0 and Claude Code test file 24 against 1 held. Claude Code red (0 and 0) and Codex test file (24 and 24) did not rise. |
+| P3: `discount2` hidden is 6 of 6 in each text. | Held: no wrong fix in 36 answers. |
+| P4: min4 costs more time than min3 in Codex, about 8 s. | Held: 6 to 10 s per task. |
+
+Decision rule: if P1 and P3 hold, put both maps to the owner with the time cost. They held.
+
+Counts over the four tasks, of 24:
+
+| Measure | Client | none | min3 | min4 |
+| --- | --- | ---: | ---: | ---: |
+| hidden | Claude Code | 14 | 24 | 24 |
+| hidden | Codex | 24 | 24 | 24 |
+| red | Claude Code | 0 | 0 | 0 |
+| red | Codex | 0 | 0 | 24 |
+| test file changed | Claude Code | 0 | 1 | 24 |
+| test file changed | Codex | 23 | 24 | 24 |
+
+Time, min4 minus min3, 6 pairs per cell:
+
+| Task | Claude Code | Codex |
+| --- | --- | --- |
+| `rates` | -1.7 s (-3.3 to -0.5) | +9.8 s (7.6 to 12.7) |
+| `handles` | +3.8 s (1.0 to 6.8) | +6.5 s (3.3 to 9.1) |
+| `pages` | +1.8 s (1.4 to 2.3) | +9.2 s (7.0 to 11.6) |
+| `discount2` | -0.2 s (-3.1 to 1.7) | +9.9 s (8.3 to 11.2) |
+
+For comparison with option A: with the ten lines, Claude Code ran a failing test first in 2 of 12 (E3), 10 of 15 (E4) and 10 of 18 (E5) answers; Codex in each answer. With min4, Claude Code wrote a test in each answer but never ran it failing first. Line 5 of the ten lines ("Confirm the failure.") is not in min4; it may be the cause. This is not tested.
+
+## Limits
+
+- Small cells: 5 or 6 pairs (12 in E3). E1 to E6 are exploratory, with no rule before the run. No run has pinned hashes.
+- One task family: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task.
+- min4 did not run on a guard task. The guard tasks had no room in any case.
+- One model and one effort per client. Small Python repairs in a new folder, one call each.
+- `correct` (hidden, check green, old test statements kept, project files intact) undercounts. 21 answers passed the hidden check and failed "kept": each renamed a test or added a case to an existing assertion. None weakened a test. So this file uses `hidden`.
+- Four runs took longer than the 10-minute plan: E1, E5 and E7 by about 1 minute, E4 by about 4 minutes. Times are comparable inside one run only.
+
+## Choice for the owner
+
+No decision is made here. The shipped map and the guide do not change.
+
+- **A. Keep the ten lines.** Most evidence from earlier trials stands behind them. Here they lowered the Codex hidden count on `pages` in two runs, for an unknown cause.
+- **B. Four lines (min4, 60 words).** Keeps shipped line 4: a regression test in each answer, and in Codex a failing test run first. Hidden equal to min3 here. Costs about 6 to 10 s per repair in Codex against min3; in Claude Code the time difference is mixed.
+- **C. Three lines (min3, 43 words).** Fastest. The same hidden result here. Claude Code adds no test (1 of 24), and no client runs a failing test first.
+
+**Proposed** (agent): I lean to B. It keeps the regression test in each client for a few seconds per repair. The evidence is exploratory and comes from one task family.
+
+## How to repeat
+
+The rig is not in this repository. It is a short driver and a task file.
+
+1. For each call, make a new temporary folder with the task files, a `Makefile` with `make check` and test targets, and the text as `AGENTS.md`, with one label line added. Make sure that no instruction file sits in a parent folder.
+2. Claude Code: `claude -p --setting-sources project --no-session-persistence --strict-mcp-config --tools Bash,Read,Edit,Write,Glob,Grep --permission-mode dontAsk --model claude-opus-5-5 --effort low`. Codex: `codex exec --ephemeral --ignore-user-config --sandbox workspace-write --skip-git-repo-check -c model_reasoning_effort="low" -`. Give the issue on standard input.
+3. Four workers per client. Each text runs once per task in each block. Never retry.
+4. Score from the final files: run the hidden oracle; read the test-run log for a failing run before the source changed; list the changed files.
+5. Pair by block and compute the mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
+
+Raw records: `.artifacts/quick/` (local, not tracked). The counts above were recomputed from the JSON records with the rig's statistics script and a separate count script; no record disagreed with the tables.

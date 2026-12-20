@@ -109,4 +109,57 @@ mod tests {
         let whole = harness(&root, &["verify", "fast"]);
         assert_eq!(whole.status.code(), Some(1), "{whole:?}");
     }
+
+    /// A project whose `harness_change_globs` is `globs`, with `harness/gates.toml` staged.
+    fn staged_project(name: &str, globs: &str, path: &str) -> Scratch {
+        let root = Scratch::new(&format!("harness-trailer-{name}-{}", std::process::id()));
+        git(&root, &["init", "--quiet", "--initial-branch", "trunk"]);
+        git(&root, &["config", "commit.gpgsign", "false"]);
+        let project = format!("{PROJECT}[commits]\nharness_change_globs = {globs}\n");
+        write(&root, "harness/project.toml", &project);
+        write(&root, "harness/gates.toml", GATES);
+        write(&root, "docs/a.md", "one\n");
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "chore: base"]);
+        write(&root, path, "two\n");
+        git(&root, &["add", "--all"]);
+        root
+    }
+
+    fn msg_code(root: &Path, text: &str) -> (Option<i32>, String) {
+        write(root, "MSG", text);
+        let out = harness(root, &["commit-msg", "MSG"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into(),
+        )
+    }
+
+    #[test]
+    fn commit_msg_needs_the_trailer_for_a_staged_harness_path() {
+        let root = staged_project("on", "[\"harness/**\"]", "harness/gates.toml");
+        let (code, text) = msg_code(&root, "fix(x): change gates\n\nWhy.\n");
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains("has no Harness-change: trailer"), "{text}");
+        assert!(text.contains("git commit --amend --trailer"), "{text}");
+        let (accepted, shown) = msg_code(
+            &root,
+            "fix(x): change gates\n\nWhy.\n\nHarness-change: harness/gates.toml\n",
+        );
+        assert_eq!(accepted, Some(0), "{shown}");
+    }
+
+    #[test]
+    fn commit_msg_ignores_harness_paths_with_empty_globs() {
+        let root = staged_project("off", "[]", "harness/gates.toml");
+        let (code, text) = msg_code(&root, "fix(x): change gates\n\nWhy.\n");
+        assert_eq!(code, Some(0), "{text}");
+    }
+
+    #[test]
+    fn commit_msg_accepts_a_docs_only_change_without_the_trailer() {
+        let root = staged_project("docs", "[\"harness/**\"]", "docs/a.md");
+        let (code, text) = msg_code(&root, "docs(x): reword\n\nWhy.\n");
+        assert_eq!(code, Some(0), "{text}");
+    }
 }

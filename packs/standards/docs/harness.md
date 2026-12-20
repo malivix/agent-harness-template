@@ -116,7 +116,7 @@ harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <i
 
 - `--staged` selects staged files for pre-commit. With Git, other edits can trigger a private copy of the index.
   A matching checkout can use ignored build folders. A staged run gives no proof for a clean commit.
-- `--pre-commit` runs every in-process check and only the program steps with `pre_commit = true`, such as the format step.
+- `--pre-commit` runs every in-process check except `commits` and only the program steps with `pre_commit = true`, such as the format step.
   Tests, lint and the other program steps wait for the hand-run `verify fast` and CI. The run is partial.
   It prints no `code` row, as other partial runs. `pre_commit` on a check step or outside `[[fast]]` is a config error.
 - `--ci` runs `defer_to_ci` steps (section 12.1).
@@ -258,7 +258,7 @@ Read the merge-base build time separately.
 
 The harness adds no agent hooks. `harness sync` removes earlier harness hooks and keeps project hooks.
 For Git, follow the installation report. The owner can activate the hooks or connect the checks to existing hooks.
-The installed pre-commit hook runs `verify fast --staged --pre-commit` when active: the in-process checks and the format step, in seconds. GitHub CI uses `required`.
+The installed pre-commit hook runs `verify fast --staged --pre-commit` when active: the in-process checks except `commits`, and the format step, in seconds. GitHub CI uses `required`.
 
 | Git hook | Runs | `Checked by` token |
 | --- | --- | --- |

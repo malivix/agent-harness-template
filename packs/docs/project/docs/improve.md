@@ -128,7 +128,7 @@ Record the actual adoption date separately. If there are too few later cases, sa
 An open entry stops new proposals. Only a person at a terminal outside an agent session can use `--force`.
 
 The `in-flight` check reports multiple new entries.
-It also reports a new entry or `Harness-change:` commit if the merge base lists another branch with an open entry. The commit half needs `harness_change_globs` set in `harness/project.toml`; with the default empty list it reports no commit.
+It also reports a new entry or `Harness-change:` commit if the merge base lists another branch with an open entry. With the default empty list no commit needs the trailer, so the commit half reports only commits that carry one.
 A missing branch name counts as another branch. This check reports only.
 It is no default step. Once you keep this file, add the step to `harness/gates.toml`:
 

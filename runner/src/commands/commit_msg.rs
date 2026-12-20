@@ -5,7 +5,11 @@
 //! string is `core.commentString`, else `core.commentChar`, else `#`. For `auto`, it is the
 //! prefix of the scissors line when there is one, else `#`. Then it calls
 //! [`commit_message::check`]. Each finding prints as a `commits` check line, so the hook and
-//! the `commits` check give one text.
+//! the `commits` check give one text. The trailer rule for harness paths also reads the staged
+//! paths (`git diff --cached --name-only`), through the code of the `commits` check. For
+//! `--amend` the hook cannot tell an amend from a new commit, so it sees the staged change only,
+//! not the paths of `HEAD`; `verify fast` and CI judge the whole commit. With no
+//! `harness_change_globs`, or nothing staged, it reads no paths.
 //!
 //! The hook gets only the file, so it cannot see `git commit -m` or a `--cleanup` flag. With
 //! `-m`, `--cleanup=whitespace` or `--cleanup=verbatim`, git keeps the comment lines and the
@@ -41,23 +45,40 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let root = repo::toplevel()?;
     let comment = git::comment_string(&root)?;
     let project = Project::load(&root)?;
+    let staged = if project.commits.harness_change_globs.is_empty() {
+        Vec::new()
+    } else {
+        git::staged_paths(&root)
+    };
     Ok(check_text_with(
         path,
         &text,
         comment.as_deref(),
         &project.commits,
+        &staged,
     ))
 }
 
 /// The report for the message file `path` with the text `text`, with nexo's commit policy.
 #[cfg(test)]
 fn check_text(path: &Path, text: &str, comment: Option<&str>) -> Report {
-    check_text_with(path, text, comment, &Commits::default())
+    check_text_with(path, text, comment, &Commits::default(), &[])
 }
 
-/// The report for the message file `path` with the text `text`, under `policy`.
-fn check_text_with(path: &Path, text: &str, comment: Option<&str>, policy: &Commits) -> Report {
-    let found = commit_message::check_with(&message_body(text, comment), policy);
+/// The report for the message file `path` with the text `text`, under `policy`. `staged` are
+/// the paths of the commit being made; the trailer rule of the `commits` check judges them too.
+fn check_text_with(
+    path: &Path,
+    text: &str,
+    comment: Option<&str>,
+    policy: &Commits,
+    staged: &[std::path::PathBuf],
+) -> Report {
+    let message = message_body(text, comment);
+    let mut found = commit_message::check_with(&message, policy);
+    found.extend(crate::checks::commits::harness_change(
+        &message, staged, policy,
+    ));
     let mut lines: Vec<String> = found
         .iter()
         .map(|finding| format!("{}: {}", path.display(), problem_line(CHECK, finding)))

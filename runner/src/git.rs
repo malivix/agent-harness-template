@@ -476,6 +476,26 @@ pub fn changed_commits(root: &Path, base: &str, head: &str) -> Result<Vec<PathBu
     Ok(paths(&text).collect::<BTreeSet<_>>().into_iter().collect())
 }
 
+/// The paths of the change a `git commit` is about to make: `git diff --cached --name-only`.
+/// Empty when git fails or nothing is staged. For `--amend` this is the staged change only: the
+/// `commit-msg` hook cannot tell an amend from a new commit, so the paths of `HEAD` are not
+/// added.
+#[must_use]
+pub fn staged_paths(root: &Path) -> Vec<PathBuf> {
+    run_ok(
+        root,
+        &[
+            "diff",
+            "--cached",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--",
+        ],
+    )
+    .map_or_else(|_| Vec::new(), |text| paths(&text).collect())
+}
+
 /// True when the checkout at `root` has no staged, unstaged or untracked change, by
 /// `git status --porcelain`. An ignored file is not a change. So a file hidden by
 /// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.

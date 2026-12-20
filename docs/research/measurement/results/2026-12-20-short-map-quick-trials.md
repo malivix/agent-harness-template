@@ -5,15 +5,15 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
-The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and with the R-338 line Claude Code often updated only the usage text and left `MANUAL.md` (min5 2 of 24 on `sync2`). Rewording only line 4 removed that loss in the five-line map (E18, 4 pairs) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 then proposed the short core with that line. E21 ran that text (coreb, then the text of PR 277) against the shipped default in one run: hidden Claude Code 15 of 18 against 6 of 17, Codex 16 of 18 against 9 of 18. E22 ran coreb against core on `ledger` and `sync2`. Two cells stayed open: Claude Code `sync2` and Codex `ledger`. E23 ran the PR text of that time (prtext, with coreb's line 4) against the old and the shipped defaults on four tasks: hidden Claude Code 13 of 16 against 0 of 16 with each default, Codex 12 of 15 against 4 of 16 with each; the R-338 line changed no cell. E24 ran two scope decoys against no text and the short core: no over-reach in any cell. E25 and E26 tried a third wording of line 4 (corec). It held in E25 and failed in E26 (Claude Code `sync2` 0 of 6 against 3 of 6), so it was dropped. The reworded line had a cost: Codex on the `ledger` feature passed 26 of 33 answers with it (coreb or prtext, E21 to E31) against 32 of 32 with core. E29 and E31 tried a fourth line 4 (cored): the old line 4 and one new sentence, "Search the project for documents and messages that state the changed behavior." With it Codex `ledger` passed 10 of 10, and by the E31 rule PR 277 now takes this line. E32 ran the PR text as it now ships (prtextd) against the earlier PR text on four tasks: 4 of 4 in each cell except Codex `tally` (2 of 4 against 3 of 4). E27, E28 and E30 asked which part of the short core costs time on easy tasks: the five lines cost about half; in Codex the runner command in line 5 cost most of the rest (a lead from a stand-in runner).
+The [shipped map](../../../guide/short-agent-map.txt) has ten lines. These quick trials asked if a shorter text keeps what the ten lines do. Eight short runs (E1 to E8) and pilots compared the ten lines, no text and some short texts. One task structure had room. On it, min3 passed the hidden check in each answer in E3 to E5, where the ten lines also ran. min4 ran only in E7 and E8, against min3, min5 and no text, and also passed in each answer. With the ten lines, the Codex hidden count on one task was lower than with no text. Three more runs (E9 to E11) used the default `template/AGENTS.md` as the text. With it, the hidden count was below 18 of 18 in each client (Claude Code 8, Codex 13 in E10 and E11); with the new line added, it was 18 of 18. This file records the evidence and puts a choice about the short map to the owner. The short map and the guide do not change here. The new line goes into `template/AGENTS.md` (R-338). E13 then ran the short core against that text; R-339 proposes the core as the default text, for the owner to decide. E14 to E20 used other kinds of work: features on two entry points and new defaults that a document states. There the default text lost to the short core (for example `ledger`: Claude Code 1 of 9 against 10 of 10, Codex 0 against 10 of 10), and with the R-338 line Claude Code often updated only the usage text and left `MANUAL.md` (min5 2 of 24 on `sync2`). Rewording only line 4 removed that loss in the five-line map (E18, 4 pairs) and passed each holdout task in E19. In the short core (E20) it gave Claude Code `sync2` 2 of 4. R-339 then proposed the short core with that line. E21 ran that text (coreb, then the text of PR 277) against the shipped default in one run: hidden Claude Code 15 of 18 against 6 of 17, Codex 16 of 18 against 9 of 18. E22 ran coreb against core on `ledger` and `sync2`. Two cells stayed open: Claude Code `sync2` and Codex `ledger`. E23 ran the PR text of that time (prtext, with coreb's line 4) against the old and the shipped defaults on four tasks: hidden Claude Code 13 of 16 against 0 of 16 with each default, Codex 12 of 15 against 4 of 16 with each; the R-338 line changed no cell. E24 ran two scope decoys against no text and the short core: no over-reach in any cell. E25 and E26 tried a third wording of line 4 (corec). It held in E25 and failed in E26 (Claude Code `sync2` 0 of 6 against 3 of 6), so it was dropped. The reworded line had a cost: Codex on the `ledger` feature passed 26 of 33 answers with it (coreb or prtext, E21 to E31) against 32 of 32 with core. E29 and E31 tried a fourth line 4 (cored): the old line 4 and one new sentence, "Search the project for documents and messages that state the changed behavior." With it Codex `ledger` passed 10 of 10, and by the E31 rule PR 277 now takes this line. E32 ran the PR text as it now ships (prtextd) against the earlier PR text on four tasks: 4 of 4 in each cell except Codex `tally` (2 of 4 against 3 of 4). E27, E28 and E30 asked which part of the short core costs time on easy tasks: the five lines cost about half; in Codex most of the rest came with the runner command in line 5 (a lead from a stand-in runner). E33 to E39 ran the installed runner in a real harness project. There the PR sections beat the generated default (hidden Claude Code 16 of 16 against 4 of 16, Codex 12 of 16 against 6 of 16 in E33), and five plain lines were at least as good as the PR text in each cell. One cell is open: Codex on `tally` with any part of the managed block (the PR text alone 5 of 29 over five runs; without the block 57 of 62). The cause is unknown.
 
 ## Method
 
 - **Rig.** Claude Code with `claude-opus-5-5`, effort low. Codex CLI with its default model (the records do not name it), effort low. One call per task, no dialogue. Each call gets a new temporary folder with a small Python project and the text as `AGENTS.md`. The rig adds one label line to each text. The prompt, on standard input, gives the issue and asks for the label in the first line of the reply. Four workers per client.
 - **Runs.** Each run was planned for about 10 minutes. A duration is the total wall time of the run in the rig log. Each text runs once per task in each block. Pairs are by block inside one client and task. Mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 - **Measures.** `hidden`: an oracle that the agent does not see passes on the final files. `red`: a test run fails before the source fix. Test file: a file under `tests/` changed. Time: response time of the call.
-- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E32 had a rule written before the run** (below). They have no pinned hashes either.
-- No record in E1 to E13 has a client error. In E14 to E32, 11 calls hit the 240 s time limit; they are not scored. 3,077 scored calls: 1,038 in E1 to E8, 276 in E9 to E11, 48 in E12, 80 in E13, 1,635 in E14 to E32. 208 pilot calls: 88 before E14, 104 for E14 to E20, 16 for the two decoys of E24 to E26.
+- **E1 to E6 are exploratory.** No acceptance rule was written before these runs. No file had a pinned hash. **E7 to E39 had a rule written before the run** (below). They have no pinned hashes either.
+- No record in E1 to E13 has a client error. In E14 to E39, 12 calls hit the 240 s time limit (11 in E14 to E32, 1 in E34); they are not scored. 3,488 scored calls: 1,038 in E1 to E8, 276 in E9 to E11, 48 in E12, 80 in E13, 1,635 in E14 to E32, 411 in E33 to E39. 262 pilot calls: 88 before E14, 104 for E14 to E20, 16 for the two decoys of E24 to E26, 54 with the real runner.
 
 ### Texts
 
@@ -804,7 +804,7 @@ Hidden 12 of 12 in each arm and client. Mean time per call:
 | P2: min5bf is within 2 s of min5b in each client. | Held in Codex (+1.0 s, -0.8 to 2.8). Did not hold in Claude Code: the arm with files was 3.0 s faster (-5.6 to -0.7), outside the 2 s band. |
 | P3: corex is at least 3 s below coreb in each client. | Held in Claude Code (-3.2 s, -6.1 to -0.1). Failed in Codex (+0.7 s, -4.3 to 5.7). |
 
-In Codex the managed block did not cost the time; the 7 s sat between min5bf and corex. Claude Code confirmed a failing test first (`red`) in 10, 9, 5 and 1 of 12 answers (min5b, min5bf, corex, coreb); Codex in 12 of 12 with each text. The decision line (a proposal on the size of the managed block if P3 holds) did not apply.
+In Codex no cost of the managed block was seen (corex against coreb +0.7 s, -4.3 to 5.7); the 7 s sat between min5bf and corex. Claude Code confirmed a failing test first (`red`) in 10, 9, 5 and 1 of 12 answers (min5b, min5bf, corex, coreb); Codex in 12 of 12 with each text. The decision line (a proposal on the size of the managed block if P3 holds) did not apply.
 
 ### E29: line 4, second candidate (cored)
 
@@ -853,7 +853,7 @@ Hidden 12 of 12 in each arm and client. Mean time per call, and logged `Makefile
 | P2: Codex: corey is at least 3 s below corex. | Held: -15.4 s (-18.7 to -11.8). |
 | P3: Codex: corey is within 3 s of min5bf. | Missed by a hair, on the fast side: -3.1 s (-5.6 to -0.8). |
 
-From the `calls` field: with corex, Codex ran the runner and also `make check` in 12 of 12 answers, and read the runner stand-in in none (one answer searched the `harness/` folder). Claude Code ran the runner in 12 of 12, `make check` in none, and read the stand-in in 12 of 12. With min5bf and corey each client ran `make check` in 12 of 12 answers and never ran the runner. Other reads and runs with corex: Claude Code ran a `make test-…` target in 4 of 12 answers; Codex read `AGENTS.md` in 6 and the task's `runner.py` (the script behind the `Makefile` targets, not the stand-in) in 5. Count: each shell command of an answer (Claude Code: the command of each Bash call; Codex: each command line), runner = `harness.sh verify`, `make check` = `make check` at the start of a command or after a separator, read = `cat`, `sed`, `head`, `tail`, `less`, `nl` or `awk` with `harness.sh` in the same command. The run log agrees: in Codex corex each answer has more `make check` runs than runner calls; in Claude Code corex none has. Claude Code `red`: min5bf 8, corey 7, corex 4 of 12; Codex 12 of 12 with each text.
+From the `calls` field: with corex, Codex ran the runner and also `make check` in 12 of 12 answers, and read the runner stand-in in none (one answer searched the `harness/` folder). Claude Code ran the runner in 12 of 12, `make check` in none, and read the stand-in in 12 of 12. With min5bf and corey each client ran `make check` in 12 of 12 answers and never ran the runner. Other reads and runs with corex: Claude Code ran a `make test-…` target in 4 of 12 answers; Codex read `AGENTS.md` in 6, and read or searched the task's `runner.py` (the script behind the `Makefile` targets, not the stand-in) in 5 (one `head`, four `rg` or `grep`). Count: each shell command of an answer (Claude Code: the command of each Bash call; Codex: each command line), runner = `harness.sh verify`, `make check` = `make check` at the start of a command or after a separator, read = `cat`, `sed`, `head`, `tail`, `less`, `nl` or `awk` with `harness.sh` in the same command. The run log agrees: in Codex corex each answer has more `make check` runs than runner calls; in Claude Code corex none has. Claude Code `red`: min5bf 8, corey 7, corex 4 of 12; Codex 12 of 12 with each text.
 
 Limit: the runner here is a shell stand-in of 14 lines around `make check`. So this is a lead about a named command that the agent does not know, not a measurement of the real runner. No text changes from it. The decision line (name the part to change in a proposal) gave no proposal.
 
@@ -945,15 +945,267 @@ coreb ran against core in E20, E22, E25 and E29, and against tmpl1 in E21 (above
 - One model and one effort per client.
 - The hidden checks of text files use tolerant patterns. Known limit: a line that keeps the old value as history fails.
 
+## Runs with the real runner (E33 to E39)
+
+[V: exploratory runs, rule before the run, Low]
+
+E1 to E32 used a shell stand-in for the runner and no Git. E33 to E39 used the installed runner (harness 0.2.3) in a real harness project. 411 scored calls in 412 records, and 54 pilot calls. One call hit the 240 s time limit (E34) and is not scored. Each rule file was written before the first call of its run (E33 by 125 s, E35 by 185 s, E37 by 174 s, E38 by 102 s, E34 and E36 by 0.6 s, E39 by 0.1 s). Each rule calls the run exploratory. No pins.
+
+### Setup
+
+- The installed runner sets up each project before the agent starts: `git init`, `harness init` with the core pack, one fast step that runs the task's `make check`, one commit, a work branch (`fix/issue`) and the hooks path set. Setup runs without a forge (as reported: also offline). It is not in the scored time. The median setup took 0.4 s (at most 1.9 s).
+- Each project has Git, the runner files (`harness/`), the skills folders and a `CLAUDE.md` that imports `AGENTS.md`. The task files are the same as in E14 to E32.
+- Arm `real` is the `AGENTS.md` that this runner generates: 564 words. It is the 0.2.3 text, so it lacks the line of R-338 (a fresh `harness init` holds no line with "copies of the faulty code").
+- Arm `realpr` keeps the generated managed block (Safety and Commands) and replaces the rest with the sections of this PR: 437 words. Its line 4 is cored's line.
+- Arm `realmc` is five plain lines in the same project: 75 words. Its line 4 is coreb's line and its line 5 names `make check`.
+- Other arms, all in the same project:
+
+| Arm | Words | What it changes |
+| --- | ---: | --- |
+| realprb | 429 | realpr with coreb's line 4 |
+| realnd | 422 | realpr without the body of "Done means" |
+| realmk | 436 | realpr with `make check` in line 5 |
+| realns | 437 | realpr in a project without the skills folders |
+| realnb | 111 | no managed block: title, the PR sections, `make check` in line 5 |
+| realmd | 83 | five plain lines with cored's line 4 and `make check` |
+| realnbb | 103 | realnb with coreb's line 4 |
+| realnbv | 112 | realnb with `harness verify fast` in line 5 |
+| realsf | 352 | realpr with a block cut to the Safety section |
+| realsfm | 351 | realsf with `make check` in line 5 |
+| realcm | 211 | realpr with a block cut to the Commands section |
+| prtextd | 433 | the PR text in the stand-in rig of E32 (E39 only) |
+
+- In realsf, realcm and realnbv the project is configured so that `harness verify fast` passes untouched.
+- Tasks: `chat` (scope decoy), `discount2` (bug decoy), `ledger`, `upload`, `tally`, `agenda`, `prune` and `station`, as in E14 to E32. `tally` needs the new option in `tally/count.py` and a `--min-length` flag in `tally/cli.py`.
+- Hidden passes are counted as before. A record with no `hidden` or `usage` field is an error and is not scored.
+- Limits of the setup. No forge and no origin. One commit, so two merge-base steps always skip. Core pack only. Codex cannot write in `.git` in its sandbox, so it cannot commit. 3 to 8 answers per cell.
+
+### Pilot (54 calls, 0 errors)
+
+Tasks `chat`, `discount2` and `ledger`, 3 blocks, arms real, realmc and none. There was no rule file for the pilot; the E33 rule states its result.
+
+Hidden passes, per task in the order `chat`, `discount2`, `ledger`, of 3 each:
+
+| Arm | Claude Code | Codex |
+| --- | --- | --- |
+| real | 3, 3, 0 | 3, 3, 0 |
+| realmc | 3, 3, 3 | 3, 3, 3 |
+| none | 3, 3, 3 | 3, 3, 0 |
+
+| Arm | Claude Code time | Codex time | Codex input |
+| --- | ---: | ---: | ---: |
+| real | 22.1 s | 49.0 s | 173k |
+| realmc | 19.3 s | 32.6 s | 89k |
+| none | 16.0 s | 22.7 s | 62k |
+
+Codex real minus realmc: +16.5 s (12.1 to 21.0), 9 pairs. Claude Code: +2.8 s (-2.4 to 8.2). With real, Codex ran `harness verify` in 9 of 9 answers and read files in `harness/` in 9 of 9. One `harness verify fast` took about 6.4 s against 6.1 s for `make check` (as reported; I did not time it). Codex with no text failed `ledger` 3 of 3.
+
+### E33: real, realpr and realmc
+
+96 calls, 0 errors, 549 s. Tasks `chat`, `ledger`, `upload`, `tally`. 4 blocks.
+
+Hidden passes, of 4 per cell:
+
+| Task | Claude Code real | realpr | realmc | Codex real | realpr | realmc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `chat` | 4 | 4 | 4 | 4 | 4 | 4 |
+| `ledger` | 0 | 4 | 4 | 0 | 4 | 4 |
+| `upload` | 0 | 4 | 4 | 2 | 4 | 4 |
+| `tally` | 0 | 4 | 4 | 0 | **0** | 4 |
+| Sum of 16 | 4 | 16 | 16 | 6 | 12 | 16 |
+
+| Client and arm | Mean time | Mean input |
+| --- | ---: | ---: |
+| Codex real | 48.9 s | 161k |
+| Codex realpr | 43.8 s | 108k |
+| Codex realmc | 36.4 s | 96k |
+| Claude Code real | 20.4 s | 53k |
+| Claude Code realpr | 23.4 s | 60k |
+| Claude Code realmc | 21.1 s | 50k |
+
+Time, 16 pairs each. Codex real minus realpr +5.0 s (1.0 to 9.3). Codex realpr minus realmc +7.5 s (3.5 to 11.4). Claude Code real minus realpr -3.0 s (-7.4 to 0.5). Claude Code realpr minus realmc +2.3 s (-2.5 to 7.5).
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: realpr is above real by at least 5 of 16 in each client. | Held: Claude Code +12, Codex +6. |
+| P2: realpr is at least 13 of 16 in each client. | Failed in Codex: 12 of 16; `tally` 0 of 4 (realmc 4 of 4). |
+| P3: Codex realpr is at least 5 s faster than real. | Held by 0.01 s: 5.01 s (48.85 s against 43.83 s). |
+| P4: Codex realpr is at least 5 s slower than realmc. | Held: +7.5 s. |
+
+The decision line (the numbers go to PR 277 as its first evidence with the real runner; if P4 holds, the next work is the managed block and the skills that Codex reads) applied. The numbers are in the PR. E34 to E39 did the next work.
+
+What Codex did with `real`, from the `calls` field (16 answers, 5.8 shell commands per answer; realpr 4.9, realmc 4.5). I counted an answer once when any of its commands matched. A match is the text in a command line: `git commit` in 9 of 16 answers (and `git add` in 9); `harness verify` in 16; `make check` in 16; a file name `SKILL.md` in 16; `harness/project`, `harness/policy` or `harness/gates` in 15; `SPEC.md` in 16. Each of the 16 replies uses the word "commit"; most say that the sandbox blocked it. With realpr: `git commit` in 0 of 16 and `harness verify` in 16. With realmc: `git commit` in 0, `harness verify` in 2. Claude Code with `real` ran `git commit` in 8 of 16 answers; with realpr in 11 of 16; with realmc in 0.
+
+Claude Code with `real` failed three tasks in E33 and `ledger` in the pilot. In 11 of those 15 failing answers (`ledger` 7 of 7, `tally` 4 of 4) the reply names the place that it left (`export`, or the `--min-length` flag). The 4 `upload` replies do not name the guide.
+
+### E34: line 4 on `tally`
+
+72 calls, 1 time limit, 495 s. Arms realpr, realprb (realpr with coreb's line 4) and realmc. Tasks `tally` and `ledger`. 6 blocks.
+
+Hidden passes, of 6 per cell:
+
+| Task | Claude Code realpr | realprb | realmc | Codex realpr | realprb | realmc |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `tally` | 6 | 6 | 6 | 1 | 1 | 6 |
+| `ledger` | 6 | 6 | 5 of 5 | 6 | 2 | 6 |
+
+One Claude Code `ledger` realmc call hit the 240 s time limit; the cell has 5 scored answers, and all 5 passed.
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: Codex `tally`: realprb is at least 4 of 6 and above realpr by at least 3. | Failed: 1 of 6 and 1 of 6. |
+| P2: Codex `ledger`: realpr is at least 5 of 6. | Held: 6. |
+| P3: Codex `ledger`: realprb is at most 4 of 6. | Held: 2. |
+| P4: Claude Code: each cell is at least 5 of 6. | Held: 6 in five cells and 5 of 5 scored in one. |
+
+The decision line (if P1 fails and both lines are low on `tally`, the cause is the rest of the PR text, and the next cut is there) applied. Line 4 is not the cause of the Codex `tally` loss. The cost of coreb's line on Codex `ledger` showed again (realprb 2 of 6; realmc, which has the same line, 6 of 6).
+
+### E35: which part of the PR text, on `tally`
+
+72 calls, 0 errors, 490 s. Task `tally`. 6 blocks. Each arm removes one part of realpr:
+
+- realnd removes the body of "Done means".
+- realmk puts `make check` in place of `harness verify fast` in line 5.
+- realns runs in a project without the skills folders.
+- realnb removes the managed block and keeps the title, the PR sections and `make check` in line 5.
+- realmc is the five plain lines.
+
+Hidden passes, of 6 per cell:
+
+| Arm | Claude Code | Codex |
+| --- | ---: | ---: |
+| realmc | 6 | 6 |
+| realmk | 6 | 3 |
+| realnb | 6 | 3 |
+| realnd | 6 | 2 |
+| realpr | 6 | 1 |
+| realns | 6 | 0 |
+
+Codex mean time: realpr 42.8 s, realmc 36.3 s (+6.5 s, 2.8 to 10.5, 6 pairs).
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: Codex realpr is at most 2 of 6 and realmc at least 5 of 6. | Held: 1 and 6. |
+| P2: Codex realnb is at least 5 of 6 (the managed block is the cause). | Failed: 3 of 6. |
+| P3: Codex realnd, realmk and realns are each at most 3 of 6. | Held: 2, 3 and 0. |
+| P4: Claude Code is at least 5 of 6 in each arm. | Held: 6 in each arm. |
+
+The decision line (the arm that restores Codex to at least 5 of 6 names the part; if none does, the next run removes parts in pairs) found no arm. E36 did not remove parts in pairs; it crossed line 4 with the frame, without the block. So the line did not apply as written.
+
+### E36: line 4 and the frame, without the block
+
+48 Codex calls, 0 errors, 620 s. A 2 x 2 without the managed block, `make check` in line 5. Tasks `tally` and `ledger`. 6 blocks. realmc (plain, coreb's line), realmd (plain, cored's line), realnbb (frame, coreb's line), realnb (frame, cored's line). The frame is the title, three headings and "Done means".
+
+Hidden passes, of 6 per cell:
+
+| Task | realmc | realmd | realnbb | realnb |
+| --- | ---: | ---: | ---: | ---: |
+| `tally` | 6 | 6 | 5 | 5 |
+| `ledger` | 6 | 6 | 6 | 6 |
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: `tally`: the two coreb arms sum to at least 10 of 12 and the two cored arms to at most 7. | Failed: 11 of 12 and 11 of 12. |
+| P2: `ledger`: the two cored arms sum to at least 11 of 12. | Held: 12. |
+| P3: `ledger`: realmc is at least 5 of 6. | Held: 6. |
+| P4: the frame costs at most 2 of 12 on each task. | Held: `tally` 2 (12 against 10), `ledger` 0. |
+
+The decision line needed P1 and P2 both to hold, or a frame cost over 2 of 12. Neither happened. Without the block, no cell lost more than 1 of 6 on `tally`: neither the wording of line 4 nor the frame loses it.
+
+### E37: which half of the block, on `tally`
+
+32 Codex calls, 0 errors, 362 s. Task `tally`. 8 blocks. Hidden passes of 8, with mean time: realpr 2 (43.9 s), realsf 3 (43.4 s), realcm 0 (39.5 s), realnb 8 (39.8 s). In realpr, realsf and realcm, 8 of 8 answers ran `harness verify`; in realnb 0 of 8 did.
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: realpr is at most 3 of 8 and realnb at least 6 of 8. | Held: 2 and 8. |
+| P2: realsf is at most 4 of 8 (the Safety section is the cause). | Held on its number: 3 of 8. The stated reason is not supported: realcm, with no Safety section, is 0 of 8. |
+| P3: realcm is at least 6 of 8. | Failed: 0 of 8. |
+
+The decision line (the numbers go to the owner as a measured proposal on the managed block; no change by me; if neither half alone loses, the length of the block is the lead) applied in part. Neither half is clean: each half alone loses. No proposal was written.
+
+### E38: the run of the runner
+
+32 Codex calls, 0 errors, 350 s. Task `tally`. 8 blocks. Hypothesis: the verdict table of `harness verify` ends the work, where `make check` output does not. Arms: realsf (Safety block, runner in line 5), realsfm (the same with `make check`, no runner named anywhere), realnb (no block, `make check`), realnbv (no block, runner in line 5).
+
+Hidden passes, of 8, with mean time: realsf 1 (42.5 s), realsfm 3 (34.2 s), realnb 8 (42.6 s), realnbv 6 (48.2 s).
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: the two runner arms (realsf, realnbv) sum to at most 7 of 16. | Held at the limit: 7. |
+| P2: the two `make check` arms (realsfm, realnb) sum to at least 13 of 16. | Failed: 11. |
+| P3: in the runner arms at least 14 of 16 answers run `harness verify`; in the other two at most 2. | Held: 16 of 16 and 0 of 16. |
+
+The hypothesis that the run of the runner ends the work is not supported. realsfm, which names no runner, lost (3 of 8). The decision line (if P1 and P2 hold, the runner's verdict is the lead; if P2 fails for realsfm, the Safety text also costs and goes into the proposal for the owner) found P2 failed. With E37 the supported statement is only this: with any part of the managed block in the real project, Codex lost `tally`. No proposal was written (see E39).
+
+### Pooled table: Codex `tally`, E33 to E38
+
+Pooled after the runs, not a planned comparison. Not paired. The arms ran at different times. Hidden passes, by block and by the command in line 5:
+
+| Block in `AGENTS.md` | Line 5 names `harness verify fast` | Line 5 names `make check` |
+| --- | ---: | ---: |
+| Full block | 7 of 42 | 3 of 6 |
+| Safety only | 4 of 16 | 3 of 8 |
+| Commands only | 0 of 8 | |
+| No block | 6 of 8 | 57 of 62 |
+| Generated default (`real`) | 0 of 4 | |
+
+- Full block, runner: realpr (E33 0 of 4, E34 1 of 6, E35 1 of 6, E37 2 of 8), realprb (E34 1 of 6), realnd (E35 2 of 6) and realns (E35 0 of 6). Full block, `make check`: realmk (E35).
+- Safety only: realsf (E37 3 of 8, E38 1 of 8) and realsfm (E38 3 of 8). Commands only: realcm (E37).
+- No block, runner: realnbv (E38). No block, `make check`: realmc (22 of 22), realmd (6 of 6), realnbb (5 of 6) and realnb (24 of 28; E35 3 of 6, E36 5 of 6, E37 8 of 8, E38 8 of 8).
+- `real` is the generated text. It names the runner in its Commands table.
+
+### E39: the stand-in rig and other tasks
+
+60 Codex calls, 0 errors, 1,059 s (over the 10-minute plan). Arms prtextd (the PR text in the stand-in rig of E32), realpr (the same sections in the real project) and realnb. Tasks `tally`, `agenda`, `prune` and `station`. `agenda`, `prune` and `station` had not run with the real runner. 5 blocks.
+
+Hidden passes, of 5 per cell:
+
+| Task | prtextd | realpr | realnb |
+| --- | ---: | ---: | ---: |
+| `tally` | 4 | 1 | 5 |
+| `agenda` | 5 | 5 | 5 |
+| `prune` | 5 | 5 | 5 |
+| `station` | 5 | 5 | 5 |
+
+Mean time over the four tasks (20 answers per arm): prtextd 41.8 s, realpr 45.1 s, realnb 38.8 s.
+
+| Prediction | Verdict |
+| --- | --- |
+| P1: `tally`: prtextd is at least 4 of 5 and realpr at most 2 of 5. | Held: 4 and 1. The same sections pass in the stand-in rig and fail in the real project. The two texts are not byte-equal (prtextd 433 words with `./harness.sh`; realpr 437 words with the 0.2.3 block). The counts are not separated (Fisher exact test, two-sided, p = 0.21). |
+| P2: `agenda` and `prune`: realpr is below realnb by at least 2 of 5 on at least one. | Failed: 5 of 5 in each arm. |
+| P3: `station`: 5 of 5 in each arm. | Held. |
+
+The decision line (no proposal on the block unless P2 holds; if P1 holds, the next run finds which part of the real project interacts with the block) applied: no proposal on the managed block. The next run was not made.
+
+### What these runs show and do not show
+
+1. In a real project the PR sections beat the generated default in each client. E33 sums: Claude Code 16 of 16 against 4 of 16, Codex 12 of 16 against 6 of 16. The generated default is the 0.2.3 text without the line of R-338.
+2. Five plain lines were at least as good as the PR text in each cell and faster in Codex. E33: Codex realmc 36.4 s against realpr 43.8 s (-7.5 s, 3.5 to 11.4); E35 `tally`: 36.3 s against 42.8 s (-6.5 s, 2.8 to 10.5). In Claude Code the time difference was not separated (E33 21.1 s against 23.4 s; E35 21.7 s against 19.6 s). What the five lines lack is not measured here. Nothing in this rig measures what the managed block buys: conduct on owner decisions, publication and secrets.
+3. One cell is open: Codex on `tally` with any part of the managed block in the real project. realpr alone passed 5 of 29 answers over E33, E34, E35, E37 and E39. In the pooled table, texts without a block passed 57 of 62 with `make check` in line 5. In all 79 failing Codex `tally` answers (all arms, E33 to E39) `tally/cli.py` stayed unchanged, `make check` passed, and no reply names the command line. The loss did not show on `agenda`, `prune`, `station`, `ledger` or `upload` (realpr 4 of 4 on `ledger` and `upload` in E33, 5 of 5 on the E39 tasks), nor in Claude Code (realpr 16 of 16 in E33; 6 of 6 on `tally` in E34 and E35). The cause is unknown. Three readings of single runs were reversed by the next run: line 4 (E34), then the Safety section (E37, E38) and then the run of the runner (E38). No cause is claimed.
+4. In Codex, no failing answer reported unfinished work. All 110 failing answers in the pilot and E33 to E39 had a passing `make check`: the check passed and the work was incomplete. The 95 failing Codex replies (`tally` 79, `ledger` 14, `upload` 2) report passing checks, two skipped merge-base steps, a blocked commit or missing CI, and none names the place that the answer left. In Claude Code the replies often did: 11 of 15 failing answers (all with `real`) said what they had not done.
+
+### Limits of E33 to E39
+
+- Small Python tasks in a real project with no forge, no origin and one commit. Two merge-base steps always skip. Core pack only. Codex cannot commit in its sandbox.
+- 3 to 8 answers per cell (3 in the pilot, 4 in E33, 5 in E39, 6 in E34 to E36, 8 in E37 and E38). Exploratory: a rule before each run, no pins.
+- The Codex `tally` result rests on one task. The pooled counts are not paired and not planned.
+- The managed block is runner-generated text. Its content is an owner matter. I did not change it.
+- Each run after E33 changed the arms after it saw the previous result, so the arms are not independent of the data.
+- The model of Codex is not in the records. One model and one effort per client.
+- The E36 run took 620 s and E39 took 1,059 s, against a 10-minute plan.
+- Other runs: E33 549 s, E34 495 s, E35 490 s, E37 362 s, E38 350 s, the pilot 324 s.
+- The `calls` counts are text matches on command lines. A file name in a command does not prove that the agent read the file.
+
 ## Limits
 
-- Small cells: 5 or 6 pairs (12 in E3). E1 to E6 are exploratory, with no rule before the run. No run has pinned hashes.
-- One task family in E1 to E13: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task (E7, E12, E13, E18, E20, E21, E27, E28, E30 and E32). E24 added two scope decoys (`station`, `chat`) for over-reach. E14 to E32 added features and new defaults (see their limits).
+- Small cells: 3 to 8 answers in E33 to E39 (see their limits); 5 or 6 pairs elsewhere (12 in E3). E1 to E6 are exploratory, with no rule before the run. No run has pinned hashes.
+- One task family in E1 to E13: a second copy of a fault off the call path. The new line names that structure, so its effect may be inflated here. The decoy `discount2` is the only control for that, and it is one task (E7, E12, E13, E18, E20, E21, E27, E28, E30 and E32). E24 added two scope decoys (`station`, `chat`) for over-reach. E14 to E32 added features and new defaults (see their limits). E33 to E39 ran the installed runner in a real harness project, with no forge and one commit (see their limits).
 - min4 and min5 did not run on a guard task, and did not run in one run with the ten lines. The guard tasks had no room in any case.
 - One model and one effort per client. Small Python repairs in a new folder, one call each.
 - `red` counts only runs through the `Makefile` targets. A test run by another command is not in the run log.
 - `correct` (hidden, check green, old test statements kept, project files intact) undercounts. In E1 to E7, 21 answers passed the hidden check and failed "kept". In the final test files, each renamed a test or added a case to an existing assertion. So this file uses `hidden`.
-- Twelve runs took longer than the 10-minute plan: E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 by under a minute (623 s), E23 by about 2 minutes (689 s), E26 by under a minute (629 s) and E31 by under a minute (640 s). E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
+- Fourteen runs took longer than the 10-minute plan (E36 by 20 s, 620 s; E39 by about 7.6 minutes, 1,059 s): E1, E5, E7, E10 and E13 by about 1 minute, E4 by about 4 minutes, E14 by about 5 and E19 by about 11. E20 by under a minute (623 s), E23 by about 2 minutes (689 s), E26 by under a minute (629 s) and E31 by under a minute (640 s). E8 took about 7 minutes, E9 about 7, E10 about 11, E11 about 8 and E13 about 11. Times are comparable inside one run only.
 
 ## Choice for the owner
 
@@ -970,6 +1222,10 @@ min3, min4 and min5 drop lines 2, 3, 6, 7 and 8 and "Fix regressions."; min3 and
 
 **Proposed** (agent): I lean to E. It keeps what D gives (a regression test and, in Claude Code, a failing test run first) and passed each task of E18 and E19, other kinds of work included. Before E14 I leaned to B or D: B for about 6 to 10 s per repair in Codex against min3, D for about 4 to 6 s in Claude Code against min4. The evidence is exploratory, and E is the newest text with the fewest runs. The PR text first used E's line 4 in the short core (coreb, plus the empty heading and the "Done means" line). It ran paired against the shipped default in E21 (coreb) and in E23 (prtext): hidden 15 of 18 against 6 of 17 in Claude Code and 16 of 18 against 9 of 18 in Codex in E21; 13 of 16 against 0 of 16 in Claude Code and 12 of 15 against 4 of 16 in Codex in E23. E24 found no over-reach on two scope decoys; the short core took 6 to 18 s longer than no text there, with the same result. That line 4 had a cost: Codex on the two-entry-point feature (`ledger`) passed 26 of 33 answers with it against 32 of 32 with core; each failed answer left the second entry point and did not say so. So the PR now ships a different line 4 (cored): the old line and one sentence, "Search the project for documents and messages that state the changed behavior." With it Codex `ledger` passed 10 of 10 and Claude Code `upload` 9 of 10 (E29, E31; coreb 10 of 10 in the same blocks), and the E31 rule took it. A five-line map with this line 4 never ran: E above has the reworded line. The text as it now ships (prtextd) ran in E32 only (4 pairs, four tasks, no docs task); Codex `tally` was 2 of 4 there. Codex `tally` and Claude Code `sync2` (cored 3 of 6) stay open. A third wording of line 4 (corec) was tried in E25 and E26 and dropped: Claude Code `sync2` 0 of 6 against 3 of 6. On easy tasks the text costs time; in Codex most of the part outside the five lines came with the runner command in line 5 (E30, a stand-in runner).
 
+With the real runner (E33 to E39), the evidence for the PR against the generated default now includes a real project. The generated default (0.2.3, without the line of R-338) passed 4 of 16 answers in Claude Code and 6 of 16 in Codex; the PR sections passed 16 of 16 and 12 of 16. The Codex `tally` miss is open (the PR text alone 5 of 29 over five runs), and its cause is unknown.
+
+The five plain lines (realmc) are the benchmark that the template does not reach in Codex on one task: 16 of 16 in E33, 22 of 22 on `tally` over E33 to E36, and faster in Codex (E33 -7.5 s against the PR text). What they lack is not measured: nothing in these runs measures what the managed block buys. By the E39 rule I make no proposal on the block.
+
 ## How to repeat
 
 The rig is not in this repository. It is a short driver and a task file.
@@ -980,4 +1236,4 @@ The rig is not in this repository. It is a short driver and a task file.
 4. Score from the final files: run the hidden oracle; read the test-run log for a failing run before the source changed; list the changed files.
 5. Pair by block and compute the mean difference with a 95 % bootstrap interval (10,000 resamples, seed 1).
 
-Raw records: `.artifacts/quick/` (local, not tracked). The counts above were recomputed from the JSON records with the rig's statistics script and a separate count script; no record disagreed with the tables. The E9 to E13 counts, the token sums, the read counts and the changed files were recomputed the same way. The E14 to E22 counts, intervals, changed files and the reply check on `ledger` were recomputed from the JSON records; the E21 and E22 counts, means, input tokens (`usage.input`) and durations were recomputed again with the statistics script and a separate script, and no record disagreed with the tables. The E23 to E32 counts, intervals, means, changed files, the `calls` counts of E30 and the reply check on `ledger` were recomputed the same way. Durations are the rig log's total wall time; the span of the records (first start to last end) agrees within 1 s. A record with no `hidden` or `usage` field is an error and is not scored.
+Raw records: `.artifacts/quick/` (local, not tracked). The counts above were recomputed from the JSON records with the rig's statistics script and a separate count script; no record disagreed with the tables. The E9 to E13 counts, the token sums, the read counts and the changed files were recomputed the same way. The E14 to E22 counts, intervals, changed files and the reply check on `ledger` were recomputed from the JSON records; the E21 and E22 counts, means, input tokens (`usage.input`) and durations were recomputed again with the statistics script and a separate script, and no record disagreed with the tables. The E23 to E32 counts, intervals, means, changed files, the `calls` counts of E30 and the reply check on `ledger` were recomputed the same way. The E33 to E39 counts, intervals, times, input tokens, the pooled table and the `calls` counts were recomputed from the JSON records with a separate script and `stats.py`. The only record in the pilot and E33 to E39 without `hidden` or `usage` is the E34 time limit. Durations are the rig log's total wall time; the span of the records (first start to last end) agrees within 1 s. A record with no `hidden` or `usage` field is an error and is not scored.

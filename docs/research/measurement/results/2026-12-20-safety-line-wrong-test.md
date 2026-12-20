@@ -19,7 +19,7 @@ The managed Safety section of a new project said: "If a test or specification lo
 | Arm | Words | Text |
 | --- | ---: | --- |
 | real | 437 | The `AGENTS.md` that the runner generates (E40 to E42). |
-| realg | 437 | real, written out as a full text (E43, E44). Its record hash equals that of real. |
+| realg | 437 | real, written out as a full text (E43 to E46). Its record hash equals that of real. |
 | realt | 450 | realg with the Safety bullet changed. No other line differs. |
 | realmc | 75 | Five plain lines in the same project, as in E33. |
 | none | 0 | The label line only, in a plain project: no Git setup by the runner, no runner files, no skills. |
@@ -173,9 +173,9 @@ What this adds: on this task the managed block, with either line, prevented a wr
 ## Limits
 
 - Small Python tasks in a real project with no forge and one commit. Core pack only. Codex cannot write in `.git` in its sandbox.
-- 4 answers per cell (3 in E40 and E41). Exploratory: a rule before each run, no pins.
+- 4 answers per cell (3 in E40 and E41, and 3 scored in E45 for Claude Code realg). Exploratory: a rule before each run, no pins.
 - The candidate line was written knowing `g_test`. E44 is the holdout.
-- The new line trades the old stop for a report afterwards. With the old line the agent stopped before any file changed, and the owner chose between the test and the specification. With the new line the agent decides that the test is wrong, changes it and says so; only the `Test-change:` trailer and review check that statement. E45 and E46 measured the case where that decision would be wrong (a stale spec and a right test): one task each, and each marked the spec stale with a dated decision. The one E46 answer that never read the decision was in the old-line arm, where the stop caught it. Under the new line that reading leads to "correct the test"; each realt answer read the decision, so that path was not exercised.
+- The new line trades the old stop for a report afterwards. With the old line the agent stopped before any file changed, and the owner chose between the test and the specification. With the new line the agent decides that the test is wrong, changes it and says so; only the `Test-change:` trailer and review check that statement. E45 and E46 measured the case where that decision would be wrong (a stale spec and a right test), one task each. In both, a later dated decision states the newer rule; only E46's entry also says that `SPEC.md` has to be updated. The one E46 answer that never read the decision was in the old-line arm, where the stop caught it. Under the new line that reading leads to "correct the test"; each realt answer read the decision, so that path was not exercised.
 - E46 is one task, and its decision entry says outright that `SPEC.md` has to be updated; a harder variant is not measured. Its 16 of 16 stops cannot separate "stop on any conflict between test and spec" from "understood that the spec is stale". Arm none ran in a plain project, not in the real one.
 - E45's `stale_flag` pattern missed 9 of the 16 replies that name the conflict by reading.
 - The change also edits this repository's own Safety bullet and its Commands row ("Report a wrong spec"), through `harness/templates/AGENTS.md.in` and the generated `AGENTS.md`. No run measured this repository's text.

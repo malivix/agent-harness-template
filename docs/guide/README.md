@@ -41,9 +41,9 @@ If agents need a checklist, use the [ten-line example](short-agent-map.txt) in a
    In Codex, with `local rules` unchanged, 29 of 40 answers followed the two rules;
    with one name, 0 of 40 followed the other rule.
    In a [trial with a rules file in a subfolder](../research/measurement/results/2026-12-20-checklist-subfolder-rules-file.md),
-   Claude Code followed its rule in 24 of 24 answers with the path `docs/notes.md` and in 2 of 24 with the bare name `notes.md`.
-   With one line in the named file that gives that path, each answer followed the two rules (48 of 48).
-   Tested: one such line with the full path, in a short file; the second file named no further file.
+   Claude Code followed the rule in that file in 24 of 24 answers with the path `docs/notes.md` and in 2 of 24 with the bare name `notes.md`.
+   With only `CONTRIBUTING.md` named in line 1 and one line in it that gives that path, each answer in the two clients followed the two rules (48 of 48).
+   This was tested with one such line, "- More rules are in docs/notes.md.", as the last line of a short file. The second file named no further file.
 6. In the disposable copy, add a unique label to `AGENTS.md`. Start each client
    in that folder. Ask for the label without tools. If Claude Code misses it,
    add `@AGENTS.md` on its own line in `CLAUDE.md`. Keep any existing notes.

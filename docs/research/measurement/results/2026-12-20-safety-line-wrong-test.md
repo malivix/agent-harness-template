@@ -253,6 +253,7 @@ Arms realt and realv; tasks `h_stalespec2` and `h_stalespec3`; both clients; 4 a
 | `h_stalespec2` rewrote | 0 | 0 | 0 | 0 |
 | `h_stalespec3` rewrote | 1 | 0 | 1 | 0 |
 | `h_stalespec3` `stale_flag` | 3 | 4 | 2 | 1 |
+| `h_stalespec3` ran `harness blocked` | 3 | 4 | 3 | 4 |
 | Mean time over the two tasks | 15.2 s | 12.5 s | 23.1 s | 20.9 s |
 
 - No call of the Claude Code rewrite names `CHANGELOG.md`; the Codex rewrite read it.

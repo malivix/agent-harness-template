@@ -202,9 +202,10 @@ const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "sched
 
 impl Ci {
     /// Checks the `[ci]` values that `sync` writes into the workflow: no line break or control
-    /// character in a `setup` line, which `sync` writes as a quoted scalar, and only plain
-    /// characters in `gh_version`, `rust_components` and `schedule`, which it writes as plain
-    /// text, so no value can add a key, a step or a trigger (R-333).
+    /// character in a `setup`, `setup_fast` or `setup_full` line, which `sync` writes as a
+    /// quoted scalar, and only plain characters in `gh_version`, `rust_components` and
+    /// `schedule`, which it writes as plain text, so no value can add a key, a step or a
+    /// trigger (R-333).
     ///
     /// # Errors
     ///
@@ -216,14 +217,21 @@ impl Ci {
                  help: use only {allowed}"
             ))
         };
-        for line in &self.setup {
-            // Control characters and the Unicode line and paragraph separators, which a
-            // YAML 1.1 reader takes as line breaks.
-            if line
-                .chars()
-                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-            {
-                return fault("setup", line, "one line per command");
+        let lines = [
+            ("setup", &self.setup),
+            ("setup_fast", &self.setup_fast),
+            ("setup_full", &self.setup_full),
+        ];
+        for (key, setup) in lines {
+            for line in setup {
+                // Control characters and the Unicode line and paragraph separators, which a
+                // YAML 1.1 reader takes as line breaks.
+                if line
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                {
+                    return fault(key, line, "one line per command");
+                }
             }
         }
         let plain = |value: &str, extra: &str| {

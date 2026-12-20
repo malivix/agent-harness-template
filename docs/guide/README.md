@@ -434,7 +434,7 @@ See [layouts.md](../../packs/docs/project/docs/layouts.md) for workspace checks.
    See the [JUnit trial](../plans/active/production-readiness.md#can-a-retry-use-another-attempts-report).
    For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover.
    If no unit changed, try `--all-units`. A [path filter](../plans/active/production-readiness.md#can-a-stopped-verifier-change-a-later-result) can still skip the test. Confirm each affected result.
-   The installed pre-commit hook runs `harness verify fast --staged --pre-commit`: the in-process checks and the format step. Tests and lint run in `harness verify fast` and CI.
+   The installed pre-commit hook runs `harness verify fast --staged --pre-commit`: the in-process checks except `commits` (it judges commits that exist, so a fix to an earlier message is not blocked) and the format step. Tests and lint run in `harness verify fast` and CI.
    An upgraded project adds `pre_commit = true` to its format step in `harness/gates.toml`; without it the hook runs only the built-in checks.
 6. In Git, use a Conventional Commits header. If `[commits] harness_change_globs` lists paths, add a `Harness-change:` trailer to a commit that changes one; a new project lists none (R-344).
 7. On GitHub, push your branch and open a pull request. Use `review-change` for independent review in all layouts.

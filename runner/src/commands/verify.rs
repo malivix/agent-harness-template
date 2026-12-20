@@ -140,7 +140,7 @@ struct Options {
     filter: Vec<String>,
     /// The `--skip` IDs: every step of the tier but these runs. Another CI job runs them.
     skip: Vec<String>,
-    /// `--pre-commit` plans only the in-process checks and the steps marked `pre_commit`.
+    /// `--pre-commit` plans the in-process checks but `commits`, and the steps marked `pre_commit`.
     selection: Selection,
     /// `--shard <k>/<n>`: this run is shard `k` of `n`, and each planned program step with
     /// `shard_args` gets them ([`with_shard`]).

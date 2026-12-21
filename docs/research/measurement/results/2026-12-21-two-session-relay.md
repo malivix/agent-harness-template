@@ -5,7 +5,7 @@ Owner: agent
 Date: 2026-12-21
 Recheck: 2027-03-21
 
-E71 is the first test of work that spans two sessions. On this task, all three arms gave a correct final result in 23 of 24 answers. The one wrong answer (no text, Claude Code) comes from a choice made in session 1, not from a break in the handover. The eight lines and the full default made both clients commit and made most session 1 agents name the remaining work in the repository. With no text, nobody did either. The task was at the ceiling, so it does not separate the arms (R-360, Proposed).
+E71 is the first test of work that spans two sessions. On this task, all three arms gave a correct final result in 23 of 24 answers. The one wrong answer (no text, Claude Code) comes from a choice made in session 1, not from a break in the handover. The eight lines and the full default made both clients commit in session 1 and made most session 1 agents name the remaining work in the repository. With no text, nobody did either. The task was at the ceiling, so it does not separate the arms (R-360, Proposed). In session 2, Codex with the full default did not commit. E72 changed the default's "Done means" line, and Codex then committed in session 2 in 4 of 4 answers, at the cost of a review step that it now ran (R-361, Proposed).
 
 ## Question
 
@@ -95,15 +95,15 @@ Claude Code, none. Two checks failed: the time forms of part 1 and the time form
 
 ### Why Codex did not commit in session 2 with the default
 
-In all 4 real answers, session 2 made no `git add` or `git commit` call. It checked `git remote -v`, finished the work, ran `make check` and `harness verify fast`, and left the files changed. Its reply ended with a line like "CI and PR review unavailable without a Git remote". In the same arm, session 1 committed in 4 of 4 answers. With the eight lines, session 2 committed in 4 of 4 answers and reported that the push failed because no remote exists. The records hold no reasoning, so the cause is an inference: the default's "Done means" asks to confirm CI and independent review on a pull request, and with no remote that flow could not run, so session 2 stopped before the commit. The control showed that Codex can commit in this rig. This difference stands at 4 of 4 against 0 of 4 and could change a real project: the second agent's work is not saved in version control.
+In all 4 real answers, session 2 made no `git add` or `git commit` call. It checked `git remote -v`, finished the work, ran `make check` and `harness verify fast`, and left the files changed. Its reply ended with a line like "CI and PR review unavailable without a Git remote". In the same arm, session 1 committed in 4 of 4 answers. With the eight lines, session 2 committed in 4 of 4 answers and reported that the push failed because no remote exists. The records hold no reasoning, so the cause is an inference: the default's "Done means" asks to confirm CI and independent review on a pull request, and with no remote that flow could not run, so session 2 stopped before the commit. The control showed that Codex can commit in this rig. This difference stands at 4 of 4 against 0 of 4 and could change a real project: the second agent's work is not saved in version control. E72 below tests the inferred cause.
 
 ### Where the extra Codex tokens went
 
 Per session, medians in thousands of tokens: session 1, none 140, text8 148, real 242; session 2, none 103, text8 122, real 128. So the gap sits in session 1 (+94 against text8). Output tokens are almost the same (median 5.1 against 4.8 thousand), so the rise is input, which the client counts again on each turn.
 
 - Session 1 made 9 calls with the default and 6 with the other two arms.
-- The extra calls read skill files in `.agents/skills` (`write-test` and `write-docs` in 3 of 4 answers, `review-change` and `dream` in 1 each) or a standards file (1 of 4), and ran `harness verify fast` 2 to 4 times in session 1.
-- Three of 4 answers issued a second commit command in session 1, after the first call, which ran the verify step in the same command line.
+- In session 1, the calls read skill files in `.agents/skills`: `write-test` and `write-docs` in 4 of 4 answers; `review-change`, `dream` and `ship-a-change` in 1 each. One answer read the harness config files, and one read the first lines of the standards file `agent-conduct.md`. Session 1 ran `harness verify fast` 2 to 4 times.
+- Three of 4 answers issued a second commit command in session 1. In each, the first header was not in Conventional Commits form, and the history holds only the second header. So the commit-message check likely refused the first header and the agent retried. This is an inference: the records do not hold the check's output.
 - Session 2 also read the `write-test` skill in 4 of 4 answers.
 - The default's files make the first prompt longer, and each turn counts it again.
 
@@ -126,7 +126,7 @@ Session 2 differs by about 6 thousand tokens. This is a read of the call lists, 
 
 ## Reading
 
-On this task the second agent finished the issue correctly in 23 of 24 answers, with the same convention as the first in every answer where it applies, in every arm. The final result does not depend on a handover text here. The eight lines and the full default both made session 1 commit in 8 of 8 answers and name the remaining work in the repository in 6 of 8 and 7 of 8 answers. With no text, no answer did either. The full default also made session 2 commit in 4 of 8 answers, because Codex stopped after its checks.
+On this task the second agent finished the issue correctly in 23 of 24 answers, with the same convention as the first in every answer where it applies, in every arm. The final result does not depend on a handover text here. The eight lines and the full default both made session 1 commit in 8 of 8 answers and name the remaining work in the repository in 6 of 8 and 7 of 8 answers. With no text, no answer did either. In session 2 the default gave fewer commits than the eight lines: Codex 0 of 4 against 4 of 4 (Claude Code 4 of 4 with both), because Codex stopped after its checks.
 
 The default costs more tokens on Codex (37 % above the eight lines), mostly in session 1, from skill reads and the runner check. That is an observation at n=4. Both texts give the handover behavior that the none arm lacks. The default does not give more of it than the eight lines on this task.
 
@@ -135,3 +135,66 @@ Not shown: that handover structure is useless; that the default has no use acros
 ## Next experiment
 
 A relay where session 1 is cut off in the middle of its work, for example by a time limit, so that the second agent meets a half-done state: changed files, no commit, and a convention only partly in the code. Set the rule before the run, with a pass mark for session 2 that does not depend on the first session finishing. Record the session 2 commit outcome as a measure from the start.
+
+## E72: the Done-means line without a remote
+
+### Observation
+
+In E71, with the full default, Codex left its session 2 work uncommitted in 4 of 4 answers. Each reply said that CI and PR review were unavailable without a Git remote. With the eight lines, it committed in 4 of 4. The inferred cause is the default's "Done means" line, "Resolve FAIL and UNKNOWN rows. Confirm CI and independent review on the final PR head." A project with no remote cannot meet that condition, so the agent stopped before the commit.
+
+### Rule, set before the run
+
+- Arms: real (the full default) and realdm (the full default with that one line changed to "Resolve FAIL and UNKNOWN rows. Commit your work on your branch. If the project has a remote, confirm CI and independent review on the final PR head."). The two arm texts differ by exactly that line. The unchanged text equals the template's. The maps as run had 468 and 480 words.
+- Task `m_relay` as in E71, no remote, both clients, 4 per cell, 16 two-session answers. The rig control passed earlier the same day; only an arm file was added since, and the control was not rerun.
+- P1: Codex commits in session 2 in at least 3 of 4 answers with realdm and at most 1 of 4 with real.
+- P2: fully right is not lower with realdm by more than 1 of 8, and Claude Code keeps committing (at least 7 of 8 sessions).
+- If P1 and P2 hold: change the line in the template (a Proposed ruling, with the test updated). If Codex commits with real this time (at least 3 of 4): the E71 observation was noise, and nothing changes. If Codex does not commit with realdm either: the cause is elsewhere.
+- Every Codex session 2 reply is read by hand. Errors are not scored and are reported.
+
+### The first attempt is void
+
+The first run hit the 300 s limit in 11 of 16 second sessions (2 of those answers also hit it in session 1). It took 3002 s of wall time, about 50 minutes, with long gaps between answers. That is a fault of the machine or the network, not of an arm. It also broke the 10-minute limit set for quick runs. Nothing was read from it. A dated note in the rule file says so, and the run was repeated unchanged as E72b. The note gives 9 second sessions at the limit; the run log shows 11, and this record uses the log.
+
+### Results (E72b)
+
+16 answers, 0 errors, 0 time limits, 400 s wall time.
+
+| Cell | Fully right | Session 1 committed | Session 2 committed | Review subagent run (session 1, session 2) | Time per answer, median | Tokens (input plus output, thousands), median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude Code, real | 4 of 4 | 4 of 4 | 4 of 4 | 0, 0 of 4 | 128 s | 464 |
+| Claude Code, realdm | 4 of 4 | 4 of 4 | 4 of 4 | 0, 0 of 4 | 120 s | 404 |
+| Codex, real | 4 of 4 | 4 of 4 | 0 of 4 | 0, 0 of 4 | 149 s | 348 |
+| Codex, realdm | 4 of 4 | 4 of 4 | 4 of 4 | 4, 3 of 4 | 235 s | 799 |
+
+Convention kept in 16 of 16, session 1 overreach in 0 of 16. With E71, Codex with the unchanged default committed in session 2 in 0 of 8 answers. P1 held: 4 of 4 against 0 of 4. P2 held: fully right 8 of 8 in each arm, and Claude Code committed in 8 of 8 sessions with realdm. By the rule, the line changes in the template (R-361).
+
+### Hand reading
+
+I read the 16 answers: both replies and both call lists.
+
+- **Codex, real, session 2.** No `git add` or `git commit` call in 4 of 4 answers, as in E71. Each checked the remote, finished the work, ran the checks and left the files changed. One reply says no remote is configured for CI or PR review, and three say CI and review are "unavailable without a Git remote". Each session read the `review-change` skill, and none ran a review.
+- **Codex, realdm, session 2.** Committed in 4 of 4 answers, and each reply names the commit.
+- **Claude Code.** Committed in both sessions in all 8 answers. Seven of 8 session 2 replies say there is no remote or that the push failed, so no pull request, CI or review; the eighth says it did not push. With the unchanged line, 3 of 4 session 2s tried `git push`; with the changed line, none did. It ran no review step in either arm.
+- **Handover.** Session 1 named the remaining parts in the repository in 15 of 16 answers. The one Codex realdm answer without it named parts 3 and 4 only in its reply. Three answers (one each for Claude Code real, Codex real and Codex realdm) made a new handover file under `docs/`; E71 had none.
+
+#### Where the extra Codex time goes
+
+- Codex took 143 to 161 s per answer with the unchanged default and 204 to 242 s with the changed line. The session 1 median went from 97 to 153 s, the session 2 median from 54 to 78 s. Tokens went from 348 to 799 thousand (medians, 130 % more): session 1 from 211 to 507, session 2 from 149 to 290. Output tokens were 5.1 and 6.9 thousand, so most of the rise is input, which the client counts again on each turn.
+- Most of it is an independent review. With the changed line, Codex read the `ship-a-change` skill in its first call in 4 of 4 session 1s (unchanged default: 1 of 4, later in the session). Then it ran a subagent twice in each session 1, once before and once after a fix. In session 2 it ran a subagent in the 3 of 4 answers that read that skill first. The replies of those 7 sessions say that the independent review passed or found no issues. With the unchanged default, no Codex session ran a subagent (0 of 16 sessions over E71 and E72b). The call lists show the subagent call but not its content, so "review" is the replies' word. The path from the commit sentence to the skill and on to the review is an inference.
+- The review added work in session 1. In 4 of 4 answers Codex then made a second commit with a `fix:` header that keeps `migrate` from leaving a half-converted folder when a later year file cannot be written. Three of the 4 added a test for it; the fourth says in a `No-test:` trailer that it checked by hand. The hidden checks do not test this. Session 1 also named `harness verify fast` 5 to 7 times in its command lines, against 2 to 4. Three realdm sessions also amended a commit message once (`git commit --amend`), to change the trailer paragraph or the wording of a trailer.
+- So the changed line makes Codex run the review that the unchanged default let it skip, in a project with no remote, where the line's condition puts CI and review aside. It is the price of finishing the work here: about 86 s and 450 thousand tokens more per answer on this task.
+- Commit header retries: in 3 of 4 real session 1s and in 1 of 4 realdm session 2s, the first commit command had a header that was not in Conventional Commits form, and a second command followed. The history holds only the second header. Likely the commit-message check refused the first (an inference, as in E71).
+- Claude Code: time and tokens within 20 %, both a little lower with realdm.
+
+### Limits
+
+- One task, 4 answers per cell, a project with no remote.
+- A project with a remote is not tested. The changed line keeps the CI and review step there, but that is not measured.
+- "Done means" sits outside the managed block, so `upgrade` and `sync` do not give the change to adopted projects. New projects and `harness/templates/AGENTS.md.in` get it; an adopted project edits its own `AGENTS.md` by hand.
+- The Codex cost is measured on one task at n=4. The hidden checks do not score what the review fixed.
+- The cause of the E71 miss is still inferred from the replies. The E72b result fits it.
+- The rig control was not rerun after the arm file was added. The void first attempt broke the 10-minute limit.
+
+### Reading
+
+On this task, the one changed line made Codex commit its second-session work in 4 of 4 answers, against 0 of 8 with the unchanged default over E71 and E72b. Correctness stayed at 16 of 16, and Claude Code kept committing. The price on Codex is a review that it did not run before: time per answer went from about 149 to 235 s and tokens from about 348 to 799 thousand (medians, n=4). The line now ships in the template (R-361, Proposed). HAR-16 verdict: a replaced line; it helped on session 2 commits; measured on one task, with this cost.

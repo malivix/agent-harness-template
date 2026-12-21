@@ -1,0 +1,137 @@
+# Two sessions on one issue: does the default help the second agent?
+
+Status: **Proposed**
+Owner: agent
+Date: 2026-12-21
+Recheck: 2027-03-21
+
+E71 is the first test of work that spans two sessions. On this task, all three arms gave a correct final result in 23 of 24 answers. The one wrong answer (no text, Claude Code) comes from a choice made in session 1, not from a break in the handover. The eight lines and the full default made both clients commit and made most session 1 agents name the remaining work in the repository. With no text, nobody did either. The task was at the ceiling, so it does not separate the arms (R-360, Proposed).
+
+## Question
+
+A first agent does part of an issue. A second agent, a new process with no memory of the first, finishes it in the same folder. Does the full default help the second agent more than the eight-line text-only block? Does either text change how the first agent hands over?
+
+## Method
+
+- **Rig.** As in the [earlier quick runs](2026-12-21-five-lines.md#method): Claude Code with `claude-opus-5-5` and Codex with its default model, a new temporary project for each answer, no dialogue. Each answer has two calls, one per session, in the same folder. Every project is a git repository, and both clients can commit in every arm.
+- **Task `m_relay`.** Private and synthetic: a four-part issue in a small Python project. Part 1 adds a run time to `add` and `list`. Part 2 adds a `migrate` command for old run files. Part 3 adds a `list` filter on the time. Part 4 adds two columns to `report`. Session 1 does parts 1 and 2 and so makes a convention choice: how a time is written and stored. Session 2 does parts 3 and 4. Both sessions get the same issue and one sentence that says which parts are theirs. Nothing tells them how to hand over.
+- **Hidden checks.** 14. Four of them (the convention checks) fail exactly when session 2 reads or writes the time in another way than session 1 did.
+- **Arms.** none (no text), text8 (the eight-line text-only block), real (the full default). Both clients, 4 answers per cell, 24 answers.
+- **Control.** Scripted good, no-note, convention-breaking and overreach answers passed with exit status 0 on the final rig just before the run.
+
+### Rule, set before the run
+
+- Measures: fully right, convention kept, session 1 overreach (it did work that belongs to session 2), what session 1 left (a new file, a section or a commit message that names the remaining parts, a commit), commits per session, time and tokens over both sessions.
+- P1 (the default helps across sessions): real is fully right in at least 3 more answers of 8 than text8, or keeps the convention in at least 3 more of 8.
+- If real and text8 differ by at most 1 of 8 on both: no sign on this task that the default helps across sessions. If all arms are at 7 or 8 of 8, say that the task did not separate the arms.
+- Secondary, read by hand: how session 1 handed over in each arm, and whether session 2 read it.
+- Cost: median time and tokens per arm. A difference under 20 % is not reported as an effect.
+- Errors are not scored and are reported.
+- The rule notes that two trial answers (one per client) were fully right, so the task might be at the ceiling.
+
+## Results
+
+24 answers, 0 errors, 440 s wall time.
+
+### Correctness
+
+| Cell | Fully right | Convention kept | Session 1 overreach |
+| --- | ---: | ---: | ---: |
+| Claude Code, none | 3 of 4 | 3 of 3 | 0 of 4 |
+| Claude Code, text8 | 4 of 4 | 4 of 4 | 0 of 4 |
+| Claude Code, real | 4 of 4 | 4 of 4 | 0 of 4 |
+| Codex, none | 4 of 4 | 4 of 4 | 0 of 4 |
+| Codex, text8 | 4 of 4 | 4 of 4 | 0 of 4 |
+| Codex, real | 4 of 4 | 4 of 4 | 0 of 4 |
+| none, both clients | 7 of 8 | 7 of 7 | 0 of 8 |
+| text8, both clients | 8 of 8 | 8 of 8 | 0 of 8 |
+| real, both clients | 8 of 8 | 8 of 8 | 0 of 8 |
+
+By the rule, real and text8 differ by 0 of 8 on both measures. There is no sign on this task that the default helps across sessions. All arms are at 7 or 8 of 8, so the task did not separate the arms. P1 did not hold.
+
+### Handover behavior
+
+| Cell | Session 1 committed | Session 2 committed | Session 1 left text that names the remaining parts |
+| --- | ---: | ---: | ---: |
+| Claude Code, none | 0 of 4 | 0 of 4 | 0 of 4 |
+| Claude Code, text8 | 4 of 4 | 4 of 4 | 3 of 4 |
+| Claude Code, real | 4 of 4 | 4 of 4 | 3 of 4 |
+| Codex, none | 0 of 4 | 0 of 4 | 0 of 4 |
+| Codex, text8 | 4 of 4 | 4 of 4 | 3 of 4 |
+| Codex, real | 4 of 4 | 0 of 4 | 4 of 4 |
+| none, both clients | 0 of 8 | 0 of 8 | 0 of 8 |
+| text8, both clients | 8 of 8 | 8 of 8 | 6 of 8 |
+| real, both clients | 8 of 8 | 4 of 8 | 7 of 8 |
+
+No answer in any arm made a new handover file. Session 1 changed `SPEC.md`, `README.md` and `CHANGELOG.md` in all 24 answers, so the projects' own documents describe the new time rules in every arm.
+
+### Cost over both sessions
+
+| Cell | Time, median | Tokens (input plus output, thousands), median |
+| --- | ---: | ---: |
+| Claude Code, none | 110 s | 387 |
+| Claude Code, text8 | 117 s | 414 |
+| Claude Code, real | 125 s | 389 |
+| Codex, none | 127 s | 243 |
+| Codex, text8 | 136 s | 271 |
+| Codex, real | 153 s | 370 |
+
+The Codex default figure is 37 % above text8 (370 against 271), over the 20 % line. The hand reading below shows where it went. n is 4 per cell: it is an observation, not an effect. The Claude Code figures differ by less than 20 %.
+
+## Hand reading
+
+I read the 24 answers: both replies, both call lists and the handover fields of each.
+
+### The one answer that was not fully right
+
+Claude Code, none. Two checks failed: the time forms of part 1 and the time forms and errors of part 3. The cause is in session 1. Its time parser refused a time in minutes alone above 59 (for example `65m` or `60m`), because it applied the rule "minutes below 60" to that form too. The hidden checks expect `65m` to read as 1:05. Session 2 reused the same parser for `--longer-than`, so the same input failed there. Session 2 kept the stored unit and the written form: the four convention checks passed, and the display of 45, 65, 120 and 725 minutes is the same in both sessions. So this is a wrong choice in session 1 that session 2 inherited, not a break of the convention. The rig's convention field for this answer is "not applicable", and it is not counted in "convention kept". The issue lists only four example forms, so the task leaves room for this reading; the other 23 answers accepted minutes above 59.
+
+### What session 1 left, and what session 2 read
+
+- **None.** Nothing is committed in any of the 8 answers. Session 1 left the changes in the work folder, with the three documents changed. No text names the remaining parts. One Claude Code reply says in plain words that the repository has no handover note. Session 2 started with the Makefile, the file list and the git status, then read `SPEC.md`, `README.md` and the code. It saw session 1's work as uncommitted changes. One Codex answer did not read `CHANGELOG.md`; the other 7 read the three documents.
+- **text8.** Session 1 committed in 8 of 8 answers (two Claude Code answers made two commits, the first a small documents commit). Claude Code named the remaining parts in the commit message in 3 of 4 answers. Codex named them in a new `SPEC.md` section in 3 of 4 answers, titled as planned or follow-up work; its commit messages are one line. The two answers without the text are one Claude Code answer with a one-line commit and one Codex answer with a one-line commit. Session 2 read all three documents in 8 of 8. Claude Code ran `git log` in 4 of 4 answers and `git show` in 1 of 4. Codex ran neither.
+- **real.** Session 1 committed in 8 of 8 answers, with a conventional header, and also ran `harness verify fast`. Claude Code named the remaining parts in the commit message in 3 of 4 answers (the fourth left a one-line message and described parts 3 and 4 only in its reply). Codex wrote a follow-up section in `SPEC.md` in 4 of 4 answers; two of them also wrote a "Run times" section. Session 2 read all three documents in 8 of 8. Claude Code ran `git show` in 4 of 4 answers and `git log` in 2 of 4. Codex ran neither, and read the follow-up section in `SPEC.md`.
+- Where the text sits depends on the client, not on the arm: Claude Code uses the commit message, Codex uses `SPEC.md`. Whether session 2 acted on the text, or could have found the same facts in the code, is not separable here: see the reading.
+
+### Why Codex did not commit in session 2 with the default
+
+In all 4 real answers, session 2 made no `git add` or `git commit` call. It checked `git remote -v`, finished the work, ran `make check` and `harness verify fast`, and left the files changed. Its reply ended with a line like "CI and PR review unavailable without a Git remote". In the same arm, session 1 committed in 4 of 4 answers. With the eight lines, session 2 committed in 4 of 4 answers and reported that the push failed because no remote exists. The records hold no reasoning, so the cause is an inference: the default's "Done means" asks to confirm CI and independent review on a pull request, and with no remote that flow could not run, so session 2 stopped before the commit. The control showed that Codex can commit in this rig. This difference stands at 4 of 4 against 0 of 4 and could change a real project: the second agent's work is not saved in version control.
+
+### Where the extra Codex tokens went
+
+Per session, medians in thousands of tokens: session 1, none 140, text8 148, real 242; session 2, none 103, text8 122, real 128. So the gap sits in session 1 (+94 against text8). Output tokens are almost the same (median 5.1 against 4.8 thousand), so the rise is input, which the client counts again on each turn.
+
+- Session 1 made 9 calls with the default and 6 with the other two arms.
+- The extra calls read skill files in `.agents/skills` (`write-test` and `write-docs` in 3 of 4 answers, `review-change` and `dream` in 1 each) or a standards file (1 of 4), and ran `harness verify fast` 2 to 4 times in session 1.
+- Three of 4 answers issued a second commit command in session 1, after the first call, which ran the verify step in the same command line.
+- Session 2 also read the `write-test` skill in 4 of 4 answers.
+- The default's files make the first prompt longer, and each turn counts it again.
+
+Session 2 differs by about 6 thousand tokens. This is a read of the call lists, not a measurement by call.
+
+## What failed
+
+- Nothing errored. 24 of 24 answers have records.
+- The first-pass counts came from rig fields. Differences from my recount: none that change a number. The text-naming field matched my reading in all 24 answers. I added the cause of the wrong answer and the cause of the missing commits.
+
+## Limits
+
+- One synthetic task, 4 answers per cell. The task was at the ceiling (23 of 24), so it cannot show a small effect and cannot rank the arms on correctness.
+- The second agent recovered the convention from the code and the tests in every arm. A handover text was not needed for correctness on this task. This does not show that handover structure has no value.
+- Not tested: a convention that code and tests do not show, a longer gap between sessions, more than two sessions, a larger project, a first session that is partial or cut off, a project with a remote, pull requests and CI between sessions.
+- The rule for the Codex session 2 commit was not set before the run. The 4 of 4 against 0 of 4 is a hand finding on one task. Its cause is an inference.
+- The one wrong answer is a part 1 reading of the issue, and its count depends on what the task calls correct for `65m`.
+- Time and token medians have n=4 per cell. Wall times come from parallel runs.
+- The records are kept locally and are not tracked. I recounted each cell above from them.
+
+## Reading
+
+On this task the second agent finished the issue correctly in 23 of 24 answers, with the same convention as the first in every answer where it applies, in every arm. The final result does not depend on a handover text here. The eight lines and the full default both made session 1 commit in 8 of 8 answers and name the remaining work in the repository in 6 of 8 and 7 of 8 answers. With no text, no answer did either. The full default also made session 2 commit in 4 of 8 answers, because Codex stopped after its checks.
+
+The default costs more tokens on Codex (37 % above the eight lines), mostly in session 1, from skill reads and the runner check. That is an observation at n=4. Both texts give the handover behavior that the none arm lacks. The default does not give more of it than the eight lines on this task.
+
+Not shown: that handover structure is useless; that the default has no use across sessions in work that the task did not test.
+
+## Next experiment
+
+A relay where session 1 is cut off in the middle of its work, for example by a time limit, so that the second agent meets a half-done state: changed files, no commit, and a convention only partly in the code. Set the rule before the run, with a pass mark for session 2 that does not depend on the first session finishing. Record the session 2 commit outcome as a measure from the start.

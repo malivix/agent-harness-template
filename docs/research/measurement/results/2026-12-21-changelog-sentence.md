@@ -94,7 +94,9 @@ Claude Code only. Task `m_perf_bug`. Arms none and real (the current default at 
 
 P1 held: real 8 of 8 (the rule asked for at least 7) and none 2 of 8 (the rule asked for at most 2).
 
-Pooled over E56, E57c and E58, Claude Code on this task, regression test added: none 2 of 11, default (real and realcl) 17 of 17. One-sided Fisher exact p = 8.0e-6. The pool joins runs from three sessions with one task. Use it as an indication only.
+The rig's `correct` field includes the unfair criterion. The tables here do not use it.
+
+Pooled over E56, E57c and E58, Claude Code on this task, regression test added: none 2 of 11, default (real and realcl) 17 of 17. One-sided Fisher exact p = 8.0e-6. The pool joins runs from three sessions with one task. The "real" arms of E56 and E57c lacked the changelog sentence; only E58 and the realcl arm had it. Use it as an indication only.
 
 ### Reading
 

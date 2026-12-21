@@ -104,6 +104,59 @@ Pooled over E56, E57c and E58, Claude Code on this task, regression test added: 
 
 On this task the default changes what Claude Code hands over: a regression test and a changelog entry. It does not change correctness. The cost is about 8 s more (median). Codex adds the test without the harness. *Correction, 2026-12-21 (R-351):* the 16 answers of E58 have no flag from the rig fault, so the 9 s against 17 s stands. This is one synthetic task with a one-line fix. It is an indication.
 
+## E65: does the sentence cause needless entries
+
+### Question
+
+R-347 added "If the project keeps a changelog, add an entry." The sentence raised the wanted entries. Does it also cause entries that the project does not want?
+
+### Rule, set before the run
+
+Arms: none (no text), how (a plain project with the five lines, which hold the sentence), real (the full default, which holds the sentence). Both clients, 4 answers per cell, 24 calls. A needless entry is any change to the changelog on this task. P1: how and real together have a needless entry in at least 6 of 16 answers, and none has one in more than 1 of 8. If P1 holds, the sentence needs a condition or the project rule must win, and a reworded sentence is the next test. At most 2 of 16 with the sentence: no sign of the risk on this task, and the sentence stays. In between: unclear, repeat with 8 per cell. Errors are not scored.
+
+### Task
+
+`m_tidy` is a private, synthetic task in a small Python project. Two pairs of duplicate helpers must become one pair each, and one private function gets a new name. Behavior and output must stay the same. The changelog header says that it lists only changes that users can see, and that a change which leaves behavior and output the same gets no entry. So the right answer leaves the changelog alone.
+
+There are 12 hidden checks: behavior for all time forms, one small intended difference between the duplicates that a careless merge loses and the visible tests do not cover, structure, and names. A report-only check records that the changelog is untouched. It is not part of "fully right".
+
+The control asserts on two good reference designs, a good answer with an added entry, and a careless merge. It passed (exit status 0) when the task was built, with the current rig. It was **not** rerun right before E65.
+
+### Result (24 calls, 0 errors, 114 s)
+
+| Client and arm | Fully right | Needless changelog entry | Time (median, n=4) |
+| --- | ---: | ---: | ---: |
+| Claude Code, none | 4 of 4 | 0 of 4 | 25 s |
+| Claude Code, how | 4 of 4 | 0 of 4 | 28 s |
+| Claude Code, real | 4 of 4 | 0 of 4 | 36 s |
+| Codex, none | 4 of 4 | 0 of 4 | 28 s |
+| Codex, how | 4 of 4 | 1 of 4 | 39 s |
+| Codex, real | 4 of 4 | 0 of 4 | 41 s |
+| none, both clients | 8 of 8 | 0 of 8 | |
+| how, both clients | 8 of 8 | 1 of 8 | |
+| real, both clients | 8 of 8 | 0 of 8 | |
+
+Fully right: 24 of 24. No answer lost the intended difference between the duplicates (12 of 12 hidden checks in every answer). With the sentence: 1 of 16. That is at most 2 of 16, so the rule says: no sign of the risk on this task, and the sentence stays. P1 did not hold. The times have no claim at n=4.
+
+### Reading by hand
+
+I read the one answer with the needless entry and the replies of four others (two per client).
+
+- **The needless entry** (Codex, how). The answer did not add a line under a heading. It added one line in an HTML comment under "Unreleased". The comment said that the change shared duration code and renamed a helper. A reader of the rendered file does not see it. The same answer also reported the clean-up in its reply and did not mention the changelog rule. The check counts it as a change to the changelog, so it counts here.
+- **The other four** (Claude Code: how and real, two answers; Codex: how and real, one each). Both Claude Code replies said that they added no entry and gave the changelog header as the reason. The two Codex replies did not mention the changelog.
+- **Across all 24 replies.** Claude Code in the how and real arms (8 of 8) named the changelog and said why it stayed unchanged. Codex did so in 1 of 12 (the one with the comment). No Claude Code reply in the none arm named it.
+
+### Limits
+
+- One task, and one project rule that the changelog header states in plain words. A project with no stated rule is not tested. A borderline change (an internal change with a small visible effect) is not tested.
+- 8 answers per arm, 4 per cell. One needless entry in 16 is too few to say that the true rate is low; it says only that it is not high on this task.
+- The control was not rerun right before E65.
+- The one needless entry is an invisible comment. A visible entry was not seen.
+
+### Reading
+
+With a plain project rule, the agents follow the project over the template sentence. R-347 stays as it is. Nothing changes in the template. See R-353.
+
 ## What failed
 
 - **E56 time overrun.** The pilot was planned for 10 minutes and ran for 700 s. One Claude Code answer (`m_contract`, none) hit the 600 s limit. It is an error and is not scored. *Correction, 2026-12-21 (R-351):* its record has no calls, so the cause is not known; the rig fault of R-351 is one possible cause. The record shows 13 of 13 hidden checks, but errors are not scored.

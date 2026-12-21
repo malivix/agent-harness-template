@@ -9,6 +9,7 @@ The harness supplies rules with IDs, checks, quality measures and continuous int
 It also supplies instructions for Claude Code and Codex.
 For the reasons behind these choices, read [design.md](../design.md) and [rulings.md](../rulings.md).
 The [quick start](../../README.md#quick-start) gives the shortest installation procedure.
+To use only the instruction text, with no runner, see the [text-only start](text-only-start.md).
 
 ## Local work with existing checks
 

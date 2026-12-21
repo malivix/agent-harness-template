@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn loads_three_rows() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = ToolsFile::load(&root).unwrap();
         assert_eq!(file.tools().len(), 3);
         for tool in file.tools() {
@@ -539,7 +539,7 @@ mod tests {
             file.tool("b").unwrap().version_args,
             ["llvm-cov", "--version"]
         );
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let shipped = ToolsFile::load(&root).unwrap();
         assert_eq!(
             shipped.tool("cargo-llvm-cov").unwrap().version_args,

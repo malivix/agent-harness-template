@@ -967,7 +967,7 @@ fn run_on_the_default_branch_checks_every_crate() {
 }
 
 /// The shipped quality file, the default-branch copy of the stage tests.
-const SHIPPED_QUALITY: &str = include_str!("../../../tests/data/nexo/harness/quality.toml");
+const SHIPPED_QUALITY: &str = include_str!("../../../tests/data/roundtrip/harness/quality.toml");
 
 /// The shipped quality file with the row of `qm` set to `stage = "report"`.
 fn demoted(qm: &str) -> String {

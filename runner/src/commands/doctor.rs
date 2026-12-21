@@ -469,7 +469,7 @@ mod tests {
         fixture.git_init();
         fixture.git(&["config", "core.hooksPath", HOOKS_FOLDER]);
         let tools = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/data/nexo")
+            .join("tests/data/roundtrip")
             .join("harness")
             .join("tools.toml");
         fixture.write(

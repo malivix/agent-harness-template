@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn loads_six_milestones_in_order() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = MilestonesFile::load(&root).unwrap();
         let ids: Vec<&str> = file.milestones.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["M0", "M1", "M2", "M3", "M4", "M5"]);

@@ -2,7 +2,7 @@
 //! item. The first test always runs: the file parses, every row names a known action, and no
 //! row is left at `review`. The second checks nexo's files, rule headings, quality measures,
 //! steps, commands, hooks, skills and agents. It needs a nexo checkout in `NEXO_DIR`; like the
-//! `nexo_roundtrip_*` tests it is ignored by default, so a plain run lists it as ignored and
+//! `roundtrip_*` tests it is ignored by default, so a plain run lists it as ignored and
 //! never as passed. Run it with `NEXO_DIR=<nexo> cargo test --test provenance -- --ignored`.
 
 #[cfg(test)]

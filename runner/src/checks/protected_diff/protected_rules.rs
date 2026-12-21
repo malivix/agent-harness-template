@@ -225,7 +225,7 @@ fn glob_set(patterns: &[String]) -> Result<GlobSet, String> {
 mod tests {
     use super::*;
 
-    const SHIPPED: &str = include_str!("../../../tests/data/nexo/harness/protected.toml");
+    const SHIPPED: &str = include_str!("../../../tests/data/roundtrip/harness/protected.toml");
 
     #[test]
     fn shipped_rules_protect_core_files_without_case() {

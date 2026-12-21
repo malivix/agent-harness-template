@@ -410,6 +410,37 @@ mod tests {
         assert_eq!(output.findings[0].line, Some(3));
     }
 
+    /// R-352: the default scope holds the flat files of `docs/` beside the named folders, so a
+    /// project that keeps its documents flat gets them checked.
+    #[test]
+    fn planted_links_in_flat_docs_and_a_named_folder() {
+        let (_, output) = check(
+            "planted_links_in_flat_docs_and_a_named_folder",
+            &[
+                ("docs/x.md", "# X\n\nSee [x](missing.md).\n"),
+                ("docs/product/y.md", "# Y\n\nSee [y](missing.md).\n"),
+                (
+                    "docs/good.md",
+                    "# Good\n\nSee [x](x.md) and [y](product/y.md).\n",
+                ),
+            ],
+        );
+        let mut files: Vec<String> = output
+            .findings
+            .iter()
+            .map(|finding| slash(finding.path.as_deref().unwrap()))
+            .collect();
+        files.sort();
+        assert_eq!(
+            files,
+            ["docs/product/y.md", "docs/x.md"],
+            "{:?}",
+            output.findings
+        );
+        assert_eq!(fixes(&output), [LINK_FIX, LINK_FIX]);
+        assert_eq!(output.examined, 3);
+    }
+
     #[test]
     fn planted_links_form_two() {
         let (_, output) = check(
@@ -453,7 +484,7 @@ mod tests {
             ],
         );
         assert_eq!(output.findings, []);
-        assert_eq!(output.examined, 4);
+        assert_eq!(output.examined, 5);
     }
 
     #[test]

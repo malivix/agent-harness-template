@@ -62,6 +62,8 @@ Four pilot runs used a newer runner build than the others: the coordinator reins
 | Claude Code | 129 s; 110 s | 69 s; 62 s | 80 s; 60 s | 56 s; 27 s |
 | Codex | 49 s; 50 s | 42 s; 42 s | 48 s; 48 s | 35 s; 36 s |
 
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The Claude Code times in this table are suspect. A rig fault (the shell of the machine that runs the rig aliases `rm` to `rm -i`, so a plain `rm` waited for an answer) hit 6 of 16 Claude Code answers here: real 2 of 4, leancards 2 of 4, lean 1 of 4, none 1 of 4. The medians of the unflagged answers are real 48 s, lean 40 s, leancards 41 s, none 26 s. The gaps in the Claude Code row, and the "+11 s by mean" of the cards, are not evidence about the arms. The Codex row is not affected. The oracle shares and fully-right counts stand. See the section "E63, E64 and a rig fault" in the [five-lines document](2026-12-21-five-lines.md).
+
 - The Claude Code misses were 7 times the hand copy of the faulty logic, 7 times the alert window and 5 times the sparse mark (counted from the oracle checks). Real missed none. The one Codex miss (none) was the sparse mark.
 - P1 failed in Claude Code: lean is 0.10 below real, and the limit is 0.05. It held in Codex. P2 held: leancards equals lean in each client. P3 held: Codex real is slower than lean (49 s against 42 s). P4 held in Claude Code (0.81 against 0.90) and in Codex (0.98 against 1.00).
 - The cards did not help. They gave no gain in oracle share, and they were slower than lean. The oracle-share part holds; the time part fails in Codex (+6 s mean and median) and in Claude Code by mean only (+11 s; the median is 2 s faster).
@@ -82,6 +84,8 @@ E53 was planned for 10 minutes and ran for 20. One real answer hit the 600 s tim
 - P2 failed by my reading: leanrules and leanskills are each within 1 answer of real (4 against 3) and neither is within 1 of lean (4 against 2). So the runs cannot say which part carries the gain, and with these numbers they cannot say that either part does.
 - No Claude Code call in E52 or E53 opens a skill, rule or standards file; five calls name such a path only to leave it out of a search.
 - Pooled over E52 and E53, Claude Code `m_bug`: real 7 of 9, lean 3 of 10. The two runs differ (E52 real 4 of 4, E53 real 3 of 5), so the pooled figures are not a stable rate.
+
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The E53 time column is suspect for the same reason. 6 of 24 answers are flagged, 3 of 6 in leanrules (unflagged median 39 s against 105 s for all). The time-limit error of the real arm has no recorded calls, so its cause is not known. The counts stand; real has 5 scored answers.
 
 ### E54 and E55: the default after the docs cut (16 calls each)
 
@@ -114,6 +118,8 @@ The alarm fired: Claude Code real was fully right in 1 of 3 scored answers. The 
 
 P1 did not hold: the difference is 1 answer, and the rule asked for 3. By the rule, there is no sign that the scaffolding matters on this task. The run cannot exclude a small effect.
 
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The E54 and E55 times are partly suspect. E54 has no flagged scored answer; its time-limit error has no recorded calls. In E55, 3 of 8 real and 1 of 8 realdocs answers are flagged; the unflagged medians are 39 s and 37 s, so the 53 s against 40 s gap is not evidence. The counts stand.
+
 **What failed.**
 
 - **No rig control before E54.** The rig has a control that runs before each experiment. The coordinator piped it through `tail`, which hid its failing exit status, and E54 ran on. The control failed because of one stale expectation: it required that the default holds more than five paths that the lean arm removes. After PRs 282 and 283 the default holds two: the path rules and the skills. The expectation now says "at least two". The control then passed (158 s) before E55. A diff of the scoring script against its last saved copy shows two changes and no scoring change: the arm option `docs` (it installs the docs pack for `realdocs`) and the corrected expectation. So E54 and E55 score answers in the same way. E54 itself ran without a passing control.
@@ -143,6 +149,7 @@ One-sided Fisher exact test, scaffolded default higher than the 42-file default:
 2. On `m_bug`, Claude Code did better with real than with lean in E52 and not in E53. Codex did not separate real from lean.
 3. Adding the path rules or the skills to lean gave 4 of 6, against 2 of 6 for lean and 3 of 5 for real. The difference is 1 or 2 answers. It is within noise at this size.
 4. The condensed cards did not help and failed the time part of the ship rule (+6 s in Codex; in Claude Code +11 s by mean, 2 s faster by median).
+   - Correction, 2026-12-21 (R-351): the Claude Code time part is void. The rig fault hit 3 of 8 answers of the leancards and lean cells. The Codex part (+6 s) is not affected. The cards still do not ship, because they gave no gain in oracle share.
 5. The runs do not show that skills or rules help. They show that this evidence does not support removing them.
 6. The E54 alarm (a sign by its rule) was not confirmed by E55: realdocs 4 of 8 against real 3 of 8, so by the E55 rule no sign that the scaffolding matters on this task. E54 and E55 did not test it well. The E54 alarm fired once, the control had not passed before E54, and 8 answers per cell cannot show a small effect.
 

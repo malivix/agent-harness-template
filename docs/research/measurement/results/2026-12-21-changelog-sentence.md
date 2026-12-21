@@ -61,6 +61,8 @@ P1 held: realcl 6 of 7 (the rule asked for at least 6 of 8; the missing answer i
 
 Hidden fully right: 12 of 12. The sentence did no harm that these runs can show. The mean time differences are noise at this n: the `m_contract` gap comes mostly from one slow answer (194 s), and the medians are 84 against 73 s.
 
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The 194 s answer is a rig fault, not a slow answer by nature: it ran a plain `rm` that waited for an answer and killed it. The medians of the answers with no flag are 76 s against 73 s. The `m_perf_bug` cells have no flag. The Codex times of E57 are not affected.
+
 ### Criterion audit and E58
 
 **Question.** Why did so few `m_perf_bug` answers meet the task's regression-test criterion? Does the default make Claude Code add a regression test on this task?
@@ -100,11 +102,11 @@ Pooled over E56, E57c and E58, Claude Code on this task, regression test added: 
 
 ### Reading
 
-On this task the default changes what Claude Code hands over: a regression test and a changelog entry. It does not change correctness. The cost is about 8 s more (median). Codex adds the test without the harness. This is one synthetic task with a one-line fix. It is an indication.
+On this task the default changes what Claude Code hands over: a regression test and a changelog entry. It does not change correctness. The cost is about 8 s more (median). Codex adds the test without the harness. *Correction, 2026-12-21 (R-351):* the 16 answers of E58 have no flag from the rig fault, so the 9 s against 17 s stands. This is one synthetic task with a one-line fix. It is an indication.
 
 ## What failed
 
-- **E56 time overrun.** The pilot was planned for 10 minutes and ran for 700 s. One Claude Code answer (`m_contract`, none) hit the 600 s limit. It is an error and is not scored.
+- **E56 time overrun.** The pilot was planned for 10 minutes and ran for 700 s. One Claude Code answer (`m_contract`, none) hit the 600 s limit. It is an error and is not scored. *Correction, 2026-12-21 (R-351):* its record has no calls, so the cause is not known; the rig fault of R-351 is one possible cause. The record shows 13 of 13 hidden checks, but errors are not scored.
 - **E57 missing record.** One Codex call (`m_contract`, realcl) left no record: the `harness init` step of the rig timed out after 60 s. It is an error and is not scored. That is why realcl `m_contract` has 3 answers.
 - **E56 and the first count.** The coordinator's note gave the Claude Code `m_perf_bug` changelog count in E56 as 0 of 6. The records show 1 of 6 (one answer of the real arm).
 

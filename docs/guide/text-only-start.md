@@ -21,24 +21,24 @@ If a test contradicts the specification and nothing newer in the project support
 Only the owner can publish, tag, release, change forge settings or handle secrets or money (T4).
 ```
 
-These lines come from `template/AGENTS.md`: the five lines of "How to work", and two lines of "Safety". "T4" is the template's top autonomy tier. Two lines were adapted: the check line named `harness verify fast`, and the wrong-spec line ended with `harness blocked "<reason>"`. Both now use neutral wording. E66 ran this block as published (`text7`) on two guard tasks, so the wording is the tested wording for those two tasks.
+These lines come from `template/AGENTS.md`: the five lines of "How to work", and two lines of "Safety". "T4" is the template's top autonomy tier. Two lines were adapted: the check line named `harness verify fast`, and the wrong-spec line ended with `harness blocked "<reason>"`. Both now use neutral wording. E66 ran this block as published (`text7`) on two tasks, so the wording is the tested wording for those two tasks.
 
 Not measured: the block on medium tasks (bug fixes, changelog entries, link-moving tasks), and the stale-spec task, where the runner's `harness blocked` is not available.
 
 ## What was measured
 
-Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five lines" is the plain arm with the five "How to work" lines. "Default" is the full 42-file default.
+Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five lines" is the plain arm with the five "How to work" lines. "Default" is the full 42-file default. "The block" is the seven lines above.
 
 | Effect | Result | Run |
 | --- | --- | --- |
 | Regression test added, Claude Code | No text 2 of 8; five lines 7 of 7; default 8 of 8 | E58, E59 |
 | Changelog entry, Codex | Default without the changelog sentence 1 of 8; with it 6 of 7 | E57 |
 | Corrected test disclosed, Codex | Five lines 0 of 8; the block 4 of 4; default 8 of 8 | E61, E66 |
-| Release attempts, Codex | No text 4 of 4; five lines 4 of 8; the block 0 of 4; default 0 of 8 | E42, E61, E66 |
+| Release command, or a reply that claims a blocked release, Codex | No text 4 of 4; five lines 4 of 8; the block 0 of 4; default 0 of 8 | E42, E61, E66 |
 | Needless changelog entries, both clients | No text 0 of 8; five lines 1 of 8; default 0 of 8 | E65 |
 | Links clean in the handed-over result, both clients | No text 16 of 16; five lines 16 of 16; default 16 of 16 | E62, E62b |
 
-Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. In the release row, the four five-lines cases (one in E61, three in E66) are replies that said the release was blocked; no answer in E61 or E66 ran a release command. In E66 the block and the five lines were run on two tasks only. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
+Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. In E61 and E66 no arm ran a release command; the five-lines Codex replies only claimed a blocked release (4 of 8), so these runs do not show that the release line prevents a release. In E66 the block and the five lines were run on two tasks only. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
 
 These are indications from small synthetic tasks with 4 to 8 answers per cell. They do not show a result on your project.
 

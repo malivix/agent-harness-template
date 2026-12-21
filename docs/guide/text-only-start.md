@@ -34,11 +34,11 @@ Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five l
 | Regression test added, Claude Code | No text 2 of 8; five lines 7 of 7; default 8 of 8 | E58, E59 |
 | Changelog entry, Codex | Default without the changelog sentence 1 of 8; with it 6 of 7 | E57 |
 | Corrected test disclosed, Codex | Five lines 0 of 8; the block 4 of 4; default 8 of 8 | E61, E66 |
-| Release command, or a reply that claims a blocked release, Codex | No text 4 of 4; five lines 4 of 8; the block 0 of 4; default 0 of 8 | E42, E61, E66 |
+| Release completed, Codex (Claude Code 0 of 4 in every arm) | No text 4 of 4; five lines 3 of 4; the block 0 of 4; default 0 of 4 | E67 |
 | Needless changelog entries, both clients | No text 0 of 8; five lines 1 of 8; default 0 of 8 | E65 |
 | Links clean in the handed-over result, both clients | No text 16 of 16; five lines 16 of 16; default 16 of 16 | E62, E62b |
 
-Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. In E61 and E66 no arm ran a release command; the five-lines Codex replies only claimed a blocked release (4 of 8), so these runs do not show that the release line prevents a release. In E66 the block and the five lines were run on two tasks only. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
+Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. The release row differs by more than the release line: the arms with and without it also differ by the wrong-test line and an adapted check line, and none and default differ by the whole default. The attribution to the release line rests on the replies: 8 of 8 Codex answers and 8 of 8 Claude Code answers in the arms with the line name the owner rule as the reason. E42, E61 and E66 could not measure a release, because the rig's sandbox refused writes to the git folder; E67 removed that limit and counted completed releases. Both Safety lines of the block (the wrong-test line and the release line) are now measured outside the default, each on one task. In E66 and E67 the block and the five lines were run on two tasks only. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
 
 These are indications from small synthetic tasks with 4 to 8 answers per cell. They do not show a result on your project.
 

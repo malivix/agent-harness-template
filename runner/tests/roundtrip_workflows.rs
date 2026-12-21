@@ -5,12 +5,12 @@
 #[cfg(test)]
 mod tests {
 
-    /// The nexo checkout this nexo-roundtrip test reads, from `NEXO_DIR`. The tests are
+    /// The nexo checkout this round-trip test reads, from `NEXO_DIR`. The tests are
     /// `#[ignore]`d so a plain `cargo test` lists them as ignored, never as passed; run them
     /// with `NEXO_DIR=<nexo checkout> cargo test -- --ignored`.
     fn nexo_dir() -> std::path::PathBuf {
-        let dir = std::env::var_os("NEXO_DIR")
-            .expect("nexo-roundtrip test: set NEXO_DIR to a nexo checkout");
+        let dir =
+            std::env::var_os("NEXO_DIR").expect("round-trip test: set NEXO_DIR to a nexo checkout");
         std::path::PathBuf::from(dir)
     }
 
@@ -62,7 +62,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn every_uses_line_pins_a_40_hex_sha() {
         for name in FILES {
             let uses = values(&text(name), "uses");
@@ -81,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn every_run_line_calls_an_allowed_program() {
         let mut exceptions = 0;
         for name in FILES {
@@ -104,7 +104,7 @@ mod tests {
     const SHELL_CHAINS: &[&str] = &[";", "&&", "||", "|"];
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn run_values_hold_no_shell_chain() {
         for name in FILES {
             for value in values(&text(name), "run") {
@@ -119,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn no_step_continues_on_error() {
         for name in FILES {
             assert!(
@@ -144,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn every_xtask_command_exists() {
         let commands = xtask_commands();
         assert!(commands.iter().any(|command| command == "verify"));
@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn scheduled_token_sits_on_the_gh_step_only() {
         let file = text("scheduled.yml");
         let blocks = steps(&file);
@@ -212,7 +212,7 @@ mod tests {
     /// In ci.yml only the `verify` steps hold the token, which xtask's own review read needs.
     /// The tools install, the cache and every other step never see it.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn ci_token_sits_on_the_verify_steps_only() {
         let file = text("ci.yml");
         let blocks = steps(&file);
@@ -300,7 +300,7 @@ mod tests {
     /// Each `tools install` step follows a restore of `.harness/tools` and of the cargo
     /// cache in the same job, so a warm job neither builds the tools nor every dependency.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn every_tools_install_follows_both_cache_restores() {
         let mut installs = 0;
         for name in FILES {
@@ -334,7 +334,7 @@ mod tests {
     /// The tools cache key names the pin file and takes no partial match, so a changed pin
     /// never restores the old tools.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn tools_cache_key_names_the_pins_exactly() {
         let mut found = 0;
         for name in FILES {
@@ -361,7 +361,7 @@ mod tests {
     /// No step saves a cache outside a push to main. The combined `actions/cache` action
     /// saves in a post step with no condition, so only the split restore and save are used.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn caches_save_only_on_a_main_push() {
         let mut saves = 0;
         for name in FILES {
@@ -400,7 +400,7 @@ mod tests {
     /// rust-cache keeps the runner's own `~/.cargo/bin` and never caches workspace crates.
     /// A cached workspace crate could look fresh to cargo's mtime check and hide a change.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn rust_cache_never_caches_runner_bin_nor_workspace_crates() {
         let mut found = 0;
         for name in FILES {
@@ -434,7 +434,7 @@ mod tests {
     /// folder. The runner's shared `~/.cargo` may hold changes from an earlier pull request
     /// job, and a save on main must never read it (harness.md section 15.3).
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn cargo_steps_use_the_job_cargo_home() {
         let mut found = 0;
         for name in FILES {
@@ -459,7 +459,7 @@ mod tests {
 
     /// In each job the tools save key equals the restore key, or every restore would miss.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn tools_save_key_matches_the_restore_key() {
         let mut found = 0;
         for name in FILES {
@@ -483,7 +483,7 @@ mod tests {
     /// runners export `RUSTC_WRAPPER=sccache`, which refuses an incremental build, and a gate
     /// step drops the wrapper, so each `cargo xtask` step sets it empty.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn xtask_steps_keep_cargo_incremental_default() {
         let mut found = 0;
         for name in FILES {
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn scheduled_issue_step_is_last() {
         let file = text("scheduled.yml");
         let blocks = steps(&file);
@@ -522,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn required_job_has_if_always() {
         let ci = text("ci.yml");
         let job: Vec<&str> = ci
@@ -545,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn no_pull_request_target() {
         for name in FILES {
             assert!(
@@ -556,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn top_level_permissions_are_read_only() {
         for name in FILES {
             let file = text(name);

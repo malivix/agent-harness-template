@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn loads_the_fast_steps() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = GatesFile::load(&root).unwrap();
         assert_eq!(file.default_branch, "main");
         let ids: Vec<&str> = file.fast.iter().map(|step| step.id.as_str()).collect();

@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn loads_the_shipped_architecture() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = Architecture::load(&root).unwrap();
         assert_eq!(file.crates.len(), 28);
         assert_eq!(

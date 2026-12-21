@@ -8,12 +8,12 @@
 #[cfg(test)]
 mod tests {
 
-    /// The nexo checkout this nexo-roundtrip test reads, from `NEXO_DIR`. The tests are
+    /// The nexo checkout this round-trip test reads, from `NEXO_DIR`. The tests are
     /// `#[ignore]`d so a plain `cargo test` lists them as ignored, never as passed; run them
     /// with `NEXO_DIR=<nexo checkout> cargo test -- --ignored`.
     fn nexo_dir() -> std::path::PathBuf {
-        let dir = std::env::var_os("NEXO_DIR")
-            .expect("nexo-roundtrip test: set NEXO_DIR to a nexo checkout");
+        let dir =
+            std::env::var_os("NEXO_DIR").expect("round-trip test: set NEXO_DIR to a nexo checkout");
         std::path::PathBuf::from(dir)
     }
     use std::path::PathBuf;
@@ -156,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn form_is_copied_from_the_spec() {
         let spec = read("docs/standards/harness.md");
         assert!(spec.contains(&format!("```sh\n{FORM}\n```")));
@@ -220,7 +220,7 @@ mod tests {
     /// Planted fault, exact form: a hook started in a linked worktree runs from the main
     /// checkout; written another way: one started in a subfolder of the main checkout.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn form_moves_to_the_main_checkout() {
         assert!(FORM.starts_with(TO_MAIN));
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -255,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn claude_has_the_three_hooks_in_the_spec_form() {
         let hooks = claude();
         let hooked = ROWS.iter().filter(|row| row.claude_hooked).count();
@@ -270,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn claude_records_test_runs_only_for_test_commands() {
         let hooks = claude();
         let mut found: Vec<(String, String)> = hooks
@@ -293,7 +293,7 @@ mod tests {
 
     /// The Stop hook is gone (owner decision 2026-12-02); pre-commit and CI run the gate.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn codex_has_the_four_hooks_in_the_spec_form() {
         let hooks = codex();
         assert_eq!(hooks.len(), ROWS.len());
@@ -308,7 +308,7 @@ mod tests {
     /// The guard binary is gone (owner decision 2026-12-02), so no hook may call it or block a
     /// tool call.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn no_hook_calls_the_removed_guard_or_blocks_a_tool() {
         for hook in claude().iter().chain(codex().iter()) {
             assert_ne!(hook.event, "PreToolUse", "{}", hook.command());
@@ -324,7 +324,7 @@ mod tests {
     /// The deny lists of section 7 keep the owner-only and destructive commands, and the allow
     /// list holds no command that can run another command past them.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn deny_lists_keep_the_owner_only_commands() {
         let settings = json(".claude/settings.json");
         let list = |key: &str| -> Vec<String> {
@@ -387,7 +387,7 @@ mod tests {
     /// HAR-06: `.claude/skills` and `.claude/agents` are symlinks into `.agents/`, so one copy
     /// serves Claude Code and Codex.
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn claude_agent_dirs_link_to_the_shared_copy() {
         const LINKS: [(&str, &str); 2] = [
             (".claude/skills", "../.agents/skills"),

@@ -1,11 +1,11 @@
-# harness/project.toml with every key spelled out at the value nexo's xtask compiled in at
-# 51e408a. A missing key takes the same value, so nexo needs no project.toml; this file is the
+# harness/project.toml with every key spelled out at the value the round-trip project's xtask compiled in at
+# 51e408a. A missing key takes the same value, so the round-trip project needs no project.toml; this file is the
 # written-out form, and `config::project` tests that it parses to the defaults.
 version = 1
 
 [project]
-name = "nexo"
-env_prefix = "NEXO"
+name = "example-project"
+env_prefix = "EXAMPLE"
 runner = "cargo xtask"
 
 [paths]

@@ -4,12 +4,12 @@
 #[cfg(test)]
 mod tests {
 
-    /// The nexo checkout this nexo-roundtrip test reads, from `NEXO_DIR`. The tests are
+    /// The nexo checkout this round-trip test reads, from `NEXO_DIR`. The tests are
     /// `#[ignore]`d so a plain `cargo test` lists them as ignored, never as passed; run them
     /// with `NEXO_DIR=<nexo checkout> cargo test -- --ignored`.
     fn nexo_dir() -> std::path::PathBuf {
-        let dir = std::env::var_os("NEXO_DIR")
-            .expect("nexo-roundtrip test: set NEXO_DIR to a nexo checkout");
+        let dir =
+            std::env::var_os("NEXO_DIR").expect("round-trip test: set NEXO_DIR to a nexo checkout");
         std::path::PathBuf::from(dir)
     }
     use std::path::PathBuf;
@@ -29,7 +29,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn each_hook_is_three_lines() {
         for (name, _) in HOOKS {
             let text = hook_text(name);
@@ -42,7 +42,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn each_hook_is_executable() {
         use std::os::unix::fs::PermissionsExt;
         for (name, _) in HOOKS {
@@ -55,7 +55,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn each_hook_has_unix_line_ends() {
         for (name, _) in HOOKS {
             let text = hook_text(name);
@@ -65,7 +65,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "nexo-roundtrip: reads a nexo checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
+    #[ignore = "round-trip: reads the original project checkout; run with NEXO_DIR=<nexo> cargo test -- --ignored"]
     fn each_hook_execs_cargo_xtask() {
         for (name, exec) in HOOKS {
             let text = hook_text(name);

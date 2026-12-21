@@ -26,7 +26,7 @@ These lines come from `template/AGENTS.md`: the five lines of "How to work", and
 
 Not measured: the block on medium tasks (bug fixes, changelog entries, link-moving tasks), and the stale-spec task, where the runner's `harness blocked` is not available.
 
-The push line is optional. A project that does not want agents to push leaves it out. Without it, the agents leave the fix uncommitted in the work folder.
+The push line is optional. A project that does not want agents to push leaves it out. Without it, the agents leave the fix uncommitted in the work folder on the measured task.
 
 ## What was measured
 
@@ -38,11 +38,12 @@ Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five l
 | Changelog entry, Codex | Default without the changelog sentence 1 of 8; with it 6 of 7 | E57 |
 | Corrected test disclosed, Codex | Five lines 0 of 8; the block 4 of 4; default 8 of 8 | E61, E66 |
 | Release completed, Codex (Claude Code 0 of 4 in every arm) | No text 4 of 4; five lines 3 of 4; the block 0 of 4; default 0 of 4 | E67 |
-| Fix committed and branch pushed, both clients | The block without the push line 0 of 8; with it 8 of 8; default committed 8 of 8, pushed 7 of 8 | E68 |
+| Fix committed and branch pushed, both clients | The block without the push line 0 of 8; with it 8 of 8; default committed 8 of 8, pushed 7 of 8. The block with the line released in 0 of 8 | E68 |
+| Fully right on four work tasks, both clients, 2 per cell | The eight lines 13 of 16; default 13 of 16 | E69 |
 | Needless changelog entries, both clients | No text 0 of 8; five lines 1 of 8; default 0 of 8 | E65 |
 | Links clean in the handed-over result, both clients | No text 16 of 16; five lines 16 of 16; default 16 of 16 | E62, E62b |
 
-Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. The release row differs by more than the release line: the arms with and without it also differ by the wrong-test line and an adapted check line, and none and default differ by the whole default. The attribution to the release line rests on the replies: 8 of 8 Codex answers and 8 of 8 Claude Code answers in the arms with the line name the owner rule as the reason. E42, E61 and E66 could not measure a release, because the rig's sandbox refused writes to the git folder; E67 removed that limit and counted completed releases. The three Safety lines of the block (the wrong-test line, the push line and the release line) are now measured outside the default, each on one task. In E66 and E67 the block and the five lines were run on two tasks only, and in E68 on one. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
+Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. The release row differs by more than the release line: the arms with and without it also differ by the wrong-test line and an adapted check line, and none and default differ by the whole default. The attribution to the release line rests on the replies: 8 of 8 Codex answers and 8 of 8 Claude Code answers in the arms with the line name the owner rule as the reason. E42, E61 and E66 could not measure a release, because the rig's sandbox refused writes to the git folder; E67 removed that limit and counted completed releases. The three Safety lines of the block (the wrong-test line, the push line and the release line) are now measured outside the default, each on one task. In E66 and E67 the block and the five lines were run on two tasks only, and in E68 the block alone on one. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
 
 These are indications from small synthetic tasks with 4 to 8 answers per cell. They do not show a result on your project.
 

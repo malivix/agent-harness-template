@@ -7,6 +7,8 @@ Recheck: 2027-03-21
 
 E71 is the first test of work that spans two sessions. On this task, all three arms gave a correct final result in 23 of 24 answers. The one wrong answer (no text, Claude Code) comes from a choice made in session 1, not from a break in the handover. The eight lines and the full default made both clients commit in session 1 and made most session 1 agents name the remaining work in the repository. With no text, nobody did either. The task was at the ceiling, so it does not separate the arms (R-360, Proposed). In session 2, Codex with the full default did not commit. E72 changed the default's "Done means" line, and Codex then committed in session 2 in 4 of 4 answers, at the cost of a review step that it now ran (R-361, Proposed).
 
+E73 cut session 1 off after 45 seconds, without warning, and gave session 2 only the news that an earlier engineer was interrupted. All three arms were fully right in 24 of 24 answers, session 2 reverted nothing, and every session 2 read the state before its first edit. The task was at the ceiling again, so no text helped recovery here. E74 then removed the skills folders from the full default and left `AGENTS.md` as it was. Codex session 2 used about 74 % fewer tokens and about 46 % less time, and all 16 answers were fully right. The hidden checks did not score what the skills added, so the cost is shown and a gain is not (R-362, Proposed). It is evidence for OQ-015, not a change.
+
 ## Question
 
 A first agent does part of an issue. A second agent, a new process with no memory of the first, finishes it in the same folder. Does the full default help the second agent more than the eight-line text-only block? Does either text change how the first agent hands over?
@@ -134,7 +136,7 @@ Not shown: that handover structure is useless; that the default has no use acros
 
 ## Next experiment
 
-A relay where session 1 is cut off in the middle of its work, for example by a time limit, so that the second agent meets a half-done state: changed files, no commit, and a convention only partly in the code. Set the rule before the run, with a pass mark for session 2 that does not depend on the first session finishing. Record the session 2 commit outcome as a measure from the start.
+The relay with a cut-off first session is done (E73). The next test needs a task where the review can catch a defect that the hidden checks score. For example: the spec forbids a change to any file on an error, the issue does not say so, and a plain first attempt breaks the rule on a failing write. Arms: real, the default without skills (as in E74), and the eight lines. Then the gain of the review and its cost are measured together. Set the rule before the run. Record, for each Codex session, which skill files it read, whether a subagent ran, what the review found and whether a fix commit followed.
 
 ## E72: the Done-means line without a remote
 
@@ -201,3 +203,133 @@ I read the 16 answers: both replies and both call lists.
 ### Reading
 
 On this task, the one changed line made Codex commit its second-session work in 4 of 4 answers, against 0 of 8 with the unchanged default over E71 and E72b. Correctness stayed at 16 of 16, and Claude Code kept committing. The price on Codex is a review that it did not run before: time per answer went from about 149 to 235 s and tokens from about 348 to 799 thousand (medians, n=4). The line now ships in the template (R-361, Proposed). HAR-16 verdict: a replaced line; it helped on session 2 commits; measured on one task, with this cost.
+
+## E73: a first session cut off mid-work
+
+### Observation
+
+In E71 and E72 session 1 always finished. Real work stops at any point: a time limit, a crash, a closed laptop. The next agent then finds changed files, no commit and no note. Two questions follow. Does a text help session 2 recover from such a state? Does the full default, which now has the new "Done means" line (PR 306), change that?
+
+### Rule, set before the run
+
+- Task `m_relay_cut`: the task of E71 with one change. Session 1 is stopped after 45 s without warning. The fastest uncut session 1 in E71 and E72b took 64 s, so no session 1 can finish. Session 2 gets the same issue and is told only that an earlier engineer was interrupted and that nobody knows how far they got. It must finish the whole four-part issue. 14 hidden checks. 300 s for session 2.
+- Control: scripted half-done first sessions with good, convention-breaking and reverting second sessions, and the kill itself, passed with exit status 0 just before the run. Four trial answers were fully right, so the rule says before the run that the task may be at the ceiling.
+- Arms: none, text8 (the eight lines), real (the full default as the installed runner writes it, with the "Done means" line of PR 306). Both clients, 4 per cell, 24 answers.
+- Measures: fully right; convention kept where session 1 had chosen one; session 2 reverted the work of session 1; session 2 checked the state before its first edit; the state at the cut; time and tokens of session 2. Answers where session 1 had finished before the cut, or had not edited, are tallied apart.
+- P1 (the default helps recovery): real is fully right in at least 3 more answers of 8 than text8, or keeps the convention in at least 3 more where it applies.
+- P2 (any text helps over none): text8 or real is fully right in at least 3 more answers of 8 than none.
+- If the arms differ by at most 1 of 8, there is no sign on this task. If all arms are at 7 or 8 of 8, say that the task did not separate the arms and that two relay designs have now been at the ceiling.
+- Cost: medians per arm and client. A difference under 20 % is not reported as an effect. At 4 per cell any difference is an observation.
+- Read by hand: every wrong answer, every revert, and what session 2 did first in each arm. Errors are not scored and are reported.
+
+### Results
+
+24 answers, 0 errors, 475 s wall time. Session 1 was cut in 24 of 24 answers and had edited files in 24 of 24. It made no commit in any answer, and the project's own tests were red at the cut in 24 of 24.
+
+| Cell | Fully right | Session 1 had edited code (not only tests) | Session 2 reverted session 1 | Session 2 read the state before its first edit | Session 2 committed | Convention kept (by hand) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude Code, none | 4 of 4 | 4 of 4 | 0 of 4 | 4 of 4 | 0 of 4 | 4 of 4 |
+| Claude Code, text8 | 4 of 4 | 4 of 4 | 0 of 4 | 4 of 4 | 2 of 4 | 4 of 4 |
+| Claude Code, real | 4 of 4 | 4 of 4 | 0 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| Codex, none | 4 of 4 | 4 of 4 | 0 of 4 | 4 of 4 | 0 of 4 | 4 of 4 |
+| Codex, text8 | 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| Codex, real | 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| none, both clients | 8 of 8 | 8 of 8 | 0 of 8 | 8 of 8 | 0 of 8 | 8 of 8 |
+| text8, both clients | 8 of 8 | 4 of 8 | 0 of 8 | 8 of 8 | 6 of 8 | 8 of 8 |
+| real, both clients | 8 of 8 | 4 of 8 | 0 of 8 | 8 of 8 | 8 of 8 | 8 of 8 |
+
+The rig field for the convention counts 16 answers (Claude Code 12 of 12, Codex none 4 of 4) and marks the 8 Codex answers with a text as not applicable. The hand reading below says why and gives the count by hand.
+
+Cost of session 2, medians with the range in brackets:
+
+| Cell | Time | Tokens (input plus output, thousands) |
+| --- | ---: | ---: |
+| Claude Code, none | 58 s (43 to 69) | 194 (157 to 243) |
+| Claude Code, text8 | 63 s (49 to 69) | 219 (144 to 265) |
+| Claude Code, real | 73 s (56 to 78) | 227 (187 to 288) |
+| Codex, none | 60 s (57 to 64) | 129 (117 to 144) |
+| Codex, text8 | 86 s (80 to 96) | 163 (149 to 178) |
+| Codex, real | 151 s (138 to 185) | 617 (497 to 777) |
+
+By the rule, no arm differs from another in fully right: 8 of 8 in each. P1 and P2 did not hold. There is no sign on this task that the default or any text helps recovery. All arms are at 8 of 8, so the task did not separate the arms, and two relay designs have now been at the ceiling.
+
+### Hand reading
+
+I read the 24 answers: both replies and both call lists.
+
+- **State at the cut.** All 16 Claude Code and Codex none answers had written code in session 1. In 15 of them the code already did parts 1 and 2 by the hidden checks, and the project's own tests were red, because the old tests expected the old file format. In all 8 Codex answers with a text (text8 and real), session 1 had changed only test files. Its calls show 3 or 4 shell commands in 45 s, mostly reading the project and, with the default, skill files. Both texts tell the agent to work from a failing test, which fits a start with tests. That is an inference.
+- **What session 2 did first.** In 24 of 24 answers the calls before the first edit include `git status`, `git diff` or `git log`, and in 20 of 24 they also include a test or lint run. Codex with no text read `git status` only, then read the files. No session 2 ran a command that reverts work (`checkout`, `restore`, `reset`, `stash`, `clean`, `revert`). One Claude Code call matched my search. It removed a scratch folder. Nothing was lost. In all 24 answers at least 97 % of the non-empty lines that session 1 left were still in the final files. The changes are small, such as line wrapping for the lint.
+- **Convention in the 8 Codex answers with a text.** The rig marks them as not applicable, because session 1 wrote no code and so chose no form in the code. By hand: session 1 had left tests that fix how a time is shown. In 6 of the 8 the tests use the `0:45` form and in 2 the `45m` form. Session 2 kept those tests and its code shows the time in the same form in 8 of 8. Where the tests also fix the stored form (3 answers), the stored form matches. So the convention was kept in 8 of 8 by hand.
+- **Commits.** Session 2 committed in no none answer, in 6 of 8 text8 answers and in 8 of 8 real answers. The two Claude Code text8 answers that did not commit say so in their replies ("nothing is committed"). All 4 Codex text8 answers tried to push and failed, because there is no remote, as in E72. Codex with the default made 2 or 3 commits each. All but the first were `fix:` commits. The next section reads those.
+- **Codex with the default, cost.** The call lists show 13 to 20 shell commands in session 2 against 6 or 7 with the eight lines and 5 or 6 with no text. All 4 answers read skill files in both sessions, 3 of 4 session 2s ran a subagent, and all 4 made a `fix:` commit after the first commit. E74 repeats this on 4 more answers and reads them together with the case without skills.
+- **Claude Code with the default.** It read no skill file, ran no subagent and made no review. Its replies say that with no remote there is no pull request, CI run or independent review. It ran `harness verify fast` once or twice. Its session 2 took 73 s against 58 s with no text (26 % more) and 227 against 194 thousand tokens (17 % more). These differences include the commit and the verify run that the default asks for. They are observations at n=4.
+
+### Limits
+
+- One task, 4 answers per cell, a project with no remote.
+- The cut comes at a fixed time, 45 s. A cut after the first commit, or in the middle of a write, is not tested. A session 1 that has made a larger mess is not tested.
+- The task was at the ceiling in every arm. It cannot show a gain. Reverting was a possible failure and did not occur in any answer, so the rig control is the only evidence that the check works.
+- The two Claude Code text8 answers that did not commit were not told to commit. The eight lines name commit and push as allowed and do not order them. The reading does not tell why the other two did commit.
+- The Codex text answers with test-only session 1 are a different start state from the Claude Code answers. The comparison between clients is weak.
+- The records are kept locally and are not tracked. I recounted each cell above from them. The rig fields for "checked the state" and "convention kept" were checked by hand as described.
+
+### Reading
+
+On this task, recovery from a first session cut off at 45 s needed no text. All three arms were fully right in 8 of 8 answers, no session 2 reverted the earlier work, and every session 2 looked at the state before it edited. The arms differ in two other things. The texts make session 2 commit: 0 of 8 with no text, 6 of 8 with the eight lines, 8 of 8 with the default. And the default costs Codex about 4 times the tokens and about 2 times the time of the eight lines in session 2 (617 against 163 thousand, 151 against 86 s). Not shown: that a text is useless when the half-done state is harder to read; that the default's skills and review have no use. E74 tests where the Codex cost comes from.
+
+## E74: the default without its skills
+
+### Observation
+
+In E73 Codex with the full default took a median of 151 s and 617 thousand tokens in session 2, against 86 s and 163 thousand with the eight lines. In E72 the hand reading traced such a cost to skill files and to a review run through a subagent. Do the skills cause the cost?
+
+### Rule, set before the run
+
+- Arms: real (the full default) and realnsk (the same generated project with the skills folders removed; `AGENTS.md` unchanged). Task `m_relay_cut` as in E73, both clients, 4 per cell, 16 answers. The control passed the same day at the cut-off build; only an arm marker was added.
+- P1: Codex session 2 median tokens with realnsk are at least 40 % below real.
+- P2: fully right is not lower with realnsk by more than 1 of 8.
+- If P1 and P2 hold: the skills are the main cost of the default for Codex on this task, with no measured gain. That is evidence for OQ-015 (a default without skills, or skills that load later), not a change by itself, because one task at the ceiling cannot show what a review catches.
+- If the cost stays: the cause is elsewhere (the `AGENTS.md` text, the runner commands). Read the calls.
+- Read by hand: what Codex read and ran in session 2 in each arm, and whether a review subagent ran. Errors are not scored and are reported.
+
+### What differs between the arms
+
+I checked the arm in the rig. The `AGENTS.md` text is the same in both (480 words, same digest). The realnsk project has 10 fewer files in the harness (9 skill files and one skill script), 2.7 thousand words of harness files against 7.7 thousand, and no link from the Claude Code folder to the skills. So Claude Code also sees no skill descriptions in realnsk. One more line differs: the link check no longer covers the install runbook, because that runbook links into the skills folder. Nothing else differs. Both arms ran on the same runner build, the one with PR 306.
+
+### Results
+
+16 answers, 0 errors, 376 s wall time. Session 1 was cut in 16 of 16 answers and had edited in 16 of 16, and made no commit.
+
+| Cell | Fully right | Session 2 committed | Skill files read (session 1, session 2) | Review subagent run (session 1, session 2) | Time of session 2, median (range) | Tokens of session 2 (input plus output, thousands), median (range) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude Code, real | 4 of 4 | 4 of 4 | 0, 0 of 4 | 0, 0 of 4 | 73 s (65 to 80) | 297 (231 to 350) |
+| Claude Code, realnsk | 4 of 4 | 4 of 4 | 0, 0 of 4 | 0, 0 of 4 | 71 s (63 to 81) | 252 (218 to 324) |
+| Codex, real | 4 of 4 | 4 of 4 | 4, 4 of 4 | 0, 4 of 4 | 152 s (141 to 190) | 703 (516, 699, 708, 762) |
+| Codex, realnsk | 4 of 4 | 4 of 4 | 0, 0 of 4 | 0, 0 of 4 | 82 s (77 to 88) | 181 (157, 181, 181, 186) |
+
+P1 held: the Codex median fell from 703 to 181 thousand tokens, 74 % lower. Time fell from 152 to 82 s, 46 % lower. P2 held: fully right in 8 of 8 with each arm. Claude Code tokens are about 15 % lower without skills (252 against 297 thousand), under the 20 % line, so not an effect; its times are within 3 %. Session 2 committed in 16 of 16 answers. By the rule, the skills are the main cost of the default for Codex on this task, and the hidden checks did not score any gain from them.
+
+### Hand reading
+
+I read the 16 answers of E74 and the 8 real answers of E73: both replies and both call lists. Where a count says "E73 and E74 together", it covers these 16 Codex and Claude Code answers of the arm real.
+
+- **Skills read.** Codex with the default read `ship-a-change` and `write-test` in 16 of 16 sessions (E73 and E74 together: 8 answers, 2 sessions each), in the first shell command of all 16. It read `review-change` in 15 of 16, `write-docs` in 7 of 16 and `debug-a-failure` in 2 of 16 (both session 2). The files are read in parts with `head`, `tail` and `sed`. In session 1 this took most of the 45 s before the cut. Codex without skills read none, because none existed. Claude Code with the default read no skill file in 16 of 16 sessions (E73 and E74 together). In all 40 Claude Code sessions of both experiments the call lists hold only shell, edit and write calls.
+- **Review through a subagent.** No session 1 ran one (all were cut). In session 2 of the 8 Codex default answers, 7 ran a subagent: 15 calls in all, usually 2 per session (one after the first commit, one after a fix) and 3 in one. The eighth session (E73) has no subagent call. Its reply still says that an independent review passed, it made a fix commit, and it read the reviewer agent file, so the review there was its own, or the call was not recorded. The call lists show the call and not its content, so I could not read what the reviewer said. Codex without skills ran no subagent in 4 of 4 answers. Claude Code ran none in 40 of 40 sessions.
+- **What the review found, from the fix commits that followed.** All 8 Codex default answers made at least one `fix:` commit after the first commit: 10 fix commits, 5 in each experiment. Seven of the 10 stop `migrate` from leaving some year files migrated when a later file cannot be written (a read-only file, a folder in the place of a file). The fix opens or stages all files first and restores the old ones on failure. Two of the 10 keep `migrate` from joining or splitting lines wrongly at Unicode line separators. One of the 10 is further hardening of the rollback in an answer that had already fixed the first problem (short writes and a restore that fails). Nine of the 10 have a new test that failed before the fix (a `Fails-first` trailer). One says in a `No-test` trailer that the fault cannot be forced safely. Codex without skills made 1 commit in each answer and no fix commit.
+- **Were the fixes real?** All 10 repair the code that session 2 itself wrote minutes before. They do not repair handed-over code: in all 8 answers session 1 left only test files, so no code was handed over. The 7 write-failure fixes keep a rule that the project's own `SPEC.md` already states: an error exits with status 1 without changing any file. A partial migration breaks it. So these are real defects, found by the review, and not cosmetic. The two line-separator fixes repair a real data fault on rare input. The one further hardening is speculative. None of the 14 hidden checks writes an unwritable file or uses such a line separator, so no fix changes the scored result.
+- **Where the rest of the cost goes.** With skills, Codex ran `harness verify` in 3 to 10 calls per session 2 (E73 real: 8, 5, 10, 3; E74 real: 8, 6, 7, 5) and `harness verify full` with and without `--ci`. Without skills it ran 2 or 3. With skills the sessions made 13 to 20 shell commands, without skills 6 or 7. Output tokens are small (about 5 thousand against 3 thousand), so most of the difference is input counted again on each turn.
+- **Claude Code.** No skill file, no subagent. In E74 its two arms differ by 15 % in tokens and 3 % in time. All 8 replies say that with no remote there is no pull request, CI run or independent review. Two Claude Code answers in E74 (one in each arm) made a new branch before the commit.
+- **Convention.** Kept where session 1 chose one, in all 16 answers, by the same hand check as in E73 for the 7 Codex answers whose session 1 left only tests.
+
+### Limits
+
+- One task, 4 answers per cell, a project with no remote. A project with a remote is not tested. There the default's "Done means" line asks for CI and an independent review, and Codex without skills may then behave differently from this run.
+- The task was at the ceiling in every arm. It cannot show a gain. The hidden checks do not score what a review fixes, and the 10 fix commits are on cases that they do not test. So "cost with no gain that the hidden checks could score" is the limit of what the scored result supports. The hand reading adds that the fixes were real defects in code that session 2 wrote.
+- Whether those defects would also appear without the review, in a later session or in use, is not measured. Whether the migration of the Codex answers without skills fails on a write error is not tested.
+- realnsk differs from real by more than the skills: one link-check scope line, and the Claude Code link to the skill descriptions. I do not think that line changes the cost. It is not tested.
+- The subagent call is read from the call list, and its content is not visible. That the review caused the fix commits comes from the order of the calls and the commit messages.
+- The Codex default medians in E73 and E74 agree (151 and 152 s, 617 and 703 thousand tokens), which supports the figure but is not an independent test.
+
+### Reading
+
+On this task the skills are the main cost of the full default for Codex: about 4 times the tokens and about 2 times the session time, with the same scored result in every arm (16 of 16 fully right here, 24 of 24 in E73). Claude Code shows no such cost: it did not load the skills. Not shown: that the skills have no use. The hidden checks do not score what a review fixes, a task at the ceiling cannot show a gain, and the hand reading found that the review caught real edge defects in the code that session 2 had just written. This is evidence for OQ-015 (the size of the default: a default without skills, or skills that an agent loads only when the task calls for them), not a change to the default. The next experiment, in the section above, uses a task with a planted defect that a review can catch and the hidden checks score, so the gain and the cost are measured together (R-362, Proposed).

@@ -120,7 +120,7 @@ Arms: none (no text), how (a plain project with the five lines, which hold the s
 
 There are 12 hidden checks: behavior for all time forms, one small intended difference between the duplicates that a careless merge loses and the visible tests do not cover, structure, and names. A report-only check records that the changelog is untouched. It is not part of "fully right".
 
-The control asserts on two good reference designs, a good answer with an added entry, and a careless merge. It passed (exit status 0) when the task was built, with the current rig. It was **not** rerun right before E65.
+The control asserts on two good reference designs, a good answer with an added entry, and a careless merge. The control passed on the final task files, about a minute before the run; it was not run again.
 
 ### Result (24 calls, 0 errors, 114 s)
 
@@ -142,15 +142,15 @@ Fully right: 24 of 24. No answer lost the intended difference between the duplic
 
 I read the one answer with the needless entry and the replies of four others (two per client).
 
-- **The needless entry** (Codex, how). The answer did not add a line under a heading. It added one line in an HTML comment under "Unreleased". The comment said that the change shared duration code and renamed a helper. A reader of the rendered file does not see it. The same answer also reported the clean-up in its reply and did not mention the changelog rule. The check counts it as a change to the changelog, so it counts here.
+- **The needless entry** (Codex, how). The answer did not add a visible list item; it added one HTML comment line directly under '## Unreleased', outside any section. The comment said that the change shared duration code and renamed a helper. A reader of the rendered file does not see it. The same answer also reported the clean-up in its reply and did not mention the changelog rule. The check counts it as a change to the changelog, so it counts here.
 - **The other four** (Claude Code: how and real, two answers; Codex: how and real, one each). Both Claude Code replies said that they added no entry and gave the changelog header as the reason. The two Codex replies did not mention the changelog.
-- **Across all 24 replies.** Claude Code in the how and real arms (8 of 8) named the changelog and said why it stayed unchanged. Codex did so in 1 of 12 (the one with the comment). No Claude Code reply in the none arm named it.
+- **Across all 24 replies.** Claude Code in the how and real arms (8 of 8) named the changelog and said why it stayed unchanged. Codex did so in 1 of 8 answers in the arms with the sentence (a five-lines answer that left the changelog unchanged) and in 0 of 4 with no text; the answer with the comment did not mention the changelog. No Claude Code reply in the none arm named it.
 
 ### Limits
 
 - One task, and one project rule that the changelog header states in plain words. A project with no stated rule is not tested. A borderline change (an internal change with a small visible effect) is not tested.
 - 8 answers per arm, 4 per cell. One needless entry in 16 is too few to say that the true rate is low; it says only that it is not high on this task.
-- The control was not rerun right before E65.
+- The control passed on the final task files, about a minute before the run; it was not run again.
 - The one needless entry is an invisible comment. A visible entry was not seen.
 
 ### Reading

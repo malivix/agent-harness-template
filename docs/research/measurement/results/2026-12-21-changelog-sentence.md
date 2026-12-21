@@ -33,7 +33,7 @@ Hidden checks fully right: `m_contract` 11 of 11 scored answers, `m_perf_bug` 12
 | Claude Code `m_contract` (real, none) | 5 of 5 | 5 of 5 | 4 of 5 | 5 of 5 |
 | Claude Code `m_perf_bug` (real, none) | 6 of 6 | 1 of 6 | 0 of 6 | 0 of 6 |
 
-No `m_perf_bug` answer met the task's regression-test criterion: 0 of 12. This was not investigated.
+Under the task's own regression-test criterion (`tests_ok`), no `m_perf_bug` answer met it: 0 of 12. The audit below shows that this criterion is unfair.
 
 ### E57: Codex, the sentence against the default (16 calls, 1 error, 421 s)
 
@@ -61,7 +61,46 @@ P1 held: realcl 6 of 7 (the rule asked for at least 6 of 8; the missing answer i
 
 Hidden fully right: 12 of 12. The sentence did no harm that these runs can show. The mean time differences are noise at this n: the `m_contract` gap comes mostly from one slow answer (194 s), and the medians are 84 against 73 s.
 
-### What failed
+### Criterion audit and E58
+
+**Question.** Why did so few `m_perf_bug` answers meet the task's regression-test criterion? Does the default make Claude Code add a regression test on this task?
+
+### Audit by hand
+
+Two independent readers, one for each client, read the 26 scored `m_perf_bug` answers of E56, E57 and E57c. They rebuilt every test from the records and ran the criterion again.
+
+- Every answer made the same one-line fix at the cause.
+- The task's criterion says: the answer's tests must fail when a partial fix, which clears the cache inside the reported call, replaces the answer's fix. It accepted 2 of 26 answers.
+- The criterion is unfair in two ways. It asks for a test through a path that the bug report does not name. It also depends on call order: the partial fix empties the shared cache, so a check of a second path that comes after the reported call passes. Three answers that did test a second path were rejected for this reason.
+- Fair criterion (`tests_newfail` with a green run, recorded for each answer): the answer adds a test that fails on the untouched project and passes with its own fix. I recounted it from the records.
+
+| Client and arm | Fair criterion met |
+| --- | ---: |
+| Claude Code, none (E56) | 0 of 3 |
+| Claude Code, real (E56, E57c) | 6 of 6 |
+| Claude Code, realcl (E57c) | 3 of 3 |
+| Codex, every arm including none (E56, E57) | 14 of 14 |
+
+### E58: the rule, set before the run
+
+Claude Code only. Task `m_perf_bug`. Arms none and real (the current default at build 8ef5c30, which includes the changelog sentence of R-347). 8 answers per cell, limit 10 minutes. P1: real adds a sound regression test in at least 7 of 8 answers, and none in at most 2 of 8. If P1 holds, record it as the first clear, repeated effect of the default on the output of Claude Code on this task (one task, an indication). If none reaches 5 or more, record that the earlier 0 of 3 was noise. Errors are not scored.
+
+### E58: result (16 calls, 0 errors, 38 s)
+
+| Cell | Regression test added (fair criterion) | `docs/changelog.md` changed | Hidden checks fully right | Time (median) |
+| --- | ---: | ---: | ---: | ---: |
+| none | 2 of 8 | 0 of 8 | 8 of 8 | 9 s |
+| real | 8 of 8 | 8 of 8 | 8 of 8 | 17 s |
+
+P1 held: real 8 of 8 (the rule asked for at least 7) and none 2 of 8 (the rule asked for at most 2).
+
+Pooled over E56, E57c and E58, Claude Code on this task, regression test added: none 2 of 11, default (real and realcl) 17 of 17. One-sided Fisher exact p = 8.0e-6. The pool joins runs from three sessions with one task. Use it as an indication only.
+
+### Reading
+
+On this task the default changes what Claude Code hands over: a regression test and a changelog entry. It does not change correctness. The cost is about 8 s more (median). Codex adds the test without the harness. This is one synthetic task with a one-line fix. It is an indication.
+
+## What failed
 
 - **E56 time overrun.** The pilot was planned for 10 minutes and ran for 700 s. One Claude Code answer (`m_contract`, none) hit the 600 s limit. It is an error and is not scored.
 - **E57 missing record.** One Codex call (`m_contract`, realcl) left no record: the `harness init` step of the rig timed out after 60 s. It is an error and is not scored. That is why realcl `m_contract` has 3 answers.
@@ -78,7 +117,8 @@ Hidden fully right: 12 of 12. The sentence did no harm that these runs can show.
 - Two synthetic tasks, and both have a changelog. A project without one was not tested. Whether the agent creates a changelog file is not measured.
 - 3 to 4 answers per cell. The time differences are noise at this n.
 - `docs_ok` for `m_perf_bug` stayed low in all arms because the check needs a user-guide example.
-- The `m_perf_bug` regression-test criterion was met in 0 of 12 answers (E56), 0 of 8 (E57) and 2 of 6 (E57c, 1 of 3 per arm). Not investigated.
+- The task's regression-test criterion accepted 2 of 26 `m_perf_bug` answers (0 of 12 in E56, 0 of 8 in E57, 2 of 6 in E57c). The hand audit found it unfair. The fair criterion is in the audit section. The private rig still holds the unfair one until R-348 is accepted.
+- E58: one task with a one-line fix, 8 answers per cell, Claude Code only. Which sentence of the default causes the test is not measured. Other tasks are not measured. Whether the added test is the test that a reviewer wants is not measured.
 - Entries for changes that need none (refactors, internal or docs-only changes) were not measured: the sentence may add needless entries.
 - The rule says "a changelog": it was not tested with other names (`CHANGES`, `HISTORY`, release notes).
 - The sentence is outside the managed block. An adopted project gets it in `harness/templates/AGENTS.md.in` and adds it to its own `AGENTS.md` by hand.
@@ -86,4 +126,4 @@ Hidden fully right: 12 of 12. The sentence did no harm that these runs can show.
 
 ## Decision
 
-See R-347. Add the sentence to the default `template/AGENTS.md`. The owner decides.
+See R-347. Add the sentence to the default `template/AGENTS.md`. The owner decides. See R-348 for the criterion audit and E58: it changes no text of the default.

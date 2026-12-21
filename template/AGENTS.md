@@ -42,4 +42,4 @@ Run `{{runner}} verify fast` before handover. Run affected tests it misses. Repo
 
 ## Done means
 
-Resolve FAIL and UNKNOWN rows. Confirm CI and independent review on the final PR head.
+Resolve FAIL and UNKNOWN rows. Commit your work on your branch. If the project has a remote, confirm CI and independent review on the final PR head.

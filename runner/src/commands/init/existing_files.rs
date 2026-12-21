@@ -220,6 +220,15 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
         ),
         "{tail}"
     );
+    // A project without a remote can still meet "Done means": commit first (R-361).
+    assert!(
+        tail.ends_with(
+            "\n## Done means\n\nResolve FAIL and UNKNOWN rows. Commit your work on your \
+             branch. If the project has a remote, confirm CI and independent review on the \
+             final PR head.\n"
+        ),
+        "{tail}"
+    );
     assert!(!tail.contains("## Rules easy to get wrong here"), "{tail}");
     assert!(!tail.contains("1. "), "{tail}");
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");

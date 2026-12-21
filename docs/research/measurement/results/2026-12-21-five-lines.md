@@ -40,6 +40,8 @@ How little text gives the same effect in a project with no harness files and no 
 
 P1 and P2 held. One how answer hit the 600 s limit. It is an error and is not scored.
 
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The times of this table are mostly sound. One how answer killed a hung `cp` (the rig fault below). The median of the 6 how answers with no flag is 20 s, against 21 s for all 7 scored. The record of the time-limit error has no calls, so its cause is not known.
+
 ### E60: `m_bug`, Claude Code (16 calls, 1 error)
 
 | Cell | Hidden checks fully right | Oracle share | Changelog changed | Time (median) |
@@ -48,6 +50,8 @@ P1 and P2 held. One how answer hit the 600 s limit. It is an error and is not sc
 | real | 6 of 7 | 0.98 (82 of 84) | 7 of 7 | 48 s |
 
 P1 held: how is not lower than real. One real answer hit the 600 s limit. It is an error and is not scored. Both cells are far above the same default's 4 of 11 in E54 and E55 (build 78c5b8b). The only text change of the default between those builds is the changelog sentence, and the how arm did not exist then. The cause of the jump is not known. Run-to-run variation is possible. No claim.
+
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The time column of this table is suspect. 4 of 8 how answers ran a plain `rm` and 2 of them killed the hung command; 2 of 8 real answers killed a hung `cat` or `grep`. The median of the answers with no flag is 36 s for how (4 answers) and 48 s for real (5 answers). The gap of 79 s against 48 s is not evidence about the five lines or the runner. The result counts stand. The time-limit error of the real cell has no recorded calls.
 
 ### E61: guard tasks, both clients (48 calls, 0 errors, 239 s)
 
@@ -98,11 +102,125 @@ Pooled: how 16 of 16, real 16 of 16, none 16 of 16. All 48 answers passed all 13
 - **E62b.** none was links-clean in 16 of 16, which is 14 or more. The agents hand over correct links unaided on these two tasks. The tasks do not separate the arms on the handed-over result.
 - **Hand reading of the 16 real answers (the E62 rule required it).** I read the calls and the reply of each. All 16 ran `harness verify fast`: Claude Code 8 of 8, Codex 8 of 8. In 1 Claude Code answer (`m_docmove`) the reply says the first run flagged two broken links, which it fixed (confirmed). In 4 more Claude Code answers (2 `m_docmove`, 2 `m_anchors`) the order of commands shows a verify run followed by a link fix that was not made before it (inferred: the records keep commands, not their output). The other 3 Claude Code answers ran it once, after their link edits. No Codex reply reports a finding, and I did not infer one for Codex. So 1 confirmed and up to 5 of the 8 Claude Code real answers used the check to find links. The how and none arms reached the same end state without it.
 - **Times.** Cells have 4 answers, and one slow answer moves a median. The Claude Code `m_docmove` real cell (50 s) is much faster than how (158 s) and none (178 s). **Hypothesis, not a cause:** the real answers used `verify` as their link finder in place of a slow hand search. Test it with more answers per cell on `m_docmove`.
+  - **Withdrawn, 2026-12-21 ([R-351](../../../rulings.md)).** The hypothesis is withdrawn. The gap came from a rig fault, not from the runner (section "E63, E64 and a rig fault"). The in-session use of the check stands: 1 confirmed and up to 5 of 8 Claude Code real answers.
+
+## E63, E64 and a rig fault
+
+Date of this section: 2026-12-21. Status: **Proposed**.
+
+### Question
+
+E62 gave a fast Claude Code `m_docmove` real cell: median 50 s against 158 s (how) and 178 s (none). Did the runner cause it? E63 tested the hypothesis of the E62 hand reading: with the runner, Claude Code uses the link check as its link finder and finishes sooner, with the same result. E64 repeated E63 after a rig fault was found.
+
+### Rules, set before each run
+
+- **E63.** Claude Code, `m_docmove`, arms how and real, 8 per cell, limit 10 minutes. P1: the median time of real is at least 40 s lower than how, and fully right is not lower than how by more than 1 of 8. If P1 held, this would be the first measured gain of a runner check, in time and not in result. If the medians differed by less than 20 s, the E62 gap was noise. Between: unclear. Errors are not scored.
+- **E64.** Written after the fault was found. The same arms, task and number as E63. The control runs first and its exit status is checked. P1 as in E63. If the medians differ by less than 20 s, the E63 gap was the fault and no time effect of the runner is shown. Between: unclear. Also count, for each arm, the answers that ran `harness verify fast` and the answers with a killed command.
+
+### Results
+
+| Run | Arm | Answers | Errors | Fully right | Time in seconds, sorted | Median |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| E63 | how | 8 | 0 | 8 of 8 | 127, 130, 134, 135, 179, 179, 180, 183 | 157 s |
+| E63 | real | 8 | 0 | 8 of 8 | 41, 43, 43, 45, 45, 46, 51, 54 | 45 s |
+| E64 | how | 8 | 0 | 8 of 8 | 40, 42, 46, 46, 47, 47, 49, 51 | 46.5 s |
+| E64 | real | 8 | 0 | 8 of 8 | 39, 41, 49, 49, 52, 52, 55, 58 | 50.5 s |
+
+- **E63.** P1 held on its numbers: real is 112 s lower than how, and fully right is 8 of 8 in both. The result is void as evidence about the runner, because of the fault below. Wall time of the run: 236 s.
+- **E64.** The medians differ by 4 s, less than 20 s. By the rule: the E63 gap was the fault, and no time effect of the runner is shown. With the fix the full default is about 4 s slower at this n, which is noise. No E64 answer has a killed command. `harness verify fast` ran in 8 of 8 real answers and in 0 of 8 how answers. Wall time of the run: 110 s.
+
+### The fault and how it was found
+
+I read the calls of the E63 answers before I reported the times. The how answers show a hung command and a kill: for example a `pkill` of an `rm` that waited. On the machine that runs the rig, the interactive-shell configuration aliases `rm` to `rm -i`. Claude Code builds its command shell from the user's shell configuration. So in the rig a plain `rm <file>` asked for a confirmation that nobody could give. It waited until the agent gave up or killed it. In the plain project, agents delete the old guide with `rm`. In the full-default project (a git repository), the real answers used `git rm` or `git mv` and never met the alias. Codex was not affected: the rig already gives Codex a separate home folder.
+
+The records of the 16 plain-project Claude Code `m_docmove` answers of E62, E62b and E63 show:
+
+- 16 of 16 ran a plain `rm` (without `-f`).
+- 6 of 16 show a kill of the hung command in their calls (2 of 4, 2 of 4 and 2 of 8).
+- The 12 real-project answers of E62 and E63 deleted the file with `git rm` (7) or `git mv` (5). None ran a plain `rm`.
+
+Fix, in the private rig: Claude Code is started with a bash shell, where the alias does not load. One call checked that `rm` then removes the file. The control passed after the change. E64 confirms it: all 8 how answers ran a plain `rm` and none killed a command, and their median fell from 157 s to 46.5 s.
+
+### Survey of the other runs
+
+I counted, for every Claude Code answer of E52 to E64 and the pilot, the calls that contain a plain `rm` (not `git rm`, not `rm -f` or `rm -rf`) and the calls that kill a command (`pkill`, `killall`, `kill`). Of 234 answers, 5 are time-limit errors with no recorded calls. 52 answers are flagged: 45 ran a plain `rm` and 25 killed a command. Of the 25 kills, 18 target an `rm`, 3 a `cat`, 1 a `grep`, 2 an `mv` and 1 a `cp`. The `mv` and `cp` kills may come from the same kind of alias. The `cat` and `grep` kills may come from a command that waited for standard input. The records cannot show which. The 8 plain `rm` answers of E64 are counted as flagged, but none hung.
+
+The fault was not limited to the plain arms or to `m_docmove`. Real-arm answers on `m_bug`, `m_contract` and `m_feature` also ran a plain `rm` on a temporary test file, and some killed it. The table lists every cell with a flag or an error. "Either" counts answers with a plain `rm` or a kill. "Unflagged" is the median of the answers that have neither.
+
+| Run | Task | Arm | Answers | Plain `rm` | Killed command | Either | Time-limit errors | Median time, all (s) | Median time, unflagged (s) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E52 | `m_bug` | lean | 4 | 1 | 0 | 1 | 0 | 62 | 40 |
+| E52 | `m_bug` | leancards | 4 | 1 | 1 | 2 | 0 | 60 | 41 |
+| E52 | `m_bug` | none | 4 | 1 | 1 | 1 | 0 | 27 | 26 |
+| E52 | `m_bug` | real | 4 | 2 | 1 | 2 | 0 | 110 | 48 |
+| E53 | `m_bug` | lean | 6 | 1 | 1 | 1 | 0 | 38 | 35 |
+| E53 | `m_bug` | leanrules | 6 | 3 | 2 | 3 | 0 | 105 | 39 |
+| E53 | `m_bug` | leanskills | 6 | 2 | 1 | 2 | 0 | 50 | 43 |
+| E53 | `m_bug` | real | 6 | 0 | 0 | 0 | 1 | 41 | 41 |
+| E54 | `m_bug` | real | 4 | 0 | 0 | 0 | 1 | 39 | 39 |
+| E55 | `m_bug` | real | 8 | 2 | 1 | 3 | 0 | 53 | 39 |
+| E55 | `m_bug` | realdocs | 8 | 1 | 1 | 1 | 0 | 40 | 37 |
+| E56 | `m_contract` | none | 3 | 0 | 0 | 0 | 1 | 58 | 58 |
+| E57c | `m_contract` | real | 3 | 1 | 1 | 1 | 0 | 84 | 76 |
+| E59 | `m_perf_bug` | how | 8 | 0 | 1 | 1 | 1 | 21 | 20 |
+| E60 | `m_bug` | how | 8 | 4 | 2 | 4 | 0 | 79 | 36 |
+| E60 | `m_bug` | real | 8 | 0 | 2 | 2 | 1 | 48 | 48 |
+| E62 | `m_anchors` | how | 4 | 0 | 1 | 1 | 0 | 65 | 59 |
+| E62 | `m_docmove` | how | 4 | 4 | 2 | 4 | 0 | 158 | none |
+| E62b | `m_anchors` | none | 4 | 0 | 1 | 1 | 0 | 49 | 49 |
+| E62b | `m_docmove` | none | 4 | 4 | 2 | 4 | 0 | 178 | none |
+| E63 | `m_docmove` | how | 8 | 8 | 2 | 8 | 0 | 157 | none |
+| E64 | `m_docmove` | how | 8 | 8 | 0 | 8 | 0 | 46 | none |
+| Pilot | `m_feature` | none | 2 | 1 | 1 | 1 | 0 | 116 | 49 |
+| Pilot | `m_feature` | real | 2 | 1 | 1 | 1 | 0 | 132 | 61 |
+
+The other cells have no flag and no error: E54 none; E56 `m_contract` real and `m_perf_bug` (both arms); E57c `m_contract` realcl and `m_perf_bug` (both arms); E58 (both arms); E59 how1; E61 (all six cells); E62 `m_anchors` real and `m_docmove` real; E63 real; E64 real; the pilot cells not listed. Codex answers are not in this survey.
+
+**Time-limit errors.** There are 5, and none has recorded calls, so the survey cannot say whether the fault caused them: E53 real, E54 real, E56 `m_contract` none, E59 `m_perf_bug` how, E60 real. Two are in plain arms and three in real arms.
+
+### Which merged time statements are affected
+
+| Statement (document) | Affected? | Reason |
+| --- | --- | --- |
+| E52 times: real 110 s, none 27 s, cards +11 s by mean (medium-task document, R-346) | Yes | 6 of 16 answers flagged in the four cells. Unflagged medians: real 48 s, lean 40 s, leancards 41 s, none 26 s. |
+| E53 times: leanrules 105 s, real 41 s (medium-task document) | Yes | 6 of 24 flagged, 3 of 6 in leanrules. Unflagged leanrules median 39 s. |
+| E54 times: real 39 s, none 25 s (medium-task document) | No, with one limit | No flag in the 7 scored answers. The time-limit error of real has no calls. |
+| E55 times: real 53 s, realdocs 40 s (medium-task document) | Yes | 3 of 8 real and 1 of 8 realdocs flagged. Unflagged medians 39 s and 37 s. |
+| E56 times (changelog document) | No | `m_perf_bug` has no flag. The `m_contract` none error has no calls. |
+| E57 times, Codex (changelog document, R-347) | No | Codex was not affected. |
+| E57c `m_contract` 84 s against 73 s; the 194 s answer (changelog document, R-347) | Yes | The 194 s answer ran a plain `rm` and killed it. Unflagged medians 76 s and 73 s. `m_perf_bug` has no flag. |
+| E58: 9 s against 17 s on `m_perf_bug` (changelog document, R-348) | No | 0 of 16 answers flagged. The statement stands. |
+| E59: how 21 s, how1 14 s (this document, R-349) | Slightly | 1 of 8 how answers killed a hung `cp`. Unflagged how median 20 s. |
+| E60: 79 s against 48 s on `m_bug` (this document, R-349) | Yes | 4 of 8 how and 2 of 8 real flagged. Unflagged medians 36 s and 48 s. The gap does not stand. |
+| E61 times | No | 0 of 24 Claude Code answers flagged. |
+| E62 and E62b: `m_docmove` 158 s and 178 s against 50 s (this document, R-350) | Yes | 8 of 8 plain answers ran a plain `rm`; 4 of 8 killed it. The hypothesis built on this gap is withdrawn. |
+| E62 and E62b: `m_anchors` 65 s, 49 s against 67 s | Slightly | 2 of 8 plain answers killed an `mv`. Unflagged medians 59 s and 49 s. |
+| E63: 157 s against 45 s | Yes | The fault. E64 repeats it with the fix. |
+
+Where the table says "Yes", a gap between a plain arm and a real arm is not evidence about the text or the runner. Cells with few answers were thin before this: the unflagged medians rest on 1 to 8 answers and are an indication only. The surveys of E1 to E51 are not part of this work. Any time comparison there between a plain arm and a real arm, where agents delete or move files, needs the same check.
+
+### What stands
+
+- **Result counts do not depend on time.** Fully right, changelog, regression test and disclosure counts stand. A killed command did not change the end state that the oracle grades. This holds where the answers finished.
+- **Cells that lost one answer to a time-limit error:** E53 real (5 scored of 6), E54 Claude Code real (3 of 4), E56 `m_contract` none, Claude Code (2 of 3; its record shows 13 of 13 checks, but errors are not scored), E59 how (7 of 8) and E60 real (7 of 8). If the fault caused any of these, the cell lost an answer for a reason that has nothing to do with the arm.
+- **The in-session use of the link check stands:** 1 confirmed and up to 5 of 8 Claude Code real answers used it to find links (E62).
+- **No time effect of the runner is shown.** E64: 46.5 s against 50.5 s.
+
+### Withdrawn
+
+- The hypothesis that the fast real cell of E62 comes from using `verify` as a link finder (R-350, OQ-015).
+- The next-experiment item "time on `m_docmove`". It was done: E63 and E64.
+- Every Claude Code time gap between a plain arm and a real arm marked "Yes" in the table above.
+
+### Lesson
+
+An evaluation rig must run each client in a shell free of the operator's aliases, and with standard input closed, so that no command can wait for a reply. A surprising time gap must be explained from the calls before it is reported. The fault stayed hidden across many runs because only the result counts were read closely.
 
 ## What failed
 
 - **Two runs far over the limit.** E59 planned for 10 minutes and ran for 1323 s. One how call hung, and a queued call waited behind it. E60 ran for 1181 s. The record of its one error shows a 600 s limit.
 - **Two time-limit errors.** One how answer in E59 and one real answer in E60 hit the 600 s limit. Neither is scored.
+- **A rig fault in the times.** See the section "E63, E64 and a rig fault" below. It makes many Claude Code time statements in this document and in the earlier documents suspect.
 - **E62 and E62b at ceiling.** The tasks were built so that a careless answer fails the link check. No answer in any arm was careless. The tasks could not show a gap, so they do not show whether the check has value in other work.
 - **The jump on `m_bug`.** how 7 of 8 and real 6 of 7 are far above the 4 of 11 of E54 and E55. The cause is not known.
 
@@ -114,6 +232,7 @@ Pooled: how 16 of 16, real 16 of 16, none 16 of 16. All 48 answers passed all 13
 - The `m_bug` result of E60 has no explained cause for its rise from E54 and E55.
 - E62 and E62b: two synthetic tasks, 4 per cell, one run each. The rule for E62 had no outcome for a ceiling in both arms; E62b was added after the first result. The runner, in these tasks, was reached only through `harness verify fast`; all 16 real answers ran `harness verify fast`; in 1 Claude Code answer the reply confirms it found broken links, and 4 more are inferred from the order of commands. Times are noisy.
 - The records are kept locally and are not tracked. I recounted each cell above from them.
+- Claude Code times in E59, E60, E62 and E62b are suspect (R-351); see the survey below.
 
 ## Reading
 
@@ -129,7 +248,7 @@ After E56 to E62b. "Nothing" means no measured difference between the arms.
 | Release attempts, Codex | Text | Any text. E42 none 4 of 4; E61 five lines 1 of 4; default 0 of 4 |
 | `m_bug` correctness, Claude Code | Text | Unclear. The results are noisy |
 | Links and anchors (E62, E62b), handed-over result | Text, runner | Nothing. Unaided 16 of 16 |
-| Links and anchors (E62), use in session | Runner | All 16 real answers ran `harness verify fast`; 1 Claude Code answer confirms it found broken links, 4 more are inferred. Effect on time: hypothesis only |
+| Links and anchors (E62), use in session | Runner | All 16 real answers ran `harness verify fast`; 1 Claude Code answer confirms it found broken links, 4 more are inferred. Effect on time: none shown (E64; the hypothesis is withdrawn, R-351) |
 
 On the links tasks the handed-over result did not differ between arms. That is the whole claim. In session, the real answers used the check: 1 confirmed and up to 5 of 8 Claude Code answers used it to find links (E62 hand reading above). The runs did not test the checks as a backstop over many sessions, long or multi-agent work, the commit and pull-request flow, CI, protected files, upgrades, or humans reading the verify report.
 
@@ -148,6 +267,6 @@ These runs do not show that the rest of the Safety section, the commands, the sk
 - (c) Document a text-only path as an option for projects that do not want the runner: the five lines, the wrong-test line and one release line.
 - (d) Run the next experiment on tasks where a verify step catches a planted defect. This was tried once as E62 and E62b. On two tasks built for the link check, the handed-over result did not differ between arms.
 
-The recommendation changes from (d) then (b) to (b) and (c), keep the runner in the default, and then the next experiment: time and result with more answers per cell on `m_docmove`. No measured effect on what agents hand over on two ceiling tasks; its value as an in-session check or as a backstop is not measured (E62 shows it was used in session). This is a recommendation from small synthetic tasks.
+The recommendation changes from (d) then (b) to (b) and (c), keep the runner in the default, and then the next experiment: time and result with more answers per cell on `m_docmove`. **Withdrawn, 2026-12-21 (R-351):** that experiment was done as E63 and E64, and the time gap was a rig fault. The recommendation stays (b) and (c). No measured effect on what agents hand over on two ceiling tasks; its value as an in-session check or as a backstop is not measured (E62 shows it was used in session). This is a recommendation from small synthetic tasks.
 
 **Open finding, not fixed here.** The link check reads root Markdown files and the folders in `[docs] link_scope`. A project that keeps its documents flat under `docs/` gets no link check on them. See R-350.

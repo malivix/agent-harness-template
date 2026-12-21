@@ -381,6 +381,8 @@ Hidden checks (the task's own checks) were right in 32 of 32. "Fully right" is t
 | `m_docmove` | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
 | All four | 6 of 8 | 7 of 8 | 6 of 8 | 7 of 8 |
 
+**Correction note (2026-12-21, after E70).** The text8 arm on `m_perf_bug` corrected the user guide in 1 of 4 answers here and in 6 of 8 in E70, with the same text. Pooled: 7 of 12. The "common miss" of this section was partly noise at 2 per cell, and the 13 of 16 fully right per arm carries that noise. See [E70](#e70-a-reworded-documents-sentence-no-gain).
+
 Fully right: text8 13 of 16, real 13 of 16. The arms differ by 0. By the rule: no sign on these four tasks that the default adds correctness over the eight lines. Hidden checks right: text8 16 of 16, real 16 of 16.
 
 ### The 3 answers per arm that were not fully right
@@ -402,6 +404,7 @@ All 6 are `m_perf_bug` answers. The fix and the hidden checks were right in all 
 
 - Four synthetic tasks, 2 per cell, one run, one reader. 2 per cell detects only large effects.
 - `m_perf_bug` has the only misses. Its two cells per client are too small to show a small effect of the default.
+- Three of four tasks were at the ceiling in every cell, so they could not separate the arms.
 - The rig control was not rerun after the arm files were added.
 - The plain project had no git repository, so the commit and push flow is not part of this comparison (E68 measures it on one task).
 - Not measured: long or multi-session work, the backstop over many sessions, the CI and review flow, hooks, skills and path rules on tasks that need them (E53 was noisy), upgrades, humans who read the verify report, and larger codebases.
@@ -409,6 +412,35 @@ All 6 are `m_perf_bug` answers. The fix and the hidden checks were right in all 
 ### Reading
 
 Together with E58 to E68, every output effect of the default that I measured on these tasks is reproduced by the eight lines. In E69 there is no measured difference in the handed-over result between the arms on four work tasks (fully right 13 of 16 in each arm). This does not show that the runner or the default has no value. It shows no measured difference on these tasks. The proposal stays with the owner (OQ-015). Nothing in the default changes (R-358).
+
+## E70: a reworded documents sentence (no gain)
+
+**Background.** In E69 all 6 misses were one task, `m_perf_bug`. The user guide shows, in a worked example, the total that the bug produced. After the fix that number is wrong and the guide must be corrected. The guide was corrected in 1 of 4 answers with the eight lines and 1 of 4 with the default (recount).
+
+**The change.** In the eight lines, the sentence "Search the project for documents and messages that state the changed behavior." became "Search the project for documents, examples and messages that show the old behavior or its output. Correct them." The two arm files differ by exactly that sentence (checked with a diff). I wrote the new wording after I had seen the task. The rule says so: a gain on this task alone could be fitted to it.
+
+**Rule, written before the run.** Arms text8 (the eight lines) and text9 (the eight lines with the new sentence). Tasks `m_perf_bug` and `m_docmove` (a second document task, to check that nothing gets worse). Both clients, 4 per cell, 32 calls. P1: on `m_perf_bug`, text9 corrects the user guide in at least 4 more answers of 8 than text8. P2: on `m_docmove`, fully right is not lower with text9 by more than 1 of 8. If the gain is under 2 of 8, the wording does not help and is dropped. Errors are not scored. The control passed earlier the same day. Only arm files were added. I did not rerun it.
+
+**Run.** 32 calls, 1 error, 452 s wall time. The error: one Codex text9 call on `m_perf_bug` stopped at the 300 s time limit and made no change. It is not scored. I recounted every cell from the records.
+
+| Task and measure | text8 Claude Code | text8 Codex | text9 Claude Code | text9 Codex |
+| --- | ---: | ---: | ---: | ---: |
+| `m_perf_bug`, user guide corrected | 2 of 4 | 4 of 4 | 3 of 4 | 3 of 3 (1 error) |
+| `m_docmove`, fully right | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+
+On `m_perf_bug`, the user guide was corrected in 6 of 8 answers with text8 and 6 of 7 scored answers with text9. In each of these answers, "fully right" equals the guide check. On `m_docmove`, fully right was 8 of 8 in each arm. By the rule, P1 fails: the gain is under 2 of 8. P2 holds. The wording is dropped. Nothing changes in the template or in the guide page (R-359).
+
+### The noise finding
+
+The same arm (text8) on the same task corrected the guide in 1 of 4 answers in E69 and in 6 of 8 answers in E70. Pooled: 7 of 12. The miss that E69 called common to both arms was partly noise at 2 per cell. A miss seen at 2 per cell is a lead, not a finding. The E69 count of 13 of 16 fully right per arm carries the same noise. The E69 section has a dated note.
+
+### Limits
+
+- One task for the change, 4 per cell, one run, one reader. The new wording was written after the task was seen.
+- With text8 at 6 of 8, the task had little room left for a gain, so the run could not show a small effect.
+- `m_docmove` was at the ceiling in both arms and could not separate them.
+- The rig control was not rerun after the arm files were added.
+- One scored cell has 3 answers because of the error.
 
 ## What failed
 

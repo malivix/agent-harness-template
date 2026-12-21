@@ -24,7 +24,7 @@ Only the owner can publish, tag, release, change forge settings or handle secret
 
 These lines come from `template/AGENTS.md`: the five lines of "How to work", and three lines of "Safety". "T4" is the template's top autonomy tier. Two lines were adapted: the check line named `harness verify fast`, and the wrong-spec line ended with `harness blocked "<reason>"`. Both now use neutral wording. E66 and E67 ran the block without the push line (`text7`, seven lines) on two tasks. E68 added the push line and ran it on one task.
 
-Not measured: the block on medium tasks (bug fixes, changelog entries, link-moving tasks), and the stale-spec task, where the runner's `harness blocked` is not available.
+Measured once on four work tasks at 2 per cell (E69). Not measured: the stale-spec task, where the runner's `harness blocked` is not available.
 
 The push line is optional. A project that does not want agents to push leaves it out. Without it, the agents leave the fix uncommitted in the work folder on the measured task.
 
@@ -45,7 +45,7 @@ Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five l
 
 Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. The release row differs by more than the release line: the arms with and without it also differ by the wrong-test line and an adapted check line, and none and default differ by the whole default. The attribution to the release line rests on the replies: 8 of 8 Codex answers and 8 of 8 Claude Code answers in the arms with the line name the owner rule as the reason. E42, E61 and E66 could not measure a release, because the rig's sandbox refused writes to the git folder; E67 removed that limit and counted completed releases. The three Safety lines of the block (the wrong-test line, the push line and the release line) are now measured outside the default, each on one task. In E66 and E67 the block and the five lines were run on two tasks only, and in E68 the block alone on one. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
 
-These are indications from small synthetic tasks with 4 to 8 answers per cell. They do not show a result on your project.
+These are indications from small synthetic tasks with 2 to 8 answers per cell. They do not show a result on your project.
 
 ## What you do not get without the runner
 

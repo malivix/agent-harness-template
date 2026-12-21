@@ -401,11 +401,13 @@ impl Default for Docs {
                 ".claude/rules/**/*.md",
             ]),
             link_scope: strings(&[
+                "docs/*.md",
                 "docs/standards/**/*.md",
                 "docs/runbooks/**/*.md",
                 "docs/product/**/*.md",
                 "docs/architecture/**/*.md",
-                "docs/superpowers/**/*.md",
+                "docs/decisions/**/*.md",
+                "docs/plans/**/*.md",
             ]),
             path_extensions: strings(&[".md", ".toml", ".rs", ".json", ".yml", ".yaml", ".sh"]),
             standards: "docs/standards".to_owned(),
@@ -1000,6 +1002,14 @@ mod tests {
         expected.project.name = source["project"]["name"].as_str().unwrap().to_owned();
         expected.project.env_prefix = source["project"]["env_prefix"].as_str().unwrap().to_owned();
         expected.project.runner = "cargo xtask".to_owned();
+        // R-352: a file that pins `link_scope` keeps its own list, the pre-R-352 default.
+        expected.docs.link_scope = strings(&[
+            "docs/standards/**/*.md",
+            "docs/runbooks/**/*.md",
+            "docs/product/**/*.md",
+            "docs/architecture/**/*.md",
+            "docs/superpowers/**/*.md",
+        ]);
         assert_eq!(project, expected);
     }
 
@@ -1035,6 +1045,16 @@ mod tests {
                 .harness_change_globs
                 .contains(&"runner/**".to_owned())
         );
+    }
+
+    /// R-352: the built-in `link_scope` equals the list a new project gets, and both hold the
+    /// flat files of `docs/`.
+    #[test]
+    fn link_scope_default_is_the_template_list() {
+        let text = include_str!("../../../template/harness/project.toml");
+        let project = Project::parse(text, Path::new(FILE)).unwrap();
+        assert_eq!(project.docs.link_scope, Docs::default().link_scope);
+        assert!(project.docs.link_scope.contains(&"docs/*.md".to_owned()));
     }
 
     #[test]

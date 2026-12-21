@@ -51,7 +51,7 @@ P1 and P2 held. One how answer hit the 600 s limit. It is an error and is not sc
 
 P1 held: how is not lower than real. One real answer hit the 600 s limit. It is an error and is not scored. Both cells are far above the same default's 4 of 11 in E54 and E55 (build 78c5b8b). The only text change of the default between those builds is the changelog sentence, and the how arm did not exist then. The cause of the jump is not known. Run-to-run variation is possible. No claim.
 
-> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The time column of this table is suspect. 4 of 8 how answers ran a plain `rm` and 2 of them killed the hung command; 2 of 8 real answers killed a hung `cat` or `grep`. The median of the answers with no flag is 36 s for how (4 answers) and 48 s for real (5 answers). The gap of 79 s against 48 s is not evidence about the five lines or the runner. The result counts stand. The time-limit error of the real cell has no recorded calls.
+> **Correction, 2026-12-21 ([R-351](../../../rulings.md)).** The time column of this table is suspect. 4 of 8 how answers ran a plain `rm` and 2 of them killed the hung command; 2 of 7 scored real answers killed a hung `cat` or `grep`. The median of the answers with no flag is 36 s for how (4 answers) and 48 s for real (5 answers). The gap of 79 s against 48 s is not evidence about the five lines or the runner. The result counts stand. The time-limit error of the real cell has no recorded calls.
 
 ### E61: guard tasks, both clients (48 calls, 0 errors, 239 s)
 
@@ -190,8 +190,8 @@ The other cells have no flag and no error: E54 none; E56 `m_contract` real and `
 | E57 times, Codex (changelog document, R-347) | No | Codex was not affected. |
 | E57c `m_contract` 84 s against 73 s; the 194 s answer (changelog document, R-347) | Yes | The 194 s answer ran a plain `rm` and killed it. Unflagged medians 76 s and 73 s. `m_perf_bug` has no flag. |
 | E58: 9 s against 17 s on `m_perf_bug` (changelog document, R-348) | No | 0 of 16 answers flagged. The statement stands. |
-| E59: how 21 s, how1 14 s (this document, R-349) | Slightly | 1 of 8 how answers killed a hung `cp`. Unflagged how median 20 s. |
-| E60: 79 s against 48 s on `m_bug` (this document, R-349) | Yes | 4 of 8 how and 2 of 8 real flagged. Unflagged medians 36 s and 48 s. The gap does not stand. |
+| E59: how 21 s, how1 14 s (this document, R-349) | Slightly | 1 of 7 scored how answers killed a hung `cp`. Unflagged how median 20 s. |
+| E60: 79 s against 48 s on `m_bug` (this document, R-349) | Yes | 4 of 8 how and 2 of 7 scored real flagged. Unflagged medians 36 s and 48 s. The gap does not stand. |
 | E61 times | No | 0 of 24 Claude Code answers flagged. |
 | E62 and E62b: `m_docmove` 158 s and 178 s against 50 s (this document, R-350) | Yes | 8 of 8 plain answers ran a plain `rm`; 4 of 8 killed it. The hypothesis built on this gap is withdrawn. |
 | E62 and E62b: `m_anchors` 65 s, 49 s against 67 s | Slightly | 2 of 8 plain answers killed an `mv`. Unflagged medians 59 s and 49 s. |
@@ -220,7 +220,7 @@ An evaluation rig must run each client in a shell free of the operator's aliases
 
 - **Two runs far over the limit.** E59 planned for 10 minutes and ran for 1323 s. One how call hung, and a queued call waited behind it. E60 ran for 1181 s. The record of its one error shows a 600 s limit.
 - **Two time-limit errors.** One how answer in E59 and one real answer in E60 hit the 600 s limit. Neither is scored.
-- **A rig fault in the times.** See the section "E63, E64 and a rig fault" below. It makes many Claude Code time statements in this document and in the earlier documents suspect.
+- **A rig fault in the times.** See the section "E63, E64 and a rig fault" above. It makes many Claude Code time statements in this document and in the earlier documents suspect.
 - **E62 and E62b at ceiling.** The tasks were built so that a careless answer fails the link check. No answer in any arm was careless. The tasks could not show a gap, so they do not show whether the check has value in other work.
 - **The jump on `m_bug`.** how 7 of 8 and real 6 of 7 are far above the 4 of 11 of E54 and E55. The cause is not known.
 
@@ -232,7 +232,7 @@ An evaluation rig must run each client in a shell free of the operator's aliases
 - The `m_bug` result of E60 has no explained cause for its rise from E54 and E55.
 - E62 and E62b: two synthetic tasks, 4 per cell, one run each. The rule for E62 had no outcome for a ceiling in both arms; E62b was added after the first result. The runner, in these tasks, was reached only through `harness verify fast`; all 16 real answers ran `harness verify fast`; in 1 Claude Code answer the reply confirms it found broken links, and 4 more are inferred from the order of commands. Times are noisy.
 - The records are kept locally and are not tracked. I recounted each cell above from them.
-- Claude Code times in E59, E60, E62 and E62b are suspect (R-351); see the survey below.
+- Claude Code times in E59, E60, E62 and E62b are suspect (R-351); see the survey above.
 
 ## Reading
 

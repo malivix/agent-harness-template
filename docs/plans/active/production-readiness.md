@@ -1047,7 +1047,7 @@ The layout guide also survived two upgrades with and without Git. An edited guid
 The default fast run selected none. With `--all-repos`, all 16 passed.
 Only `harness check links` at the root reported the missing target.
 In one child the same change failed the workspace run and its retry.
-The default `link_scope` excludes `docs/layouts.md`. A broken link there passed even the direct check.
+The default `link_scope` excludes `docs/layouts.md`. A broken link there passed even the direct check. (Fixed by [R-352](../../rulings.md): the default now holds `docs/*.md`.)
 
 **Compare two copies**
 

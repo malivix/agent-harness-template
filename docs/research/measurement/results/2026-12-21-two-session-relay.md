@@ -196,7 +196,7 @@ I read the 16 answers: both replies and both call lists.
 - The rig control was not rerun after the arm file was added. The void first attempt broke the 10-minute limit.
 - A project without Git also gets the new line. "Commit your work on your branch" is an instruction that such a project cannot follow. This case is not tested. A wording such as "If the project uses Git, commit your work on your branch" is a candidate, and it is not tested either.
 - "Has a remote" is not the same as "has a pull request flow". A plain Git remote with no forge still makes "the final PR head" impossible to reach. This case is not tested.
-- The `ship-a-change` skill still asks for an independent review with local Git too. The new line names review only for a project with a remote. No check depends on either text, and the measured behavior went the other way: Codex reviewed more with the new line.
+- The `ship-a-change` skill still asks for an independent review with local Git too. The new line names review only for a project with a remote. No behavior check enforces either text (a runner test pins the wording of the line only), and the measured behavior went the other way: Codex reviewed more with the new line.
 
 ### Reading
 

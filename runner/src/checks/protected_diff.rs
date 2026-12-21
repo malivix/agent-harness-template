@@ -644,9 +644,9 @@ mod tests {
     use crate::github::{ACTIONS_BOT, CodeOwners, OWNER_APPROVAL_CONTEXT};
     use crate::verify::render::{Ending, RowKind, StepEnd, step_row};
 
-    const RULES_TEXT: &str = include_str!("../../tests/data/nexo/harness/protected.toml");
-    const QUALITY_TEXT: &str = include_str!("../../tests/data/nexo/harness/quality.toml");
-    const GATES_TEXT: &str = include_str!("../../tests/data/nexo/harness/gates.toml");
+    const RULES_TEXT: &str = include_str!("../../tests/data/roundtrip/harness/protected.toml");
+    const QUALITY_TEXT: &str = include_str!("../../tests/data/roundtrip/harness/quality.toml");
+    const GATES_TEXT: &str = include_str!("../../tests/data/roundtrip/harness/gates.toml");
     const GATES: &str = "harness/gates.toml";
     /// A protected path that is no core path, so a change to it is the report row
     /// `QM-108.unapproved` and not `QM-108.core`.

@@ -1737,7 +1737,7 @@ These five tests still failed in all five pairs each. They used separate code to
 | `harness_runner` | `commands::tools_install::tests::a_matching_hash_keeps_the_file` |
 | `workon_cli` | `tests::falls_back_to_local_default` |
 | `ci_base` | `tests::not_a_pull_request_runs_branch_build` |
-| `nexo_roundtrip_hook_files` | `tests::form_moves_to_the_main_checkout` |
+| `roundtrip_hook_files` | `tests::form_moves_to_the_main_checkout` |
 
 These eight tests passed in all five pairs each.
 

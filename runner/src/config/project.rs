@@ -992,7 +992,7 @@ mod tests {
 
     #[test]
     fn explicit_identity_overrides_the_defaults() {
-        let text = include_str!("../../tests/data/project.nexo.toml");
+        let text = include_str!("../../tests/data/project.roundtrip.toml");
         let mut project = Project::parse(text, Path::new(FILE)).unwrap();
         assert_eq!(project.version, Some(1));
         assert_eq!(project.project.runner, "cargo xtask");

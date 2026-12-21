@@ -34,7 +34,7 @@ the text `cargo xtask`. The one exception is the nexo round trip, where nexo's o
 
 - Setup:
   - `git clone --local` of nexo at `51e408a`, then the branch `rt/probe` with two commits:
-    1. `harness/project.toml`, copied from `runner/tests/data/project.nexo.toml`, with a
+    1. `harness/project.toml`, copied from `runner/tests/data/project.roundtrip.toml`, with a
        `Harness-change:` trailer;
     2. a doc-comment line in `crates/nexo-config/src/lib.rs`, a crate with tests.
 - The first try put both changes in one commit. That gave FAIL `commits` in the runner: the
@@ -61,7 +61,7 @@ the text `cargo xtask`. The one exception is the nexo round trip, where nexo's o
 The only difference is `generated-drift`, a core step that nexo does not have. It reports SKIP
 because the nexo clone has no `harness/policy.toml`.
 
-The ignored `nexo_roundtrip_*` tests also passed with `NEXO_DIR` set to the nexo checkout: 32
+The ignored `roundtrip_*` tests also passed with `NEXO_DIR` set to the nexo checkout: 32
 tests in 5 files, together with the 2 ignored provenance tests (34 ignored tests in all).
 
 ## b. Layouts
@@ -279,7 +279,7 @@ Use a complete local clone, Git and Python 3.11 or later on macOS or Linux.
      test "$actual" = "$digest" || { echo "Check the inventory digest." >&2; exit 2; }
      printf 'Inventory SHA-256 %s\n' "$actual"
      cd "$trial/template/runner"
-     NEXO_DIR="$trial/source" cargo test --locked --offline --no-fail-fast --test 'nexo_roundtrip_*' --test provenance -- --ignored
+     NEXO_DIR="$trial/source" cargo test --locked --offline --no-fail-fast --test 'roundtrip_*' --test provenance -- --ignored
    )
    ```
 

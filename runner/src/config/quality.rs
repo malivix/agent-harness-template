@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn loads_qm_01() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = QualityFile::load(&root).unwrap();
         let row = file.rows.iter().find(|row| row.qm == "QM-01").unwrap();
         assert_eq!(row.step, "fmt");

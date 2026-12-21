@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn m0_runs_zero_tests() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/nexo");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/roundtrip");
         let file = MilestonesFile::load(&root).unwrap();
         let report = accept(&file, "M0", no_list, no_run).unwrap();
         assert_eq!(report.code, ExitCode::Success);

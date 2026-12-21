@@ -19,23 +19,23 @@ Commands (all with `--locked --offline`): `cargo build --all-targets`, `cargo te
 
 ## Step 6: tests that read nexo files
 
-- Unit tests that `include_str!` nexo files now read copies under `tests/data/nexo/`
+- Unit tests that `include_str!` nexo files now read copies under `tests/data/roundtrip/`
   (`harness/*.toml`, `.github/CODEOWNERS`, copied at `51e408a`): `github.rs`,
   `checks/protected_diff.rs`, `protected_rules.rs`, `checks/test_integrity/tests.rs`,
   `commands/verify/tests.rs`; loaders' "shipped file loads" tests read the same root
   (`config/*.rs`, `commands/accept.rs`, `commands/doctor.rs`).
 - `real_path.rs` tests: `../runner`.
 - `tests/lints.rs`: the root is the runner manifest; `[lints]` compared to the runner's.
-- Integration tests that read nexo layout files are renamed `tests/nexo_roundtrip_*.rs`
+- Integration tests that read nexo layout files are renamed `tests/roundtrip_*.rs`
   (`workflows`, `hook_files`, `githooks`, `clippy_configs`, `deny_layers`). Each test is
-  `#[ignore = "nexo-roundtrip: ..."]`, so a plain `cargo test` lists them as **ignored**, never
+  `#[ignore = "round-trip: ..."]`, so a plain `cargo test` lists them as **ignored**, never
   passed. Run: `NEXO_DIR=<nexo checkout> cargo test -- --ignored`; without `NEXO_DIR` they
   panic with a clear message. `hook_files` writes its git fixture under `CARGO_TARGET_TMPDIR`,
   never into the nexo checkout.
 - `ci_base.rs`, `verify_runner.rs`, `workon_cli.rs` are self-contained and run as is.
 
 Results after steps 1 and 6 (before steps 2-5): lib 690 passed; ci_base 22; lints 23;
-verify_runner 9; workon_cli 12; doctests 1; nexo_roundtrip 32 ignored (32 pass with
+verify_runner 9; workon_cli 12; doctests 1; roundtrip 32 ignored (32 pass with
 `NEXO_DIR` set).
 
 ## Step 2: `harness/project.toml` (D-1, D-7 item 5)
@@ -172,7 +172,7 @@ runs used the unpinned opt-out; installed nextest is 0.9.92, pin 0.9.152.
 
 `cargo fmt --check`: clean. `cargo clippy --all-targets`: no warnings. `cargo test`: lib 715,
 ci_base 22, lints 23, no_vcs 3, verify_runner 9, workon_cli 12, doctests 1 = 785 passed, 0
-failed; nexo_roundtrip 32 ignored, and 32 passed with `NEXO_DIR=<nexo>`.
+failed; roundtrip 32 ignored, and 32 passed with `NEXO_DIR=<nexo>`.
 
 Files: 60 of nexo's `src` files changed, 7 new (`config/project.rs`, `config/gates/parse_spec.rs`,
 `parsers/generic.rs`, `verify/packages.rs`, `vcs.rs`, `snapshot.rs`, `sha256.rs`).
@@ -202,7 +202,7 @@ All in `runner/` unless noted, all cargo calls with `--locked --offline`.
 | `cargo fmt --check` | clean |
 | `cargo clippy --all-targets` | 0 warnings, 0 errors |
 | `cargo test --no-fail-fast` | 785 passed, 0 failed, 32 ignored |
-| `NEXO_DIR=<nexo> cargo test --test 'nexo_roundtrip_*' -- --ignored` | 32 passed |
+| `NEXO_DIR=<nexo> cargo test --test 'roundtrip_*' -- --ignored` | 32 passed |
 | `cargo doc --no-deps [--document-private-items]` | fails: 3 inherited link errors (above) |
 | clone: `NEXO_ALLOW_UNPINNED_TOOLS=1 cargo xtask verify fast` | rows above, exit 1 |
 | clone: `HARNESS_ALLOW_UNPINNED_TOOLS=1 harness verify fast` | same rows, exit 1 |

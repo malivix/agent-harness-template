@@ -308,8 +308,8 @@ mod tests {
     const BOT_COMMENT: &str = include_str!("../tests/data/github/reviews-bot-comment.json");
     const APP_APPROVAL: &str = include_str!("../tests/data/github/reviews-app-approval.json");
     const OWNER_APPROVAL: &str = include_str!("../tests/data/github/reviews-owner-approval.json");
-    const SHIPPED_OWNERS: &str = include_str!("../tests/data/nexo/.github/CODEOWNERS");
-    const SHIPPED_RULES: &str = include_str!("../tests/data/nexo/harness/protected.toml");
+    const SHIPPED_OWNERS: &str = include_str!("../tests/data/roundtrip/.github/CODEOWNERS");
+    const SHIPPED_RULES: &str = include_str!("../tests/data/roundtrip/harness/protected.toml");
 
     fn review(author: &str, state: &str, commit_sha: &str) -> Review {
         Review {

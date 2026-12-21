@@ -42,12 +42,12 @@ fn rust_core() -> Merged {
             new: true,
         },
     ];
-    merge_for(&apps, "main", &nexo_crate_dir()).unwrap()
+    merge_for(&apps, "main", &roundtrip_crate_dir()).unwrap()
 }
 
-/// `[harness] crate_dir` of the written-out nexo project file: `xtask`.
-fn nexo_crate_dir() -> String {
-    let text = include_str!("../../../tests/data/project.nexo.toml");
+/// `[harness] crate_dir` of the written-out round-trip project file: `xtask`.
+fn roundtrip_crate_dir() -> String {
+    let text = include_str!("../../../tests/data/project.roundtrip.toml");
     let project =
         crate::config::project::Project::parse(text, Path::new("harness/project.toml")).unwrap();
     project.harness.crate_dir
@@ -114,14 +114,16 @@ fn rust_globs_reach_each_workspace_member() {
 }
 
 #[test]
-fn rust_and_core_reproduce_the_nexo_gates() {
-    let nexo =
-        GatesFile::from_toml(include_str!("../../../tests/data/nexo/harness/gates.toml")).unwrap();
+fn rust_and_core_reproduce_the_roundtrip_gates() {
+    let roundtrip = GatesFile::from_toml(include_str!(
+        "../../../tests/data/roundtrip/harness/gates.toml"
+    ))
+    .unwrap();
     let merged = GatesFile::from_toml(&rust_core().gates).unwrap();
     for (tier, theirs, ours) in [
-        ("fast", &nexo.fast, &merged.fast),
-        ("full", &nexo.full, &merged.full),
-        ("scheduled", &nexo.scheduled, &merged.scheduled),
+        ("fast", &roundtrip.fast, &merged.fast),
+        ("full", &roundtrip.full, &merged.full),
+        ("scheduled", &roundtrip.scheduled, &merged.scheduled),
     ] {
         // Ruling R-93 retired `fails-first` with the hook that fed it.
         for step in theirs.iter().filter(|step| step.id != "fails-first") {
@@ -143,15 +145,15 @@ fn rust_and_core_reproduce_the_nexo_gates() {
 }
 
 #[test]
-fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
-    let nexo = QualityFile::from_toml(include_str!(
-        "../../../tests/data/nexo/harness/quality.toml"
+fn rust_and_core_reproduce_the_roundtrip_quality_rows_and_tools() {
+    let roundtrip = QualityFile::from_toml(include_str!(
+        "../../../tests/data/roundtrip/harness/quality.toml"
     ))
     .unwrap();
     let merged = QualityFile::from_toml(&rust_core().quality).unwrap();
-    // In the rows of the core steps nexo names its runner `xtask` and its nested AGENTS.md
+    // In the rows of the core steps the round-trip project names its runner `xtask` and its nested AGENTS.md
     // files `crate AGENTS.md`; the core pack says `harness` and `nested AGENTS.md`.
-    let nexo_rows: Vec<_> = nexo
+    let roundtrip_rows: Vec<_> = roundtrip
         .rows
         .iter()
         .map(|row| {
@@ -168,7 +170,7 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
         row.step == "protected-diff"
             && ["QM-108.unapproved", "QM-108.core", "QM-108.core-local"].contains(&row.qm.as_str())
     };
-    for row in nexo_rows
+    for row in roundtrip_rows
         .iter()
         .filter(|row| !differs(row) && row.step != "fails-first")
     {
@@ -188,7 +190,7 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
     let extra: Vec<&str> = merged
         .rows
         .iter()
-        .filter(|row| !differs(row) && !nexo_rows.contains(row))
+        .filter(|row| !differs(row) && !roundtrip_rows.contains(row))
         .map(|row| row.step.as_str())
         .collect();
     assert_eq!(extra, ["generated-drift", "links-online"]);
@@ -196,12 +198,12 @@ fn rust_and_core_reproduce_the_nexo_quality_rows_and_tools() {
     let fixture = Fixture::new("pack_merge_tools");
     fixture.write(
         "harness/tools.toml",
-        include_str!("../../../tests/data/nexo/harness/tools.toml"),
+        include_str!("../../../tests/data/roundtrip/harness/tools.toml"),
     );
     let theirs = ToolsFile::load(fixture.root()).unwrap();
     fixture.write("harness/tools.toml", &rust_core().tools);
     let ours = ToolsFile::load(fixture.root()).unwrap();
-    // The extra links-online step brings its own pinned tool; every other tool matches nexo.
+    // The extra links-online step brings its own pinned tool; every other tool matches the round-trip project.
     let (extra_tools, same): (Vec<_>, Vec<_>) =
         ours.tools().iter().partition(|tool| tool.key == "lychee");
     assert_eq!(extra_tools.len(), 1);

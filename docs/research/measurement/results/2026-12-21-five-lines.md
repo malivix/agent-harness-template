@@ -269,4 +269,4 @@ These runs do not show that the rest of the Safety section, the commands, the sk
 
 The recommendation changes from (d) then (b) to (b) and (c), keep the runner in the default, and then the next experiment: time and result with more answers per cell on `m_docmove`. **Withdrawn, 2026-12-21 (R-351):** that experiment was done as E63 and E64, and the time gap was a rig fault. The recommendation stays (b) and (c). No measured effect on what agents hand over on two ceiling tasks; its value as an in-session check or as a backstop is not measured (E62 shows it was used in session). This is a recommendation from small synthetic tasks.
 
-**Open finding, not fixed here.** The link check reads root Markdown files and the folders in `[docs] link_scope`. A project that keeps its documents flat under `docs/` gets no link check on them. See R-350.
+**Open finding, not fixed here.** The link check reads root Markdown files and the folders in `[docs] link_scope`. A project that keeps its documents flat under `docs/` gets no link check on them. See R-350. Fixed by R-352.

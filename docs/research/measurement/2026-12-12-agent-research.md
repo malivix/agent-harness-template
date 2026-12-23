@@ -140,7 +140,7 @@ I kept command names, rule IDs and numeric limits intact. I kept earlier records
 | Archived studies | 19 | 1,157 |
 | Fixtures and migration notes | 9 | 3 |
 
-The [optional scan](../../../tools/prose_review.py) estimates sentence length for numbered steps and other prose. It also flags semicolons.
+The [optional scan](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/prose_review.py) estimates sentence length for numbered steps and other prose. It also flags semicolons.
 In the original 54 template sources it found 374 punctuation items, five long procedure sentences and 75 other long sentences.
 It skips headings, fenced code and front matter. Nested markup, lists and abbreviations can change the count.
 It does not check every dictionary sense, noun group, verb, exception, warning, code comment or command message.

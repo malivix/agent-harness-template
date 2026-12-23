@@ -1,17 +1,13 @@
 """Summarize one saved Git gate. Never infer the latest run or CI coverage."""
 
 import argparse
+import json
 import os
 import re
 import stat
 import sys
 from collections import Counter
 from pathlib import Path
-
-if __package__:
-    from .probe_merge import RecordError, decode_record, valid_sha
-else:
-    from probe_merge import RecordError, decode_record, valid_sha
 
 LIMIT_BYTES = 8 * 1024 * 1024
 FIELDS = {"tier", "head", "code", "clean", "steps", "staged", "lines"}
@@ -23,6 +19,38 @@ SKIP_REASONS = {
     "no changed crate has a library target", "no unit selected", "another step covers it",
     "no harness/policy.toml, so harness sync is not set up",
 }
+
+
+class RecordError(ValueError):
+    def __init__(self, code, problem, remedy):
+        super().__init__(f"{problem} (record-{code})\nhelp: {remedy}")
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise RecordError("duplicate", "repeated JSON field", "get the original record or response")
+    return fields
+
+
+def reject_constant(_):
+    raise RecordError("json", "invalid JSON number", "get the original record or response")
+
+
+def decode_record(data):
+    try:
+        record = json.loads(data, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+    except RecordError:
+        raise
+    except (ValueError, RecursionError):
+        record = None
+    if not isinstance(record, dict):
+        raise RecordError("json", "invalid JSON object", "check the original record or response")
+    return record
+
+
+def valid_sha(sha):
+    return isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha)
 
 
 def require(condition, problem):

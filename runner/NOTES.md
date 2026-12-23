@@ -26,12 +26,8 @@ Commands (all with `--locked --offline`): `cargo build --all-targets`, `cargo te
   (`config/*.rs`, `commands/accept.rs`, `commands/doctor.rs`).
 - `real_path.rs` tests: `../runner`.
 - `tests/lints.rs`: the root is the runner manifest; `[lints]` compared to the runner's.
-- Integration tests that read nexo layout files are renamed `tests/roundtrip_*.rs`
-  (`workflows`, `hook_files`, `githooks`, `clippy_configs`, `deny_layers`). Each test is
-  `#[ignore = "round-trip: ..."]`, so a plain `cargo test` lists them as **ignored**, never
-  passed. Run: `NEXO_DIR=<nexo checkout> cargo test -- --ignored`; without `NEXO_DIR` they
-  panic with a clear message. `hook_files` writes its git fixture under `CARGO_TARGET_TMPDIR`,
-  never into the nexo checkout.
+- Integration tests that read nexo layout files were renamed `tests/roundtrip_*.rs` and ignored by
+  default. They left the repository after the extraction; commit `719c3d4` has the last copy.
 - `ci_base.rs`, `verify_runner.rs`, `workon_cli.rs` are self-contained and run as is.
 
 Results after steps 1 and 6 (before steps 2-5): lib 690 passed; ci_base 22; lints 23;

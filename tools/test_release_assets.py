@@ -4,8 +4,10 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -66,6 +68,13 @@ class Release(unittest.TestCase):
             },
         )
         self.assertEqual(inventory["metadata"]["component"]["version"], release.VERSION)
+
+    def test_packaged_tools_import_only_packaged_files(self):
+        tools = [name for name in release.RESOURCES if name.endswith(".py")]
+        for name in tools:
+            shutil.copy(release.ROOT / name, self.root)
+        imports = "import " + ", ".join(Path(name).stem for name in tools)
+        subprocess.run([sys.executable, "-B", "-c", imports], cwd=self.root, check=True)
 
     def test_require_complete_version_agreement(self):
         release.check_version("v" + release.VERSION)

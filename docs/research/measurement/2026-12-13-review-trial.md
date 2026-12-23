@@ -90,7 +90,7 @@ For a fault, use `hit` for the fault and consequence, `cause` for the fault alon
 For a clean change, use `alarm` for any unsupported functional allegation and `clear` otherwise.
 Questions and limits do not count as allegations.
 
-The [counter](../../../tools/score_reviews.py) rejects missing pairs, repeated digests and inconsistent grades.
+The [counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py) rejects missing pairs, repeated digests and inconsistent grades.
 Use lowercase hex for all digests. The counter cannot authenticate the records or verify the judgments.
 Keep inputs, assignments, responses and grades in a private folder outside every repository.
 Publish only totals. Use fresh cases for another trial.

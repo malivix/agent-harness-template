@@ -9,10 +9,10 @@ from pathlib import Path
 
 if __package__:
     from .check_existing import REPORT_LIMIT, TrialError, read_file
-    from .probe_merge import reject_constant, unique_fields
+    from .report_gate import reject_constant, unique_fields
 else:
     from check_existing import REPORT_LIMIT, TrialError, read_file
-    from probe_merge import reject_constant, unique_fields
+    from report_gate import reject_constant, unique_fields
 
 RULES = ("ask", "deny", "allow")
 FILE = "settings.json"

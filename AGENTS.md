@@ -28,7 +28,7 @@ The agent harness template: the `harness` runner, the template files and the lan
 ## Where things live
 
 - The runner crate: `runner/` (its notes: `runner/NOTES.md`). Template files a project gets: `template/`. Language packs: `packs/`. Upgrade migrations: `migrations/`.
-- Design: `docs/design.md`. Rulings: `docs/rulings.md`. Adoption guide and stage notes: `docs/guide/`. Source provenance: `docs/provenance.toml`.
+- Design: `docs/design.md`. Rulings: `docs/rulings.md`. Adoption guide and stage notes: `docs/guide/`.
 - This repo's own harness: `harness/`, hand-written from a core-only init with the runner steps in `harness/gates.toml`.
 
 ## How to work

@@ -65,7 +65,7 @@ No adopter code ran.
 
 ## Scripted retry
 
-Use the [unit fixture](../../../tools/probe_units.py) with one file each in `api` and `web`.
+Use the [unit fixture](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_units.py) with one file each in `api` and `web`.
 Name the step `lint` in the gate and quality settings.
 Both units passed initially. Creating `apps/api/broken` caused only `lint@api` to run and fail.
 
@@ -201,4 +201,4 @@ Read on 2026-12-12.
 
 - [V] The [standards](../../../packs/standards/docs/README.md) define rule IDs and decision labels.
 - [V] The [workflow generator](../../../runner/src/sync/ci.rs) and [doctor](../../../runner/src/commands/doctor.rs) define the operations in the guide.
-- [V] The [installation probe](../../../tools/probe_template.py) counts installed words and tests a broken link.
+- [V] The [installation probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_template.py) counts installed words and tests a broken link.

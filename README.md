@@ -6,8 +6,6 @@ Claude Code and Codex share the instructions. Their permission systems differ.
 
 **Status** · Version 0.2.3. Use a disposable project for an initial trial.
 The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
-To repeat the experiment, build the local runner and use `python3 tools/probe_feedback.py`.
-The probe uses temporary projects. It needs no network, agent hook or owner reply.
 See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration.md) for setup times and short checks.
 
 ## Choose a starting point

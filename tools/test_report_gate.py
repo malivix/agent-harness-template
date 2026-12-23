@@ -1,18 +1,99 @@
 """Check the commit report with real runs and altered copies."""
 
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-if __package__:
-    from .probe_gate_reports import GIT_INIT, HARNESS, commit, prepare, run
-    from .probe_units import setup as setup_units
-else:
-    from probe_gate_reports import GIT_INIT, HARNESS, commit, prepare, run
-    from probe_units import setup as setup_units
+HARNESS = Path(__file__).resolve().parents[1] / "runner/target/debug/harness"
+GIT_INIT = ("git", "init", "--quiet", "--template=", "-b", "main")
+
+
+def run(root, *command, expected=0):
+    result = subprocess.run(
+        command, cwd=root, check=False, env={"HOME": str(root), "PATH": os.environ["PATH"]},
+        capture_output=True, text=True, timeout=45, stdin=subprocess.DEVNULL,
+    )
+    output = result.stdout + result.stderr
+    if result.returncode != expected:
+        raise RuntimeError(f"{command} returned {result.returncode}, expected {expected}\n{output}")
+    return output
+
+
+def commit(root, message):
+    identity = ("-c", "user.name=Trial", "-c", "user.email=t@example.invalid")
+    run(root, "git", *identity, "commit", "-qm", message)
+
+
+def quality_row(step, mode="gate"):
+    return (
+        f'[[row]]\nqm = "QM-38"\nstep = "{step}"\ntier = "fast"\n'
+        f'mode = "{mode}"\nstage = "{mode}"\nthreshold = "0"\ndirection = "down"\ntool = "sh"\n'
+    )
+
+
+def write_project(root, workspace, steps, rows):
+    (root / "harness").mkdir(parents=True)
+    (root / "AGENTS.md").write_text(
+        "# Probe\n\nSynthetic project.\n\n## Safety\n\nUse local data.\n\n"
+        "## Commands\n\nRun the test.\n\n## Where things live\n\nSee src.\n\n"
+        "## How to work\n\nTest first.\n\n## Done means\n\nThe test passes.\n"
+    )
+    (root / "CLAUDE.md").write_text("@AGENTS.md\n")
+    (root / ".gitignore").write_text(".artifacts/\n.harness/\ntarget/\n")
+    (root / "harness/project.toml").write_text(workspace)
+    (root / "harness/gates.toml").write_text('version = 1\n[repo]\ndefault_branch = "main"\n' + steps)
+    (root / "harness/quality.toml").write_text("version = 1\n" + rows)
+
+
+def prepare(root):
+    steps = rows = ""
+    for step, command, mode, options in (
+        ("unit", "test ! -f broken", "gate", ""),
+        ("style", "echo notice", "report", "report_only = true\n"),
+        ("build", "true", "gate", 'when_changed = ["web/**"]\n'),
+        ("audit", "true", "gate", "defer_to_ci = true\n"),
+    ):
+        steps += (
+            f'[[fast]]\nid = "{step}"\nprogram = "sh"\nargs = ["-c", "{command}"]\n'
+            f'measure = "QM-38"\ntimeout_s = 5\n{options}'
+        )
+        if mode == "report":
+            steps += 'parser = "lines"\npattern = "^(?P<msg>notice)$"\n'
+        else:
+            steps += 'parser = "exit-code"\n'
+        rows += quality_row(step, mode)
+    run(root, *GIT_INIT)
+    write_project(root, '[workspace]\nlayout = "repo"\nvcs = "git"\ndefault_branch = "main"\n', steps, rows)
+    run(root, "git", "add", "--", "AGENTS.md", "CLAUDE.md", ".gitignore", "harness")
+    commit(root, "chore: configure the checks")
+    run(root, "git", "switch", "-qc", "codex/sample")
+    (root / "note").write_text("one\n")
+    run(root, "git", "add", "--", "note")
+    commit(root, "docs: add a note")
+
+
+UNITS = """[workspace]
+layout = "monorepo"
+vcs = "git"
+
+[[unit]]
+name = "app"
+path = "apps/*"
+"""
+
+UNIT_STEP = """[[fast]]
+id = "quick"
+program = "sh"
+args = ["-c", 'test ! -f "$0/broken"', "{packages}"]
+scope = "changed-units"
+parser = "exit-code"
+measure = "QM-38"
+timeout_s = 5
+"""
 
 
 class GateReport(unittest.TestCase):
@@ -158,13 +239,12 @@ class GateReport(unittest.TestCase):
 
     def test_names_failed_unit(self):
         self.root = self.root / "units"
-        setup_units(self.root, ["api", "web"], 1)
-        project = self.root / "harness/project.toml"
-        project.write_text(project.read_text().replace('vcs = "none"', 'vcs = "git"'))
-        (self.root / ".gitignore").write_text(".artifacts/\n.harness/\ntarget/\n")
+        write_project(self.root, UNITS, UNIT_STEP, quality_row("quick"))
+        for name in ("api", "web"):
+            (self.root / "apps" / name).mkdir(parents=True)
+            (self.root / "apps" / name / "part.py").write_text("value = 1\n")
         run(self.root, *GIT_INIT)
-        run(self.root, "git", "add", "--", "harness", "apps", "shared.txt", "trial.sh",
-            "AGENTS.md", "CLAUDE.md", ".gitignore", "src")
+        run(self.root, "git", "add", "--", "harness", "apps", "AGENTS.md", "CLAUDE.md", ".gitignore")
         commit(self.root, "test: configure two units")
         run(self.root, "git", "switch", "-qc", "codex/web")
         (self.root / "apps/web/broken").touch()

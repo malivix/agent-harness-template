@@ -71,7 +71,7 @@ program = "python3"
 args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]
 dir = "runner"
 when_changed = [
-    "runner/**", "packs/**", "template/**", "docs/provenance.toml", "migrations/**", "fixtures/**",
+    "runner/**", "packs/**", "template/**", "migrations/**", "fixtures/**",
     "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
     "tools/cargo_test_targets.py",
 ]

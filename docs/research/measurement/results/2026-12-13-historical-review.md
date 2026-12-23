@@ -35,7 +35,7 @@ The trial cannot show how often a fault reaches the default branch.
 ## Results
 
 [V: session records and grade sheets] The graders agreed on all 48 responses.
-The original [counter](../../../../tools/score_reviews.py) at `c4d8197` and the revised counter gave the same totals.
+The original [counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py) at `c4d8197` and the revised counter gave the same totals.
 All 48 sessions had different identifiers. None used a tool or needed a retry.
 
 | Prompt | Hits | False alarms | Exact citations | Median seconds | Input tokens | Cached | Output tokens |
@@ -62,7 +62,7 @@ It excludes repository setup and any assessment of the finding.
 The ordinary counter accepted 14 hits in place of 12. Both sheets still agreed.
 That difference crosses the target. It did not occur in the historical trial.
 
-[V: local replay] The [resolution check](../../../../tools/score_reviews.py) rejected the replacement sheets.
+[V: local replay] The [resolution check](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py) rejected the replacement sheets.
 We also replayed the one disagreement from the [two-file trial](2026-12-13-review-locations.md#how-we-resolved-the-grades).
 The check reproduced all four output lines from the original grades and the two decisions.
 We calculated the original grade digests for this replay. They cannot establish what the files contained at grading time.
@@ -99,7 +99,7 @@ A matching quote confirms a location only. File checks cannot establish who grad
 - [Decision rules](../2026-12-10-good-version-plan.md#1-what-a-good-version-is), read 2026-12-13.
 - [Trial procedure](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files), read 2026-12-13.
 - [Reviewer](../../../../template/.agents/agents/reviewer.md) and [lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote), read 2026-12-13.
-- [Counter](../../../../tools/score_reviews.py) and [tests](../../../../tools/test_score_reviews.py), read 2026-12-13.
+- [Counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py) and [tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_score_reviews.py), read 2026-12-13.
 - [Prior dispute](2026-12-13-review-locations.md#how-we-resolved-the-grades) and private replay records, checked 2026-12-13.
 
 We kept all cases, answers, grades and logs outside the repository. These SHA-256 values identify the private records.

@@ -41,79 +41,23 @@ Use the exact URL from `[harness] template_repo`. A worker configuration can use
 As the worker account, clone that URL into an empty folder and check out the pinned commit.
 Confirm that the fast, full and upgrade jobs restore the pinned executable. Keep credentials out of PR jobs.
 
-## Check a squash with an installed runner
+## Read the step results line
 
-**Proposed (R-266).** Use this optional check for a Linux PR with one installed runner pass per job.
-Use the [source build check](../plans/active/production-readiness.md#did-both-jobs-check-out-the-preview)
-for jobs that build a base runner. These checks cover one PR and one squash without a merge queue.
-
-1. In the project checkout, set `template` to a trusted template checkout. Use Python 3.11 or later and GitHub CLI with read access.
-   Set `PR` to the PR number. Use the independent review's full commit IDs for `BASE` and `HEAD`.
-   Set `FILE` to a new private file path in an existing folder.
-2. Before merge, run the [probe](../../tools/probe_merge.py) after `required` passes.
-
-   ```sh
-   python3 -I -B "$template/tools/probe_merge.py" "$PR" --installed --reviewed "$BASE" "$HEAD" --save "$FILE"
-   ```
-
-3. Expect the current preview ID, two installed summaries and `Record SHA-256 <digest>`.
-   Resolve missing evidence. Recheck the review and CI before merge if the base or head changes.
-4. After the squash, use the same file. Expect the same run and attempt, exit 0 and this message.
-   `Saved PR link matches the job. The squash tree matches the preview.`
-
-   ```sh
-   python3 -I -B "$template/tools/probe_merge.py" "$PR" --installed --check "$FILE"
-   ```
-
-Use `--check-digest "$DIGEST"` with the original trusted digest for a second checkout.
-Without a saved record, use `--audit-merged`. A missing PR link leaves the audit unconfirmed.
-The probe reads fast and full. Check other jobs separately. A printed count includes reports.
-It cannot prove which steps passed, that a binary came from a cache or that a review was independent.
-
-### Select a CI run
-
-**Proposed (R-287).** With both checkout logs, omit the run ID for automatic selection.
-The [probe](../../tools/probe_merge.py) checks the highest workflow run number for a PR or PR review on this head.
-A push cannot supply the result. A failed or pending run stops selection. Check for competing retries.
-If the history exceeds one page, inspect all runs separately. Keep the comparison unconfirmed.
-
-To name a run, put its ID after `"$PR"`. Use an ID for checks without both logs.
-An explicit ID cannot override a newer run in a record comparison.
-If you see `record-notices`, the file lacks the digest for the current review notices.
-Check the original full job and review. Keep the file unchanged.
-
-### Compare step results
-
-With `--checkouts` or `--installed`, use the same option before and after the squash.
-For each job, look for a line such as `fast rows PASS=4 REPORT-PASS=1 SKIP=1`.
+For a successful whole Git gate, CI prints one `Step results` line when space permits.
 Only PASS counts as a gate pass. REPORT-PASS shows a pass that became advisory.
-Check other REPORT statuses in the original job. The counts cover the branch or installed run only.
 
-| CI line | Merge probe | Meaning |
-| --- | --- | --- |
-| `Step results v2 REPORT:4=lint REPORT:0=scan` | `REPORT=2 report-findings=4` | Two report-only checks found four issues in total. |
-| `Step results v1 REPORT=lint` | `REPORT=1 report-findings=unavailable` | The old runner omitted the count. Read the gate record. |
-| No line | `rows unavailable` | Read the gate record for individual steps. |
+| CI line | Meaning |
+| --- | --- |
+| `Step results v2 REPORT:4=lint REPORT:0=scan` | Two report-only checks found four issues in total. |
+| `Step results v1 REPORT=lint` | The old runner omitted the count. Read the gate record. |
+| No line | Read the gate record for individual steps. |
 
-Use the updated probe for v2 logs. Earlier probes reject them.
-The count covers plain REPORT rows only. A converted core result such as REPORT-FAIL keeps its status.
-The probe checks the step totals and saves the SHA-256 digest of the entire line.
-If one count changes or the line disappears after the save, the comparison fails.
-
-**Protected files (R-286, Proposed).** A passing check can list files for review.
-Read `full protected-diff findings=12 shown=10` separately from `report-findings=0`.
-Review the ten notices in the full job. Use the original gate log to check all twelve.
-If the log expired or CI did not retain it, review the entire diff. Record the missing evidence.
-An absent line gives no count. The probe cannot establish approval.
-
-Use the same probe version before and after the squash. The [comparison](../plans/active/production-readiness.md#can-a-pass-hide-review-notices)
-checks the printed totals and visible notices. An older record without the notice digest cannot confirm them.
-If the comparison fails, inspect the original review and job. Do not edit the record.
-
-The runner prints the `Step results` line for successful whole Git gates in CI when space permits.
 For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.
-This line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
+The line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
 Use the saved gate to identify those rows. Timing positions use a separate list.
+
+A passing `protected-diff` check can list files for review (R-286). The job prints at most ten notices.
+Use the gate log for the rest. If CI did not keep the log, review the entire diff.
 
 ## Check a Rust merge before a long build
 
@@ -236,26 +180,6 @@ Keep the merge-base build separate. Check the [branch trial](../plans/active/pro
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
   Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
 
-### Measure one branch install
-
-Use a disposable Linux worker with Python 3.11+, Git, Rust and sccache.
-The [workflow](../../.github/workflows/compiler-cache.yml) verifies the
-[0.21.0 tool](https://github.com/mozilla/sccache/releases/tag/v0.21.0)
-before use. Keep the tool outside the checkout. Use no remote cache.
-
-```sh
-export RUSTUP_TOOLCHAIN=1.100.0
-(cd runner && cargo fetch --locked)
-python3 -B -m unittest tools.test_probe_compiler_cache tools.test_probe_build_reuse
-for change in source lock profile; do
-  python3 -I -B tools/probe_compiler_cache.py "$change" || exit 1
-done
-```
-
-Check the [expected results](../plans/active/2026-12-15-feedback.md#when-does-a-compiler-cache-save-time)
-and the final revision for each case. Compare times within one worker.
-A local saving must cover transfer and tool setup before it can shorten CI.
-
 ### Reuse compiler work for the base verifier
 
 A job that builds the base runner tries `$RUNNER_TEMP/ci-base` first.
@@ -356,21 +280,6 @@ tool probes. It does not extend individual step limits, setup, lock waits or the
 Run `harness verify fast`. Inspect the budget warning and `timing.json` in the run folder.
 The warning names up to two steps with the largest totals as `id N x timeout_s s`.
 
-## Compare Cargo workers
-
-Use a disposable Linux or macOS worker with Python 3.11+, Rust 1.100 and `du`.
-Use a trusted temporary directory outside any Cargo project. For rustup, run the first line.
-
-```sh
-export RUSTUP_HOME="$(rustup show home)"
-for first in serial alternate grouped; do
-  python3 -I -B tools/probe_cargo_workers.py --first "$first" || exit 1
-done
-```
-
-Each run creates an offline workspace. Compare the [medians and disk use](../plans/active/production-readiness.md#can-cargo-workers-share-more-builds).
-Discard incomplete runs. The command limit is 30 seconds per process. A child process can outlive Cargo.
-
 ## Reuse the installed runner
 
 This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.
@@ -470,7 +379,7 @@ The default is `false`. A [required binary](#require-a-verified-runner) still st
 
 1. Upgrade to a runner that supports this key. Keep the default installer and a valid `runner_fingerprint`.
 2. Make sure that jobs can clone the pinned template and build from source.
-   Workers need Python 3.11 or later and the same `timeout -k` command as the suite timing trial.
+   Workers need Python 3.11 or later and a `timeout` command that supports `-k` (GNU coreutils).
 3. If custom tools or commands need Cargo, keep Rust setup or supply Cargo on the worker.
 4. [Stage the change](README.md#stage-a-ci-change). Set `rust_on_runner_miss = true` in the proposal.
 5. After activation, compare the step results with this table. Keep the same pins on each worker.
@@ -709,64 +618,6 @@ The [four-job trial](../plans/active/production-readiness.md#can-four-jobs-share
 
 Unset the variable to disable reuse. The local `--archives` option ignores it.
 
-## Compare runner test schedules
-
-**Proposed (R-264).** Run [Linux suite timing](../../.github/workflows/suite-timing.yml)
-on demand. A PR that changes the trial, its tests or the output reader also runs it.
-Required jobs stay unchanged. Use separate Git checkouts for concurrent suites (R-135).
-
-To repeat on a disposable Linux worker with Rust 1.100.0 and Python 3.11 or later,
-start at the template root. The [probe](../../tools/probe_suite_timing.py) uses committed files at the current Git revision.
-
-1. Run `(cd runner && cargo fetch --locked)` to populate the Cargo registry.
-2. Run `python3 -B -m unittest tools.test_probe_suite_timing`. Expect `OK`.
-3. Run `CARGO_INCREMENTAL=0 timeout -k 5s 390s python3 -I -B tools/probe_suite_timing.py`.
-4. Check the JSON report for `revision`, CPU architecture and the count and name digest for each suite.
-
-Read the timing fields in seconds.
-
-| Field | Includes |
-| --- | --- |
-| `checkout_seconds` | One checkout, then two checkouts |
-| `cold_serial`, `cold_split` | Build and test with empty targets and a populated registry |
-| `warm_serial`, `warm_split` | Two repeats per schedule with the same targets |
-| `overlap_seconds` | Time both Cargo commands were active. This includes lock waits |
-
-Compare cold times plus checkout costs for a fresh job. Compare warm times for repeats.
-The trial runs only the library and `ci_base` suites. It cannot predict whole-job savings.
-If the probe stops, discard the worker. Check the toolchain and run each suite separately on a fresh checkout.
-
-### Compare all runner suites
-
-**Proposed (R-299).** [Linux runner timing](../../.github/workflows/runner-timing.yml)
-runs on demand and on PR changes to that workflow, its [probe](../../tools/probe_runner_timing.py),
-the [probe tests](../../tools/test_probe_runner_timing.py) or either shared helper.
-It has read access to repository contents. Use a disposable worker.
-Fetch the locked dependencies as above. Run these commands from the template root.
-
-```sh
-RUSTUP_TOOLCHAIN=1.100.0 python3 -B -m unittest tools.test_probe_runner_timing
-timeout -k 5s 390s python3 -I -B tools/probe_runner_timing.py
-```
-
-| Schedule | Cargo test selection |
-| --- | --- |
-| Serial | All targets in one default test run |
-| Split, first checkout | `--lib` |
-| Split, second checkout | `--bins --test '*'`, then `--doc` |
-
-Use one worker and three separate Cargo targets. The probe disables incremental builds
-and clears the compiler wrapper variables. It starts with empty targets, serial first.
-It then repeats both schedules with warm targets, split first.
-Each run must match the serial result by suite, test name, status and ignore reason.
-After timing, compare with Cargo's full and ignored lists in the serial checkout.
-
-Read `seconds` for elapsed time and `child_cpu_seconds` for CPU time used by child processes.
-Add the corresponding checkout time for a fresh run. `overlap_seconds` counts time when
-the library command ran alongside the integration or documentation command.
-Neither CPU time nor summed command times give the price of a CI job.
-Keep the required gate unchanged. See the [decision criteria](../plans/active/2026-12-15-feedback.md#can-all-runner-suites-finish-sooner).
-
 ## Measure tool checks
 
 **Proposed (R-271).** On Linux and macOS, the runner can use the system OpenSSL command for SHA-256 tool checks.
@@ -982,33 +833,7 @@ Run `python3 -B -m unittest tools.test_ci_tools` to test the helper. The install
 Keep crate checks separate. In a three-crate trial, one package needed an undeclared dependency feature.
 Clippy failed with E0425 on that package alone. A combined run passed because its sibling enabled the feature.
 
-## Check a native compiler cache
-
-Use this optional trial on a disposable Linux or macOS worker. Use trusted tools on an absolute PATH.
-You need Python 3.11+, a C++ compiler and sccache with Unix socket support.
-
-```sh
-python3 -I -B tools/probe_native_cache.py --compiler c++
-python3 -I -B tools/probe_native_cache.py --compiler c++ --direct
-```
-
-The first command sets `SCCACHE_DIRECT=false`. The second enables [preprocessor caching](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Local.md).
-Each starts a private local server. After eight matches and the planted error, the probe repairs the header.
-It starts another server with a new socket and the same cache. The repair must hit.
-The fresh and cached objects must both match the original.
-Allow 15 seconds and 128 KiB of captured output per command.
-Each object must fit in 1 MiB. Neither command uses the project's sources or remote cache settings.
-
-| Exit | Action |
-| --- | --- |
-| 0 | All sample objects matched. Compare the real workload with a fresh build before rollout. |
-| 1 | `CACHE-01` Reject this mode. Check the named mismatches and the planted compiler error. |
-| 2 | `CACHE-02` Trial incomplete. Check the tool versions, hit counts and compiler. |
-
-See the [path trial](../plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object).
-Keep shared caches off until you test the actual worker paths, access controls and cache outages.
-
-### Try C++ caching in one Cargo step
+## Try C++ caching in one Cargo step
 
 Use a disposable Linux worker and a project that builds C++ with `cc`.
 Start a private sccache server with `SCCACHE_DIRECT=false` and a unique `SCCACHE_SERVER_UDS`.

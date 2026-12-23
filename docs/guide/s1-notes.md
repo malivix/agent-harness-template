@@ -20,14 +20,13 @@ What stage S1 wrote, what it did not place, where it left the design, and the qu
 
 Scripts in the S1 scratchpad; each printed the result given here.
 
-- ID placement: 0 errors. Every keep, pack and proposed rule in `docs/provenance.toml` has exactly one `### ID` heading, in the file its target names; no heading has an ID that provenance lacks. Every retired rule is in a Retired IDs table and every dropped rule in a Not in the template table. Every keep and pack QM row has exactly one catalogue row in its target file; retired QM rows are in the table at the top of section 3, dropped ones in section 8. The never-used numbers QM-115 to QM-129 and QM-187 are named in prose, not rows.
+- ID placement: 0 errors. Every keep, pack and proposed rule in the source inventory has exactly one `### ID` heading, in the file its target names; no heading has an ID that the inventory lacks. Every retired rule is in a Retired IDs table and every dropped rule in a Not in the template table. Every keep and pack QM row has exactly one catalogue row in its target file; retired QM rows are in the table at the top of section 3, dropped ones in section 8. The never-used numbers QM-115 to QM-129 and QM-187 are named in prose, not rows.
 - Pack lists: every pack rule and QM row is listed, by ID or range, in its template file's pack table, and no range there covers a non-pack ID. Every template rule with a `pack:lint` token has a row in a rust supplement's checks table.
 - Dangling IDs: no retired or dropped ID is cited outside the end tables, and no template file links a pack ID.
-- Titles and marks: every `### ID Title` equals the provenance title. Every rule Proposed in the source stays Proposed (DOC-12, DOC-14 and DOC-15 lost only their roadmap citations).
+- Titles and marks: every `### ID Title` equals the source title. Every rule Proposed in the source stays Proposed (DOC-12, DOC-14 and DOC-15 lost only their roadmap citations).
 - Links: every relative link and anchor in template/ and packs/ resolves, except the four links in `packs/rust/AGENTS.md` to `../.claude/rules/`, which resolve after install at `crates/AGENTS.md`.
 - Leaks: no source-project name outside research copies; product terms (gateway, handshake, registry entry) replaced in QM-79, PERF-07 and OBS-01. No placeholder outside the AGENTS.md managed section and `rust-toolchain.toml`. No em or en dash.
 - Limits: AGENTS.md 50 lines, Safety 10 lines; nested maps and rule checklists at most 29 lines.
-- `docs/provenance.toml` diff changes only `target` lines and still parses.
 
 ## Rules not placed
 
@@ -35,7 +34,7 @@ None. Every rule and QM row has a home, a dropped entry or a retired entry.
 
 ## Files not written
 
-- `packs/rust/harness/architecture.toml` (provenance row `harness/architecture.toml`): the source file holds one product's layers and units. code.md describes the unit keys; the runner or `harness init` should write a starter file.
+- `packs/rust/harness/architecture.toml` (source file `harness/architecture.toml`): the source file holds one product's layers and units. code.md describes the unit keys; the runner or `harness init` should write a starter file.
 - `packs/*/pack.toml` seeds for gates, quality and tools: the runner's format, not S1 content.
 
 ## Deviations from the design
@@ -56,17 +55,6 @@ None. Every rule and QM row has a home, a dropped entry or a retired entry.
 14. `policy.toml` tags cargo command rules with `pack = "rust"` and adds a protected group `rust-config`. It replaces `harness/protected.toml`.
 15. `install-harness.md` installs the runner with `cargo install --path runner`, since the runner is a Rust binary. Its flags are marked unverified until the runner exists.
 16. The thiserror "pre-approved" note in the Rust rules was dropped; every new dependency needs the owner.
-
-## Provenance changes
-
-Targets changed: the 18 `docs/research/topics/quality-*.md` rows and two runbook rows now name exact files; `harness/protected.toml` now targets `template/harness/policy.toml [[protected]]`; item 6.10 now targets quality-measures.md section 4.2.
-
-Not changed, for the coordinator:
-
-- `crates/AGENTS.md` is `drop`, but `packs/rust/AGENTS.md` generalizes it. The action may need to become `pack`.
-- `crates/nexo-*/clippy.toml` rows are `drop`; their pattern lives on in `packs/rust/files/clippy.pure-crate.toml`.
-- `harness/architecture.toml` targets `packs/rust/harness/architecture.toml`, which S1 did not write (see Files not written).
-- `.claude/settings.json` and `.codex/` stay generated from `policy.toml`; S1 wrote no copy.
 
 ## Questions for the owner
 

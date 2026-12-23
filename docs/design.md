@@ -11,14 +11,13 @@ The implementation notes describe the runner at commit `47267ed`.
 Give any project the quality controls that nexo used.
 These include rules with IDs, checks, skills, subagents, a gate runner, quality measures and continuous integration (CI).
 
-The template has six goals.
+The template has five goals.
 
 1. Support all programming languages.
 2. Support a folder without Git, a single repository, a monorepo and a folder of repositories.
 3. Keep local edits during upgrades.
 4. Improve the harness safely inside a workspace.
 5. Let agents work independently. Group the few decisions that need owner approval.
-6. Account for each nexo item. Record its destination or the reason for its removal in `provenance.toml`.
 
 The inventory of nexo and earlier local harnesses stays outside this repository.
 The [research notes](research/extraction/research.md) list the public sources.
@@ -170,7 +169,7 @@ A core step that becomes a report
 keeps its original status. For example, `REPORT-PASS=commits` adds one report.
 The line uses the final pass only. The merge base keeps its own result.
 Keep all findings and timings first. Omit the line if the output has no room or the line exceeds 4096 bytes.
-The [merge reader](guide/ci-tools.md#compare-step-results) checks the line when present.
+The guide explains [how to read the line](guide/ci-tools.md#read-the-step-results-line).
 
 **Folder without Git.** Each tier has its own file under `.harness/state/`.
 Fast uses `snapshot.json`. Full and scheduled use `snapshot-full.json` and `snapshot-scheduled.json`.
@@ -469,14 +468,13 @@ D-4 and D-6 describe where those controls apply.
 ### D-8 Every nexo rule is kept, with a stage per profile
 
 The original inventory counted 223 decided rules and 186 quality rows.
-The goal is to preserve each ID and account for each item.
+The goal is to preserve each ID.
 
 - Move Rust-only rules to `packs/rust/standards/` with the same IDs.
-- Omit nexo product rules and record the reason in `provenance.toml`.
+- Omit nexo product rules.
 - Give each rule a stage in each profile (`baseline` and `strict`). The stages are planned, report and gate.
 
 Section 6 of the standards report lists 15 differences between nexo's documentation and repository.
-The resolutions in `provenance.toml` have **Proposed** status.
 The original configuration reports identified four defects to correct.
 
 - The Claude and Codex deny lists differed.
@@ -484,7 +482,6 @@ The original configuration reports identified four defects to correct.
 - `CODEOWNERS` differed from `protected.toml`.
 - Tests read nexo's real files.
 
-**Implementation limit.** A provenance entry cannot prove that the runner enforces a rule or offers both profiles.
 See D-6 for the remaining permission differences.
 
 ### D-9 Standalone, borrowing from an earlier local harness
@@ -507,7 +504,7 @@ template/               files installed into a project (core pack content)
 packs/{core,rust,python,typescript,go,standards,docs}/
 migrations/
 fixtures/               acceptance projects
-docs/                   this design, the guide, research, provenance.toml
+docs/                   this design, the guide, research
   archive/background/   source material for this repository only
 ```
 
@@ -524,17 +521,15 @@ These tests define the goals. The [acceptance results](guide/acceptance.md) iden
 3. **Upgrade.** Install v1. Edit a file that belongs to the template. Upgrade to v2.
    The edit must survive. The runner must write `.harness-new` and update unedited files.
 4. **Policy parity.** The generated Claude and Codex rules must agree on every example in `policy.toml`.
-5. **Provenance.** Check `provenance.toml` against `git ls-files` and the ID counts.
-   It must cover every tracked non-product nexo file, rule ID, quality row, step, command, hook, skill and agent.
 
-**Test scope.** The default provenance test checks actions and unresolved rows.
-The comparison with nexo requires a checkout in `NEXO_DIR` and a separate run of the ignored test.
+The extraction is finished. Its inventory and the tests that read the nexo checkout left the repository;
+commit [719c3d4](https://github.com/malivix/agent-harness-template/tree/719c3d4/docs) has the last copy.
 
 ## 5. Stages
 
 | Stage | Output |
 | --- | --- |
-| S0 | This design, `provenance.toml` and saved research |
+| S0 | This design and saved research |
 | S1 | Language-neutral standards, document templates, skills, agents and policy |
 | S2 | Runner extraction, `project.toml`, generic parsers, package providers and snapshots without Git |
 | S3 | `init`, `sync`, `upgrade` and the lock file |

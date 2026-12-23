@@ -20,7 +20,7 @@ The jobs ran in parallel. Each built the branch and the merge base separately.
 The times cover only one pull request. This limits the grade.
 
 A clean build occurs once per trial. A local agent can reuse the runner many times.
-The [probe](../../../tools/probe_build.py) times one build and four workloads.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_build.py) times one build and four workloads.
 It does not change the workflow, reuse branch files for a base build or set an installation default.
 
 ## First comparison
@@ -114,9 +114,9 @@ The Linux trials used the following setup.
 (set -e; for level in 0 1 3 3 1 0; do python3 -B tools/probe_build.py --level "$level"; done)
 ```
 
-The [unit trial](../../../tools/probe_units.py) uses 256 folders with 32 files each and small shell programs.
-The [snapshot trial](../../../tools/probe_snapshot.py) changes the last byte of a 32 MiB file and checks the digests.
-The [recovery trial](../../../tools/probe_recovery.py) interrupts gate and snapshot writes.
+The [unit trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_units.py) uses 256 folders with 32 files each and small shell programs.
+The [snapshot trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_snapshot.py) changes the last byte of a 32 MiB file and checks the digests.
+The [recovery trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_recovery.py) interrupts gate and snapshot writes.
 The log trial uses a path with spaces and a synthetic summary of 65,536 tests. It runs no actual test suite.
 The command returns zero for both inputs. The last summary changes from success to one failure.
 The probe compares the captured bytes, count, cause, verdict, exit code and saved snapshot.
@@ -131,4 +131,4 @@ I inspected the Cargo arguments in the runner and compared the local probe outpu
 - [Fast job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675747), read 2026-12-12.
 - [Full job for PR 37](https://github.com/malivix/agent-harness-template/actions/runs/49035292014/job/150828675960), read 2026-12-12.
 - [Merge base build and environment](../../../runner/src/commands/verify/base_run.rs), read at `5aaba60` on 2026-12-12.
-- [Local trial procedure](../../../tools/probe_build.py) and the two tables above, measured 2026-12-12.
+- [Local trial procedure](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_build.py) and the two tables above, measured 2026-12-12.

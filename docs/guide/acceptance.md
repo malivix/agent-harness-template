@@ -213,81 +213,13 @@ The 3 gaps are the forms the policy marks as Claude-only:
 
 ## e. Provenance
 
-`runner/tests/provenance.rs`:
+The run compared the inventory of the extraction with the nexo checkout. No row was at `review`.
 
-- `every_row_is_settled` always runs and passes: every row parses, has a known action, and none
-  is at `review`.
-  - The last `review` row was the `gen` command, which nexo's API-10 named but nexo never had.
-    Per ruling R-1 it is now `drop`. Its target is
-    `packs/standards/docs/api-design.md#API-10`, which no longer names a `gen` command.
-- With `NEXO_DIR` set to the nexo checkout, the two ignored tests pass:
-  - `provenance: 647 files, 261 rules, 203 measures, 14 steps, 6 skills, 2 agents, all with
-    rows`;
-  - `provenance: 13 commands, 5 hooks, all with rows`.
-  - Files are the `git ls-files` paths. Rules are the `##`-`####` ID headings in
-    `docs/standards`. Measures are every QM ID in `quality-measures.md`. Steps are every
-    `gates.toml` tier. Commands and hooks are the names in the xtask command and hook dispatch.
-  - Skills are `.agents/skills`, and agents are `.agents/agents`.
+- 647 files, 261 rules, 203 measures, 14 steps, 6 skills and 2 agents, all with rows.
+- 13 commands and 5 hooks, all with rows.
 
-### Repeat the inventory comparison
-
-The optional [inventory check](../../tools/check_provenance.py) reads a Nexo commit without changing the checkout.
-It compares names in all eight groups. It ignores local edits and Git replacement objects.
-Use a complete local clone, Git and Python 3.11 or later on macOS or Linux.
-
-1. Set `NEXO_DIR` to the path of the Nexo clone. From the template root, run the command below.
-   Expect `file 647 observed, 0 missing` and exit 0 for the original revision.
-
-   ```sh
-   original=$(git --no-replace-objects -C "$NEXO_DIR" rev-parse --verify '51e408a^{commit}') &&
-     python3 -B tools/check_provenance.py "$NEXO_DIR" "$original"
-   ```
-
-2. Repeat with the full commit ID under review. Save the source ID and the inventory SHA-256 with the counts.
-   Exit 1 means missing rows. Exit 2 means the comparison could not finish. Check the error before you repeat.
-3. For a private comparison, set `candidate` to a separate copy of the complete inventory.
-   Set `revision` to the full commit ID. Run the command below in a private terminal.
-   Expect `Source` followed by that ID. Keep any listed names outside the public repository.
-
-   ```sh
-   python3 -B tools/check_provenance.py "$NEXO_DIR" "$revision" --inventory "$candidate" --names
-   ```
-
-4. Check behavior separately. Use the template root at the commit under review.
-   Set `digest` to the 64 digits after `Inventory SHA-256` in step 3.
-   Use absolute paths for `candidate` and `NEXO_DIR`. Run the following in a private shell.
-   The hook test checks all three execute bits. A restrictive file creation mask can remove two at checkout.
-   Keep the temporary parent private. Report a mode mismatch separately.
-   Expect the same digest before Cargo starts. For the original revision, expect 34 passes across six test summaries and exit 0.
-   On a mismatch, expect `Check the inventory digest.` and exit 2. Repeat step 3 before you continue.
-
-   ```sh
-   (
-     set -eu
-     trial=$(mktemp -d)
-     trial=$(CDPATH= cd -P -- "$trial" && pwd -P)
-     printf 'Private folder %s\n' "$trial"
-     git clone --quiet --no-local --no-checkout -- "$NEXO_DIR" "$trial/source"
-     git -C "$trial/source" switch --quiet --detach "$revision"
-     test "$(git -C "$trial/source" rev-parse HEAD)" = "$revision"
-     git clone --quiet --no-local . "$trial/template"
-     test "$(git -C "$trial/template" rev-parse HEAD)" = "$(git rev-parse HEAD)"
-     table="$trial/template/docs/provenance.toml"
-     test -f "$table" && test ! -L "$table" || exit 2
-     cp "$candidate" "$table"
-     actual=$(python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$table")
-     test "$actual" = "$digest" || { echo "Check the inventory digest." >&2; exit 2; }
-     printf 'Inventory SHA-256 %s\n' "$actual"
-     cd "$trial/template/runner"
-     NEXO_DIR="$trial/source" cargo test --locked --offline --no-fail-fast --test 'roundtrip_*' --test provenance -- --ignored
-   )
-   ```
-
-5. Save the two commit IDs, the digest and the test results privately. Remove only the printed temporary folder.
-   The temporary template copy contains a private file. Never push it.
-
-A matching name cannot establish that the rule text, implementation or outcome stayed the same.
-See the [trial limits](../plans/active/production-readiness.md#can-one-inventory-gap-hide-another).
+The extraction is finished, so the inventory, its test and the ignored `roundtrip_*` tests left the repository.
+Commit [719c3d4](https://github.com/malivix/agent-harness-template/tree/719c3d4) has the last copy.
 
 ## Fast deadline (ruling R-19)
 

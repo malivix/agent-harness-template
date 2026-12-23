@@ -250,7 +250,7 @@ The Cargo trial covers `tools/probe_cargo_scope.py`, `tools/cargo_scope_output.p
 `template/.agents/skills/ship-a-change/SKILL.md`, `docs/owner-queue.md`, `docs/rulings.md` and this plan.
 
 The [checkout trial](#did-both-jobs-check-out-the-preview) adds `tools/ci_checkouts.py`, `tools/test_ci_checkouts.py`
-and `runner/tests/ci_base.rs` to the CI link trial. See [T-03](../../../tools/THREATS.md#t-03) for the limits of the timing check.
+and `runner/tests/ci_base.rs` to the CI link trial. See [T-03](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/THREATS.md#t-03) for the limits of the timing check.
 
 The CI link trial covers `tools/probe_merge.py`, `tools/test_probe_merge.py`, `tools/test_merge_record.py`, this plan and `docs/rulings.md`.
 
@@ -759,7 +759,7 @@ I repeated the fault and repair with a library that had one example.
 I used automatic configuration at the project root and an explicit path with a space in a nested project.
 Both shells detected the fault in each layout. All four repairs passed with one example and one unit test each.
 
-The [probe](../../../tools/probe_cargo_paths.py) also found a missing instruction to confirm each package after a shared change.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_cargo_paths.py) also found a missing instruction to confirm each package after a shared change.
 The revised map restores that instruction. One reader asked which target folder held the XML.
 After clarification, the reader identified the unit folder. This trial covers local builds only.
 
@@ -816,7 +816,7 @@ Check the resolved path. The same absolute path can serve several checkouts.
 Keep the earlier failure. Compare the process exit, the gate and each expected test ID.
 
 I used the runner from `90b242c` with the generic `junit` parser.
-Use the [interruption probe](../../../tools/probe_interruption.py) from this revision. The earlier probe lacks `--junit`.
+Use the [interruption probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_interruption.py) from this revision. The earlier probe lacks `--junit`.
 Build the debug runner with `(cd runner && cargo build --locked --offline)` after caching the locked sources.
 Run these commands separately on macOS or Linux.
 
@@ -879,7 +879,7 @@ The table counts the second program. A hard link can share a file even if the ab
 
 #### Can one unit inherit a different unit's pass?
 
-Yes. I used the [unit fixture](../../../tools/probe_units.py) with 64 units and two files per unit.
+Yes. I used the [unit fixture](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_units.py) with 64 units and two files per unit.
 Each project ran `harness verify fast` once with a single report path. I ran four projects concurrently per system.
 I used a new project for each case. Each unit logged its name and copied any report it found after its step.
 I checked the name in the XML and the state and count in every step record.
@@ -943,11 +943,11 @@ These local trials exclude remote workers, Windows and actual team workloads.
 
 ### Can one inventory gap hide another?
 
-**Yes.** At `559ec96`, the [separate Rust comparison](../../../runner/tests/provenance.rs)
+**Yes.** At `559ec96`, the [separate Rust comparison](https://github.com/malivix/agent-harness-template/blob/719c3d4/runner/tests/provenance.rs)
 checks tracked files before it checks rule headings, measures, steps, skills and agents.
 The first failed assertion stops that test. The command and hook test also checks commands first.
 
-Use the [optional comparison](../../guide/acceptance.md#repeat-the-inventory-comparison) to see all missing names together.
+Use the [optional comparison](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/acceptance.md#repeat-the-inventory-comparison) to see all missing names together.
 The check reads Git objects directly. It compares unique names against a single read of the inventory.
 It includes every tracked path, including product files. It accepts both step and check rows for a gate.
 It uses the first word of a command or hook row. It does not interpret Rust code.
@@ -1670,7 +1670,7 @@ All five pairs passed. This experiment covers one helper. Other fixed paths stil
 
 Run `python3 -B tools/probe_fixtures.py` with rustc and Git on PATH.
 The table gives the results for the original probe at `5bb9e34`.
-The [probe](../../../tools/probe_fixtures.py) compiles a private copy of the helper.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_fixtures.py) compiles a private copy of the helper.
 The first process checks its marker before and after the second process commits and exits.
 The second process also checks its marker before it exits. No timing delay controls the order.
 The probe must detect a planted file deletion before it runs five pairs with identical names.
@@ -2023,7 +2023,7 @@ I repeated all four cases with sh and zsh. The private checks agreed with the co
 A separate repeat in the original checkout after the writer stopped gave the same eight results.
 
 **Repeat the installed procedure.** Build the debug runner. Run `python3 -B -m unittest tools.probe_gate_reports.IsolatedRepeat`.
-The [tests](../../../tools/probe_gate_reports.py) read the installed command.
+The [tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_gate_reports.py) read the installed command.
 One case uses a local build step that temporarily moves a file and restores it on exit.
 Git sees no change before or after the check. The isolated run must detect the committed fault.
 Another case advances the source branch. The repeat must still test the reviewed commit.
@@ -2113,7 +2113,7 @@ The [runner](../../../runner/src/verify/render.rs) includes both PASS and REPORT
 
 1. Build the runner with `(cd runner && cargo build --locked --offline)` after you cache the locked sources.
 2. Run `python3 -B tools/probe_gate_reports.py`. Expect 18 tests and `OK`.
-   The [trial](../../../tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
+   The [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_gate_reports.py) uses temporary projects and deletes them after the tests.
 
 The installed skill test checks for the fields and row labels. It cannot assess the meaning of the text.
 With the old template, 12 checks failed. The new template passed.
@@ -2174,7 +2174,7 @@ That result cannot establish approval of the pull request.
 
 A rerun can change the attempt and result.
 
-By default, the [probe](../../../tools/probe_merge.py) reads one run, its jobs and the pull request.
+By default, the [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_merge.py) reads one run, its jobs and the pull request.
 It compares the repository, branch, head, workflow, event and attempt. It compares the job completion time with the merge time.
 All three runs matched the head and branch. All three returned an empty `pull_requests` list.
 The probe reports the time difference but returns 1 for an absent link, late result, uncertain order or unsuccessful result.
@@ -2305,8 +2305,8 @@ The option applies to this project's hosted Linux workflow. It requires read acc
 3. After the squash, repeat the comparison with the saved record. Keep the two results separate.
    The record stores the preview tree. It does not store job logs or the checkout ID.
 
-The [probe](../../../tools/probe_merge.py) checks one successful `fast` job and one successful `full` job from the same attempt as `required`.
-The [log reader](../../../tools/ci_checkouts.py) checks the commit that Git printed during checkout.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_merge.py) checks one successful `fast` job and one successful `full` job from the same attempt as `required`.
+The [log reader](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/ci_checkouts.py) checks the commit that Git printed during checkout.
 Both IDs must match the open preview. After the merge, the common commit must have the reviewed parents and the squash tree.
 The reader compares the merge base with the reviewed base. It separates the base summary from the branch summary.
 It prints the reported build time when present. The time covers the base build only.
@@ -2373,7 +2373,7 @@ Deleting the lock during verification or sharing a network volume needs separate
 Use the [interruption procedure](../../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption).
 The [runner change](../../owner-queue.md) needs an owner decision on OQ-008.
 
-The [probe](../../../tools/probe_interruption.py) saves a valid input in a worker.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_interruption.py) saves a valid input in a worker.
 It stops the verifier or lets the step reach its timeout. Then it changes the input.
 The retry copies the broken input to its output file. The worker writes the old value after that copy.
 The retry tests the output and records both values. Each project uses local files without Git.
@@ -2415,7 +2415,7 @@ The original snapshot combined two distinct paths. A new failing input then gave
 The [CLI cases](../../../runner/tests/no_vcs.rs) now require FAIL for the new path, a literal name and an ambiguous old snapshot.
 An additional case verifies selection after a file removal during migration (R-123).
 
-The [memory probe](../../../tools/probe_snapshot.py) compares a control with a 32 MiB input.
+The [memory probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_snapshot.py) compares a control with a 32 MiB input.
 It compares digests with Python's SHA-256 implementation at block, padding and read boundaries.
 It changes only the final byte of the input and plants a failure outside the snapshot.
 The runner must detect the change, run the program and keep the last successful snapshot.
@@ -2466,7 +2466,7 @@ This proposal needs independent review and an [owner decision](../../owner-queue
 1. Build the runner in `runner/` with `cargo build --locked --offline`.
 2. From the repository root, run `python3 -B tools/probe_cargo_paths.py -v`. Expect eleven tests and `OK`.
 
-The [trial](../../../tools/probe_cargo_paths.py) asserts the outcomes below. Each case changes only `support/src/lib.rs`.
+The [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_cargo_paths.py) asserts the outcomes below. Each case changes only `support/src/lib.rs`.
 It verifies the test name, result and exit code. For failures, it also compares the assertion text.
 It rejects unrelated panics and incorrect values. The test output lists only the overall results.
 The workspace has no root package. The consumer depends on `middle`, which depends on `support`.
@@ -2529,7 +2529,7 @@ Both missed checks reported nine passes and one skip. Each ran only the root tes
 The wider command ran second. Caches and host load can affect the times.
 
 **Short repeat without Git.** Run `python3 -B tools/probe_cargo_scope.py` after building the runner.
-The [probe](../../../tools/probe_cargo_scope.py) uses Cargo offline and one test per package.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_cargo_scope.py) uses Cargo offline and one test per package.
 It checks the gate, the quality record and the program output. Run `python3 -B -m unittest tools.test_probe_cargo_scope` to check the reader.
 Exit 1 reports a missed fault. Exit 2 means invalid evidence. Exit 0 requires detection of both faults and passing controls.
 The release and debug builds both returned 1. A private change checked shared paths before assigning them to the root.
@@ -2601,7 +2601,7 @@ The probe at `e2d98bf` missed edits to both source files during a wider check.
 Those edits caused a later retry to select both packages. The revised probe checks the project inputs before and after each command.
 It compares the gate counts, log paths and findings with the Cargo output.
 The final failure record must agree with the gate. Each error must identify the expected source location.
-The [output reader](../../../tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
+The [output reader](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/cargo_scope_output.py) compares test names with the executables that Cargo ran.
 It requires the expected failure in the consumer, including the two values in the failed assertion for the data case.
 The trial checks the package folders. It compares each output stream in order. It expects the diagnostics from Rust 1.100.0.
 Other versions can give different messages. A pending marker invalidates the trial, even if the marker is a broken link.
@@ -2945,7 +2945,7 @@ These local trials give no result for a team installation, hosted CI or other ma
 
 ### Selection in a large project
 
-At `f3fd6ac`, the [selection probe](../../../tools/probe_units.py) used 128 units with 32 files each.
+At `f3fd6ac`, the [selection probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_units.py) used 128 units with 32 files each.
 Each program printed its unit path and looked for a fault marker. The probe checked the executed paths and saved results.
 
 | Change | Programs | Outcome | Repeat time |
@@ -2960,7 +2960,7 @@ These are shell programs on a local disk. The trial excludes compilation and ser
 
 ### Ledger growth and interrupted writes
 
-The [ledger probe](../../../tools/probe_ledger.py) builds a valid history from a runner record.
+The [ledger probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_ledger.py) builds a valid history from a runner record.
 It computes each link with Python and checks the chain before and after the trials.
 The table shows median times for five focused retries of the same shell program, without Git.
 
@@ -2980,7 +2980,7 @@ This experiment tests a damaged file. It does not simulate loss of power.
 
 ### Interrupted verification writes
 
-The [recovery probe](../../../tools/probe_recovery.py) limits the size of files that one test process can write.
+The [recovery probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_recovery.py) limits the size of files that one test process can write.
 The control at `b13d491` failed all three trials. At `6689538`, all three passed in each of three repetitions on macOS.
 
 | Fault | Control | Result after correction |
@@ -3463,7 +3463,7 @@ The check uses local Git data. Confirm the default branch and the actual runner 
 
 ### Can a cache hit change a native object?
 
-Yes. Run the [two commands](../../guide/ci-tools.md#check-a-native-compiler-cache) twice on each ARM64 worker.
+Yes. Run the [two commands](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#check-a-native-compiler-cache) twice on each ARM64 worker.
 Use `g++` on Linux and `clang++` on macOS. Run `python3 -B -m unittest tools.test_probe_native_cache` to check the evidence rules.
 
 | Worker | sccache | Direct on, mismatches per run | Direct off, mismatches per run |
@@ -3924,7 +3924,7 @@ Check both direct and workspace verification. The exporter exits zero in all cas
 
 All three results repeated on Linux and macOS ARM64. In a separate run with four concurrent
 projects per host, all 24 interrupted retries caught the failure. Each repair passed.
-The [unit trial](../../../tools/probe_units.py) used 128 units per host with a shell exporter and one XML file per invocation.
+The [unit trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_units.py) used 128 units per host with a shell exporter and one XML file per invocation.
 Initial, unchanged, single fault, shared fault and repair produced 128, 0, 1, 128 and 128 files respectively.
 Both failures belonged to the last unit. All 385 files per host remained distinct.
 
@@ -3938,7 +3938,7 @@ These checks do not prove that every expected test ran or that XML contents are 
 rewrite can leave identical bytes, length and modification time. Requiring a change
 would reject a valid result. Test a new [report store](../../packs.md#isolate-nextest-reports) instead.
 
-Use the [interruption trial](../../../tools/probe_interruption.py) sequence with a synthetic
+Use the [interruption trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_interruption.py) sequence with a synthetic
 nextest exporter. Wrap one named case in a timestamped root with `tests="1"`.
 Stop the verifier. Release the old worker's passing report after the next worker writes a failure.
 Check both saved files, the gate, the finding and the repair. Repeat three times per route.
@@ -4375,7 +4375,7 @@ Repeat the six lockfile tests above to cover both cases.
 
 ## Can Cargo workers share more builds?
 
-Run the [three rotations](../../guide/ci-tools.md#compare-cargo-workers) on ARM64.
+Run the [three rotations](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#compare-cargo-workers) on ARM64.
 Use four Linux CPUs with Cargo 1.100.1 and macOS with Cargo 1.100.0.
 Run `python3 -B -m unittest tools.test_probe_cargo_workers` on each host.
 
@@ -4515,7 +4515,7 @@ When downloads resumed, only that archive needed a request. The trial excluded w
 
 ## Can Cargo reuse C++ objects after a server restart?
 
-Run `python3 -B -m unittest tools.test_probe_native_cache` and the [native probe](../../guide/ci-tools.md#check-a-native-compiler-cache).
+Run `python3 -B -m unittest tools.test_probe_native_cache` and the [native probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#check-a-native-compiler-cache).
 Use canonical paths. Run five pairs per host from the R-206 trial. Use `clang++` on macOS and `g++` on Linux.
 With direct mode off, all ten repairs hit. Each run matched all nine controls.
 Direct mode on gave five mismatches in eight comparisons per run. Reject it before testing recovery.
@@ -4935,7 +4935,7 @@ Use the PR number and the run ID for its head. If you have the independent revie
 python3 -B tools/probe_merge.py PR RUN --audit-merged
 ```
 
-The [probe](../../../tools/probe_merge.py) reads both job logs, the preview parents, the squash and the run history.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_merge.py) reads both job logs, the preview parents, the squash and the run history.
 It writes no record. Exit 0 requires matching checkouts, both live PR links and a successful `required` job before merge.
 A tie to the second fails. A tree match alone cannot establish the PR link, review or rule enforcement.
 Keep the [pre-merge record](#can-an-agent-compare-the-merged-files-with-the-preview) when available.
@@ -5132,7 +5132,7 @@ took 95 seconds. Tests took 46 seconds. The library and `ci_base` were the two l
 An exploratory macOS ARM64 run took 50.65 seconds serial and 36.45 seconds concurrent on average.
 It reused one checkout and warm targets. Exclude that result from rollout decisions under [R-135](../../rulings.md).
 
-Run the [trial](../../guide/ci-tools.md#compare-runner-test-schedules). Use one checkout for the serial pair and
+Run the [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#compare-runner-test-schedules). Use one checkout for the serial pair and
 two more for the concurrent pair. Compare two separate Cargo calls in each schedule.
 Start cold with serial then concurrent. Repeat warm in concurrent, serial, serial, concurrent order.
 Record the revision, architecture, toolchain, processor count and target state.
@@ -5224,7 +5224,7 @@ Keep the reporting goal open. Keep the project identifiers and logs private.
 
 1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`.
    Expect `OK`. The two installed jobs must agree with the preview. Require the same mode after merge.
-2. Repeat the [installed runner check](../../guide/ci-tools.md#check-a-squash-with-an-installed-runner)
+2. Repeat the [installed runner check](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#check-a-squash-with-an-installed-runner)
    before and after the next squash. Compare the printed totals with the actual step records.
 3. For an earlier merge without a record, use `--installed --audit-merged`. Expect exit 1 if evidence is missing.
 
@@ -5263,7 +5263,7 @@ Each printed three passes and one skip. Compare each final status with the saved
 
 1. In `runner/`, run `cargo test --locked --offline --lib --test ci_base step_results`.
    Expect `3 passed; 0 failed` and `2 passed; 0 failed`.
-2. Check both jobs with the [merge reader](../../guide/ci-tools.md#compare-step-results).
+2. Check both jobs with the [merge reader](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#compare-step-results).
    Set the variables as in the guide. For source builds, run the first command before the squash and the second after it.
 
    ```sh
@@ -5699,7 +5699,7 @@ A source job without notices kept the same fields. The old reader failed all thr
 The 100 checkout and merge tests passed on macOS ARM64 and in an offline Linux x64 container.
 
 1. Run `python3 -B -m unittest tools.test_ci_checkouts tools.test_merge_record tools.test_probe_merge`. Expect `OK`.
-2. Compare the [two counts](../../guide/ci-tools.md#compare-step-results) with the full log. Check the original file if the list exceeds ten rows.
+2. Compare the [two counts](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#compare-step-results) with the full log. Check the original file if the list exceeds ten rows.
 3. Save a record before the next squash. Check the file and digest after merge. Keep missing PR links unconfirmed.
 
 The replay checked the record fields. It cannot establish that the job printed every finding or that anyone reviewed the files.
@@ -5707,7 +5707,7 @@ The replay checked the record fields. It cannot establish that the job printed e
 ## Can the probe select the run?
 
 **Proposed (R-287).** All 20 automatic selections matched manual selection. Three squashes had enough evidence for confirmation.
-On 2026-12-15, the [merge probe](../../guide/ci-tools.md#select-a-ci-run) checked ten template squashes and ten from a private Go project.
+On 2026-12-15, the [merge probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/guide/ci-tools.md#select-a-ci-run) checked ten template squashes and ten from a private Go project.
 The trial omitted the run ID, then replayed the same GitHub responses with the original IDs.
 
 | Evidence | Cases | Result with either selection |

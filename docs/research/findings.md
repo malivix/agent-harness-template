@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-23
 Recheck: 2027-03-23
 
-This page sums up the experiments E1 to E83 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E86 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
 > **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E83 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E86 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -105,10 +105,13 @@ Limits:
 | 28 | Codex claimed "done" in 68 of 68 pilot runs; hidden tests failed in 39. *Medium* | `2026-12-07-pilot-codex.md` |
 | 29 | A gate can pass on stale inputs after an interrupted run, a restore, a rapid Python edit or a reused report. *Medium* | `docs/plans/active/production-readiness.md` |
 | 30 | The link check did not change the handed-over work: 16 of 16 in every arm, no text included. | E62, E64 |
-| 31 | With five checks running at once, one start of Git from Homebrew took 348 ms (median of 25) when neither `LANG` nor `LC_ALL` was set, and 7 ms with `LC_ALL=C`. Its translation library asks one macOS service for the language at each start. Git from Xcode took 9 ms. On a quiet Mac a start took 10 ms (`2026-12-18-git-starts.md`). The runner does not set a language yet. | 2026-12-23, one 12-core Mac |
+| 31 | With five checks running at once, one start of Git from Homebrew took 348 ms (median of 25) when neither `LANG` nor `LC_ALL` was set, and 7 ms with `LC_ALL=C`. Its translation library asks one macOS service for the language at each start. Git from Xcode took 9 ms. On a quiet Mac a start took 10 ms (`2026-12-18-git-starts.md`). The runner now sets one (R-383): with five sessions at once a small check took 0.24 s in place of 0.36 s. | 2026-12-23, one 12-core Mac |
 | 32 | Two runner builds took 60 % of the fast CI job and 85 % of the full job, before R-376. Eight test threads cut the test run from 36 to 27 s, with no failure in 24 runs. *Medium* | `docs/research/measurement/2026-12-13-ci-builds.md`, `2026-12-18-ci-test-threads.md` |
 | 33 | One Cargo call for all packages saves 63 % or more of warm time, but misses a call behind a disabled feature (0 of 6 against 6 of 6). *Medium* | `2026-12-16-batched-cargo.md` |
 | 34 | A native duplicate-code check found real duplicates outside tests in 3 of 238 code commits here. It scanned 1.08 million lines in 0.2 to 0.4 s, with about 250 lines of code. R-382 (owner) reopens the question. *Medium* | R-377 |
+| 40 | With ten lines of text, agents did version control in jj as well as in Git: 130 of 130 runs right with each, on five tasks (stack, two sessions, lost commit, conflict). Codex was equally fast (19.2 and 19.5 s). Claude Code took 22 % more time and 20 % more cost. The rule set before the run allowed 20 % more time. *Medium* | E84 to E86, [plan](../plans/active/2026-12-23-move-to-jj.md) |
+| 41 | A hung SSH agent made each signature wait about 58 s, with Git and with jj. | E84, 7 of 30 Claude Code runs |
+| 42 | macOS scans each new program at its first start: 0.13 s for a small one, 0.26 s for a large test program, 0.01 s after that. | 5 runs each, one Mac |
 
 ## Does the harness help at all?
 

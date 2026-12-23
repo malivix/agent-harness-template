@@ -2105,6 +2105,7 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
         tier: "fast",
         run: &run,
         now: 0,
+        wall: Some(Duration::from_millis(1500)),
         started,
     };
     let rows = [RowKind::Fail, RowKind::Unknown].map(|kind| Row {
@@ -2116,11 +2117,54 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
     let mut writes = Vec::new();
     ledger_rows::record(&facts, &rows, |dir, entry, start| {
         writes.push((entry.kind.clone(), start));
+        assert_eq!(entry.wall_ms, (entry.kind == "run").then_some(1500));
         crate::ledger::append_from(dir, entry, start)
     });
     assert_eq!(
         writes,
         ["verify", "verify", "run"].map(|kind| (kind.to_owned(), started))
+    );
+}
+
+/// The first line of a check only counts its findings. A record needs the cause.
+#[test]
+fn a_failure_record_holds_the_first_finding() {
+    let fixture = Fixture::new("ledger_cause");
+    let root = fixture.root();
+    let context = context(root);
+    let quality = QualityFile::from_toml("version = 1\n").unwrap();
+    let records = RecordPaths::new(root, context.project);
+    let facts = ledger_rows::RunFacts {
+        paths: &records,
+        tier: "fast",
+        run: &input(root, &[], &context, &quality, &[]),
+        now: 0,
+        wall: None,
+        started: Instant::now(),
+    };
+    let rows = [
+        &[
+            "2 failing findings",
+            "note: another pytest ran",
+            "a.md:3: links: no such path",
+            "fix: x",
+        ][..],
+        &["the program exited with 1", "log: x"][..],
+    ]
+    .map(|lines| Row {
+        report_findings: None,
+        id: "step".to_owned(),
+        kind: RowKind::Fail,
+        lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+    });
+    let mut causes = Vec::new();
+    ledger_rows::record(&facts, &rows, |_, entry, _| {
+        causes.push(entry.summary.clone());
+        Ok(())
+    });
+    assert_eq!(
+        causes[..2],
+        ["a.md:3: links: no such path", "the program exited with 1"]
     );
 }
 

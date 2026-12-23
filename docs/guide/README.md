@@ -388,7 +388,15 @@ Git ignores the ledger, so run the analysis where the records are. An empty resu
 - Confirm that two failures of one class and step are independent before you propose a rule, gate or fix.
 - Give each new check a planted fault and the closest valid input. Start it as a report. Keep one harness change open at a time.
 - A runner change belongs in the template repository.
-- `harness stats` shows rates per session and per merged pull request. Below ten cases it says `not enough data`.
+- `harness stats` shows the scorecard. Read the numbers in pairs, compare them with last month, and never make one a gate or a target:
+
+  | Number | It gets better when | What it can hide |
+  | --- | --- | --- |
+  | Merged changes per day | work lands in small steps | more fixes after the merge |
+  | Wait for `verify fast` | checks get faster | a removed test |
+  | Fixed within 7 days of the merge | a change is right the first time | a fix named `feat` |
+  | Owner items and blocked reports | agents decide alone | a question that nobody asked |
+  | Failures by step | the top cause goes away | nothing: fix the first entry |
 
 ## 7. Upgrade a project
 

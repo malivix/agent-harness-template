@@ -44,65 +44,27 @@ mod tests {
 
     const HARNESS: &str = env!("CARGO_BIN_EXE_harness");
 
-    fn ten_sessions(root: &Path) {
-        for id in 0..10 {
-            let mut entry = Entry::new("run", "fast", Class::Run, 1_795_000_000);
-            entry.session = Some(format!("s{id}"));
-            ledger::append(root, &entry).unwrap();
-        }
-    }
-
     #[test]
-    fn notes_do_not_change_rates_or_failure_counts() {
+    fn notes_do_not_count() {
         let root = project("notes");
-        ten_sessions(&root);
-        let mut question = Entry::new("owner", "owner-queue", Class::Question, 1_795_000_000);
-        question.session = Some("s0".to_owned());
-        ledger::append(&root, &question).unwrap();
+        let failed = Entry::new("verify", "unit", Class::TestFail, 1_795_000_000);
+        ledger::append(&root, &failed).unwrap();
         let before = run(&root, HARNESS, &["stats"]);
-        assert!(
-            before.contains("questions per session: 0.10 (n=10)"),
-            "{before}"
-        );
+        assert!(before.contains("failures by step: unit 1\n"), "{before}");
         for class in ["question", "blocked", "policy-deny"] {
-            run(
-                &root,
-                HARNESS,
-                &[
-                    "ledger",
-                    "add",
-                    "--class",
-                    class,
-                    "--check",
-                    "test",
-                    "--summary",
-                    "note",
-                ],
-            );
+            let note = [
+                "ledger",
+                "add",
+                "--class",
+                class,
+                "--check",
+                "test",
+                "--summary",
+                "note",
+            ];
+            run(&root, HARNESS, &note);
         }
-        let after = run(&root, HARNESS, &["stats"]);
-        assert_eq!(before, after);
-        assert!(after.contains("Owner contact is unknown."), "{after}");
-    }
-
-    #[test]
-    fn unnamed_events_stay_visible_outside_session_rates() {
-        let root = project("sessions");
-        ten_sessions(&root);
-        for (kind, class) in [("owner", Class::Question), ("verify", Class::PolicyDeny)] {
-            ledger::append(&root, &Entry::new(kind, "test", class, 1_795_000_000)).unwrap();
-        }
-        let report = run(&root, HARNESS, &["stats"]);
-        assert!(
-            report.contains("questions per session: 0.00 (n=10)"),
-            "{report}"
-        );
-        assert!(
-            report.contains("denials per session: 0.00 (n=10)"),
-            "{report}"
-        );
-        assert!(report.contains("policy-deny: 1"), "{report}");
-        assert!(report.contains("Records without a session: 2"), "{report}");
+        assert_eq!(before, run(&root, HARNESS, &["stats"]));
     }
 
     fn commit(repo: &Path, subject: &str) {
@@ -110,7 +72,7 @@ mod tests {
     }
 
     #[test]
-    fn counts_distinct_pr_numbers_per_repository_on_the_first_parent() {
+    fn counts_the_first_parent_commits_of_each_repository() {
         let root = project("history");
         std::fs::write(
             root.join("harness/workspace.toml"),
@@ -119,30 +81,19 @@ mod tests {
         .unwrap();
         for name in ["one", "two"] {
             run(&root, "git", &["init", "-b", "trunk", name]);
-            commit(&root.join(name), "fix: first change (#3)");
+            commit(&root.join(name), "feat: no number");
         }
         let one = root.join("one");
-        commit(&one, "fix: repeated reference (#3)");
-        commit(&one, "Merge pull request #99 from example/fake");
-        let before = run(&root, HARNESS, &["stats"]);
-        assert!(before.contains("2 merged PRs"), "{before}");
-
         run(&one, "git", &["checkout", "-b", "topic"]);
-        commit(&one, "fix: side commit (#5)");
+        commit(&one, "fix: first side commit");
+        commit(&one, "fix: second side commit");
         run(&one, "git", &["checkout", "trunk"]);
         run(
             &one,
             "git",
-            &[
-                "merge",
-                "--no-ff",
-                "topic",
-                "-m",
-                "Merge pull request #4 from example/topic",
-            ],
+            &["merge", "--no-ff", "topic", "-m", "Merge topic"],
         );
-        let after = run(&root, HARNESS, &["stats"]);
-        assert!(after.contains("3 merged PRs"), "{after}");
-        assert!(after.contains("local Git history"), "{after}");
+        let report = run(&root, HARNESS, &["stats"]);
+        assert!(report.contains("merged changes: 3 on "), "{report}");
     }
 }

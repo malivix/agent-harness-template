@@ -323,6 +323,48 @@ pub fn branch_commit(root: &Path, default_branch: &str) -> Result<Option<String>
     Ok(None)
 }
 
+/// Each link and submodule that git tracks in the folder `root`, by its path from there. Empty
+/// when `root` is in no checkout, also on a machine without git.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
+    let mut list = command(root, Index::Drop);
+    let output = match list.args(["ls-files", "--stage", "-z"]).output() {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(start_error(&error)),
+    };
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let special = |line: &[u8]| {
+        let rest = [b"120000 ", b"160000 "]
+            .into_iter()
+            .find_map(|mode| line.strip_prefix(mode))?;
+        let tab = rest.iter().position(|byte| *byte == b'\t')?;
+        Some(path_of(rest.get(tab + 1..)?))
+    };
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter_map(special)
+        .collect())
+}
+
+/// The path that git prints as `bytes`. On Unix a name can be any bytes.
+#[cfg(unix)]
+fn path_of(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt as _;
+    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
+}
+
+#[cfg(not(unix))]
+fn path_of(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+}
+
 /// The branch that `refs/remotes/origin/HEAD` points at, such as `main`, or `None` when the
 /// clone has no such ref.
 ///
@@ -414,6 +456,7 @@ pub fn diff(root: &Path, base: &str) -> Result<String, HarnessError> {
         &[
             "diff",
             "--no-ext-diff",
+            "--no-textconv",
             "--no-color",
             "--src-prefix=a/",
             "--dst-prefix=b/",

@@ -156,7 +156,8 @@ pub struct Pack {
 pub fn load(packs_dir: &Path, name: &str) -> Result<Pack, HarnessError> {
     let dir = packs_dir.join(name);
     let path = dir.join(FILE);
-    if !path.is_file() {
+    let plain = crate::scaffold::lock::is_inside(name) && !name.contains('/');
+    if !plain || !path.is_file() {
         return Err(HarnessError::Config {
             path,
             line: None,
@@ -231,5 +232,7 @@ mod tests {
             let pack = load(&packs_dir(), &name).unwrap();
             assert_eq!(pack.meta.name, name);
         }
+        // A project file can name a pack; the pack comes from the template only.
+        load(&packs_dir(), "../packs/core").unwrap_err();
     }
 }

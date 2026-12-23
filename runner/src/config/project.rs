@@ -709,8 +709,25 @@ impl Project {
             return Ok(None);
         }
         let project = Self::parse(&crate::config::read(&path)?, &path)?;
+        project.check_scratch(&path)?;
         let vcs = crate::vcs::check_root(root, project.workspace.vcs)?;
         Ok(Some((project, vcs)))
+    }
+
+    /// Stops when `[paths] scratch` leaves the project. Only the checked-out file counts: an
+    /// older value at the merge base must not stop the branch that repairs it.
+    pub(super) fn check_scratch(&self, path: &Path) -> Result<(), HarnessError> {
+        let Some(scratch) = &self.paths.scratch else {
+            return Ok(());
+        };
+        if crate::scaffold::lock::is_inside(scratch.trim_start_matches("./")) {
+            return Ok(());
+        }
+        Err(HarnessError::Config {
+            path: path.to_path_buf(),
+            line: None,
+            message: format!("`[paths] scratch` is `{scratch}`; name a folder in the project"),
+        })
     }
 
     /// Parses the text of a project file.
@@ -1056,6 +1073,22 @@ mod tests {
         let project = Project::parse(text, Path::new(FILE)).unwrap();
         assert_eq!(project.docs.link_scope, Docs::default().link_scope);
         assert!(project.docs.link_scope.contains(&"docs/*.md".to_owned()));
+    }
+
+    #[test]
+    fn the_scratch_folder_is_in_the_project() {
+        let fixture = Fixture::new("project_scratch_folder");
+        for (folder, good) in [
+            (".harness/out", true),
+            ("./out", true),
+            ("/outside", false),
+            ("../x", false),
+            ("./../x", false),
+            ("./", false),
+        ] {
+            fixture.write(FILE, &format!("[paths]\nscratch = \"{folder}\"\n"));
+            assert_eq!(Project::load(fixture.root()).is_ok(), good, "{folder}");
+        }
     }
 
     #[test]

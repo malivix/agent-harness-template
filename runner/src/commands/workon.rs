@@ -88,12 +88,27 @@ fn default_branch(root: &Path) -> Result<String, HarnessError> {
     Ok(GatesFile::load(root)?.default_branch)
 }
 
+/// The default branch by the `gates.toml` of the branch that `origin/HEAD` names, else that
+/// branch itself, so that a checked-out branch cannot name itself. The checked-out file counts
+/// only when the clone knows no such branch.
+fn trusted_branch(root: &Path) -> Result<String, HarnessError> {
+    let Some(head) = git::origin_head(root)? else {
+        return default_branch(root);
+    };
+    let Some(commit) = git::branch_commit(root, &head)? else {
+        return default_branch(root);
+    };
+    let gates = git::show(root, &commit, "harness/gates.toml")?;
+    let gates = gates.and_then(|text| GatesFile::from_toml(&text).ok());
+    Ok(gates.map_or(head, |gates| gates.default_branch))
+}
+
 /// The start of a new branch: `from`, else `origin/<default>`, else the local default branch.
 fn start_of(root: &Path, from: Option<String>) -> Result<String, HarnessError> {
     if let Some(from) = from {
         return Ok(from);
     }
-    let default = default_branch(root)?;
+    let default = trusted_branch(root)?;
     git::branch_commit(root, &default)?.ok_or_else(|| HarnessError::Environment {
         what: format!("neither origin/{default} nor {default} names a commit"),
         install: "pass --from <ref>, or create the default branch".to_owned(),
@@ -166,6 +181,9 @@ fn run_setup(root: &Path, path: &Path) -> Vec<String> {
         Ok(env) => env,
         Err(error) => return warn(format!("not run: {error}")),
     };
+    if let Err(error) = crate::own_paths::check(path) {
+        return warn(format!("not run: {error}"));
+    }
     let logs = path.join(".artifacts").join("workon");
     if let Err(error) = std::fs::create_dir_all(&logs) {
         return warn(format!("not run: {error}"));
@@ -205,7 +223,7 @@ fn run_setup(root: &Path, path: &Path) -> Vec<String> {
 /// `[workspace] workon_setup` of the default branch's `harness/project.toml`: `origin/<default>`,
 /// else the local default branch. Empty when neither holds the file.
 fn trusted_setup(root: &Path) -> Result<Vec<String>, HarnessError> {
-    let default = default_branch(root)?;
+    let default = trusted_branch(root)?;
     let Some(commit) = git::branch_commit(root, &default)? else {
         return Ok(Vec::new());
     };

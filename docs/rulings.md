@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-379; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-380; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -20,6 +20,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
 - R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
 - R-370: The harness installs no Git hooks, and its own Git calls run none. `doctor` warns when `core.hooksPath` names a tracked folder, because a branch that you check out could then run programs. This replaces R-9. It proposes to narrow R-92, which says that Git hooks stay; the owner decides.
+- R-379: Each command stops when Git tracks a link or submodule in `.artifacts/`, `.harness/`, `.worktrees/` or the scratch folder, or on the way there. `sync` and `init` stop when a tracked link leads one of their files out of the project. In those folders, a link that Git does not track is your own and stays allowed; R-82 covers the other files. This protects paths. It does not isolate you from the code of a branch that you check out: `verify` runs its tests, `doctor` runs its `[doctor] probes`, `workon` runs its `workon_setup` when `origin/HEAD` is not set, both find programs in a tracked `.harness/tools/bin`, `tools install` installs what its `harness/tools.toml` names, and Git runs the programs that your Git config names. Read the diff of a stranger before you run `harness` in it.
 
 ## Working method
 

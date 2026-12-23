@@ -19,6 +19,7 @@ pub mod hash;
 pub mod ledger;
 pub mod markdown;
 pub mod output;
+pub mod own_paths;
 pub mod pack;
 pub mod parsers;
 pub mod policy;

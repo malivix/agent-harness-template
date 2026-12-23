@@ -49,7 +49,7 @@ rulesets = ["linear-history", "signed-commits"]  # a note for the owner; nothing
 
 [paths]
 harness_dir = "harness"
-# scratch = ".harness/out"           # left out: `target` beside a root Cargo.toml, else `.harness/out`
+# scratch = ".harness/out"           # a folder in the project; left out: `target` beside a root Cargo.toml, else `.harness/out`
 state = ".harness/state"
 tools = ".harness/tools"
 ledger = ".harness/ledger"

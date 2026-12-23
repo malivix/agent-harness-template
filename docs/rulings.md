@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-385; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-387; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -263,6 +263,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
 - R-378: `workon` does not clone the Cargo build folder: it saved about 3 s of 17 here. Measure again for a workspace of many crates, where a trial saved 15 to 45 s.
 - R-383: On macOS the runner starts itself once more with `LANG=C.UTF-8` (`C` where the system lacks it) when `LANG` and `LC_ALL` are not set. Git from Homebrew otherwise asks one system service for the language at each start. With five sessions at once, a small check took 0.24 s in place of 0.36 s (median of 30 runs each).
+- R-386: The Rust pack checks known vulnerabilities in CI (`rust-audit`, a report, QM-64), as the other packs do. Its comments promised this step, and no step did it. cargo-deny was pinned already.
 - R-377: No duplicate-code check yet: a trial found real duplicates in 3 of 238 commits. R-382 (owner) reopens this. The reviewer looks for a helper that exists already.
 - R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice: here `full` gains and `fast` does not. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
 - R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.

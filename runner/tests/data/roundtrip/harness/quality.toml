@@ -228,6 +228,17 @@ threshold = "0; unmaintained and unsound all; yanked deny; licence confidence 0.
 direction = "down"
 tool = "cargo-deny"
 
+# QM-64: known advisories.
+[[row]]
+qm = "QM-64"
+step = "rust-audit"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 known advisories"
+direction = "down"
+tool = "cargo-deny"
+
 # QM-96: AGENTS.md and CLAUDE.md limits, sections in order, and no repeated line.
 [[row]]
 qm = "QM-96"

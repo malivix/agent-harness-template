@@ -91,9 +91,6 @@ The `ask` command formats a question from those items. It does not collect every
 
 ## Measures
 
-Run `harness stats [--since YYYY-MM-DD]` for event counts and rates.
-With fewer than ten observations, the rate shows `not enough data`.
-Compare the records with actual pull requests and questions.
-Notes do not contribute. Only named sessions contribute to session rates.
-Git history supplies distinct PR numbers per repository from squash subjects and two-parent merge subjects.
-The report cannot establish how often a person had to intervene.
+Run `harness stats [--since YYYY-MM-DD]`. It shows merged changes, the wait for `verify fast`, the share of changes fixed within 7 days, owner items and the steps that fail most.
+Compare with the last period and fix the first cause in the list. No number is a target or a gate: each one alone is easy to game.
+A merged change is one first-parent commit of the default branch. The share of fixes is an estimate: it follows changed lines, not causes.

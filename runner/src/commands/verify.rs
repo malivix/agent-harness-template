@@ -1071,7 +1071,7 @@ fn end_gate_run(
     let planned = run.planned;
     let rows = core_as_reports(rows, &options.core_reports);
     let report = finish_run((records, options), run.run_dir, &rows, taken, (head, clean))?;
-    ledger_rows::record_run(records, options.tier, run, &rows);
+    ledger_rows::record_run(records, options, run, &rows);
     crate::verify::cancellation::check()?;
     let mut report = with_key_notes(records.root, report, planned);
     if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()

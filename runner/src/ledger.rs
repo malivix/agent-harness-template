@@ -79,6 +79,9 @@ pub struct Entry {
     /// `fail` or `unknown`. Older `pass` records do not distinguish warnings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<(String, String)>,
+    /// The time a `run` record's whole tier took. A run of only some steps has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_ms: Option<u64>,
 }
 
 impl Entry {
@@ -98,6 +101,7 @@ impl Entry {
             head: None,
             measured: false,
             steps: Vec::new(),
+            wall_ms: None,
         }
     }
 }

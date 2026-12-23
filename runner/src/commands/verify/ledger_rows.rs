@@ -11,9 +11,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use super::{RecordPaths, RunInput};
+use super::{Options, RecordPaths, RunInput};
 use crate::config::gates::Action;
 use crate::exit::HarnessError;
 use crate::ledger::classify::{RowFacts, classify};
@@ -33,17 +33,25 @@ pub(super) struct RunFacts<'a> {
     pub run: &'a RunInput<'a>,
     /// The clock, in Unix seconds.
     pub now: u64,
+    /// The time of the whole tier, or `None` for a run of only some steps.
+    pub wall: Option<Duration>,
     /// A single monotonic start for all lock waits in this report.
     pub started: Instant,
 }
 
 /// Writes the records of the rows of a gate run in `tier` at the real clock.
-pub(super) fn record_run(paths: &RecordPaths<'_>, tier: Tier, run: &RunInput<'_>, rows: &[Row]) {
+pub(super) fn record_run(
+    paths: &RecordPaths<'_>,
+    options: &Options,
+    run: &RunInput<'_>,
+    rows: &[Row],
+) {
     let facts = RunFacts {
         paths,
-        tier: tier.name(),
+        tier: options.tier.name(),
         run,
         now: crate::clock::now(),
+        wall: (!options.partial()).then(|| run.started.elapsed()),
         started: Instant::now(),
     };
     record(&facts, rows, ledger::append_from);
@@ -137,6 +145,9 @@ pub(super) fn record(
     }
     let mut run = Entry::new("run", facts.tier, Class::Run, facts.now);
     run.steps = steps;
+    run.wall_ms = facts
+        .wall
+        .and_then(|wall| u64::try_from(wall.as_millis()).ok());
     run.summary = format!("{} step outcomes", run.steps.len());
     let _ignored = append(&ledger_root, &stamp(run), facts.started).is_ok();
 }
@@ -205,7 +216,15 @@ fn failure(facts: &RunFacts<'_>, row: &Row) -> Entry {
             .iter()
             .any(|finding| finding.value.is_some() && finding.limit.is_some())
     });
-    summary.clone_into(&mut entry.summary);
+    // The first line of a check's row only counts its findings. The next one that is no note is
+    // the first.
+    let mut causes = row.lines.iter().skip(1);
+    let first = causes
+        .find(|line| !line.starts_with("note: "))
+        .filter(|_| summary.ends_with(" failing findings"));
+    first
+        .map_or(summary, String::as_str)
+        .clone_into(&mut entry.summary);
     entry
 }
 

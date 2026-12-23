@@ -127,7 +127,19 @@ program = "cargo-deny"
 args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
 tool = "cargo-deny"
 timeout_s = 120
-note = "cargo-deny on licences, bans and sources (QM-61). Advisories wait for the owner's first networked run and for CI, so `--offline` keeps the run from fetching anything."
+note = "cargo-deny on licences, bans and sources (QM-61). `--offline` keeps the run from fetching anything; the `rust-audit` step checks the advisories."
+
+[[gates.full]]
+id = "rust-audit"
+program = "cargo-deny"
+args = ["--locked", "--color", "never", "check", "advisories"]
+tool = "cargo-deny"
+parser = "exit-code"
+measure = "QM-64"
+report_only = true
+defer_to_ci = true
+timeout_s = 300
+note = "QM-64: known vulnerabilities, withdrawn and unmaintained crates. It fetches the advisory database, so CI only, as a report. One finding can also mean that the advisory database did not load: read rust-audit.log."
 
 [[gates.full]]
 id = "diff-coverage"
@@ -311,6 +323,16 @@ tier = "full"
 mode = "gate"
 stage = "gate"
 threshold = "0; unmaintained and unsound all; yanked deny; licence confidence 0.93; database staleness 7 days"
+direction = "down"
+tool = "cargo-deny"
+
+[[quality]]
+qm = "QM-64"
+step = "rust-audit"
+tier = "full, CI"
+mode = "report"
+stage = "report"
+threshold = "0 known advisories"
 direction = "down"
 tool = "cargo-deny"
 

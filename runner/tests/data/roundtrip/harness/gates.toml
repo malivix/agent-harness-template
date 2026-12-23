@@ -93,6 +93,18 @@ args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-
 tool = "cargo-deny"
 timeout_s = 120
 
+# QM-64: known vulnerabilities; needs the network, so CI only, report.
+[[full]]
+id = "rust-audit"
+program = "cargo-deny"
+args = ["--locked", "--color", "never", "check", "advisories"]
+tool = "cargo-deny"
+parser = "exit-code"
+measure = "QM-64"
+report_only = true
+defer_to_ci = true
+timeout_s = 300
+
 # QM-108: protected paths changed against the merge base, and an ADR moved to Accepted. Since
 # the owner's decision of 2026-11-29, a protected path with no code owner's approval of the
 # head commit is the report row QM-108.unapproved. Local-state paths and ADR changes still gate.

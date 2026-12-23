@@ -9,8 +9,8 @@ all-features = true
 # `exclude-dev` stays unset, so dev-dependencies are checked too (QM-61 part (a)).
 
 [advisories]
-# The deps-policy step runs `check licenses bans sources` offline. Advisories need the
-# advisory database, so CI runs them in a networked step (QM-64).
+# The rust-audit step runs these in CI, because they need the advisory database (QM-64).
+# The deps-policy step runs `check licenses bans sources` offline.
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"

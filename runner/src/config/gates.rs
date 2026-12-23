@@ -768,6 +768,7 @@ mod tests {
                 "test-integrity",
                 "test-all",
                 "deps-policy",
+                "rust-audit",
                 "protected-diff",
                 "diff-coverage"
             ]

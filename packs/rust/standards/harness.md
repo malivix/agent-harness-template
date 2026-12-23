@@ -27,6 +27,7 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 | `test` and `test-all` steps | `cargo nextest run --locked --profile default --retries 0 --no-tests=fail`; JUnit at `target/nextest/default/junit.xml` |
 | `doctest` step | `cargo test --doc --locked {packages}`, `packages = "lib"` |
 | `deps-policy` step | `cargo-deny --locked --offline --format json check licenses bans sources`; CI runs `cargo fetch --locked` first |
+| `rust-audit` step | `cargo-deny --locked check advisories`, in CI only, a report (QM-64). One finding can also mean that the advisory database did not load: read `rust-audit.log`. |
 | `diff-coverage` step | `cargo llvm-cov --locked --workspace --json` |
 | `unsafe-scope` check | parses each crate with `syn` and fails `unsafe` outside `unsafe = true` crates (CODE-37) |
 | `doctest` row | SKIP when the run finds no doc example. UNKNOWN when the library sets `doctest = false` or the output has no result. FAIL when the change removes the last example. |

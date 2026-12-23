@@ -61,6 +61,7 @@ fn root() -> Result<PathBuf, HarnessError> {
         .ok()
         .and_then(|here| crate::workspace::root_of(&here))
     {
+        crate::own_paths::check(&root)?;
         return Ok(root);
     }
     crate::repo::toplevel()
@@ -204,22 +205,12 @@ fn add(root: &Path, new: &NewItem, now: u64) -> Result<Report, HarnessError> {
         line: None,
         message: format!("no `{OPEN}` table with the header `{HEADER}`"),
     })?;
-    let path = root.join(FILE);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| write_error(&path, &error))?;
-    }
-    std::fs::write(&path, updated).map_err(|error| write_error(&path, &error))?;
+    crate::own_paths::check_link(root, FILE)?;
+    crate::sync::write_file(&root.join(FILE), &updated)?;
     Ok(Report {
         lines: vec![format!("owner-queue: added {id}: {}", new.item)],
         code: ExitCode::Success,
     })
-}
-
-fn write_error(path: &Path, error: &std::io::Error) -> HarnessError {
-    HarnessError::Environment {
-        what: format!("cannot write {}: {error}", path.display()),
-        install: "check that docs/ is writable".to_owned(),
-    }
 }
 
 /// `page` with `row` after the last row of the Open table.

@@ -221,6 +221,8 @@ pub(crate) fn append_from(
     started: std::time::Instant,
 ) -> Result<(), HarnessError> {
     let path = kind_path(root, &entry.kind)?;
+    // The ledger can be in another checkout than the one that the command checked.
+    crate::own_paths::check(root)?;
     let folder = root.join(FOLDER);
     std::fs::create_dir_all(&folder)
         .map_err(|error| environment(format!("cannot create {}: {error}", folder.display())))?;

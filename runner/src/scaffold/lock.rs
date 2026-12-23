@@ -185,6 +185,16 @@ fn git_folders(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// True when `real`, a path with its links resolved, is in the project at `root` and outside its
+/// git data.
+pub(crate) fn is_real_inside(root: &Path, real: &Path) -> bool {
+    let real_root = crate::real_path::canonical(root);
+    let holds =
+        |git: PathBuf| git != real_root && git.starts_with(&real_root) && real.starts_with(git);
+    real.strip_prefix(&real_root)
+        .is_ok_and(|inner| !in_git_folder(inner) && !git_folders(root).into_iter().any(holds))
+}
+
 fn outside_message(path: &str) -> String {
     format!(
         "`{path}` is no path inside the project: use a relative path with `/` between its \
@@ -209,16 +219,10 @@ pub fn checked_path(root: &Path, path: &str) -> Result<PathBuf, HarnessError> {
     let Some(dir) = above.into_iter().find(|dir| dir.symlink_metadata().is_ok()) else {
         return Ok(full);
     };
-    let real_root = crate::real_path::canonical(root);
     let real = crate::real_path::canonical(dir);
-    let is_git = |inner: &Path| {
-        let holds =
-            |git: PathBuf| git != real_root && git.starts_with(&real_root) && real.starts_with(git);
-        in_git_folder(inner) || git_folders(root).into_iter().any(holds)
-    };
     let why = if !dir.is_dir() {
         "is a file or a broken link. Replace it with a real folder"
-    } else if real.strip_prefix(&real_root).map_or(true, is_git) {
+    } else if !is_real_inside(root, &real) {
         "is or is below a link that leaves the project or enters a git folder. Replace the link \
          with a real folder"
     } else {

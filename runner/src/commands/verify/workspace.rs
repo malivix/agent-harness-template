@@ -173,7 +173,8 @@ fn skipped(repo: &RepoAt, why: &str) -> Section {
 /// Runs one repo's verify in process; an error becomes that repo's `FAIL` section.
 fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> Section {
     // Load and validate the project only after the lock is held.
-    let result = run_lock::acquire(&repo.dir)
+    let result = crate::own_paths::check(&repo.dir)
+        .and_then(|()| run_lock::acquire(&repo.dir))
         .inspect_err(|error| {
             super::ledger_rows::record_error(&repo.dir, None, options.tier, error, vars);
         })

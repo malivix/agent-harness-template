@@ -24,7 +24,7 @@ pub const RULES: &str = ".codex/rules/project.rules";
 /// Returns [`HarnessError::Config`] when the current hooks file is not a JSON object, or the
 /// current config is no TOML.
 pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
-    let current = inputs.current(CONFIG).map(|text| without_mark(&text));
+    let current = inputs.current(CONFIG)?.map(|text| without_mark(&text));
     let own = own_keys(current.as_deref().unwrap_or_default())?;
     let keys: String = config_keys(inputs.policy)
         .into_iter()
@@ -42,7 +42,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
          # file and rules/ only in a trusted project.\n{keys}{HASH_END}\n"
     );
     let config = replace_block(current.as_deref(), &config_block, HASH_START, HASH_END);
-    let mut root = object(HOOKS, inputs.current(HOOKS).as_deref().unwrap_or_default())?;
+    let mut root = object(HOOKS, inputs.current(HOOKS)?.as_deref().unwrap_or_default())?;
     // Written even when empty, so an upgrade clears the hooks an earlier version wrote.
     let kept = hooks::without_harness(root.get("hooks"), &inputs.project.project.runner);
     root.insert("hooks".to_owned(), Value::Object(kept));
@@ -53,7 +53,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         codex::render(&rules)
     );
     let rules_text = replace_block(
-        inputs.current(RULES).as_deref(),
+        inputs.current(RULES)?.as_deref(),
         &rules_block,
         HASH_START,
         HASH_END,

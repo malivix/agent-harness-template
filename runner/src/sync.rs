@@ -270,9 +270,14 @@ impl Inputs<'_> {
     }
 
     /// The current text of `path`, or `None`.
-    #[must_use]
-    pub fn current(&self, path: &str) -> Option<String> {
-        std::fs::read_to_string(self.root.join(path)).ok()
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of [`crate::own_paths::check_link`]: a generated file would then hold
+    /// the text of a file elsewhere.
+    pub fn current(&self, path: &str) -> Result<Option<String>, HarnessError> {
+        crate::own_paths::check_link(self.root, path)?;
+        Ok(std::fs::read_to_string(self.root.join(path)).ok())
     }
 
     /// True when `sync` writes the files of `agent`.
@@ -414,8 +419,10 @@ pub(crate) fn check_paths(root: &Path, project: &Project) -> Result<(), HarnessE
     if !Path::new(&owners).ends_with("CODEOWNERS") {
         return refuse("[forge] codeowners", &owners, "a file named `CODEOWNERS`");
     }
+    crate::own_paths::check_link(root, AGENTS_TEMPLATE)?;
     for path in output_paths(root, project) {
         checked_path(root, &path)?;
+        crate::own_paths::check_link(root, &path)?;
     }
     lock::checked_file(root, lock::FILE).map(drop)
 }
@@ -432,7 +439,7 @@ fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, Harne
         out.extend(codex::render(inputs)?);
     }
     if inputs.git && inputs.project.forge.kind == "github" {
-        out.push(codeowners::render_for(inputs, owner_dir));
+        out.push(codeowners::render_for(inputs, owner_dir)?);
         out.extend(ci::render(inputs));
     }
     Ok(out)
@@ -1138,6 +1145,34 @@ mod tests {
             }
             std::os::unix::fs::symlink(target, &path).unwrap();
             refuses(&fixture, link);
+        }
+    }
+
+    /// The text of a file outside must not get into a generated file, which a branch can track.
+    #[cfg(unix)]
+    #[test]
+    fn sync_reads_no_file_outside_the_project() {
+        let outside = Fixture::new("sync_reads_outside_target");
+        outside.write("secret", "TOKEN=synthetic\n");
+        for path in [AGENTS_TEMPLATE, "CLAUDE.md", ".claude/settings.json"] {
+            let fixture = synced(&format!("sync_reads_outside_{}", path.replace('/', "_")));
+            fixture.git_init();
+            let link = fixture.root().join(path);
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            if link.exists() {
+                std::fs::remove_file(&link).unwrap();
+            }
+            std::os::unix::fs::symlink(outside.root().join("secret"), &link).unwrap();
+            // A link that git does not track is the person's own.
+            if path == "CLAUDE.md" {
+                render(fixture.root()).unwrap();
+            }
+            fixture.git(&["add", "--force", path]);
+            let error = render(fixture.root()).unwrap_err().to_string();
+            assert!(
+                error.contains("leads out of the project"),
+                "{path}: {error}"
+            );
         }
     }
 

@@ -99,6 +99,7 @@ impl Workspace {
     /// Returns [`HarnessError::Config`] for a bad file: a TOML fault, an unknown key, a version
     /// other than 1, a path that leaves the root or is absolute, or two repos with one name.
     pub fn load(root: &Path) -> Result<Self, HarnessError> {
+        crate::own_paths::check(root)?;
         let path = root.join(FILE);
         let file: WorkspaceFile = crate::config::parse_toml(&crate::config::read(&path)?, &path)?;
         if file.version.is_some_and(|version| version != 1) {
@@ -115,7 +116,15 @@ impl Workspace {
                     format!("repo path `{}` must be a folder below the root", repo.path),
                 ));
             }
-            if !names.insert(repo.name()) {
+            crate::own_paths::check_link(root, &repo.path)?;
+            let name = repo.name();
+            if name.contains('/') || !crate::scaffold::lock::is_inside(&name) {
+                return Err(config(
+                    &path,
+                    format!("repo name `{name}` must be one plain folder name"),
+                ));
+            }
+            if !names.insert(name) {
                 return Err(config(
                     &path,
                     format!("two repos are named `{}`", repo.name()),
@@ -311,6 +320,24 @@ mod tests {
         assert!(twice.contains("two repos are named `a`"), "{twice}");
         fixture.write(FILE, "[[repo]]\npath = \"a\"\nkind = \"x\"\n");
         Workspace::load(fixture.root()).unwrap_err();
+        #[cfg(unix)]
+        {
+            fixture.git_init();
+            fixture.write(FILE, "[[repo]]\npath = \"a\"\n");
+            std::os::unix::fs::symlink("/", fixture.root().join("a")).unwrap();
+            Workspace::load(fixture.root()).unwrap();
+            fixture.git(&["add", "a"]);
+            Workspace::load(fixture.root()).unwrap_err();
+            fixture.git(&["rm", "--quiet", "--force", "a"]);
+        }
+        for name in ["/outside/abs", "../../x", "x/y", ".git", ""] {
+            fixture.write(
+                FILE,
+                &format!("[[repo]]\npath = \"a\"\nname = \"{name}\"\n"),
+            );
+            let named = Workspace::load(fixture.root()).unwrap_err().to_string();
+            assert!(named.contains("one plain folder name"), "{named}");
+        }
     }
 
     #[test]

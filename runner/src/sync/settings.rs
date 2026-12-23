@@ -28,7 +28,7 @@ fn sandbox_block() -> Value {
 ///
 /// Returns [`HarnessError::Config`] when the current file is not a JSON object.
 pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
-    let mut root = object(PATH, inputs.current(PATH).as_deref().unwrap_or_default())?;
+    let mut root = object(PATH, inputs.current(PATH)?.as_deref().unwrap_or_default())?;
     let mut permissions =
         claude::permissions(inputs.policy, &inputs.packs(), inputs.default_branch());
     for rule in &inputs.project.agents.own_deny {

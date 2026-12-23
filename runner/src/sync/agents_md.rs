@@ -18,10 +18,10 @@ pub const END: &str = "<!-- harness:managed:end -->";
 pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     let mut out = Vec::new();
     let root_map = inputs.project.agents.root_map.clone();
-    if let Some(template) = inputs.current(AGENTS_TEMPLATE) {
+    if let Some(template) = inputs.current(AGENTS_TEMPLATE)? {
         let filled = fill(&template, inputs.raw, &inputs.project.project.runner)?;
         // A new map gets the whole template; an existing one keeps all but the block.
-        let text = match (managed(&filled), inputs.current(&root_map)) {
+        let text = match (managed(&filled), inputs.current(&root_map)?) {
             (Some(block), Some(current)) if current.contains(START) => {
                 replace_block(Some(&current), block, START, END)
             }
@@ -39,7 +39,7 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     if inputs.has_agent("claude") {
         let path = inputs.project.agents.claude_file.clone();
         let import = &inputs.project.agents.claude_import;
-        let text = match inputs.current(&path) {
+        let text = match inputs.current(&path)? {
             Some(current) => with_import(&current, import),
             None => format!("{import}\n"),
         };

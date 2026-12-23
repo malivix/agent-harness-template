@@ -30,6 +30,7 @@ pub fn here() -> Result<PathBuf, HarnessError> {
         .ok()
         .and_then(|folder| crate::workspace::root_of(&folder))
     {
+        crate::own_paths::check(&root)?;
         return Ok(root);
     }
     Ok(ledger::root_for(&crate::repo::toplevel()?))

@@ -278,6 +278,7 @@ pub fn merge(
     let path = root.join(FILE);
     let head_raw: toml::Table = crate::config::parse_toml(text, &path)?;
     let head = Project::parse(text, &path)?;
+    head.check_scratch(&path)?;
     let trusted = match rev {
         Some(rev) => git::show(root, rev, FILE)?.map(|found| (rev, found)),
         None => None,

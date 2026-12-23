@@ -280,6 +280,7 @@ fn git(repo: &Path, args: &[&str]) -> String {
     Command::new("git")
         .current_dir(repo)
         .args(["-c", "core.quotePath=false", "-c", "blame.ignoreRevsFile="])
+        .args(["-c", "log.showSignature=false"])
         .args(args)
         .output()
         .ok()

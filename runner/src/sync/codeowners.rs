@@ -4,10 +4,14 @@
 
 use super::{HASH_END, HASH_START, Inputs, Output, replace_block};
 use crate::checks::protected_diff::core_globs;
+use crate::exit::HarnessError;
 
 /// The rendered file at the first `[forge] codeowners` path.
-#[must_use]
-pub fn render(inputs: &Inputs<'_>) -> Output {
+///
+/// # Errors
+///
+/// Returns the error of [`Inputs::current`].
+pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
     render_for(inputs, &inputs.project.harness.crate_dir)
 }
 
@@ -17,8 +21,9 @@ pub(super) fn path(project: &crate::config::project::Project) -> String {
     first.unwrap_or_else(|| ".github/CODEOWNERS".to_owned())
 }
 
-pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
+pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Result<Output, HarnessError> {
     let path = path(inputs.project);
+    let current = inputs.current(&path)?;
     // A line with no owner leaves its path unowned.
     let owner = inputs
         .project
@@ -59,16 +64,11 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
     }
     lines.push(HASH_END.to_owned());
     let block = format!("{}\n", lines.join("\n"));
-    Output {
-        text: replace_block(
-            inputs.current(&path).as_deref(),
-            &block,
-            HASH_START,
-            HASH_END,
-        ),
+    Ok(Output {
+        text: replace_block(current.as_deref(), &block, HASH_START, HASH_END),
         path,
         whole: false,
-    }
+    })
 }
 
 /// The Cargo files of [`core_globs`]. A project with neither the rust pack nor a harness crate
@@ -147,7 +147,7 @@ mod tests {
                 policy: &policy,
                 git: true,
             };
-            render(&inputs).text
+            render(&inputs).unwrap().text
         };
         let core = rendered(&["core"]);
         assert!(!core.contains("argo"), "{core}");
@@ -177,7 +177,7 @@ mod tests {
             policy: &policy,
             git: true,
         };
-        let rendered = render(&inputs).text;
+        let rendered = render(&inputs).unwrap().text;
         assert!(!rendered.contains("never below T3"));
         for path in [
             "/harness/quality.toml",
@@ -217,7 +217,7 @@ mod tests {
             policy: &policy,
             git: true,
         };
-        let rendered = render(&inputs).text;
+        let rendered = render(&inputs).unwrap().text;
         for path in [
             "/packs/**",
             "/template/harness/**",

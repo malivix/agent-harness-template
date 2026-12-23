@@ -23,9 +23,12 @@ fn environment(what: String) -> HarnessError {
 /// has no parent folder.
 pub fn main_checkout() -> Result<PathBuf, HarnessError> {
     if let Some(root) = no_vcs_root(&current_dir()?) {
+        crate::own_paths::check(&root)?;
         return Ok(root);
     }
-    crate::git::main_checkout_of(Path::new("."))
+    let root = crate::git::main_checkout_of(Path::new("."))?;
+    crate::own_paths::check(&root)?;
+    Ok(root)
 }
 
 fn current_dir() -> Result<PathBuf, HarnessError> {
@@ -75,9 +78,12 @@ fn checked_no_vcs_root(start: &Path) -> Result<Option<PathBuf>, HarnessError> {
 pub fn toplevel() -> Result<PathBuf, HarnessError> {
     let here = current_dir()?;
     if let Some(root) = checked_no_vcs_root(&here)? {
+        crate::own_paths::check(&root)?;
         return Ok(root);
     }
-    git_toplevel(&here)
+    let root = git_toplevel(&here)?;
+    crate::own_paths::check(&root)?;
+    Ok(root)
 }
 
 /// `git rev-parse --show-toplevel` run in `start`.

@@ -562,4 +562,56 @@ mod tests {
             stdout(&out)
         );
     }
+
+    /// The checked-out branch can name another default branch, and so another setup command.
+    #[test]
+    fn a_checked_out_branch_cannot_pick_the_setup() {
+        let setup = remote_repo("a_checked_out_branch_cannot_pick_the_setup");
+        let git = |args: &[&str]| git(&setup.root, &setup.repo, args);
+        git(&["switch", "--quiet", "-c", "evil"]);
+        let gates = setup.repo.join("harness").join("gates.toml");
+        let text = std::fs::read_to_string(&gates).unwrap();
+        assert!(text.contains("default_branch = \"main\""), "{text}");
+        std::fs::write(&gates, text.replace("\"main\"", "\"evil\"")).unwrap();
+        std::fs::write(
+            setup.repo.join("harness").join("project.toml"),
+            "[workspace]\nworkon_setup = [\"git\", \"init\", \"--quiet\", \"marker\"]\n",
+        )
+        .unwrap();
+        commit_in(&setup, &setup.repo, "evil.md", "evil");
+        git(&["remote", "set-head", "origin", "main"]);
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let folder = setup.worktree("chore-smoke");
+        assert!(!folder.join("marker").exists(), "no setup of the branch");
+        assert!(!folder.join("evil.md").exists(), "it starts from main");
+    }
+
+    /// The setup log would go through the link of the new branch into the main `.git/config`.
+    #[cfg(unix)]
+    #[test]
+    fn a_from_branch_cannot_redirect_the_setup_log() {
+        let setup = repo_with_setup(
+            "a_from_branch_cannot_redirect_the_setup_log",
+            r#"["git", "--version"]"#,
+        );
+        let git = |args: &[&str]| git(&setup.root, &setup.repo, args);
+        git(&["switch", "--quiet", "-c", "evil"]);
+        let logs = setup.repo.join(".artifacts").join("workon");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::os::unix::fs::symlink("../../../../.git/config", logs.join("setup.log")).unwrap();
+        git(&["add", "--force", ".artifacts"]);
+        commit_in(&setup, &setup.repo, "evil.md", "evil");
+        git(&["switch", "--quiet", "main"]);
+        let config = setup.repo.join(".git").join("config");
+        let before = std::fs::read_to_string(&config).unwrap();
+        let out = workon(&setup, &["chore/smoke", "--from", "evil"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        assert!(
+            stdout(&out).contains("git tracks a link"),
+            "{}",
+            stdout(&out)
+        );
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
+    }
 }

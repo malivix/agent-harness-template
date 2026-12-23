@@ -1,0 +1,209 @@
+//! Links of a branch at the paths where the harness reads and writes (ruling R-379).
+//!
+//! A branch can track a link, so a write or a read through it reaches the file that the branch
+//! names. A link that git does not track is the user's own, such as `target` on another disk,
+//! and stays allowed.
+//!
+//! The checks compare files on disk, not names: some file systems take `.Artifacts` for
+//! `.artifacts`.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::config::project;
+use crate::exit::HarnessError;
+use crate::scaffold::lock;
+
+/// The folders that the harness fills, apart from the scratch folder, which a project can name.
+const FOLDERS: &[&str] = &[".artifacts", ".harness", crate::workspace::WORKTREES];
+
+/// Stops when git tracks a link or a submodule in a folder of the harness or on the way to one,
+/// wherever it points: a link can name another one, and these folders hold no work of a branch.
+/// A folder without git has no branches, so it passes.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] that names the link, and [`HarnessError::Environment`] when
+/// git cannot run.
+pub fn check(root: &Path) -> Result<(), HarnessError> {
+    // Without the checks of `Project::load`, so that no fault there hides the folder.
+    let file = root.join(project::FILE);
+    let scratch = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| project::Project::parse(&text, &file).ok())
+        .map_or_else(|| project::scratch_of(root), |found| found.scratch(root));
+    // From its parts: a final slash would name the target of a link.
+    let folders: Vec<PathBuf> = FOLDERS
+        .iter()
+        .map(|folder| root.join(folder))
+        .chain([scratch.components().collect()])
+        .collect();
+    let on_the_way: HashSet<Id> = folders
+        .iter()
+        .flat_map(|folder| below(root, folder))
+        .filter_map(id)
+        .collect();
+    let real: HashSet<Id> = folders
+        .iter()
+        .filter_map(|folder| id(&folder.canonicalize().ok()?))
+        .collect();
+    let found = crate::git::tracked_specials(root)?
+        .into_iter()
+        .find(|path| {
+            let full = root.join(path);
+            let is_in = |set: &HashSet<Id>, at: &Path| id(at).is_some_and(|id| set.contains(&id));
+            is_in(&on_the_way, &full) || below(root, &full).any(|at| is_in(&real, at))
+        });
+    found.map_or(Ok(()), |path| {
+        Err(refusal(root, &path, "where harness writes its own files"))
+    })
+}
+
+/// Stops when `path` leads out of the project by a link or submodule that git tracks.
+///
+/// # Errors
+///
+/// Returns the errors of [`check`].
+pub fn check_link(root: &Path, path: &str) -> Result<(), HarnessError> {
+    // From its parts: a final slash would name the target of a link.
+    let full: PathBuf = root.join(path).components().collect();
+    let stays = full
+        .canonicalize()
+        .is_ok_and(|_| lock::is_real_inside(root, &crate::real_path::canonical(&full)));
+    if stays || !below(root, &full).any(Path::is_symlink) {
+        return Ok(());
+    }
+    let parts: HashSet<Id> = below(root, &full).filter_map(id).collect();
+    let found = crate::git::tracked_specials(root)?
+        .into_iter()
+        .find(|link| id(&root.join(link)).is_some_and(|id| parts.contains(&id)));
+    found.map_or(Ok(()), |link| {
+        Err(refusal(root, &link, "and it leads out of the project"))
+    })
+}
+
+/// `path` and each folder above it, up to `root` and without it.
+fn below<'a>(root: &'a Path, path: &'a Path) -> impl Iterator<Item = &'a Path> {
+    path.ancestors().take_while(move |at| *at != root)
+}
+
+fn refusal(root: &Path, link: &Path, why: &str) -> HarnessError {
+    HarnessError::Config {
+        path: root.join(link),
+        line: None,
+        message: format!(
+            "git tracks a link or submodule at `{}`, {why}. Remove it from the branch",
+            link.display()
+        ),
+    }
+}
+
+/// What tells one file on disk from another. A link has its own.
+#[cfg(unix)]
+type Id = (u64, u64);
+#[cfg(not(unix))]
+type Id = String;
+
+#[cfg(unix)]
+fn id(path: &Path) -> Option<Id> {
+    use std::os::unix::fs::MetadataExt as _;
+    let meta = path.symlink_metadata().ok()?;
+    Some((meta.dev(), meta.ino()))
+}
+
+#[cfg(not(unix))]
+fn id(path: &Path) -> Option<Id> {
+    path.symlink_metadata().ok()?;
+    let plain = crate::real_path::canonical(path.parent()?).join(path.file_name()?);
+    Some(plain.to_string_lossy().to_lowercase())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    /// A checkout with the tracked links `links`, as path and target.
+    fn tracked(name: &str, links: &[(&str, &str)]) -> Fixture {
+        let fixture = Fixture::new(name);
+        fixture.git_init();
+        for (link, target) in links {
+            fixture.write(&format!("{link}.d/x"), "");
+            let made = std::os::unix::fs::symlink(target, fixture.root().join(link));
+            assert!(made.is_ok(), "{link}: {made:?}");
+            fixture.git(&["add", "--force", link]);
+        }
+        fixture
+    }
+
+    #[test]
+    fn a_tracked_link_in_a_folder_of_the_harness_stops_the_command() {
+        for (at, link) in [
+            ".artifacts",
+            ".artifacts/workon/setup.log",
+            ".harness/state",
+            ".worktrees",
+            ".harness/out/quality/ts-lint.json",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (kind, target) in [("dir", "/"), ("broken", "/no/such/file"), ("inside", ".")] {
+                let name = format!("own_paths_tracked_{at}_{kind}");
+                let fixture = tracked(&name, &[(link, target)]);
+                let error = check(fixture.root()).unwrap_err().to_string();
+                assert!(error.contains(&format!("`{link}`")), "{kind}: {error}");
+            }
+        }
+    }
+
+    /// The file system decides which names are the same folder.
+    #[test]
+    fn another_spelling_of_the_folder_is_the_same_folder() {
+        for (at, link) in [".Artifacts", ".artifact\u{17f}"].into_iter().enumerate() {
+            let fixture = tracked(&format!("own_paths_spelling_{at}"), &[(link, "/")]);
+            let same = fixture.root().join(".artifacts").is_symlink();
+            assert_eq!(check(fixture.root()).is_err(), same, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_link_in_the_project_or_of_the_user_is_allowed() {
+        let fixture = tracked("own_paths_allowed", &[("docs", "docs.d"), ("x", "/")]);
+        std::os::unix::fs::symlink("/", fixture.root().join(".artifacts")).unwrap();
+        check(fixture.root()).unwrap();
+        check_link(fixture.root(), ".artifacts/x").unwrap();
+        check_link(fixture.root(), "docs/x").unwrap();
+        for path in ["x/y", "x", "x/"] {
+            check_link(fixture.root(), path).unwrap_err();
+        }
+        check(Fixture::new("own_paths_no_git").root()).unwrap();
+    }
+
+    /// A project below the top of the repository counts from its own folder.
+    #[test]
+    fn a_project_in_a_subfolder_is_checked_too() {
+        let fixture = tracked("own_paths_subfolder", &[("app/build", "/")]);
+        let app = fixture.root().join("app");
+        for folder in ["build", "build/", "build/deep"] {
+            let text = format!("version = 1\n[paths]\nscratch = \"{folder}\"\n");
+            fixture.write("app/harness/project.toml", &text);
+            check(&app).unwrap_err();
+        }
+    }
+
+    #[test]
+    fn a_submodule_in_a_folder_of_the_harness_is_refused() {
+        let fixture = Fixture::new("own_paths_submodule");
+        fixture.git_init();
+        fixture.write("a", "a");
+        fixture.commit("base");
+        let head = fixture.git(&["rev-parse", "HEAD"]);
+        for (path, good) in [("docs", true), (".artifacts", false)] {
+            fixture.write(&format!("{path}/x"), "");
+            let entry = format!("160000,{},{path}", head.trim());
+            fixture.git(&["update-index", "--add", "--cacheinfo", &entry]);
+            assert_eq!(check(fixture.root()).is_ok(), good, "{path}");
+        }
+    }
+}

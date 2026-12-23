@@ -151,7 +151,7 @@ flowchart LR
 
 - Only the forge can block a merge. The owner must require the `required` check and block force pushes and deletion. A required code-owner review needs a separate agent account in `[owner] bot_login`; with one account it blocks every merge.
 - This repository requires only `required` (R-88, owner). A pull request that changes its own CI workflow can therefore leave out `protected-diff` and still pass.
-- The parity test runs no agent. This repository has six known gaps, all in the Codex rules for Git.
+- A Codex rule matches whole words, so a pattern that ends in `*` binds only Claude Code. Four Git rules of this repository have such a pattern.
 - A local agent with write access can change every local control.
 
 ### D-7 Self-improvement loop, report-first
@@ -204,10 +204,9 @@ flowchart LR
 
 ## 4. Acceptance tests
 
-Code comments cite these numbers. Number 1 is not in use.
+Code comments cite these numbers. Numbers 1 and 4 are not in use.
 
 | Test | Goal | Tests that cover a part |
 | --- | --- | --- |
 | 2 | Layouts: `init`, then `verify`, passes in a Python folder without Git, a Rust and TypeScript monorepo, and a folder with one Git repository and one folder without Git. | `no_vcs.rs`, `monorepo.rs` and `multi_repo.rs` in `runner/tests/` |
 | 3 | Upgrade: a local edit survives, `.harness-new` appears and unedited files are updated. | `runner/src/commands/upgrade/tests.rs` |
-| 4 | Policy parity: the Claude and Codex rules agree on every example in `policy.toml`. | `runner/src/policy/parity.rs`. Still a goal: see D-6. |

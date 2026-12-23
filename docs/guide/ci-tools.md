@@ -279,15 +279,17 @@ Generated jobs configure none (R-220). An isolated worker can supply one, such a
 ## Find failed links in a scheduled run
 
 ```text
-FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.1,3.1 T4:2.1
+FAIL      links-online: exited with 2. 1 timeouts, 2 errors
+fix: correct the link at each position; the log holds its URL and status
+docs/guide.md:1:1
+docs/guide.md:3:1
+docs/guide.md:2:1 (timeout)
 ```
 
-1. Save the complete line in `report.txt`, from `FAIL` or `Link locations`, without the timestamp.
-2. In a checkout of that commit, run `harness link-locations < report.txt`.
-3. Read each file, line and column. Keep the output private, because it holds file names.
+The row shows the first 20 positions as `path:line:column`. For the whole list, download the artifact `verify-logs-scheduled` of the run and open `links-online.log`. GitHub keeps it for seven days.
 
 Timeouts alone give a `REPORT` row (R-325). Check those links by hand if the row repeats.
-After `Link locations unavailable`, run `harness verify scheduled --step links-online` at that commit.
+After `Link locations unavailable`, read the same log, or run `harness verify scheduled --step links-online` at that commit.
 
 ## Prepare a runner bundle
 

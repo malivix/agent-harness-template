@@ -1,11 +1,11 @@
-//! Compiles the policy's deny rules into Codex `prefix_rule` entries (`.codex/rules/*.rules`),
-//! and decides a command the way those entries do.
+//! Compiles the policy's deny rules into Codex `prefix_rule` entries (`.codex/rules/*.rules`).
+//! The tests decide a command the way those entries do.
 //!
 //! Codex has no allow list; its sandbox and approval policy cover the rest, so only deny rules
 //! become `decision = "forbidden"`. A prefix rule matches whole words, so a pattern with a
 //! `*` word has no Codex form; it is left out and the rule's `gap` says so.
 
-use super::{Decision, Policy, Word, parse_pattern, prefix_matches};
+use super::{Decision, Policy, Word, parse_pattern};
 
 /// One compiled prefix rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,12 +83,12 @@ fn quote(text: &str) -> String {
 
 /// True when Codex forbids `command` under `rules`: one simple command of it, as written (no
 /// wrapper taken off), starts with a rule's words.
-#[must_use]
-pub fn forbids(rules: &[PrefixRule], command: &str) -> bool {
+#[cfg(test)]
+pub(super) fn forbids(rules: &[PrefixRule], command: &str) -> bool {
     super::argv::split(command).iter().any(|words| {
         rules
             .iter()
-            .any(|rule| prefix_matches(&rule.pattern, words))
+            .any(|rule| super::prefix_matches(&rule.pattern, words))
     })
 }
 

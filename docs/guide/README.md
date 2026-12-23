@@ -187,7 +187,7 @@ The plan shows `leave-edited` or `leave-linked` for a file that the template dro
 | New language | [Add a pack](../packs.md#add-a-pack-later), or write `packs/<name>/pack.toml` and propose it upstream. |
 | New rule | Use the next free ID in its `docs/standards/` file. Add a `Checked by` line. |
 | Change a limit | Get an owner decision. Then change the check, its QM row and `harness/quality.toml` together. |
-| Command rule | Add a `[[command]]` row with `match` and `not_match` examples in `harness/policy.toml`. Run `harness sync`. |
+| Command rule | Add a `[[command]]` row in `harness/policy.toml`. Run `harness sync`. |
 | Replace another harness | Run `init` on a branch. Move its rules to `docs/standards/` and its steps to `harness/gates.toml`. Remove it when both gates agree on one commit. |
 
 ## 9. Change the CI runner or its setup

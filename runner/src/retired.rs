@@ -7,7 +7,14 @@ use crate::checks::{CheckEntry, CheckOutput};
 use crate::exit::ExitCode;
 
 /// Every retired command. A two-word entry retires one verb of a command that stays.
-const COMMANDS: &[&str] = &["hook", "pinned", "trust", "improve", "upstream"];
+const COMMANDS: &[&str] = &[
+    "hook",
+    "pinned",
+    "trust",
+    "improve",
+    "upstream",
+    "link-locations",
+];
 
 /// Every retired command that gave a verdict.
 const VERDICTS: &[&str] = &["accept", "bench", "lease", "ledger verify", "ratchet"];

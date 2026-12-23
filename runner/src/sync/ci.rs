@@ -626,14 +626,20 @@ fn job(inputs: &Inputs<'_>, spec: &VerifyJob<'_>) -> String {
     format!(
         "{}    runs-on: {}\n    timeout-minutes: {}\n    permissions:\n      actions: read\n      contents: read\n      pull-requests: read\n      statuses: read\n    steps:\n{}\
          \x20     - run: {runner} verify {}\n        env:\n          GH_TOKEN: ${{{{ github.token }}}}\n\
-         {save}\
-         \x20     - if: failure()\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n\n",
+         {save}{}\n",
         job_header(&spec.id, ""),
         runs_on(inputs),
         spec.minutes,
         setup_cached(inputs, "${{ github.token }}", spec.install, cache),
         spec.verify,
-        spec.id,
+        upload_logs("failure()", &spec.id),
+    )
+}
+
+/// The step that uploads the run folders of the job `id` when `condition` holds.
+fn upload_logs(condition: &str, id: &str) -> String {
+    format!(
+        "      - if: {condition}\n        uses: {UPLOAD}\n        with:\n          name: verify-logs-{id}\n          path: .artifacts/verify/\n          if-no-files-found: ignore\n          retention-days: 7\n"
     )
 }
 
@@ -791,9 +797,10 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
          concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
          jobs:\n  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
          \x20     - run: {runner} verify scheduled --ci\n\
-         {SCHEDULED_REPORT}{}",
+         {SCHEDULED_REPORT}{}{}",
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", Tools::Scheduled),
+        upload_logs("${{ !cancelled() }}", "scheduled"),
         upgrade_job(inputs),
     )
 }
@@ -2142,6 +2149,23 @@ gh() {
                 .all(|output| !output.path.ends_with("owner-approval.yml")
                     && !output.text.contains("issue_comment"))
         );
+    }
+
+    /// The console holds the first dead links only. A run whose links only timed out passes, so
+    /// the upload does not wait for a failure (R-394).
+    #[test]
+    fn the_scheduled_job_uploads_its_logs_after_every_run() {
+        let fixture = crate::fixture::Fixture::new("ci_scheduled_logs");
+        let project = pinned("https://example.test/t", Some("0.3.1"));
+        let outputs = workflows(fixture.root(), &project);
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let job = job_text(scheduled, "scheduled");
+        let upload = format!(
+            "      - if: ${{{{ !cancelled() }}}}\n        uses: {UPLOAD}\n        with:\n          \
+             name: verify-logs-scheduled\n          path: .artifacts/verify/\n"
+        );
+        assert!(job.contains(&upload), "{job}");
+        assert!(job.find("verify scheduled --ci") < job.find(&upload));
     }
 
     /// The owner can start the scheduled tier by hand, for example to confirm a fix to it

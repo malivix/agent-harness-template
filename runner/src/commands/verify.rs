@@ -64,8 +64,6 @@ use expansion::{PackageInputs, expansion};
 
 mod junit;
 mod link_locations;
-pub(super) use link_locations::run as decode_links;
-pub use link_locations::{copy_link_input, read_link_report};
 
 mod pins;
 pub use pins::Unpinned;
@@ -836,15 +834,12 @@ fn execute_plan(
 ) -> Result<Report, HarnessError> {
     let expanded = per_unit::split(run);
     let over = over_budget(run.deadline, &expanded);
-    let scheduled = measured
-        .0
-        .as_ref()
-        .filter(|_| options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate)
-        .map(|commit| logs::MeasuredHead {
-            commit: commit.clone(),
-            clean: measured.1,
-        });
-    let result = run_steps_in(run, records, &expanded, scheduled.as_ref())?;
+    let links = if options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate {
+        link_locations::Console::Positions
+    } else {
+        link_locations::Console::Tail
+    };
+    let result = run_steps_in(run, records, &expanded, links)?;
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         options.check_pr(records.root)?;
@@ -1478,14 +1473,19 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
 pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
     let scratch = crate::config::project::scratch_of(input.root);
     let records = RecordPaths::from_scratch(input.root, &scratch);
-    run_steps_in(input, &records, &per_unit::split(input), None)
+    run_steps_in(
+        input,
+        &records,
+        &per_unit::split(input),
+        link_locations::Console::Tail,
+    )
 }
 
 fn run_steps_in(
     input: &RunInput<'_>,
     records: &RecordPaths<'_>,
     expanded: &[per_unit::Invocation<'_>],
-    scheduled: Option<&logs::MeasuredHead>,
+    links: link_locations::Console,
 ) -> Result<RunResult, HarnessError> {
     let folders = input.expansion.folders();
     let mut locks = BaseLocks::new(input.root, input.context.merge_base);
@@ -1510,7 +1510,7 @@ fn run_steps_in(
             let left = input
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let output = step_log::StepLog::new(input.run_dir, &planned.step, scheduled);
+            let output = step_log::StepLog::new(input.run_dir, &planned.step, links);
             let (row, wall, record) =
                 run_one(input, invocation, (&folders, &mut locks), left, output)?;
             logs::write_record_in(folder, &record)?;
@@ -1550,7 +1550,7 @@ fn run_one(
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     left: Option<Duration>,
-    mut output: step_log::StepLog<'_>,
+    mut output: step_log::StepLog,
 ) -> Result<(Row, StepTime, StepRecord), HarnessError> {
     let step = &invocation.planned.step;
     let begun = Instant::now();
@@ -1801,7 +1801,7 @@ fn run_program_step<'a>(
     invocation: &per_unit::Invocation<'_>,
     (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
     (begun, left): (Instant, Option<Duration>),
-    output: &mut step_log::StepLog<'_>,
+    output: &mut step_log::StepLog,
 ) -> Result<Ran<'a>, HarnessError> {
     let log = &output.path;
     let step = &invocation.planned.step;
@@ -1864,7 +1864,7 @@ fn run_program_step<'a>(
     let mut run = run_step::run_program_at(&spec, input.place);
     crate::verify::cancellation::check()?;
     if let Some(locations) = &mut output.locations {
-        locations.redact(input.root, &mut run, deadline);
+        locations.redact(&mut run);
     }
     let mut parse = std::borrow::Cow::Borrowed(&step.parse);
     if let Some(path) = report {

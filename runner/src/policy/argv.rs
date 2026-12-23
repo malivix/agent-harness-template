@@ -1,9 +1,8 @@
-//! Splits a shell line into its simple commands, as far as the policy's examples need.
+//! Splits a shell line into its simple commands, as far as the policy tests need.
 
 /// The simple commands of `line`, each a non-empty list of words. The line splits on `;`, `|`,
 /// `&` and new lines outside quotes; quotes are taken off.
-#[must_use]
-pub fn split(line: &str) -> Vec<Vec<String>> {
+pub(super) fn split(line: &str) -> Vec<Vec<String>> {
     let mut commands = vec![Vec::new()];
     let mut word: Option<String> = None;
     let mut quote: Option<char> = None;

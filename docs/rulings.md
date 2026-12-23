@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-393; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-395; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -235,7 +235,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-272: Two tool sets may share a worker, staged by digest.
 - R-277: With Issues disabled, a scheduled failure is reported in the job summary and stays red.
 - R-280: That line shows the finding count of each REPORT step.
-- R-282: The core CI failure header lists the positions of failed scheduled links.
+- R-282: The CI row of a failed scheduled link run prints the first 20 positions as `path:line:column`, with no URL. The scheduled workflow uploads the log with the whole list (R-394).
 - R-285: Go tools and Lychee restore together in one step.
 - R-286: Review notices are counted separately.
 - R-289: Release bundles build with locked dependencies and an embedded revision. The owner publishes.
@@ -270,6 +270,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-388 (**Proposed**): The Python pack reports 14 security rules of Ruff in the fast tier (`py-security`): 10 of 10 planted faults, and 49 findings in 533,000 lines of installed packages, in under 0.1 s for each. The owner decides whether a finding stops the check.
 - R-389 (**Proposed**): A final report has at most 100 words, more only to name a failure, another problem, a skipped check, a corrected test or a choice that the task did not ask for. The commit message holds the details. Measured: 170 against 307 words with the same facts (E88), and 188 against 249 with a nearly final text (E89).
 - R-390 (**Proposed**): Four Python helpers that no job ran are deleted: `compare_permissions`, `compare_standards`, `read_standard` and `report_gate`. `git diff` and `rg` do the same work.
+- R-394 (**Proposed**): Two parts of the runner are deleted, because they cost more than they help. The code that packed the positions of dead links into one line goes, with the command `link-locations` that read it: plain positions and an uploaded log do the same (R-282). The policy parity check goes: no command ran it, and the tests in `runner/src/policy/agent_rules.rs` keep what both agents must refuse and allow. The policy keys `match`, `not_match` and `no_examples` still load and do nothing.
 - R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice: here `full` gains and `fast` does not. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
 - R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.
 - R-374: `harness stats` prints five trend numbers: merged changes, wait for `verify fast`, share fixed within 7 days, owner items, failures by step. It narrows R-85. None is a gate.

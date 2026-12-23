@@ -63,7 +63,7 @@ measure = "QM-05"
 id = "runner-test"
 # On a hosted worker with 4 processors, 8 test threads ran the suite in 27 s and 4 threads
 # in 36 s (R-326). Remove the setting if a timeout test fails under load.
-# The script builds once and runs test binaries two at a time locally, the doc tests included
+# The script builds once and runs test binaries four at a time locally, the doc tests included
 # (R-337). In CI, `ci_env` sets one job, which runs plain `cargo test`. A local timeout kills
 # only the script, so its deadline, counted from its start, stops the build or the binaries
 # 10 s before the step timeout.

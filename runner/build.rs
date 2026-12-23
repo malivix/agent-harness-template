@@ -104,15 +104,21 @@ fn revision() -> io::Result<Option<String>> {
         .filter(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())))
 }
 
+/// The revision of a test build, which no project pins.
+const TEST_REVISION: &str = "0000000000000000000000000000000000000000";
+
 fn main() -> io::Result<()> {
     stdout::line("cargo:rerun-if-changed=build.rs")?;
-    let checkout = Path::new("../.git").exists();
+    // Only a release build names its commit. Else each commit rebuilds the crate and its tests.
+    let release = std::env::var("PROFILE").is_ok_and(|profile| profile == "release");
+    let checkout = release && Path::new("../.git").exists();
     let head = if checkout { revision()? } else { None };
     if checkout && head.is_none() {
         retry()?;
     }
+    let missing = if release { "unknown" } else { TEST_REVISION };
     stdout::line(&format!(
         "cargo:rustc-env=HARNESS_BUILD_REVISION={}",
-        head.as_deref().unwrap_or("unknown")
+        head.as_deref().unwrap_or(missing)
     ))
 }

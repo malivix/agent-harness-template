@@ -48,7 +48,7 @@ args = ["format", "--check", "--output-format", "concise", "--extend-exclude", "
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>unformatted: .+)$'
 measure = "QM-01"
-when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff.format", "ruff.toml#format", ".ruff.toml#format"]
 timeout_s = 15
 pre_commit = true
@@ -62,7 +62,7 @@ args = ["check", "--output-format", "concise", "--no-cache", "--extend-exclude",
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff", "ruff.toml", ".ruff.toml"]
 timeout_s = 30
 
@@ -77,7 +77,7 @@ args = ["check", "--output-format", "concise", "--no-cache", "--extend-exclude",
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.py", "pyproject.toml", "ruff.toml"]
+when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["!new", "!pyproject.toml#tool.ruff", "!ruff.toml", "!.ruff.toml"]
 timeout_s = 30
 
@@ -91,7 +91,7 @@ args = ["--no-error-summary", "--hide-error-context", "--no-color-output", "--ex
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+):(?P<line>\d+): error: (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.py", "pyproject.toml", "mypy.ini"]
+when_changed = ["**/*.py", "**/*.pyi", "pyproject.toml", "uv.lock", "mypy.ini", ".mypy.ini"]
 uses = ["new", "pyproject.toml#tool.mypy", "mypy.ini", ".mypy.ini"]
 timeout_s = 60
 

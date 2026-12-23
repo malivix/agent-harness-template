@@ -47,6 +47,24 @@ pub(crate) struct Fixture {
     root: PathBuf,
 }
 
+/// Each file below `top` with its content, by its path from `top`.
+fn files_below(top: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut folders = vec![top.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("list a git folder") {
+            let path = entry.expect("read an entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(top).expect("a path below").to_owned();
+                files.push((name, std::fs::read(&path).expect("read a git file")));
+            }
+        }
+    }
+    files
+}
+
 impl Fixture {
     /// Creates `target/xtask-fixtures/<test_name>/`, after removing an older copy.
     pub(crate) fn new(test_name: &str) -> Self {
@@ -102,8 +120,27 @@ impl Fixture {
     }
 
     /// Runs `git init` with `main` as the first branch and no template, so no sample hooks.
+    ///
+    /// Git makes the first empty repository of the process; the next ones are copies of it.
     pub(crate) fn git_init(&self) {
-        self.git(&["init", "--quiet", "--template="]);
+        static BLANK: std::sync::OnceLock<Vec<(PathBuf, Vec<u8>)>> = std::sync::OnceLock::new();
+        let init = |fixture: &Self| fixture.git(&["init", "--quiet", "--template="]);
+        let git_dir = self.root.join(".git");
+        if git_dir.exists() {
+            init(self);
+            return;
+        }
+        let files = BLANK.get_or_init(|| {
+            let seed = Self::new("blank-git-dir");
+            init(&seed);
+            files_below(&seed.root.join(".git"))
+        });
+        for folder in ["objects/info", "objects/pack", "refs/heads", "refs/tags"] {
+            std::fs::create_dir_all(git_dir.join(folder)).expect("create a git folder");
+        }
+        for (name, body) in files {
+            std::fs::write(git_dir.join(name), body).expect("write a git file");
+        }
     }
 
     /// Stages everything and commits it without hooks. Returns the new commit SHA.
@@ -124,7 +161,17 @@ impl Fixture {
             message,
         ];
         self.git_with(make(), &commit);
-        self.git_with(make(), &["rev-parse", "HEAD"])
+        let git_dir = self.root.join(".git");
+        std::fs::read_to_string(git_dir.join("HEAD"))
+            .ok()
+            .and_then(|head| match head.trim().strip_prefix("ref: ") {
+                Some(name) => std::fs::read_to_string(git_dir.join(name)).ok(),
+                None => Some(head),
+            })
+            .map_or_else(
+                || self.git_with(make(), &["rev-parse", "HEAD"]),
+                |sha| sha.trim().to_owned(),
+            )
     }
 
     /// Runs git in the fixture with the fixed identity and no outside config. Returns stdout,
@@ -147,6 +194,7 @@ impl Fixture {
             .env("GIT_COMMITTER_EMAIL", EMAIL)
             .env("GIT_COMMITTER_DATE", DATE)
             .args(["-c", "commit.gpgsign=false"])
+            .args(["-c", "maintenance.auto=false"])
             .args(["-c", "init.defaultBranch=main"])
             .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
             .args(args);

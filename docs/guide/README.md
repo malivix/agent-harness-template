@@ -199,6 +199,7 @@ Set `PYTHONPYCACHEPREFIX` to a new empty folder, and match each result to the bu
 
 **With Git**, local verification compares with the merge base of `origin/HEAD`, or of the default branch in the settings.
 If there is no merge base, the run is a first run: it compares with an empty tree, and history checks show `SKIP` with a reason.
+A local run reuses the pass of a step whose inputs are the same, and says so. Use `--rerun` when you doubt a result.
 
 **Without Git**, edit in place. Each tier compares files with its own last successful complete run. A failed run or a run with `--step` leaves that snapshot in place.
 Checks that need history are skipped or deferred, which is not a pass. See [layouts](../../packs/docs/project/docs/layouts.md) for workspaces.

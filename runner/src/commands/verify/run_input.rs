@@ -50,4 +50,6 @@ pub struct RunInput<'a> {
     /// The step IDs whose records go to `target/quality-report/` in a gate run: the core
     /// steps the merge-base run already recorded in `target/quality/`.
     pub report_steps: &'a [String],
+    /// The passes a local run may reuse, `None` when every step runs.
+    pub reuse: Option<&'a super::Reuse<'a>>,
 }

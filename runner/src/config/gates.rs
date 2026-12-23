@@ -14,7 +14,7 @@ mod package_filter;
 pub use package_filter::PackageFilter;
 
 mod step;
-pub use step::Step;
+pub use step::{PassReuse, Step};
 
 mod pre_commit;
 pub use pre_commit::PreCommit;
@@ -106,6 +106,7 @@ struct RawStep {
     #[serde(default)]
     report_only: bool,
     pre_commit: Option<bool>,
+    reuse: Option<bool>,
     parser: Option<String>,
     measure: Option<String>,
     report: Option<String>,
@@ -490,6 +491,11 @@ fn check_step(
             PreCommit::Run
         } else {
             PreCommit::Skip
+        },
+        reuse: if raw.reuse == Some(false) {
+            PassReuse::Never
+        } else {
+            PassReuse::Allowed
         },
         parse,
         dir: raw.dir,

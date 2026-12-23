@@ -64,6 +64,7 @@ mod tests {
             defer_to_ci: false,
             report_only: false,
             pre_commit: harness_runner::config::gates::PreCommit::Skip,
+            reuse: harness_runner::config::gates::PassReuse::Allowed,
             parse: harness_runner::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),
@@ -290,6 +291,7 @@ mod tests {
             unpinned: &Unpinned::new(),
             report_only: false,
             report_steps: &[],
+            reuse: None,
         })
         .unwrap();
         assert!(started.elapsed() < Duration::from_secs(10));

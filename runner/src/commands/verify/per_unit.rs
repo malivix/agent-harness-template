@@ -24,6 +24,16 @@ pub(super) struct Invocation<'a> {
 }
 
 impl Invocation<'_> {
+    /// The arguments with the unit names and no report path, which differs in each run.
+    pub(super) fn expanded(
+        &self,
+        input: &RunInput<'_>,
+        folders: &expansion::Folders<'_>,
+        configured: &[String],
+    ) -> Vec<String> {
+        expansion::expand_for(configured, input.expansion, self.packages, folders)
+    }
+
     /// Insert the report path and unit names after adjusting the Cargo options.
     pub(super) fn arguments(
         &self,

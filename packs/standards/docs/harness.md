@@ -111,7 +111,7 @@ harness workon --remove [<repo>] <type>/<name>
 ### 3.3 verify fast and verify full
 
 ```text
-harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <id>]... [--all-units]
+harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <id>]... [--all-units] [--rerun]
 ```
 
 - `--staged` selects staged files for pre-commit. With Git, other edits can trigger a private copy of the index.
@@ -126,6 +126,8 @@ harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <i
   Step selection, workspace filters, tool requirements and CI restrictions still apply.
   For example, `--step test-api` excludes `test-web`.
 - `--all-crates` includes all packages but retains unit path filters.
+- `--rerun` runs every step again. Without it, a local run reuses a program step's pass from the last 24 hours when nothing it reads changed: the command, its environment, the program, the runner, the merge base and the changed files that match `when_changed` or `[scope] build_inputs`. The run names the reused steps. CI, `--staged` and the scheduled tier never reuse a pass.
+  Not compared: files that Git ignores, the target of a link, the Git history and index, and a tool that the program starts and the step does not name in `tool`. Set `reuse = false` on a step that needs them.
 
 The runner passes arguments directly. npm scripts can use a shell.
 The runner clears the environment, then adds permitted variables and `env`. With `--ci`, it applies `ci_env` last.
@@ -271,6 +273,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `packages` | `"all"` or `"lib"` | Default `"all"`. `"lib"` keeps only changed units with a library target, and needs `scope = "changed-units"`. |
 | `when_changed` | list of globs | Skip unless a changed path matches. |
 | `timeout_s` | integer | Required for `program` steps. At most 3600. If fast limits exceed the tier deadline, the runner warns and keeps the deadline. |
+| `reuse` | bool | `false`: a local run never takes the last pass of the step (section 3.3). Default true. |
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |
 | `pre_commit` | bool | Default false. True runs the program step in `verify --pre-commit`, the pre-commit hook. Mark only a fast program step that takes about a second, such as a format check. In-process checks run there without it. An older runner refuses the key, so update the pinned runner first. |
 | `report_only` | bool | True only when none of the step's QM rows has stage `gate`. It covers the findings of a check that finished, not a timeout ([section 3.3](#33-verify-fast-and-verify-full)). |
@@ -366,7 +369,7 @@ CI uses merge-base checks (section 12.1). Never commit `.harness/`, `.worktrees/
 
 ### HAR-01 Run the gate before reporting done
 
-- Rule: Report done only when the CI `required` job is green on the pull request and the independent review found no blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
+- Rule: Report done only when the CI `required` job is green on the pull request and, unless the change is small, an independent review found no blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
 - Checked by: `review`.
 
 ### HAR-02 Work in a worktree

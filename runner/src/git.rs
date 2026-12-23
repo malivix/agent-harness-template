@@ -555,6 +555,8 @@ fn changes_with_index(
         found.extend(paths(&text));
         return Ok(found.into_iter().collect());
     }
+    // Without this, a new file in a submodule is no change.
+    let diff = [&diff[..], &["--ignore-submodules=none"]].concat();
     let text = match base {
         Some(rev) => {
             reject_option(rev)?;

@@ -39,6 +39,12 @@ check = "links"
 id = "generated-drift"
 check = "generated-drift"
 
+# QM-22 (R-385): a block of code in the change that the project holds a second time. The limits
+# are `[duplicates]` of project.toml.
+[[gates.fast]]
+id = "duplicates"
+check = "duplicates"
+
 # QM-108: protected paths changed against the merge base, and an ADR moved to Accepted.
 [[gates.full]]
 id = "protected-diff"
@@ -138,6 +144,16 @@ stage = "gate"
 threshold = "0 generated files that differ from `harness sync` output"
 direction = "down"
 tool = "harness sync --check"
+
+[[quality]]
+qm = "QM-22"
+step = "duplicates"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 new copies of 60 tokens and 5 lines in function bodies"
+direction = "down"
+tool = "harness"
 
 [[quality]]
 qm = "QM-108"

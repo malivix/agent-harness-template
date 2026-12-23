@@ -74,6 +74,16 @@ direction = "down"
 tool = "harness sync --check"
 
 [[row]]
+qm = "QM-22"
+step = "duplicates"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 new copies of 60 tokens and 5 lines in function bodies"
+direction = "down"
+tool = "harness"
+
+[[row]]
 qm = "QM-108"
 step = "protected-diff"
 tier = "full, CI"

@@ -466,6 +466,53 @@ pub fn diff(root: &Path, base: &str) -> Result<String, HarnessError> {
     )
 }
 
+/// [`diff`] of the tracked files that match `patterns`, with every line of each file, so a
+/// reader gets both versions of all changed files from one call. A rename shows as a deleted
+/// and a new file.
+///
+/// # Errors
+///
+/// As [`diff`].
+pub(crate) fn whole_file_diff(
+    root: &Path,
+    base: &str,
+    patterns: &[&str],
+) -> Result<String, HarnessError> {
+    reject_option(base)?;
+    let args = [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--text",
+        "--unified=2000000",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+        "--",
+    ];
+    let mut diff = command(root, Index::Drop);
+    allow_patterns(&mut diff).args(args).args(patterns);
+    output_text(root, &args, &git_output(&mut diff)?)
+}
+
+/// Removes the variables that change how Git reads a pattern. Inherited literal mode would turn
+/// the patterns into ordinary filenames.
+fn allow_patterns(command: &mut Command) -> &mut Command {
+    for name in [
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    ] {
+        command.env_remove(name);
+    }
+    command
+}
+
 /// The paths of the change a `git commit` is about to make: `git diff --cached --name-only`.
 /// Empty when git fails or nothing is staged. For `--amend` this is the staged change only: the
 /// `commit-msg` hook cannot tell an amend from a new commit, so the paths of `HEAD` are not
@@ -792,16 +839,7 @@ pub(crate) fn tracked_in_folders(
 pub(crate) fn index_command(root: &Path, names: impl Iterator<Item = &'static str>) -> Command {
     let args = ["ls-files", "-z", "--"];
     let mut list = command(root, Index::Drop);
-    list.args(args);
-    // Inherited literal mode would turn the patterns into ordinary filenames.
-    for name in [
-        "GIT_LITERAL_PATHSPECS",
-        "GIT_GLOB_PATHSPECS",
-        "GIT_NOGLOB_PATHSPECS",
-        "GIT_ICASE_PATHSPECS",
-    ] {
-        list.env_remove(name);
-    }
+    allow_patterns(&mut list).args(args);
     for name in names {
         list.arg(format!(":(glob,icase)**/{name}"))
             .arg(format!(":(glob,icase)**/{name}/**"));

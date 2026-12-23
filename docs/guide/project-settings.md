@@ -122,6 +122,13 @@ build_inputs = ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/**", 
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
 harness_packages = ["xtask"]
 
+# R-385: copied code in a change. The merge base's copy of this table decides. To keep one copy,
+# add the trailer `Duplicate-code: <file> <why>` to a commit. It keeps every copy in that file.
+[duplicates]
+min_tokens = 60                      # a copy is a finding from both limits on
+min_lines = 5
+skip = []                            # globs of files that are not compared
+
 [harness]
 crate = "xtask"                      # the harness crate of the project; `init` writes "" for none
 crate_dir = "xtask"

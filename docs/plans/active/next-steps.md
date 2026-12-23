@@ -68,7 +68,7 @@ For each candidate:
 | 5 | Known vulnerabilities, all languages | cargo-deny, pip-audit, govulncheck, the package manager's audit | osv-scanner 2.8 or later, offline, each lockfile named | not compared here | A lockfile that `.gitignore` matches |
 | 6 | Rust builds in several worktrees | None | sccache 0.22 | no proven gain in time | Changed `clippy.toml` and `Cargo.toml` |
 | 7 | Security patterns in all languages | Ruff rules for Python (R-388) | Opengrep with a few own rules, on changed files | 3.0 s to 0.45 s | A file over the time limit |
-| 8 | Copied code, all languages | None; the reviewer looks for copies (R-377) | Our own check in the runner crate, on added lines | not compared here | A copy with other names; test tables that look alike |
+| 8 | Copied code, all languages | `duplicates` in the runner, a report (R-385) | None. Count useful findings in real use before a gate. | about 50 ms for 1 million lines | A copy with other names; test tables that look alike |
 
 Speeds come from makers and users of the tools, not from us. Bun belongs to Anthropic, which also makes the agent that wrote this page. Do not use `eslint --cache` or `prettier --cache` with typed rules, or `fsModuleCache` of Vitest 5: they can give old results. Wait with ty, tsrs, kache and Biome.
 

@@ -136,7 +136,7 @@ fn rust_and_core_reproduce_the_roundtrip_gates() {
             .map(|step| step.id.as_str())
             .collect();
         let expected: &[&str] = match tier {
-            "fast" => &["generated-drift"],
+            "fast" => &["generated-drift", "duplicates"],
             "scheduled" => &["links-online"],
             _ => &[],
         };
@@ -193,7 +193,7 @@ fn rust_and_core_reproduce_the_roundtrip_quality_rows_and_tools() {
         .filter(|row| !differs(row) && !roundtrip_rows.contains(row))
         .map(|row| row.step.as_str())
         .collect();
-    assert_eq!(extra, ["generated-drift", "links-online"]);
+    assert_eq!(extra, ["generated-drift", "duplicates", "links-online"]);
 
     let fixture = Fixture::new("pack_merge_tools");
     fixture.write(

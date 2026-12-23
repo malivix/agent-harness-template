@@ -11,7 +11,7 @@ pub enum History {
     DefaultTip,
     /// A local run whose merge base equals `HEAD`, with uncommitted changes. The change set
     /// against `HEAD` is the whole change, so the `when_changed` rules read it. Steps that need
-    /// a merge base still skip.
+    /// a merge base still skip, except the checks that can compare with `HEAD`.
     LocalTip,
     /// The checkout has no version control (design D-4). There is no merge base, but the
     /// changed files of the no-VCS snapshot are a change set: steps that read history skip

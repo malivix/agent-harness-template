@@ -45,6 +45,7 @@ These changes are **Proposed**. The current rows apply.
 | QM-87 | Check each subcommand that takes a path with a non-UTF-8 path on Unix and a non-ASCII name. |
 | QM-79 | Also report estimated cycles and cache hits from `perf-counts`. |
 | QM-96.generated | New row: each file that `harness sync` writes equals what sync would write now. Tier fast, stage gate, threshold 0, step `generated-drift`. |
+| QM-22 | Report each new copy in function bodies of non-test code, also with new names. At least 60 tokens and 5 lines (`[duplicates]` in `harness/project.toml`). Step `duplicates`, fast tier, report. |
 | QM-40 | Also count a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base. Step `test-lists`, full tier, report. |
 | QM-05 | Count type-checker errors (mypy, tsc) in the python and typescript packs. |
 | QM-82 | Check web links in the scheduled step `links-online` (lychee), report only. |

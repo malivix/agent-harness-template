@@ -12,6 +12,7 @@ pub mod agents_md;
 pub mod attrs;
 pub mod commits;
 pub(crate) mod doc_text;
+pub mod duplicates;
 pub mod generated_drift;
 mod inventory_checkout;
 pub mod links;
@@ -120,6 +121,12 @@ pub const CHECKS: &[CheckEntry] = &[
         run: |ctx, _| secrets::run(ctx),
         harness: false,
         needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "duplicates",
+        run: |ctx, _| duplicates::run(ctx),
+        harness: false,
+        needs_merge_base: true,
     },
     CheckEntry {
         id: "test-lists",

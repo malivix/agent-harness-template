@@ -59,6 +59,8 @@ pub struct Project {
     pub commits: Commits,
     /// `[scope]`.
     pub scope: ScopeInputs,
+    /// `[duplicates]`.
+    pub duplicates: Duplicates,
     /// `[git]`.
     pub git: Git,
     /// `[harness]`.
@@ -529,6 +531,29 @@ impl Default for ScopeInputs {
     }
 }
 
+/// `[duplicates]`: the limits of the `duplicates` check (QM-22, R-385). A copy is a finding from
+/// both limits on.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Duplicates {
+    /// The fewest tokens of a copy.
+    pub min_tokens: usize,
+    /// The fewest lines of a copy.
+    pub min_lines: u32,
+    /// Globs of files the check does not compare, such as generated code with no marker.
+    pub skip: Vec<String>,
+}
+
+impl Default for Duplicates {
+    fn default() -> Self {
+        Self {
+            min_tokens: 60,
+            min_lines: 5,
+            skip: Vec::new(),
+        }
+    }
+}
+
 /// `[git]`: the hooks folder of an earlier version, which generated git hooks.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -743,6 +768,14 @@ impl Project {
                 path: path.to_path_buf(),
                 line: None,
                 message: format!("repo.fast_deadline_s must be 1 to {max} seconds"),
+            });
+        }
+        // Fewer tokens than this match in all code, so the check would list the whole project.
+        if project.duplicates.min_tokens < 20 {
+            return Err(HarnessError::Config {
+                path: path.to_path_buf(),
+                line: None,
+                message: "duplicates.min_tokens must be at least 20".to_owned(),
             });
         }
         if let Some(next) = &project.next_ci {

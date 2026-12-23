@@ -1,2 +1,6 @@
 [registry]
 global-min-publish-age = "7 days"
+
+# The tests start Git thousands of times. See src/language.rs.
+[env]
+LANG = "C"

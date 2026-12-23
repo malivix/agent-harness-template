@@ -10,6 +10,7 @@ use harness_runner::retired;
 /// Runs the command and maps its result onto the exit code. A failed write to stdout or
 /// stderr returns the error, so the process ends with code 1.
 fn main() -> std::io::Result<ExitCode> {
+    harness_runner::language::ensure();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // An older install still calls these, and exit 2 of a retired agent hook would block the
     // agent. The line goes to stderr: agents read the stdout of a hook.

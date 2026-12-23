@@ -68,6 +68,8 @@ id = "runner-test"
 # only the script, so its deadline, counted from its start, stops the build or the binaries
 # 10 s before the step timeout.
 ci_env = { CARGO_INCREMENTAL = "0", RUST_TEST_THREADS = "8", HARNESS_TEST_JOBS = "1" }
+# The tests start Git thousands of times. See runner/src/language.rs.
+env = { LANG = "C" }
 program = "python3"
 args = ["-I", "-B", "../tools/cargo_test_targets.py", "--deadline-s", "230", "--", "--locked", "--offline"]
 dir = "runner"

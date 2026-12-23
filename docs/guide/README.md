@@ -234,12 +234,9 @@ Add custom labels to the actionlint configuration.
 | Case | Action |
 | --- | --- |
 | A `harness/` folder exists before `init` | `init` can write files and then stop at a bad setting (OQ-006). First run `python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --step-settings "$PWD"`. |
-| An older project keeps the template's earlier deny rules | An upgrade never changes `harness/policy.toml`. With the owner's approval, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`. Keep the Git allow rule, the secret rules and your own rules, and copy the deny rules that the upgrade names. Then run `harness sync` and compare the permissions. |
+| An older project keeps the template's earlier deny rules | An upgrade never changes `harness/policy.toml`. With the owner's approval, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`. Keep the Git allow rule, the secret rules and your own rules, and copy the deny rules that the upgrade names. Then run `harness sync` and read the diff of `.claude/settings.json`. |
 | Unit paths have spaces or tabs | They break the generated CI setup (OQ-007). Find them: the same command with `--unit-paths`. |
 | `init` failed | Without `harness/harness.lock`, fix the cause and repeat `init`. With it, fix the reported error and run `harness sync --check` and `harness doctor`. |
-| Did `init` or an upgrade change the Claude Code permissions? | Compare two project copies: `python3 -B "$template/tools/compare_permissions.py" "$original" "$candidate"` |
-| Look up a rule by ID | `python3 -B "$template/tools/read_standard.py" docs/standards TEST-04 QM-41` |
-| Cite one saved run | `python3 -B "$template/tools/report_gate.py" fast "$(git rev-parse HEAD)" "$run_folder"`. `verify` prints the run folder. |
 | A step timed out, or its result changes | Repeat it in a [clean copy](../../template/.agents/skills/ship-a-change/SKILL.md#when-a-result-looks-wrong). |
 | `py-test` passes, but `py-types` cannot import `pytest` | Install both tools in the project's `.venv`. |
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |

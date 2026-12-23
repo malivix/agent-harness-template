@@ -13,10 +13,8 @@ from urllib.parse import quote
 
 if __package__:
     from .bounded_output import OutputTooLarge, read_output
-    from .report_gate import valid_sha
 else:
     from bounded_output import OutputTooLarge, read_output
-    from report_gate import valid_sha
 
 QUERY = """query($owner:String!, $repo:String!) {
   repository(owner:$owner, name:$repo) {
@@ -33,6 +31,10 @@ QUERY = """query($owner:String!, $repo:String!) {
 MAX_BYTES = 2 * 1024 * 1024
 READ_SECONDS = 10
 GH = ("gh", "api", "--hostname", "github.com")
+
+
+def valid_sha(sha):
+    return isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha)
 
 
 class Outcome(IntEnum):

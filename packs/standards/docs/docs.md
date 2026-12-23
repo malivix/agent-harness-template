@@ -120,7 +120,7 @@ A runbook explains how to operate the project or repository. Use these sections.
 
 ## 6. Research notes
 
-Keep project notes in `docs/research/`. Follow [research.md](research.md). The template repository keeps the background studies in docs/archive/background. Projects do not install them.
+Keep project notes in `docs/research/`. Follow [research.md](research.md). The background studies are in the [template history](https://github.com/malivix/agent-harness-template/tree/719c3d4/docs/archive/background). Projects do not install them.
 
 ## 7. Generated files
 

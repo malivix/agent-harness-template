@@ -17,7 +17,7 @@ This folder contains project research. The research standard (RES) gives the met
 
 ## Source notes
 
-The template repository keeps the original studies in docs/archive/background.
+The original studies are in the [template history](https://github.com/malivix/agent-harness-template/tree/719c3d4/docs/archive/background).
 Use the template revision for your project.
 
 ## Note header

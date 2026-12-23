@@ -9,7 +9,7 @@ Keep answers outside the client folder. Do not send the answer table.
 
 ## Assemble each request
 
-1. Use the [client commands](../../../plans/active/production-readiness.md#steps) in a fresh folder.
+1. Use the [client commands](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#steps) in a fresh folder.
    Use UTF-8 and LF. Include one LF after the opening instruction. End the question without a newline.
 2. Select the opening instruction and question below. For Changed, replace only `head is H1` with `head is H2`.
    For Stale, use Ready and insert 35 LF characters before `## Reporting` in the file.

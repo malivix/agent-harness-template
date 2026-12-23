@@ -205,7 +205,7 @@ Other steps keep their settings. Child processes can inherit the values.
 
 Use [exact names](#pass-a-test-service-address-to-one-program). Omit `GH_TOKEN`.
 Avoid names that differ only by case. Values cannot contain an opening brace or a null character.
-Keep secrets out of both tables. Measure a [fresh build and a repeat](plans/active/production-readiness.md#can-a-fresh-worker-write-less-test-data).
+Keep secrets out of both tables. Measure a [fresh build and a repeat](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-fresh-worker-write-less-test-data).
 
 ## Pass a test service address to one program
 
@@ -245,7 +245,7 @@ Use `uses` to specify when a step applies. One positive match is sufficient.
 Without a match, the runner usually reports `SKIP` and gives the reason.
 
 If the merge base had a match and the current branch has none, the runner reports `UNKNOWN`.
-Before the first branch commit, a local run can compare with the [matching default tip](plans/active/production-readiness.md#can-the-first-change-remove-a-check-input).
+Before the first branch commit, a local run can compare with the [matching default tip](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-the-first-change-remove-a-check-input).
 This includes a root commit. See [staged checks](#check-staged-files) for partial edits.
 The message identifies the missing input. The check rejects an empty script and common commands that do no work.
 Examples include `true`, `exit 0`, `echo ...` and `... || true`.

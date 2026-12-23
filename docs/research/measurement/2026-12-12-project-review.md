@@ -132,7 +132,7 @@ Do not add a transcript collector. Use a short manual sample to estimate needles
 | Estimated prose review items in the same 54 source files | 454 | 0 |
 
 I counted whitespace-separated words in regular Markdown files. I excluded symbolic links.
-Moving 19 studies to the [archive](../../archive/background/quality-agent-harness.md) accounts for most of the 76.3% reduction.
+Moving 19 studies to the [archive](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/archive/background/quality-agent-harness.md) accounts for most of the 76.3% reduction.
 This measures files on disk. It gives no direct measure of tokens, speed or task success.
 The 19 standards alone contain more than 29,000 words.
 Even removing all other documents would miss the target. A change to what a project installs needs a separate design and migration test.

@@ -55,12 +55,6 @@ pub fn rename(text: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// `text` with [`WRITTEN`] replaced by `name`; for callers that know the project.
-#[must_use]
-pub fn rename_to(text: &str, name: &str) -> String {
-    text.replace(WRITTEN, name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,17 +74,5 @@ mod tests {
             "version = 1\n[ci]\nunknown = 1\n",
         );
         assert_eq!(raw_runner(&path), None);
-    }
-
-    #[test]
-    fn rename_to_swaps_every_written_name() {
-        assert_eq!(
-            rename_to(
-                "fix: cargo xtask tools install; then cargo xtask doctor",
-                "harness"
-            ),
-            "fix: harness tools install; then harness doctor"
-        );
-        assert_eq!(rename_to("no hint here", "harness"), "no hint here");
     }
 }

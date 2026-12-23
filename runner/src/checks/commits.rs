@@ -469,7 +469,6 @@ mod tests {
     fn check_with(fixture: &Fixture, base: &str, head: Result<String, String>) -> CheckOutput {
         let approval = Approval {
             reviews: Vec::new(),
-            statuses: Vec::new(),
             owners: CodeOwners::default(),
             head,
         };

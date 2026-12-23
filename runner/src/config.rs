@@ -2,7 +2,6 @@
 
 pub mod architecture;
 pub mod gates;
-pub mod milestones;
 pub mod project;
 pub mod quality;
 pub mod tools;

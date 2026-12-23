@@ -1,0 +1,56 @@
+//! The commands and checks the harness no longer has. Older installs still name them in
+//! generated workflows, Git hooks, agent settings and `harness/gates.toml`, so a retired
+//! command prints one line and exits 0, and a retired step skips. A command whose exit code was
+//! a verdict exits 2: a gate that still calls it must not pass without a result.
+
+use crate::checks::{CheckEntry, CheckOutput};
+use crate::exit::ExitCode;
+
+/// Every retired command. A two-word entry retires one verb of a command that stays.
+const COMMANDS: &[&str] = &["hook", "pinned", "trust", "improve", "upstream"];
+
+/// Every retired command that gave a verdict.
+const VERDICTS: &[&str] = &["accept", "bench", "lease", "ledger verify", "ratchet"];
+
+/// Every retired check.
+const CHECKS: &[CheckEntry] = &[retired("fails-first"), retired("in-flight")];
+
+/// The reason of a retired step.
+const SKIP: &str = "retired step, no result; leave it, the owner removes it";
+
+/// The entry of the retired check `id`: it skips.
+const fn retired(id: &'static str) -> CheckEntry {
+    CheckEntry {
+        id,
+        run: |_ctx, _| {
+            Ok(CheckOutput {
+                skipped: Some(SKIP.to_owned()),
+                ..CheckOutput::default()
+            })
+        },
+        harness: false,
+        needs_merge_base: false,
+    }
+}
+
+/// The line and the exit code of a retired command that `args` name.
+#[must_use]
+pub fn command(args: &[String]) -> Option<(String, ExitCode)> {
+    let named = |name: &&&str| {
+        let words = name.split(' ');
+        words.clone().count() <= args.len() && words.zip(args).all(|(word, arg)| word == arg)
+    };
+    if let Some(found) = VERDICTS.iter().find(named) {
+        let line = format!("`{found}` is retired and checks nothing; remove the call");
+        return Some((line, ExitCode::Usage));
+    }
+    let found = COMMANDS.iter().find(named)?;
+    let line = format!("`{found}` is retired and does nothing; remove the call");
+    Some((line, ExitCode::Success))
+}
+
+/// The entry of the retired check `id`.
+#[must_use]
+pub fn check(id: &str) -> Option<&'static CheckEntry> {
+    CHECKS.iter().find(|entry| entry.id == id)
+}

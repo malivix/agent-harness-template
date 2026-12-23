@@ -69,8 +69,7 @@ Continue independent work while you wait.
 ### Folder without Git
 
 Edit in place. History checks can show `SKIP` with `no VCS`.
-The owner can review the policy, gates and quality settings and run `harness trust` at a terminal.
-If the settings still match, `harness verify fast` reports `policy pinned`. Without the pin, the result is advisory.
+The result is advisory. The owner can review the policy, gates and quality settings by hand.
 
 ### Git repository
 
@@ -128,7 +127,7 @@ The core installs skills in `.agents/skills/`, agents in `.agents/agents/`, Clau
 | Missing or empty instructions | Check missing files as above. Restore lost text in empty files from a verified copy. Repeat the checks. |
 | Tool installation fails | Record the error with `harness blocked "<reason>"`. Keep the tool requirement. |
 | A check fails | Use `debug-a-failure`. Record the step and log path. Fix the cause. |
-| Existing debt | Report findings for owner review. `harness ratchet update` can tighten existing entries only. |
+| Existing debt | Report findings for owner review. |
 | Other unresolved failure | Run `harness blocked "<reason>"`. Include the command and its result. |
 
 ## Last run

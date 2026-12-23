@@ -8,7 +8,7 @@ use crate::checks::test_support::{Krate, workspace};
 use crate::config::gates::GatesFile;
 use crate::config::quality::QualityFile;
 use crate::fixture::Fixture;
-use crate::github::{ACTIONS_BOT, CodeOwners, OWNER_APPROVAL_CONTEXT, Review, Status};
+use crate::github::{CodeOwners, Review};
 use crate::verify::render::{Ending, RowKind, StepEnd, step_row};
 
 const QUALITY_TEXT: &str = include_str!("../../../tests/data/roundtrip/harness/quality.toml");
@@ -370,7 +370,6 @@ fn trailer_without_approval_reports_in_ci_full() {
     };
     let approval = |commit_sha: &str| Approval {
         reviews: vec![review(commit_sha)],
-        statuses: Vec::new(),
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head.clone()),
     };
@@ -395,37 +394,6 @@ fn trailer_without_approval_reports_in_ci_full() {
         .collect();
     assert_eq!(gating.len(), 1, "{:?}", broken.findings);
     assert_eq!(gating[0].path.as_deref(), Some(Path::new(LIB)));
-}
-
-/// Legacy bot and personal statuses cannot approve a lost test.
-#[test]
-fn legacy_owner_status_cannot_hide_a_lost_test() {
-    let (fixture, base) = form_one(
-        "legacy_owner_status_cannot_hide_a_lost_test",
-        "test: drop a",
-    );
-    let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    let approval = |creator: &str| Approval {
-        reviews: Vec::new(),
-        statuses: vec![Status {
-            context: OWNER_APPROVAL_CONTEXT.to_owned(),
-            state: "success".to_owned(),
-            creator: creator.to_owned(),
-            created_at: "2026-12-06T10:00:00Z".to_owned(),
-            commit_sha: head.clone(),
-            target_url: "https://github.com/o/r/actions/runs/9".to_owned(),
-            run_verified: true,
-        }],
-        owners: CodeOwners::parse("* @owner\n"),
-        head: Ok(head.clone()),
-    };
-    let approved = in_ci_with(&fixture, &base, Some(&approval(ACTIONS_BOT)));
-    assert_eq!(approved.findings.len(), 1, "{:?}", approved.findings);
-    assert_eq!(approved.findings[0].qm, "QM-40");
-    let forged = in_ci_with(&fixture, &base, Some(&approval("owner")));
-    assert_eq!(forged.findings.len(), 1, "{:?}", forged.findings);
-    assert_eq!(forged.findings[0].qm, "QM-40");
-    assert_eq!(forged.findings[0].message, "test a was removed");
 }
 
 /// The row kind of one `--ci` run, judged with the shipped full-tier `test-integrity` step of
@@ -695,7 +663,6 @@ fn listing_removal_follows_owner_approval() {
             state: "APPROVED".to_owned(),
             commit_sha: head.clone(),
         }],
-        statuses: Vec::new(),
         owners: CodeOwners::parse("* @owner\n"),
         head: Ok(head),
     };

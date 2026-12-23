@@ -62,7 +62,6 @@ mod expansion;
 pub use expansion::{Expansion, expand, step_expansion};
 use expansion::{PackageInputs, expansion};
 
-mod go_pairs;
 mod junit;
 mod link_locations;
 pub(super) use link_locations::run as decode_links;
@@ -91,12 +90,8 @@ pub use run_result::RunResult;
 
 mod ledger_rows;
 
-mod theirs;
-
 mod unchecked;
 
-#[cfg(unix)]
-mod notice;
 mod per_unit;
 
 mod workspace;
@@ -105,6 +100,9 @@ mod workspace;
 pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] \
                      [--step <id>... | --skip <id>...] [--shard <k>/<n>] \
                      [--all-units | --all-crates] [--report-only] [--from-base]";
+
+/// The verdict note of a run with no version control.
+const NO_VCS_NOTE: &str = "advisory: no VCS";
 
 /// How many log lines a failure with no parsed diagnostic prints.
 const TAIL_LINES: usize = 20;
@@ -783,22 +781,15 @@ fn execute_plan(
 ) -> Result<Report, HarnessError> {
     let expanded = per_unit::split(run);
     let over = over_budget(run.deadline, &expanded);
-    let result = if options.tier == Tier::Full
-        && run.unpinned.is_empty()
-        && env_var(run.parent_env, "HARNESS_GO_RACE_PAIRS") == Some("1")
-    {
-        go_pairs::run(run, records, &expanded)?
-    } else {
-        let scheduled = measured
-            .0
-            .as_ref()
-            .filter(|_| options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate)
-            .map(|commit| logs::MeasuredHead {
-                commit: commit.clone(),
-                clean: measured.1,
-            });
-        run_steps_in(run, records, &expanded, scheduled.as_ref())?
-    };
+    let scheduled = measured
+        .0
+        .as_ref()
+        .filter(|_| options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate)
+        .map(|commit| logs::MeasuredHead {
+            commit: commit.clone(),
+            clean: measured.1,
+        });
+    let result = run_steps_in(run, records, &expanded, scheduled.as_ref())?;
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
         options.check_pr(records.root)?;
@@ -986,8 +977,8 @@ fn first_run_note(mut report: Report, first_run: Option<&str>) -> Report {
     report
 }
 
-/// Ends a gate run: the core steps of a merge-base run as reports, the `THEIRS` rows
-/// ([`theirs`]), the completed gate ([`finish_run`]), then the ledger records ([`ledger_rows`]).
+/// Ends a gate run: the core steps of a merge-base run as reports, the completed gate
+/// ([`finish_run`]), then the ledger records ([`ledger_rows`]).
 fn end_gate_run(
     (records, options): (&RecordPaths<'_>, &Options),
     run: &RunInput<'_>,
@@ -997,11 +988,10 @@ fn end_gate_run(
 ) -> Result<Report, HarnessError> {
     let planned = run.planned;
     let rows = core_as_reports(rows, &options.core_reports);
-    let (rows, theirs) = theirs::attribute(records, rows, options, run.parent_env);
     let report = finish_run((records, options), run.run_dir, &rows, taken, (head, clean))?;
     ledger_rows::record_run(records, options.tier, run, &rows);
     crate::verify::cancellation::check()?;
-    let mut report = with_key_notes(records.root, theirs::note(report, theirs), planned);
+    let mut report = with_key_notes(records.root, report, planned);
     if report.code == ExitCode::Success && options.level == Level::Top && !options.filter.is_empty()
     {
         render::show_selected_reasons(&mut report.lines, &rows);
@@ -1058,7 +1048,7 @@ fn finish_run(
         return finish_gate_run(records, options, run_dir, rows, (head, clean));
     };
     options.check_pr(root)?;
-    let (mut report, record) = advisory_result(root, options, run_dir, rows);
+    let (mut report, record) = advisory_result(options, run_dir, rows);
     // Only a green run of the whole tier moves the snapshot: a red or partial run leaves the
     // change set as it was, so the next run checks the same files again.
     if report.code == ExitCode::Success && !options.partial() {
@@ -1085,28 +1075,19 @@ fn finish_run(
 }
 
 /// [`finish_gate_run`] for a checkout with no version control: no head, no clean tree, and
-/// the verdict line and `gate.json` carry the policy-pin note of [`crate::trust`]:
-/// `no VCS, policy pinned` when a person pinned the judged files and they still match, else
-/// `advisory: no VCS, policy not pinned`. The checks that need history were skipped, never
-/// passed, either way.
-fn advisory_result(
-    root: &Path,
-    options: &Options,
-    run_dir: &Path,
-    rows: &[Row],
-) -> (Report, GateRecord) {
-    let home = crate::trust::process_config_home();
-    let note = crate::trust::status(home.as_deref(), root).note();
+/// the verdict line and `gate.json` carry [`NO_VCS_NOTE`]: the checks that need history were
+/// skipped, never passed.
+fn advisory_result(options: &Options, run_dir: &Path, rows: &[Row]) -> (Report, GateRecord) {
     let (mut lines, code) = render::render(rows, run_dir);
     if let Some(last) = lines.last_mut() {
-        *last = format!("{last}; {note}");
+        *last = format!("{last}; {NO_VCS_NOTE}");
     }
     let mut recorded = render::record_lines(rows, run_dir);
     if let Some(last) = recorded.last_mut() {
-        *last = format!("{last}; {note}");
+        *last = format!("{last}; {NO_VCS_NOTE}");
     }
     let mut record = gate_record(options, (None, false), &recorded, code);
-    record.advisory = Some(note.to_owned());
+    record.advisory = Some(NO_VCS_NOTE.to_owned());
     (Report { lines, code }, record)
 }
 
@@ -1426,22 +1407,9 @@ fn run_steps_in(
 ) -> Result<RunResult, HarnessError> {
     let folders = input.expansion.folders();
     let mut locks = BaseLocks::new(input.root, input.context.merge_base);
-    run_segment(input, records, expanded, (&folders, &mut locks), scheduled)
-}
-
-/// Keep the folder index and base lockfile answers across serial segments.
-fn run_segment(
-    input: &RunInput<'_>,
-    records: &RecordPaths<'_>,
-    expanded: &[per_unit::Invocation<'_>],
-    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
-    scheduled: Option<&logs::MeasuredHead>,
-) -> Result<RunResult, HarnessError> {
     let started = input.started;
     let mut rows = Vec::new();
     let mut walls = Vec::new();
-    #[cfg(unix)]
-    let mut notice = notice::connect(input);
     for invocation in expanded {
         crate::verify::cancellation::check()?;
         let planned = &invocation.planned;
@@ -1461,12 +1429,9 @@ fn run_segment(
                 .deadline
                 .map(|deadline| deadline.saturating_sub(started.elapsed()));
             let output = step_log::StepLog::new(input.run_dir, &planned.step, scheduled);
-            let (row, wall, record) = run_one(input, invocation, (folders, locks), left, output)?;
+            let (row, wall, record) =
+                run_one(input, invocation, (&folders, &mut locks), left, output)?;
             logs::write_record_in(folder, &record)?;
-            #[cfg(unix)]
-            if notice.is_some() && !planned.step.report_only && !wall.deadline_before_start {
-                notice::send(&mut notice, input, &record, &row, walls.len() + 1);
-            }
             walls.push(wall);
             rows.push(row);
         }

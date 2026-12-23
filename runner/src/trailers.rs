@@ -77,16 +77,10 @@ pub fn meets_rules_with<S: AsRef<str>>(value: &str, min_words: usize, blocklist:
     word_count(value) >= min_words && !only_blocklist_with(value, blocklist)
 }
 
-/// True when every word of `value` is a [`BLOCKLIST`] word, ignoring case and punctuation.
+/// True when every word of `value` is a word of `blocklist`, ignoring case and punctuation.
 ///
 /// GIT-02 says "a value made of a blocklist word fails". A value that only has a blocklist
 /// word among others, such as `fix the expected value`, says more and passes.
-#[must_use]
-pub fn only_blocklist(value: &str) -> bool {
-    only_blocklist_with(value, BLOCKLIST)
-}
-
-/// [`only_blocklist`] with the words of `blocklist`.
 #[must_use]
 pub fn only_blocklist_with<S: AsRef<str>>(value: &str, blocklist: &[S]) -> bool {
     value.split_whitespace().all(|word| {

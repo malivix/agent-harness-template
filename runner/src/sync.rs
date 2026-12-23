@@ -893,7 +893,6 @@ mod tests {
         }
         let scheduled = text_of(&rendered.outputs, ".github/workflows/scheduled.yml");
         assert!(scheduled.contains("tools install\n"));
-        assert!(scheduled.contains("tools install --skip-scheduled\n"));
         for job in [other, &scheduled] {
             assert!(!job.contains("-only"));
             assert!(!job.contains("tools install --tier"));

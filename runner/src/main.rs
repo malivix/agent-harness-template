@@ -5,15 +5,17 @@ use std::process::ExitCode;
 use harness_runner::commands;
 use harness_runner::exit::HarnessError;
 use harness_runner::output;
+use harness_runner::retired;
 
 /// Runs the command and maps its result onto the exit code. A failed write to stdout or
 /// stderr returns the error, so the process ends with code 1.
 fn main() -> std::io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // The harness has no agent hook (ruling R-93). Settings an older version wrote still call
-    // `harness hook <name>` until the next `harness sync`, and exit 2 would block the agent.
-    if args.first().is_some_and(|name| name == "hook") {
-        return Ok(ExitCode::SUCCESS);
+    // An older install still calls these, and exit 2 of a retired agent hook would block the
+    // agent. The line goes to stderr: agents read the stdout of a hook.
+    if let Some((line, code)) = retired::command(&args) {
+        output::error_line(&line)?;
+        return Ok(ExitCode::from(code as u8));
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     match harness_runner::verify::cancellation::supervise(&args) {

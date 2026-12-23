@@ -149,12 +149,6 @@ pub fn records_folder(root: &Path) -> PathBuf {
     scratch_of(root).join(RECORDS)
 }
 
-/// The folder of the step records of a `--report-only` run: `target/quality-report/`.
-#[must_use]
-pub fn report_records_folder(root: &Path) -> PathBuf {
-    scratch_of(root).join(REPORT_RECORDS)
-}
-
 /// Writes `record` to `target/quality/<step>.json` under `root`.
 ///
 /// # Errors
@@ -189,18 +183,9 @@ pub const RECORDS: &str = "quality";
 /// Report records stay separate from the gate evidence.
 pub(crate) const REPORT_RECORDS: &str = "quality-report";
 
-/// Copies every `*.json` record of `target/quality/` under `root` to the [`RECORDS`] folder of
-/// `run_dir`. A later run clears `target/quality/`, so `evidence` reads the copy of the run it
-/// quotes. A missing folder copies nothing.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when a record cannot be listed, read or written.
-pub fn copy_records(root: &Path, run_dir: &Path) -> Result<(), HarnessError> {
-    copy_records_from(&records_folder(root), run_dir)
-}
-
-/// Copy from the same folder the run cleared at the start.
+/// Copies every `*.json` record of the records folder `folder` to the [`RECORDS`] folder of
+/// `run_dir`. A later run clears `folder`, so a reader uses the copy of the run it quotes. A
+/// missing folder copies nothing.
 pub(crate) fn copy_records_from(folder: &Path, run_dir: &Path) -> Result<(), HarnessError> {
     let target = run_dir.join(RECORDS);
     std::fs::create_dir_all(&target)
@@ -447,7 +432,7 @@ mod tests {
         fixture.write("target/quality/fmt.json", "{}\n");
         fixture.write("target/quality/notes.txt", "x\n");
         let run_dir = fixture.root().join("run");
-        copy_records(fixture.root(), &run_dir).unwrap();
+        copy_records_from(&records_folder(fixture.root()), &run_dir).unwrap();
         assert_eq!(
             std::fs::read_to_string(run_dir.join("quality/fmt.json")).unwrap(),
             "{}\n"

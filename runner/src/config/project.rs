@@ -63,8 +63,8 @@ pub struct Project {
     pub git: Git,
     /// `[harness]`.
     pub harness: HarnessCrate,
-    /// `[accept]`.
-    pub accept: Accept,
+    /// `[accept]`: the test naming of the retired `accept` command; kept so an older file loads.
+    pub accept: super::Retired,
     /// `[doctor]`.
     pub doctor: Doctor,
     /// `[repo]`.
@@ -137,7 +137,7 @@ pub struct Paths {
     pub tools: String,
     /// The ledger folder.
     pub ledger: String,
-    /// The run folders of verify, bench and blocked.
+    /// The run folders of verify and blocked.
     pub artifacts: String,
     /// The worktree folders agents create.
     pub agent_worktrees: Vec<String>,
@@ -601,28 +601,6 @@ impl HarnessCrate {
     #[must_use]
     pub fn dir(&self) -> &str {
         self.crate_dir.trim_matches('/')
-    }
-}
-
-/// `[accept]`: the acceptance-test naming of `accept`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct Accept {
-    /// The milestone ID pattern.
-    pub milestone_pattern: String,
-    /// The feature ID pattern.
-    pub feature_pattern: String,
-    /// The prefix of an acceptance test name, before the feature ID.
-    pub test_prefix: String,
-}
-
-impl Default for Accept {
-    fn default() -> Self {
-        Self {
-            milestone_pattern: r"^M\d+$".to_owned(),
-            feature_pattern: r"^[A-Z]-\d\d[a-z]?$".to_owned(),
-            test_prefix: "accept_".to_owned(),
-        }
     }
 }
 

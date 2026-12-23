@@ -83,7 +83,7 @@ Changes to thresholds, stages or tools are protected at [tier T3](agent-conduct.
 2. In one commit, update the row, its `harness/quality.toml` key and the tool settings.
 3. For promotion to `gate`, write the [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) ADR. Only the owner accepts it.
 
-For a lower ratchet value, use `harness ratchet update` in the fix commit. The row stays unchanged.
+For a lower ratchet value, edit the ratchet file in the fix commit. The row stays unchanged.
 
 ### 1.8 Approved gates
 
@@ -497,7 +497,7 @@ Heap bounds (QM-75) use `harness/perf.toml` outside the ratchets.
 
 ## 6. Quality history
 
-From the first ratchet run, `harness ratchet update` appends one JSON line per changed value to `docs/quality/history.jsonl`.
+`docs/quality/history.jsonl` holds one JSON line per changed ratchet value. The project's own ratchet step writes it.
 There is no scorecard file.
 
 ### 6.1 Rules

@@ -57,10 +57,10 @@ Each of the four states of a change needs evidence. Only the owner changes a rul
 
 ### DONE-07 A milestone is done when its acceptance tests pass and the owner accepts
 
-- Rule: A milestone is verified when `harness accept <milestone>` and the roadmap shared exit checks (`docs/product/roadmap.md`, docs pack) pass. It is done when the owner accepts it. Then move its plan to `docs/plans/done/`.
+- Rule: A milestone is verified when its acceptance tests and the roadmap shared exit checks (`docs/product/roadmap.md`, docs pack) pass. It is done when the owner accepts it. Then move its plan to `docs/plans/done/`.
 - Checked by: `test-all`.
 
-`harness/project.toml` lists milestone and feature ID patterns under `[accept]`. `harness/milestones.toml` lists acceptance IDs per milestone.
+The plan of the milestone lists its acceptance tests.
 
 ## Retired IDs
 

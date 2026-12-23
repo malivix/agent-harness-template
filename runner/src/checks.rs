@@ -12,9 +12,7 @@ pub mod agents_md;
 pub mod attrs;
 pub mod commits;
 pub(crate) mod doc_text;
-pub mod fails_first;
 pub mod generated_drift;
-pub mod in_flight;
 mod inventory_checkout;
 pub mod links;
 pub mod members;
@@ -99,12 +97,6 @@ pub const CHECKS: &[CheckEntry] = &[
         needs_merge_base: true,
     },
     CheckEntry {
-        id: "fails-first",
-        run: |_ctx, _| Ok(fails_first::run()),
-        harness: false,
-        needs_merge_base: false,
-    },
-    CheckEntry {
         id: "agents-md",
         run: |ctx, _| agents_md::run(ctx),
         harness: true,
@@ -134,19 +126,16 @@ pub const CHECKS: &[CheckEntry] = &[
         harness: false,
         needs_merge_base: true,
     },
-    CheckEntry {
-        id: "in-flight",
-        run: |ctx, _| in_flight::run(ctx),
-        harness: false,
-        needs_merge_base: true,
-    },
 ];
 
 /// Builds a step record from a program's output (HAR-11).
 pub type ParserFn = fn(&ProgramOutput, &ParseContext<'_>) -> Result<CheckOutput, HarnessError>;
 
-/// The entry of `registry` with the ID `id`.
+/// The entry of `registry` with the ID `id`, else the retired check of that ID.
 #[must_use]
 pub fn find<'a>(registry: &'a [CheckEntry], id: &str) -> Option<&'a CheckEntry> {
-    registry.iter().find(|entry| entry.id == id)
+    registry
+        .iter()
+        .find(|entry| entry.id == id)
+        .or_else(|| crate::retired::check(id))
 }

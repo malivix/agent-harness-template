@@ -6,6 +6,9 @@ Date: 2026-12-05
 
 What stages S5 (layouts: monorepo, multi-repo, workon, leases) and S6 (ledger, improve, owner queue, protected judges, stats) built in `runner/`, how it was tested, where it leaves the design, and what the owner should decide. Init, sync, upgrade and the policy hook (S3/S4) are not here.
 
+**Later change.** R-369 removed leases with their `THEIRS` rows, the hash chain with `ledger verify`, `improve` and `upstream`.
+The text below records the first build.
+
 ## Built
 
 ### S5

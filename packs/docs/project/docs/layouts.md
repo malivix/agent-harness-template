@@ -109,7 +109,6 @@ Examine links outside `[docs] link_scope` separately. A pass cannot confirm inde
 | List worktrees | `harness workon --list` |
 | Remove a worktree | `harness workon --remove <repo> <branch>` |
 | Check an edit location | `harness workspace check-edit <path>` |
-| Reserve paths for a session | `harness lease take <paths...> --ttl 2h` |
 
 Look for `== repo <name> ==` per checkout and `<repo>@<branch>` for changed worktrees.
 Read the run count and failures after `workspace: PASS` or `workspace: FAIL`. Zero runs give no evidence.
@@ -128,19 +127,3 @@ Without Git, edit in place. The runner refuses `workon`.
 
 `harness workspace check-edit <path>` reports permission (exit 0) or a main checkout and its worktree command (exit 1).
 It cannot prevent edits.
-
-### Leases and `THEIRS`
-
-A lease records session paths and expiry in `.harness/state/leases.jsonl` at the workspace root or main checkout.
-Worktrees share it. The first available ID wins in order of `HARNESS_SESSION`, `CLAUDE_CODE_SESSION_ID`, then `CODEX_SESSION_ID`.
-
-**Proposed** handling of local failures
-
-| Condition | Result |
-| --- | --- |
-| One other session has a live lease on every finding path. | The row becomes `REPORT` and starts with `THEIRS <session>`. |
-| A finding has no path or no lease, or different sessions hold the paths. | The row stays `FAIL`. |
-| The run has no session ID or uses `--ci`. | The runner ignores leases. |
-
-A `THEIRS` row does not fail your run. The summary counts it separately.
-Report the unresolved failure and continue independent work.

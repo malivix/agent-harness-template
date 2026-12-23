@@ -1,11 +1,8 @@
-//! Whether an agent runs this process (review finding 11): one test for `init`, `trust` and
-//! `improve`, so each reads the same variables.
+//! Whether an agent runs this process (review finding 11). `init` asks.
 //!
 //! A session is an agent's when any of these is set, to anything: `CLAUDECODE`,
 //! `HARNESS_AGENT`, a `CLAUDE_CODE_*` or a `CODEX_*` variable. An agent that clears its own
-//! environment and runs under a pseudo-terminal (`script -q /dev/null harness trust`) passes
-//! as a person; that limit is ruling R-65's, and CI on the merge base with the forge's required
-//! code-owner review is the boundary that holds. **Proposed** (R-65).
+//! environment passes as a person (R-65). CI on the merge base is the boundary that holds.
 
 use std::ffi::OsString;
 

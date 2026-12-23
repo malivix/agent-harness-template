@@ -101,11 +101,9 @@ verify_runner 9; workon_cli 12; doctests 1; roundtrip 32 ignored (32 pass with
 - `src/snapshot.rs` + `src/sha256.rs` (pure Rust SHA-256, no new dependency; tested against the
   FIPS vectors): `.harness/state/snapshot.json`. Change set = files added, changed or removed
   since the last snapshot; none = everything changed. Tool caches (`__pycache__`, ...) skipped.
-- `History::Snapshot`: steps that need the merge base, and the `VCS_CHECKS` (`fails-first`),
-  are `SKIP ... no VCS`; `commits` likewise. Never PASS.
-- The last line and `gate.json` (`advisory` field) say `advisory: no VCS, policy not pinned`,
-  or `no VCS, policy pinned` once a person ran `harness trust` and the policy, gates and
-  quality files still match its digests (`src/trust.rs`, ruling R-31). Only a green,
+- `History::Snapshot`: steps that need the merge base are `SKIP ... no VCS`; `commits`
+  likewise. Never PASS.
+- The last line and `gate.json` (`advisory` field) say `advisory: no VCS`. Only a green,
   unfiltered run writes the snapshot, so a red run's change is seen again next time.
 - `doctor` prints `git hooks: no VCS`; `tools.toml` is optional; `check-harness` uses the
   snapshot change set. Scratch is `.harness/out` when `project.toml` exists and there is no

@@ -16,10 +16,10 @@ See [quality measures](quality-measures.md) for limits, [standards](README.md) f
 | Agent map | `AGENTS.md` (limits in [QM-96](quality-measures.md#311-harness-and-agent-process)), `CLAUDE.md` (first line `@AGENTS.md`), a nested `AGENTS.md` per folder whose rules differ, `ARCHITECTURE.md` |
 | Build and lint config | Owned by the language packs. Each pack supplement lists its files. Every build uses the locked dependency set. |
 | Git and CI | `.githooks/pre-commit`, `.githooks/commit-msg`, `CODEOWNERS` (path from `harness/project.toml` `[forge] codeowners`), `.github/workflows/ci.yml`, `.github/workflows/scheduled.yml` |
-| Harness data | `harness/project.toml`, `gates.toml`, `policy.toml`, `quality.toml`, `tools.toml`, `architecture.toml`, `allowlist.toml`, `milestones.toml`, `components.toml`, `harness.lock` |
+| Harness data | `harness/project.toml`, `gates.toml`, `policy.toml`, `quality.toml`, `tools.toml`, `architecture.toml`, `allowlist.toml`, `components.toml`, `harness.lock` |
 | Harness code | The `harness` binary, installed outside the repository. Engine changes go to the template repository |
 | Agent files | `.agents/skills/<name>/SKILL.md`, `.agents/agents/{fresh-reader,reviewer}.md`, `.claude/settings.json`, `.claude/rules/*.md`, `.codex/config.toml` and `.codex/rules/project.rules`. The Claude folders for skills and agents link to the shared folders. |
-| Ignored by git | The paths in `harness/project.toml` `[paths]`: `.harness/tools/`, `.harness/state/`, `.harness/ledger/`, the scratch folder with `quality/<step>.json`, `.artifacts/{verify,bench,blocked}/<time>/`, `.worktrees/<branch-slug>/` |
+| Ignored by git | The paths in `harness/project.toml` `[paths]`: `.harness/tools/`, `.harness/state/`, `.harness/ledger/`, the scratch folder with `quality/<step>.json`, `.artifacts/{verify,blocked}/<time>/`, `.worktrees/<branch-slug>/` |
 
 Add `harness/ratchets/*.toml` or `harness/perf.toml` with the step that needs it.
 `verify` reads stages from `harness/quality.toml`.
@@ -141,12 +141,6 @@ The check and any local fallback share that limit and the remaining fast tier ti
 Each stream can supply up to 128 MiB. A timeout or excess output stops verification with exit 4.
 Each step keeps its own command and time limit.
 
-**Proposed.** Full verification can overlap two independent Go modules on Linux or macOS.
-Set `HARNESS_GO_RACE_PAIRS=1` only if sibling modules can run together without shared writes or service conflicts.
-The runner can overlap a race check and its advisory step with the next module’s lint and race checks.
-It preserves the plan order in reports. Compare the total time in `timing.json` with a serial run.
-Leave the variable unset for serial execution.
-
 For each tool version command, `init`, `tools install` and `doctor` use the first applicable `timeout_s`.
 With `--tier`, use only that tier. Otherwise, check fast, full and scheduled in order.
 Use the fast tier limit for a tool without a matching step and for each other doctor probe.
@@ -243,16 +237,13 @@ Read the merge-base build time separately.
 | Command | Does |
 | --- | --- |
 | `harness check-harness`, `harness check <id>` | Check the harness or run a single built-in check. Use `verify` with the tier and step ID for an external program. |
-| `harness pinned` | Prints the `## Safety` section of `AGENTS.md`. Exit 3 when it is missing. |
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. `--skip-scheduled` leaves out a tool that only scheduled steps name. The pull request jobs pass it. |
-| `harness ratchet update` | Moves ratchet numbers in the good direction only. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
 | `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-the-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
 | `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
-| `harness bench` | Runs the benchmarks and writes a JSON report under `.artifacts/bench/<time>/`. |
-| `harness accept <milestone>` | Runs every acceptance test of `harness/milestones.toml` up to that milestone, through the pack's test runner. Exit 1 when an ID has no test or a test fails. |
 | `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version (install runbook `docs/runbooks/install-harness.md` of the docs pack). |
-| `harness improve`, `harness upstream` | Write harness change proposals from the ledger. Export an engine change to the template repository (the `improve-harness` skill). |
+
+A retired command (`ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, `hook`) prints one line and exits 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because their exit code was a verdict. Remove the call.
 
 ## 4. Hooks
 
@@ -472,7 +463,7 @@ CI uses merge-base checks (section 12.1). Never commit `.harness/`, `.worktrees/
 A ratchet holds known violations, each with a number that moves only in its good direction. [quality-measures.md section 5](quality-measures.md#5-ratchet-files) lists each file with its row and step.
 
 - A worse number fails, and so does a new file over a limit.
-- A better number fails with `run harness ratchet update`. The new number lands in the fix's commit.
+- A better number goes into the file in the fix's commit. The runner ships no ratchet step: the project's own step compares the values.
 - A move in the bad direction is a protected edit that needs the owner's approval. A new repository starts empty.
 - Code lines exclude blank lines, comments and test modules, as the pack defines them.
 

@@ -36,8 +36,6 @@ pub const QM_TRAILERS: &str = "QM-91.trailers";
 pub const FIX_FORM: &str = "write the header as type(scope): summary";
 /// The fix line of a header over the header limit.
 pub const FIX_LENGTH: &str = "shorten the header to 72 characters";
-/// The fix line of a trailer with too few words.
-pub const FIX_SHORT: &str = "give the trailer at least 8 words";
 /// The fix line of a trailer made only of blocklist words.
 pub const FIX_BLOCKLIST: &str = "say the real reason in the trailer";
 /// The fix line of a GIT-02 trailer line outside the last paragraph (plan 3 decision log).
@@ -58,13 +56,8 @@ fn header_of(message: &str) -> &str {
     message.lines().next().unwrap_or("")
 }
 
-/// The commit type of the header, when the header has the form of GIT-01 with a known type.
-#[must_use]
-pub fn commit_type(message: &str) -> Option<&str> {
-    commit_type_with(message, &Commits::default())
-}
-
-/// [`commit_type`] with the types of `policy`.
+/// The commit type of the header, when the header has the form of GIT-01 with a type of
+/// `policy`.
 #[must_use]
 pub fn commit_type_with<'a>(message: &'a str, policy: &Commits) -> Option<&'a str> {
     form(header_of(message), policy).ok()

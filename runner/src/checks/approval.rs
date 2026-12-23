@@ -1,6 +1,6 @@
 //! The `Approval` type of the `checks` module, in its own file (CODE-13).
 
-use crate::github::{CodeOwners, Review, Status};
+use crate::github::{CodeOwners, Review};
 
 /// What a CI run read from GitHub for the owner-approval checks (harness.md section 15.2).
 ///
@@ -10,9 +10,6 @@ use crate::github::{CodeOwners, Review, Status};
 pub struct Approval {
     /// The pull request reviews, oldest first.
     pub reviews: Vec<Review>,
-    /// The commit statuses of the head commit, oldest first. Empty when the head is unknown.
-    /// For compatibility with older callers. CI leaves this empty and ignores supplied statuses.
-    pub statuses: Vec<Status>,
     /// The rules of `.github/CODEOWNERS` at the merge base. Each finding's path has its own
     /// owners.
     pub owners: CodeOwners,

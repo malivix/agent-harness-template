@@ -51,7 +51,6 @@ pub(super) fn read(
     let head = head_of(root, &checkout)?;
     Ok(Some(Approval {
         reviews,
-        statuses: Vec::new(),
         owners,
         head,
     }))
@@ -59,7 +58,7 @@ pub(super) fn read(
 
 /// The [`Approval`] of a `--ci` run on a pull request ref when only `commits` reads it, else
 /// `None`. The head comes from [`head_of`], from git and the event file. Nothing is read from
-/// GitHub, so the reviews, the statuses and the code owners are empty.
+/// GitHub, so the reviews and the code owners are empty.
 /// So nothing is approved, and a GitHub outage cannot fail the run.
 ///
 /// # Errors
@@ -83,7 +82,6 @@ pub(super) fn read_head(
     };
     Ok(Some(Approval {
         reviews: Vec::new(),
-        statuses: Vec::new(),
         owners: CodeOwners::default(),
         head: head_of(root, &checkout)?,
     }))
@@ -284,7 +282,6 @@ mod tests {
         let text = event(&tip);
         let expected = Approval {
             reviews: Vec::new(),
-            statuses: Vec::new(),
             owners: CodeOwners::default(),
             head: Ok(tip),
         };

@@ -121,11 +121,6 @@ build_inputs = ["runner/Cargo.toml", "runner/Cargo.lock", "runner/rust-toolchain
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
 harness_packages = []
 
-[accept]
-milestone_pattern = '^M\d+$'         # DONE-07
-feature_pattern = '^[A-Z]-\d{2}[a-z]?$'
-test_prefix = "accept_"
-
 [quality]
 id_prefix = "QM-"
 

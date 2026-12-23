@@ -31,7 +31,7 @@ fn worktree_add_then_remove() {
         !path.join("a.rs").exists(),
         "the worktree holds the base commit"
     );
-    worktree_remove(fixture.root(), &path).unwrap();
+    remove_checkout(fixture.root(), &path).unwrap();
     assert!(!path.exists());
     assert_eq!(
         fixture
@@ -40,7 +40,6 @@ fn worktree_add_then_remove() {
             .count(),
         3
     );
-    worktree_remove(fixture.root(), &path).unwrap();
 }
 
 fn on_branch(name: &str) -> (Fixture, String) {
@@ -150,18 +149,6 @@ fn diff_holds_the_branch_change() {
     let (fixture, base) = on_branch("diff_holds_the_branch_change");
     let text = diff(fixture.root(), &base).unwrap();
     assert!(text.contains("+fn a() {}"), "{text}");
-}
-
-#[test]
-fn commit_range_ignores_working_tree() {
-    let (fixture, base) = on_branch("commit_range_ignores_working_tree");
-    fixture.write("a.rs", "fn edited() {}\n");
-    fixture.write("b.rs", "fn b() {}\n");
-    let text = diff_commits(fixture.root(), &base, "HEAD").unwrap();
-    assert!(text.contains("+fn a() {}"), "{text}");
-    assert!(!text.contains("edited"), "{text}");
-    let files = changed_commits(fixture.root(), &base, "HEAD").unwrap();
-    assert_eq!(files, [PathBuf::from("a.rs")]);
 }
 
 #[test]
@@ -432,33 +419,6 @@ fn rejects_a_revision_that_reads_as_an_option() {
 }
 
 #[test]
-fn tree_of_names_folders_only() {
-    let (fixture, base) = on_branch("git_tree_of_names_folders_only");
-    fixture.write("sub/b.rs", "fn b() {}\n");
-    fixture.commit("add sub");
-    let tree = fixture.git(&["rev-parse", "HEAD:sub"]);
-    assert_eq!(tree_of(fixture.root(), "HEAD", "sub").unwrap(), Some(tree));
-    assert_eq!(tree_of(fixture.root(), "HEAD", "a.rs").unwrap(), None);
-    assert_eq!(tree_of(fixture.root(), &base, "sub").unwrap(), None);
-    match tree_of(fixture.root(), "--all", "sub") {
-        Err(HarnessError::Usage(text)) => assert!(text.contains("--all"), "{text}"),
-        other => panic!("expected a usage error, got {other:?}"),
-    }
-}
-
-#[test]
-fn is_clean_at_reads_one_folder() {
-    let (fixture, _) = on_branch("git_is_clean_at_reads_one_folder");
-    fixture.write("sub/b.rs", "fn b() {}\n");
-    assert!(!is_clean_at(fixture.root(), "sub").unwrap());
-    assert!(is_clean_at(fixture.root(), "other").unwrap());
-    fixture.commit("add sub");
-    fixture.write("a.rs", "fn a() { }\n");
-    assert!(is_clean_at(fixture.root(), "sub").unwrap());
-    assert!(!is_clean_at(fixture.root(), "a.rs").unwrap());
-}
-
-#[test]
 fn main_checkout_of_a_worktree_is_its_origin() {
     let (fixture, base) = on_branch("git_main_checkout_of_a_worktree_is_its_origin");
     let path = fixture.root().join("wt");
@@ -477,31 +437,6 @@ fn plain_command_drops_attr_source() {
         .get_envs()
         .any(|(name, value)| name == "GIT_ATTR_SOURCE" && value.is_none());
     assert!(removed);
-}
-
-/// Review finding 7: the trusted default branch is `origin/HEAD`, else the first branch that
-/// exists of `init.defaultBranch`, `main` and `master`; no file of the working tree names it.
-#[test]
-fn the_trusted_default_branch_comes_from_git() {
-    let fixture = Fixture::new("git_trusted_default_branch");
-    fixture.git_init();
-    let root = fixture.root();
-    assert_eq!(trusted_default_branch(root), "main");
-    fixture.write("a.md", "a\n");
-    fixture.commit("a");
-    fixture.git(&["branch", "--quiet", "-m", "master"]);
-    assert_eq!(trusted_default_branch(root), "master");
-    fixture.git(&["branch", "--quiet", "trunk"]);
-    assert_eq!(trusted_default_branch(root), "master");
-    fixture.git(&["config", "init.defaultBranch", "trunk"]);
-    assert_eq!(trusted_default_branch(root), "trunk");
-    fixture.git(&["update-ref", "refs/remotes/origin/dev", "HEAD"]);
-    fixture.git(&[
-        "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/dev",
-    ]);
-    assert_eq!(trusted_default_branch(root), "dev");
 }
 
 /// A repository with SHA-256 object IDs: 64-hex commits, its own empty tree, and the first-run

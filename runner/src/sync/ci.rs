@@ -335,7 +335,6 @@ fn required_runs_on(inputs: &Inputs<'_>) -> String {
 enum Tools {
     Fast,
     Full,
-    Improve,
     Scheduled,
 }
 
@@ -344,7 +343,7 @@ impl Tools {
         match self {
             Self::Fast if mode == ToolInstall::Tier => "tools install --tier fast",
             Self::Full if mode == ToolInstall::Tier => "tools install --tier full",
-            Self::Fast | Self::Full | Self::Improve => "tools install --skip-scheduled",
+            Self::Fast | Self::Full => "tools install --skip-scheduled",
             Self::Scheduled => "tools install",
         }
     }
@@ -355,7 +354,7 @@ fn needs_rust(project: &Project, install: Option<Tools>) -> bool {
     match install {
         None => false,
         Some(Tools::Scheduled) => true,
-        Some(Tools::Fast | Tools::Full | Tools::Improve) => {
+        Some(Tools::Fast | Tools::Full) => {
             !project.ci.rust_components.is_empty()
                 || project.all_packs().iter().any(|pack| pack == "rust")
         }
@@ -434,7 +433,7 @@ fn cache_tier(install: Tools) -> Option<&'static str> {
     match install {
         Tools::Fast => Some("fast"),
         Tools::Full => Some("full"),
-        Tools::Improve | Tools::Scheduled => None,
+        Tools::Scheduled => None,
     }
 }
 
@@ -469,7 +468,7 @@ fn setup_cached(inputs: &Inputs<'_>, token: &str, install: Tools, cache: Option<
     let tier = match install {
         Tools::Fast => &ci.setup_fast,
         Tools::Full => &ci.setup_full,
-        Tools::Improve | Tools::Scheduled => &[][..],
+        Tools::Scheduled => &[][..],
     };
     for command in ci.setup.iter().chain(tier) {
         // A quoted scalar keeps colons, comments and line breaks inside one shell step.
@@ -788,27 +787,11 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
          name: scheduled\n\non:\n  workflow_dispatch:\n  schedule:\n{crons}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
-         jobs:\n{}  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
+         jobs:\n  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
          \x20     - run: {runner} verify scheduled --ci\n\
          {SCHEDULED_REPORT}",
-        improve_job(inputs),
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", Tools::Scheduled),
-    )
-}
-
-/// The `improve` job (design D-7, S14): `harness improve` writes its proposals in the job's
-/// checkout, and the job keeps them as an artifact for a person or agent to open as pull
-/// requests. It changes no file on the default branch. The ledger is local state, so a fresh
-/// CI checkout holds only the records the job's own runs wrote.
-fn improve_job(inputs: &Inputs<'_>) -> String {
-    let runner = &inputs.project.project.runner;
-    format!(
-        "  improve:\n    runs-on: {}\n    timeout-minutes: 30\n    permissions:\n      contents: read\n    steps:\n{}\
-         \x20     - run: {runner} improve\n\
-         \x20     - uses: {UPLOAD}\n        with:\n          name: improve-proposals\n          path: docs/harness/proposals/\n          if-no-files-found: ignore\n          retention-days: 30\n\n",
-        runs_on(inputs),
-        setup(inputs, "${{ github.token }}", Tools::Improve),
     )
 }
 
@@ -1477,7 +1460,7 @@ mod tests {
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
             assert_eq!(ci.matches(&step).count(), 3);
-            assert_eq!(scheduled.matches(&step).count(), 2);
+            assert_eq!(scheduled.matches(&step).count(), 1);
             assert!(ci.contains("needs: [fast, full]"));
         }
         project.ci.install_harness = "echo custom".to_owned();
@@ -1591,13 +1574,10 @@ mod tests {
             .filter(|line| line.contains("ci_runner.py"))
             .map(|line| line.trim().strip_prefix("- run: ").unwrap())
             .collect::<Vec<_>>();
-        assert_eq!(commands.len(), 5);
+        assert_eq!(commands.len(), 4);
         let job = Fixture::new("tools only worker");
         let mirror = source.root().join(".git");
-        for (index, name) in ["fast", "full", "upgrade", "improve", "scheduled"]
-            .iter()
-            .enumerate()
-        {
+        for (index, name) in ["fast", "full", "upgrade", "scheduled"].iter().enumerate() {
             let (directory, result) = run_worker_install(&job, commands[index], name, "1", &mirror);
             assert!(result.status.success(), "{result:?}");
             assert_eq!(
@@ -1691,7 +1671,7 @@ mod tests {
         ] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, conditional) in [("ci", 3, 3), ("scheduled", 2, 1)] {
+            for (file, jobs, conditional) in [("ci", 3, 3), ("scheduled", 1, 0)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(workflow.matches("id: runner\n").count(), conditional);
                 assert_eq!(
@@ -1916,7 +1896,7 @@ mod tests {
         for archive in [String::new(), format!("file:{}", "c".repeat(64))] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, toolchains) in [("ci", 3, 0), ("scheduled", 2, 1)] {
+            for (file, jobs, toolchains) in [("ci", 3, 0), ("scheduled", 1, 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(
                     workflow
@@ -1926,7 +1906,10 @@ mod tests {
                 );
                 assert!(!workflow.contains("ci-install.sh") && !workflow.contains("cargo install"));
                 assert_eq!(workflow.matches(TOOLCHAIN).count(), toolchains);
-                assert_eq!(workflow.matches("run: harness tools install").count(), 2);
+                assert_eq!(
+                    workflow.matches("run: harness tools install").count(),
+                    if file == "ci" { 2 } else { 1 }
+                );
             }
         }
         project.ci.rust_components = vec!["clippy".into(), "rustfmt".into()];
@@ -1962,7 +1945,7 @@ mod tests {
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
             assert_eq!(ci.matches(&command).count(), 3);
-            assert_eq!(scheduled.matches(&command).count(), 2);
+            assert_eq!(scheduled.matches(&command).count(), 1);
             assert_eq!(ci.matches("sh ./ci-install.sh").count(), 3);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
@@ -1981,7 +1964,7 @@ mod tests {
             } else {
                 ("runner-archive:", "`runner_archive`")
             };
-            for (file, count) in [("ci", 3), ("scheduled", 2)] {
+            for (file, count) in [("ci", 3), ("scheduled", 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert!(!workflow.contains("ci_runner.py") && !workflow.contains(&archive));
                 let errors = workflow
@@ -2020,7 +2003,7 @@ mod tests {
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
             assert_eq!(ci.matches(&line).count(), 3);
-            assert_eq!(scheduled.matches(&line).count(), 2);
+            assert_eq!(scheduled.matches(&line).count(), 1);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
                 2
@@ -2071,25 +2054,7 @@ mod tests {
         );
         assert_eq!(ci.matches("harness tools install").count(), 2, "{ci}");
         let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-        let (_, tier) = scheduled.split_once("  scheduled:\n    runs-on").unwrap();
-        assert!(tier.contains("harness tools install\n"), "{scheduled}");
-    }
-
-    /// S14: the scheduled workflow runs `harness improve` and keeps its proposals as an
-    /// artifact; it changes no file on the default branch.
-    #[test]
-    fn the_scheduled_workflow_runs_improve_as_a_report() {
-        let fixture = crate::fixture::Fixture::new("ci_improve_job");
-        let project = pinned("https://example.test/t", Some("0.3.1"));
-        let outputs = workflows(fixture.root(), &project);
-        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-        assert!(scheduled.contains("  improve:\n"), "{scheduled}");
-        assert!(scheduled.contains("run: harness improve"), "{scheduled}");
-        assert!(
-            scheduled.contains("path: docs/harness/proposals/"),
-            "{scheduled}"
-        );
-        assert!(!scheduled.contains("contents: write"), "{scheduled}");
+        assert!(scheduled.contains("harness tools install\n"), "{scheduled}");
     }
 
     #[test]

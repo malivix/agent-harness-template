@@ -15,34 +15,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  improve:
-    runs-on: [ubuntu-latest]
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: "1.100.0"
-          components: rustfmt, clippy
-      - uses: sersoft-gmbh/setup-gh-cli-action@3cb41a4434ca35de4d1c16e00dc7e16d38409494 # v3.0.0
-        with:
-          version: "2.105.0"
-          github-token: ${{ github.token }}
-      - run: python3 -I -B runner/ci-branch.py 480
-      - run: harness tools install --skip-scheduled
-      - run: harness improve
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: improve-proposals
-          path: docs/harness/proposals/
-          if-no-files-found: ignore
-          retention-days: 30
-
   scheduled:
     runs-on: [ubuntu-latest]
     timeout-minutes: 180

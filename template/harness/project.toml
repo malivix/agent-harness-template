@@ -46,7 +46,7 @@ scratch = ".harness/out"             # step reports and merge-base builds; the r
 state = ".harness/state"
 tools = ".harness/tools"
 ledger = ".harness/ledger"
-artifacts = ".artifacts"             # verify, bench and blocked run folders
+artifacts = ".artifacts"             # verify and blocked run folders
 worktrees = ".worktrees"
 agent_worktrees = [".claude/worktrees"]
 keep_runs = 10                       # run folders kept per kind
@@ -113,11 +113,6 @@ hooks = ["pre-commit", "commit-msg"]
 build_inputs = []
 # docs/standards/harness.md comes with the standards pack; without the pack it matches nothing.
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
-
-[accept]
-milestone_pattern = '^M\d+$'         # DONE-07
-feature_pattern = '^[A-Z]-\d{2}[a-z]?$'
-test_prefix = "accept_"
 
 [quality]
 id_prefix = "QM-"

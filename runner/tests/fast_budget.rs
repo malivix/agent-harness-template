@@ -1,9 +1,7 @@
 //! Ruling R-19: a fast tier whose `timeout_s` values sum past the 480 s deadline is not
 //! refused. `verify` runs the steps it plans, notes the overrun, and keeps the deadline.
-//! R-298: a local reader can receive one provisional result while the gate continues.
 
 #[cfg(test)]
-#[path = "fast_budget"]
 mod tests {
     use harness_runner::scaffold::source::own_repo;
 
@@ -150,7 +148,4 @@ tool = "harness"
         assert!(summary.contains("did not start"), "{summary}");
         std::fs::remove_dir_all(&root).unwrap();
     }
-
-    #[cfg(unix)]
-    mod notice;
 }

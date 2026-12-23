@@ -338,26 +338,6 @@ It uses the same pinned `gotestsum` and QM-38 gate. Each run has its own JUnit p
 5. On failure, check the step log for `WARNING: DATA RACE` and both access locations.
    Repair the synchronization and repeat step 4. A missing compiler can also stop the test.
 
-### Run independent Go race checks in pairs
-
-**Proposed (R-275).** Full verification is serial by default. Try pairing on Linux or macOS with sibling modules.
-Use separate checkouts for separate jobs. Within a job, both modules share the checkout.
-Keep serial execution if they share writable fixtures, ports, services or generated files.
-
-1. Choose a worker with capacity for two concurrent commands. Use the same revision, pins and build caches for both runs.
-2. Run `harness verify full --all-units`. Expect zero failed and unknown rows. Record the totals and log folder.
-3. Run `HARNESS_GO_RACE_PAIRS=1 harness verify full --all-units`. Expect the same totals and step order.
-   Compare each test and finding in the two runs. Check `timing.json` for the total `wall_ms`.
-   The sum of overlapping step times can exceed the total.
-4. Plant a race in a disposable module. Repeat both commands. Expect the same `FAIL` row and test name.
-   Repair the race. Repeat steps 2 and 3. Remove the variable to return to serial execution.
-
-A pair requires two pinned `go-race-<unit>` commands with separate JUnit paths in distinct sibling module folders.
-Between them, the first module can have its usual `go-vuln` step and the second can have its usual `go-lint` step.
-Each module keeps its own order. Other intervening steps prevent pairing.
-Root and nested modules cannot pair with one another. Custom arguments or step environment settings prevent a match.
-The runner cannot tell if tests share external resources. Check this before enabling the option in CI.
-
 ## Isolate JUnit reports
 
 Update the runner first. Use `parser = "junit"` and omit `report`.

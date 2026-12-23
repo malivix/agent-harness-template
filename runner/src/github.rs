@@ -1,7 +1,6 @@
 //! GitHub reads for the owner-approval checks ([harness.md section 15.2]).
 //!
-//! [`reviews`] and [`commit_statuses`] run `gh api` as a program with an argument list, with a
-//! GET request only. The pull request comes from
+//! [`reviews`] runs `gh api` as a program with an argument list, with a GET request only. The pull request comes from
 //! [`PullRequest::from_ref`], which reads the `GITHUB_REF` and `GITHUB_REPOSITORY` values the
 //! caller passes in. [`code_owners()`] reads `.github/CODEOWNERS`
 //! at a given commit into [`CodeOwners`]. No test calls GitHub: the parser reads recorded
@@ -26,25 +25,10 @@ pub use code_owners::CodeOwners;
 mod review;
 pub use review::Review;
 
-mod status;
-pub use status::Status;
-
-mod workflow_run;
-pub use workflow_run::WorkflowRun;
-
 /// The GitHub CLI.
 const GH: &str = "gh";
 /// The code owners file, relative to the root.
 pub const CODEOWNERS: &str = ".github/CODEOWNERS";
-/// Retired context for reading historical records. No status grants approval.
-pub const OWNER_APPROVAL_CONTEXT: &str = "harness/owner-approval";
-/// Login of the Actions bot.
-pub const ACTIONS_BOT: &str = "github-actions[bot]";
-/// Path of the retired workflow.
-pub const OWNER_APPROVAL_WORKFLOW: &str = ".github/workflows/owner-approval.yml";
-/// Event used by the retired workflow.
-pub const OWNER_APPROVAL_EVENTS: &[&str] = &["issue_comment"];
-
 #[derive(Deserialize)]
 struct RawReview {
     user: Option<RawUser>,
@@ -75,84 +59,6 @@ fn fetch(program: &str, root: &Path, pull: &PullRequest) -> Result<Vec<Review>, 
         pull.repository, pull.number
     );
     parse_reviews(&get(program, root, &endpoint)?)
-}
-
-/// The statuses of commit `sha` of the pull request's repository, oldest first, read with
-/// `gh api --paginate` from `repos/{owner}/{repo}/commits/{sha}/statuses`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `gh` cannot start, when it fails, or when its
-/// output is not the JSON of a status list.
-pub fn commit_statuses(
-    root: &Path,
-    pull: &PullRequest,
-    sha: &str,
-) -> Result<Vec<Status>, HarnessError> {
-    fetch_statuses(GH, root, pull, sha)
-}
-
-/// [`commit_statuses`] with the program named, so a test can name one that does not exist.
-fn fetch_statuses(
-    program: &str,
-    root: &Path,
-    pull: &PullRequest,
-    sha: &str,
-) -> Result<Vec<Status>, HarnessError> {
-    let endpoint = format!(
-        "repos/{}/commits/{sha}/statuses?per_page=100",
-        pull.repository
-    );
-    parse_statuses(&get(program, root, &endpoint)?, sha)
-}
-
-/// The workflow run `id` of the pull request's repository, read from
-/// `repos/{owner}/{repo}/actions/runs/{id}`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `gh` cannot start, when it fails, or when its
-/// output is not the JSON of a workflow run.
-pub fn workflow_run(root: &Path, pull: &PullRequest, id: u64) -> Result<WorkflowRun, HarnessError> {
-    fetch_run(GH, root, pull, id)
-}
-
-/// [`workflow_run`] with the program named, so a test can name one that does not exist.
-fn fetch_run(
-    program: &str,
-    root: &Path,
-    pull: &PullRequest,
-    id: u64,
-) -> Result<WorkflowRun, HarnessError> {
-    let endpoint = format!("repos/{}/actions/runs/{id}", pull.repository);
-    parse_run(&get(program, root, &endpoint)?)
-}
-
-/// The run ID that a status `target_url` names: the digits after `/actions/runs/`, followed
-/// by nothing, `/`, `?` or `#`. Any other link names no run.
-#[must_use]
-pub fn run_id(target_url: &str) -> Option<u64> {
-    let (_, rest) = target_url.split_once("/actions/runs/")?;
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let digits = &rest[..end];
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
-}
-
-/// True when `run` is a run of the owner-approval workflow file that GitHub took from the
-/// default branch of `repository` (ruling R-87): its path is [`OWNER_APPROVAL_WORKFLOW`], its
-/// event one of [`OWNER_APPROVAL_EVENTS`], its branch `default_branch` and its repository
-/// `repository`. A workflow that a pushed branch adds runs on another event or branch, so its
-/// status never approves.
-#[must_use]
-pub fn genuine_run(run: &WorkflowRun, repository: &str, default_branch: &str) -> bool {
-    !default_branch.is_empty()
-        && run.path == OWNER_APPROVAL_WORKFLOW
-        && OWNER_APPROVAL_EVENTS.contains(&run.event.as_str())
-        && run.head_branch == default_branch
-        && run.repository.eq_ignore_ascii_case(repository)
 }
 
 /// The standard output of `gh api --paginate --method GET <endpoint>`.
@@ -208,82 +114,6 @@ pub fn parse_reviews(text: &str) -> Result<Vec<Review>, HarnessError> {
                 state: review.state,
                 commit_sha: review.commit_id.unwrap_or_default(),
             })
-        })
-        .collect())
-}
-
-#[derive(Deserialize)]
-struct RawStatus {
-    context: String,
-    state: String,
-    creator: Option<RawUser>,
-    created_at: String,
-    target_url: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RawRun {
-    path: String,
-    event: String,
-    head_branch: Option<String>,
-    repository: RawRepository,
-}
-
-#[derive(Deserialize)]
-struct RawRepository {
-    full_name: String,
-}
-
-/// The workflow run in `text`, with the `@ref` suffix of its path taken off.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `text` is not a workflow run.
-pub fn parse_run(text: &str) -> Result<WorkflowRun, HarnessError> {
-    let run: RawRun = serde_json::from_str(text).map_err(|error| HarnessError::Environment {
-        what: format!("the GitHub workflow run is not JSON this harness reads: {error}"),
-        install: "check that `gh api` returns the workflow run of the approval status".to_owned(),
-    })?;
-    let path = run
-        .path
-        .split_once('@')
-        .map_or(run.path.as_str(), |(path, _)| path);
-    Ok(WorkflowRun {
-        path: path.to_owned(),
-        event: run.event,
-        head_branch: run.head_branch.unwrap_or_default(),
-        repository: run.repository.full_name,
-    })
-}
-
-/// The statuses in `text`, the statuses of commit `sha`, oldest first by `created_at`. `text`
-/// holds one JSON array, or the several arrays that `gh api --paginate` prints one after
-/// another. The API lists newest first, so on a tie of times the one it lists first sorts last.
-/// A status with no creator, a deleted account, keeps an empty creator.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when `text` is not a list of commit statuses.
-pub fn parse_statuses(text: &str, sha: &str) -> Result<Vec<Status>, HarnessError> {
-    let mut raw = Vec::new();
-    for page in serde_json::Deserializer::from_str(text).into_iter::<Vec<RawStatus>>() {
-        raw.extend(page.map_err(|error| HarnessError::Environment {
-            what: format!("the GitHub commit status list is not JSON this harness reads: {error}"),
-            install: "check that `gh api` returns the head commit statuses".to_owned(),
-        })?);
-    }
-    raw.reverse();
-    raw.sort_by(|a, b| a.created_at.cmp(&b.created_at));
-    Ok(raw
-        .into_iter()
-        .map(|status| Status {
-            context: status.context,
-            state: status.state,
-            creator: status.creator.map_or_default(|user| user.login),
-            created_at: status.created_at,
-            commit_sha: sha.to_owned(),
-            target_url: status.target_url.unwrap_or_default(),
-            run_verified: false,
         })
         .collect())
 }
@@ -385,15 +215,6 @@ mod tests {
         );
     }
 
-    /// A recorded-shape commit status list, newest first as the API gives it: the
-    /// owner-approval workflow's success, a status the owner's token set, and one of a deleted
-    /// account.
-    const STATUSES: &str = r#"[
-        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 3, "state": "success", "description": "Approved by malivix via a /approve comment", "target_url": "https://github.com/example-org/sample/actions/runs/9", "context": "harness/owner-approval", "created_at": "2026-11-29T03:00:00Z", "updated_at": "2026-11-29T03:00:00Z", "creator": {"login": "github-actions[bot]", "type": "Bot"}},
-        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 2, "state": "success", "description": "set by hand", "target_url": null, "context": "harness/owner-approval", "created_at": "2026-11-29T02:00:00Z", "updated_at": "2026-11-29T02:00:00Z", "creator": {"login": "malivix", "type": "User"}},
-        {"url": "https://api.github.com/repos/example-org/sample/statuses/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "id": 1, "state": "pending", "description": null, "target_url": null, "context": "ci/other", "created_at": "2026-11-29T01:00:00Z", "updated_at": "2026-11-29T01:00:00Z", "creator": null}
-    ]"#;
-
     fn pull() -> PullRequest {
         PullRequest {
             repository: "example-org/sample".to_owned(),
@@ -409,209 +230,23 @@ mod tests {
         what
     }
 
-    #[test]
-    fn parses_recorded_statuses_oldest_first() {
-        let sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let status = |context: &str, state: &str, creator: &str, at: &str| Status {
-            context: context.to_owned(),
-            state: state.to_owned(),
-            creator: creator.to_owned(),
-            created_at: at.to_owned(),
-            commit_sha: sha.to_owned(),
-            target_url: String::new(),
-            run_verified: false,
-        };
-        let mut bot = status(
-            OWNER_APPROVAL_CONTEXT,
-            "success",
-            ACTIONS_BOT,
-            "2026-11-29T03:00:00Z",
-        );
-        bot.target_url = "https://github.com/example-org/sample/actions/runs/9".to_owned();
-        assert_eq!(
-            parse_statuses(STATUSES, sha).unwrap(),
-            [
-                status("ci/other", "pending", "", "2026-11-29T01:00:00Z"),
-                status(
-                    OWNER_APPROVAL_CONTEXT,
-                    "success",
-                    "malivix",
-                    "2026-11-29T02:00:00Z"
-                ),
-                bot,
-            ]
-        );
-        let pages = format!("{STATUSES}[]");
-        assert_eq!(parse_statuses(&pages, sha).unwrap().len(), 3);
-    }
-
-    /// A recorded-shape workflow run of the owner-approval workflow on an `issue_comment`.
-    const RUN: &str = r#"{"id": 9, "name": "owner-approval", "path": ".github/workflows/owner-approval.yml@refs/heads/main", "event": "issue_comment", "head_branch": "main", "head_sha": "cccccccccccccccccccccccccccccccccccccccc", "status": "completed", "repository": {"full_name": "example-org/sample"}}"#;
-
-    fn genuine() -> WorkflowRun {
-        WorkflowRun {
-            path: OWNER_APPROVAL_WORKFLOW.to_owned(),
-            event: "issue_comment".to_owned(),
-            head_branch: "main".to_owned(),
-            repository: "example-org/sample".to_owned(),
-        }
-    }
-
-    #[test]
-    fn parses_a_recorded_run_without_the_ref_suffix() {
-        assert_eq!(parse_run(RUN).unwrap(), genuine());
-        let error = parse_run("{\"message\": \"Not Found\"}").unwrap_err();
-        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-        assert!(
-            environment_what(&error).starts_with("the GitHub workflow run is not JSON"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn run_id_reads_only_an_actions_run_link() {
-        assert_eq!(
-            run_id("https://github.com/example-org/sample/actions/runs/123"),
-            Some(123)
-        );
-        assert_eq!(
-            run_id("https://github.com/o/r/actions/runs/7/attempts/2"),
-            Some(7)
-        );
-        assert_eq!(
-            run_id("https://github.com/o/r/actions/runs/7?check=1"),
-            Some(7)
-        );
-        for garbled in [
-            "",
-            "https://github.com/o/r/pull/7",
-            "https://github.com/o/r/actions/runs/",
-            "https://github.com/o/r/actions/runs/abc",
-            "https://github.com/o/r/actions/runs/7x",
-            "https://github.com/o/r/actions/runs/-7",
-            "https://github.com/o/r/actions/runs/99999999999999999999999",
-        ] {
-            assert_eq!(run_id(garbled), None, "{garbled}");
-        }
-    }
-
-    #[test]
-    fn planted_genuine_run_passes() {
-        assert!(genuine_run(&genuine(), "example-org/sample", "main"));
-        assert!(genuine_run(&genuine(), "EXAMPLE-org/sample", "main"));
-    }
-
-    /// The label route is gone (ruling R-87): a `pull_request_target` run, even one on the
-    /// default branch, never approves.
-    #[test]
-    fn planted_pull_request_target_run_fails() {
-        let label = WorkflowRun {
-            event: "pull_request_target".to_owned(),
-            ..genuine()
-        };
-        assert!(!genuine_run(&label, "example-org/sample", "main"));
-    }
-
-    /// A workflow that a pushed branch adds runs on its own event, path or branch, or in
-    /// another repository: its status never approves.
-    #[test]
-    fn planted_forged_runs_fail() {
-        let forged = [
-            WorkflowRun {
-                event: "push".to_owned(),
-                ..genuine()
-            },
-            WorkflowRun {
-                event: "pull_request".to_owned(),
-                ..genuine()
-            },
-            WorkflowRun {
-                event: "workflow_dispatch".to_owned(),
-                ..genuine()
-            },
-            WorkflowRun {
-                path: ".github/workflows/forge.yml".to_owned(),
-                ..genuine()
-            },
-            WorkflowRun {
-                head_branch: "feat/forge".to_owned(),
-                ..genuine()
-            },
-            WorkflowRun {
-                head_branch: String::new(),
-                ..genuine()
-            },
-            WorkflowRun {
-                repository: "someone/fork".to_owned(),
-                ..genuine()
-            },
-        ];
-        for run in &forged {
-            assert!(!genuine_run(run, "example-org/sample", "main"), "{run:?}");
-        }
-        assert!(!genuine_run(&genuine(), "example-org/sample", ""));
-    }
-
-    /// Two statuses with the same time keep the API's newest-first meaning: the one listed
-    /// first sorts last.
-    #[test]
-    fn a_tie_of_times_keeps_the_api_order_newest_last() {
-        let text = r#"[
-            {"context": "c", "state": "failure", "creator": {"login": "a"}, "created_at": "2026-11-29T01:00:00Z"},
-            {"context": "c", "state": "success", "creator": {"login": "a"}, "created_at": "2026-11-29T01:00:00Z"}
-        ]"#;
-        let states: Vec<String> = parse_statuses(text, "abc")
-            .unwrap()
-            .into_iter()
-            .map(|status| status.state)
-            .collect();
-        assert_eq!(states, ["success", "failure"]);
-    }
-
-    #[test]
-    fn rejects_text_that_is_not_a_status_list() {
-        let error = parse_statuses("{\"message\": \"Not Found\"}", "abc").unwrap_err();
-        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-        assert!(
-            environment_what(&error).starts_with("the GitHub commit status list is not JSON"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn missing_gh_fails_status_reads() {
-        let error = fetch_statuses("xtask-no-such-gh", Path::new("."), &pull(), "abc").unwrap_err();
-        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-        assert!(
-            environment_what(&error).starts_with("`xtask-no-such-gh` did not run"),
-            "{error}"
-        );
-    }
-
-    /// A `gh` that starts but exits non-zero, as on a 403 or a 404, fails each read closed.
+    /// A `gh` that starts but exits non-zero, as on a 403 or a 404, fails the read closed.
     /// `rustc` stands in for it: it refuses the `api` arguments and exits 1 on every platform.
     #[test]
-    fn failing_gh_fails_every_read() {
-        let fixture = crate::fixture::Fixture::new("failing_gh_fails_every_read");
-        let root = fixture.root();
-        let errors = [
-            fetch("rustc", root, &pull()).unwrap_err(),
-            fetch_statuses("rustc", root, &pull(), "abc").unwrap_err(),
-            fetch_run("rustc", root, &pull(), 9).unwrap_err(),
-        ];
-        for error in errors {
-            assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
-            let what = environment_what(&error);
-            assert!(
-                what.starts_with("`rustc api repos/example-org/sample/"),
-                "{error}"
-            );
-            assert!(what.contains("` failed: "), "{error}");
-            assert!(
-                error.to_string().contains("set GH_TOKEN to a token"),
-                "{error}"
-            );
-        }
+    fn failing_gh_fails_the_read() {
+        let fixture = crate::fixture::Fixture::new("failing_gh_fails_the_read");
+        let error = fetch("rustc", fixture.root(), &pull()).unwrap_err();
+        assert_eq!(error.exit_code(), crate::exit::ExitCode::Environment);
+        let what = environment_what(&error);
+        assert!(
+            what.starts_with("`rustc api repos/example-org/sample/"),
+            "{error}"
+        );
+        assert!(what.contains("` failed: "), "{error}");
+        assert!(
+            error.to_string().contains("set GH_TOKEN to a token"),
+            "{error}"
+        );
     }
 
     /// A path that a protected glob matches: each `*` run becomes one plain name.

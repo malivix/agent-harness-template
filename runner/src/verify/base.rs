@@ -319,7 +319,7 @@ mod tests {
     /// Protect the judges (design D-7 item 5): a branch that drops or rewrites a core check in
     /// its own `harness/gates.toml`, or edits the runner code of that check, is still judged by
     /// the merge-base copy. The plan reads the base file's text, and both edits are core paths
-    /// that `protected-diff` reports and `harness improve` proposals mark T3.
+    /// that `protected-diff` reports.
     #[test]
     fn a_branch_that_changes_a_core_check_is_judged_by_the_merge_base_copy() {
         let branch = GATES.replace("[[fast]]\nid = \"commits\"\ncheck = \"commits\"\n\n", "");

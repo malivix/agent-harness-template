@@ -102,6 +102,9 @@ pub(crate) fn run_entries(
             continue;
         }
         let output = (entry.run)(context, &mut checks::CheckRun::default())?;
+        if let Some(reason) = &output.skipped {
+            lines.push(format!("skip {}: {reason}", entry.id));
+        }
         for finding in &output.findings {
             lines.push(problem_line(entry.id, finding));
             problems += 1;

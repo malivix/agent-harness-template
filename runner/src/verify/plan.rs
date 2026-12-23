@@ -400,16 +400,6 @@ fn needs_merge_base(registry: &[CheckEntry], step: &Step) -> bool {
     }
 }
 
-/// The checks that read git history without a merge base, such as `fails-first`, which reads
-/// the test-run state of the main checkout and `git` commits. They skip with no VCS. This is
-/// code, not config, so a project cannot turn a history check into a pass.
-const VCS_CHECKS: &[&str] = &["fails-first"];
-
-/// True when the step reads git history even with no merge base.
-fn needs_vcs(step: &Step) -> bool {
-    matches!(&step.action, Action::Check(id) if VCS_CHECKS.contains(&id.as_str()))
-}
-
 /// A shared build input or an explicit request selects the programs of every unit.
 /// Keep the real change set for workspace checks and the next snapshot.
 fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Vec<PathBuf> {
@@ -445,7 +435,7 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
         return Verdict::Skip("no unit selected".to_owned());
     }
     if matches!(input.history, History::Snapshot | History::RecoverSnapshot) {
-        if needs_merge_base(input.registry, step) || needs_vcs(step) {
+        if needs_merge_base(input.registry, step) {
             return Verdict::Skip(crate::vcs::NO_VCS.to_owned());
         }
         if input.history == History::RecoverSnapshot {

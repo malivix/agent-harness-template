@@ -15,9 +15,9 @@ This page lists every folder under `docs/` and what it holds. The folder rules (
 | [runbooks/](runbooks/README.md) | Numbered procedures. See [runbooks/README.md](runbooks/README.md) |
 | [architecture/](architecture/architecture.md) | [architecture.md](architecture/architecture.md): parts, layers, data flow and contracts |
 | [product/](product/vision.md) | [vision.md](product/vision.md), [features.md](product/features.md), [roadmap.md](product/roadmap.md) |
-| `quality/` | `history.jsonl`, the quality history that the ratchet writes |
+| `quality/` | `history.jsonl`, the quality history of the project's own ratchet step |
 | [owner-queue.md](owner-queue.md) | Items that wait for the owner (tier T3), batched into one question |
-| [layouts.md](layouts.md) | Monorepo units, multi-repo workspaces, inheritance, worktrees and leases |
-| [improve.md](improve.md) | The ledger, failure classes, promotion ladder, proposals and measures |
+| [layouts.md](layouts.md) | Monorepo units, multi-repo workspaces, inheritance and worktrees |
+| [improve.md](improve.md) | The ledger, failure classes, short experiments and measures |
 
 Project values such as the owner and the default branch live in `harness/project.toml`, not in these docs.

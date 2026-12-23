@@ -77,9 +77,9 @@ A fast success must never consume the pending change for a full or scheduled che
 
 **High. Reproduced.** A report-only step produced one warning on each of ten executions.
 The [renderer](../../../runner/src/verify/render.rs#L227) permits success with findings.
-The [ledger writer](../../../runner/src/commands/verify/ledger_rows.rs#L96) records success without the information the [proposal logic](../../../runner/src/commands/improve/ladder.rs#L187) needs.
+The [ledger writer](../../../runner/src/commands/verify/ledger_rows.rs#L96) records success without the information the proposal logic (`runner/src/commands/improve/ladder.rs` line 187, removed by R-369) needs.
 The first `improve` proposed a planted test. The next call proposed retirement.
-The [file lookup](../../../runner/src/commands/improve.rs#L200) saw the earlier proposal.
+The file lookup (`runner/src/commands/improve.rs` line 200, removed by R-369) saw the earlier proposal.
 The ledger still had ten records. Nobody had done the proposed test. The command removed no gate.
 
 **Proposed fix.** Separate a clean execution from success with findings and from missing evidence.
@@ -90,7 +90,7 @@ Compare ten warnings, ten clean results and a stream with missing records.
 ### F3. A retry can create a second incident
 
 **Medium. Reproduced.** The first full failure produced zero rule proposals.
-One retry on the same input produced one. The [grouping logic](../../../runner/src/commands/improve/ladder.rs#L137) counts attempts under a class and rule.
+One retry on the same input produced one. The grouping logic (`runner/src/commands/improve/ladder.rs` line 137, removed by R-369) counts attempts under a class and rule.
 A long debugging session can therefore dominate the next recommendation.
 
 **Proposed fix.** Keep the attempts. Count distinct incidents separately.
@@ -116,7 +116,7 @@ Do not add a transcript collector. Use a short manual sample to estimate needles
 | Evidence | Risk and proposed action |
 | --- | --- |
 | Two worktrees each produced `OQ-001`. The original checkout listed zero items. See [queue root](../../../runner/src/commands/owner_queue.rs#L59) and [numbering](../../../runner/src/commands/owner_queue.rs#L175). | Include the branch and item ID in the report. Test reconciliation after two branches merge. Do not assume one visible queue. |
-| The [ledger](../../../runner/src/ledger.rs#L155) and [command root](../../../runner/src/commands/ledger_cmd.rs#L31) can select a shared checkout. The [proposal command](../../../runner/src/commands/improve.rs#L98) uses that root for output. | Show the write destination before creating proposals. Test a linked worktree with an unrelated edit in the main checkout. |
+| The [ledger](../../../runner/src/ledger.rs#L155) and [command root](../../../runner/src/commands/ledger_cmd.rs#L31) can select a shared checkout. The proposal command (`runner/src/commands/improve.rs` line 98, removed by R-369) uses that root for output. | Show the write destination before creating proposals. Test a linked worktree with an unrelated edit in the main checkout. |
 | A [scheduled workflow](../../../runner/src/sync/ci.rs#L241) in a clean checkout lacks the ignored local history. | Give the input count first. Report insufficient evidence when it is empty. Keep raw records local. |
 | In a Git project, [init](../../../runner/src/commands/init.rs#L330) took `chore/adopt` as the default in both settings files. | Confirm the two values against the actual default. Prefer an explicit value or a verified remote default in a future fix. |
 | The [policy comparison](../../../runner/src/policy/parity.rs#L75) models examples. It has [different coverage](../../../runner/src/policy/parity.rs#L144) for the two clients. | A passing example cannot establish equal behavior in the live clients. Keep the distinction in the guide. |

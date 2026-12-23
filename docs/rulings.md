@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-369; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-370; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -42,7 +42,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-341: Correct a test that contradicts the spec if nothing newer supports it, and say so. If the spec looks wrong, run `harness blocked`; stop.
 - R-342: The default install holds only `agent-conduct.md` of the standards. The rest is the opt-in `standards` pack; `[[adopt_pack]]` keeps it in older projects.
 - R-343: Docs scaffolding is the opt-in `docs` pack. The default keeps `docs/owner-queue.md`. Pack files at `local` paths stay the project's.
-- R-344: New projects require no `Harness-change:` trailer and run no `in-flight` step. Both are opt-in; adopted projects keep theirs.
+- R-344: New projects require no `Harness-change:` trailer. It is opt-in; adopted projects keep theirs.
 - R-346: Condensed rule cards do not ship. The path rule `docs.md` is gone too: the skill `write-docs` holds its rules. A cut needs proof that nothing uses the file.
 - R-347: "How to work" says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
@@ -80,7 +80,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-13: `harness sync` fills placeholders in the template text and never rebuilds the block.
 - R-14: `upgrade --from` takes a folder. A Git ref comes later, cloned to a scratch folder.
 - R-16: `init` ends by printing `harness tools install`. `verify` with no merge base is a first run against an empty base.
-- R-20: Worktree, ledger and lease locations, session ID sources and improvement limits stay as built (design S5 and S6).
+- R-20: Worktree and ledger locations and session ID sources stay as built (design S5 and S6).
 - R-26: `init` writes `packages = "cargo"` when the root packs include rust and the project has units.
 - R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed.
 - R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify --ci` checks the trusted pin.
@@ -115,10 +115,9 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-24: The file walk skips folders with `CACHEDIR.TAG` and nested harness projects.
 - R-28: With an installed runner, the pinned binary judges; core checks and quality come from the default-branch tip, project and policy from the merge base.
 - R-29: `protected-diff` reads the merge-base policy, never the head's. CODEOWNERS names every core path and must be on the default branch first.
-- R-31: `harness trust`, run by a person, pins policy, gates and quality digests for a project without Git.
 - R-32: `.git` at the root means Git. Below another checkout, no VCS only if that checkout ignores the folder or a workspace lists it.
-- R-63: The judging default branch is `origin/HEAD`, else an existing `init.defaultBranch`, `main` or `master`; never the working tree's setting.
-- R-65: `CLAUDECODE`, `HARNESS_AGENT`, `CLAUDE_CODE_*` or `CODEX_*` marks an agent session. There `trust` ignores `XDG_CONFIG_HOME`.
+- R-63: The judging default branch is `origin/HEAD`. A local run without that ref uses the setting of the checked-out branch.
+- R-65: `CLAUDECODE`, `HARNESS_AGENT`, `CLAUDE_CODE_*` or `CODEX_*` marks an agent session.
 - R-67: The runner accepts 40-digit and 64-digit object IDs.
 - R-84: CI judges this repository with the runner built at the merge base.
 - R-103: Without Git, each tier keeps its own snapshot. The first run of a tier checks all files.
@@ -154,7 +153,6 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-247: A nextest pass needs a root total that matches the distinct test names.
 - R-276: `HARNESS_SUPERVISE_LOCAL=1` opts a local `verify` into process-group cleanup.
 - R-297 (owner): A project may set the fast deadline from 1 s to 3600 s; default 480 s; the merge-base value counts.
-- R-298: One local notice may show the first failure early. The final report is authoritative.
 - R-303: A suite-level error with clean cases is UNKNOWN.
 - R-304: `{nextest-junit}` binds a new report store per invocation.
 - R-317: `report_only` covers findings only. A timeout, signal or fault still fails.
@@ -190,13 +188,12 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-245: An invalid or inconsistent Rust test list stops the comparison.
 - R-273: Go race tests run uncached in the full tier for each module.
 - R-274: `init` detects Go modules at the root and to depth two.
-- R-275: Independent sibling Go modules may run race checks in pairs on request.
 - R-319: Rust `code_globs` cover all workspace members' `src`; rule paths use `**/*.rs`.
 - R-323: No platform key, doctest pre-skip, TypeScript de-duplication or Node pin check. The guide documents existing means.
 
 ## CI and runner delivery
 
-- R-30: An explicit `[ci] install_harness` wins. With no install source the CI step fails. `upgrade-check` and `improve` jobs only report.
+- R-30: An explicit `[ci] install_harness` wins. With no install source the CI step fails. The `upgrade-check` job only reports.
 - R-188: CI may restore Rust tools from an image with an independent digest. The normal installer and all checks stay.
 - R-200: Linux may use verified publisher releases before the installer; each needs a project executable hash.
 - R-202: The merge-base runner builds in a new folder, with the `harness-ci` profile if that inherits `release`.
@@ -254,16 +251,13 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 
 - R-23: This repository's harness is hand-written, has no lock and never upgrades itself.
 - R-11: Here, a commit that changes a harness path needs a `Harness-change:` trailer.
-- R-45: The ledger anchor makes a truncation visible until a person deletes the anchor.
+- R-369: Nobody used `ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, the `in-flight` check, `THEIRS` rows, paired Go race runs, the notice socket or the ledger hash chain, so they are gone. `runner/src/retired.rs` keeps each retired command as one line of output and exit 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because a script that still calls them must not go on without a result.
 - R-46: Only the runner writes `verify`, `run`, `hook`, `blocked` and `owner` records. `ledger add` writes notes.
-- R-47: `in-flight` is an opt-in report check. `improve --force` needs a person at a terminal.
-- R-48: `harness upstream` writes a proposal file and never commits or pushes.
-- R-66: An open in-flight entry in the merge-base or working copy stops `improve`.
 - R-85: The template's benefit is measured by the [measurement spec](research/measurement/spec.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
 - R-106: `harness stats` excludes notes and counts distinct PR numbers in first-parent history.
-- R-125: The ledger reports a damaged line and links the next record to its bytes.
+- R-125: The ledger skips a damaged line, and the next record starts on its own line.
 
 ## Not listed
 

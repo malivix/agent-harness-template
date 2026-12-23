@@ -79,7 +79,7 @@ mod tests {
             kind,
             lines: lines.iter().map(|line| (*line).to_owned()).collect(),
         };
-        let report = row("other", RowKind::Report, &["THEIRS another session"]);
+        let report = row("other", RowKind::Report, &["a report"]);
         Failure::write_all(fixture.root(), std::slice::from_ref(&report)).unwrap();
         let path = fixture.root().join(FILE);
         assert!(!path.exists());

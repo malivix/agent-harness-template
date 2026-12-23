@@ -281,15 +281,6 @@ match = ["npm publish --access public", "yarn npm publish", "twine upload dist/x
 not_match = ["npm pack", "uv build", "poetry install"]
 gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
 
-[[command]]
-id = "harness-trust"
-tier = "T3"
-decision = "deny"
-patterns = ["harness trust"]
-reason = "the no-VCS policy pin is a person's act at a terminal (ruling R-31); an agent run may not make it"
-match = ["harness trust"]
-not_match = ["harness verify fast"]
-
 # --------------------------------------------------------------------------------------------
 # Path rules for edit tools. Claude Code enforces them as Edit(...) denies. Codex has no path
 # deny; its workspace-write sandbox keeps `.git` read-only.

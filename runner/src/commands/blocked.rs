@@ -577,7 +577,7 @@ mod tests {
         );
         fixture.write(
             &format!("{archive}/gate.json"),
-            r#"{"tier":"fast","head":null,"clean":false,"code":1,"lines":["REPORT    lint: THEIRS","UNKNOWN   code: no checks"],"steps":[],"staged":false}"#,
+            r#"{"tier":"fast","head":null,"clean":false,"code":1,"lines":["REPORT    lint: 1 finding","UNKNOWN   code: no checks"],"steps":[],"staged":false}"#,
         );
         let report = run_in(fixture.root(), &args(&["stuck"]), NOW).unwrap();
         let text = std::fs::read_to_string(report.lines.last().unwrap()).unwrap();

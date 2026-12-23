@@ -91,16 +91,6 @@ impl Class {
     pub fn is_failure(self) -> bool {
         !matches!(self, Self::Run | Self::OwnerItem | Self::Question)
     }
-
-    /// True when a tool can find every case of the class with no judgement, so a rule for it
-    /// can become a gate (promotion ladder: mechanical becomes a gate).
-    #[must_use]
-    pub fn is_mechanical(self) -> bool {
-        matches!(
-            self,
-            Self::Fmt | Self::Lint | Self::ConfigError | Self::ToolMissing
-        )
-    }
 }
 
 /// What a verify row tells the classifier.
@@ -233,7 +223,5 @@ mod tests {
             Class::ALL.iter().filter(|class| class.is_failure()).count(),
             11
         );
-        assert!(Class::Fmt.is_mechanical());
-        assert!(!Class::TestFail.is_mechanical());
     }
 }

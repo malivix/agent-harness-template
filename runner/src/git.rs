@@ -309,13 +309,6 @@ pub fn origin_head(root: &Path) -> Result<Option<String>, HarnessError> {
         .map(str::to_owned))
 }
 
-/// True when `refs/tags/<name>` exists in the repository at `root`. A name that git would read
-/// as an option, or one git cannot run for, names no tag.
-#[must_use]
-pub fn tag_exists(root: &Path, name: &str) -> bool {
-    ref_exists(root, &format!("refs/tags/{name}"))
-}
-
 /// True when the full ref `name` exists in the repository at `root`.
 fn ref_exists(root: &Path, name: &str) -> bool {
     !name.contains("/-")
@@ -329,34 +322,6 @@ pub fn branch_exists(root: &Path, name: &str) -> bool {
     !name.starts_with('-')
         && (ref_exists(root, &format!("refs/heads/{name}"))
             || ref_exists(root, &format!("refs/remotes/origin/{name}")))
-}
-
-/// The value of `git config init.defaultBranch` at `root`, when it is set.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run.
-pub fn init_default_branch(root: &Path) -> Result<Option<String>, HarnessError> {
-    let output = run(root, &["config", "--get", "init.defaultBranch"])?;
-    let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    Ok((output.status.success() && !value.is_empty()).then_some(value))
-}
-
-/// The default branch that judges a change at `root`, from git alone (review finding 7):
-/// `origin/HEAD`, else the first branch that exists of `init.defaultBranch`, `main` and
-/// `master`, else `main`. No file of the working tree names it, so a branch cannot point the
-/// merge base at itself. **Proposed** (R-63).
-#[must_use]
-pub fn trusted_default_branch(root: &Path) -> String {
-    if let Ok(Some(head)) = origin_head(root) {
-        return head;
-    }
-    let configured = init_default_branch(root).ok().flatten();
-    configured
-        .into_iter()
-        .chain(["main".to_owned(), "master".to_owned()])
-        .find(|name| branch_exists(root, name))
-        .unwrap_or_else(|| "main".to_owned())
 }
 
 /// The object ID of the empty tree in the repository at `root`, by its object format: SHA-1
@@ -426,56 +391,6 @@ pub fn diff(root: &Path, base: &str) -> Result<String, HarnessError> {
     )
 }
 
-/// The text of `git diff <base> <head>`: the commit `head` against `base`, with no working tree
-/// change. The flags are those of [`diff`].
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
-/// [`HarnessError::Usage`] for a revision that starts with `-`.
-pub fn diff_commits(root: &Path, base: &str, head: &str) -> Result<String, HarnessError> {
-    reject_option(base)?;
-    reject_option(head)?;
-    run_ok(
-        root,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            base,
-            head,
-            "--",
-        ],
-    )
-}
-
-/// The paths the commit `head` changed against `base`, with no working tree change. A deleted
-/// path is listed too.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
-/// [`HarnessError::Usage`] for a revision that starts with `-`.
-pub fn changed_commits(root: &Path, base: &str, head: &str) -> Result<Vec<PathBuf>, HarnessError> {
-    reject_option(base)?;
-    reject_option(head)?;
-    let text = run_ok(
-        root,
-        &[
-            "diff",
-            "--name-only",
-            "-z",
-            "--no-renames",
-            base,
-            head,
-            "--",
-        ],
-    )?;
-    Ok(paths(&text).collect::<BTreeSet<_>>().into_iter().collect())
-}
-
 /// The paths of the change a `git commit` is about to make: `git diff --cached --name-only`.
 /// Empty when git fails or nothing is staged. For `--amend` this is the staged change only: the
 /// `commit-msg` hook cannot tell an amend from a new commit, so the paths of `HEAD` are not
@@ -510,68 +425,6 @@ pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
         &["status", "--porcelain", "-z", "--untracked-files=all"],
     )?;
     Ok(text.is_empty())
-}
-
-/// True when `path` in the checkout at `root` has no staged, unstaged or untracked change, by
-/// `git status --porcelain -- <path>`. As in [`is_clean`], an ignored file is not a change.
-/// The neutral `-c` flags keep hooks, `core.fsmonitor` and the attributes file off.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails.
-pub fn is_clean_at(root: &Path, path: &str) -> Result<bool, HarnessError> {
-    let flags = neutral_flags();
-    let mut args: Vec<&str> = flags.iter().map(String::as_str).collect();
-    args.extend([
-        "status",
-        "--porcelain",
-        "-z",
-        "--untracked-files=all",
-        "--",
-        path,
-    ]);
-    let text = run_ok(root, &args)?;
-    Ok(text.is_empty())
-}
-
-/// The tree hash of the folder `path` at `rev`, by `git rev-parse <rev>:<path>`, or `None`
-/// when `rev` holds no such folder.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run, and [`HarnessError::Usage`] for a
-/// `rev` that starts with `-`.
-pub fn tree_of(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
-    object_of(root, rev, path, "tree")
-}
-
-/// The blob hash of the file `path` at `rev`, or `None` when `rev` holds no such file.
-///
-/// # Errors
-///
-/// As [`tree_of`].
-pub fn blob_of(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
-    object_of(root, rev, path, "blob")
-}
-
-/// The hash of `path` at `rev` when that object has the type `kind`.
-fn object_of(
-    root: &Path,
-    rev: &str,
-    path: &str,
-    kind: &str,
-) -> Result<Option<String>, HarnessError> {
-    reject_option(rev)?;
-    // Text after the colon is all path, so the object type is checked on its own.
-    let spec = format!("{rev}:{path}");
-    let output = run(root, &["rev-parse", "--verify", "--quiet", &spec])?;
-    let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    if !output.status.success() || sha.is_empty() {
-        return Ok(None);
-    }
-    let found = run(root, &["cat-file", "-t", &sha])?;
-    let matches = found.status.success() && String::from_utf8_lossy(&found.stdout).trim() == kind;
-    Ok(matches.then_some(sha))
 }
 
 /// The root of the main checkout of the repository at `root`, the parent of the shared
@@ -1035,29 +888,6 @@ pub(crate) fn remove_checkout(root: &Path, path: &Path) -> Result<(), HarnessErr
     run_ok(root, &["worktree", "remove", "--force", text]).map(drop)
 }
 
-/// Removes the linked worktree at `path`, with any change in it, and prunes its record.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails.
-pub fn worktree_remove(root: &Path, path: &Path) -> Result<(), HarnessError> {
-    if path.exists() {
-        remove_checkout(root, path)?;
-    } else {
-        path_arg(path)?;
-    }
-    worktree_prune(root)
-}
-
-/// True when `root` is in a git repository.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run.
-pub fn is_checkout(root: &Path) -> Result<bool, HarnessError> {
-    Ok(run(root, &["rev-parse", "--git-dir"])?.status.success())
-}
-
 /// A missing marker means Git setup can come later. If a marker exists,
 /// require an empty prefix inside a worktree. An incomplete `.git` folder
 /// can still make Git resolve the parent repository.
@@ -1133,15 +963,6 @@ fn can_run(path: &Path) -> bool {
 pub fn set_hooks_path(root: &Path, path: &str) -> Result<(), HarnessError> {
     reject_option(path)?;
     run_ok(root, &["config", "core.hooksPath", path]).map(drop)
-}
-
-/// Prunes the record of each linked worktree whose folder is gone.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails.
-pub fn worktree_prune(root: &Path) -> Result<(), HarnessError> {
-    run_ok(root, &["worktree", "prune"]).map(drop)
 }
 
 #[cfg(test)]

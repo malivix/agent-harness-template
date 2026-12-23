@@ -5,9 +5,7 @@
 //! One test walks the whole story, because each step reads what the one before wrote:
 //! one report with a section per repo; `workon` refuses the no-git repo and makes a worktree
 //! of the git repo; a failing commit in that worktree is a `FAIL` attributed to
-//! `repo-a@fix/subtract`; the ledger holds the failures and its chain verifies; `improve`
-//! proposes a reproduction after two failures on one commit; `owner-queue ask` prints one
-//! question.
+//! `repo-a@fix/subtract`; the ledger holds the failures; `owner-queue ask` prints one question.
 
 #[cfg(test)]
 mod support;
@@ -133,7 +131,7 @@ mod tests {
         first_report_has_a_section_per_repo(&home, &root);
         let tree = workon_makes_a_worktree_of_the_git_repo_only(&home, &root);
         a_failing_commit_fails_its_worktree_twice(&home, &root, &tree);
-        ledger_holds_and_improve_proposes(&home, &root);
+        ledger_holds_both_failures(&root);
         owner_gets_one_question(&home, &root);
     }
 
@@ -190,9 +188,7 @@ mod tests {
         }
     }
 
-    fn ledger_holds_and_improve_proposes(home: &Path, root: &Path) {
-        let (chain, chain_text) = harness(home, root, &["ledger", "verify"]);
-        assert_eq!(chain.status.code(), Some(0), "{chain_text}");
+    fn ledger_holds_both_failures(root: &Path) {
         let ledger = std::fs::read_to_string(root.join(".harness/ledger/verify.jsonl")).unwrap();
         assert_eq!(
             ledger.matches("\"class\":\"test-fail\"").count(),
@@ -201,27 +197,6 @@ mod tests {
         );
         assert!(ledger.contains("\"repo\":\"repo-a\""), "{ledger}");
         assert!(ledger.contains("\"session\":\"accept-1\""), "{ledger}");
-
-        let (improve, improve_text) = harness(home, root, &["improve"]);
-        assert_eq!(improve.status.code(), Some(0), "{improve_text}");
-        assert!(
-            improve_text.contains("1 proposals written"),
-            "{improve_text}"
-        );
-        let proposals: Vec<PathBuf> = std::fs::read_dir(root.join("docs/harness/proposals"))
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        assert_eq!(proposals.len(), 1);
-        let proposal = std::fs::read_to_string(&proposals[0]).unwrap();
-        assert!(proposal.contains("Rule: QM-38"), "{proposal}");
-        assert!(proposal.contains("## Prediction"), "{proposal}");
-        assert!(proposal.contains("Ladder: reproduce"), "{proposal}");
-        assert!(proposal.contains("one commit"), "{proposal}");
-        assert!(
-            !proposal.contains("Write `QM-38` down as a rule"),
-            "{proposal}"
-        );
     }
 
     fn owner_gets_one_question(home: &Path, root: &Path) {

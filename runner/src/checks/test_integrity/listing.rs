@@ -161,16 +161,6 @@ fn nextest_at(root: &Path, tools_root: &Path, path: &OsStr) -> Result<Command, H
     Ok(command)
 }
 
-/// Runs `cargo nextest list --locked --workspace --message-format json` in `dir`.
-/// Use the pinned tools of the main checkout of `root`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when cargo-nextest cannot run or fails.
-pub fn nextest_list(root: &Path, dir: &Path) -> Result<String, HarnessError> {
-    run_list(nextest(root)?, dir, None)
-}
-
 pub(super) fn list_with_deadline(
     root: &Path,
     main: Option<&Path>,
@@ -184,7 +174,7 @@ fn run_list(
     dir: &Path,
     deadline: Option<Deadline>,
 ) -> Result<String, HarnessError> {
-    // Match test-all and accept even when Cargo selects only a root package or default members.
+    // Match test-all even when Cargo selects only a root package or default members.
     let args = [
         "list",
         "--locked",

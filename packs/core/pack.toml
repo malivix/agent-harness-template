@@ -20,11 +20,6 @@ build_inputs = []
 id = "commits"
 check = "commits"
 
-# The report-only `in-flight` check (design D-7 item 5) is no default step (R-344): it reads
-# docs/harness/in-flight.md, which a default install does not have, so it could only report
-# nothing. A project that keeps that file adds the step and its QM-91.in-flight row by hand,
-# as the docs pack's docs/improve.md ("One change in flight") shows.
-
 [[gates.fast]]
 id = "agents-md"
 check = "agents-md"

@@ -16,7 +16,7 @@ Use these locations, headers and formats for project documents. Only the owner c
 | `docs/runbooks/` | Numbered procedures, a `README.md` index |
 | `docs/research/{topics,tools,spikes}/` | Research notes, tool facts and spike notes |
 | `docs/product/`, `docs/architecture/` | Scope and roadmap, architecture and contracts |
-| `docs/quality/history.jsonl` | Quality history. The ratchet writes it from the first run. |
+| `docs/quality/history.jsonl` | Quality history. The project's own ratchet step writes it. |
 | `docs/owner-queue.md` | T3 items waiting for the owner ([autonomy tiers](agent-conduct.md#autonomy-tiers)) |
 | Root `README.md`, `SECURITY.md`, `THREATS.md` | Documents for people and the threat model ([SEC-01](security.md#sec-01-each-trust-boundary-has-a-threat-entry)) |
 | Source doc comments | API docs, in the format of the pack supplement |

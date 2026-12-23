@@ -198,7 +198,7 @@ fn one() -> u32 {
 }
 
 /// The job IDs the generated workflow writes itself; a `[[ci.jobs]]` row may not take one.
-const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "improve", "scheduled"];
+const FIXED_JOBS: &[&str] = &["fast", "full", "upgrade-check", "scheduled"];
 
 impl Ci {
     /// Checks the `[ci]` values that `sync` writes into the workflow: no line break or control

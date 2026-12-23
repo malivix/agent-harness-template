@@ -368,25 +368,21 @@ Between the merges, `generated-drift` can fail on new branches. To avoid this ga
 
 **Other decisions.** Answer pending T3 items together. Accept or reject plans and ADRs. Only you do T4 actions.
 
-**Without Git**, review the policy, gates and quality files. Then run `harness trust` at a terminal to pin their digests (R-31).
-While they match, verification reports `no VCS, policy pinned`. Without a pin, the result is advisory.
+**Without Git**, review the policy, gates and quality files. The result is advisory: the checks that need history report `SKIP`.
 
 ## 6. The harness improves itself
 
 ```bash
-harness ledger verify
-harness improve --max 0
+harness ledger list
 harness stats
 ```
 
-The runner records verification results and blocked work in `.harness/ledger/`. A hash chain and an anchor show accidental changes; a local writer can change both.
+The runner appends verification results and blocked work to `.harness/ledger/`, one JSON object per line. `harness ledger add` accepts notes only.
 Git ignores the ledger, so run the analysis where the records are. An empty result in CI says nothing about local failures.
 
-- `harness improve` writes at most three proposals to `docs/harness/proposals/`. Use `--max N` and `--since YYYY-MM-DD` to limit it, and `--max 0` to look only.
-- Each proposal covers one change, with evidence, a prediction and a check date. It changes no policy. Confirm that repeated failures are independent before you add a rule.
-- Give each new check a planted fault and the closest valid input. Start it as a report.
-- An open entry in `docs/harness/in-flight.md` stops new proposals. The `in-flight` check is opt-in (R-344); see [improve.md](../../packs/docs/project/docs/improve.md#one-change-in-flight).
-- To propose a runner change, use `harness upstream <proposal> --to <template-dir>`. It writes a file and never pushes.
+- Confirm that two failures of one class and step are independent before you propose a rule, gate or fix.
+- Give each new check a planted fault and the closest valid input. Start it as a report. Keep one harness change open at a time.
+- A runner change belongs in the template repository.
 - `harness stats` shows rates per session and per merged pull request. Below ten cases it says `not enough data`.
 
 ## 7. Upgrade a project
@@ -448,4 +444,4 @@ Then compare the file with the version you expect. An edit that you never staged
 ## 10. Commands
 
 The README lists the [everyday commands](../../README.md#everyday-commands). `harness --help` lists all of them, and `harness <command> --help` gives the options.
-`harness lease take|release|list` reserves paths for a session. `harness check <id>` runs one built-in check.
+`harness check <id>` runs one built-in check.

@@ -1,11 +1,8 @@
-//! `harness ledger verify|add|list`: the ledger of design D-7 item 1 (see [`crate::ledger`]).
+//! `harness ledger add|list`: the ledger of design D-7 item 1 (see [`crate::ledger`]).
 //!
-//! - `verify` checks the hash chain of every kind file and the tail anchor; a break, a
-//!   truncation or a missing kind file exits 1.
 //! - `add [--kind note] --check <id> --class <class> [--rule <ID>]... --summary "<text>"`
 //!   appends one `note` record: an agent's own note. Only the runner writes the other kinds
-//!   (`verify`, `run`, `hook`, `blocked`, `owner`), so an agent cannot forge the evidence
-//!   `improve` reads (finding S10).
+//!   (`verify`, `run`, `blocked`, `owner`), so a note never counts as a run (finding S10).
 //! - `list [--kind <kind>]` prints one line per record.
 
 use std::ffi::OsString;
@@ -15,7 +12,7 @@ use super::Report;
 use crate::exit::{ExitCode, HarnessError};
 use crate::ledger::{self, Class, Entry};
 
-pub(super) const USAGE: &str = "usage: harness ledger verify | list [--kind <kind>] | add [--kind note] \
+pub(super) const USAGE: &str = "usage: harness ledger list [--kind <kind>] | add [--kind note] \
                      --check <id> --class <class> [--rule <ID>]... --summary \"<text>\"";
 
 fn usage(text: &str) -> HarnessError {
@@ -42,7 +39,6 @@ pub fn here() -> Result<PathBuf, HarnessError> {
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let root = here()?;
     match args.split_first() {
-        Some((verb, [])) if verb == "verify" => Ok(verify(&root)),
         Some((verb, rest)) if verb == "list" => list(&root, rest),
         Some((verb, rest)) if verb == "add" => {
             let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
@@ -61,22 +57,6 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         }
         _ => Err(usage("unknown ledger command")),
     }
-}
-
-fn verify(root: &std::path::Path) -> Report {
-    let (faults, checked) = ledger::verify_chain(root);
-    let mut lines = faults.clone();
-    let code = if faults.is_empty() {
-        lines.push(format!("ledger: chain holds; {checked} records checked"));
-        ExitCode::Success
-    } else {
-        lines.push(format!(
-            "ledger: chain broken; {} faults in {checked} records",
-            faults.len()
-        ));
-        ExitCode::Failed
-    };
-    Report { lines, code }
 }
 
 fn list(root: &std::path::Path, args: &[String]) -> Result<Report, HarnessError> {
@@ -248,27 +228,5 @@ mod tests {
         )
         .unwrap_err();
         parse_add(&words(&["--kind"]), &[], 0).unwrap_err();
-    }
-
-    #[test]
-    fn verify_reports_a_broken_chain() {
-        let fixture = crate::fixture::Fixture::new("ledger_cmd_verify");
-        let mut entry = Entry::new("hook", "x", Class::PolicyDeny, 0);
-        entry.summary = "denied".to_owned();
-        ledger::append(fixture.root(), &entry).unwrap();
-        ledger::append(fixture.root(), &entry).unwrap();
-        assert_eq!(verify(fixture.root()).code, ExitCode::Success);
-        let path = fixture.root().join(".harness/ledger/hook.jsonl");
-        let text = std::fs::read_to_string(&path).unwrap();
-        std::fs::write(&path, text.replacen("denied", "DENIED", 1)).unwrap();
-        let report = verify(fixture.root());
-        assert_eq!(report.code, ExitCode::Failed);
-        assert!(
-            report
-                .lines
-                .last()
-                .unwrap()
-                .contains("chain broken; 1 faults in 2")
-        );
     }
 }

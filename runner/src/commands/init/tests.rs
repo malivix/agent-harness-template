@@ -484,11 +484,14 @@ fn go_ci_installs_only_the_pack_tools_once() {
     for name in ["golangci-lint", "gotestsum", "govulncheck"] {
         assert!(tools.contains(&format!("[tool.{name}]")));
     }
-    for file in ["ci", "scheduled"] {
+    for (file, installs) in [("ci", 2), ("scheduled", 1)] {
         let workflow = read(&fixture, &format!(".github/workflows/{file}.yml"));
         assert!(!workflow.contains("components:"), "{file}");
         assert!(!workflow.contains("run: go install "), "{file}");
         assert!(workflow.contains("rust-toolchain@"));
-        assert_eq!(workflow.matches("run: harness tools install").count(), 2);
+        assert_eq!(
+            workflow.matches("run: harness tools install").count(),
+            installs
+        );
     }
 }

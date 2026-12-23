@@ -168,13 +168,12 @@ fn apply_fixed(env: &mut Env, own: &BTreeMap<String, String>, system: System) {
     }
 }
 
-/// A nested verifier has its own reader. Never pass the calling run's listener
-/// or the review token through project prefixes or exact step names.
+/// Never pass the review token through project prefixes or exact step names.
 fn passes_through(name: &OsStr, passthrough: &[String]) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
-    if name.eq_ignore_ascii_case("GH_TOKEN") || name.eq_ignore_ascii_case("HARNESS_NOTICE_SOCKET") {
+    if name.eq_ignore_ascii_case("GH_TOKEN") {
         return false;
     }
     passthrough

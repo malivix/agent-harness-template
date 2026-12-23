@@ -185,10 +185,7 @@ A pending marker prevents the use of the new snapshot for a skip.
 If the snapshot is pending or unreadable, the runner repeats eligible checks across the selected units.
 A step that requires Git still reports SKIP. A focused retry leaves the snapshot unchanged.
 
-A person runs `harness trust` at a terminal to record digests of `policy.toml`, `gates.toml` and `quality.toml`.
-The record stays in the user's configuration directory. Its protection depends on the agent's write access there.
-When the digests match, `verify` reports `no VCS, policy pinned`.
-A missing record or a mismatch gives `advisory: no VCS, policy not pinned` (R-31).
+Without Git, `verify` ends with `advisory: no VCS`. R-369 removed the digest pin.
 
 Inside a Git checkout, the runner rejects a nested root without Git except in two cases (R-32).
 The checkout ignores the folder or a workspace lists it as a repository.
@@ -297,6 +294,7 @@ A helper rename cannot explain a missing test.
 **Retired hooks.** R-92 and R-93 removed agent hooks, pack rules for formatting and linting, and the `fails-first` step (QM-213).
 `harness sync` removes earlier harness agent hooks and keeps project hooks. Git hooks and static permission rules remain.
 For older settings, `harness hook <name>` exits with code 0 and takes no action.
+[One table](../runner/src/retired.rs) holds every retired command and check ID (R-369). Each prints one line and exits 0, or 2 where the exit code was a verdict.
 
 ### D-6 Autonomy by reversibility
 
@@ -330,7 +328,7 @@ The design favors a sandbox where the agent supports one.
 Codex defaults to `workspace-write` with network access, `on-request` approval and `auto_review`.
 Claude Code runs shell commands in its own sandbox (R-384).
 Project settings can override these defaults (R-95).
-Local permission rules, Git hooks, the ledger and `harness trust` can prevent or reveal mistakes.
+Local permission rules, Git hooks and the ledger can prevent or reveal mistakes.
 A local agent with write access can change these controls.
 
 **Parity limit.** The [parity test](../runner/src/policy/parity.rs) checks generated rules for core alone and core with Rust.
@@ -378,10 +376,9 @@ Each new item starts as a report in CI or a scheduled job.
 
 1. **Ledger.** The runner appends records to `.harness/ledger/*.jsonl`.
    The design covers verification failures, `blocked` calls and near misses.
-   Rules assign failure classes from a fixed list. Each record links to the previous record of its kind by hash.
-2. **Proposals.** A scheduled `harness improve` reads the ledger and writes at most N proposals.
-   Each proposal names one change by rule ID and predicts a result to check later.
-   The defaults are three proposals and a check date 14 days later (R-20).
+   Rules assign failure classes from a fixed list.
+2. **Proposals.** An agent or a person reads the ledger files and proposes one change by rule ID.
+   The proposal predicts a result to check later. R-369 removed the command that wrote proposals.
 3. **Promotion ladder.**
    - Fix a cause that occurs once.
    - Write a rule or check for a cause that occurs twice.
@@ -424,7 +421,7 @@ Each new item starts as a report in CI or a scheduled job.
    - A pull request must not change the check that grades it.
    - Only one harness change can be in progress at a time.
 6. **Scope.** Agents can improve settings, packs, skills, rules and documentation in the workspace.
-   Engine changes belong in this template repository. `harness upstream` exports a proposal.
+   Engine changes belong in this template repository.
 7. **Measures.** Track interventions per merged pull request and questions per session.
    Measure the fraction of planted defects that checks detect. Keep the defect set outside the agent's context.
    Apply minimum sample sizes when reporting results.
@@ -432,7 +429,6 @@ Each new item starts as a report in CI or a scheduled job.
 **Implementation limits.** The [improvement guide](../packs/docs/project/docs/improve.md) describes the commands and the evidence each records.
 
 - Git ignores the local ledger. A fresh scheduled job does not restore history from earlier jobs.
-  In a linked worktree, proposal files can go to the main checkout.
 - A failed scheduled job links to its run in the job summary (R-277).
   Check the repository setting before opening an issue. Only a successful read of `false` disables the alert.
   Keep the original job failure. Never copy gate output into the issue or summary.
@@ -441,14 +437,10 @@ Each new item starts as a report in CI or a scheduled job.
   Suppress raw tool output there. Keep the check result even if the positions are unavailable.
   Keep v1 when it fits. Otherwise use line differences with a checksum within the same limits.
   Resolve positions locally against the recorded Git commit with `harness link-locations` (R-283).
-- Within each repository, the runner groups failures by class and rule ID. It uses the step ID if the rule ID is missing.
-  It counts a clean commit once. Without one, it counts a named session once. Unidentified attempts cannot establish recurrence.
-  A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.
+- A session can contain several tasks. A task can span several commits. Confirm the cause before adoption.
 - The ledger distinguishes clean passes from warnings, reports and missing evidence.
   A full command with `--report-only` leaves no gate record or run history.
-- After ten or more clean executions and no other recorded outcome in the period, `improve` can propose a planted test.
-  The runner has no verified source for a missed planted fault. It leaves retirement pending.
-- `improve` writes proposals. It cannot adopt a change. The opt-in `in-flight` check reports overlapping work (no default step since R-344).
+- The runner has no verified source for a missed planted fault.
 - `harness stats` counts owner items and `blocked` records as interventions.
   It counts distinct PR numbers per repository in first-parent squash and merge subjects.
   It excludes agent notes. Only events with a named session contribute to session rates.

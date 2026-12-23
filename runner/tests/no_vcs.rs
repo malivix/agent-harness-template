@@ -1,7 +1,6 @@
 //! `harness verify` in a folder with no git (design D-4): history checks are SKIP "no VCS",
-//! never PASS; the verdict says "advisory: no VCS, policy not pinned" until a person pins the
-//! policy with `harness trust` (ruling R-31), then "no VCS, policy pinned"; a green run writes
-//! the snapshot, and the next run's change set starts there.
+//! never PASS; the verdict says "advisory: no VCS"; a green run writes the snapshot, and the
+//! next run's change set starts there.
 
 #[cfg(test)]
 mod support;
@@ -12,7 +11,7 @@ mod tests {
     use harness_runner::scaffold::source::own_repo;
 
     use std::fmt::Write as _;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::{Command, Output};
 
     const GATES: &str = r#"version = 1
@@ -76,49 +75,27 @@ tool = "sh"
         root
     }
 
-    /// The user config folder of the runs: beside the project, never the real one.
-    fn config_home(root: &Path) -> PathBuf {
-        root.with_extension("config")
-    }
-
     fn verify(root: &Path) -> (Output, Vec<String>) {
-        let (output, lines, advisory) = verify_with_note(root);
-        assert_eq!(advisory, "advisory: no VCS, policy not pinned");
+        let (output, lines, advisory) = verify_tier(root, &["fast"]);
+        assert_eq!(advisory, "advisory: no VCS");
         (output, lines)
     }
 
-    /// The run, its `gate.json` lines and its `advisory` note.
-    /// `harness` with no agent session variable of the outer process, as a person runs it:
-    /// an agent session ignores `XDG_CONFIG_HOME` for the pin (review finding 11).
-    fn as_person() -> Command {
+    /// `harness` without the setting that defers CI checks.
+    fn harness() -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
-        own_repo(&mut command);
-        for (key, _) in std::env::vars_os() {
-            let name = key.to_string_lossy();
-            if name == "CLAUDECODE"
-                || name == "HARNESS_CI_UNAVAILABLE"
-                || name == "HARNESS_AGENT"
-                || name.starts_with("CLAUDE_CODE_")
-                || name.starts_with("CODEX_")
-            {
-                command.env_remove(&key);
-            }
-        }
+        own_repo(&mut command).env_remove("HARNESS_CI_UNAVAILABLE");
         command
     }
 
-    fn verify_with_note(root: &Path) -> (Output, Vec<String>, String) {
-        verify_tier(root, &["fast"])
-    }
-
+    /// The run, its `gate.json` lines and its `advisory` note.
     fn verify_tier(root: &Path, args: &[&str]) -> (Output, Vec<String>, String) {
-        let output = as_person()
+        let output = harness()
             .arg("verify")
             .args(args)
             .current_dir(root)
             .env_remove("GITHUB_ACTIONS")
             .env_remove("CI")
-            .env("XDG_CONFIG_HOME", config_home(root))
             .output()
             .unwrap();
         let run = std::fs::read_dir(root.join(".artifacts/verify"))
@@ -170,11 +147,10 @@ timeout_s = 5
 "#,
         );
         write(&root, "write.sh", "echo started > started");
-        let output = as_person()
+        let output = harness()
             .current_dir(&root)
             .env_remove("CI")
             .env_remove("GITHUB_ACTIONS")
-            .env("XDG_CONFIG_HOME", config_home(&root))
             .args(["verify", "fast"])
             .output()
             .unwrap();
@@ -517,8 +493,7 @@ ln {option} "$PWD/source.xml" "$1""#
     #[cfg(unix)]
     fn verify_pins(root: &Path) -> std::process::Output {
         std::fs::write(root.join("calls"), "").unwrap();
-        as_person()
-            .env("XDG_CONFIG_HOME", config_home(root))
+        harness()
             .current_dir(root)
             .env("GH_TOKEN", "synthetic")
             .env("CI", "true")
@@ -636,13 +611,7 @@ echo fake 1.2.3
     #[test]
     fn binary_digest_change_blocks_doctor_before_the_probe() {
         let (root, digest) = binary_project("changed_digest_doctor");
-        let doctor = || {
-            as_person()
-                .current_dir(&root)
-                .arg("doctor")
-                .output()
-                .unwrap()
-        };
+        let doctor = || harness().current_dir(&root).arg("doctor").output().unwrap();
         let output = doctor();
         assert_eq!(output.status.code(), Some(4), "{output:?}");
         assert!(!root.join("invocations").exists());
@@ -739,7 +708,7 @@ vcs = "none"
 probes = [["sh", "-c", 'if [ "${GH_TOKEN+x}" = x ]; then echo exposed; else echo private; fi']]
 "#,
         );
-        let output = as_person()
+        let output = harness()
             .current_dir(&root)
             .env("GH_TOKEN", "synthetic")
             .arg("doctor")
@@ -841,11 +810,10 @@ timeout_s = 5
             .1
             .replace("build", "database");
         write(&root, "harness/quality.toml", &format!("{QUALITY}{row}"));
-        let mut command = as_person();
+        let mut command = harness();
         command
             .current_dir(&root)
             .args(["verify", "fast"])
-            .env("XDG_CONFIG_HOME", config_home(&root))
             .env("SHARED_MODE", "trial")
             .env("GH_TOKEN", "synthetic-review-marker")
             .env("MODE", "parent")
@@ -963,12 +931,11 @@ test -f .artifacts/release";
         );
         let run = |name| {
             let err = std::fs::File::create(root.join(name)).unwrap();
-            as_person()
+            harness()
                 .args(["verify", "fast", "--step", "build"])
                 .current_dir(&root)
                 .env_remove("CI")
                 .env_remove("GITHUB_ACTIONS")
-                .env("XDG_CONFIG_HOME", config_home(&root))
                 .stdout(std::process::Stdio::piped())
                 .stderr(err)
                 .spawn()
@@ -1037,10 +1004,9 @@ test -f .artifacts/release";
         let (output, lines, _) = verify_tier(&root, &["fast", "--step", "build"]);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(row(&lines, "build").starts_with("FAIL"));
-        let report = as_person()
+        let report = harness()
             .args(["blocked", "synthetic diagnostic"])
             .current_dir(&root)
-            .env("XDG_CONFIG_HOME", config_home(&root))
             .output()
             .unwrap();
         assert!(report.status.success(), "{report:?}");
@@ -1096,10 +1062,9 @@ test -f .artifacts/release";
                 "{GATES}\n[[fast]]\nid = \"release\"\ncheck = \"links\"\ndefer_to_ci = true\n"
             ),
         );
-        let output = as_person()
+        let output = harness()
             .args(["verify", "fast"])
             .current_dir(&root)
-            .env("XDG_CONFIG_HOME", config_home(&root))
             .env("HARNESS_CI_UNAVAILABLE", "1")
             .output()
             .unwrap();
@@ -1164,41 +1129,6 @@ test -f .artifacts/release";
         assert_eq!(std::fs::read(snapshot).unwrap(), before);
     }
 
-    /// N15: a person's pin of the policy, gates and quality files turns the verdict into
-    /// "no VCS, policy pinned"; a later edit of a pinned file makes it advisory again.
-    #[test]
-    fn a_pinned_policy_changes_the_verdict_until_it_is_edited() {
-        let root = folder("pinned");
-        let home = config_home(&root);
-        harness_runner::trust::write(&home, &root).unwrap();
-        let (output, _, note) = verify_with_note(&root);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert_eq!(note, "no VCS, policy pinned", "{stdout}");
-        assert!(stdout.contains("; no VCS, policy pinned"), "{stdout}");
-        write(
-            &root,
-            "harness/quality.toml",
-            &format!("{QUALITY}\n# looser\n"),
-        );
-        let (_, _, edited) = verify_with_note(&root);
-        assert_eq!(edited, "advisory: no VCS, policy not pinned");
-    }
-
-    /// `harness trust` is for a person: a run with no terminal is refused.
-    #[test]
-    fn trust_refuses_an_agent_run() {
-        let root = folder("trust-agent");
-        let output = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
-            .arg("trust")
-            .current_dir(&root)
-            .env("XDG_CONFIG_HOME", config_home(&root))
-            .stdin(std::process::Stdio::null())
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(2));
-        assert!(!config_home(&root).exists());
-    }
-
     fn row<'a>(lines: &'a [String], id: &str) -> &'a str {
         lines
             .iter()
@@ -1214,7 +1144,10 @@ test -f .artifacts/release";
         assert_eq!(output.status.code(), Some(0), "{stdout}{lines:?}");
         assert!(row(&lines, "commits").starts_with("SKIP"), "{lines:?}");
         assert!(row(&lines, "commits").ends_with("no VCS"), "{lines:?}");
-        assert!(row(&lines, "fails-first").ends_with("no VCS"), "{lines:?}");
+        assert!(
+            row(&lines, "fails-first").contains("retired step"),
+            "{lines:?}"
+        );
         assert!(row(&lines, "build").starts_with("PASS"), "{lines:?}");
         assert!(stdout.contains("; advisory: no VCS"), "{stdout}");
         assert!(root.join(".harness/state/snapshot.json").is_file());
@@ -1429,12 +1362,11 @@ when_changed = ["src/**"]
         let root = folder("snapshot_error");
         let gates = GATES.replace("test ! -f broken", "mkdir -p .harness/state/snapshot.json");
         write(&root, "harness/gates.toml", &gates);
-        let output = as_person()
+        let output = harness()
             .args(["verify", "fast"])
             .current_dir(&root)
             .env_remove("CI")
             .env_remove("GITHUB_ACTIONS")
-            .env("XDG_CONFIG_HOME", config_home(&root))
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(4), "{output:?}");
@@ -1539,12 +1471,11 @@ when_changed = ["src/**"]
             "version = 1\n[[repo]]\npath = \"child\"\n",
         );
         let run = |tier: &str| {
-            let out = as_person()
+            let out = harness()
                 .args(["verify", tier])
                 .current_dir(workspace)
                 .env_remove("CI")
                 .env_remove("GITHUB_ACTIONS")
-                .env("XDG_CONFIG_HOME", config_home(workspace))
                 .output()
                 .unwrap();
             assert!(out.status.success(), "{out:?}");

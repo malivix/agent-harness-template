@@ -98,10 +98,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
             )));
         }
     }
-    // A provisional step label cannot identify a checkout in a workspace.
-    let vars: Vec<(OsString, OsString)> = std::env::vars_os()
-        .filter(|(key, _)| key != "HARNESS_NOTICE_SOCKET")
-        .collect();
+    let vars: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let mut sections = Vec::new();
     for repo in workspace.repos() {
         let named = selection.all || selection.names.contains(&repo.name);

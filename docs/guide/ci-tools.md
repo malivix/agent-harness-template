@@ -124,7 +124,6 @@ tool_install = "tier"
 | --- | --- | --- |
 | fast | `setup_fast` | `--tier fast` |
 | full | `setup_full` | `--tier full` |
-| improve | No extra commands | `--skip-scheduled` |
 | scheduled | No extra commands | All pins |
 
 Each entry runs in its own shell before installation. Upgrade checks install only the runner.
@@ -227,30 +226,6 @@ Each run started a new server on the same local cache and used empty Cargo outpu
 | Repaired | 16/16 each | 1.60, 1.64 |
 
 The listing kept the same test on every successful run. Measure the actual worker separately.
-
-### Read one early result locally
-
-**Experimental (R-298).** An agent can start a read-only diagnosis during
-`harness verify fast` on Unix. Wait for the final gate before editing or reporting a result.
-A cancelled run can send a notice and leave no gate.
-
-1. Bind a fresh Unix datagram socket in a private folder for this run.
-2. Set `HARNESS_NOTICE_SOCKET` to its absolute path for this child only.
-3. Read at most one datagram while the child runs. Expect a line such as
-   `provisional FAIL lint` or `provisional UNKNOWN test`. A long ID becomes
-   `#N` and a unit becomes `@#N`. Count started steps from one.
-4. Close the socket and discard unread messages when the child exits. Use the
-   exit code and final report. A missing notice says nothing about the result.
-
-The runner sends no findings or paths. It omits report-only steps, CI, other
-tiers and workspace commands. Child checks cannot inherit the address through
-`env_passthrough`. With a session ID, the runner withholds failures that
-another session could own. An unavailable reader can leave `notice.loss` in
-the run folder. The runner does not wait for a reply or retry delivery.
-
-Run the [listener test](../../runner/tests/fast_budget/notice.rs) from the template root on Unix.
-Use `(cd runner && cargo test --locked --offline --test fast_budget notice)`.
-Expect `4 passed` in the summary.
 
 ### Diagnose timeouts
 
@@ -386,8 +361,8 @@ The default is `false`. A [required binary](#require-a-verified-runner) still st
 
 | Job | Verified copy | Miss |
 | --- | --- | --- |
-| Fast, full and improve without a Rust pack or components | No Rust setup | Install Rust and build |
-| Fast, full and improve with Rust or components | Install Rust | Install Rust and build |
+| Fast and full without a Rust pack or components | No Rust setup | Install Rust and build |
+| Fast and full with Rust or components | Install Rust | Install Rust and build |
 | Upgrade check | No Rust setup | Install Rust and build |
 | Scheduled checks | Install Rust for the link checker | Install Rust and build |
 
@@ -424,7 +399,7 @@ If the copy is missing, restore it first. The rollback PR still uses the previou
 | Job | Rust setup with a required binary |
 | --- | --- |
 | Upgrade check | None |
-| Fast, full and improve | Only for a Rust pack or requested components |
+| Fast and full | Only for a Rust pack or requested components |
 | Scheduled checks | Keep Cargo for the core link checker |
 
 For custom Cargo tools in PR jobs, provide Cargo on the worker or specify the required components.
@@ -435,7 +410,7 @@ The [Go pack](../../packs/go/standards/go.md#3-tools) pins both tools and the li
 ## Restore only the template tools
 
 **Proposed (R-257).** Use this option on a prepared worker with a [required binary](#require-a-verified-runner).
-Fast, full, scheduled and improve can read only the pinned `tools/` folder.
+Fast, full and scheduled can read only the pinned `tools/` folder.
 Upgrade-check still clones the template. All jobs keep the same binary checks.
 
 1. Upgrade to a runner that generates this option. Use the same revision in CI.
@@ -444,14 +419,14 @@ Upgrade-check still clones the template. All jobs keep the same binary checks.
    Check that the worker has `git restore` and that the mirror has the reviewed commit.
 3. Check the setup commands. Leave the option off if they need Git history or other template files.
 4. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` in an isolated worker pool. Run both workflows with fresh job folders.
-   Check that all five jobs ran in this pool.
-   Expect `restored the pinned runner` in all five install logs.
+   Check that all four jobs ran in this pool.
+   Expect `restored the pinned runner` in all four install logs.
 
 Check the install step output and the contents of `$RUNNER_TEMP/harness-runner`.
 
 | Jobs | Extra output | Expected files |
 | --- | --- | --- |
-| Fast, full, scheduled and improve | `restored pinned tools without a clone` | `tools/` only |
+| Fast, full and scheduled | `restored pinned tools without a clone` | `tools/` only |
 | Upgrade-check | None | Full checkout including `.git/`, `tools/` and `runner/` |
 
 Set the variable to `0` or unset it to resume full clones.

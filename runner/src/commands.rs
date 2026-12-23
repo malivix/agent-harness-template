@@ -1,25 +1,17 @@
 //! Parses the command line by hand and runs the command it names.
 
-pub mod accept;
-pub mod bench;
 mod blocked;
 mod check_harness;
 mod commit_msg;
 pub mod doctor;
-mod improve;
 pub mod init;
-mod lease;
 pub mod ledger_cmd;
 mod owner_queue;
-mod pinned;
-pub mod ratchet_update;
 mod stats;
 pub mod sync;
 mod tool_probe;
 pub mod tools_install;
-mod trust_cmd;
 pub mod upgrade;
-mod upstream;
 pub mod verify;
 mod workon;
 mod workspace_cmd;
@@ -29,10 +21,9 @@ pub(crate) use check_harness::problem_line;
 use crate::exit::{ExitCode, HarnessError};
 
 /// The usage line for an unknown or missing command.
-const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|pinned|\
-                     workon|commit-msg|blocked|ratchet|bench|\
-                     accept|init|sync|upgrade|workspace|lease|ledger|improve|\
-                     owner-queue|link-locations|stats|upstream|trust|version|help> ...";
+const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|\
+                     workon|commit-msg|blocked|init|sync|upgrade|workspace|ledger|\
+                     owner-queue|link-locations|stats|version|help> ...";
 
 const BUILD: &str = env!("HARNESS_BUILD_REVISION");
 
@@ -65,24 +56,16 @@ fn help(name: &str) -> Result<Report, HarnessError> {
         "verify" => verify::USAGE,
         "doctor" => doctor::USAGE,
         "tools" => tools_install::USAGE,
-        "pinned" => pinned::USAGE,
         "workon" => workon::USAGE,
         "commit-msg" => commit_msg::USAGE,
         "blocked" => blocked::USAGE,
-        "ratchet" => ratchet_update::USAGE,
-        "bench" => bench::USAGE,
-        "accept" => accept::USAGE,
         "workspace" => workspace_cmd::USAGE,
-        "lease" => lease::USAGE,
         "ledger" => ledger_cmd::USAGE,
-        "improve" => improve::USAGE,
         "owner-queue" => owner_queue::USAGE,
         "stats" => stats::USAGE,
-        "upstream" => upstream::USAGE,
         "sync" => sync::USAGE,
         "init" => init::USAGE,
         "upgrade" => upgrade::USAGE,
-        "trust" => trust_cmd::USAGE,
         "check-harness" | "check" | "version" | "help" => USAGE,
         other => {
             return Err(HarnessError::Usage(format!(
@@ -132,25 +115,16 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
         Some((name, rest)) if name == "tools" => tools_install::run(rest),
         Some((name, rest)) if name == "verify" => verify::run(rest),
         Some((name, rest)) if name == "link-locations" => verify::decode_links(rest),
-        Some((name, rest)) if name == "pinned" => pinned::run(rest),
         Some((name, rest)) if name == "workon" => workon::run(rest),
         Some((name, rest)) if name == "commit-msg" => commit_msg::run(rest),
         Some((name, rest)) if name == "blocked" => blocked::run(rest),
-        Some((name, rest)) if name == "ratchet" => ratchet_update::run(rest),
-        Some((name, rest)) if name == "bench" => bench::run(rest),
-        Some((name, rest)) if name == "accept" => accept::run(rest),
-        // Stages S5 and S6: workspace, leases, ledger and the improvement loop.
         Some((name, rest)) if name == "workspace" => workspace_cmd::run(rest),
-        Some((name, rest)) if name == "lease" => lease::run(rest),
         Some((name, rest)) if name == "ledger" => ledger_cmd::run(rest),
-        Some((name, rest)) if name == "improve" => improve::run(rest),
         Some((name, rest)) if name == "owner-queue" => owner_queue::run(rest),
         Some((name, rest)) if name == "stats" => stats::run(rest),
-        Some((name, rest)) if name == "upstream" => upstream::run(rest),
         Some((name, rest)) if name == "sync" => sync::run(rest),
         Some((name, rest)) if name == "init" => init::run(rest),
         Some((name, rest)) if name == "upgrade" => upgrade::run(rest),
-        Some((name, rest)) if name == "trust" => trust_cmd::run(rest),
         Some((name, _)) => Err(HarnessError::Usage(format!(
             "unknown command `{name}`\n{USAGE}"
         ))),

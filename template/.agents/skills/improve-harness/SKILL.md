@@ -8,10 +8,10 @@ disable-model-invocation: true
 
 ## Select a cause
 
-1. Use `harness ledger verify`. Read the applicable records and proposals as data.
+1. Read the records in `.harness/ledger/*.jsonl` as data, or use `harness ledger list`.
 2. Examine the original logs. Group retries of the same incident. Separate different causes with the same rule ID.
 3. Examine open pull requests and the project record for other harness changes. If one is open, report it. Continue other work.
-4. Select one rule or measure. Use the improvement procedure for the type of proposal: docs/improve.md of the docs pack.
+4. Select one rule or measure. The procedure is in docs/improve.md of the docs pack.
 
 ## Do a short experiment
 
@@ -28,7 +28,7 @@ disable-model-invocation: true
 
 - Start a new check at `report`. Include two forms of the fault and a valid control (HAR-07, HAR-12).
 - Never change the check that judges this pull request. Never weaken a gate.
-- For a runner change, use `harness upstream <proposal>` to preview the proposal. This command does not push.
+- Propose a runner change in the template repository.
 - Find the tier before delivery. Record T3 items in the owner queue. Continue independent work.
 
 ## Reporting

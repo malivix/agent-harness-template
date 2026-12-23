@@ -1,8 +1,8 @@
 //! Plans a verify run: which steps run, which are skipped or deferred, and which the branch
-//! removed or changed against the default branch (harness.md section 4.3).
+//! removed or changed against the default branch (harness.md).
 //!
 //! The steps come from the branch's `harness/gates.toml`, in branch form (option B of
-//! harness.md section 15.1). A step the branch changed against the default branch's copy runs
+//! harness.md). A step the branch changed against the default branch's copy runs
 //! in its branch version, marked `gate_diff`. A step the branch removed does not run; it is
 //! planned as [`Verdict::Removed`], marked `gate_diff`, so the run prints its `GATE-DIFF` row.
 //! With no gates file on the default branch, every branch step is marked. The harness checks

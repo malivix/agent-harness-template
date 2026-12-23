@@ -1,4 +1,4 @@
-//! The `.artifacts/` folder of the current worktree (harness.md section 2).
+//! The `.artifacts/` folder of the current worktree (harness.md).
 //!
 //! [`dir`] creates `.artifacts/<kind>/`.
 

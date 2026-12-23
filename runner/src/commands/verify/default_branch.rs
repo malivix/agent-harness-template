@@ -263,7 +263,7 @@ fn gates_at(root: &Path, name: &str, commit: &git::ObjectId) -> Result<DefaultCo
         return Ok(DefaultCopy::Scaffold);
     };
     // Any check name is taken: a branch that deletes a check and its step still plans, and
-    // the step shows as removed (harness.md section 15.1, option B).
+    // the step shows as removed (harness.md, option B).
     let file = GatesFile::from_toml_any_check(&text).map_err(|error| match error {
         HarnessError::Config { line, message, .. } => HarnessError::Config {
             path: PathBuf::from(format!("{name}:harness/gates.toml")),

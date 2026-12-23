@@ -1,4 +1,4 @@
-# cargo-nextest settings for the `test` step (harness.md section 6).
+# cargo-nextest settings for the `test` step (harness.md section 5).
 # QM-38 counts failed tests with zero retries.
 
 [profile.default]

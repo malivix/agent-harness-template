@@ -1,4 +1,4 @@
-# The gate steps that `cargo xtask verify` runs (harness.md section 6).
+# The gate steps that `cargo xtask verify` runs (harness.md).
 # Each step is a program with an argument list, or an in-process check. No step is a shell string.
 # Each fast-tier timeout_s is the larger of a floor and twice the step's cold wall time from
 # SQ-25, rounded up to 10 s (docs/research/spikes/2026-11-29-sq-25-fast-tier-cold-times.md).

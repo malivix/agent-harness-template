@@ -1,4 +1,4 @@
-//! The merge-base run of `verify --ci` on a pull request event (harness.md section 15.1,
+//! The merge-base run of `verify --ci` on a pull request event (harness.md,
 //! option B).
 //!
 //! The run reads the [`BaseFacts`] and asks [`base::plan`] what runs from the merge base. The

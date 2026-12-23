@@ -326,7 +326,7 @@ fn missing_merge_base_fails_on_ci_pull_request() {
     );
 }
 
-/// Option B of harness.md section 15.1: the branch gates its own steps, so a removed step only
+/// Option B of harness.md: the branch gates its own steps, so a removed step only
 /// gets its `GATE-DIFF` mark and does not run.
 #[test]
 fn removed_step_is_marked_and_does_not_run() {

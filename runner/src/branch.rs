@@ -1,4 +1,4 @@
-//! Branch names of the form `<type>/<name>` (harness.md section 4.2).
+//! Branch names of the form `<type>/<name>` (harness.md).
 //!
 //! A name matches `^(feat|fix|chore|docs|refactor|test|perf|ci|build)/[a-z0-9][a-z0-9._-]*$`.
 //! `xtask` has no regex crate, so [`BranchName::parse`] checks the pattern by hand.

@@ -1,4 +1,4 @@
-//! Reads `harness/gates.toml`, the gate steps of each tier (harness.md section 6).
+//! Reads `harness/gates.toml`, the gate steps of each tier (harness.md).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,7 +46,7 @@ pub(crate) const NEXTEST_JUNIT: &str = "{nextest-junit}";
 /// The largest `timeout_s` of one step.
 pub(crate) const MAX_TIMEOUT_S: u32 = 3600;
 
-/// The deadline of the whole fast tier (harness.md section 4.3).
+/// The deadline of the whole fast tier (harness.md).
 pub const FAST_DEADLINE_S: u32 = 480;
 
 /// What a step runs.

@@ -1,117 +1,92 @@
-# Reuse Rust and Go tools in CI
+# Reuse the runner and the tools in CI
 
 Status: Proposed
 Owner: agent
-Date: 2026-12-15
+Date: 2026-12-23
 
-Choose one setup method. Keep the standard installer and every check.
+Without this guide, generated CI builds the pinned runner and installs the pinned tools.
+Every option here keeps the standard installer and all checks. R numbers are [rulings](../rulings.md). The [threat model](../../THREATS.md) names what each helper trusts.
 
-| Workers | Method |
+| Need | Section |
 | --- | --- |
-| Linux x64 and ARM64, Rust pack | [Publisher releases or local archives](#use-publisher-releases-on-linux) |
-| Linux x64 or ARM64 with Go and Lychee | [One combined restore](#restore-go-tools-and-lychee-together) |
-| Linux or macOS with a trusted image | [Rust image](#prepare-a-worker-image) or [Go image](#reuse-go-tools) |
+| An unclear or failed run | [Diagnosis](#diagnose-a-stopped-ci-run), [step results](#read-the-step-results-line), [failed links](#find-failed-links-in-a-scheduled-run) |
+| A timeout of the fast tier | [Fast deadline](#set-the-fast-deadline) |
+| A valid `Cargo.lock` after a merge | [Rust merge](#check-a-rust-merge-before-a-long-build) |
+| Setup commands for one job | [Setup by job](#select-setup-and-tools-by-job) |
+| A faster or stricter runner install | [Runner options](#choose-how-ci-gets-the-runner), [`runner-miss`](#check-a-worker-before-ci) |
+| A faster tool install | [Tool options](#choose-how-ci-gets-the-tools) |
+| Faster builds | [Compiler cache](#use-a-rust-compiler-cache), [build folder cache](../../packs/standards/docs/harness.md#123-ci-caches), [more jobs](../../packs/standards/docs/harness.md#12-ci-layout) |
+| A release of this template | [Release](#publish-a-versioned-release) |
+
+## Change a CI setting
+
+1. Upgrade the runner first. An older runner rejects an unknown key.
+2. Edit `harness/project.toml` through a [staged CI change](README.md#stage-a-ci-change) or [two pull requests](README.md#5-the-owners-job).
+3. Run `harness sync`. Review both workflows and run `actionlint .github/workflows/ci.yml`.
+
+Set `HARNESS_*` variables on the worker. The helpers need Python 3.11 or later on Linux or macOS.
+`$template` is the absolute path of a clean, trusted template clone at the reviewed `runner_rev`.
 
 ## Diagnose a stopped CI run
 
-**Proposed (R-258).** Use `harness help` to list commands. Run `harness --version` to see the package version and build revision.
-The revision is the checkout HEAD. It excludes local edits. A source archive can show `unknown`.
-Only the binary fingerprint verifies the executable.
-
 | Symptom | Action |
 | --- | --- |
-| The template clone asks for a username | Check worker access before you rerun CI. A public URL needs anonymous read access. For private source, use an isolated pool and a read-only mirror. |
-| A PR preview reports missing or invalid `GITHUB_REPOSITORY` | Restore the target repository name from the job environment. For a local replay, use `owner/name`. |
-| A local build reports `unknown` in a Git checkout | Check `git rev-parse HEAD`. Repeat the build after Git recovers. Compare `harness --version` with that commit. |
-| A clean checkout reports generated drift | Compare the build revision with the trusted `[harness] runner_rev`. Install that revision and check again before you run `harness sync`. |
-| CI stopped before the checks ran | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Deferred steps report `UNKNOWN`. Restore CI and check the same commit. |
+| The template clone asks for a username | Give the worker read access to `[harness] template_repo`, or use a [mirror](#require-a-verified-runner). |
+| A clean checkout has generated drift | Compare the revision in `harness --version` with the trusted `runner_rev`. Install that revision before `harness sync`. |
+| `pr-inputs` stops verification | The checkout or target branch changed. Retry in a fresh checkout that no other process uses. |
+| The branch checks pass, but the job fails | The merge-base pass failed. Read `gate.json` and the job result together. |
+| A `report_only` step fails | Only findings are reports. A timeout, a signal or a nonzero exit without findings still fails. |
+| CI is down | Run `HARNESS_CI_UNAVAILABLE=1 harness verify full` locally. Deferred steps report `UNKNOWN` (R-258). Check the same commit in CI later. |
 
-`harness doctor` reports local conditions. It cannot confirm remote worker access.
-Set the outage flag only for a confirmed outage. It makes no network request and has no effect on `--ci`.
-
-With the [required binary](#require-a-verified-runner) option, set `HARNESS_TEMPLATE_MIRROR`.
-Older workflows still clone the configured URL. Map it to the mirror in the worker's Git configuration.
-Use the exact URL from `[harness] template_repo`. A worker configuration can use this mapping.
-
-```ini
-[url "file:///worker/template.git"]
-    insteadOf = https://example.org/team/private-template.git
-```
-
-As the worker account, clone that URL into an empty folder and check out the pinned commit.
-Confirm that the fast, full and upgrade jobs restore the pinned executable. Keep credentials out of PR jobs.
+`harness doctor` cannot confirm what a worker can reach. An old pass does not prove the current merge preview or [review state](../../packs/standards/docs/harness.md#122-owner-approval-at-the-head-commit).
 
 ## Read the step results line
 
-For a successful whole Git gate, CI prints one `Step results` line when space permits.
-Only PASS counts as a gate pass. REPORT-PASS shows a pass that became advisory.
+CI prints this line after a successful whole tier, if it fits (R-268). Without it, read the gate record.
 
-| CI line | Meaning |
+| Entry | Meaning |
 | --- | --- |
-| `Step results v2 REPORT:4=lint REPORT:0=scan` | Two report-only checks found four issues in total. |
-| `Step results v1 REPORT=lint` | The old runner omitted the count. Read the gate record. |
-| No line | Read the gate record for individual steps. |
+| `PASS=lint` | The only form of a gate pass |
+| `REPORT:4=lint` | A report with four findings |
+| `REPORT-PASS=commits` | A pass that is only advisory here |
+| `PASS=lint@#3`, `SKIP=#4` | The row number, for one unit of `lint` or for a long ID |
 
-For example, `PASS=lint@#3` means the third row passed for one unit of `lint`.
-The line omits the unit name. An ID longer than 32 bytes appears as a row number such as `#4`.
-Use the saved gate to identify those rows. Timing positions use a separate list.
+A passing `protected-diff` can still list files for review (R-286). The log shows at most ten. Without the gate log, review the entire diff.
 
-A passing `protected-diff` check can list files for review (R-286). The job prints at most ten notices.
-Use the gate log for the rest. If CI did not keep the log, review the entire diff.
+## Set the fast deadline
+
+1. Find the slow steps of a cold run in `timing.json` in the run folder. Check for cache misses.
+2. Set 1 to 3600 seconds. The default is 480 (R-297).
+
+   ```toml
+   [repo]
+   fast_deadline_s = 600
+   ```
+
+In Git, the value at the merge base counts. The deadline does not extend step limits, setup, lock waits or the workflow timeout.
+A `budget:` line only warns that the step limits add up to more. Keep separate crate checks: a combined run can hide an undeclared dependency feature.
 
 ## Check a Rust merge before a long build
 
-For a workspace with a committed `Cargo.lock`, check the merged files.
-[Both branches can pass](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-clean-merge-break-a-rust-lockfile) while the merge fails.
+Two valid branches can merge into an invalid lockfile (R-253).
 
-1. Use a **disposable clone** with the pinned toolchain and a populated Cargo cache.
-2. Set `BASE` and `HEAD_SHA` to the full reviewed target and pull request commit IDs.
-3. Start at the repository root with `BASE` checked out. For a nested workspace,
-   add `--manifest-path runner/Cargo.toml` to the Cargo command, using the project's path.
-4. Run this in a script. It leaves a local merge in progress.
+1. In a **disposable clone** with the pinned toolchain and a filled Cargo cache, check out the target commit. Set `BASE` and `HEAD_SHA` to the full target and pull request commit IDs.
+2. Run this at the root. For a nested workspace, add `--manifest-path`.
 
-```sh
-set -eu
-test "$(git rev-parse HEAD)" = "$BASE"
-changes=$(git status --porcelain)
-test -z "$changes"
-git merge --no-commit --no-ff "$HEAD_SHA"
-test "$(git rev-parse MERGE_HEAD)" = "$HEAD_SHA"
-git write-tree
-cargo metadata --locked --offline --format-version 1 >/dev/null
-```
+   ```sh
+   set -eu
+   test "$(git rev-parse HEAD)" = "$BASE"
+   changes=$(git status --porcelain)
+   test -z "$changes"
+   git merge --no-commit --no-ff "$HEAD_SHA"
+   test "$(git rev-parse MERGE_HEAD)" = "$HEAD_SHA"
+   cargo metadata --locked --offline --format-version 1 >/dev/null
+   ```
 
-5. Expect exit 0. In a clone with the CI preview commit, set `PREVIEW_SHA` to its ID.
-   Compare `git rev-parse "$PREVIEW_SHA^{tree}"` with the printed tree ID. Both must match.
-6. Discard the trial clone. Keep all CI checks. Repeat if either commit changes.
-
-| Cargo error | Action |
-| --- | --- |
-| `no matching package named` | Check the package name and cache. Populate missing entries and retry. |
-| `cannot update the lock file` | Incorporate the reviewed target into the PR branch. Repair the combined lockfile, review the diff and repeat. |
-
-## Build the pinned runner
-
-Use the [two-PR procedure](README.md#5-the-owners-job) with a full `runner_rev`.
-For the installed `harness`, leave `ci.install_harness` and `harness.crate_dir` empty.
-Use literal clone settings. The workflow rejects options, expressions, line breaks and YAML comment or mapping separators.
-The generated step has eight minutes for the clone, restore and build together.
-Job limits, tag installs and custom commands stay unchanged.
-
-| Pinned source | Build |
-| --- | --- |
-| Includes `runner/ci-install.sh` | Select `harness-ci`. Keep Cargo output and the executable private to the job. |
-| Older commit | Keep its previous build command. Isolate Cargo folders on the worker. |
-
-Use `harness` from [the next step's PATH](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-system-path).
-The [CI profile](https://doc.rust-lang.org/cargo/commands/cargo-install.html#compilation-options) skips optimization.
-Measure verification as well as setup. For repeated runs, try a verified release build below.
+3. For `no matching package named`, check the name and fill the cache. For `cannot update the lock file`, merge the target into the branch and repair the lockfile.
+4. Delete the clone. Repeat if either commit changes.
 
 ## Select setup and tools by job
-
-**Proposed (R-296).** Upgrade the runner before adding these keys. Version 0.2.1 rejects them.
-Use the [staged CI change](README.md#stage-a-ci-change). Keep shared prerequisites in `setup`.
-Move an existing command into one extra list only if the other jobs can run without it.
 
 ```toml
 [ci]
@@ -120,761 +95,229 @@ setup_full = ["cargo --version"]
 tool_install = "tier"
 ```
 
-| Job | After shared setup | Tool installation |
+The extra lists run after `setup`, only in their job (R-296). The scheduled job runs only `setup` and installs all pins.
+With `"tier"`, the fast and full jobs install the tools of their tier. The default `"shared"` leaves out only scheduled tools.
+Read [tool selection](../packs.md#tool-selection) first, then test both jobs with empty tool folders. If a script misses a tool, use `"shared"`.
+
+## Choose how CI gets the runner
+
+| Option | Use it when | Set |
 | --- | --- | --- |
-| fast | `setup_fast` | `--tier fast` |
-| full | `setup_full` | `--tier full` |
-| scheduled | No extra commands | All pins |
+| Source build (default) | The build time is acceptable | `template_repo` and a full `runner_rev` in `[harness]` |
+| Release binary | You use a published version | The [TOML asset](../../RELEASE.md#ci-without-a-runner-build) |
+| [Native copy](#reuse-the-installed-runner) | Your workers hold one revision | `runner_fingerprint`, `HARNESS_RUNNER_FILE` |
+| [Compressed copy](#restore-a-compressed-runner) | The same, or a private store | Also `runner_archive = "file:HASH"` |
+| [Worker directory](#run-two-runner-revisions-on-one-worker) | An upgrade needs two revisions | `HARNESS_RUNNER_DIR` |
+| `github:HASH` | The owner published `HASH.gz` on the `runner-cache` release of `malivix/agent-harness-template` | `runner_fingerprint`, `runner_archive` |
 
-Each entry runs in its own shell before installation. Upgrade checks install only the runner.
-The default `tool_install = "shared"` keeps `--skip-scheduled` in both verification jobs.
-Use it if a custom script needs multiple undeclared pins.
-Read [tool selection](../packs.md#tool-selection) before enabling tier selection.
-An earlier restore helper can still download all tools. Measure restore and installation separately.
+- Leave `[ci] install_harness` and `[harness] crate_dir` empty.
+- A fingerprint covers one build for one OS and CPU. Change it together with `runner_rev`.
+- After a miss, CI builds from source. A green build can hide a miss: look for `restored the pinned runner` in each install log.
+- To go back to the source build, clear `runner_fingerprint` and `runner_archive`.
+- Clone, restore and build share eight minutes. The source build skips optimization, so also measure verification.
 
-1. Run `harness sync` and inspect both workflows. Check every shared command and both verification commands.
-2. Run `actionlint .github/workflows/ci.yml`. Test both jobs with empty tool folders.
-3. Compare the tool versions, steps, test counts and elapsed time. Restore shared installation on a missing tool.
+### Reuse the installed runner
 
-### Retry a changed pull request
-
-If `pr-inputs` stops verification, retry the job in a fresh checkout. Give each job
-its own checkout. Keep other processes from fetching or switching branches there.
-
-A base report covers only the selected core checks. Read the final branch
-`gate.json` and the job result together. A failed base makes the combined
-result fail even if all branch checks pass. Earlier runners could save zero
-in the branch record after a base failure.
-
-Use `--report-only` to inspect findings in both passes. This mode saves no gate
-or run history. Run verification without the flag to get a gate result.
-
-A [temporary target change](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/2026-12-15-feedback.md#can-two-passes-disagree)
-can escape detection while the base still uses an older runner. Keep the
-checkout private throughout the upgrade.
-
-### Cancelled runs and reviews
-
-On a busy queue, [move the required job to an available pool](README.md#run-the-required-job-on-a-separate-worker).
-It still checks both results. A [skipped job can satisfy a required check](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions).
-Keep the result check on cancellations.
-
-Submitted comments skip both tiers. An approval or dismissal can change the protected-path and test-integrity results.
-A previous pass for the same head alone cannot establish the current merge preview or review state.
-
-## Check a Rust compiler cache
-
-Generated jobs leave compiler caches off unless the worker configures one.
-The pinned install creates `$RUNNER_TEMP/harness-install`. If that fails, it requests a fresh random folder.
-The template branch install uses `$RUNNER_TEMP/branch.build` with the same fresh directory rule.
-Only the runner is installed. The test job still builds the test helper.
-Use isolated workers. Give each job a private temporary folder at the same absolute path.
-Keep the checkout, registry and compiler paths consistent across workers.
-
-For a trial, compare a clean build with a repeat on a fresh worker. Record the install time, Rust hits,
-bytes transferred and binary SHA-256. Plant a compile error. Repeat without the cache after a miss or outage.
-Keep the merge-base build separate. Check the [branch trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#does-the-branch-build-path-matter) and the [measurements](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
-
-- Check [Rust cache limits](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Rust.md) before changing path handling.
-- For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
-  Keep credentials outside PR jobs. Isolate trusted writers. Never use PR outputs to build the verifier.
-
-### Reuse compiler work for the base verifier
-
-A job that builds the base runner tries `$RUNNER_TEMP/ci-base` first.
-If the folder exists or Git lists that path, the job uses a unique name.
-Each build starts with empty Cargo output. The [local trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/2026-12-15-feedback.md#can-the-base-verifier-reuse-compiler-work)
-used a separate disk cache for verifier builds.
-
-The base build ignores `RUSTC_WRAPPER` from the branch. It reads the worker's
-`$CARGO_HOME/config.toml`. Keep the verifier cache private to trusted builds.
-Do not share it with PR writers. No cache is required.
-
-### Keep the Rust test inventory warm
-
-**Proposed (R-295).** Each base listing needs fresh sources and Cargo output.
-The first job reserves `xtask-merge-base/base` under the project scratch folder.
-If the directory exists or Git still registers it, the job takes a unique path.
-Cleanup removes only the owned worktree. Never share a target folder with the head build.
-
-The in-process lister inherits worker settings. A gate program gets a smaller environment.
-If the worker already uses a trusted compiler cache, add only the needed names to the existing
-`[repo]` table, or set `env_passthrough` on individual Rust program steps.
-
-```toml
-[repo]
-env_passthrough = ["RUSTC_WRAPPER", "SCCACHE_SERVER_UDS", "CARGO_INCREMENTAL", "CARGO_BUILD_JOBS"]
-```
-
-Set `CARGO_INCREMENTAL=0` on the worker for both listings and steps.
-For a local disk cache, include `SCCACHE_DIR` if needed. Avoid wildcard prefixes and credentials.
-Check the paths, toolchain, profiles and flags before comparing compiler requests.
-
-1. On a disposable worker, run the same full check twice. Keep the same checkout path.
-2. Record `base_checkout`, `base_list`, `head_list`, `base_cleanup` and the change in sccache hits and misses per phase.
-3. Compare test names. Plant a compile error in a disposable base and confirm the listing fails.
-
-A local synthetic trial used `cargo nextest list --locked --workspace --message-format json`.
-Each run started a new server on the same local cache and used empty Cargo output.
-
-| Path | Rust hits / requests | Seconds |
-| --- | ---: | ---: |
-| Two distinct paths | 0/16 each | 4.19, 4.01 |
-| First stable path | 0/16 | 3.98 |
-| Same path, fresh output | 16/16 each | 1.52, 1.46 |
-| Planted compile error | 15/15 | 1.19, failed |
-| Repaired | 16/16 each | 1.60, 1.64 |
-
-The listing kept the same test on every successful run. Measure the actual worker separately.
-
-### Diagnose timeouts
-
-`report_only` applies to findings from a completed check. A timeout or signal fails the step.
-A nonzero exit without findings also fails. A completed check that examined nothing gives `UNKNOWN`.
-Check the command and its inputs before changing a limit.
-
-The fast plan sums step limits after unit expansion. A sum above the deadline warns about possible
-overrun. Elapsed time determines whether the tier times out. Inspect the slow rows and cache misses.
-Keep separate crate checks. A [combined check](#trial) can hide a missing dependency feature.
-
-### Set the fast deadline
-
-**Proposed (R-297).** The default is 480 seconds. Version 0.2.1 does not accept this option.
-After an upgrade, add `fast_deadline_s` to the existing `[repo]` table in `harness/project.toml`.
-Use a whole number from 1 to 3600. For example, this project needs ten minutes.
-
-```toml
-[repo]
-fast_deadline_s = 600
-```
-
-Review this change against the slowest measured cold run. In Git, the merge base sets the limit.
-At the trusted default tip, staged edits keep the committed limit. Without either trusted
-revision, the current project sets it. The limit covers fast verification, including
-tool probes. It does not extend individual step limits, setup, lock waits or the workflow timeout.
-Run `harness verify fast`. Inspect the budget warning and `timing.json` in the run folder.
-The warning names up to two steps with the largest totals as `id N x timeout_s s`.
-
-## Reuse the installed runner
-
-This optional step precedes either tool setup. Use isolated Linux or macOS jobs with Python 3.11+.
-First upgrade to a template and runner that support `ci.runner_fingerprint`.
-Keep `[ci] install_harness` and `[harness] crate_dir` empty. Use `harness` as the runner command.
-
-1. On a trusted worker, use a fresh clone at the reviewed `runner_rev` and clean Cargo output.
-   Run these commands from the clone root. Use the same OS, CPU and compatible system libraries in CI.
-
-```sh
-set -eu
-rev=$(git rev-parse HEAD)
-image=$(mktemp -d)
-(cd runner && cargo install --locked --path . --bin harness --root "$image")
-python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$image/bin/harness"
-```
-
-2. Keep the executable in a read-only worker image. Set `HARNESS_RUNNER_FILE` on the worker to its absolute path.
-   Keep the builder and its credentials out of PR jobs.
-3. Set `[ci] runner_fingerprint` to the printed digest in `harness/project.toml`.
-   Review the digest with the source commit. Follow the [two-PR procedure](README.md#5-the-owners-job).
-4. Check for `restored the pinned runner` in the install log. A miss builds the pinned source in private folders.
-   Check the [next step's PATH](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-system-path).
-
-Update the digest with each runner revision. Clear it to return to the default install.
-One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
-The [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
-
-## Check a worker before CI
-
-**Proposed (R-269).** The helper checks the local bytes in a temporary folder.
-It does not run the copy, download files or change PATH.
-
-1. Use the job account, OS, CPU, mounts and environment.
-   Set `template` to the absolute path of a trusted template checkout with this command.
-2. From the project checkout, run the following command with Python 3.11 or later.
+1. On a trusted worker with the OS, CPU and system libraries of CI, run this in a fresh template clone at `runner_rev`:
 
    ```sh
-   python3 -I -B "$template/tools/ci_runner.py" --check-image harness/project.toml
+   set -eu
+   rev=$(git rev-parse HEAD)
+   image=$(mktemp -d)
+   (cd runner && cargo install --locked --path . --bin harness --root "$image")
+   python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$image/bin/harness"
    ```
 
-3. Expect exit 0 and `runner-image: local copy matches the project pins`.
-   Confirm `restored the pinned runner` in each actual install log.
+2. Put the executable in a read-only worker image. Set `HARNESS_RUNNER_FILE` to its absolute path.
+3. Set `[ci] runner_fingerprint` to the digest. Keep the builder away from pull request jobs.
 
-The helper uses only `runner_rev`, `runner_fingerprint` and `runner_archive`. It cannot confirm which pins an existing
-workflow uses, template access, build provenance or executable compatibility.
+### Restore a compressed runner
 
-| Reason after `runner-miss` | Action |
-| --- | --- |
-| `project-pins` or `local-only` | Check the three settings. The offline check accepts native copies and `file:` archives. |
-| `image-unset` or `image-path` | Set an absolute worker directory or file path. |
-| `image-missing` or `image-read` | Check the exact file, its size and read access. An explicit directory takes priority over a single file. |
-| `archive-digest` or `archive-format` | Check the reviewed gzip digest and use one complete member. |
-| `fingerprint` | Check the approved executable, revision, OS and CPU. |
-| `restore` | Check the job folder and the source. |
-
-An older pinned helper can still print a generic miss. Use the offline check with the same pins.
-Keep the [normal restore](#reuse-the-installed-runner) and the [required binary mode](#require-a-verified-runner) unchanged.
-
-## Run two runner revisions on one worker
-
-Keep the previous files and pins until the last job and the rollback window end.
-Older helpers ignore `HARNESS_RUNNER_DIR`. Keep `HARNESS_RUNNER_FILE` and its original bytes for those jobs.
-
-1. For each new build, use a trusted checkout whose helper supports `--stage`.
-   Use the [reviewed build](#reuse-the-installed-runner) on the worker OS and CPU.
-   Set `store` to an existing absolute directory on a local disk that supports hard links.
+1. After the build above, run this. `$store` is an existing absolute folder on a local disk with hard links.
 
    ```sh
    python3 -I -B tools/ci_runner.py "$rev" --stage "$image/bin/harness" "$store"
    ```
 
-2. Review the printed `runner_fingerprint` and `runner_archive` with that commit.
-   If the previous helper supports the directory, copy its pinned file into the directory under the name below.
-   Recompression can change the archive hash.
-3. Before changing CI, make the directory read-only to jobs. Set `HARNESS_RUNNER_DIR` to its absolute path on each worker.
-   Keep both commits in any private mirror. Test both pinned helpers with their own files in separate job folders.
-   Check for `restored the pinned runner` on both revisions.
-4. Put the new pins under `[ci]`. Set `[harness] runner_rev` to the same commit.
-   Follow the [two-PR procedure](README.md#5-the-owners-job).
-   To roll back, use the earlier revision and its original pins.
+2. Copy the two printed pins to `[ci]`. Set `HARNESS_RUNNER_FILE` to the path of `HASH.gz`.
 
-| Input | File in `HARNESS_RUNNER_DIR` |
-| --- | --- |
-| `runner_archive = "file:HASH"` | `HASH.gz` from `--stage` |
-| Native copy without an archive | Executable named with its `runner_fingerprint` |
+### Run two runner revisions on one worker
 
-An explicit directory takes precedence for local copies. A missing file there is a miss.
-Unset the directory to use the single file again. GitHub downloads keep their explicit source.
-Identical archives can share a file. If the contents conflict, staging stops. Check the build and directory before retrying.
-Use [binary mode](#require-a-verified-runner) to stop on a miss.
+1. Stage the new build as above. Copy the old file unchanged into the same folder. Name an archive `HASH.gz` and a native copy by its `runner_fingerprint`.
+2. Make the folder read-only for jobs. Set `HARNESS_RUNNER_DIR` to its absolute path. It wins over `HARNESS_RUNNER_FILE` (R-255), which older helpers still need.
+3. Test both revisions with their own pins. Then change the pins.
+4. Keep the old files until the last old job and the rollback window end.
 
-## Delay Rust setup
+### Check a worker before CI
 
-**Proposed (R-270).** Use this option when jobs can build the runner if the verified copy is unavailable.
-The default is `false`. A [required binary](#require-a-verified-runner) still stops on a miss.
-
-1. Upgrade to a runner that supports this key. Keep the default installer and a valid `runner_fingerprint`.
-2. Make sure that jobs can clone the pinned template and build from source.
-   Workers need Python 3.11 or later and a `timeout` command that supports `-k` (GNU coreutils).
-3. If custom tools or commands need Cargo, keep Rust setup or supply Cargo on the worker.
-4. [Stage the change](README.md#stage-a-ci-change). Set `rust_on_runner_miss = true` in the proposal.
-5. After activation, compare the step results with this table. Keep the same pins on each worker.
-
-| Job | Verified copy | Miss |
-| --- | --- | --- |
-| Fast and full without a Rust pack or components | No Rust setup | Install Rust and build |
-| Fast and full with Rust or components | Install Rust | Install Rust and build |
-| Upgrade check | No Rust setup | Install Rust and build |
-| Scheduled checks | Install Rust for the link checker | Install Rust and build |
-
-With delayed setup, the upgrade check uses the same pinned checkout.
-The restore and conditional Rust actions each stop after eight minutes.
-The build uses only the time left in the eight-minute install limit after the checkout, restore and Rust setup.
-A checkout failure or an expired limit stops installation.
-To restore the previous order, stage `rust_on_runner_miss = false`.
-
-## Require a verified runner
-
-**Proposed (R-254).** First use [the worker image procedure](#reuse-the-installed-runner).
-Confirm that every worker can read the pinned template and restore the same reviewed build.
-Upgrade the runner before you add the new key. In the existing `[ci]` table, set
-
-```toml
-require_runner_binary = true
-rust_components = [] # Only for a project that needs no Rust components.
-```
-
-Keep `runner_fingerprint` and any `runner_archive` pin. Clear `install_harness`.
-CI checks the copy with the helper from the pinned checkout.
-A missing or incorrect binary stops setup before the job changes PATH.
-For a private template, set `HARNESS_TEMPLATE_MIRROR` to an absolute path on the worker.
-Use a read-only Git repository with the reviewed commit. Include only content the job can read.
-By default, CI clones the mirror into the job folder and checks the commit before it runs the helper.
-The upgrade check uses this same checkout. Without a mirror, the worker needs access to `template_repo`.
-
-Before rollback, confirm that each worker can clone `template_repo` directly.
-With `require_runner_binary = false`, the mirror override stops and source builds can resume.
-Keep the matching binary and checkout available until the workflow change merges.
-If the copy is missing, restore it first. The rollback PR still uses the previous settings.
-
-| Job | Rust setup with a required binary |
-| --- | --- |
-| Upgrade check | None |
-| Fast and full | Only for a Rust pack or requested components |
-| Scheduled checks | Keep Cargo for the core link checker |
-
-For custom Cargo tools in PR jobs, provide Cargo on the worker or specify the required components.
-New projects inherit components from their packs. Existing projects keep their settings.
-For Go, keep toolchain setup. Remove duplicate installs of `gotestsum` and `govulncheck` from `ci.setup`.
-The [Go pack](../../packs/go/standards/go.md#3-tools) pins both tools and the linter.
-
-## Restore only the template tools
-
-**Proposed (R-257).** Use this option on a prepared worker with a [required binary](#require-a-verified-runner).
-Fast, full and scheduled can read only the pinned `tools/` folder.
-Upgrade-check still clones the template. All jobs keep the same binary checks.
-
-1. Upgrade to a runner that generates this option. Use the same revision in CI.
-   [Sync both workflows](README.md#5-the-owners-job). Check for `HARNESS_TEMPLATE_TOOLS_ONLY` in both files.
-2. Set `HARNESS_TEMPLATE_MIRROR` to the absolute path of a read-only bare Git mirror.
-   Check that the worker has `git restore` and that the mirror has the reviewed commit.
-3. Check the setup commands. Leave the option off if they need Git history or other template files.
-4. Set `HARNESS_TEMPLATE_TOOLS_ONLY=1` in an isolated worker pool. Run both workflows with fresh job folders.
-   Check that all four jobs ran in this pool.
-   Expect `restored the pinned runner` in all four install logs.
-
-Check the install step output and the contents of `$RUNNER_TEMP/harness-runner`.
-
-| Jobs | Extra output | Expected files |
-| --- | --- | --- |
-| Fast, full and scheduled | `restored pinned tools without a clone` | `tools/` only |
-| Upgrade-check | None | Full checkout including `.git/`, `tools/` and `runner/` |
-
-Set the variable to `0` or unset it to resume full clones.
-A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
-See the [local comparison](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
-
-## Publish a versioned release
-
-**Proposed (R-293).** The owner publishes from a reviewed commit on main. Keep the old tags.
-Align `VERSION`, both runner pins, the crate and lock file, all packs, the download helper and the [install guide](../../RELEASE.md).
-Update the [changelog](../../CHANGELOG.md). Check the PR, independent review and main CI.
-
-1. Create an annotated `vMAJOR.MINOR.PATCH` tag on that commit. Push only that tag.
-2. Wait for the five native builds, assembly and attestation jobs in [Runner bundles](../../.github/workflows/runner-bundles.yml). Confirm the run event, repository, tag and commit.
-3. From a clean Unix checkout of the tag, run `gh run download RUN_ID -p "harness-*" -D downloads`. Keep one directory per target.
-4. Run `python3 -I -B tools/release_assets.py TAG downloads assets`. Compare with the release artifact from that run. Inspect the resource list, manifest, pins, dependency inventory and checksums. Test installation in a fresh project.
-5. Download `provenance-COMMIT` from the same run. Verify each asset with the [install guide](../../RELEASE.md). Copy `provenance.jsonl` into `assets/`. Create a draft release with `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft into a new folder. Compare every file with the originals.
-6. Publish only after review. Verify the public download and run generated CI with the release pins. Never replace a published asset. Use a new version for corrections.
-
-If the build workflow fails, fix it on main. Keep the tag in place.
-Retry with `gh workflow run runner-bundles.yml --ref main -f release_tag=TAG -f release_commit=FULL_COMMIT_ID`.
-Check both commits. The run identifies the workflow on main. The artifact names and manifest identify the tagged source.
-A manual retry tests assembly only. A tag push must produce the signed release.
-Use a new version if the source or signing workflow needs a fix.
-
-| Release dependency | Purpose | Access |
-| --- | --- | --- |
-| `actions/attest` v4.2.2, pinned by commit | Sign all release digests with GitHub's short-lived identity | The tag job can write attestations. It cannot publish a release. |
-
-## Prepare a runner bundle
-
-**Proposed.** Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit.
-The workflow also tests packaging changes on PRs. Keep PR artifacts for tests only.
-Each job builds the locked release, checks the native target and runs the restored binary.
-Linux packaging needs `readelf` on the build host. Use the Rust musl target and bundled linker. The packager rejects a dynamic loader or shared library dependency.
-Run the binary on the oldest supported worker before publication. Discard Linux artifacts from `2291511` that need glibc 2.39.
-The workflow keeps artifacts for seven days. It cannot publish a release.
-
-| Platform | Artifact | Use |
-| --- | --- | --- |
-| Linux and macOS, x64 and ARM64 | `HASH.gz`, `pins.toml` | Select one platform per CI pin. Stage the archive for `file:HASH`. |
-| Windows x64 | `harness.exe` | Standalone CLI. The CI restore helper needs Unix. |
-
-1. Check the trusted run, commit and target. Compare `manifest.json` with that build and its lock file.
-2. Check `SHA256SUMS` against the trusted job log. Verify the files with `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`. These hashes do not prove who built the files.
-3. On Unix, stage the reviewed values with the [two-PR procedure](README.md#5-the-owners-job). Set `require_runner_binary = true` under `[ci]` to prohibit a source build. Run `harness sync` when you activate the settings. Review the generated workflows.
-4. For public use, the owner publishes the reviewed gzip file under its exact name on the `runner-cache` release. Verify that download before changing `file:` to `github:`.
-
-## Restore a compressed runner
-
-**Proposed.** Use the [worker build](#reuse-the-installed-runner) and keep its `runner_fingerprint`.
-Use a pinned revision that supports `ci.runner_archive`. Upgrade older readers first.
-From the same trusted build, create one gzip member. Record the SHA-256 of those exact bytes.
+Run this in the project with the account and environment of the job (R-269). It downloads and runs nothing.
 
 ```sh
-gzip -1nc "$image/bin/harness" > "$image/harness.gz"
-python3 -I -B -c 'import hashlib,sys; print(hashlib.file_digest(sys.stdin.buffer, "sha256").hexdigest())' < "$image/harness.gz"
+python3 -I -B "$template/tools/ci_runner.py" --check-image harness/project.toml
 ```
 
-Set `runner_archive` under `[ci]`. Replace `HASH` with that lowercase SHA-256.
-Review both hashes with the source commit. Follow the [two-PR procedure](README.md#5-the-owners-job).
+Expect `runner-image: local copy matches the project pins`. Otherwise follow the `help:` line after `runner-miss`.
 
-| Value | Source |
-| --- | --- |
-| Empty or omitted | Native copy in the [worker directory](#run-two-runner-revisions-on-one-worker) or, if unset, at `HARNESS_RUNNER_FILE`. |
-| `file:HASH` | Use the [worker directory](#run-two-runner-revisions-on-one-worker) or set `HARNESS_RUNNER_FILE` to the absolute gzip path. |
-| `release:HASH` | Download the native asset from the versioned release selected by the pinned helper. Use the published worker TOML. |
-| `github:HASH` | Request `HASH.gz` from the public `runner-cache` release of `malivix/agent-harness-template`, even for forks. |
+### Require a verified runner
 
-Only use the GitHub option after the owner publishes and verifies that asset.
-For `release:` and `github:`, optionally set `HARNESS_RELEASE_CACHE` to an existing absolute directory outside the project, template and job install directory.
-Use a separate cache for each trust boundary. Jobs check both hashes on every hit.
-On a miss, one job can fill the cache while the others wait up to five seconds.
-A slow or unavailable cache can cause a second download within the download budget.
-A `release:` request sends the version and platform. A `github:` request sends the archive hash. It uses no job token. Keep private builds on isolated workers.
-For a private object store, stage the file outside the PR job and use `file:HASH`.
+With `[ci] require_runner_binary = true`, a miss stops setup (R-254).
 
-The helper accepts up to 16 MiB compressed and 128 MiB expanded.
-It checks the archive before expansion and the private executable before installation.
-By default, a missing file, bad hash or download timeout (15 s) starts the pinned source build.
-Check for `restored the pinned runner` in the log. A successful build alone can hide a miss.
-Clear both fields to disable reuse. See the [fault tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-ci-restore-a-compressed-runner).
+1. Confirm that every worker restores the build.
+2. For a private template, set `HARNESS_TEMPLATE_MIRROR` to the absolute path of a read-only Git repository with the commit.
+3. To roll back, confirm that workers can clone `template_repo`, then set `false`. Keep the binary until that change merges.
 
-## Use publisher releases on Linux
+Without this key, CI ignores the mirror. Map the URL in the Git configuration of the worker:
 
-This option needs Python 3.11 or later and an isolated x64 or ARM64 job.
-Use only one restore command per job. Keep the standard installer after setup.
-Other hosts keep the usual installation. Use a fresh checkout with one writer.
-
-### Prepare a patch offline
-
-Use the standard installed runner. Set `template` to a clean Git checkout at the reviewed `runner_rev`.
-The checkout must include the [planner](../../tools/plan_ci_releases.py).
-From the project root, select the Linux worker CPU. Use `aarch64` for ARM64.
-
-```sh
-work=$(mktemp -d)
-python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/tools.patch"
+```ini
+[url "file:///worker/template.git"]
+    insteadOf = https://example.org/team/private-template.git
 ```
 
-If the planner prints `release setup already present`, it writes no patch. Otherwise, follow these steps.
+### Delay Rust setup
 
-1. Review the binary hashes in the private patch. Keep the existing installer.
-2. Run `git apply --check "$work/tools.patch"`. If it succeeds, run `git apply "$work/tools.patch"`.
-3. Check `[ci] setup` in `harness/project.toml`. The planner puts a new download first.
-   If a step provides Python or curl, move the download after that step. Keep the command unchanged.
-4. Run `python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/repeat.patch"` with the same CPU as before.
-   Expect `release setup already present` and no new patch.
-5. Merge the settings first. Regenerate the workflows in the [second PR](README.md#5-the-owners-job).
+With `rust_on_runner_miss = true`, a job without other need for Rust installs it only after a miss (R-270). It needs a `runner_fingerprint` and a `timeout` command with `-k` on the worker.
 
-The planner keeps other versions, sources and existing hashes. It refuses competing restore commands.
-Use the normal TOML table layout and end both files with a newline.
+By default, every job installs Rust. With these keys:
 
-### Set the hashes by hand
+| Job | `require_runner_binary` | `rust_on_runner_miss` |
+| --- | --- | --- |
+| Upgrade check | No Rust | On a miss |
+| Fast and full with no Rust pack and `rust_components = []` | No Rust | On a miss |
+| All others | Rust | Rust |
 
-1. Pin a reviewed template commit that contains the [helper](../../tools/ci_releases.py) and [hashes](../../tools/ci_releases.toml).
-2. In each selected Cargo table of `harness/tools.toml`, set `sha256` to the reviewed **binary** digest for the worker CPU.
-   For example, take `[cargo-deny.x86_64]` → `binary` for `[tool.cargo-deny]` on x64. Keep the source, version and probe arguments.
-   Leave the install method as Cargo. A table holds one digest. Other CPUs fall back to source.
-3. Add this command to `[ci] setup` in `harness/project.toml`. Put it after any steps that provide Python or curl.
-   If the worker already has both, put it first. Keep the other commands.
-4. Follow the [two-PR procedure](README.md#5-the-owners-job). Confirm that setup runs before the installer in both workflows.
+If a custom tool needs Cargo, supply it on the worker.
 
-```toml
-setup = ['python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" --download']
-```
+### Restore only the template tools
 
-| Mode | Input |
-| --- | --- |
-| `--download` | Parallel HTTPS downloads with curl. Each download has 15 seconds and a 16 MiB limit. |
-| `--archives /opt/releases` | Read files with the exact release names in the catalog. No network request by the helper. |
+With a required binary, all jobs except the upgrade check can skip the template clone (R-257).
 
-The generated [scheduled job](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) also stages Lychee.
-Use `--scheduled` to test that job locally. Other jobs request only the three Rust tools.
-For a custom runner install, point to the helper in the trusted template clone.
+1. Check that no setup command needs other template files.
+2. On isolated workers, set `HARNESS_TEMPLATE_MIRROR` to a read-only **bare** mirror and `HARNESS_TEMPLATE_TOOLS_ONLY=1`.
+3. Expect `restored pinned tools without a clone` in the fast, full and scheduled jobs. To go back, set `0`.
 
-- A missing or different hash, changed pin, missing archive, timeout or wrong hash leaves that tool to the installer. A source build can still need network access.
-- If the checkout already has tools or a linked state folder, start with a clean checkout.
-- The [threat model](../../tools/THREATS.md#t-02) explains the trust boundary. Keep project files and restored archives separate from the pinned helper and catalog.
+## Choose how CI gets the tools
 
-To update the catalog, compare the pinned source, tag and file name with the publisher.
-Verify the [release asset digest](https://docs.github.com/en/rest/releases/assets) before reading the archive.
-Check the executable hash and the version on each supported platform. Review both hashes in a PR.
-A matching release digest alone cannot establish how the publisher built the tool.
+Add one single-quoted restore command to `[ci] setup`, after the steps for Python, curl and the toolchain. Use only one, because each creates the whole `.harness/tools` folder.
+Each command starts with `python3 -I -B "$RUNNER_TEMP/harness-runner/tools/`.
 
-Run `python3 -B -m unittest tools.test_plan_ci_releases tools.test_ci_releases tools.test_ci_tools` for the offline tests.
-See the [Linux trials](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
+| Option | Tools | Rest of the command |
+| --- | --- | --- |
+| [Releases](#use-publisher-releases-on-linux), Linux | `cargo-deny`, `cargo-llvm-cov`, `cargo-nextest`, scheduled Lychee | `ci_releases.py" --download`, or `--archives /opt/releases` for local files |
+| [Rust image](#prepare-a-tool-image) | The first three | `ci_tools.py" /opt/rust-tools --expect "$(cat /etc/rust-tools.sha256)"` |
+| [Go image](#prepare-a-tool-image) | `golangci-lint`, `gotestsum`, `govulncheck` | `ci_tools.py" --pack go /opt/go-tools --expect "$(cat /etc/go-tools.sha256)"` |
+| [Go image and releases](#restore-go-tools-and-lychee-together) | Go tools and Lychee | One item |
 
-## Reuse Linux archives
+The installer then checks these tools and installs the rest. After a miss, it uses the normal source.
 
-For `--download`, a worker can set `HARNESS_RELEASE_CACHE` to an existing, dedicated folder outside the checkout.
-Use an absolute path without links. Keep the folder and its parents under worker control.
-Share a writable folder only between jobs with the same trust level. Remove old archives during worker maintenance.
+### Use publisher releases on Linux
 
-The helper checks the project pin, archive and executable on each hit.
-It fetches missing or damaged archives and replaces each file after verification.
-A failed cache write leaves the staged tool available.
-
-On a miss, Linux jobs share a download per archive digest when the folder supports advisory locks.
-Each job checks the bytes before it stages a tool. Other archives can download in parallel.
-The wait uses up to five seconds of the 15-second download budget.
-If the lock stays busy or locking fails, the job can fetch its own copy.
-The [four-job trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-four-jobs-share-one-download) measured both the savings and the extra wait.
-
-Unset the variable to disable reuse. The local `--archives` option ignores it.
-
-## Measure tool checks
-
-**Proposed (R-271).** On Linux and macOS, the runner can use the system OpenSSL command for SHA-256 tool checks.
-This requires an absolute tool path, `/usr/bin` in PATH and a regular file at `/usr/bin/openssl`.
-Other cases keep the previous system command. A failed command stops the check.
-The runner still checks each direct binary before and after the version command.
-
-For the [paired trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-tool-checks-take-less-time), include both the restore and the normal installer.
-Compare all three binaries, their records and the installer reports.
-
-## Test a fresh Linux worker
-
-Run [Linux install trial](../../.github/workflows/linux-install.yml) on demand in this repository.
-The trial also runs on changes to the installer, tool probes, file hash command or workflow.
-Other triggers include the [trial script](../../tools/probe_linux_install.sh), planner, catalog, release and runner helpers, and their tests.
-The job compresses a local build, restores it, compares the bytes and uses that copy to check the tools.
-It leaves the required jobs unchanged.
-
-On a disposable Linux x64 or ARM64 worker, use the runner from this Git checkout and the Rust components in the workflow.
-Run `bash tools/probe_linux_install.sh` for downloads. Append an archive folder for local files.
-Read the first real time per tier for staging and the second for the installer.
-
-The trial checks each executable and hash record before and after the install. It also checks the installer report.
-A missing release or record stops each timed trial before a source build. Normal jobs keep the fallback.
-Between timed downloads, the probe blocks both the Lychee download and the installer's registry request.
-Expect three cached tools and an install error. The scheduled trial must recover all four tools.
-Check the [expected results](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
-
-## Prepare a worker image
-
-Use isolated Linux or macOS workers with Python 3.11 or later.
-By default, the helper restores cargo-deny, cargo-llvm-cov and cargo-nextest. For Go, use [the Go option](#reuse-go-tools).
-Other tools keep their usual installation and schedule.
-
-1. Use a clean, trusted build of the project. Run `harness tools install` with the approved pins.
-2. Run the [helper](../../tools/ci_tools.py) from the pinned template in the project root.
-3. Put the three executables in a read-only image folder. Keep the digest in a separate trusted file.
-   Use the same compiler and compatible system libraries on the worker.
-
-```sh
-python3 -I -B "$template/tools/ci_tools.py" .harness/tools/bin --fingerprint
-```
-
-The digest covers the three file hashes, the complete tools file, OS, CPU, compiler report and recipe ID.
-The build supplies provenance. The digest only checks identity. Never take the digest from the restore folder or a PR.
-Keep PR jobs away from the image builder and its credentials. See [T-01](../../tools/THREATS.md#t-01).
-
-### Reuse Go tools
-
-**Proposed (R-259).** The Go option covers `golangci-lint`, `gotestsum` and `govulncheck`.
-Choose one image restore per job. It writes the entire initial tools folder.
-Keep the normal installer for version checks, other tools and cache misses.
-
-1. Pin a reviewed template commit that supports `--pack go` on both builder and worker.
-   Older helpers such as `2183859` reject this option. Check the command before changing CI.
-   Set `template` to a clean checkout of the proposed `runner_rev`.
+1. In the project root, write a patch for the worker CPU (`x86_64` or `aarch64`):
 
    ```sh
-   python3 -I -B "$template/tools/ci_tools.py" --help | grep -F -- '--pack {rust,go}'
+   work=$(mktemp -d)
+   python3 -I -B "$template/tools/plan_ci_releases.py" x86_64 "$work/tools.patch"
    ```
 
-2. Select the same Go release and target on the trusted builder and workers.
-   Use a compiler that supports `go version -m -json`. In a fresh checkout of the project, run
+2. Review the hashes. Run `git apply --check "$work/tools.patch"`, then `git apply "$work/tools.patch"`.
+3. If a setup step provides Python or curl, move the download after it.
+4. Repeat step 1 with a new file name. Expect `release setup already present`.
+
+By hand, set `sha256` in the Cargo tables of `harness/tools.toml` to the `binary` hashes of the [catalog](../../tools/ci_releases.toml). A worker with another CPU, version or source gets a miss.
+
+### Share downloads between jobs
+
+Set `HARNESS_RELEASE_CACHE` to an existing absolute folder without links, outside the checkout, template and job folders. It serves tool and runner downloads.
+Share it only between jobs of equal trust. Nothing removes old files.
+
+### Prepare a tool image
+
+1. On a trusted builder with the OS, CPU and compiler of the workers, run this in a fresh project checkout. For Rust, use `--pack rust`.
 
    ```sh
    harness tools install --skip-scheduled
    python3 -I -B "$template/tools/ci_tools.py" --pack go .harness/tools/bin --fingerprint
    ```
 
-3. Check for one 64-character hexadecimal digest. A package, version, compiler or target mismatch stops the command.
-   Rebuild all three tools after a compiler change. Store the approved digest separately at `/etc/go-tools.sha256`.
-4. Mount the binaries read-only at `/opt/go-tools` on each worker. Test the restore in a fresh checkout.
-   Follow the [image procedure](#use-the-image). Append this command after Go setup and toolchain selection
+2. Put the three executables in a read-only image folder and the digest in a separate trusted file.
+3. Add the restore command. Expect `restored three Go pack tools. Run the normal installer.` and three `already installed` lines.
 
-   ```sh
-   python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_tools.py" --pack go /opt/go-tools --expect "$(cat /etc/go-tools.sha256)"
-   ```
+The digest also covers all of `harness/tools.toml` and the compiler. After a change, build again.
+On a miss, `--expect` lets the installer continue and `--require` stops setup (R-261). A malformed digest always stops.
 
-5. Expect `restored three Go pack tools. Run the normal installer.` and three `already installed` lines.
-   A missing binary keeps the source install. A missing or invalid digest stops setup.
-6. Remove the restore command and regenerate CI before you revert the runner pin.
-   Keep the digest available until the workflow change merges and queued jobs finish.
+### Keep two tool sets during an upgrade
 
-The helper disables module downloads during the compiler check. Make the selected toolchain available locally.
-Use a trusted compiler on PATH. The tool records do not establish builder identity.
+1. Above, use `--stage "$store"` in place of `--fingerprint` (R-272). Choose the [store](#restore-a-compressed-runner) as for the runner.
+2. Save the printed digest separately. Give each job the digest of its project revision as `pin`.
+3. Restore with `ci_tools.py --pack go "$store/$pin" --require "$pin"`.
+4. Keep the old folder until its jobs finish. Never edit a stored file, because folders share files.
 
 ### Restore Go tools and Lychee together
 
-**Proposed (R-285).** Start each Linux job in a fresh checkout without a `.harness/tools` directory.
-The generated jobs share the `[ci]` setup list. Use one restore command for both groups.
-
-1. Prepare the [Go image](#reuse-go-tools) with the final project pins.
-   Include the [Lychee executable hash](#set-the-hashes-by-hand) before you compute the Go digest.
-   Mount the image and separate digest only on workers that reuse the Go tools.
-2. Pin a reviewed template commit that supports `--go-tools`. Use the [staged CI change](README.md#stage-a-ci-change).
-   Replace the two restore entries in `setup` with this single list item after Go setup. Keep the installer.
+Set the Lychee `sha256` before you compute the Go digest. Put this item after the Go setup (R-285):
 
 ```toml
 'set -- --download; if [ -f /etc/go-tools.sha256 ]; then set -- "$@" --go-tools /opt/go-tools "$(cat /etc/go-tools.sha256)"; fi; python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_releases.py" "$@"',
 ```
 
-3. Check the scheduled log for these lines and four `already installed` lines with the Go and core packs.
+In the scheduled log, also expect `staged 1 releases. Run the normal installer.` For a local test, add `--scheduled`.
 
-```text
-restored three Go pack tools. Run the normal installer.
-staged 1 releases. Run the normal installer.
-```
+## Use a Rust compiler cache
 
-Other jobs omit Lychee. For a local trial, add `--scheduled`.
-Use `--archives /opt/releases` in place of `--download` for local archives.
+Generated jobs configure none (R-220). An isolated worker can supply one, such as sccache.
 
-Without the digest file, workers use the release helper alone. A malformed digest stops setup.
-A Go image miss leaves the entire Go group to the installer. A release miss leaves that release to the installer.
-The helper uses one copy of the project pins. It publishes only verified tools in a single rename.
-The offline patch planner does not combine restore commands.
+1. Give each job a private temporary folder at the same absolute path. Keep the checkout, registry and compiler paths equal.
+2. Set `CARGO_INCREMENTAL=0` on the worker and pass the needed names. Add `SCCACHE_DIR` for a disk cache. Pass no credentials.
 
-### Keep two tool sets during an upgrade
-
-**Proposed (R-272).** Use one trusted builder account. Give workers read-only access.
-Use an existing absolute folder on a local disk that supports hard links and atomic directory renames.
-Set `store` to that folder. Set `pack` to `go` or `rust`.
-
-1. Follow the build instructions above. Run this command in the project root.
-
-   ```sh
-   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" .harness/tools/bin --stage "$store"
+   ```toml
+   [repo]
+   env_passthrough = ["RUSTC_WRAPPER", "SCCACHE_SERVER_UDS", "CARGO_INCREMENTAL", "CARGO_BUILD_JOBS"]
    ```
 
-2. Save the printed SHA-256 separately. It matches `--fingerprint` for the same build.
-   Keep the old digest and folder until all old jobs finish.
-3. Give each job its trusted `pin` and the matching project revision.
-   Use the [image procedure](#use-the-image) with this restore command.
-
-   ```sh
-   python3 -I -B "$template/tools/ci_tools.py" --pack "$pack" "$store/$pin" --require "$pin"
-   ```
-
-   Expect `restored three Go pack tools. Run the normal installer.` for Go.
-   For Rust, expect `restored three Rust pack tools. Run the normal installer.`
-
-Use `--expect` for the usual source fallback. Keep the normal installer.
-For rollback, select the previous revision and pin together.
-
-Each folder links to unchanged files in `objects/`. Never edit a stored file in place.
-If staging stops, retry with the same inputs. A conflict stops the command without a digest.
-Rebuild a damaged store in a fresh folder. The helper does not delete old or unused files.
-
-## Use the image
-
-Use a fresh checkout per job with one writer. Check that the runner pin includes the helper and its pipe reader.
-With a custom install, use the paths in that pinned clone.
-
-Follow the [two-PR procedure](README.md#5-the-owners-job) for an existing project.
-
-1. Append the command below to the existing `[ci]` setup list in `harness/project.toml`. Review and merge the setting.
-2. Start from the updated default branch. Run `harness sync`. Review and merge the generated workflows.
-   Check that the restore precedes the installer in each job. The first branch still uses the old setting.
-
-```toml
-setup = ['python3 -I -B "$RUNNER_TEMP/harness-runner/tools/ci_tools.py" /opt/rust-tools --expect "$(cat /etc/rust-tools.sha256)"']
-```
-
-| Result | Next step |
-| --- | --- |
-| Restored | The installer checks hashes and runs the normal version probes. |
-| Missing file, linked executable or digest mismatch | The installer uses the usual source route. Check the image before the next run. |
-| Bad digest format, linked state or existing tools | Correct the digest or use a clean checkout. |
-
-The helper copies only those three files. It writes new hash records and moves the whole folder into place after verification.
-A file above the restore limit gives a miss. The limits are 1 MiB for pins and 128 MiB per tool.
-The compiler report has a 16 KiB limit and a 10 second deadline.
-It never imports test results, credentials, Cargo metadata or a build directory.
-
-## Require an image for a short trial
-
-**Proposed (R-261).** In the image command, use `--require` in place of `--expect` to stop on a miss.
-A missing file or wrong digest returns 1. An invalid digest returns 2.
-Keep the normal installer after a hit. It still checks versions and can reinstall a rejected tool.
-Use `--expect` when you want the normal source fallback.
-
-### Repeat the Rust and Go pack tests
-
-Use the [Rust](#prepare-a-worker-image) and [Go](#reuse-go-tools) images with independent digests.
-Build each image with the matching pack and core only. Use the same compiler and unchanged `harness/tools.toml`.
-In the template checkout, run the tests below. The helper needs Python 3.11 or later on Linux or macOS.
-
-```sh
-cd runner
-HARNESS_TEST_RUST_IMAGE=/opt/rust-tools \
-HARNESS_TEST_RUST_SHA256="$(cat /etc/rust-tools.sha256)" \
-HARNESS_TEST_GO_IMAGE=/opt/go-tools \
-HARNESS_TEST_GO_SHA256="$(cat /etc/go-tools.sha256)" \
-cargo test --locked --offline --test packs_e2e -- --ignored --nocapture tests::rust tests::go
-```
-
-Expect three passing cases. Each lists three named tools as `already installed`.
-A partial pair, relative path or failed restore stops that case.
-Both variables must be absent for a pack to use the ordinary source trial.
-Run both paths before changing tool pins. The Cargo flag applies to the test build.
-Use an isolated offline worker to rule out downloads by child commands.
-
-## Trial
-
-In seven fresh local checkouts on macOS, restore and the standard PR install took 0.70 to 0.74 seconds.
-The median was 0.72 seconds. Two simultaneous jobs used separate checkouts. Neither invoked Cargo or curl.
-The trial used existing binaries with matching pins. It tested reuse, not image provenance or hosted CI time.
-A separate trial used substitute installers. A hit needed zero installations. A corrupt file required all three.
-When Cargo failed, the installer returned exit code 4. In a temporary project the first PR held the setting.
-The second added the restore before all four install steps across both workflows.
-
-Run `python3 -B -m unittest tools.test_ci_tools` to test the helper. The installer trials ran separately.
-
-Keep crate checks separate. In a three-crate trial, one package needed an undeclared dependency feature.
-Clippy failed with E0425 on that package alone. A combined run passed because its sibling enabled the feature.
-
-## Try C++ caching in one Cargo step
-
-Use a disposable Linux worker and a project that builds C++ with `cc`.
-Start a private sccache server with `SCCACHE_DIRECT=false` and a unique `SCCACHE_SERVER_UDS`.
-Use a fresh cache folder for each trial. Keep the same folder for repeats.
-Confirm that the server answers before starting verification.
-
-Merge these keys into the existing Clippy step for the trial. Preserve the compiler and flags.
-This example uses GCC and the [CI settings](../packs.md#set-a-program-value-for-ci).
-
-```toml
-ci_env = { CXX = "sccache g++", SCCACHE_DIRECT = "false" }
-env_passthrough = ["SCCACHE_SERVER_UDS"]
-```
-
-Run `harness verify fast --ci --step clippy` with a fresh build directory each time.
-Compare with a run without the wrapper. Check the [object hashes, compiler errors and times](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-cargo-reuse-c-objects-after-a-server-restart).
-Stop the server after each run. Keep cache credentials out of the project and job.
-If the service cannot start, run the original step on a fresh worker. Keep the failure record.
+3. For the merge-base runner, set the wrapper in `$CARGO_HOME/config.toml`, because that build ignores `RUSTC_WRAPPER`. Let no pull request code write to that cache.
+4. Run the full check twice and compare the cache hits. Confirm that a planted compile error still fails.
 
 ## Find failed links in a scheduled run
-
-Run `harness verify scheduled --ci` with the core `links-online` step in a clean Git checkout.
-On failure, read the `FAIL` line in the job log. A focused run with `--step links-online` works too.
 
 ```text
 FAIL      links-online: exited with 2. Link locations v1 <commit> <sha256> E4:1.1,3.1 T4:2.1
 ```
 
-| Field | Meaning |
-| --- | --- |
-| commit | Git commit at the start of verification |
-| sha256 | SHA-256 of the exact `links-online.stdout` bytes in the worker's run folder |
-| E4 | Errors in entry 4 of the recursive Git tree, counting from 1 |
-| T4 | Timeouts in the same file |
-| 1.1,3.1 | Line 1 column 1 and line 3 column 1, as reported by Lychee |
+1. Save the complete line in `report.txt`, from `FAIL` or `Link locations`, without the timestamp.
+2. In a checkout of that commit, run `harness link-locations < report.txt`.
+3. Read each file, line and column. Keep the output private, because it holds file names.
 
-A report with timeouts and no error does not fail the run (R-325). A server can stall the address of the worker.
-The row is `REPORT    links-online: 2 timeouts, 0 errors. Link locations v1 <commit> <sha256> T4:1.1,2.1`.
-The row needs QM-82 at the report stage and the shipped step. Decode it from `Link locations`. Check the links by hand if the row repeats.
+Timeouts alone give a `REPORT` row (R-325). Check those links by hand if the row repeats.
+After `Link locations unavailable`, run `harness verify scheduled --step links-online` at that commit.
 
-### Decode one report locally
+## Prepare a runner bundle
 
-1. Save one complete failure line in `report.txt`. Start at `FAIL` or `Link locations`. Omit the timestamp.
-2. Open a checkout at the reported commit. Run `harness link-locations < report.txt`.
-3. Read the JSON. Each group gives the committed path, error or timeout, and line and column pairs.
-   Keep the output local. It contains file names. Exit 0 means the decoder read the report.
-   The original check still failed, or gave the REPORT row.
+1. Run [Runner bundles](../../.github/workflows/runner-bundles.yml) on a reviewed commit with empty inputs. Artifacts last seven days.
+2. Check the commit, target and `manifest.json`. Compare `SHA256SUMS` with the job log and run `sha256sum -c SHA256SUMS`. This does not prove who built the files.
+3. Test the binary on your oldest worker. Put `HASH.gz` on the [worker](#restore-a-compressed-runner) and `pins.toml` in the project.
+4. For public use, the owner publishes `HASH.gz` on the `runner-cache` release. Verify it before you change `file:` to `github:`.
 
-The decoder allows 2 seconds to read the saved line and 10 seconds for both Git calls.
-Close a pipe after the line. Use `harness link-locations --help` for the command syntax.
-The decoder reads the Git tree at that commit. It counts all entries, including symbolic links and submodules.
-Only regular files can supply positions. Unsaved changes do not alter the tree.
-For response details, run `harness verify scheduled --step links-online` at that commit.
-Timing, order and server responses can change between runs.
+## Publish a versioned release
 
-| Format | Positions | Integrity |
-| --- | --- | --- |
-| v1 | Absolute line and column | No checksum of the displayed list. A cut at a valid position can go undetected. |
-| v2 | First pair, then line differences. Omit an unchanged column. | Final SHA-256 covers the text from `Link locations` through the last position. |
+Only the owner publishes, from a reviewed commit on `main` (R-293).
 
-Example v2 group `E4:1.1,2,0.7,0` gives positions `1.1`, `3.1`, `3.7` and `3.7`.
-Each file and result type starts a new group. Both formats keep the checksum of the original stdout.
-Compare that checksum only with the original bytes. Neither checksum authenticates the source.
+1. Align `VERSION`, `harness/project.toml`, `template/harness/project.toml`, `runner/Cargo.toml` and its lock, each `pack.toml`, `RELEASE_VERSION` in `tools/ci_runner.py`, [RELEASE.md](../../RELEASE.md) and the [changelog](../../CHANGELOG.md).
+2. After green CI on `main`, create an annotated tag `vMAJOR.MINOR.PATCH`. Push only that tag.
+3. Wait for the build, assemble and attest jobs. In a clean checkout of the tag, run:
 
-The runner requests JSON only for the supported CI step. It uses v2 when v1 exceeds 4,096 bytes.
-The display accepts up to 8 MiB of JSON, 1,024 positions and 4,096 bytes of location text.
-A dirty checkout, missing position, untracked source, inconsistent count or exceeded limit gives
-`Link locations unavailable`. The normal limit on failed rows still applies.
-Custom tools, formats and parsers keep their usual output. Treat their logs as private.
+   ```sh
+   gh run download RUN_ID -p "harness-*" -D downloads
+   python3 -I -B tools/release_assets.py TAG downloads assets
+   ```
+
+4. Compare `assets/` with the `release-COMMIT` artifact. Inspect the manifest and pins. Test an installation in a fresh project.
+5. Download `provenance-COMMIT` and verify each file as RELEASE.md says. Copy `provenance.jsonl` into `assets/`.
+6. Run `gh release create TAG --verify-tag --draft --title TAG --notes-file NOTES assets/*`. Download the draft and compare every file.
+7. Publish after review. Verify the download and run generated CI with the release pins.
+
+Never move a tag or replace a published file: use a new version. To test a workflow fix, start the workflow on `main` with `release_tag` and `release_commit`. Only a tag push signs a release.
+
+## Update the release catalog
+
+1. Compare each source, tag and file name with the publisher. Verify the [asset digest](https://docs.github.com/en/rest/releases/assets) before you open an archive.
+2. Check the executable hash and version on each platform. Review both hashes in the pull request.
+3. Run `python3 -B -m unittest tools.test_plan_ci_releases tools.test_ci_releases tools.test_ci_tools` and read the [Linux install trial](../../.github/workflows/linux-install.yml).

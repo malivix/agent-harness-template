@@ -1,4 +1,4 @@
-//! The merge-base run of a CI pull request (harness.md section 15.1, option B).
+//! The merge-base run of a CI pull request (harness.md, option B).
 //!
 //! [`plan`] picks what runs from the merge base. Only the core checks of [`CORE_STEPS`] do:
 //! the branch build gates every other step. The caller reads the facts from git: the merge
@@ -39,8 +39,7 @@ pub const NO_BASE_RUN: &str = "base build has no merge-base run: branch build";
 /// `--step` names one. The merge base is then not built.
 pub const NO_CORE_STEP: &str = "no core step of the merge base runs in this tier: branch build";
 
-/// The step IDs that run from the merge-base build: the core checks of harness.md section
-/// 15.1. The branch build runs them only as report rows.
+/// The step IDs that run from the merge-base build: the core checks of harness.md. The branch build runs them only as report rows.
 pub const CORE_STEPS: &[&str] = &["commits", "test-integrity", "protected-diff"];
 
 /// Keep compilation paths stable across runs. Only the name repeats.

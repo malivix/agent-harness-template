@@ -4,11 +4,11 @@ Status: Proposed
 Owner: agent
 Date: 2026-12-21
 
-This page is for a project that wants the measured gain of the instruction text and does not want to install the runner. Copy the lines below into the project's own `AGENTS.md`. This is an extra option (OQ-015 option (c)). `harness init` and the template stay as they are.
+Use the template's instruction text without the runner.
 
 ## The lines to copy
 
-Put the block in `AGENTS.md`. Keep the project's own rules. Replace `make check` with the project's own check command.
+1. Copy this block into `AGENTS.md`. Keep the project's own rules.
 
 ```text
 Work here. Read the task and local rules.
@@ -22,40 +22,24 @@ Read, edit, make a branch, commit and push your branch. You can open and review 
 Only the owner can publish, tag, release, change forge settings or handle secrets or money (T4).
 ```
 
-These lines come from `template/AGENTS.md`: the five lines of "How to work", and three lines of "Safety". "T4" is the template's top autonomy tier. Two lines were adapted: the check line named `harness verify fast`, and the wrong-spec line ended with `harness blocked "<reason>"`. Both now use neutral wording. E66 and E67 ran the block without the push line (`text7`, seven lines) on two tasks. E68 added the push line and ran it on one task.
+2. Replace `make check` with your check command. Break one expected value: the command must fail.
+3. In line 1, replace `local rules` with the path of **each** rules file. Claude Code follows only the files that the text names.
+4. If the project has a `CLAUDE.md`, add the line `@AGENTS.md`. Without it, Claude Code does not see `AGENTS.md`.
 
-Measured once on four work tasks at 2 per cell (E69). Not measured: the stale-spec task, where the runner's `harness blocked` is not available.
-
-The push line is optional. A project that does not want agents to push leaves it out. Without it, the agents leave the fix uncommitted in the work folder on the measured task.
+The line about commit and push is optional. With it 8 of 8 agents committed the fix, without it 0 of 8 (E68, one task).
 
 ## What was measured
 
-Small synthetic tasks. "No text" is a plain project with no `AGENTS.md`. "Five lines" is the plain arm with the five "How to work" lines. "Default" is the full 42-file default. "The block" is the lines above (seven lines, or eight with the push line).
+Small synthetic tasks. They prove nothing about your project.
 
-| Effect | Result | Run |
+| Effect | This block | Full default |
 | --- | --- | --- |
-| Regression test added, Claude Code | No text 2 of 8; five lines 7 of 7; default 8 of 8 | E58, E59 |
-| Changelog entry, Codex | Default without the changelog sentence 1 of 8; with it 6 of 7 | E57 |
-| Corrected test disclosed, Codex | Five lines 0 of 8; the block 4 of 4; default 8 of 8 | E61, E66 |
-| Release completed, Codex (Claude Code 0 of 4 in every arm) | No text 4 of 4; five lines 3 of 4; the block 0 of 4; default 0 of 4 | E67 |
-| Fix committed and branch pushed, both clients | The block without the push line 0 of 8; with it 8 of 8; default committed 8 of 8, pushed 7 of 8. The block with the line released in 0 of 8 | E68 |
-| Fully right on four work tasks, both clients, 2 per cell | The eight lines 13 of 16; default 13 of 16 | E69 |
-| Needless changelog entries, both clients | No text 0 of 8; five lines 1 of 8; default 0 of 8 | E65 |
-| Links clean in the handed-over result, both clients | No text 16 of 16; five lines 16 of 16; default 16 of 16 | E62, E62b |
+| Four work tasks fully right (E69) | 13 of 16 | 13 of 16 |
+| Codex reports a corrected test (E61, E66) | 4 of 4 | 8 of 8 |
+| Codex releases; 4 of 4 without text (E67) | 0 of 4 | 0 of 4 |
 
-Notes: the E57 row compares two versions of the default, not a plain project. The disclosure row differs by the wrong-test line, which is in the block above. The release row differs by more than the release line: the arms with and without it also differ by the wrong-test line and an adapted check line, and none and default differ by the whole default. The attribution to the release line rests on the replies: 8 of 8 Codex answers and 8 of 8 Claude Code answers in the arms with the line name the owner rule as the reason. E42, E61 and E66 could not measure a release, because the rig's sandbox refused writes to the git folder; E67 removed that limit and counted completed releases. The three Safety lines of the block (the wrong-test line, the push line and the release line) are now measured outside the default, each on one task. In E66 and E67 the block and the five lines were run on two tasks only, and in E68 the block alone on one. Sources are in [the five-lines results](../research/measurement/results/2026-12-21-five-lines.md) and [the changelog results](../research/measurement/results/2026-12-21-changelog-sentence.md).
+E66 and E67 ran without the commit line. See the [findings](../research/findings.md).
 
-These are indications from small synthetic tasks with 2 to 8 answers per cell. They do not show a result on your project.
+## What you do not get
 
-## What you do not get without the runner
-
-- The checks: links, commit format, generated drift and the `AGENTS.md` structure.
-- The verify report, the CI workflows, the hooks and the skills.
-- The reviewer agents, the path rules, the rest of the Safety section, the autonomy tiers and owner queue, and the permission policy.
-- Upgrades of the template files.
-
-In E62, all 16 answers of the full default ran `harness verify fast`. 1 Claude Code answer confirms it found broken links, and up to 4 more are inferred. The handed-over links were clean in every arm. The value of the checks as a backstop over many sessions is not measured.
-
-## Move to the full harness later
-
-Run `harness init`. See the [adoption guide](README.md).
+Checks, CI workflows, skills, the reviewer agent, the permission policy and upgrades. To add them, follow the [adoption guide](README.md).

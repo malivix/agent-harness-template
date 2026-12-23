@@ -1,6 +1,6 @@
 //! The CI workflows, from `[ci]`, `[forge]` and `[workspace]` of `harness/project.toml`.
 //! They hold no gate logic: they install the toolchain, the runner and the packs' tools, then
-//! call `verify` (harness.md section 15). Every action is pinned by full SHA (SEC-09), the
+//! call `verify` (harness.md). Every action is pinned by full SHA (SEC-09), the
 //! job token reaches only gh setup, verification and issue reporting. Caches are left to the
 //! project. Whole files: YAML has no managed block here.
 

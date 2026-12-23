@@ -1,4 +1,4 @@
-//! The tool pins of the program steps that run (harness.md section 6), in their own file.
+//! The tool pins of the program steps that run (harness.md), in their own file.
 //!
 //! A program step whose `tool` is set runs only when `.harness/tools/bin/<tool>` of the main
 //! checkout reports the version that `harness/tools.toml` of the current checkout pins. A

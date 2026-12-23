@@ -4,8 +4,7 @@
 //! The check reads every path that differs from the merge base, committed or not. `examined`
 //! is the count of those paths. Each of these is a finding:
 //!
-//! - a path that the `[protected]` globs of `harness/protected.toml` match ([harness.md section
-//!   9]);
+//! - a path that the `[protected]` globs of `harness/protected.toml` match ([harness.md]);
 //! - a path under `.worktrees/`, which holds other checkouts and never belongs in a diff. It
 //!   always gates, and no approval passes it;
 //! - a path under `.harness/` or `.artifacts/`, the local state, such as the pinned tools a
@@ -26,7 +25,7 @@
 //! and the `adr-accept` rule. The head copy never counts.
 //!
 //! A finding moves to [`QM_APPROVED`], a report row, when [`owner_approved_head`] is true for
-//! the [`Approval`] of the run ([harness.md section 15.2]): the owner's review of the head
+//! the [`Approval`] of the run ([harness.md]): the owner's review of the head
 //! commit on the forge. CI reports protected and core
 //! changes for review. Existing projects keep their configured stages. Local state and
 //! changes to accepted decisions stay on the gate row.
@@ -41,8 +40,7 @@
 //! With no `.github/CODEOWNERS` at the merge base the owner list is empty. Then no review
 //! approves anything, and the check fails closed until the owner adds that file.
 //!
-//! [harness.md section 9]: ../../../docs/standards/harness.md
-//! [harness.md section 15.2]: ../../../docs/standards/harness.md
+//! [harness.md]: ../../../docs/standards/harness.md
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +67,7 @@ pub const QM_CORE: &str = "QM-108.core";
 /// The measure of a protected or core change in a run with no approval to read, such as a
 /// local run. It is a report row, since only CI reads the owner's approval.
 pub const QM_CORE_LOCAL: &str = "QM-108.core-local";
-/// The core paths of harness.md section 15.1, plus the gates file and its parser. A change to
+/// The core paths of harness.md, plus the gates file and its parser. A change to
 /// one is a `QM-108.core` report row (owner decision 2026-12-02). The check runs from the
 /// merge-base build, so a branch cannot shrink this list for its own run.
 pub const CORE_PATHS: &[&str] = &[
@@ -1264,7 +1262,7 @@ mod tests {
         assert!(!owner_approved_head(&upper, &owners, ""));
     }
 
-    /// harness.md section 15.2 asks for "a code owner's review": one owner is enough, and an
+    /// harness.md asks for "a code owner's review": one owner is enough, and an
     /// owner with no review does not block.
     #[test]
     fn one_of_two_owners_approves() {

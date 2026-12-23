@@ -1,4 +1,4 @@
-//! `workon`: starts one change on a new branch in a worktree (harness.md section 4.2).
+//! `workon`: starts one change on a new branch in a worktree (harness.md).
 //!
 //! The worktree path is the main checkout's `.worktrees/<slug>`, built from the checked branch
 //! name only. The command never commits, pushes, merges or deletes a branch.

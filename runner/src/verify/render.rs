@@ -1,5 +1,4 @@
-//! Turns step results into rows, and rows into the lines `verify` prints (harness.md section
-//! 4.3).
+//! Turns step results into rows, and rows into the lines `verify` prints (harness.md).
 //!
 //! A row's first line is its summary and prints after its label. The other lines print only
 //! for a `FAIL` or `UNKNOWN` row: the parsed diagnostics, each with its fix, or a `fix:` line

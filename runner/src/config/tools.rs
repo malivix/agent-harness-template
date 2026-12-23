@@ -1,4 +1,4 @@
-//! Reads `harness/tools.toml`, the pinned outside tools (harness.md section 8.2).
+//! Reads `harness/tools.toml`, the pinned outside tools (harness.md).
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};

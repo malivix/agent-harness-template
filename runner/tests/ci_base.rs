@@ -1,5 +1,5 @@
 //! Runs `cargo xtask verify --ci` on a small workspace whose `xtask` member is a stub, to show
-//! what runs from the merge base in a pull request run (harness.md section 15.1, option B):
+//! what runs from the merge base in a pull request run (harness.md, option B):
 //! the core steps from the merge-base build, then every step from the branch build.
 
 #[cfg(test)]

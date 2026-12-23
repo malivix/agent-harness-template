@@ -335,7 +335,7 @@ fn fill_crate_dir(mut step: toml::Table, crate_dir: &str) -> toml::Table {
 
 fn gates_text(tiers: &BTreeMap<&str, Vec<Placed>>, default_branch: &str) -> String {
     let mut out = vec![
-        "# The gate steps of `harness verify` (harness.md section 6), merged by `harness init` from"
+        "# The gate steps of `harness verify` (harness.md), merged by `harness init` from"
             .to_owned(),
         "# the language packs. Owner class: local. Edit freely; `harness upgrade` reports pack"
             .to_owned(),
@@ -424,8 +424,7 @@ fn tools_text(applications: &[Application<'_>]) -> Result<String, HarnessError> 
         }
     }
     let mut out = vec![
-        "# Pinned outside tools (harness.md section 8.2), merged by `harness init` from the packs."
-            .to_owned(),
+        "# Pinned outside tools (harness.md), merged by `harness init` from the packs.".to_owned(),
         "# `harness tools install` installs them under .harness/tools.".to_owned(),
         String::new(),
         "[tool]".to_owned(),

@@ -34,7 +34,7 @@ impl GatesFile {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::Config`] for any rule of harness.md section 6 the text breaks.
+    /// Returns [`HarnessError::Config`] for any rule of harness.md the text breaks.
     pub fn from_toml(text: &str) -> Result<Self, HarnessError> {
         Self::from_toml_with(text, CHECKS)
     }
@@ -44,7 +44,7 @@ impl GatesFile {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::Config`] for any rule of harness.md section 6 the text breaks.
+    /// Returns [`HarnessError::Config`] for any rule of harness.md the text breaks.
     pub fn from_toml_with(text: &str, registry: &[CheckEntry]) -> Result<Self, HarnessError> {
         Self::parse(text, &PathBuf::from("harness/gates.toml"), Some(registry))
     }
@@ -55,7 +55,7 @@ impl GatesFile {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::Config`] for any other rule of harness.md section 6 the text
+    /// Returns [`HarnessError::Config`] for any other rule of harness.md the text
     /// breaks.
     pub fn from_toml_any_check(text: &str) -> Result<Self, HarnessError> {
         Self::parse(text, &PathBuf::from("harness/gates.toml"), None)

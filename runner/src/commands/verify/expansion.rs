@@ -8,7 +8,7 @@ use crate::exit::HarnessError;
 use crate::git;
 use crate::verify::plan::{PlannedStep, Verdict};
 
-/// The values of the whole-argument placeholders of harness.md section 6.
+/// The values of the whole-argument placeholders of harness.md.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Expansion {
     /// The changed crates, for `{packages}`.

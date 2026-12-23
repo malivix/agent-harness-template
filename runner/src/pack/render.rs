@@ -19,6 +19,7 @@ pub const STEP_KEYS: &[&str] = &[
     "defer_to_ci",
     "report_only",
     "pre_commit",
+    "reuse",
     "parser",
     "measure",
     "report",

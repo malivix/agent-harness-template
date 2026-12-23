@@ -27,6 +27,7 @@ fn step(id: &str) -> Step {
         defer_to_ci: false,
         report_only: false,
         pre_commit: crate::config::gates::PreCommit::Skip,
+        reuse: crate::config::gates::PassReuse::Allowed,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),

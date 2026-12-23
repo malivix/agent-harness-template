@@ -4,6 +4,15 @@ use std::collections::BTreeMap;
 
 use super::{Action, PackageFilter, ParseSpec, PreCommit, Scope};
 
+/// The `reuse` key of a program step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassReuse {
+    /// The step reads only its inputs.
+    Allowed,
+    /// `reuse = false`: the step reads more, such as the Git history or a tool it starts.
+    Never,
+}
+
 /// One gate step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -37,6 +46,8 @@ pub struct Step {
     /// Whether `verify --pre-commit` runs the program step (R-336). In-process checks always
     /// run there.
     pub pre_commit: PreCommit,
+    /// Whether a local run can take the program step's last pass on the same inputs.
+    pub reuse: PassReuse,
     /// How a program step's output is read.
     pub parse: ParseSpec,
     /// The folder a program step runs in, relative to the root; `None` runs it at the root.

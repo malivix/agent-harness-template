@@ -896,6 +896,7 @@ mod tests {
             shard: None,
             crates: CrateScope::All,
             rows: Rows::Gate,
+            passes: super::super::Passes::Reuse,
             level: Level::Top,
             core_reports: Vec::new(),
             base_result: None,

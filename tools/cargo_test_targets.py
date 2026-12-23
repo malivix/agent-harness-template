@@ -1,11 +1,11 @@
-"""Build the Cargo test targets once, then run test binaries two at a time, the doc tests included.
+"""Build the Cargo test targets once, then run test binaries four at a time, the doc tests included.
 
 `cargo test` runs its test binaries one after another, so the step takes the sum of the
 targets. Most targets wait on child processes and leave processors idle.
 
 Usage: python3 -B cargo_test_targets.py [--jobs N] [--deadline-s S] [-- <cargo test args>]
-The job count comes from --jobs, else HARNESS_TEST_JOBS, else 2. Through `harness verify` the
-runner clears the environment, so the gate runs 2 locally, and `ci_env` sets
+The job count comes from --jobs, else HARNESS_TEST_JOBS, else 4. Through `harness verify` the
+runner clears the environment, so the gate runs 4 locally, and `ci_env` sets
 HARNESS_TEST_JOBS=1 in CI; a shell variable has no effect there. One job runs plain
 `cargo test` with the same arguments. Arguments after a second `--` go to each test binary.
 
@@ -29,7 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
-DEFAULT_JOBS = 2
+DEFAULT_JOBS = 4
 KIND_ORDER = {"lib": 0, "test": 1, "bin": 2}
 USAGE = "usage: cargo_test_targets.py [--jobs N] [--deadline-s S] [-- <cargo test arguments>]"
 STOP_CODES = {"SIGTERM": 143, "SIGINT": 130}

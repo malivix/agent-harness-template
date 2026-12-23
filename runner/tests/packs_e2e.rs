@@ -822,7 +822,7 @@ func TestSharedCounter(t *testing.T) {
     fn each_pack_installs_docs_with_working_links() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let from = source.to_string_lossy();
-        for language in ["", "python", "rust", "go", "typescript"] {
+        let check = |language: &str| {
             for (standards, docs) in [(false, false), (true, false), (false, true), (true, true)] {
                 let packs: Vec<&str> = [
                     language,
@@ -855,11 +855,15 @@ func TestSharedCounter(t *testing.T) {
                 ] {
                     assert_eq!(demo.path(path).is_file(), docs, "{name}: {path}");
                 }
-                for step in ["links", "agents-md"] {
-                    let output = demo.harness(&["verify", "fast", "--step", step]);
-                    assert!(output.status.success(), "{name} {step}: {}", text(&output));
-                }
+                let output =
+                    demo.harness(&["verify", "fast", "--step", "links", "--step", "agents-md"]);
+                assert!(output.status.success(), "{name}: {}", text(&output));
             }
-        }
+        };
+        std::thread::scope(|scope| {
+            for language in ["", "python", "rust", "go", "typescript"] {
+                scope.spawn(move || check(language));
+            }
+        });
     }
 }

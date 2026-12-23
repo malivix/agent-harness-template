@@ -9,6 +9,10 @@ pub enum History {
     /// planner gets `None`, so every crate counts as changed, and the history is present, so
     /// a CI run is no config error.
     DefaultTip,
+    /// A local run whose merge base equals `HEAD`, with uncommitted changes. The change set
+    /// against `HEAD` is the whole change, so the `when_changed` rules read it. Steps that need
+    /// a merge base still skip.
+    LocalTip,
     /// The checkout has no version control (design D-4). There is no merge base, but the
     /// changed files of the no-VCS snapshot are a change set: steps that read history skip
     /// with the reason "no VCS", and the other skip rules read the changed files.

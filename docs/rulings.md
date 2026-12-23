@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-372; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-374; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -39,7 +39,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-17: `init` puts the managed block after the title of `AGENTS.md`, never on line 1.
 - R-134: A local project with a good check command starts without instructions. The ten-line map is for teams that need a checklist.
 - R-338: "How to work" tells agents to check other callers and copies of the faulty code before handover.
-- R-339: `template/AGENTS.md` keeps, after the managed block, only the short "How to work", an empty "Where things live" and a one-line "Done means".
+- R-339: `template/AGENTS.md` keeps, after the managed block, only "How to work", "Where things live" and "Done means".
 - R-341: Correct a test that contradicts the spec if nothing newer supports it, and say so. If the spec looks wrong, run `harness blocked`; stop.
 - R-342: The default install holds only `agent-conduct.md` of the standards. The rest is the opt-in `standards` pack; `[[adopt_pack]]` keeps it in older projects.
 - R-343: Docs scaffolding is the opt-in `docs` pack. The default keeps `docs/owner-queue.md`. Pack files at `local` paths stay the project's.
@@ -48,16 +48,14 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-347: "How to work" says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
 - R-357: The text-only block has one optional line that lets agents commit and push a work branch.
-- R-361: "Done means" says to commit on the branch, and to confirm CI and review only if the project has a remote.
+- R-361: "Done means" says to commit on the branch and review that commit unless the change is small. It asks for a pull request and CI only with a remote.
 
 ## Skills: delivery, review and recovery
 
 - R-133: Check a review quote against the reviewed head, or the merge base for deleted text. A wrong location does not close the finding.
 - R-138: For shared Cargo inputs in a workspace with a root package, run `harness verify fast --all-units`.
 - R-140: After a restore or link change, also run the affected Cargo tests with new target and build folders.
-- R-141: Use a new folder per review. Compare the saved diff with the specified commits first; repeat if either commit changes.
 - R-143: Cargo recovery also runs doc tests for libraries and Clippy for all targets in the new folders.
-- R-147: Reviews ignore local replacements and grafts, and need one merge base and a visible path to it.
 - R-150: Match a report to the run folder, head, clean state and scope. Give PASS and REPORT separately.
 - R-152: Test affected Cargo packages outside the workspace separately, including intermediate packages.
 - R-157: A gate whose input another process changed is unconfirmed. Repeat it with the same scope in isolation.
@@ -69,7 +67,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-168: After rebuilding an extension, use fresh interpreters and match each result to the loaded build.
 - R-169: Give each retry an empty report folder. Keep the first failure.
 - R-170: A direct nextest run uses the test step's folder and its explicit configuration path.
-- R-181: The delivery skill puts reporting before recovery. Without Git, compare the reviewed inputs with each run.
+- R-181: Without Git, compare the reviewed inputs with each run.
 - R-182: Keep one delivery skill.
 - R-288: Collect final evidence after the commit. Keep staged results separate.
 - R-322: The delivery skill has one advice line on waiting for CI; no prohibition, hook or size limit.
@@ -156,6 +154,8 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-297 (owner): A project may set the fast deadline from 1 s to 3600 s; default 480 s; the merge-base value counts.
 - R-303: A suite-level error with clean cases is UNKNOWN.
 - R-304: `{nextest-junit}` binds a new report store per invocation.
+- R-372: A local run reuses a program step's clean pass for 24 hours while the command, environment, program, runner, pinned tool, merge base and each changed file that can select the step are the same. CI, `--staged` and the scheduled tier never do. When a step ran before it in the same run, the files are read again. A finding or a FAIL removes the pass, in every kind of run. `--rerun` drops the kept passes and runs all steps, `reuse = false` turns it off for one step. Measured here: a repeated `verify fast` takes 0.3 s, not 40 to 134 s.
+- R-373: Before the first commit on a branch, a local run applies `when_changed` to the uncommitted files. Until now it ran every step. A clean checkout of the default tip still runs every step.
 - R-317: `report_only` covers findings only. A timeout, signal or fault still fails.
 - R-318: The over-budget note names up to two steps with the largest totals.
 - R-320: In cargo mode, a changed build input outside all crates selects all crates, unless a plain `[[unit]]` row without crates owns it.
@@ -246,7 +246,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-328: `[ci] cache_paths` is opt-in. Only passing default-branch pushes save the build cache.
 - R-331: `[[ci.jobs]]` runs named full steps in parallel jobs or shards.
 - R-332: `one_run_per_step` runs a step once for all changed units. `cache_when_changed` limits cache restores.
-- R-337: `runner-test` runs two test binaries at a time locally and plain `cargo test` in CI.
+- R-337: `runner-test` runs four test binaries at a time locally and plain `cargo test` in CI.
 
 ## This repository, ledger and improvement
 

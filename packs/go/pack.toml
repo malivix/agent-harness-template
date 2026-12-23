@@ -48,7 +48,7 @@ args = ["vet", "./..."]
 parser = "lines"
 pattern = '^(?:vet: )?(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.go", "go.mod", "go.sum"]
+when_changed = ["**/*.go", "go.mod", "go.sum", "go.work"]
 timeout_s = 45
 
 # QM-38: failed tests from the JUnit report gotestsum writes.
@@ -72,7 +72,7 @@ args = ["run", "--output.text.path", "stdout", "--output.text.print-issued-lines
 parser = "lines"
 pattern = '^(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
 measure = "QM-05"
-when_changed = ["**/*.go", "go.mod", ".golangci.yml", ".golangci.yaml"]
+when_changed = ["**/*.go", "go.mod", "go.sum", "go.work", ".golangci.*"]
 uses = ["new", ".golangci.*"]
 timeout_s = 600
 

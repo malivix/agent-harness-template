@@ -24,7 +24,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
-use crate::config::gates::{Action, GatesFile, PackageFilter, PreCommit, Scope, Step};
+use crate::config::gates::{Action, GatesFile, PackageFilter, PassReuse, PreCommit, Scope, Step};
 use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
@@ -365,6 +365,7 @@ fn harness_step(id: &str) -> Step {
         defer_to_ci: false,
         report_only: false,
         pre_commit: PreCommit::Skip,
+        reuse: PassReuse::Allowed,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),
@@ -447,7 +448,9 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
         if needs_merge_base(input.registry, step) {
             return Verdict::Skip("no merge base".to_owned());
         }
-        return Verdict::Run;
+        if input.history != History::LocalTip {
+            return Verdict::Run;
+        }
     }
     if step.scope == Scope::ChangedCrates
         && input.crates == CrateScope::Changed

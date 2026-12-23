@@ -1,4 +1,4 @@
-"""Check the real Cargo revision stamp across incremental builds."""
+"""Check the real Cargo revision stamp across incremental release builds."""
 
 import json
 import os
@@ -75,10 +75,10 @@ class BuildRevision(unittest.TestCase):
             self.command(sys.executable, "-c", code)
 
     def stamp(self):
-        return self.command("cargo", "run", "--offline", "--quiet")
+        return self.command("cargo", "run", "--release", "--offline", "--quiet")
 
     def check_reuse(self):
-        events = self.command("cargo", "build", "--offline", "--message-format=json")
+        events = self.command("cargo", "build", "--release", "--offline", "--message-format=json")
         builds = (json.loads(line) for line in events.splitlines())
         binaries = [
             row["fresh"] for row in builds

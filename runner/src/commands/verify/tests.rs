@@ -227,6 +227,7 @@ fn program_step_without_parser_is_config() {
         defer_to_ci: false,
         report_only: false,
         pre_commit: crate::config::gates::PreCommit::Skip,
+        reuse: crate::config::gates::PassReuse::Allowed,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),
@@ -362,6 +363,7 @@ fn input<'a>(
         unpinned: &NO_NOTES,
         report_only: false,
         report_steps: &[],
+        reuse: None,
     }
 }
 
@@ -393,6 +395,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
             defer_to_ci: false,
             report_only: false,
             pre_commit: crate::config::gates::PreCommit::Skip,
+            reuse: crate::config::gates::PassReuse::Allowed,
             parse: crate::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),
@@ -1405,7 +1408,7 @@ fn mid_run_edit_marks_the_measured_head_dirty() {
     let options = parse_options(&args(&["fast", "--all-crates", "--step", "fmt"])).unwrap();
     run_in(fixture.root(), &options, &env, Instant::now()).unwrap();
     fixture.git(&["checkout", "--quiet", "--", "README.md"]);
-    assert!(git::is_clean(fixture.root()).unwrap());
+    assert_eq!(fixture.git(&["status", "--porcelain"]), "");
     let head = logs::read_head(fixture.root()).unwrap();
     assert!(!head.clean, "a mid-run edit left {head:?}");
 }
@@ -1506,6 +1509,7 @@ fn branch_pass_keeps_the_merge_base_core_records() {
     let context = context(fixture.root());
     let run = RunInput {
         report_steps: &options.core_reports,
+        reuse: None,
         ..input(fixture.root(), &planned, &context, &quality, &registry)
     };
     let result = run_steps(&run).unwrap();
@@ -1792,6 +1796,7 @@ fn waiting_step() -> StepTime {
     StepTime {
         step: "lint".to_owned(),
         wall_ms: 0,
+        reused: false,
         deadline_before_start: true,
         phases: crate::checks::Phases::default(),
     }
@@ -1992,6 +1997,7 @@ fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {
     StepTime {
         step: id.to_owned(),
         wall_ms,
+        reused: false,
         deadline_before_start: false,
         phases: crate::checks::Phases::default(),
     }

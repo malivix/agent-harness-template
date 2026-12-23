@@ -12,7 +12,7 @@ Each of the four states of a change needs evidence. Only the owner changes a rul
 | --- | --- | --- |
 | built | The new tests failed first and now pass. `verify fast` passes. | the author |
 | verified | CI `required` is green at the head commit. | the author |
-| done | The change is verified. It meets the checklist in section 3. The independent review found no blocker. | the author |
+| done | The change is verified. It meets the checklist in section 3. Unless the change is small, an independent review found no blocker. | the author |
 | accepted | The owner accepted the change. | the owner only |
 
 ### DONE-01 Built, verified, done and accepted are different

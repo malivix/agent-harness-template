@@ -293,6 +293,27 @@ fn init_checks_every_path_before_it_writes() {
     }
 }
 
+/// Settings that a project already has and that the runner cannot read stop init before its first
+/// write (OQ-006). Before, a bad tools table stopped it after 31 files, and a bad gates or quality
+/// file did not stop it at all.
+#[test]
+fn init_reads_every_kept_setting_before_it_writes() {
+    let settings = [
+        ("harness/gates.toml", "version = 1\n[[fast]]\nid = \"x\"\n"),
+        ("harness/quality.toml", "version = 1\n[[row]]\nqm = \"x\"\n"),
+        ("harness/tools.toml", "version = 1\n[tool.x]\nversion = 3\n"),
+    ];
+    for (path, text) in settings {
+        let fixture = Fixture::new(&format!("init_reads_{}", path.replace(['/', '.'], "_")));
+        fixture.write(path, text);
+        let before = fixture.files();
+        let told = run_in(fixture.root(), &options()).unwrap_err().to_string();
+        assert!(told.contains(path), "{path}: {told}");
+        assert!(told.contains("init wrote nothing"), "{path}: {told}");
+        assert_eq!(fixture.files(), before, "{path}");
+    }
+}
+
 /// Ruling R-17: an `AGENTS.md` with no managed markers keeps its title on line 1; the block
 /// goes after it, and the project's own text stays.
 #[test]

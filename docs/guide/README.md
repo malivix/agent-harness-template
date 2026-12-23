@@ -229,13 +229,9 @@ Add custom labels to the actionlint configuration.
 
 ## 10. Rare cases and trouble
 
-`$template` is the template clone and `$runner` is the absolute path of `harness`. The Python tools only read the project. Exit 1 names a problem or a difference. Exit 2 means that the check is incomplete.
-
 | Case | Action |
 | --- | --- |
-| A `harness/` folder exists before `init` | `init` can write files and then stop at a bad setting (OQ-006). First run `python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --step-settings "$PWD"`. |
 | An older project keeps the template's earlier deny rules | An upgrade never changes `harness/policy.toml`. With the owner's approval, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`. Keep the Git allow rule, the secret rules and your own rules, and copy the deny rules that the upgrade names. Then run `harness sync` and read the diff of `.claude/settings.json`. |
-| Unit paths have spaces or tabs | They break the generated CI setup (OQ-007). Find them: the same command with `--unit-paths`. |
 | `init` failed | Without `harness/harness.lock`, fix the cause and repeat `init`. With it, fix the reported error and run `harness sync --check` and `harness doctor`. |
 | A step timed out, or its result changes | Repeat it in a [clean copy](../../template/.agents/skills/ship-a-change/SKILL.md#when-a-result-looks-wrong). |
 | `py-test` passes, but `py-types` cannot import `pytest` | Install both tools in the project's `.venv`. |

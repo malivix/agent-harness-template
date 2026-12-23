@@ -480,7 +480,7 @@ pub fn seeds(applications: &[Application<'_>]) -> Seeds {
             push_unique(&mut seeds.ci_components, component.clone());
         }
         for line in &keys.ci_setup {
-            push_unique(&mut seeds.ci_setup, unit.fill(line));
+            push_unique(&mut seeds.ci_setup, unit.fill_shell(line));
         }
         if let Some(list) = &app.pack.test_list {
             seeds.test_lists.push(TestList {

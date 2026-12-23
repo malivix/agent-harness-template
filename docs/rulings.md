@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-392; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-393; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -161,6 +161,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-372: A local run reuses a program step's clean pass for 24 hours while the command, environment, program, runner, pinned tool, merge base and each changed file that can select the step are the same. CI, `--staged` and the scheduled tier never do. When a step ran before it in the same run, the files are read again. A finding or a FAIL removes the pass, in every kind of run. `--rerun` drops the kept passes and runs all steps, `reuse = false` turns it off for one step. Measured here: a repeated `verify fast` takes 0.3 s, not 40 to 134 s.
 - R-373: Before the first commit on a branch, a local run applies `when_changed` to the uncommitted files. Until now it ran every step. A clean checkout of the default tip still runs every step.
 - R-391 (**Proposed**): `secrets` (QM-214) fails the fast tier for a new private key, provider token, or key or environment file. It matches fixed token forms only: a rule for `password = "..."` gave 42 false alarms in 7,370 public files. A `Not-a-secret: <path> <why>` commit trailer moves a false alarm to a report row, as `Test-change:` does. It keeps values out of every output. It is a core step (R-28), so a branch cannot switch it off.
+- R-392 (**Proposed**): `init` reads every settings file that it keeps before its first write (a broken link stays as it is), and the CI setup quotes a unit folder with special characters. These two faults were OQ-006 and OQ-007; the 1,261 lines of Python that looked for them are deleted.
 - R-317: `report_only` covers findings only. A timeout, signal or fault still fails.
 - R-318: The over-budget note names up to two steps with the largest totals.
 - R-320: In cargo mode, a changed build input outside all crates selects all crates, unless a plain `[[unit]]` row without crates owns it.

@@ -99,7 +99,7 @@ Publish only totals. Use fresh cases for another trial.
 
 **Proposed.** Keep the prompt assignment separate from the grades.
 Use the combined table above only to replay earlier results.
-[V: local replay, Low] In the [trial](../../plans/active/production-readiness.md#can-a-grade-change-sides), the same header hid a reversal of the results.
+[V: local replay, Low] In the [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-grade-change-sides), the same header hid a reversal of the results.
 One replay with artificial grades limits this observation.
 
 1. Save the case digests, case types and prompt assignments before the sessions.
@@ -155,7 +155,7 @@ It kept the third blocker open because the source was missing.
 [V: repeat with previous instructions, Low] A separate session then used the previous steps on the same three reports.
 It also corrected both locations and kept the third blocker open.
 One session per version and synthetic inputs limit both observations. Neither session tested how an agent assembled the review packet.
-See the [verdicts](../../plans/active/production-readiness.md#verdicts).
+See the [verdicts](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#verdicts).
 
 ## Inference and next trial
 

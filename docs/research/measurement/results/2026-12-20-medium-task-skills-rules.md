@@ -5,6 +5,8 @@ Owner: agent
 Date: 2026-12-20
 Recheck: 2027-03-20
 
+> **Correction, 2026-12-23.** Every Claude Code run here started with `--disable-slash-commands` and without the Skill and Agent tools. The Claude Code arms with and without skills therefore do not test the skills. See the [findings](../../findings.md).
+
 The default install grew large. The standards and docs moves (R-342, R-343) cut files that no check reads. The next candidates were the nine skills and the four path rules under `.claude/rules`. Small tasks sit at the ceiling: each arm passes. So a pilot looked for a larger task, and two runs (E52, E53) used it. Two later runs (E54, E55) tested the default after the docs cut. This file records the pilot, the four runs and the decision. The skills and rules stay. The condensed cards do not ship. Further cuts need a structural case. All runs are exploratory. They do not show that skills or rules help. They show only that this evidence does not support removing them.
 
 ## Method

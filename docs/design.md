@@ -505,7 +505,6 @@ packs/{core,rust,python,typescript,go,standards,docs}/
 migrations/
 fixtures/               acceptance projects
 docs/                   this design, the guide, research
-  archive/background/   source material for this repository only
 ```
 
 ## 4. Acceptance tests

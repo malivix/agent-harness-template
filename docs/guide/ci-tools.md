@@ -62,7 +62,7 @@ Use the gate log for the rest. If CI did not keep the log, review the entire dif
 ## Check a Rust merge before a long build
 
 For a workspace with a committed `Cargo.lock`, check the merged files.
-[Both branches can pass](../plans/active/production-readiness.md#can-a-clean-merge-break-a-rust-lockfile) while the merge fails.
+[Both branches can pass](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-clean-merge-break-a-rust-lockfile) while the merge fails.
 
 1. Use a **disposable clone** with the pinned toolchain and a populated Cargo cache.
 2. Set `BASE` and `HEAD_SHA` to the full reviewed target and pull request commit IDs.
@@ -150,7 +150,7 @@ in the branch record after a base failure.
 Use `--report-only` to inspect findings in both passes. This mode saves no gate
 or run history. Run verification without the flag to get a gate result.
 
-A [temporary target change](../plans/active/2026-12-15-feedback.md#can-two-passes-disagree)
+A [temporary target change](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/2026-12-15-feedback.md#can-two-passes-disagree)
 can escape detection while the base still uses an older runner. Keep the
 checkout private throughout the upgrade.
 
@@ -174,7 +174,7 @@ Keep the checkout, registry and compiler paths consistent across workers.
 
 For a trial, compare a clean build with a repeat on a fresh worker. Record the install time, Rust hits,
 bytes transferred and binary SHA-256. Plant a compile error. Repeat without the cache after a miss or outage.
-Keep the merge-base build separate. Check the [branch trial](../plans/active/production-readiness.md#does-the-branch-build-path-matter) and the [measurements](../plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
+Keep the merge-base build separate. Check the [branch trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#does-the-branch-build-path-matter) and the [measurements](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-separate-jobs-use-the-same-build-path).
 
 - Check [Rust cache limits](https://github.com/mozilla/sccache/blob/v0.21.0/docs/Rust.md) before changing path handling.
 - For [R2](https://github.com/mozilla/sccache/blob/main/docs/S3.md#R2), use the HTTPS endpoint and region `auto`.
@@ -184,7 +184,7 @@ Keep the merge-base build separate. Check the [branch trial](../plans/active/pro
 
 A job that builds the base runner tries `$RUNNER_TEMP/ci-base` first.
 If the folder exists or Git lists that path, the job uses a unique name.
-Each build starts with empty Cargo output. The [local trial](../plans/active/2026-12-15-feedback.md#can-the-base-verifier-reuse-compiler-work)
+Each build starts with empty Cargo output. The [local trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/2026-12-15-feedback.md#can-the-base-verifier-reuse-compiler-work)
 used a separate disk cache for verifier builds.
 
 The base build ignores `RUSTC_WRAPPER` from the branch. It reads the worker's
@@ -306,7 +306,7 @@ python3 -I -B tools/ci_runner.py "$rev" --fingerprint "$image/bin/harness"
 
 Update the digest with each runner revision. Clear it to return to the default install.
 One digest covers one build. The [helper](../../tools/ci_runner.py) checks up to 128 MiB.
-The [trial](../plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
+The [trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-ci-reuse-an-installed-runner) covers a wrong binary and a failed fallback.
 
 ## Check a worker before CI
 
@@ -456,7 +456,7 @@ Check the install step output and the contents of `$RUNNER_TEMP/harness-runner`.
 
 Set the variable to `0` or unset it to resume full clones.
 A missing pin, incorrect mirror or occupied job folder stops setup. Fix the input and retry in a new folder.
-See the [local comparison](../plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
+See the [local comparison](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-four-jobs-skip-the-template-clone).
 
 ## Publish a versioned release
 
@@ -533,7 +533,7 @@ The helper accepts up to 16 MiB compressed and 128 MiB expanded.
 It checks the archive before expansion and the private executable before installation.
 By default, a missing file, bad hash or download timeout (15 s) starts the pinned source build.
 Check for `restored the pinned runner` in the log. A successful build alone can hide a miss.
-Clear both fields to disable reuse. See the [fault tests](../plans/active/production-readiness.md#can-ci-restore-a-compressed-runner).
+Clear both fields to disable reuse. See the [fault tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-ci-restore-a-compressed-runner).
 
 ## Use publisher releases on Linux
 
@@ -598,7 +598,7 @@ Check the executable hash and the version on each supported platform. Review bot
 A matching release digest alone cannot establish how the publisher built the tool.
 
 Run `python3 -B -m unittest tools.test_plan_ci_releases tools.test_ci_releases tools.test_ci_tools` for the offline tests.
-See the [Linux trials](../plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
+See the [Linux trials](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-linux-use-pinned-tool-releases) for the install times and fault checks.
 
 ## Reuse Linux archives
 
@@ -614,7 +614,7 @@ On a miss, Linux jobs share a download per archive digest when the folder suppor
 Each job checks the bytes before it stages a tool. Other archives can download in parallel.
 The wait uses up to five seconds of the 15-second download budget.
 If the lock stays busy or locking fails, the job can fetch its own copy.
-The [four-job trial](../plans/active/production-readiness.md#can-four-jobs-share-one-download) measured both the savings and the extra wait.
+The [four-job trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-four-jobs-share-one-download) measured both the savings and the extra wait.
 
 Unset the variable to disable reuse. The local `--archives` option ignores it.
 
@@ -625,7 +625,7 @@ This requires an absolute tool path, `/usr/bin` in PATH and a regular file at `/
 Other cases keep the previous system command. A failed command stops the check.
 The runner still checks each direct binary before and after the version command.
 
-For the [paired trial](../plans/active/production-readiness.md#can-tool-checks-take-less-time), include both the restore and the normal installer.
+For the [paired trial](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-tool-checks-take-less-time), include both the restore and the normal installer.
 Compare all three binaries, their records and the installer reports.
 
 ## Test a fresh Linux worker
@@ -644,7 +644,7 @@ The trial checks each executable and hash record before and after the install. I
 A missing release or record stops each timed trial before a source build. Normal jobs keep the fallback.
 Between timed downloads, the probe blocks both the Lychee download and the installer's registry request.
 Expect three cached tools and an install error. The scheduled trial must recover all four tools.
-Check the [expected results](../plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
+Check the [expected results](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-a-successful-install-hide-a-release-miss) before using the timings.
 
 ## Prepare a worker image
 
@@ -849,7 +849,7 @@ env_passthrough = ["SCCACHE_SERVER_UDS"]
 ```
 
 Run `harness verify fast --ci --step clippy` with a fresh build directory each time.
-Compare with a run without the wrapper. Check the [object hashes, compiler errors and times](../plans/active/production-readiness.md#can-cargo-reuse-c-objects-after-a-server-restart).
+Compare with a run without the wrapper. Check the [object hashes, compiler errors and times](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md#can-cargo-reuse-c-objects-after-a-server-restart).
 Stop the server after each run. Keep cache credentials out of the project and job.
 If the service cannot start, run the original step on a fresh worker. Keep the failure record.
 

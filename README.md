@@ -1,132 +1,69 @@
 # agent-harness-template
 
-Give a coding agent a task, a way to check the result and clear authority to act.
-The Rust runner installs project instructions, checks, Git hooks and workflows for continuous integration (CI).
-Claude Code and Codex share the instructions. Their permission systems differ.
+A harness that lets coding agents work alone and still deliver checked changes.
+`harness`, a Rust program, installs project instructions, checks, Git hooks and CI workflows. Claude Code and Codex share them.
 
-**Status** · Version 0.2.3. Use a disposable project for an initial trial.
-The [feedback plan](docs/plans/done/2026-12-12-feedback.md) tracks the fixes for the [four review findings](docs/research/measurement/2026-12-12-project-review.md).
-See the [pack trials and next steps](docs/plans/done/2026-12-12-pack-integration.md) for setup times and short checks.
+**Status:** version 0.2.3, experimental. Try it in a disposable project first. See the [open risks](docs/plans/active/production-readiness.md).
 
-## Choose a starting point
+```mermaid
+flowchart LR
+    task[Task] --> tree[Worktree]
+    tree --> edit[Edit and test]
+    edit --> fast[verify fast]
+    fast -->|fails| edit
+    fast --> review[Independent review]
+    review -->|blocker| edit
+    review --> pr[Pull request]
+    pr --> ci[CI: required]
+    ci -->|fails| edit
+    ci --> merge[Merge]
+```
 
-- For local edits in a folder with reliable checks, start with the project's own command.
-  If agents need instructions, try the [ten-line example](docs/guide/README.md#local-work-with-existing-checks).
-- For shared policy, language checks and CI, use the installation below.
-  See [production readiness](docs/plans/active/production-readiness.md) before a team pilot.
+The agent does each step without asking. The owner decides thresholds, dependencies and releases.
 
 ## Quick start
 
-### 1. Install the runner (once per machine)
-
-[Download a release](https://github.com/malivix/agent-harness-template/releases) and [install the binary and resources](RELEASE.md).
-See the [changelog](CHANGELOG.md) for upgrade notes. The binary install needs no Rust compiler.
-
-To build from source, use rustup. Start Cargo in `runner/` so rustup can find the project's
-[toolchain file](runner/rust-toolchain.toml). The target project can use another language.
+You need Git and [rustup](https://rustup.rs). To skip the build, [install a release](RELEASE.md) in place of the first three commands.
 
 ```sh
-git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template &&
-    (cd ~/src/agent-harness-template/runner && cargo install --locked --path . --bin harness) &&
-    export HARNESS_TEMPLATE_DIR="$HOME/src/agent-harness-template" &&
-    command -v harness
+git clone https://github.com/malivix/agent-harness-template.git ~/src/agent-harness-template
+(cd ~/src/agent-harness-template/runner && cargo install --locked --path . --bin harness)
+export HARNESS_TEMPLATE_DIR="$HOME/src/agent-harness-template"
 ```
 
-Stop if a command fails. Compare the last path with the file that Cargo installed.
-If the paths match, run `harness doctor` outside a project. Check the version and `doctor: ok`.
-Resolve any difference before you continue.
-For compiler errors, see the [installation guide](docs/guide/README.md#2-install-the-runner).
-
-### 2. Add the harness to a project
-
-1. Record your existing checks and settings. For Git, identify the actual default branch.
-   If the project has a `harness/` folder, [check its settings](docs/guide/README.md#check-existing-settings-before-installation) first.
-2. At the project root, run the command below. Replace the sample name and owner login.
+Then, at the root of your project, on its default branch:
 
 ```sh
 harness init --name my-project --owner @my-github-login
-```
-
-3. For packaged resources, apply the [matching CI pins](RELEASE.md#ci-without-a-runner-build) before pushing. Check the report for files that need attention. Check the owner and both default branch settings.
-   The runner takes the current branch name. A work branch can give the wrong default.
-4. Compare the generated agent permissions with the previous settings.
-   See the [adoption guide](docs/guide/README.md#31-a-project-with-its-own-files) for existing projects.
-
-| Layout | Options |
-| --- | --- |
-| Folder without Git | `--layout folder --vcs none` |
-| One Git repository | No extra option |
-| Monorepo | `--layout monorepo`. Check the units in `harness/project.toml`. |
-| Folder of projects | `--layout multi-repo`. Repeat the installation in each project. |
-
-To choose packs yourself, add `--packs rust,typescript`. To add one later, run
-`harness upgrade --packs python`.
-
-### 3. Install the pinned tools and run the checks
-
-For an early result, run `harness tools install --tier fast` and then `harness verify fast`.
-The installer lists the tools it defers. To complete setup, run the following commands.
-
-```sh
-harness tools install
-harness doctor
-harness sync --check
+harness tools install --tier fast
 harness verify fast
 ```
 
-Check for zero failures and unknowns. Read the skipped and deferred rows in the run record.
-A core installation checks harness files. Add the appropriate language pack for code checks.
+Expect `0 failed, 0 unknown`. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
 
-### 4. Turn on the owner-only parts
-
-For Git, follow the hook instructions from `init`. Preserve existing hooks.
-For GitHub, the owner configures the default branch and code owner reviews.
-See the [owner procedure](docs/guide/README.md#5-the-owners-job).
-
-The template adds no agent hook. Git hooks run at commit time when the project enables them.
-Local rules cannot prevent every mistake. The owner selects the merge requirements on the forge.
-Agents can include policy and workflow edits in a pull request. CI lists these changes for review.
-
-### 5. Hand work to agents
-
-Describe the outcome and any limits. For example, “Preserve local notes during an upgrade. Show that an unchanged file still updates.”
-
-The agent selects a focused test, makes a reversible change and checks it.
-For a pull request, the agent needs independent review and a successful `required` result for the current commit.
-The agent can merge ordinary changes without a new owner decision.
-
-For an owner decision, the agent records a recommendation and continues independent work.
-Check the queue on the relevant branch. A different checkout can show a different queue.
+Next, follow [the owner's job](docs/guide/README.md#5-the-owners-job) to turn on hooks and the required check. To use only the instruction text, without the runner, see the [text-only start](docs/guide/text-only-start.md).
 
 ## Everyday commands
 
 | Task | Command |
 | --- | --- |
-| Repeat one step | `harness verify <tier> --step <id>` |
-| Check before delivery | `harness verify fast` |
-| Run the separate full tier | `harness verify full` |
-| Compare generated files | `harness sync --check` |
+| Start a change in its own worktree | `harness workon feat/<name>` |
+| Check before handover | `harness verify fast` |
+| Repeat one step | `harness verify fast --step <id>` |
+| Run the slower checks | `harness verify full` |
+| Check tools and hooks | `harness doctor` |
+| Regenerate or compare generated files | `harness sync`, `harness sync --check` |
 | Preview an upgrade | `harness upgrade --check` |
-| Inspect local requests | `harness owner-queue list` |
-| Inspect local evidence without new proposals | `harness ledger verify`, then `harness improve --max 0` |
+| Add a language or standards pack | `harness upgrade --packs python` |
+| See decisions that wait for the owner | `harness owner-queue list` |
+| Stop on a wrong spec | `harness blocked "<reason>"` |
 
 ## Learn more
 
-- [Adoption guide](docs/guide/README.md) and [language packs](docs/packs.md)
-- [Design](docs/design.md) and [proposed rulings](docs/rulings.md)
-- [Earlier acceptance results](docs/guide/acceptance.md)
-- [Setup times, upgrade checks and next experiments](docs/plans/done/2026-12-12-short-setup.md)
-- [Reference size and the optional standards comparison](docs/plans/done/2026-12-12-reference-scope.md)
-- [Unit retries and offline upgrade trials](docs/plans/done/2026-12-12-unit-retries.md)
-- [Verification times and failure reports](docs/plans/done/2026-12-12-fast-cycle.md)
-- [Short experiments](docs/research/measurement/2026-12-12-learning-loops.md)
-- [Writing guide](packs/standards/docs/writing.md) for instructions, reports and documentation
-
-## Status
-
-The [six goals](docs/research/measurement/2026-12-10-good-version-plan.md) define readiness.
-See the [production readiness plan](docs/plans/active/production-readiness.md) for measured results and open risks.
-The tests on small projects do not establish a general gain in productivity.
+- [Adoption guide](docs/guide/README.md), [language packs](docs/packs.md) and [CI tools](docs/guide/ci-tools.md)
+- [Design](docs/design.md) and [rulings](docs/rulings.md)
+- [What the experiments established](docs/research/findings.md)
+- [Changelog](CHANGELOG.md) and [releases](RELEASE.md)
 
 ## License
 

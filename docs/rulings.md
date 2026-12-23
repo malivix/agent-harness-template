@@ -16,7 +16,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-92 (owner): Sync installs no agent hooks and removes those an older version wrote. Project hooks, Git hooks and static permission rules stay.
 - R-93 (owner): `unmatched = "allow"`: a command no deny rule names runs without a question. `harness hook` stays as a no-op.
 - R-189 (owner): No template Git restrictions, no comment approval. PRs may edit policy and workflows; path findings are reports. ADR acceptance needs a real owner review.
-- R-364: A small change (project documents, or one source file with no public API, schema, dependency or security code) needs no independent review. Agent instructions, `harness/`, standards and CI files are never small.
+- R-364: A small change (project documents, or one source file and its tests, with no public API, schema, dependency or security code) needs no independent review. Agent instructions, `harness/`, standards and CI files are never small.
 - R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
 - R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
 - R-370: The harness installs no Git hooks, and its own Git calls run none. `doctor` warns when `core.hooksPath` names a tracked folder, because a branch that you check out could then run programs. This replaces R-9. It proposes to narrow R-92, which says that Git hooks stay; the owner decides.
@@ -49,7 +49,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-347: "How to work" says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
 - R-357: The text-only block has one optional line that lets agents commit and push a work branch.
-- R-361: "Done means" says to commit on the branch and review that commit unless the change is small. It asks for a pull request and CI only with a remote.
+- R-361: "Done means" says to commit on the branch and to review the change, committed or not, unless it is a small change as agent-conduct.md defines it: only project documents, or one internal source file and its tests ([E77 to E83](research/measurement/results/2026-12-23-whole-template.md)). It asks for a pull request and CI only with a remote.
 
 ## Skills: delivery, review and recovery
 

@@ -20,7 +20,7 @@ Act first. Ask only for what this table gives to the owner. `harness/policy.toml
 - When nobody can answer, a T3 or T4 act counts as refused: queue it and continue. For a choice within T0 to T2, take the option that is easy to undo and record it.
 - Protected files need no extra approval. Review them in the pull request.
 
-A **small change** touches only project documents, or one source file with no public API, schema, dependency or security code. It needs no plan and no independent review. A change to agent instructions (`AGENTS.md`, `.agents/`, `.claude/`), `harness/`, `docs/standards/` or CI files is never small.
+A **small change** touches only project documents, or one source file and its tests, with no public API, schema, dependency or security code. It needs no plan and no independent review. A change to agent instructions (`AGENTS.md`, `.agents/`, `.claude/`), `harness/`, `docs/standards/` or CI files is never small.
 
 ## Rules
 

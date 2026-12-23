@@ -346,6 +346,8 @@ For a GitHub project, do these steps after `init`.
 git config --unset core.hooksPath
 ```
 
+4. To let Claude Code merge on its own in auto mode, add a rule to `autoMode.allow` in your user settings (`~/.claude/settings.json`) and keep `"$defaults"` in that list. By default, auto mode [blocks the merge of a pull request that no person approved](https://code.claude.com/docs/en/permission-modes). It [reads no `autoMode` from project settings](https://code.claude.com/docs/en/auto-mode-config).
+
 Then open a pull request and check on GitHub that:
 
 - the job name in the rule matches the workflow. GitHub can [accept a skipped job](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions);

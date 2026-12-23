@@ -36,7 +36,7 @@ Run `{{runner}} verify fast` before handover. Run affected tests it misses.
 
 ## Done means
 
-Resolve FAIL and UNKNOWN rows. Commit your work on your branch. Unless the change is small, use the `review-change` skill on that commit and fix what it confirms. If the project has a remote, open a pull request and confirm CI on its head.
+Resolve FAIL and UNKNOWN rows. Commit your work on your branch. Unless you changed only project documents (no agent instructions or standards), or one internal source file (no schema, dependency, security, harness or CI code) and its tests, use the `review-change` skill on your change, committed or not, and fix what it confirms. If the project has a remote, open a pull request and confirm CI on its head.
 
 Start each reply with the answer or the result. Leave out preamble, recap and closing offers.
 End a change with one line each: **Result**, **Changed**, **Checked** (command and its result), **Not checked** (what and why), **Decide** (only if the owner must act). Report failures, skipped checks and corrected tests in full.

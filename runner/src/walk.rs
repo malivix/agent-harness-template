@@ -121,6 +121,24 @@ pub fn glob_matches(glob: &str, path: &str) -> bool {
     match_parts(&pattern, &parts)
 }
 
+/// True when a glob of `globs` matches `path` and no `!` glob excludes it.
+///
+/// ```
+/// use harness_runner::walk::selects;
+///
+/// let globs = ["**".to_owned(), "!**/*.md".to_owned()];
+/// assert!(selects(&globs, "src/a.py"));
+/// assert!(!selects(&globs, "README.md"));
+/// ```
+#[must_use]
+pub fn selects(globs: &[String], path: &str) -> bool {
+    let excluded = |glob: &String| {
+        glob.strip_prefix('!')
+            .is_some_and(|glob| glob_matches(glob, path))
+    };
+    globs.iter().any(|glob| glob_matches(glob, path)) && !globs.iter().any(excluded)
+}
+
 fn match_parts(pattern: &[&str], parts: &[&str]) -> bool {
     match pattern.split_first() {
         None => parts.is_empty(),

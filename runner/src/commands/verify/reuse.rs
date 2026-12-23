@@ -267,7 +267,7 @@ impl<'a> Reuse<'a> {
             let matches = |glob: &String| crate::walk::glob_matches(glob, &text);
             self.all_files
                 || globs.is_empty()
-                || globs.iter().any(matches)
+                || crate::walk::selects(globs, &text)
                 || self.build_inputs.iter().any(matches)
         })
     }

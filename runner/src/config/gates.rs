@@ -253,7 +253,13 @@ fn check_passthrough(id: &str, names: &[String]) -> Result<(), String> {
 /// Checks each `when_changed` glob: not empty, relative, not ending in `/`, and free of the
 /// `[` and `{` forms the walker does not support.
 fn check_globs(id: &str, globs: &[String]) -> Result<(), String> {
+    if !globs.is_empty() && globs.iter().all(|glob| glob.starts_with('!')) {
+        return Err(format!(
+            "step `{id}`: `when_changed` only excludes paths; start with a glob to include, such as `**`"
+        ));
+    }
     for glob in globs {
+        let glob = glob.strip_prefix('!').unwrap_or(glob);
         let bad = glob.is_empty()
             || glob.starts_with('/')
             || glob.ends_with('/')
@@ -844,7 +850,14 @@ mod tests {
 
     #[test]
     fn rejects_bad_when_changed_globs() {
-        for glob in ["", "/src/*.rs", "docs/", "src/[ab].rs", "src/{a,b}.rs"] {
+        for glob in [
+            "",
+            "/src/*.rs",
+            "docs/",
+            "src/[ab].rs",
+            "src/{a,b}.rs",
+            "!docs/**",
+        ] {
             let text = format!(
                 "[[fast]]\nid = \"a\"\nprogram = \"cargo\"\nwhen_changed = [\"{glob}\"]\ntimeout_s = 5\n"
             );

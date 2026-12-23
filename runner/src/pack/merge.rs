@@ -223,7 +223,12 @@ fn applied_step(
             Some(globs) => globs
                 .iter()
                 .filter_map(toml::Value::as_str)
-                .map(|glob| toml::Value::String(format!("{}/{glob}", app.unit.path)))
+                .map(|glob| {
+                    let (not, glob) = glob
+                        .strip_prefix('!')
+                        .map_or(("", glob), |glob| ("!", glob));
+                    toml::Value::String(format!("{not}{}/{glob}", app.unit.path))
+                })
                 .collect(),
             None => vec![toml::Value::String(format!("{}/**", app.unit.path))],
         };

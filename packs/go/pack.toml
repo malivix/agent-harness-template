@@ -61,6 +61,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/go-test.xml"
 measure = "QM-38"
 timeout_s = 120
+when_changed = ["**", "!**/*.md"]
 
 # QM-05: golangci-lint (v2 text output, one line per issue). Full tier: a cold run is slow.
 # Code that was there before the harness gets it once the project has a golangci-lint config.

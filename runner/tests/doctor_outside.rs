@@ -207,13 +207,22 @@ mod tests {
         std::fs::write(&file, format!("{project}bogus = 1\n")).unwrap();
         commit_on_main_then_branch(&root);
         std::fs::write(file, project).unwrap();
+        let set = own_repo(&mut Command::new("git"))
+            .current_dir(&root)
+            .args(["config", "core.hooksPath", "~/.githooks"])
+            .status()
+            .unwrap();
+        assert!(set.success());
         let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
             .current_dir(&root)
+            .env("HOME", &*root)
             .args(["doctor", "--quiet"])
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(0), "{result:?}");
         let text = String::from_utf8(result.stdout).unwrap();
-        assert!(text.contains("git hooks: off"), "{text}");
+        // The value is read as git reads it, with `~` for the home folder.
+        let shown = format!("core.hooksPath is {}", root.join(".githooks").display());
+        assert!(text.contains(&shown), "{text}");
     }
 }

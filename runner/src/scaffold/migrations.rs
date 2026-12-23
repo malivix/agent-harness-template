@@ -183,6 +183,24 @@ pub fn adoptions(dir: &Path, packs_dir: &Path, lock: &Lock) -> Result<Vec<String
     Ok(names)
 }
 
+/// Checks each path of `pending` before the first one is applied.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a path that leaves the root.
+pub fn check_paths(root: &Path, pending: &[(String, Migration)]) -> Result<(), HarnessError> {
+    for (_, migration) in pending {
+        let moves = migration
+            .rename
+            .iter()
+            .flat_map(|step| [&step.from, &step.to]);
+        for path in moves.chain(migration.move_key.iter().map(|step| &step.file)) {
+            super::lock::checked_path(root, path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Applies `migration` to the project at `root` and its `lock`; the lines say what moved.
 ///
 /// # Errors

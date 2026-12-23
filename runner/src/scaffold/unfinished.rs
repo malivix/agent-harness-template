@@ -8,7 +8,7 @@ use super::adopt::ProjectFile;
 use crate::exit::HarnessError;
 
 /// The mark's path.
-const FILE: &str = ".harness/state/init-unfinished";
+pub const FILE: &str = ".harness/state/init-unfinished";
 /// The text of a mark whose run wrote the project file.
 const NEW: &str = "new\n";
 
@@ -35,7 +35,7 @@ pub fn begin(root: &Path, project_file: ProjectFile) -> Result<ProjectFile, Harn
         ProjectFile::New => NEW,
         ProjectFile::Kept => "kept\n",
     };
-    crate::sync::write_file(&root.join(FILE), text)?;
+    crate::sync::write_inside(root, FILE, text)?;
     Ok(whose)
 }
 

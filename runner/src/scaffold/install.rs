@@ -14,21 +14,9 @@ use crate::exit::HarnessError;
 /// The suffix of a template copy written next to a local edit.
 pub const NEW_SUFFIX: &str = ".harness-new";
 
-/// A pending copy must keep the permissions needed at its destination.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CopyKind {
-    Document,
-    Hook,
-}
-
 /// True if the caller needs to create a copy. Accept an identical regular
 /// file on retry. Do not follow a link, read a device or change permissions.
-pub(crate) fn needs_copy(
-    root: &Path,
-    name: &str,
-    bytes: &[u8],
-    kind: CopyKind,
-) -> Result<bool, HarnessError> {
+pub(crate) fn needs_copy(root: &Path, name: &str, bytes: &[u8]) -> Result<bool, HarnessError> {
     let path = super::lock::checked_path(root, name)?;
     let meta = match std::fs::symlink_metadata(&path) {
         Ok(meta) => meta,
@@ -37,7 +25,6 @@ pub(crate) fn needs_copy(
     };
     if meta.is_file()
         && meta.len() == bytes.len() as u64
-        && reusable(&meta, kind)
         && std::fs::read(&path).map_err(|error| super::io_error(&path, &error))? == bytes
     {
         return Ok(false);
@@ -45,26 +32,10 @@ pub(crate) fn needs_copy(
     Err(HarnessError::PendingCopy(name.to_owned()))
 }
 
-#[cfg(unix)]
-fn reusable(meta: &std::fs::Metadata, kind: CopyKind) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    kind == CopyKind::Document || meta.permissions().mode() & 0o100 != 0
-}
-
-#[cfg(not(unix))]
-fn reusable(_meta: &std::fs::Metadata, _kind: CopyKind) -> bool {
-    true
-}
-
 /// Create the copy exclusively. A file that appeared after the check stays intact.
-pub(crate) fn write_copy(
-    root: &Path,
-    name: &str,
-    bytes: &[u8],
-    kind: CopyKind,
-) -> Result<(), HarnessError> {
+pub(crate) fn write_copy(root: &Path, name: &str, bytes: &[u8]) -> Result<(), HarnessError> {
     use std::io::Write;
-    if !needs_copy(root, name, bytes, kind)? {
+    if !needs_copy(root, name, bytes)? {
         return Ok(());
     }
     let path = super::lock::checked_path(root, name)?;
@@ -73,14 +44,7 @@ pub(crate) fn write_copy(
     }
     let fail = |error| super::io_error(&path, &error);
     let mut file = std::fs::File::create_new(&path).map_err(fail)?;
-    file.write_all(bytes).map_err(fail)?;
-    #[cfg(unix)]
-    if kind == CopyKind::Hook {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o755))
-            .map_err(fail)?;
-    }
-    Ok(())
+    file.write_all(bytes).map_err(fail)
 }
 
 /// The lock entry of `item` with `sha256`.
@@ -135,7 +99,7 @@ pub fn install_all(
             Some(_) => {
                 let copy = format!("{}{NEW_SUFFIX}", item.path);
                 if let Body::Bytes(bytes) = &item.body {
-                    write_copy(root, &copy, bytes, CopyKind::Document)?;
+                    write_copy(root, &copy, bytes)?;
                 }
                 lines.push(format!(
                     "init: kept the project's {}; the template copy is {copy}",
@@ -159,7 +123,7 @@ pub fn install_all(
             files::Current::Unreadable => {
                 let text = files::merged_text(&path, None, &parts)?;
                 let copy = format!("{path}{NEW_SUFFIX}");
-                write_copy(root, &copy, text.as_bytes(), CopyKind::Document)?;
+                write_copy(root, &copy, text.as_bytes())?;
                 lines.push(format!(
                     "init: kept the project's {path}, which is no readable text file; the \
                      merged copy is {copy}"
@@ -175,7 +139,7 @@ pub fn install_all(
         };
         let text = files::merged_text(&path, current.as_deref(), &parts)?;
         if current.as_deref() != Some(text.as_str()) {
-            crate::sync::write_file(&root.join(&path), &text)?;
+            crate::sync::write_inside(root, &path, &text)?;
         }
         lock.set(Entry {
             path: path.clone(),

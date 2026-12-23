@@ -1,12 +1,11 @@
-//! Agent hooks and git hooks.
+//! Agent hooks.
 //!
 //! The harness ships no agent hook (ruling R-92): a hook in the agent's turn blocked or slowed
 //! it and showed no benefit. `sync` takes out the harness hooks an earlier version wrote
-//! and leaves the project's own.
+//! and leaves the project's own. It writes no git hook either: a tracked hooks folder lets a
+//! branch you check out run programs.
 
 use serde_json::{Map, Value};
-
-use super::{Inputs, Output};
 
 /// True when `hook` runs a harness hook, so `sync` owns it.
 fn is_harness_hook(hook: &Value, runner: &str) -> bool {
@@ -47,32 +46,6 @@ pub fn without_harness(current: Option<&Value>, runner: &str) -> Map<String, Val
         }
     }
     out
-}
-
-/// `.githooks/pre-commit` and `commit-msg`, each three lines that call the runner.
-#[must_use]
-pub fn git_hooks(inputs: &Inputs<'_>) -> Vec<Output> {
-    let runner = &inputs.project.project.runner;
-    let folder = &inputs.project.git.hooks_path;
-    let body = |name: &str| match name {
-        "pre-commit" => Some(format!("exec {runner} verify fast --staged --pre-commit")),
-        "commit-msg" => Some(format!("exec {runner} commit-msg \"$1\"")),
-        _ => None,
-    };
-    inputs
-        .project
-        .git
-        .hooks
-        .iter()
-        .filter_map(|name| {
-            body(name).map(|line| Output {
-                path: format!("{folder}/{name}"),
-                text: format!("#!/bin/sh\nset -eu\n{line}\n"),
-                executable: true,
-                whole: true,
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]

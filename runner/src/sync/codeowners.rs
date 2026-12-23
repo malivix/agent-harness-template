@@ -11,14 +11,14 @@ pub fn render(inputs: &Inputs<'_>) -> Output {
     render_for(inputs, &inputs.project.harness.crate_dir)
 }
 
+/// The first `[forge] codeowners` path.
+pub(super) fn path(project: &crate::config::project::Project) -> String {
+    let first = project.forge.codeowners.first().cloned();
+    first.unwrap_or_else(|| ".github/CODEOWNERS".to_owned())
+}
+
 pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
-    let path = inputs
-        .project
-        .forge
-        .codeowners
-        .first()
-        .cloned()
-        .unwrap_or_else(|| ".github/CODEOWNERS".to_owned());
+    let path = path(inputs.project);
     // A line with no owner leaves its path unowned.
     let owner = inputs
         .project
@@ -67,7 +67,6 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
             HASH_END,
         ),
         path,
-        executable: false,
         whole: false,
     }
 }

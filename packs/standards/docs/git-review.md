@@ -8,12 +8,12 @@ This standard covers commits, branches, history, pull requests, review, versions
 
 ## 1. Commits
 
-The `commit-msg` hook and the `commits` step (over `<merge base>..HEAD`) apply the same rules.
+`harness commit-msg <file>` and the `commits` step (over `<merge base>..HEAD`) apply the same rules.
 
 ### GIT-01 Commit headers follow Conventional Commits
 
 - Rule: Use `type(scope): summary` or `type: summary` (Conventional Commits 1.0.0) within the [QM-91](quality-measures.md#310-git-pull-requests-and-review) length limit. Follow the table for each part. For a breaking change, add `!` and an `Api-change:` trailer.
-- Checked by: `hook:commit-msg`, `commits`.
+- Checked by: `commits`.
 
 | Part | Requirement |
 | --- | --- |

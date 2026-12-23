@@ -73,6 +73,9 @@ fn plain_command(root: &Path, index: Index) -> Command {
 ///
 /// Replace objects are off for every call. A `git replace` keeps the SHA of a commit and
 /// shows another tree, so with them on a SHA no longer names its content.
+///
+/// Hooks and `core.fsmonitor` are off too. The repository's config can name a tracked file for
+/// them, so git would run a program of the branch it reads or checks out.
 fn command(root: &Path, index: Index) -> Command {
     #[cfg(test)]
     let mut command = {
@@ -84,16 +87,23 @@ fn command(root: &Path, index: Index) -> Command {
     #[cfg(not(test))]
     let mut command = plain_command(root, index);
     command.env("GIT_NO_REPLACE_OBJECTS", "1");
+    command.args(["-c", "core.fsmonitor=false"]);
+    command.args(["-c", &format!("core.hooksPath={NULL_DEVICE}")]);
+    for event in [
+        "post-checkout",
+        "post-index-change",
+        "reference-transaction",
+    ] {
+        command.args(["-c", &format!("hook.{event}.enabled=false")]);
+    }
     command
 }
 
-/// The `-c` flags that turn off each config setting that can run a program or change file
-/// content during a checkout or an add: hooks, `core.fsmonitor`, the attributes file, line
-/// end conversion, the untracked cache, sparse checkout and submodule recursion.
+/// The `-c` flags that, with those of [`command`], turn off each config setting that can change
+/// file content during a checkout or an add: the attributes file, line end conversion, the
+/// untracked cache, sparse checkout and submodule recursion.
 fn neutral_flags() -> Vec<String> {
     [
-        format!("core.hooksPath={NULL_DEVICE}"),
-        "core.fsmonitor=false".to_owned(),
         format!("core.attributesFile={NULL_DEVICE}"),
         "core.autocrlf=false".to_owned(),
         "core.safecrlf=false".to_owned(),
@@ -113,6 +123,28 @@ fn run(root: &Path, args: &[&str]) -> Result<Output, HarnessError> {
 
 fn run_with(root: &Path, args: &[&str], index: Index) -> Result<Output, HarnessError> {
     git_output(command(root, index).args(args))
+}
+
+/// [`run`] with each hook of the git config off by its name too. Git 2.54 runs such hooks and
+/// does not know the switch per event that [`command`] sets.
+fn run_hookless(root: &Path, args: &[&str]) -> Result<Output, HarnessError> {
+    let named = r"^hook\..*\.command$";
+    let found = run(
+        root,
+        &["config", "-z", "--name-only", "--get-regexp", named],
+    )?;
+    let mut git = command(root, Index::Drop);
+    for key in String::from_utf8_lossy(&found.stdout).split_terminator('\0') {
+        if let Some(hook) = key.strip_suffix(".command") {
+            git.args(["-c", &format!("{hook}.enabled=false")]);
+        }
+    }
+    git_output(git.args(args))
+}
+
+/// [`run_hookless`], with a non-zero exit as an error.
+fn run_hookless_ok(root: &Path, args: &[&str]) -> Result<String, HarnessError> {
+    output_text(root, args, &run_hookless(root, args)?)
 }
 
 fn git_output(command: &mut Command) -> Result<Output, HarnessError> {
@@ -642,6 +674,16 @@ pub fn tracked_files(root: &Path) -> Result<BTreeSet<PathBuf>, HarnessError> {
     tracked_in_folders(root, std::iter::empty())
 }
 
+/// True when git tracks `path` or a file in it. False for a path outside the checkout.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn tracks(root: &Path, path: &str) -> Result<bool, HarnessError> {
+    let output = run(root, &["ls-files", "-z", "--", path])?;
+    Ok(output.status.success() && !output.stdout.is_empty())
+}
+
 /// Limit the index output to the named folders and their contents at any depth.
 /// Use only fixed ASCII folder names from the packs. No names means the full index.
 ///
@@ -816,7 +858,7 @@ fn path_arg(path: &Path) -> Result<&str, HarnessError> {
         .ok_or_else(|| environment(format!("{} is not a UTF-8 path", path.display())))
 }
 
-/// Adds a linked worktree at `path` with a detached `HEAD` at `rev`.
+/// Adds a linked worktree at `path` with a detached `HEAD` at `rev`. No hook runs.
 ///
 /// # Errors
 ///
@@ -825,7 +867,7 @@ fn path_arg(path: &Path) -> Result<&str, HarnessError> {
 pub fn worktree_add(root: &Path, path: &Path, rev: &str) -> Result<(), HarnessError> {
     reject_option(rev)?;
     let path = path_arg(path)?;
-    run_ok(root, &["worktree", "add", "--quiet", "--detach", path, rev]).map(drop)
+    run_hookless_ok(root, &["worktree", "add", "--quiet", "--detach", path, rev]).map(drop)
 }
 
 /// The flags of [`neutral_flags`], plus `core.symlinks=true` and `core.eol=lf`. The export
@@ -840,20 +882,19 @@ fn export_flags() -> Vec<String> {
 
 /// Adds a linked worktree at `path` with a detached `HEAD` at `rev`, as [`worktree_add`]
 /// does, with the neutral `-c` flags plus `core.symlinks=true` and `core.eol=lf`. So no
-/// hook, `core.fsmonitor` program or attributes file of the repository runs or applies
-/// during the checkout.
+/// attributes file or line end setting of the repository applies during the checkout.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, and
 /// [`HarnessError::Usage`] for a `rev` that starts with `-`.
-pub fn worktree_add_hookless(root: &Path, path: &Path, rev: &str) -> Result<(), HarnessError> {
+pub fn worktree_add_neutral(root: &Path, path: &Path, rev: &str) -> Result<(), HarnessError> {
     reject_option(rev)?;
     let path = path_arg(path)?;
     let flags = export_flags();
     let mut args: Vec<&str> = flags.iter().map(String::as_str).collect();
     args.extend(["worktree", "add", "--quiet", "--detach", path, rev]);
-    run_ok(root, &args).map(drop)
+    run_hookless_ok(root, &args).map(drop)
 }
 
 /// Reserve a private path atomically. The suffix alone cannot guarantee
@@ -885,7 +926,7 @@ pub(crate) fn reserve_directory(dir: &Path) -> std::io::Result<()> {
 /// drop the registration of an unrelated worktree on an unavailable volume.
 pub(crate) fn remove_checkout(root: &Path, path: &Path) -> Result<(), HarnessError> {
     let text = path_arg(path)?;
-    run_ok(root, &["worktree", "remove", "--force", text]).map(drop)
+    run_hookless_ok(root, &["worktree", "remove", "--force", text]).map(drop)
 }
 
 /// A missing marker means Git setup can come later. If a marker exists,
@@ -909,60 +950,6 @@ pub(crate) fn is_checkout_root(root: &Path) -> Result<bool, HarnessError> {
         install: "check the repository with `git status` and finish Git setup before retrying"
             .to_owned(),
     })
-}
-
-/// Where git runs the repository's own hooks from today, when that is not `wanted`: the
-/// repository's `core.hooksPath`, else its hooks folder with the names of the hooks in it that
-/// can run. `None` when it has no hooks.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run.
-pub fn hooks_elsewhere(root: &Path, wanted: &str) -> Result<Option<String>, HarnessError> {
-    let output = run(root, &["config", "--local", "--get", "core.hooksPath"])?;
-    let set = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    if !set.is_empty() {
-        return Ok((set.trim_end_matches('/') != wanted).then_some(set));
-    }
-    let folder = run_ok(root, &["rev-parse", "--git-common-dir"])?;
-    let folder = Path::new(folder.trim()).join("hooks");
-    let Ok(entries) = std::fs::read_dir(root.join(&folder)) else {
-        return Ok(None);
-    };
-    let mut names: Vec<String> = entries
-        .flatten()
-        .filter(|entry| can_run(&entry.path()))
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| !name.ends_with(".sample"))
-        .collect();
-    names.sort();
-    Ok((!names.is_empty()).then(|| format!("{} ({})", folder.display(), names.join(", "))))
-}
-
-/// True for a file that git would run as a hook.
-fn can_run(path: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.is_file()
-    }
-}
-
-/// Sets `core.hooksPath` of the repository at `root` to `path`.
-///
-/// # Errors
-///
-/// Returns [`HarnessError::Environment`] when git cannot run or fails.
-pub fn set_hooks_path(root: &Path, path: &str) -> Result<(), HarnessError> {
-    reject_option(path)?;
-    run_ok(root, &["config", "core.hooksPath", path]).map(drop)
 }
 
 #[cfg(test)]

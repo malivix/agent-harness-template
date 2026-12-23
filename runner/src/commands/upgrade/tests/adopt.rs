@@ -33,7 +33,7 @@ fn adopt_pack_keeps_locked_files_without_drift() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("app/docs/rules/b.md", "b local\n");
     let seeds: Vec<String> = ["gates", "quality", "tools"]
         .iter()
@@ -103,7 +103,7 @@ fn a_local_file_in_a_pack_stays_the_projects_own() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     assert_eq!(read(&fixture, "OWN.md"), "ours\n");
 
     let v2 = source_at(&fixture, "v2", "0.1.0", &[]);
@@ -144,7 +144,7 @@ fn a_local_file_in_a_pack_stays_the_projects_own() {
         yes: true,
         ..Options::default()
     };
-    let init = init::run_in(&fresh, &asked, Who::Agent).unwrap();
+    let init = init::run_in(&fresh, &asked).unwrap();
     assert_eq!(
         std::fs::read_to_string(fresh.join("OWN.md")).unwrap(),
         "theirs\n"
@@ -174,7 +174,7 @@ fn adopt_pack_skips_a_project_without_the_files() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("v1/packs/extra/pack.toml", EXTRA);
     fixture.write("v1/packs/extra/docs/a.md", "a\n");
     fixture.write("v1/packs/extra/docs/b.md", "b\n");
@@ -251,7 +251,7 @@ fn the_standards_move_removes_no_file_from_an_adopted_project() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("app/docs/standards/code.md", "# our own code rules\n");
     let standards = |dir: &Path| -> std::collections::BTreeMap<String, Vec<u8>> {
         std::fs::read_dir(dir.join("docs/standards"))
@@ -362,7 +362,7 @@ fn the_docs_move_removes_no_file_from_an_adopted_project() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("app/docs/improve.md", "# our own improvement notes\n");
     fixture.write("app/ARCHITECTURE.md", "# our architecture\n");
     let paths = docs_paths();
@@ -429,7 +429,7 @@ fn a_project_two_moves_behind_adopts_both_packs() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     let standards = crate::pack::load(&source::built_in().join("packs"), "standards").unwrap();
     let mut paths = docs_paths();
     paths.extend(standards.files.values().map(|target| match target {
@@ -479,7 +479,7 @@ fn a_new_project_gets_the_docs_scaffolding_only_when_asked() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&asked, &options, Who::Agent).unwrap();
+    init::run_in(&asked, &options).unwrap();
     let missing: Vec<&String> = paths
         .iter()
         .filter(|path| !asked.join(path).is_file())

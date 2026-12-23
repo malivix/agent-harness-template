@@ -15,7 +15,7 @@ See [quality measures](quality-measures.md) for limits, [standards](README.md) f
 | --- | --- |
 | Agent map | `AGENTS.md` (limits in [QM-96](quality-measures.md#311-harness-and-agent-process)), `CLAUDE.md` (first line `@AGENTS.md`), a nested `AGENTS.md` per folder whose rules differ, `ARCHITECTURE.md` |
 | Build and lint config | Owned by the language packs. Each pack supplement lists its files. Every build uses the locked dependency set. |
-| Git and CI | `.githooks/pre-commit`, `.githooks/commit-msg`, `CODEOWNERS` (path from `harness/project.toml` `[forge] codeowners`), `.github/workflows/ci.yml`, `.github/workflows/scheduled.yml` |
+| Git and CI | `CODEOWNERS` (path from `harness/project.toml` `[forge] codeowners`), `.github/workflows/ci.yml`, `.github/workflows/scheduled.yml` |
 | Harness data | `harness/project.toml`, `gates.toml`, `policy.toml`, `quality.toml`, `tools.toml`, `architecture.toml`, `allowlist.toml`, `components.toml`, `harness.lock` |
 | Harness code | The `harness` binary, installed outside the repository. Engine changes go to the template repository |
 | Agent files | `.agents/skills/<name>/SKILL.md`, `.agents/agents/{fresh-reader,reviewer}.md`, `.claude/settings.json`, `.claude/rules/*.md`, `.codex/config.toml` and `.codex/rules/project.rules`. The Claude folders for skills and agents link to the shared folders. |
@@ -25,9 +25,9 @@ Add `harness/ratchets/*.toml` or `harness/perf.toml` with the step that needs it
 `verify` reads stages from `harness/quality.toml`.
 Compare the settings with [quality measures](quality-measures.md) and tool settings during review ([HAR-10](#har-10-every-step-has-one-qm-row)).
 
-After a settings change, run `harness sync`.
+After a settings change, run `harness sync`. It writes only inside the project, never into a Git folder.
 It writes the managed block and settings for selected agents.
-Git projects also get configured hooks. GitHub projects with Git get CODEOWNERS and workflows.
+GitHub projects with Git get CODEOWNERS and workflows.
 Use `harness sync --check` to detect drift ([DOC-07](docs.md#doc-07-generated-files-are-never-edited-by-hand)).
 For a `.harness-new` copy, follow `upgrade-harness`.
 
@@ -240,7 +240,7 @@ Read the merge-base build time separately.
 | `harness tools install` | Installs every `harness/tools.toml` tool at its exact version into the main checkout's `.harness/tools/` and checks each SHA-256. `--skip-scheduled` leaves out a tool that only scheduled steps name. The pull request jobs pass it. |
 | `harness commit-msg <file>` | Checks one commit message against [GIT-01](git-review.md#git-01-commit-headers-follow-conventional-commits) and [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers). |
 | `harness blocked "<reason>"` | Writes `.artifacts/blocked/<time>.md`. The report identifies the latest completed gate when available. The turn ends as not verified ([AGT-05](agent-conduct.md#agt-05-when-the-spec-looks-wrong-stop-and-report-blocked)). In a headless run it also records each "ask" that became a deny. |
-| `harness doctor` | Reports the toolchain probes, tool pins and Git hooks. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
+| `harness doctor` | Reports the toolchain probes, the tool pins and a tracked `core.hooksPath` folder. When the runner cannot read `harness/project.toml` and the file pins another `runner_version`, it reports both versions and prints the install command of the pinned runner. Use `harness sync --check` for generated files. A clean report cannot establish permission parity. |
 | `harness init`, `harness sync`, `harness upgrade [--check]` | Install the template, write the generated files, and move to a new template version (install runbook `docs/runbooks/install-harness.md` of the docs pack). |
 
 A retired command (`ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, `hook`) prints one line and exits 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because their exit code was a verdict. Remove the call.
@@ -248,13 +248,8 @@ A retired command (`ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `im
 ## 4. Hooks
 
 The harness adds no agent hooks. `harness sync` removes earlier harness hooks and keeps project hooks.
-For Git, follow the installation report. The owner can activate the hooks or connect the checks to existing hooks.
-The installed pre-commit hook runs `verify fast --staged --pre-commit` when active: the in-process checks except `commits`, and the format step, in seconds. GitHub CI uses `required`.
-
-| Git hook | Runs | `Checked by` token |
-| --- | --- | --- |
-| `.githooks/pre-commit` | `harness verify fast --staged --pre-commit` | `hook:pre-commit` |
-| `.githooks/commit-msg` | `harness commit-msg <file>` | `hook:commit-msg` |
+It adds no Git hooks either: a tracked hook folder lets a branch that you check out run programs. `harness verify fast` and CI run the same checks.
+For a hook of your own, use the untracked `.git/hooks` folder. `pre-commit` can run `harness verify fast --staged --pre-commit`: the in-process checks except `commits`, and the format step, in seconds. `commit-msg` can run `harness commit-msg "$1"`.
 
 ## 5. harness/gates.toml
 
@@ -312,7 +307,7 @@ Without a person available, deny the request and record it with `harness blocked
 `[[protected]]` groups specify paths and tiers (section 8).
 The runner reads `policy.toml` at the merge base. A branch cannot reduce its own protection.
 The compiled minimum keeps `[critical]` paths in the review report.
-These include policy, `gates.toml`, `quality.toml`, the runner pin, CI, `CODEOWNERS` and Git hooks.
+These include policy, `gates.toml`, `quality.toml`, the runner pin, CI, `CODEOWNERS` and a `.githooks/` folder.
 
 | Field | Meaning |
 | --- | --- |
@@ -349,7 +344,7 @@ T3 changes need the owner's approval ([autonomy tiers](agent-conduct.md#autonomy
 | Paths | Why |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md`, `.claude/rules/**`, `.claude/settings.json`, `.agents/agents/**`, `.codex/**` | Agent instructions, permissions and prompts |
-| `harness/**`, `.githooks/**`, `.github/workflows/**`, `CODEOWNERS` | The gate and its entry points |
+| `harness/**`, `.github/workflows/**`, `CODEOWNERS` | The gate and its entry points |
 | The pack's lint, format, toolchain and test runner config | Lints, thresholds, toolchain, test runner |
 | `supply-chain/**`, `THREATS.md`, the pack's audit config and secret canary test | Supply-chain and security escape hatches ([security.md section 8](security.md#8-escape-hatches-in-supply-chain-config)) |
 | `docs/standards/**`, `docs/quality/history.jsonl` | The rules and the quality record |
@@ -372,7 +367,7 @@ CI uses merge-base checks (section 12.1). Never commit `.harness/`, `.worktrees/
 ### HAR-01 Run the gate before reporting done
 
 - Rule: Report done only when the CI `required` job is green on the pull request and the independent review found no blocker. When the gate cannot pass for a reason outside the change, run `harness blocked "<reason>"`.
-- Checked by: `hook:pre-commit`, `review`.
+- Checked by: `review`.
 
 ### HAR-02 Work in a worktree
 
@@ -535,7 +530,7 @@ The protected path check uses the policy at the merge base.
 
 `protected-diff` lists core changes as `QM-108.core`.
 Core paths include the `[critical]` list in `harness/policy.toml` and pack build inputs such as lockfiles and build settings.
-The runner's compiled minimum includes the policy, gate, quality, tool and project files, CI workflows, CODEOWNERS and Git hooks.
+The runner's compiled minimum includes the policy, gate, quality, tool and project files, CI workflows, CODEOWNERS and a `.githooks/` folder.
 
 This protection excludes ordinary checks, tool settings and branches that omit the core run.
 Independent agent review covers these cases before each merge.

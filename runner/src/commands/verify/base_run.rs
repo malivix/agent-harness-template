@@ -325,7 +325,7 @@ fn gate_from_base(
     result
 }
 
-/// A post-checkout hook can fail after registration. Let Git verify the
+/// A stopped Git can leave a registered worktree. Let Git verify the
 /// worktree before removal. Otherwise remove only an empty reservation.
 fn discard_failed_checkout(root: &Path, dir: &Path) -> Result<(), HarnessError> {
     if dir.join(".git").is_file() {

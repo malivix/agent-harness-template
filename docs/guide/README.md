@@ -38,7 +38,7 @@ The example installs no checks, permissions or merge controls. For team use, fol
 | Instructions for specific paths | `.claude/rules/`, nested `AGENTS.md` files | The template and packs |
 | Checks, measures, tool versions | `harness/gates.toml`, `harness/quality.toml`, `harness/tools.toml` | The project, starting from the packs |
 | Autonomy policy | `harness/policy.toml` | The owner (T3) |
-| Agent settings, Git hooks, CODEOWNERS, CI | Files that `harness sync` writes | Change the source settings, then run `harness sync`. |
+| Agent settings, CODEOWNERS, CI | Files that `harness sync` writes | Change the source settings, then run `harness sync`. |
 | Installation record | `harness/harness.lock` | `init` and `upgrade` |
 
 The lock gives each file a class. **Template** and **pack** files start as copies. A **merged** file joins project text and supplied lines.
@@ -69,7 +69,7 @@ Follow the [quick start](../../README.md#quick-start), or [install a release](..
   For an old compiler, run `rustup show active-toolchain` there and check for [overrides](https://rust-lang.github.io/rustup/overrides.html).
 - Compare `command -v harness` with the path that Cargo printed. If they differ, fix the order of the folders on PATH.
 - Outside a project, `harness doctor` reports the version and Git. In a project, it also checks tools and hooks.
-  A missing tool can block setup. `git hooks: off` alone is no failure.
+  A missing tool can block setup. If `core.hooksPath` names a tracked folder, the report gives the command that turns it off.
 
 By default, CI clones `[harness] template_repo` and installs the runner at `[harness] runner_rev` (R-94). `init` sets both from the template clone and warns if the remote lacks the commit.
 An empty revision means the tag `v<runner_version>`. With no source, the CI install step fails and gives the fix.
@@ -160,8 +160,7 @@ and [Rust and Go tool setup](ci-tools.md) for reuse on CI workers.
 | `.codex/config.toml` | Keeps top-level values and adds missing policy settings. | Check each reported difference. |
 | `.claude/settings.json` | Keeps deny rules in `[agents] own_deny`. Replaces other permission rules from the policy. | [Compare the permissions](#compare-project-permissions-before-adoption). Check the hooks. |
 | CI workflow with the same name | Keeps it and writes a `.harness-new` copy. | Rename the original. Run `harness sync`. Compare, then remove the copy. |
-| `pre-commit` or `commit-msg` in `.githooks/` | Keeps it and writes a `.harness-new` copy. | Merge the behavior, or let the owner remove the name from `[git] hooks`. Remove the copy. |
-| Active hooks in `.git/hooks` or another `core.hooksPath` | Keeps the Git setting. | Call the harness from those hooks, or let the owner switch the folder. |
+| Git hooks | Keeps the hooks and the Git setting. Installs none (R-370). | If `harness doctor` reports a tracked hook folder, move your hooks to `.git/hooks`. The owner runs the printed command. |
 
 An unresolved `.harness-new` copy fails `generated-drift`.
 Invalid JSON in agent settings stops `init` before it writes. After a later failure, look for `harness/harness.lock`:
@@ -213,7 +212,8 @@ Checks that need history are skipped or deferred, which is not a pass. See [layo
 7. Push the branch and open a pull request. Use `review-change` for an independent review.
 8. Merge when CI `required` passes and the review has no open blocker.
 
-The pre-commit hook runs only the built-in checks and the format step (R-336, R-345). Tests and lint run in `harness verify fast` and CI.
+The harness installs no Git hooks. A hook of your own in `.git/hooks` can run `harness verify fast --staged --pre-commit`: only the built-in checks and the format step (R-336, R-345).
+Tests and lint run in `harness verify fast` and CI.
 An upgraded project adds `pre_commit = true` to its format step in `harness/gates.toml`.
 
 | Tier | Examples | Who acts |
@@ -235,7 +235,7 @@ A new project runs the shell commands of Claude Code in its sandbox (R-384): the
 
 An upgrade keeps the project's policy. Before the owner switches from `"ask"` to `"allow"`, copy the missing deny rules that the upgrade report lists.
 
-**CI and review.** Local permissions, Git hooks and the ledger catch mistakes, but a local writer can bypass them. The real controls are CI and the forge settings in section 5.
+**CI and review.** Local permissions and the ledger catch mistakes, but a local writer can bypass them. The real controls are CI and the forge settings in section 5.
 
 - With an installed runner, CI uses the pinned binary and the default branch's definitions of the core checks (R-28).
 - With a local runner crate, CI also builds the runner at the merge base for `commits`, `test-integrity` and `protected-diff`. Review changes to the runner itself.
@@ -335,10 +335,10 @@ For a GitHub project, do these steps after `init`.
 
 1. Put the installation, or at least CODEOWNERS, on the default branch. The runner needs a code owner for each path before it counts an approval (R-29).
 2. Protect the default branch. Require the `required` status check and a pull request with code owner review. Dismiss stale approvals after a push.
-3. Turn on the Git hooks in each clone. A person who runs `init` gets this setting unless other hooks are active; an agent gets the command for you (R-9).
+3. Run `harness doctor` in each clone that an earlier version set up. If it reports `core.hooksPath`, turn the tracked Git hooks off (R-370):
 
 ```bash
-git config core.hooksPath .githooks
+git config --unset core.hooksPath
 ```
 
 Then open a pull request and check on GitHub that:
@@ -419,7 +419,8 @@ Then compare the file with the version you expect. An edit that you never staged
 - The runner updates unchanged template files and keeps local files. For a file you edited, it writes `<file>.harness-new`. Merge it, then remove the copy.
 - If the template drops a file, the project keeps it when you edited it (`leave-edited`) or when a kept document links to it (`leave-linked`). Other unchanged copies are removed.
 - Migrations in `migrations/<version>.toml` can rename files or move keys. They cannot leave the project folder.
-- For a generated workflow or hook that you edited, the runner writes its copy beside it (R-82). It never writes through a link.
+- For a generated workflow that you edited, the runner writes its copy beside it (R-82).
+- An upgrade checks every path before its first change. It stops at a linked lock, or at a folder link that leaves the project or enters a Git folder. It keeps a linked generated file and writes a `.harness-new` copy beside it. `harness upgrade --check` reports the same.
 - Check links in local notes, which the normal links check can leave out.
 
 ## 8. Customize

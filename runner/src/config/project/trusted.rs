@@ -1,7 +1,7 @@
 //! The trust-bearing keys of `harness/project.toml` (ruling R-80, **Proposed**).
 //!
-//! Some keys decide what CI installs and runs, who owns a protected path and what the git hooks
-//! call: `[ci]`, `[harness]`, `[forge]`, `[project] runner` and `runner_version`, `[git]
+//! Some keys decide what CI installs and runs, who owns a protected path and which hooks folder
+//! `doctor` warns about: `[ci]`, `[harness]`, `[forge]`, `[project] runner` and `runner_version`, `[git]
 //! hooks_path` and `hooks`, `[owner] login` and `bot_login`, and `[workspace] default_branch`.
 //! `[agents] own_deny` is one too: its rules at the merge base stay, and a branch may add some.
 //! An agent can edit the project file, so `harness sync`, `sync --check`, `generated-drift` and

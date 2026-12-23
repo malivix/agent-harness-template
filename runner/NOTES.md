@@ -105,7 +105,7 @@ verify_runner 9; workon_cli 12; doctests 1; roundtrip 32 ignored (32 pass with
   likewise. Never PASS.
 - The last line and `gate.json` (`advisory` field) say `advisory: no VCS`. Only a green,
   unfiltered run writes the snapshot, so a red run's change is seen again next time.
-- `doctor` prints `git hooks: no VCS`; `tools.toml` is optional; `check-harness` uses the
+- `tools.toml` is optional; `check-harness` uses the
   snapshot change set. Scratch is `.harness/out` when `project.toml` exists and there is no
   `Cargo.toml` (`[paths] scratch` overrides).
 - Trust guard: `vcs` is read from the head copy, so `Project::load` refuses `[workspace] vcs =

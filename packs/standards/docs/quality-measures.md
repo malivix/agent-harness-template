@@ -70,7 +70,7 @@ These **Proposed** changes need owner approval. Current rows still apply.
 | --- | --- |
 | QM-87 | Check each subcommand that takes a path. Include a non-UTF-8 path on Unix and a non-ASCII name. Show the path without loss. Until the owner selects a format, check only that the output succeeds. |
 | QM-79 | Also reports estimated cycles and cache hits from the count harness summary that `perf-counts` writes for QM-73, report only. |
-| QM-96.generated | New row: each file that `harness sync` writes (the managed part of `AGENTS.md`, `CLAUDE.md`, the agent settings, the `.codex` files, `CODEOWNERS`, the CI workflows, the git hooks) equals what sync would write now. Tool harness. Tier fast. Stage gate. Threshold 0 differing files. Step `generated-drift`. |
+| QM-96.generated | New row: each file that `harness sync` writes (the managed part of `AGENTS.md`, `CLAUDE.md`, the agent settings, the `.codex` files, `CODEOWNERS`, the CI workflows) equals what sync would write now. Tool harness. Tier fast. Stage gate. Threshold 0 differing files. Step `generated-drift`. |
 | QM-40 | Also counts a test that the pack's test lister (`[[test_list]]` of `harness/project.toml`) reports at the merge base and not at the head. Step `test-lists`, full tier, report. |
 | QM-05 | In the python and typescript packs, type-checker errors (mypy, tsc) count under QM-05 too, as the rust pack's compiler diagnostics do under clippy. |
 | QM-82 | Web links run as the scheduled step `links-online` (lychee), report only. |
@@ -463,7 +463,7 @@ Only this table defines where tiers run.
 
 | Tier | Runs | Network | Budget | Report target |
 | --- | --- | --- | --- | --- |
-| fast | agent loop, CI on push. The pre-commit hook runs only its in-process checks and format steps | none | under 3 minutes warm | 30 seconds for a one-unit change |
+| fast | agent loop, CI on push. A `--pre-commit` run has only its in-process checks and format steps | none | under 3 minutes warm | 30 seconds for a one-unit change |
 | full | CI on each pull request, required to merge. A local run is optional | registry, plus pinned CI-only packages for `defer_to_ci` steps | under 15 minutes | none |
 | scheduled | nightly CI, weekly jobs, release tags | yes | none | none |
 

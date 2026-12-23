@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::init::{self, Options, Who};
+use crate::commands::init::{self, Options};
 use crate::fixture::Fixture;
 use crate::scaffold::lock::Class;
 
@@ -61,7 +61,7 @@ fn v1_project_and_v2(fixture: &Fixture) -> (PathBuf, Source) {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("app/docs/b.md", "b local\n");
     fixture.write("app/docs/kept-gone.md", "k local\n");
     let v2 = source_at(
@@ -232,7 +232,7 @@ fn upgrade_keeps_a_real_folder_where_the_template_wants_a_link() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     let skills = root.join(".claude/skills");
     assert!(
         std::fs::symlink_metadata(&skills)
@@ -384,7 +384,7 @@ fn upgrade_names_the_runner_pin_ci_needs() {
             yes: true,
             ..Options::default()
         };
-        let installed = init::run_in(&app, &options, Who::Agent).unwrap();
+        let installed = init::run_in(&app, &options).unwrap();
         let project = crate::config::project::Project::load(&app).unwrap();
         assert_eq!(project.harness.runner_rev, rev);
         let said = installed.lines.join("\n");
@@ -399,8 +399,53 @@ fn core_project(fixture: &Fixture) -> Source {
         yes: true,
         ..Options::default()
     };
-    init::run_in(fixture.root(), &options, Who::Agent).unwrap();
+    init::run_in(fixture.root(), &options).unwrap();
     source::open(&source::built_in()).unwrap()
+}
+
+/// An earlier version generated git hooks. Its project file, lock rows and hook files stay as
+/// they are, and the rows do no harm once the owner deletes the files.
+#[test]
+fn a_lock_with_git_hooks_still_syncs_and_upgrades() {
+    use crate::commands::sync::{Mode as Sync, run_in as sync};
+    let fixture = Fixture::new("upgrade_old_git_hooks");
+    fixture.git_init();
+    let source = core_project(&fixture);
+    let root = fixture.root();
+    let file = std::fs::read_to_string(root.join("harness/project.toml")).unwrap();
+    let old = "[git]\nhooks_path = \".githooks\"\nhooks = [\"pre-commit\", \"commit-msg\"]\n";
+    fixture.write("harness/project.toml", &format!("{file}\n{old}"));
+    let hooks = [
+        (
+            ".githooks/commit-msg",
+            "#!/bin/sh\nexec harness commit-msg \"$1\"\n",
+        ),
+        (".githooks/pre-commit", "#!/bin/sh\necho ours\n"),
+    ];
+    let mut lock = Lock::load(root).unwrap().unwrap();
+    for (path, text) in hooks {
+        fixture.write(path, text);
+        lock.set(upgrade::generated(path, "what an earlier sync wrote\n"));
+    }
+    lock.write(root).unwrap();
+    let all_pass = || {
+        for mode in [Sync::Check, Sync::Write] {
+            let report = sync(root, mode).unwrap();
+            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+        }
+        for mode in [Mode::Check, Mode::Apply] {
+            let report = run_in(root, &source, mode).unwrap();
+            assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
+        }
+    };
+    all_pass();
+    for (path, text) in hooks {
+        assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), text);
+        assert!(!root.join(format!("{path}{NEW_SUFFIX}")).exists());
+    }
+    std::fs::remove_dir_all(root.join(".githooks")).unwrap();
+    all_pass();
+    assert!(!root.join(".githooks").exists());
 }
 
 #[test]
@@ -419,7 +464,7 @@ fn nested_go_modules_keep_their_own_tests_on_init_and_pack_addition() {
                 yes: true,
                 ..Options::default()
             };
-            init::run_in(root, &options, Who::Agent).unwrap();
+            init::run_in(root, &options).unwrap();
         }
         let project = crate::config::project::Project::load(root).unwrap();
         assert!(project.project.packs.iter().any(|name| name == "go"));
@@ -574,7 +619,7 @@ fn preview_reports_a_lock_change_even_when_all_files_stay() {
         yes: true,
         ..Options::default()
     };
-    init::run_in(&root, &options, Who::Agent).unwrap();
+    init::run_in(&root, &options).unwrap();
     fixture.write("app/guide.md", "See [details](details.md).\n");
     let next = source_at(&fixture, "b", "0.1.0", &[("guide.md", "old\n")]);
     let check = run_in(&root, &next, Mode::Check).unwrap();

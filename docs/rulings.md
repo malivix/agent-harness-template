@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-370; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-371; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -19,6 +19,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-364: A small change (project documents, or one source file with no public API, schema, dependency or security code) needs no independent review. Agent instructions, `harness/`, standards and CI files are never small.
 - R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
 - R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
+- R-370: The harness installs no Git hooks, and its own Git calls run none. `doctor` warns when `core.hooksPath` names a tracked folder, because a branch that you check out could then run programs. This replaces R-9. It proposes to narrow R-92, which says that Git hooks stay; the owner decides.
 
 ## Working method
 
@@ -75,7 +76,6 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 
 ## Install, sync and upgrade
 
-- R-9: `init` sets `core.hooksPath` only when a person runs it. An agent run prints the command.
 - R-10: `.harness-new` files are not ignored by Git, so they get settled.
 - R-13: `harness sync` fills placeholders in the template text and never rebuilds the block.
 - R-14: `upgrade --from` takes a folder. A Git ref comes later, cloned to a scratch folder.
@@ -84,7 +84,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-26: `init` writes `packages = "cargo"` when the root packs include rust and the project has units.
 - R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed.
 - R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify --ci` checks the trusted pin.
-- R-82: Generated workflows and Git hooks replace only unchanged generated copies; else `.harness-new`, which is drift. Sync never writes through a link.
+- R-82: Generated workflows replace only unchanged generated copies; else `.harness-new`, which is drift. `init`, `sync` and `upgrade` check every path before the first write. They refuse a linked lock, and a folder link that leaves the project or enters a Git folder. A linked generated file stays, with a `.harness-new` copy beside it. `root_map` and `claude_file` name an `.md` file, `[forge] codeowners` a file named `CODEOWNERS`.
 - R-83: Lock and migration paths are relative, plain and inside the project.
 - R-94: CI clones `template_repo`, checks out `runner_rev` and runs `cargo install --path`. The tag is the fallback.
 - R-95: `init` keeps the project's `AGENTS.md` text, Codex values, active hooks and own Claude Code deny rules (`own_deny`).
@@ -161,8 +161,8 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-324: A `{packages}` step runs one Cargo call per unit; no batched key.
 - R-334: A step the branch removed stays known to `--step` and `--skip`.
 - R-335: `--step`, `--skip` and `--shard` runs are partial. `shard_args` must name `{shard}` and `{shards}`.
-- R-336: Pre-commit runs in-process checks and only program steps with `pre_commit = true`.
-- R-345: Pre-commit leaves out `commits`. The commit-msg hook judges the new message.
+- R-336: `verify --pre-commit` runs in-process checks and only program steps with `pre_commit = true`.
+- R-345: `verify --pre-commit` leaves out `commits`. `harness commit-msg` judges the new message.
 
 ## Packs and tests
 

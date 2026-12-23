@@ -4,8 +4,7 @@
 //! named ones, else the detected ones; `core` always, last), merges them into
 //! `harness/gates.toml`, `quality.toml` and `tools.toml`, writes `harness/project.toml` from the
 //! template text with the answers set, installs the pack files, runs `harness sync`, and
-//! writes `harness/harness.lock`. With git it sets `core.hooksPath` only when a person runs it;
-//! an agent run prints the command (ruling R-9).
+//! writes `harness/harness.lock`. It installs no git hook and never changes the git config.
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -114,8 +113,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         what: format!("cannot read the current folder: {error}"),
         install: "run init from the project folder".to_owned(),
     })?;
-    let who = who();
-    if who == Who::Person && !options.yes {
+    if who() == Who::Person && !options.yes {
         let question = format!("Install the harness into {}? [y/N]", root.display());
         if !crate::output::ask(&question).unwrap_or(false) {
             return Ok(Report {
@@ -124,7 +122,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
             });
         }
     }
-    run_in(&root, &options, who)
+    run_in(&root, &options)
 }
 
 /// Installs the harness into `root`.
@@ -135,7 +133,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 /// [`HarnessError::Config`] for a pack or project file problem, and
 /// [`HarnessError::Environment`] when a file cannot be written or git fails.
 /// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
-pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, HarnessError> {
+pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     if root.join(crate::scaffold::lock::FILE).is_file() {
         return Err(HarnessError::Usage(
             "this folder already has harness/harness.lock; run `harness upgrade --from <dir>`"
@@ -181,15 +179,16 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
         packs: used_names(&apps),
         files: Vec::new(),
     };
-    let project_file = if present(&root.join(PROJECT)) {
-        ProjectFile::Kept
-    } else {
-        ProjectFile::New
-    };
-    let project_file = unfinished::begin(root, project_file)?;
-    let mut lines = write_project(root, &source, &settings, &merged)?;
+    let (project_file, text) = project_text(root, &source, &settings, &merged)?;
+    check_paths(root, &source, &lock.packs, &text).map_err(before_writing)?;
+    let mut lines = Vec::new();
+    let whose = unfinished::begin(root, project_file)?;
+    match project_file {
+        ProjectFile::New => crate::sync::write_inside(root, PROJECT, &text)?,
+        ProjectFile::Kept => lines.push(format!("init: kept the project's {PROJECT}")),
+    }
     let map = crate::config::read(&source.template().join("AGENTS.md"))?;
-    lines.extend(adopt::agents_file(root, &map, project_file)?);
+    lines.extend(adopt::agents_file(root, &map, whose)?);
     lines.extend(adopt::deny_rules(root)?);
     lines.extend(install_files(root, &source, &mut lock)?);
     lines.extend(write_seeds(root, &merged, &mut lock)?);
@@ -198,7 +197,6 @@ pub fn run_in(root: &Path, options: &Options, who: Who) -> Result<Report, Harnes
     }
     lines.extend(sync_and_lock(root, &mut lock)?);
     unfinished::end(root)?;
-    lines.push(hooks_line(root, &settings.vcs, who)?);
     lines.extend(budget_line(
         &merged,
         crate::config::project::Project::load(root)?.fast_deadline_s(),
@@ -255,9 +253,11 @@ fn before_writing(error: HarnessError) -> HarnessError {
                 "{message}. init wrote nothing; once the file is right, run `harness init` again"
             ),
         },
-        other @ (HarnessError::Usage(_)
-        | HarnessError::PendingCopy(_)
-        | HarnessError::Environment { .. }) => other,
+        HarnessError::Environment { what, install } => HarnessError::Environment {
+            what: format!("{what}. init wrote nothing"),
+            install: format!("{install}, then run `harness init` again"),
+        },
+        other @ (HarnessError::Usage(_) | HarnessError::PendingCopy(_)) => other,
     }
 }
 
@@ -489,24 +489,37 @@ fn used_names(apps: &[Application<'_>]) -> Vec<String> {
     names
 }
 
-/// Writes `harness/project.toml` unless the project has one.
-fn write_project(
+/// The text of `harness/project.toml`: the project's own, else the template's with the answers.
+fn project_text(
     root: &Path,
     source: &Source,
     settings: &Settings,
     merged: &Merged,
-) -> Result<Vec<String>, HarnessError> {
+) -> Result<(ProjectFile, String), HarnessError> {
     let path = root.join(PROJECT);
     if present(&path) {
-        return Ok(vec![format!("init: kept the project's {PROJECT}")]);
+        return Ok((ProjectFile::Kept, crate::config::read(&path)?));
     }
-    let template_path = source.template().join(PROJECT);
-    let template = crate::config::read(&template_path)?;
-    crate::sync::write_file(
-        &path,
-        &project_file::render(&template, settings, &merged.seeds),
-    )?;
-    Ok(Vec::new())
+    let template = crate::config::read(&source.template().join(PROJECT))?;
+    let text = project_file::render(&template, settings, &merged.seeds);
+    Ok((ProjectFile::New, text))
+}
+
+/// Checks every path init can write, for the project file `text`: its mark, the files of the
+/// template and the packs, and what sync writes. The seed files lie beside the lock.
+fn check_paths(
+    root: &Path,
+    source: &Source,
+    packs: &[String],
+    text: &str,
+) -> Result<(), HarnessError> {
+    let items = files::desired_with_project(root, source, packs, text)?;
+    let paths = items.iter().map(|item| item.path.as_str());
+    for path in paths.chain([unfinished::FILE]) {
+        crate::scaffold::lock::checked_path(root, path)?;
+    }
+    let project = crate::config::project::Project::parse(text, &root.join(PROJECT))?;
+    crate::sync::check_paths(root, &project)
 }
 
 /// True when anything stands at `path`: a file, a folder or a link, even a broken one. Init
@@ -546,11 +559,10 @@ fn write_seeds(root: &Path, merged: &Merged, lock: &mut Lock) -> Result<Vec<Stri
         ("harness/quality.toml", &merged.quality),
         ("harness/tools.toml", &merged.tools),
     ] {
-        let full = root.join(path);
-        if present(&full) {
+        if present(&root.join(path)) {
             lines.push(format!("init: kept the project's {path}"));
         } else {
-            crate::sync::write_file(&full, text)?;
+            crate::sync::write_inside(root, path, text)?;
         }
         let sha256 = crate::scaffold::lock::disk_digest(root, path).unwrap_or_default();
         lock.set(Entry {
@@ -585,9 +597,9 @@ fn render_initial(root: &Path) -> Result<Vec<crate::sync::Output>, HarnessError>
 fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessError> {
     let outputs = render_initial(root)?;
     let notes = crate::sync::notes(root, &outputs, "init")?;
-    // An existing CI workflow or git hook is the project's own: it stays, and the generated
-    // copy goes next to it (finding 10). The lock records the generated text, so a later sync
-    // replaces the file only once it holds that text.
+    // An existing CI workflow is the project's own: it stays, and the generated copy goes next
+    // to it (finding 10). The lock records the generated text, so a later sync replaces the
+    // file only once it holds that text.
     let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::KeepExisting)?;
     for output in &outputs {
         lock.set(crate::scaffold::upgrade::generated(
@@ -609,8 +621,7 @@ fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessErr
 /// `[[repo]]` per folder under the root that has `.git`, a `harness/` folder or a file a pack
 /// detects. The file is the project's own (local); init does not track it in the lock.
 fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
-    let path = root.join(crate::workspace::FILE);
-    if present(&path) {
+    if present(&root.join(crate::workspace::FILE)) {
         return Ok(format!(
             "init: kept the existing {}",
             crate::workspace::FILE
@@ -642,7 +653,7 @@ fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
         text.push_str(repo);
         text.push_str("\"\n");
     }
-    crate::sync::write_file(&path, &text)?;
+    crate::sync::write_inside(root, crate::workspace::FILE, &text)?;
     Ok(format!(
         "init: {} lists {}; run `harness init` in each repo that has no harness/",
         crate::workspace::FILE,
@@ -652,39 +663,6 @@ fn write_workspace(root: &Path, all: &[Pack]) -> Result<String, HarnessError> {
             repos.join(", ")
         }
     ))
-}
-
-/// Sets `core.hooksPath` for a person; prints the command for an agent (ruling R-9). Hooks
-/// that git runs today from elsewhere stay on: git runs one folder's hooks only.
-fn hooks_line(root: &Path, vcs: &str, who: Who) -> Result<String, HarnessError> {
-    let project = crate::config::project::Project::load(root)?;
-    let hooks = project.git.hooks_path;
-    if vcs != "git" {
-        return Ok("init: no git, so no git hooks".to_owned());
-    }
-    if !crate::git::is_checkout_root(root)? {
-        return Ok(format!(
-            "init: no git repository yet; after `git init`, the owner runs: git config \
-             core.hooksPath {hooks}"
-        ));
-    }
-    if let Some(now) = crate::git::hooks_elsewhere(root, &hooks)? {
-        return Ok(format!(
-            "init: left git's hooks in {now}; git runs one hooks folder only. To run the \
-             harness's checks too, add the last line of {hooks}/pre-commit and of \
-             {hooks}/commit-msg to yours. To switch, the owner runs: git config core.hooksPath \
-             {hooks}"
-        ));
-    }
-    match who {
-        Who::Person => {
-            crate::git::set_hooks_path(root, &hooks)?;
-            Ok(format!("init: set core.hooksPath to {hooks}"))
-        }
-        Who::Agent => Ok(format!(
-            "init: an agent may not change git config; the owner runs: git config core.hooksPath {hooks}"
-        )),
-    }
 }
 
 #[cfg(test)]

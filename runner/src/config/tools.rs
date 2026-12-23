@@ -159,10 +159,23 @@ fn check_row(text: &str, key: &str, raw: RawTool) -> Result<Tool, (Option<u32>, 
 }
 
 /// How the row `key` installs: `url` means a binary, else the `install` kind, cargo by
-/// default. `package` names the package of an npm, pypi or go row and defaults to `key`.
+/// default. `package` names the package of an npm, pypi or go row and defaults to `key`. The
+/// install program takes the url or package as an argument, so neither may read as an option.
 fn install_of(text: &str, key: &str, raw: &RawTool) -> Result<Install, (Option<u32>, String)> {
     let kind = raw.install.as_deref();
-    let package = || raw.package.clone().unwrap_or_else(|| key.to_owned());
+    let package = || {
+        let name = raw.package.as_deref().unwrap_or(key);
+        if name.starts_with('-') {
+            return Err((
+                field_line(text, key, "package"),
+                format!(
+                    "the package `{name}` of `{key}` must not start with `-`; set `package` to \
+                     the name in the registry"
+                ),
+            ));
+        }
+        Ok(name.to_owned())
+    };
     if raw.package.is_some() && !matches!(kind, Some("npm" | "pypi" | "go")) {
         return Err((
             field_line(text, key, "package"),
@@ -174,15 +187,28 @@ fn install_of(text: &str, key: &str, raw: &RawTool) -> Result<Install, (Option<u
             field_line(text, key, "url"),
             format!("binary install of `{key}` needs a `sha256`; its url is {url}"),
         )),
+        (Some(url), _) if !url.starts_with("https://") => Err((
+            field_line(text, key, "url"),
+            format!(
+                "the `url` of `{key}` must start with `https://`, not `{url}`; give the https \
+                 address of the release file"
+            ),
+        )),
         (Some(url), None | Some("binary")) => Ok(Install::Binary { url: url.clone() }),
         (Some(_), Some(other)) => Err((
             field_line(text, key, "install"),
             format!("`{key}` has a `url`, so its `install` must be `binary`, not `{other}`"),
         )),
         (None, None | Some("cargo")) => Ok(Install::Cargo),
-        (None, Some("npm")) => Ok(Install::Npm { package: package() }),
-        (None, Some("pypi")) => Ok(Install::Pypi { package: package() }),
-        (None, Some("go")) => Ok(Install::Go { package: package() }),
+        (None, Some("npm")) => Ok(Install::Npm {
+            package: package()?,
+        }),
+        (None, Some("pypi")) => Ok(Install::Pypi {
+            package: package()?,
+        }),
+        (None, Some("go")) => Ok(Install::Go {
+            package: package()?,
+        }),
         (None, Some("binary")) => Err((
             field_line(text, key, "install"),
             format!("binary install of `{key}` needs a `url` and a `sha256`"),
@@ -422,6 +448,37 @@ mod tests {
                 url: "https://x/a".to_owned()
             }
         );
+    }
+
+    #[test]
+    fn rejects_a_url_without_https() {
+        let hash = "0".repeat(64);
+        for url in ["http://x/a", "file:///tmp/a", "-o/tmp/a", "HTTPS://x/a"] {
+            let text = format!(
+                "[tool.a]\nversion = \"1.0.0\"\nsource = \"https://x\"\nurl = \"{url}\"\nsha256 = \"{hash}\"\n"
+            );
+            let (line, message) = config_error(parse(&text));
+            assert_eq!(line, Some(4), "{url}");
+            assert!(message.contains("must start with `https://`"), "{message}");
+        }
+    }
+
+    /// npm, uv, pipx and go would read such a package as an option. A row with no `package`
+    /// takes its key.
+    #[test]
+    fn rejects_a_package_that_is_an_option() {
+        for kind in ["npm", "pypi", "go"] {
+            for (key, package, at) in [
+                ("a", "package = \"--index-url=http://x\"\n", 5),
+                ("-a", "", 1),
+            ] {
+                let (line, message) = config_error(parse(&format!(
+                    "[tool.{key}]\nversion = \"1.0.0\"\nsource = \"https://x\"\ninstall = \"{kind}\"\n{package}"
+                )));
+                assert_eq!(line, Some(at), "{kind}");
+                assert!(message.contains("must not start with `-`"), "{message}");
+            }
+        }
     }
 
     #[test]

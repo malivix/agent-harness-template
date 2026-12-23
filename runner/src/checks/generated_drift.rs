@@ -27,7 +27,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
         });
     }
     // The trust-bearing keys render from the run's merge base (ruling R-80), so a branch that
-    // edits them and regenerates CI, CODEOWNERS or the git hooks from its own copy drifts.
+    // edits them and regenerates CI or CODEOWNERS from its own copy drifts.
     let rendered = crate::sync::render_held(ctx.root, ctx.merge_base)?;
     let hint = rendered
         .runner_pin

@@ -1,3 +1,0 @@
-#!/bin/sh
-set -eu
-exec harness verify fast --staged --pre-commit

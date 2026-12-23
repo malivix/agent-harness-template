@@ -8,7 +8,7 @@ Read [AGENTS.md](AGENTS.md) before you make a change.
 
 ## Check the harness
 
-1. Run `harness doctor`. Check the tool versions and the Git hook status. Look for `doctor: ok`.
+1. Run `harness doctor`. Check the tool versions. Look for `doctor: ok`.
 2. Run `harness check-harness`. Look for `harness: ok`.
 3. Run `harness verify fast`. For the full tier, run `harness verify full`.
 4. Check for `0 failed, 0 unknown` in each summary. Identify the steps that did not run.

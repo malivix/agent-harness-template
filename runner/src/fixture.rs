@@ -75,6 +75,32 @@ impl Fixture {
         std::fs::write(&full, text).expect("write the fixture file");
     }
 
+    /// Each file and link outside `.git`, with its text or target. A test compares two of these
+    /// to show that a refused command changed nothing.
+    pub(crate) fn files(&self) -> std::collections::BTreeMap<PathBuf, String> {
+        let mut out = std::collections::BTreeMap::new();
+        let mut folders = vec![self.root.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder)
+                .expect("read the folder")
+                .flatten()
+            {
+                let path = entry.path();
+                let kind = entry.file_type().expect("read the file type");
+                if kind.is_dir() && entry.file_name() != ".git" {
+                    folders.push(path);
+                } else if kind.is_symlink() {
+                    let target = std::fs::read_link(&path).expect("read the link");
+                    out.insert(path, format!("link to {}", target.display()));
+                } else if kind.is_file() {
+                    let bytes = std::fs::read(&path).expect("read the file");
+                    out.insert(path, String::from_utf8_lossy(&bytes).into_owned());
+                }
+            }
+        }
+        out
+    }
+
     /// Runs `git init` with `main` as the first branch and no template, so no sample hooks.
     pub(crate) fn git_init(&self) {
         self.git(&["init", "--quiet", "--template="]);

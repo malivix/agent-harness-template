@@ -529,21 +529,21 @@ impl Default for ScopeInputs {
     }
 }
 
-/// `[git]`: the git hooks `doctor` looks for.
+/// `[git]`: the hooks folder of an earlier version, which generated git hooks.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Git {
-    /// The folder `core.hooksPath` must name.
+    /// The tracked folder `core.hooksPath` must not name; `doctor` warns when it does.
     pub hooks_path: String,
-    /// The hook files that folder must hold.
-    pub hooks: Vec<String>,
+    /// The hook files an earlier version generated there.
+    pub hooks: super::Retired,
 }
 
 impl Default for Git {
     fn default() -> Self {
         Self {
             hooks_path: ".githooks".to_owned(),
-            hooks: strings(&["pre-commit", "commit-msg"]),
+            hooks: super::Retired,
         }
     }
 }

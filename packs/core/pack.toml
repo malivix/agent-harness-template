@@ -28,8 +28,8 @@ check = "agents-md"
 id = "links"
 check = "links"
 
-# The generated files (AGENTS.md managed section, CLAUDE.md, agent settings, CODEOWNERS, CI and
-# git hooks) equal what `harness sync` would write (design D-2).
+# The generated files (AGENTS.md managed section, CLAUDE.md, agent settings, CODEOWNERS and CI)
+# equal what `harness sync` would write (design D-2).
 [[gates.fast]]
 id = "generated-drift"
 check = "generated-drift"

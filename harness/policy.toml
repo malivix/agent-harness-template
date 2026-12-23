@@ -287,7 +287,7 @@ patterns = [
   "git config core.hooksPath",
   "git config --global core.hooksPath",
 ]
-reason = "skips or moves the git hooks; `harness init` asks the owner to set core.hooksPath"
+reason = "skips or moves the git hooks the owner set up"
 match = ["git commit -n -m x", "git push --no-verify", "git config core.hooksPath /dev/null", "git -c core.hooksPath=/dev/null commit"]
 not_match = ["git commit -m x", "git config user.name", "git commit -m -n", "git commit -mnew"]
 # source: the three core.hooksPath forms were Claude only. Codex gets the two literal forms; the

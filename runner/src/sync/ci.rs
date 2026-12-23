@@ -15,21 +15,24 @@ const UPLOAD: &str = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3
 const RESTORE: &str = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
 const SAVE: &str = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
 
+/// The path of the workflow for pushes and pull requests.
+pub(super) const CI: &str = ".github/workflows/ci.yml";
+/// The path of the workflow for scheduled runs.
+pub(super) const SCHEDULED: &str = ".github/workflows/scheduled.yml";
+
 /// `ci.yml` and `scheduled.yml` when `[ci] schedule`
 /// has a line.
 #[must_use]
 pub fn render(inputs: &Inputs<'_>) -> Vec<Output> {
     let mut out = vec![Output {
-        path: ".github/workflows/ci.yml".to_owned(),
+        path: CI.to_owned(),
         text: ci(inputs),
-        executable: false,
         whole: true,
     }];
     if !inputs.project.ci.schedule.is_empty() {
         out.push(Output {
-            path: ".github/workflows/scheduled.yml".to_owned(),
+            path: SCHEDULED.to_owned(),
             text: scheduled(inputs),
-            executable: false,
             whole: true,
         });
     }

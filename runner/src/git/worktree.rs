@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{resolve, run, run_ok};
+use super::{resolve, run_hookless, run_hookless_ok, run_ok};
 use crate::exit::HarnessError;
 
 /// Whether the local branch `refs/heads/<branch>` exists.
@@ -18,7 +18,8 @@ pub fn branch_exists(root: &Path, branch: &str) -> Result<bool, HarnessError> {
     Ok(resolve(root, &format!("refs/heads/{branch}"))?.is_some())
 }
 
-/// Runs `git worktree add --no-track -b <branch> --end-of-options <path> <start>` in `root`.
+/// Runs `git worktree add --no-track -b <branch> --end-of-options <path> <start>` in `root`,
+/// with no hook.
 ///
 /// `--no-track` keeps the new branch from pushing to the start branch. The inner `Err` holds
 /// git's stderr when git refuses, such as for a start ref that names no commit.
@@ -44,11 +45,11 @@ pub fn add(
         &path_text,
         start,
     ];
-    Ok(refusal_of(&run(root, &args)?))
+    Ok(refusal_of(&run_hookless(root, &args)?))
 }
 
-/// Runs `git worktree remove --end-of-options <path>` in `root`, without `--force`. The branch
-/// stays. The inner `Err` holds git's stderr when git refuses.
+/// Runs `git worktree remove --end-of-options <path>` in `root`, without `--force` and with no
+/// hook. The branch stays. The inner `Err` holds git's stderr when git refuses.
 ///
 /// # Errors
 ///
@@ -56,7 +57,7 @@ pub fn add(
 pub fn remove(root: &Path, path: &Path) -> Result<Result<(), String>, HarnessError> {
     let path_text = path.to_string_lossy();
     let args = ["worktree", "remove", "--end-of-options", &path_text];
-    Ok(refusal_of(&run(root, &args)?))
+    Ok(refusal_of(&run_hookless(root, &args)?))
 }
 
 /// `Ok` for a git run that exited 0, else git's stderr.
@@ -114,7 +115,7 @@ pub fn worktrees(root: &Path) -> Result<Vec<(String, PathBuf)>, HarnessError> {
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails.
 pub fn has_changes(dir: &Path) -> Result<bool, HarnessError> {
-    let text = run_ok(dir, &["status", "--porcelain", "--untracked-files=all"])?;
+    let text = run_hookless_ok(dir, &["status", "--porcelain", "--untracked-files=all"])?;
     Ok(!text.trim().is_empty())
 }
 

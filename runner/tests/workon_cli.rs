@@ -226,6 +226,85 @@ mod tests {
         assert_eq!(head_of(&setup, &setup.worktree("chore-smoke")), first);
     }
 
+    /// Commits programs on the current branch and lets the repository's config name them: an
+    /// fsmonitor program, and hooks in a tracked folder, as an earlier `harness init` set it,
+    /// or in the config itself (`hooks` is `config`). Returns the file each adds its name to.
+    #[cfg(unix)]
+    fn plant_programs(setup: &Setup, hooks: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let marker = setup.root.join("ran");
+        let folder = setup.repo.join(".githooks");
+        std::fs::create_dir(&folder).expect("hooks folder");
+        let events = [
+            "post-checkout",
+            "reference-transaction",
+            "post-index-change",
+        ];
+        for name in events.into_iter().chain(["fsmonitor"]) {
+            let hook = folder.join(name);
+            let text = format!("#!/bin/sh\necho {name} >>'{}'\n", marker.display());
+            std::fs::write(&hook, text).expect("write the hook");
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        }
+        commit_in(setup, &setup.repo, "code.md", "untrusted");
+        let set = |key: &str, value: &str| {
+            git(&setup.root, &setup.repo, &["config", key, value]);
+        };
+        // Git starts this one before the checkout writes a file, so the path is absolute.
+        let text = |name: &str| folder.join(name).to_str().expect("UTF-8").to_owned();
+        set("core.fsmonitor", &text("fsmonitor"));
+        if hooks == "config" {
+            for name in events {
+                set(&format!("hook.our {name}.event"), name);
+                set(&format!("hook.our {name}.command"), &text(name));
+            }
+        } else {
+            set("core.hooksPath", ".githooks");
+        }
+        marker
+    }
+
+    /// The branch behind `--from` brings its own programs, and none of them may run.
+    #[cfg(unix)]
+    #[test]
+    fn from_an_untrusted_branch_runs_no_hook() {
+        for hooks in ["folder", "config"] {
+            let setup = local_repo(&format!("from_an_untrusted_branch_{hooks}"));
+            git(
+                &setup.root,
+                &setup.repo,
+                &["switch", "--quiet", "-c", "untrusted"],
+            );
+            let marker = plant_programs(&setup, hooks);
+            let out = workon(&setup, &["chore/smoke", "--from", "untrusted"]);
+            assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+            assert!(setup.worktree("chore-smoke").join("code.md").is_file());
+            let ran = std::fs::read_to_string(&marker).unwrap_or_default();
+            assert_eq!(ran, "", "hooks in the {hooks}");
+        }
+    }
+
+    /// Git refreshes the index of the worktree before it removes it, which runs a hook.
+    #[cfg(unix)]
+    #[test]
+    fn remove_runs_no_hook_of_the_branch() {
+        for hooks in ["folder", "config"] {
+            let setup = local_repo(&format!("remove_runs_no_hook_{hooks}"));
+            let marker = plant_programs(&setup, hooks);
+            let out = workon(&setup, &["chore/smoke"]);
+            assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+            let path = setup.worktree("chore-smoke").join("code.md");
+            let file = std::fs::File::options().write(true).open(path);
+            let time = std::time::SystemTime::UNIX_EPOCH;
+            file.and_then(|file| file.set_modified(time)).expect("time");
+            let removed = workon(&setup, &["--remove", "chore/smoke"]);
+            assert_eq!(removed.status.code(), Some(0), "{}", stderr(&removed));
+            assert!(!setup.worktree("chore-smoke").exists());
+            let ran = std::fs::read_to_string(&marker).unwrap_or_default();
+            assert_eq!(ran, "", "hooks in the {hooks}");
+        }
+    }
+
     #[test]
     fn from_with_leading_hyphen_exits_two() {
         let setup = remote_repo("from_with_leading_hyphen_exits_two");

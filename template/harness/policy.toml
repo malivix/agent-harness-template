@@ -312,7 +312,7 @@ reason = "changing it changes what every agent is told"
 id = "harness-config"
 tier = "T2"
 approval = "owner"
-paths = ["harness/**", ".githooks/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
+paths = ["harness/**", ".github/workflows/**", ".gitattributes", ".worktreeinclude"]
 reason = "changing it changes a gate or a rule"
 
 [[protected]]
@@ -377,7 +377,6 @@ paths = [
   ".github/CODEOWNERS",
   "CODEOWNERS",
   "docs/CODEOWNERS",
-  ".githooks/**",
 ]
 # The project file and runner pin appear in the core review list.
 keys = [{ path = "harness/project.toml", key = "project.runner_version" }]

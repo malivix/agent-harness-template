@@ -10,14 +10,8 @@ pub struct DoctorFacts {
     pub toolchain: Option<String>,
     /// One fact per pinned tool.
     pub tools: Vec<ToolFact>,
-    /// The value of `core.hooksPath`, when set.
-    pub hooks_path: Option<String>,
-    /// True when the hooks folder holds every hook file, each executable on unix.
-    pub hooks_complete: bool,
-    /// The folder `core.hooksPath` must name (`[git] hooks_path`).
-    pub hooks_folder: String,
-    /// True when the checkout uses git; with no VCS the hooks line is no problem.
-    pub git: bool,
+    /// The scope and the value of `core.hooksPath`, when it names a tracked hooks folder.
+    pub tracked_hooks: Option<(String, String)>,
     /// The notice when the project installs the runner and pins another version.
     pub runner_pin: Option<String>,
 }

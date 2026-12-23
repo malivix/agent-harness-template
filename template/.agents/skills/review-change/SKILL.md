@@ -1,15 +1,15 @@
 ---
 name: review-change
-description: Get an independent review of a finished change and act on it. Use when the code is committed and before you hand over or merge, also in a project with no remote, and when the user asks to review or check a change.
+description: Get an independent review of a finished change and act on it. Use when a change is finished and before you hand over or merge, also with no commit or no remote, and when the user asks to review or check a change.
 ---
 
 # Review a change
 
-1. Commit first. Take the full commit IDs of the base (the merge base with the default branch) and the head. If you cannot commit, use `git diff HEAD` as the change and say so in your report.
+1. Commit first. Take the full commit IDs of the base (the merge base with the default branch) and the head. If you cannot commit, run `git add -N .`, use `git diff HEAD` as the change and say so in your report. Without Git, list the changed files in the brief.
 2. Write a brief: the task text, the specification or plan, both commit IDs and the folder. Leave out your own reasoning and your opinion of the change.
 3. Start one reviewer in a fresh context.
    - Claude Code: start the `reviewer` agent with the brief.
-   - Codex: run the command below.
+   - Codex: run the command below. With no commit, write `git diff HEAD` in it. Without Git, pipe only the reviewer prompt and the brief, and add `--skip-git-repo-check`.
 
    ```sh
    diff=$(mktemp "${TMPDIR:-/tmp}/review.XXXXXX") && git diff "${base:?}...${head:?}" > "$diff" && test -s "$diff" &&

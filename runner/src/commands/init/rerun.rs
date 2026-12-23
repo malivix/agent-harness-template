@@ -19,7 +19,7 @@ fn options() -> Options {
 }
 
 fn init(fixture: &Fixture) -> Result<Report, HarnessError> {
-    run_in(fixture.root(), &options(), Who::Agent)
+    run_in(fixture.root(), &options())
 }
 
 fn read(fixture: &Fixture, path: &str) -> String {
@@ -130,7 +130,7 @@ fn a_failed_init_runs_again_and_loses_nothing() {
     std::fs::remove_dir(fixture.root().join("harness/harness.lock")).unwrap();
     init(&fixture).unwrap();
     assert_ours(&fixture);
-    assert!(read(&fixture, &format!("{HOOK}.harness-new")).contains("verify fast"));
+    assert!(read(&fixture, &format!("{CI}.harness-new")).contains("verify fast"));
     let file = read(&fixture, "harness/project.toml");
     assert!(file.contains("\"Read(./prod/**)\""), "{file}");
     assert!(file.contains("\"Testing\""), "{file}");
@@ -139,30 +139,24 @@ fn a_failed_init_runs_again_and_loses_nothing() {
     assert_ours(&fixture);
 }
 
-/// `--vcs git` before `git init` installs everything and names the step left.
+/// `--vcs git` before `git init` installs everything, the CI workflow too.
 #[test]
 fn git_may_come_after_init() {
-    for who in [Who::Agent, Who::Person] {
-        let folder = std::env::temp_dir().join(format!(
-            "harness-init-before-git-{who:?}-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&folder).unwrap();
-        let answers = Options {
-            vcs: Some("git".to_owned()),
-            ..options()
-        };
-        let report = run_in(&folder, &answers, who);
-        std::fs::remove_dir_all(&folder).unwrap();
-        let text = report.unwrap().lines.join("\n");
-        assert!(
-            text.contains("git config core.hooksPath .githooks"),
-            "{text}"
-        );
-    }
+    let folder =
+        std::env::temp_dir().join(format!("harness-init-before-git-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let answers = Options {
+        vcs: Some("git".to_owned()),
+        ..options()
+    };
+    let report = run_in(&folder, &answers);
+    let has_ci = folder.join(CI).is_file();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(report.unwrap().code, ExitCode::Success);
+    assert!(has_ci);
 }
 
-fn make_nested_project(name: &str, who: Who) -> (Fixture, String, Report) {
+fn make_nested_project(name: &str) -> (Fixture, String) {
     let parent = Fixture::new(name);
     parent.git_init();
     parent.git(&["switch", "-c", "outer"]);
@@ -170,7 +164,7 @@ fn make_nested_project(name: &str, who: Who) -> (Fixture, String, Report) {
         owner: Some("outer-owner".to_owned()),
         ..options()
     };
-    run_in(parent.root(), &outer, Who::Agent).unwrap();
+    run_in(parent.root(), &outer).unwrap();
     let settings = read(&parent, PROJECT).replace("setup = []", "setup = ['echo outer-only']");
     assert!(settings.contains("echo outer-only"));
     parent.write(PROJECT, &settings);
@@ -181,33 +175,26 @@ fn make_nested_project(name: &str, who: Who) -> (Fixture, String, Report) {
         vcs: Some("git".to_owned()),
         ..options()
     };
-    let report = run_in(&parent.root().join("child"), &answers, who).unwrap();
-    (parent, config, report)
+    run_in(&parent.root().join("child"), &answers).unwrap();
+    (parent, config)
 }
 
 #[test]
-fn nested_init_leaves_parent_hooks_alone() {
-    let (parent, original, report) = make_nested_project("init_nested_hooks", Who::Person);
+fn nested_init_leaves_the_parent_config_alone() {
+    let (parent, original) = make_nested_project("init_nested_hooks");
     assert_eq!(read(&parent, ".git/config"), original);
-    assert!(
-        report
-            .lines
-            .iter()
-            .any(|line| line.contains("after `git init`")),
-        "{report:?}"
-    );
 }
 
 #[test]
 fn nested_init_uses_the_child_branch_default() {
-    let (parent, _, _) = make_nested_project("init_nested_branch", Who::Agent);
+    let (parent, _) = make_nested_project("init_nested_branch");
     let project = crate::config::project::Project::load(&parent.root().join("child")).unwrap();
     assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
 }
 
 #[test]
 fn nested_init_keeps_the_parent_out_of_generated_ci() {
-    let (parent, _, _) = make_nested_project("init_nested_ci", Who::Agent);
+    let (parent, _) = make_nested_project("init_nested_ci");
     let child = parent.root().join("child");
     let ci = std::fs::read_to_string(child.join(CI)).unwrap();
     assert!(ci.contains("harness verify fast --ci") && !ci.contains("outer-only"));
@@ -219,12 +206,12 @@ fn nested_init_keeps_the_parent_out_of_generated_ci() {
 fn nested_init_stops_before_writing_with_an_empty_git_folder() {
     let parent = Fixture::new("init_nested_interrupted");
     parent.git_init();
-    run_in(parent.root(), &options(), Who::Agent).unwrap();
+    run_in(parent.root(), &options()).unwrap();
     parent.commit("settings on main");
     let child = parent.root().join("child");
     std::fs::create_dir_all(child.join(".git")).unwrap();
     let config = read(&parent, ".git/config");
-    let error = run_in(&child, &options(), Who::Person).unwrap_err();
+    let error = run_in(&child, &options()).unwrap_err();
     assert!(error.to_string().contains("checkout root"), "{error}");
     assert!(!child.join("harness").exists());
     assert_eq!(read(&parent, ".git/config"), config);

@@ -5,7 +5,7 @@
 //! The digest of a file is the SHA-256 of its bytes; the digest of a link is the SHA-256 of
 //! `link:` and its target.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -141,54 +141,104 @@ impl Lock {
     ///
     /// Returns [`HarnessError::Environment`] when the file cannot be written.
     pub fn write(&self, root: &Path) -> Result<(), HarnessError> {
-        crate::sync::write_file(&root.join(FILE), &self.render())
+        crate::sync::write_inside(root, FILE, &self.render())
     }
 }
 
 /// True when `path` names a file inside the project by its text alone: not empty, relative,
-/// with `/` between plain parts, and no `..`, `.`, drive or backslash.
+/// with `/` between plain parts, no `..`, `.`, drive or backslash, and no git folder.
 #[must_use]
 pub fn is_inside(path: &str) -> bool {
     !path.is_empty()
         && !path.contains('\\')
         && !path.contains(':')
+        && !in_git_folder(Path::new(path))
         && Path::new(path)
             .components()
             .all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
+/// True when a part of `path` is `.git` to some file system: in any case, with the dots and
+/// spaces that Windows drops, as its short name there, or with characters that macOS skips.
+fn in_git_folder(path: &Path) -> bool {
+    path.iter().any(|part| {
+        let mut name = part.to_string_lossy().to_ascii_lowercase();
+        name.retain(|letter| letter.is_ascii());
+        matches!(name.trim_end_matches(['.', ' ']), ".git" | "git~1")
+    })
+}
+
+/// The real folders that hold the git data of the checkout at `root`: the one `.git` is or
+/// names, and in a linked worktree the common one.
+fn git_folders(root: &Path) -> Vec<PathBuf> {
+    let named = |file: PathBuf, start: &str, base: &Path| {
+        let text = std::fs::read_to_string(file).ok()?;
+        Some(base.join(text.strip_prefix(start)?.trim_end()))
+    };
+    let marker = root.join(".git");
+    let folder = named(marker.clone(), "gitdir: ", root).unwrap_or(marker);
+    let common = named(folder.join("commondir"), "", &folder);
+    [Some(folder), common]
+        .into_iter()
+        .flatten()
+        .map(|folder| crate::real_path::canonical(&folder))
+        .collect()
+}
+
 fn outside_message(path: &str) -> String {
     format!(
-        "`{path}` is no path inside the project: a lock or migration path is relative, with \
-         no `..`, and does not leave the root through a folder link"
+        "`{path}` is no path inside the project: use a relative path with `/` between its \
+         parts, no `..` and no `.git`"
     )
 }
 
-/// `root/path` when [`is_inside`] holds for `path` and no folder link on the way leaves
-/// `root`. Use it before a delete, rename or write by a path read from the lock or a
-/// migration file.
+/// `root/path` when [`is_inside`] holds for `path` and the deepest part on the way that exists
+/// is a real folder under `root`, outside the git data. Use it before a delete, rename or write
+/// by a path of the project, the template, the lock or a migration file.
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Config`] for a path outside the root.
-pub fn checked_path(root: &Path, path: &str) -> Result<std::path::PathBuf, HarnessError> {
-    let refuse = || config(root.join(FILE), outside_message(path));
-    if !is_inside(path) {
-        return Err(refuse());
-    }
+/// Returns [`HarnessError::Config`] for a path outside the root or in a git folder.
+pub fn checked_path(root: &Path, path: &str) -> Result<PathBuf, HarnessError> {
     let full = root.join(path);
-    let real_root = crate::real_path::canonical(root);
-    // The deepest folder on the way that exists: its real path must stay under the root.
-    let mut folder = full.parent();
-    while let Some(dir) = folder {
-        if dir.exists() {
-            if !crate::real_path::canonical(dir).starts_with(&real_root) {
-                return Err(refuse());
-            }
-            break;
-        }
-        folder = dir.parent();
+    if !is_inside(path) {
+        return Err(config(full, outside_message(path)));
     }
+    let above = full.ancestors().skip(1).take_while(|dir| *dir != root);
+    // `symlink_metadata` finds a broken link too, which no folder can be made below.
+    let Some(dir) = above.into_iter().find(|dir| dir.symlink_metadata().is_ok()) else {
+        return Ok(full);
+    };
+    let real_root = crate::real_path::canonical(root);
+    let real = crate::real_path::canonical(dir);
+    let is_git = |inner: &Path| {
+        let holds =
+            |git: PathBuf| git != real_root && git.starts_with(&real_root) && real.starts_with(git);
+        in_git_folder(inner) || git_folders(root).into_iter().any(holds)
+    };
+    let why = if !dir.is_dir() {
+        "is a file or a broken link. Replace it with a real folder"
+    } else if real.strip_prefix(&real_root).map_or(true, is_git) {
+        "is or is below a link that leaves the project or enters a git folder. Replace the link \
+         with a real folder"
+    } else {
+        return Ok(full);
+    };
+    let at = dir.display().to_string();
+    Err(config(
+        full,
+        format!("`{path}` is no path inside the project: {at} {why}"),
+    ))
+}
+
+/// [`checked_path`] for a file that is written in place, so a link at the path is refused too.
+///
+/// # Errors
+///
+/// Returns the error of [`checked_path`], and [`HarnessError::Environment`] for a link.
+pub fn checked_file(root: &Path, path: &str) -> Result<PathBuf, HarnessError> {
+    let full = checked_path(root, path)?;
+    crate::sync::refuse_link(&full)?;
     Ok(full)
 }
 
@@ -294,6 +344,69 @@ mod tests {
             std::os::unix::fs::symlink(outside.root(), fixture.root().join("linked")).unwrap();
             checked_path(fixture.root(), "linked/x.md").unwrap_err();
             checked_path(fixture.root(), "docs/x.md").unwrap();
+        }
+    }
+
+    /// Git runs programs that its config names, so no path may lead into a git folder: by its
+    /// text, in each spelling some file system opens as `.git`, or through a link.
+    #[test]
+    fn a_path_into_a_git_folder_is_refused() {
+        let fixture = Fixture::new("scaffold_lock_git_paths");
+        fixture.git_init();
+        let root = fixture.root();
+        for bad in [
+            ".git/config",
+            ".git",
+            ".GIT/config",
+            "sub/.Git/hooks/x",
+            ".git./config",
+            ".git . /config",
+            "GIT~1/config",
+            ".g\u{200c}it/config",
+        ] {
+            assert!(!is_inside(bad), "{bad:?}");
+            checked_path(root, bad).unwrap_err();
+        }
+        for good in [".github/x.yml", ".gitignore", "docs/git/x.md", "a.git/x.md"] {
+            checked_path(root, good).unwrap();
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(".git", root.join("x")).unwrap();
+            checked_path(root, "x/config").unwrap_err();
+            fixture.write("sub/.git/config", "");
+            symlink("sub/.git", root.join("y")).unwrap();
+            checked_path(root, "y/config").unwrap_err();
+            // A link that stays in the project and out of a git folder is the project's choice.
+            fixture.write("handbook/a.md", "");
+            symlink("handbook", root.join("docs")).unwrap();
+            checked_path(root, "docs/a.md").unwrap();
+        }
+        // `.git` can be a file that names a folder of another name, also one in the project.
+        std::fs::rename(root.join(".git"), root.join("data")).unwrap();
+        checked_path(root, "data/config").unwrap();
+        fixture.write(".git", "gitdir: data\n");
+        checked_path(root, "data/config").unwrap_err();
+        fixture.write("bare/worktrees/w/commondir", "../..\n");
+        fixture.write(".git", "gitdir: bare/worktrees/w\n");
+        checked_path(root, "bare/config").unwrap_err();
+        // A checkout inside its own bare repository still takes its files.
+        fixture.write("bare/main/.git", "gitdir: ../worktrees/w\n");
+        fixture.write("bare/main/docs/a.md", "");
+        checked_path(&root.join("bare/main"), "docs/x.md").unwrap();
+    }
+
+    /// A broken link or a file in place of a folder is found before the first write.
+    #[test]
+    fn a_path_below_no_folder_is_refused() {
+        let fixture = Fixture::new("scaffold_lock_no_folder");
+        fixture.write("file", "x");
+        checked_path(fixture.root(), "file/x.md").unwrap_err();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("../nowhere", fixture.root().join("gone")).unwrap();
+            checked_path(fixture.root(), "gone/x.md").unwrap_err();
         }
     }
 }

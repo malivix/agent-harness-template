@@ -1371,6 +1371,8 @@ fi"#
         );
     }
 
+    /// Puts a `git` first in the path that runs `guard` and then the real one. The guard sees the
+    /// arguments from the subcommand on, without the `-c` settings before it.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn install_git_probe(repo: &Repo, guard: &str) {
         use std::os::unix::fs::PermissionsExt;
@@ -1379,7 +1381,11 @@ fi"#
             "target/bin/git",
             &format!(
                 r#"#!/bin/sh
+guard() {{
+while [ "$1" = -c ]; do shift 2; done
 {guard}
+}}
+guard "$@"
 PATH=${{PATH#*:}}
 export PATH
 exec git "$@"
@@ -1757,20 +1763,27 @@ argv=['sh','-c','if printenv GH_TOKEN >/dev/null; then echo exposed; else echo w
         );
     }
 
-    #[cfg(unix)]
+    /// Makes each later checkout in `repo` fail. No hook runs in one, so a required filter does.
+    fn fail_checkouts(repo: &Repo) {
+        repo.write(".git/info/attributes", "* filter=broken\n");
+        for (key, value) in [
+            ("clean", "cat"),
+            ("smudge", "echo failed-filter >&2; exit 1"),
+            ("required", "true"),
+        ] {
+            repo.git(&["config", &format!("filter.broken.{key}"), value]);
+        }
+    }
+
     #[test]
-    fn inventory_cleans_up_after_a_failed_checkout_hook() {
-        use std::os::unix::fs::PermissionsExt;
-        let repo = inventory("inventory-hook", None);
-        let hook = ".git/hooks/post-checkout";
-        repo.write(hook, "#!/bin/sh\necho failed-hook >&2\nexit 1\n");
-        std::fs::set_permissions(repo.root.join(hook), std::fs::Permissions::from_mode(0o755))
-            .unwrap();
+    fn inventory_cleans_up_after_a_failed_checkout() {
+        let repo = inventory("inventory-checkout", None);
+        fail_checkouts(&repo);
         let before = repo.git(&["worktree", "list", "--porcelain"]);
         let (output, _) = inventory_run(&repo);
         assert_eq!(output.status.code(), Some(4), "{}", stdout(&output));
         assert!(
-            stdout(&output).contains("failed-hook"),
+            stdout(&output).contains("failed-filter"),
             "{}",
             stdout(&output)
         );
@@ -3261,23 +3274,18 @@ fi"#,
         );
     }
 
-    #[cfg(unix)]
     #[test]
-    fn base_build_cleans_up_after_a_failed_checkout_hook() {
-        use std::os::unix::fs::PermissionsExt;
-        let repo = workspace("base-hook", &format!("{HEAD}{CORE}"));
+    fn base_build_cleans_up_after_a_failed_checkout() {
+        let repo = workspace("base-checkout", &format!("{HEAD}{CORE}"));
         repo.write("README.md", "change");
         repo.commit("docs: change");
         let before = repo.git(&["worktree", "list", "--porcelain"]);
-        let hook = ".git/hooks/post-checkout";
-        repo.write(hook, "#!/bin/sh\necho failed-hook >&2\nexit 1\n");
-        std::fs::set_permissions(repo.root.join(hook), std::fs::Permissions::from_mode(0o755))
-            .unwrap();
+        fail_checkouts(&repo);
         for _ in 0..2 {
             let output = repo.xtask(CORE_RUN, PULL);
             let text = stdout(&output);
             assert_eq!(output.status.code(), Some(4), "{text}");
-            assert!(text.contains("failed-hook"), "{text}");
+            assert!(text.contains("failed-filter"), "{text}");
             assert!(repo.runner_temp_is_empty(), "{text}");
             assert_eq!(repo.git(&["worktree", "list", "--porcelain"]), before);
         }

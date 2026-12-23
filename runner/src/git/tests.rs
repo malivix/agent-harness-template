@@ -21,6 +21,59 @@ fn has_path_reads_the_given_commit() {
     );
 }
 
+/// The merge-base checkout runs no hook, also where the repository's own config names a
+/// tracked folder of the commit it checks out.
+#[cfg(unix)]
+#[test]
+fn worktree_add_runs_no_hook_of_the_commit() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new("worktree_add_runs_no_hook_of_the_commit");
+    fixture.git_init();
+    let marker = fixture.root().join("ran");
+    for name in ["post-checkout", "reference-transaction"] {
+        let path = format!(".githooks/{name}");
+        fixture.write(
+            &path,
+            &format!("#!/bin/sh\necho {name} >>'{}'\n", marker.display()),
+        );
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(fixture.root().join(&path), mode).unwrap();
+    }
+    let base = fixture.commit("hooks");
+    fixture.git(&["config", "core.hooksPath", ".githooks"]);
+    worktree_add(fixture.root(), &fixture.root().join("base"), &base).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "");
+}
+
+/// The runner reads a checkout and never commits, so no git command it starts needs a hook or
+/// an fsmonitor program. A refreshed index would run `post-index-change`.
+#[cfg(unix)]
+#[test]
+fn no_git_command_runs_a_program_of_the_config() {
+    use std::os::unix::fs::PermissionsExt;
+    let (fixture, base) = on_branch("git_runs_no_program_of_the_config");
+    let marker = fixture.root().join("ran");
+    for name in ["post-index-change", "fsmonitor"] {
+        let path = format!(".githooks/{name}");
+        let text = format!("#!/bin/sh\necho {name} >>'{}'\n", marker.display());
+        fixture.write(&path, &text);
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(fixture.root().join(&path), mode).unwrap();
+    }
+    fixture.commit("hooks");
+    fixture.git(&["config", "core.hooksPath", ".githooks"]);
+    fixture.git(&["config", "core.fsmonitor", ".githooks/fsmonitor"]);
+    let file = std::fs::File::options()
+        .write(true)
+        .open(fixture.root().join("a.rs"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    changed_files(fixture.root(), Some(&base), Changes::WorkingTree).unwrap();
+    git_output(&mut status_with_head(fixture.root())).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "");
+}
+
 #[test]
 fn worktree_add_then_remove() {
     let (fixture, base) = on_branch("worktree_add_then_remove");
@@ -560,9 +613,10 @@ fn language_inventory_keeps_git_calls_constant_across_plain_units() {
         }
         CALLS.get()
     };
-    // One Git directory lookup, one worktree add and one removal.
-    assert_eq!(calls(1), 3);
-    assert_eq!(calls(8), 3);
+    // One Git directory lookup, one worktree add and one removal. The last two each read the
+    // names of the hooks in the config first.
+    assert_eq!(calls(1), 5);
+    assert_eq!(calls(8), 5);
 }
 
 #[test]

@@ -232,7 +232,7 @@ A service in another job cannot supply a loopback address to this job.
 ## Check staged files
 
 Use `harness verify fast --staged`. Git supplies the paths and the staged tree.
-The pre-commit hook adds `--pre-commit`, so it runs only the in-process checks except `commits` and the steps with `pre_commit = true`.
+Add `--pre-commit` in a pre-commit hook of your own. It then runs only the in-process checks except `commits` and the steps with `pre_commit = true`.
 A matching checkout can use ignored build folders. Other edits can trigger a private copy.
 The copy has the staged files, history and access to pinned tools. It has no local build folders.
 If a dependency is missing, repeat in a prepared checkout with matching files. Keep unrelated edits.

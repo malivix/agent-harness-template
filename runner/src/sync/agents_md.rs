@@ -33,7 +33,6 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         out.push(Output {
             path: root_map,
             text,
-            executable: false,
             whole: false,
         });
     }
@@ -47,7 +46,6 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         out.push(Output {
             path,
             text,
-            executable: false,
             whole: false,
         });
     }

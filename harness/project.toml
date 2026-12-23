@@ -111,10 +111,6 @@ api_surfaces = []                    # COMPAT-01 surface IDs that an Api-change 
 harness_change_trailer = "Harness-change"
 harness_change_globs = ["harness/**", "packs/**", "runner/**", ".agents/**", "template/**"]
 
-[git]
-hooks_path = ".githooks"
-hooks = ["pre-commit", "commit-msg"]
-
 [scope]
 # Files that mark every unit as changed. Packs add their build inputs (Cargo.toml, package.json).
 build_inputs = ["runner/Cargo.toml", "runner/Cargo.lock", "runner/rust-toolchain.toml", "runner/clippy.toml"]

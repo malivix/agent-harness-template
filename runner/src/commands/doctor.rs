@@ -1,4 +1,4 @@
-//! `doctor`: reports the toolchain, the pinned tools and the git hooks.
+//! `doctor`: reports the toolchain, the pinned tools and a tracked git hooks folder in use.
 
 use std::path::Path;
 use std::process::Command;
@@ -20,13 +20,6 @@ pub use doctor_facts::DoctorFacts;
 const INSTALL_TOOLS: &str = "cargo xtask tools install";
 /// The usage line of `doctor`.
 pub(super) const USAGE: &str = "usage: cargo xtask doctor [--quiet]";
-/// The folder `core.hooksPath` must name for the hooks to count as on, when
-/// `[git] hooks_path` of `harness/project.toml` does not say.
-#[cfg(test)]
-const HOOKS_FOLDER: &str = ".githooks";
-/// The hook files that folder must hold, as the `[git] hooks` default lists them.
-#[cfg(test)]
-const HOOK_FILES: [&str; 2] = ["pre-commit", "commit-msg"];
 
 /// What `doctor` found for one pinned tool.
 #[derive(Debug)]
@@ -98,22 +91,32 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
                 .is_some_and(|gates| only_scheduled(gates, &tool.key)),
         });
     }
-    let git = &project.git;
-    let git_on = crate::vcs::is_git(root, &project);
+    let mut tracked_hooks = None;
+    if crate::vcs::is_git(root, &project)
+        && let Some(line) = first_line(
+            "git",
+            &["config", "--show-scope", "--type=path", "core.hooksPath"],
+            root,
+        )?
+        && let Some((scope, value)) = line.split_once('\t')
+    {
+        // A branch can name another folder in its own settings, so the folder of the trusted
+        // copy and the usual one count too. Git tracks nothing in the folder of a hook manager
+        // that writes its own copies, such as `.husky/_`.
+        let trusted = crate::config::project::trusted::load(root, None).ok();
+        let mut folders = vec![".githooks", &project.git.hooks_path];
+        folders.extend(trusted.as_ref().map(|copy| copy.git.hooks_path.as_str()));
+        let known = folders
+            .iter()
+            .any(|folder| names_folder(root, value, folder));
+        if known || crate::git::tracks(root, value)? {
+            tracked_hooks = Some((scope.to_owned(), value.to_owned()));
+        }
+    }
     Ok(DoctorFacts {
         toolchain: probes(&project.doctor.probes, root)?,
         tools,
-        hooks_path: if git_on {
-            first_line("git", &["config", "core.hooksPath"], root)?
-        } else {
-            None
-        },
-        hooks_complete: git
-            .hooks
-            .iter()
-            .all(|name| hook_is_usable(&root.join(&git.hooks_path).join(name))),
-        hooks_folder: git.hooks_path.clone(),
-        git: git_on,
+        tracked_hooks,
         runner_pin: None,
     })
 }
@@ -134,18 +137,13 @@ fn probes(probes: &[Vec<String>], root: &Path) -> Result<Option<String>, Harness
     Ok((ran || lines.len() > 1).then(|| lines.join("; ")))
 }
 
-/// True when the hook at `path` is a file git can run. On unix, all three execute bits are set.
-fn hook_is_usable(path: &Path) -> bool {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.is_file() && metadata.permissions().mode() & 0o111 == 0o111
-    }
-    #[cfg(not(unix))]
-    metadata.is_file()
+/// True when the `core.hooksPath` value names `folder` of the checkout at `root`, by a relative
+/// or an absolute path. The folder may be missing here: a branch can bring it.
+fn names_folder(root: &Path, value: &str, folder: &str) -> bool {
+    let (named, wanted) = (root.join(value), root.join(folder));
+    let real = crate::real_path::canonical;
+    let below_root = |base: &Path| named == base.join(folder) && real(base) == real(root);
+    real(&named) == real(&wanted) || named.ancestors().any(below_root)
 }
 
 fn tool_line(fact: &ToolFact) -> (String, bool) {
@@ -185,8 +183,8 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
 }
 
 /// The report lines, each with true when it names a problem, and true when a line is a
-/// blocker. A problem is a blocker, a runner other than the pinned version or git hooks that
-/// are off.
+/// blocker. A problem is a blocker, a runner other than the pinned version or git hooks in a
+/// tracked folder.
 fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
     let mut lines = vec![(
         format!(
@@ -202,15 +200,17 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
         blocked |= blocker;
         lines.push((line, blocker));
     }
-    let hooks_on =
-        facts.hooks_path.as_deref() == Some(facts.hooks_folder.as_str()) && facts.hooks_complete;
-    lines.push(if !facts.git {
-        ("git hooks: no VCS".to_owned(), false)
-    } else if hooks_on {
-        ("git hooks: on".to_owned(), false)
-    } else {
-        ("git hooks: off".to_owned(), true)
-    });
+    lines.extend(facts.tracked_hooks.iter().map(|(scope, folder)| {
+        let place = match scope.as_str() {
+            "global" | "system" | "worktree" => format!("--{scope} "),
+            _ => String::new(),
+        };
+        let line = format!(
+            "git hooks: core.hooksPath is {folder}, a folder of the checkout, so a branch you \
+             check out can run programs; the owner runs: git config {place}--unset core.hooksPath"
+        );
+        (line, true)
+    }));
     (lines, blocked)
 }
 
@@ -348,10 +348,7 @@ mod tests {
         DoctorFacts {
             toolchain: Some("rustc 1.100.0".to_owned()),
             tools: vec![tool("cargo-nextest", Some("0.9.152"))],
-            hooks_path: Some(".githooks".to_owned()),
-            hooks_complete: true,
-            hooks_folder: ".githooks".to_owned(),
-            git: true,
+            tracked_hooks: None,
             runner_pin: None,
         }
     }
@@ -367,13 +364,15 @@ mod tests {
     fn quiet_report_names_each_problem_on_one_line() {
         let mut facts = good();
         facts.tools = vec![tool("cargo-nextest", None)];
-        facts.hooks_path = None;
+        facts.tracked_hooks = Some(("local".to_owned(), ".githooks".to_owned()));
         let (lines, code) = quiet(&facts);
         assert_eq!(
             lines,
             [
                 "doctor: BLOCKER tool cargo-nextest 0.9.152 is missing; fix: cargo xtask tools \
-              install; git hooks: off. Run cargo xtask doctor for the full report"
+              install; git hooks: core.hooksPath is .githooks, a folder of the checkout, so a \
+              branch you check out can run programs; the owner runs: git config --unset \
+              core.hooksPath. Run cargo xtask doctor for the full report"
             ]
         );
         assert_eq!(code, ExitCode::Environment);
@@ -421,112 +420,122 @@ mod tests {
     }
 
     #[test]
-    fn hooks_off_is_not_blocker() {
-        let mut facts = good();
-        facts.hooks_path = None;
-        let (lines, code) = report(&facts);
-        assert!(lines.contains(&"git hooks: off".to_owned()));
-        assert_eq!(blocker_count(&lines), 0);
-        assert_eq!(code, ExitCode::Success);
-    }
-
-    #[test]
-    fn hooks_path_set_but_file_missing_is_off() {
-        let mut facts = good();
-        facts.hooks_complete = false;
-        let (lines, code) = report(&facts);
-        assert!(lines.contains(&"git hooks: off".to_owned()));
-        assert_eq!(code, ExitCode::Success);
-    }
-
-    #[test]
-    fn hooks_path_set_with_all_files_is_on() {
-        let (lines, _) = report(&good());
-        assert!(lines.contains(&"git hooks: on".to_owned()));
-    }
-
-    #[test]
-    fn hooks_path_elsewhere_is_off() {
-        let mut facts = good();
-        facts.hooks_path = Some("other".to_owned());
-        let (lines, _) = report(&facts);
-        assert!(lines.contains(&"git hooks: off".to_owned()));
-    }
-
-    #[test]
     fn all_present_exits_zero() {
         let (lines, code) = report(&good());
         assert_eq!(code, ExitCode::Success);
         assert_eq!(lines.last().map(String::as_str), Some("doctor: ok"));
     }
 
-    /// A git fixture whose `core.hooksPath` is `.githooks`, with a copy of the real
-    /// `harness/tools.toml` and each named hook file at its mode.
-    #[cfg(unix)]
-    fn hooks_fixture(test_name: &str, hooks: &[(&str, u32)]) -> crate::fixture::Fixture {
-        use std::os::unix::fs::PermissionsExt;
-        let fixture = crate::fixture::Fixture::new(test_name);
+    /// Git runs the hooks of a tracked folder from the branch it checks out. Doctor names that
+    /// setting, however it is written, and says nothing of any other.
+    #[test]
+    fn a_hooks_path_in_the_checkout_is_a_problem() {
+        let fixture = crate::fixture::Fixture::new("doctor_hooks_path_in_the_checkout");
         fixture.git_init();
-        fixture.git(&["config", "core.hooksPath", HOOKS_FOLDER]);
-        let tools = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/data/roundtrip")
-            .join("harness")
-            .join("tools.toml");
-        fixture.write(
-            "harness/tools.toml",
-            &std::fs::read_to_string(tools).expect("read the real tools file"),
-        );
-        for (name, mode) in hooks {
-            let path = format!("{HOOKS_FOLDER}/{name}");
-            fixture.write(&path, "#!/bin/sh\nset -eu\nexit 0\n");
-            std::fs::set_permissions(
-                fixture.root().join(&path),
-                std::fs::Permissions::from_mode(*mode),
-            )
-            .expect("set the hook mode");
+        let absolute = fixture.root().join(".githooks").display().to_string();
+        let real = crate::real_path::canonical(fixture.root()).join(".githooks/");
+        let hooks_line = || {
+            let (lines, code) = report(&collect(fixture.root()).unwrap());
+            assert_eq!(code, ExitCode::Success);
+            let mut found = lines.into_iter().filter(|line| line.contains("hooks"));
+            let line = found.next();
+            assert_eq!(found.next(), None);
+            line
+        };
+        assert_eq!(hooks_line(), None);
+        for value in [
+            ".githooks",
+            ".githooks/",
+            "./.githooks",
+            &absolute,
+            &real.to_string_lossy(),
+        ] {
+            fixture.git(&["config", "core.hooksPath", value]);
+            assert_eq!(
+                hooks_line(),
+                Some(format!(
+                    "git hooks: core.hooksPath is {value}, a folder of the checkout, so a branch \
+                     you check out can run programs; the owner runs: git config --unset \
+                     core.hooksPath"
+                ))
+            );
         }
-        fixture
+        for value in [".husky/_", ".git/hooks", "/opt/hooks", "/opt/.githooks"] {
+            fixture.git(&["config", "core.hooksPath", value]);
+            assert_eq!(hooks_line(), None, "{value}");
+        }
+        fixture.write(".husky/post-checkout", "#!/bin/sh\n");
+        fixture.git(&["config", "core.hooksPath", ".husky"]);
+        assert_eq!(hooks_line(), None, "not tracked");
+        fixture.git(&["add", ".husky"]);
+        assert!(hooks_line().is_some(), "tracked");
+        fixture.write(
+            "harness/project.toml",
+            "version = 1\n[git]\nhooks_path = \"tools/hooks/\"\nhooks = [\"pre-commit\"]\n",
+        );
+        fixture.git(&["config", "core.hooksPath", "tools/hooks"]);
+        assert!(hooks_line().is_some());
+        // The folder exists on some branches only.
+        std::fs::create_dir_all(fixture.root().join("tools/hooks")).unwrap();
+        assert!(hooks_line().is_some());
     }
 
-    #[cfg(unix)]
-    fn collected_hooks_line(fixture: &crate::fixture::Fixture) -> String {
-        let facts = collect(fixture.root()).expect("collect the fixture facts");
-        assert_eq!(facts.hooks_path.as_deref(), Some(HOOKS_FOLDER));
-        let (lines, _) = report(&facts);
-        lines
-            .into_iter()
-            .find(|line| line.starts_with("git hooks:"))
-            .expect("a git hooks line")
+    /// The command that removes the setting names the file that holds it.
+    #[test]
+    fn the_hooks_line_names_the_scope_of_the_setting() {
+        for (scope, command) in [
+            ("local", "git config --unset core.hooksPath"),
+            ("global", "git config --global --unset core.hooksPath"),
+        ] {
+            let mut facts = good();
+            facts.tracked_hooks = Some((scope.to_owned(), ".githooks".to_owned()));
+            let (lines, _) = report(&facts);
+            assert!(
+                lines.iter().any(|line| line.ends_with(command)),
+                "{lines:?}"
+            );
+        }
     }
 
+    /// The look at the tracked files runs no program that the Git settings name.
     #[cfg(unix)]
     #[test]
-    fn collect_executable_hooks_is_on() {
-        let fixture = hooks_fixture(
-            "doctor_collect_executable_hooks_is_on",
-            &[(HOOK_FILES[0], 0o755), (HOOK_FILES[1], 0o755)],
-        );
-        assert_eq!(collected_hooks_line(&fixture), "git hooks: on");
+    fn the_hooks_check_starts_no_file_monitor() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = crate::fixture::Fixture::new("doctor_file_monitor");
+        fixture.git_init();
+        fixture.write("monitor.sh", "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\n");
+        let monitor = fixture.root().join("monitor.sh");
+        std::fs::set_permissions(&monitor, PermissionsExt::from_mode(0o755)).unwrap();
+        fixture.commit("base");
+        fixture.git(&["config", "core.fsmonitor", &monitor.to_string_lossy()]);
+        fixture.git(&["config", "core.hooksPath", "/etc"]);
+        assert_eq!(collect(fixture.root()).unwrap().tracked_hooks, None);
+        assert!(!fixture.root().join("ran").exists());
     }
 
-    #[cfg(unix)]
+    /// A branch can name another folder in its own settings. Doctor still knows the folder of
+    /// the default branch and the usual one.
     #[test]
-    fn collect_missing_hook_with_plain_hook_is_off() {
-        let fixture = hooks_fixture(
-            "doctor_collect_missing_hook_with_plain_hook_is_off",
-            &[(HOOK_FILES[0], 0o644)],
-        );
-        assert_eq!(collected_hooks_line(&fixture), "git hooks: off");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn collect_one_plain_hook_is_off() {
-        let fixture = hooks_fixture(
-            "doctor_collect_one_plain_hook_is_off",
-            &[(HOOK_FILES[0], 0o755), (HOOK_FILES[1], 0o754)],
-        );
-        assert_eq!(collected_hooks_line(&fixture), "git hooks: off");
+    fn a_branch_cannot_hide_the_hooks_path() {
+        let fixture = crate::fixture::Fixture::new("doctor_hidden_hooks_path");
+        fixture.git_init();
+        let file = |folder: &str| {
+            let text = format!("version = 1\n[git]\nhooks_path = \"{folder}\"\n");
+            fixture.write("harness/project.toml", &text);
+        };
+        file("tools/hooks");
+        fixture.commit("base");
+        fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+        file("elsewhere");
+        fixture.commit("hide");
+        let found = || collect(fixture.root()).unwrap().tracked_hooks;
+        for value in ["tools/hooks", "elsewhere", ".githooks"] {
+            fixture.git(&["config", "core.hooksPath", value]);
+            assert!(found().is_some(), "{value}");
+        }
+        fixture.git(&["config", "core.hooksPath", "other"]);
+        assert_eq!(found(), None);
     }
 
     #[test]

@@ -25,7 +25,7 @@ fn read(fixture: &Fixture, path: &str) -> String {
 
 /// Runs `init` and returns its lines as one text.
 fn init(fixture: &Fixture) -> String {
-    let report = run_in(fixture.root(), &options(Some("me")), Who::Agent).unwrap();
+    let report = run_in(fixture.root(), &options(Some("me"))).unwrap();
     assert_eq!(report.code, ExitCode::Success, "{:?}", report.lines);
     report.lines.join("\n")
 }
@@ -87,7 +87,7 @@ fn an_owner_with_an_at_sign_owns_without_a_comment_job() {
                 .exists()
         );
     };
-    let report = run_in(fixture.root(), &options(Some("@me")), Who::Agent).unwrap();
+    let report = run_in(fixture.root(), &options(Some("@me"))).unwrap();
     assert!(!report.lines.join("\n").contains("--owner"));
     assert!(read(&fixture, "harness/project.toml").contains("login = \"me\""));
     assert_owned();
@@ -98,14 +98,14 @@ fn an_owner_with_an_at_sign_owns_without_a_comment_job() {
     sync_in(fixture.root(), Mode::Write).unwrap();
     assert_owned();
     let empty = Fixture::new("existing_owner_empty");
-    run_in(empty.root(), &options(Some("@")), Who::Agent).unwrap_err();
+    run_in(empty.root(), &options(Some("@"))).unwrap_err();
 }
 
 #[test]
 fn init_without_an_owner_warns() {
     let fixture = Fixture::new("existing_no_owner");
     fixture.git_init();
-    let report = run_in(fixture.root(), &options(None), Who::Agent).unwrap();
+    let report = run_in(fixture.root(), &options(None)).unwrap();
     let text = report.lines.join("\n");
     assert!(text.contains("init: warning: no owner is set"), "{text}");
     assert!(text.contains("[owner] login"), "{text}");
@@ -352,38 +352,19 @@ fn a_codex_table_with_the_policys_value_needs_no_note() {
 }
 
 /// The gate names a step that works for a file sync keeps, never `harness sync` alone.
-#[cfg(unix)]
 #[test]
-fn a_kept_hook_and_workflow_say_how_to_settle() {
-    use std::os::unix::fs::PermissionsExt;
-    let fixture = Fixture::new("existing_hook_and_workflow");
+fn a_kept_workflow_says_how_to_settle() {
+    let fixture = Fixture::new("existing_workflow");
     fixture.git_init();
-    fixture.write(".githooks/pre-commit", "#!/bin/sh\necho ours\n");
     fixture.write(".github/workflows/ci.yml", "name: ours\n");
     let text = init(&fixture);
     let drift = test_support::run_project(crate::checks::generated_drift::run, &fixture);
     let fixes: Vec<&str> = drift.findings.iter().map(|one| one.fix.as_str()).collect();
-    for wanted in [
-        "mv .githooks/pre-commit.harness-new .githooks/pre-commit",
-        "[git] hooks",
-        "two pull requests",
-        "move .github/workflows/ci.yml to another name",
-    ] {
-        assert!(text.contains(wanted), "{wanted} in {text}");
-        assert!(
-            fixes.iter().any(|fix| fix.contains(wanted)),
-            "{wanted} in {fixes:?}"
-        );
-    }
-    // The two steps, as a person would take them.
+    let wanted = "move .github/workflows/ci.yml to another name";
+    assert!(text.contains(wanted), "{text}");
+    assert!(fixes.iter().any(|fix| fix.contains(wanted)), "{fixes:?}");
+    // The step, as a person would take it.
     let at = |path: &str| fixture.root().join(path);
-    let mode = |path: &str| std::fs::metadata(at(path)).unwrap().permissions().mode() & 0o111;
-    std::fs::rename(
-        at(".githooks/pre-commit.harness-new"),
-        at(".githooks/pre-commit"),
-    )
-    .unwrap();
-    assert_eq!(mode(".githooks/pre-commit"), 0o111);
     std::fs::rename(
         at(".github/workflows/ci.yml"),
         at(".github/workflows/ci-project.yml"),
@@ -395,14 +376,6 @@ fn a_kept_hook_and_workflow_say_how_to_settle() {
         read(&fixture, ".github/workflows/ci-project.yml"),
         "name: ours\n"
     );
-    assert_settled(&fixture);
-    // Git ignores a hook it cannot execute, so a lost execute bit is drift, and sync heals it.
-    let plain = std::fs::Permissions::from_mode(0o644);
-    std::fs::set_permissions(at(".githooks/pre-commit"), plain).unwrap();
-    let check = sync_in(fixture.root(), Mode::Check).unwrap();
-    assert_eq!(check.code, ExitCode::Failed, "{:?}", check.lines);
-    sync_in(fixture.root(), Mode::Write).unwrap();
-    assert_eq!(mode(".githooks/pre-commit"), 0o111);
     assert_settled(&fixture);
 }
 
@@ -536,38 +509,4 @@ fn a_second_init_takes_no_generated_deny_rule() {
     std::fs::remove_file(fixture.root().join(crate::scaffold::lock::FILE)).unwrap();
     init(&fixture);
     assert_eq!(read(&fixture, "harness/project.toml"), file);
-}
-
-/// Pointing git at `.githooks` would switch off the hooks the project runs today.
-#[cfg(unix)]
-#[test]
-fn a_person_run_keeps_the_hooks_git_runs_today() {
-    use std::os::unix::fs::PermissionsExt;
-    let run = |fixture: &Fixture| {
-        let report = run_in(fixture.root(), &options(Some("me")), Who::Person).unwrap();
-        report.lines.join("\n")
-    };
-    let husky = Fixture::new("existing_hooks_path");
-    husky.git_init();
-    let config = read(&husky, ".git/config");
-    husky.write(
-        ".git/config",
-        &format!("{config}[core]\n\thooksPath = .husky\n"),
-    );
-    let text = run(&husky);
-    assert!(text.contains("init: left git's hooks in .husky"), "{text}");
-    assert!(!read(&husky, ".git/config").contains(".githooks"));
-
-    let own = Fixture::new("existing_git_hooks");
-    own.git_init();
-    own.write(".git/hooks/pre-push.sample", "x\n");
-    own.write(".git/hooks/pre-push", "#!/bin/sh\n");
-    let exec = std::fs::Permissions::from_mode(0o755);
-    std::fs::set_permissions(own.root().join(".git/hooks/pre-push"), exec).unwrap();
-    let lines = run(&own);
-    assert!(
-        lines.contains("init: left git's hooks in .git/hooks (pre-push)"),
-        "{lines}"
-    );
-    assert!(!read(&own, ".git/config").contains(".githooks"));
 }

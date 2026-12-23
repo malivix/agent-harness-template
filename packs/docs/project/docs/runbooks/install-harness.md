@@ -17,7 +17,7 @@ Use the template clone at `~/src/agent-harness-template`.
 Replace `my-login` with the owner's GitHub login. Without GitHub, omit `--owner my-login`.
 
 Follow the [autonomy tiers](../standards/agent-conduct.md#autonomy-tiers).
-Review protected files in the PR. The owner controls Git hook installation and forge settings.
+Review protected files in the PR. The owner controls the Git config and forge settings.
 Continue independent work while you wait.
 
 | Project | Options for `harness init` |
@@ -73,15 +73,10 @@ The result is advisory. The owner can review the policy, gates and quality setti
 
 ### Git repository
 
-1. Check the hook report from `init`. If it names existing hooks, keep them and follow the integration instructions.
-2. If necessary, the owner runs the printed `git config core.hooksPath` command. Check for `git hooks: on` with `harness doctor`.
-
-   Git uses one hook folder. If another folder calls the harness, check those calls directly.
-   The runner can report `git hooks: off` in this case.
-
-3. After the default branch contains the installation, run `harness workon chore/harness-smoke`. Check the printed branch and worktree path.
-4. In the new worktree, run `harness verify fast`. Check for `0 failed, 0 unknown`.
-5. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
+1. Run `harness doctor`. The harness installs no Git hooks. If the report names `core.hooksPath`, the owner runs the printed command.
+2. After the default branch contains the installation, run `harness workon chore/harness-smoke`. Check the printed branch and worktree path.
+3. In the new worktree, run `harness verify fast`. Check for `0 failed, 0 unknown`.
+4. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
 
 For GitHub, the owner applies the rulesets in `harness/project.toml` to the default branch.
 Require the `required` check and code owner review.

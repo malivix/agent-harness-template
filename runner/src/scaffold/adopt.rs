@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::lock::checked_path;
 use super::toml_text::set_key;
 use crate::config::project::{Agents, FILE, Project};
 use crate::exit::HarnessError;
@@ -41,7 +42,8 @@ struct Adopted {
 ///
 /// # Errors
 ///
-/// Returns the error of the project file, a template placeholder or a write.
+/// Returns the error of the project file, a path that leaves the root, a template placeholder
+/// or a write.
 pub fn agents_file(
     root: &Path,
     template: &str,
@@ -50,12 +52,9 @@ pub fn agents_file(
     let path = root.join(FILE);
     let file = crate::config::read(&path)?;
     let project = Project::parse(&file, &path)?;
-    let map = root.join(&project.agents.root_map);
-    let mut lines = part_files(
-        &project.agents,
-        &map,
-        &root.join(&project.agents.claude_file),
-    )?;
+    let map = checked_path(root, &project.agents.root_map)?;
+    let claude_file = checked_path(root, &project.agents.claude_file)?;
+    let mut lines = part_files(&project.agents, &map, &claude_file)?;
     let is_file = std::fs::symlink_metadata(&map).is_ok_and(|meta| meta.is_file());
     let current = std::fs::read_to_string(&map).unwrap_or_default();
     if !is_file || current.trim().is_empty() || current.contains(START) {
@@ -73,7 +72,7 @@ pub fn agents_file(
     if let Some(sections) = adopted.sections {
         if project_file == ProjectFile::New {
             let list = format!("[\n  {},\n]", sections.join(",\n  "));
-            crate::sync::write_file(&path, &set_key(&file, "agents", "sections", &list))?;
+            crate::sync::write_inside(root, FILE, &set_key(&file, "agents", "sections", &list))?;
             lines.push(format!(
                 "init: listed the sections of {name} in [agents] sections of {FILE}"
             ));
@@ -123,7 +122,7 @@ pub fn deny_rules(root: &Path) -> Result<Option<String>, HarnessError> {
     );
     let rows: Vec<String> = own.into_iter().map(toml_string).collect();
     let list = format!("[\n  {},\n]", rows.join(",\n  "));
-    crate::sync::write_file(&path, &set_key(&file, "agents", "own_deny", &list))?;
+    crate::sync::write_inside(root, FILE, &set_key(&file, "agents", "own_deny", &list))?;
     Ok(Some(line))
 }
 

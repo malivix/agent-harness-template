@@ -62,7 +62,7 @@ Use [the pinned script](../runner/ci-install.sh) for a private `harness-ci` buil
 An older commit keeps its original build command. See R-216.
 An empty commit pin selects the tag `v<runner_version>` (R-30, R-81 and R-94).
 
-`harness doctor` checks the configured toolchain, pinned tools and Git hooks.
+`harness doctor` checks the configured toolchain and pinned tools. It warns when `core.hooksPath` names a tracked folder.
 For an installed runner, `verify --ci` checks the package version against `[project] runner_version` if set.
 It reads the trusted copy of `harness/project.toml` (R-80). This version check cannot verify the source commit.
 
@@ -85,12 +85,12 @@ They refer to "the project" and "the owner" and use `project.toml` for values.
 Most files stay identical across projects. Upgrades compare their digests.
 
 `harness sync` generates the managed section of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and files under `.codex/`.
-Depending on project settings, it also generates `CODEOWNERS`, CI workflows and Git hooks.
+Depending on project settings, it also generates `CODEOWNERS` and CI workflows.
 The `generated-drift` check fails when managed output differs from the expected files.
 
 **Local settings.** A project's own top-level Codex keys take precedence.
 The runner reports differences. It keeps existing Claude deny rules in `[agents] own_deny`.
-Conflicts with project CI workflows and Git hooks can require manual resolution (R-82 and R-95).
+Conflicts with project CI workflows can require manual resolution (R-82 and R-95).
 
 ### D-3 Upgrades use a lock file, not Copier
 
@@ -292,7 +292,8 @@ A move must link one missing test to one new test in the expected packages (R-19
 A helper rename cannot explain a missing test.
 
 **Retired hooks.** R-92 and R-93 removed agent hooks, pack rules for formatting and linting, and the `fails-first` step (QM-213).
-`harness sync` removes earlier harness agent hooks and keeps project hooks. Git hooks and static permission rules remain.
+`harness sync` removes earlier harness agent hooks and keeps project hooks. Static permission rules remain.
+The harness installs no Git hooks (R-370). A tracked hook folder lets a branch that you check out run programs.
 For older settings, `harness hook <name>` exits with code 0 and takes no action.
 [One table](../runner/src/retired.rs) holds every retired command and check ID (R-369). Each prints one line and exits 0, or 2 where the exit code was a verdict.
 
@@ -311,7 +312,7 @@ Both agents should give the same decision for each command.
 
 Actions determine authority. A protected path alone calls for review.
 The runner defines a minimum list of critical paths in `CORE_FLOOR`.
-These include policy, project settings, the runner pin, gates, quality rows, tools, CI workflows, `CODEOWNERS` and Git hooks.
+These include policy, project settings, the runner pin, gates, quality rows, tools, CI workflows, `CODEOWNERS` and a `.githooks/` folder.
 No project setting removes these paths from the review list.
 
 Agents put T3 items in `docs/owner-queue.md` and continue other work.
@@ -328,7 +329,7 @@ The design favors a sandbox where the agent supports one.
 Codex defaults to `workspace-write` with network access, `on-request` approval and `auto_review`.
 Claude Code runs shell commands in its own sandbox (R-384).
 Project settings can override these defaults (R-95).
-Local permission rules, Git hooks and the ledger can prevent or reveal mistakes.
+Local permission rules and the ledger can prevent or reveal mistakes.
 A local agent with write access can change these controls.
 
 **Parity limit.** The [parity test](../runner/src/policy/parity.rs) checks generated rules for core alone and core with Rust.
@@ -343,13 +344,12 @@ Only a code owner review can approve the head. Comment statuses have no effect.
 The design recommends that the owner put `CODEOWNERS` on the default branch and require the `required` check and code-owner review.
 The forge should dismiss stale approvals. A comment cannot replace a review that the forge requires.
 Without branch protection, CI results and `CODEOWNERS` alone cannot prevent a merge.
-The owner also configures `core.hooksPath` or connects the checks to existing Git hooks (R-95).
 
 **Forge limit.** In this repository, the owner chose the `required` check alone (R-88).
 A pull request that changes its CI workflow can then omit `protected-diff` and still pass `required`.
 
 In Git, `harness sync` normally reads trusted project keys from the merge base.
-These keys control CI, ownership and the commands that Git hooks call. R-80 lists the keys and fallback cases.
+These keys control CI and ownership. R-80 lists the keys and fallback cases.
 
 **Staged CI settings (R-262, Proposed).** An installed runner can use a proposal from
 `[next_ci]` in the merge base's project file. The proposal stays inactive until a branch

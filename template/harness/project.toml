@@ -104,15 +104,11 @@ api_surfaces = []                    # COMPAT-01 surface IDs that an Api-change 
 harness_change_trailer = "Harness-change"
 harness_change_globs = []
 
-[git]
-hooks_path = ".githooks"
-hooks = ["pre-commit", "commit-msg"]
-
 [scope]
 # Files that mark every unit as changed. Packs add their build inputs (Cargo.toml, package.json).
 build_inputs = []
 # docs/standards/harness.md comes with the standards pack; without the pack it matches nothing.
-harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
+harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**"]
 
 [quality]
 id_prefix = "QM-"

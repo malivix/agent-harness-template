@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use super::files::{self, Body, Item};
-use super::install::{CopyKind, NEW_SUFFIX, entry};
+use super::install::{NEW_SUFFIX, entry};
 use super::io_error;
 use super::lock::{Class, Entry, Lock, digest, disk_digest};
 use crate::exit::HarnessError;
@@ -79,7 +79,7 @@ pub struct Planned {
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Config`] when a TOML merge fails or a lock path is unsafe.
+/// Returns [`HarnessError::Config`] when a TOML merge fails or a path leaves the root.
 /// Returns [`HarnessError::Environment`] when the runner cannot read the project documents.
 pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, HarnessError> {
     let mut out = Vec::new();
@@ -186,7 +186,7 @@ pub fn apply(root: &Path, plan: &[Planned], lock: &mut Lock) -> Result<Vec<Strin
                     ));
                 } else if let Body::Bytes(bytes) = &item.body {
                     let copy = format!("{}{NEW_SUFFIX}", item.path);
-                    super::install::write_copy(root, &copy, bytes, CopyKind::Document)?;
+                    super::install::write_copy(root, &copy, bytes)?;
                     lines.push(format!("upgrade: settle {copy} into {}", item.path));
                 }
                 lock.set(entry(item, item.digest()));

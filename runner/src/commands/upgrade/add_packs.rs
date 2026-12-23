@@ -25,6 +25,8 @@ const PROJECT: &str = "harness/project.toml";
 const GATES: &str = "harness/gates.toml";
 const QUALITY: &str = "harness/quality.toml";
 const TOOLS: &str = "harness/tools.toml";
+/// The files an addition writes.
+pub(super) const FILES: [&str; 4] = [PROJECT, GATES, QUALITY, TOOLS];
 
 /// The packs to add: those `asked` for, and those `harness/project.toml` names that the lock
 /// does not hold.
@@ -60,9 +62,14 @@ pub(super) struct Addition {
 }
 
 impl Addition {
+    /// The text of `harness/project.toml` with the packs.
+    pub(super) fn project(&self) -> &str {
+        &self.files[0].1
+    }
+
     pub(super) fn apply(self, root: &Path, lock: &mut Lock) -> Result<String, HarnessError> {
         for (path, text) in self.files {
-            crate::sync::write_file(&root.join(path), &text)?;
+            crate::sync::write_inside(root, path, &text)?;
         }
         *lock = self.lock;
         Ok(self.line)

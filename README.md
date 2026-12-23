@@ -1,7 +1,7 @@
 # agent-harness-template
 
 A harness that lets coding agents work alone and still deliver checked changes.
-`harness`, a Rust program, installs project instructions, checks, Git hooks and CI workflows. Claude Code and Codex share them.
+`harness`, a Rust program, installs project instructions, checks and CI workflows. Claude Code and Codex share them.
 
 **Status:** version 0.2.3, experimental. Try it in a disposable project first. See the [open risks](docs/plans/active/production-readiness.md).
 

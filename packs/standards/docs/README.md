@@ -30,7 +30,7 @@ Read only the standards for your change or search by rule ID. Only the owner cha
 | [licensing.md](licensing.md) | `LIC` | a dependency, outside code or release |
 | [design.md](design.md) | `DES` | a design choice, package, interface, collection or algorithm |
 
-In a new clone, run `harness tools install` and `harness doctor`. Follow the hook setup instructions from `harness init` (install runbook `docs/runbooks/install-harness.md` of the docs pack). See `docs/research/open-spikes.md` (docs pack) for spike IDs `SQ-NN` and the roadmap (`docs/product/roadmap.md`, docs pack) for milestones.
+In a new clone, run `harness tools install` and `harness doctor`. The install runbook is `docs/runbooks/install-harness.md` of the docs pack. See `docs/research/open-spikes.md` (docs pack) for spike IDs `SQ-NN` and the roadmap (`docs/product/roadmap.md`, docs pack) for milestones.
 
 ## Status words and evidence labels
 
@@ -75,7 +75,6 @@ A rule without a `Checked by` line relies on review alone.
 | --- | --- |
 | `check:<step-id>` or a bare step ID | A `harness/gates.toml` step with a QM row. |
 | `pack:<role>` | The pack maps these roles to steps in its harness supplement. Use `lint`, `test`, `test-all`, `doctest`, `deps-policy` and `diff-coverage`. Write the lint name in parentheses, as in `pack:lint (wildcard_enum_match_arm)`. |
-| `hook:pre-commit`, `hook:commit-msg` | A git hook ([harness.md section 4](harness.md#4-hooks)). |
 | `deny-list` | The command rules of `harness/policy.toml` ([harness.md section 6](harness.md#6-command-rules-and-protected-paths-harnesspolicytoml)). |
 | `GATE-DIFF` | The `verify` row for a changed default-branch step. |
 | `CODEOWNERS` | The owner named for a protected path ([harness.md section 8](harness.md#8-protected-files)). |

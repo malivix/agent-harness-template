@@ -7,8 +7,7 @@
 //!   without the harness hook entries of an earlier version; every other key and hook stays);
 //! - `.codex/config.toml` (a managed block of top-level keys), `.codex/hooks.json` (the
 //!   project's own hooks) and `.codex/rules/project.rules` (a managed block of prefix rules);
-//! - with git: `.githooks/pre-commit` and `commit-msg`; with git and a forge: `CODEOWNERS`
-//!   (a managed block) and the CI workflows (whole files).
+//! - with git and a forge: `CODEOWNERS` (a managed block) and the CI workflows (whole files).
 //!
 //! Each renderer takes the file's current text, so content outside the managed parts stays.
 //! `--check` renders and compares, and the `generated-drift` check runs the same compare.
@@ -18,7 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::config::project::{FILE as PROJECT_FILE, Project, trusted};
 use crate::exit::HarnessError;
 use crate::policy::Policy;
-use crate::scaffold::install::CopyKind;
+use crate::scaffold::lock::{self, checked_path};
 
 pub mod agents_md;
 pub mod ci;
@@ -42,11 +41,9 @@ pub struct Output {
     pub path: String,
     /// The full text.
     pub text: String,
-    /// True for a file that must be executable.
-    pub executable: bool,
-    /// True for a file `sync` writes whole (the CI workflows and the git hooks), with no
-    /// managed block that keeps the project's own text. Such a file that holds the project's
-    /// own text is never overwritten ([`write_guarded`]).
+    /// True for a file `sync` writes whole (the CI workflows), with no managed block that keeps
+    /// the project's own text. Such a file that holds the project's own text is never
+    /// overwritten ([`write_guarded`]).
     pub whole: bool,
 }
 
@@ -104,16 +101,7 @@ fn settle(root: &Path, path: &str) -> String {
              sync`, then delete {copy}"
         );
     }
-    match path.rsplit_once('/') {
-        Some((_, name @ ("pre-commit" | "commit-msg"))) => format!(
-            "To take the generated hook: mv {copy} {path}. To keep yours: take \"{name}\" out of \
-             [git] hooks in harness/project.toml and delete {copy}; to run the checks from it \
-             too, add the last line of the copy. Once the harness is on the default branch, \
-             keeping yours takes two pull requests: the first takes the generated hook and \
-             changes [git] hooks, the next puts yours back"
-        ),
-        _ => format!("Merge the two by hand into {path}, then delete {copy}"),
-    }
+    format!("Merge the two by hand into {path}, then delete {copy}")
 }
 
 /// The paths among `outputs` that a plain `harness sync` keeps as the project's own, each with
@@ -126,7 +114,7 @@ pub fn unsettled(
     root: &Path,
     outputs: &[Output],
 ) -> Result<std::collections::BTreeMap<String, String>, HarnessError> {
-    let lock = crate::scaffold::lock::Lock::load(root)?;
+    let lock = lock::Lock::load(root)?;
     let digests = lock.as_ref().map(recorded);
     let prior = digests.as_ref().map_or(Prior::Overwrite, Prior::Recorded);
     Ok(outputs
@@ -137,10 +125,10 @@ pub fn unsettled(
 }
 
 /// The digest of each generated file `lock` records, by path.
-fn recorded(lock: &crate::scaffold::lock::Lock) -> std::collections::BTreeMap<String, String> {
+fn recorded(lock: &lock::Lock) -> std::collections::BTreeMap<String, String> {
     lock.files
         .iter()
-        .filter(|entry| entry.class == crate::scaffold::lock::Class::Generated)
+        .filter(|entry| entry.class == lock::Class::Generated)
         .map(|entry| (entry.path.clone(), entry.sha256.clone()))
         .collect()
 }
@@ -195,14 +183,14 @@ pub fn key_notes(root: &Path) -> Result<Vec<String>, HarnessError> {
     Ok(notes.iter().map(|note| format!("note: {note}")).collect())
 }
 
-/// Parses each file that `init` renders into from its own text, so that one it cannot read
-/// stops `init` before it writes.
+/// Parses each file that `init` renders into from its own text, so that one it cannot read or
+/// write stops `init` before it writes.
 ///
 /// # Errors
 ///
-/// Returns [`HarnessError::Config`] for a file that does not parse.
+/// Returns [`HarnessError::Config`] for a file that does not parse or is outside the root.
 pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
-    let path = root.join(PROJECT_FILE);
+    let path = checked_path(root, PROJECT_FILE)?;
     let project = if path.is_file() {
         Project::parse(&crate::config::read(&path)?, &path)?
     } else {
@@ -211,14 +199,16 @@ pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
     if root.join(crate::policy::FILE).is_file() {
         Policy::load(root)?;
     }
-    let text = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let text = |file: &str| -> Result<String, HarnessError> {
+        Ok(std::fs::read_to_string(checked_path(root, file)?).unwrap_or_default())
+    };
     let has = |agent: &str| project.agents.tools.iter().any(|name| name == agent);
     if has("claude") {
-        settings::object(settings::PATH, &text(settings::PATH))?;
+        settings::object(settings::PATH, &text(settings::PATH)?)?;
     }
     if has("codex") {
-        settings::object(codex::HOOKS, &text(codex::HOOKS))?;
-        codex::own_keys(&text(codex::CONFIG))?;
+        settings::object(codex::HOOKS, &text(codex::HOOKS)?)?;
+        codex::own_keys(&text(codex::CONFIG)?)?;
     }
     Ok(())
 }
@@ -374,7 +364,64 @@ pub fn render_with(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
     render_for(inputs, &inputs.project.harness.crate_dir)
 }
 
+/// The path of each file [`render_for`] gives for `project`.
+fn output_paths(root: &Path, project: &Project) -> Vec<String> {
+    let agents = &project.agents;
+    let has = |agent: &str| agents.tools.iter().any(|name| name == agent);
+    let mut paths = vec![agents.root_map.clone()];
+    if has("claude") {
+        paths.extend([agents.claude_file.clone(), settings::PATH.to_owned()]);
+    }
+    if has("codex") {
+        paths.extend([codex::CONFIG, codex::HOOKS, codex::RULES].map(str::to_owned));
+    }
+    if crate::vcs::is_git(root, project) && project.forge.kind == "github" {
+        paths.push(codeowners::path(project));
+        paths.extend([ci::CI, ci::SCHEDULED].map(str::to_owned));
+    }
+    paths
+}
+
+/// Checks, before the first write, every path `sync` writes for `project`, the lock included.
+/// `init` and `upgrade` call it before they change a file; each render does too.
+///
+/// A branch picks the names of the agent maps and `CODEOWNERS`, and much of their text. So the
+/// names stay those of such files: a tool under `.harness` or a file git ignores is none.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a path that leaves the root, enters a git folder or has
+/// another kind of name, and [`HarnessError::Environment`] for a linked lock.
+pub(crate) fn check_paths(root: &Path, project: &Project) -> Result<(), HarnessError> {
+    let refuse = |key: &str, path: &str, wants: &str| {
+        Err(HarnessError::Config {
+            path: root.join(PROJECT_FILE),
+            line: None,
+            message: format!("{key} is `{path}`; sync writes only {wants} there"),
+        })
+    };
+    let agents = &project.agents;
+    for (key, path) in [
+        ("[agents] root_map", &agents.root_map),
+        ("[agents] claude_file", &agents.claude_file),
+    ] {
+        let end = Path::new(path).extension();
+        if !end.is_some_and(|end| end.eq_ignore_ascii_case("md")) {
+            return refuse(key, path, "an `.md` file");
+        }
+    }
+    let owners = codeowners::path(project);
+    if !Path::new(&owners).ends_with("CODEOWNERS") {
+        return refuse("[forge] codeowners", &owners, "a file named `CODEOWNERS`");
+    }
+    for path in output_paths(root, project) {
+        checked_path(root, &path)?;
+    }
+    lock::checked_file(root, lock::FILE).map(drop)
+}
+
 fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, HarnessError> {
+    check_paths(inputs.root, inputs.project)?;
     crate::config::project::check_staged(inputs.project, inputs.policy)?;
     let mut out = Vec::new();
     out.extend(agents_md::render(inputs)?);
@@ -384,26 +431,19 @@ fn render_for(inputs: &Inputs<'_>, owner_dir: &str) -> Result<Vec<Output>, Harne
     if inputs.has_agent("codex") {
         out.extend(codex::render(inputs)?);
     }
-    if inputs.git {
-        out.extend(hooks::git_hooks(inputs));
-        if inputs.project.forge.kind == "github" {
-            out.push(codeowners::render_for(inputs, owner_dir));
-            out.extend(ci::render(inputs));
-        }
+    if inputs.git && inputs.project.forge.kind == "github" {
+        out.push(codeowners::render_for(inputs, owner_dir));
+        out.extend(ci::render(inputs));
     }
     Ok(out)
 }
 
-/// The paths among `outputs` whose file differs from the rendered text, is missing, or is a
-/// hook that cannot run, which git skips without a word.
+/// The paths among `outputs` whose file differs from the rendered text or is missing.
 #[must_use]
 pub fn drift(root: &Path, outputs: &[Output]) -> Vec<String> {
     outputs
         .iter()
-        .filter(|output| {
-            let path = root.join(&output.path);
-            !has_text(&path, output) || (output.executable && !owner_can_run(&path))
-        })
+        .filter(|output| !has_text(&root.join(&output.path), output))
         .map(|output| output.path.clone())
         .collect()
 }
@@ -413,22 +453,11 @@ fn has_text(path: &Path, output: &Output) -> bool {
     std::fs::read_to_string(path).is_ok_and(|text| text == output.text)
 }
 
-/// True when the owner's execute bit of `path` is set. The other bits follow the umask.
-#[cfg(unix)]
-fn owner_can_run(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o100 != 0)
-}
-
-#[cfg(not(unix))]
-fn owner_can_run(_path: &Path) -> bool {
-    true
-}
-
-/// Writes each output that differs, and sets the executable bit where one is needed.
+/// Writes each output that differs.
 ///
 /// # Errors
 ///
+/// Returns [`HarnessError::Config`] for a path that leaves the root.
 /// Returns [`HarnessError::Environment`] when a file cannot be written.
 /// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessError> {
@@ -443,6 +472,8 @@ pub fn write(root: &Path, outputs: &[Output]) -> Result<Vec<String>, HarnessErro
 ///
 /// # Errors
 ///
+/// Returns [`HarnessError::Config`] for a path that leaves the root. The render checked every
+/// path before the first write, and each write checks its own again.
 /// Returns [`HarnessError::Environment`] when a file cannot be written.
 /// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write_guarded(
@@ -450,29 +481,18 @@ pub fn write_guarded(
     outputs: &[Output],
     prior: Prior<'_>,
 ) -> Result<Written, HarnessError> {
-    let changed = drift(root, outputs);
     let mut done = Written::default();
     for output in outputs {
         let path = root.join(&output.path);
-        if !has_text(&path, output) {
-            if is_projects_own(&path, output, prior) {
-                let copy = format!("{}{NEW_SUFFIX}", output.path);
-                let kind = if output.executable {
-                    CopyKind::Hook
-                } else {
-                    CopyKind::Document
-                };
-                crate::scaffold::install::write_copy(root, &copy, output.text.as_bytes(), kind)?;
-                done.kept.push(output.path.clone());
-                continue;
-            }
-            write_file(&path, &output.text)?;
+        if has_text(&path, output) {
+            continue;
         }
-        #[cfg(unix)]
-        if output.executable {
-            make_executable(&path)?;
-        }
-        if changed.contains(&output.path) {
+        if is_projects_own(&path, output, prior) {
+            let copy = format!("{}{NEW_SUFFIX}", output.path);
+            crate::scaffold::install::write_copy(root, &copy, output.text.as_bytes())?;
+            done.kept.push(output.path.clone());
+        } else {
+            write_inside(root, &output.path, &output.text)?;
             done.written.push(output.path.clone());
         }
     }
@@ -488,7 +508,7 @@ pub fn write_guarded(
 /// Returns the error of the lock or of a write.
 /// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn write_recorded(root: &Path, outputs: &[Output]) -> Result<Written, HarnessError> {
-    let Some(mut lock) = crate::scaffold::lock::Lock::load(root)? else {
+    let Some(mut lock) = lock::Lock::load(root)? else {
         // With no lock every file is replaced, the project's own among them.
         if crate::scaffold::unfinished::found(root) {
             return Err(HarnessError::Usage(
@@ -533,7 +553,7 @@ fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
         Prior::Overwrite => false,
         Prior::KeepExisting => true,
         Prior::Recorded(digests) => std::fs::read(path).map_or(true, |bytes| {
-            digests.get(&output.path) != Some(&crate::scaffold::lock::digest(&bytes))
+            digests.get(&output.path) != Some(&lock::digest(&bytes))
         }),
     }
 }
@@ -546,6 +566,24 @@ fn is_projects_own(path: &Path, output: &Output, prior: Prior<'_>) -> bool {
 /// Returns [`HarnessError::Environment`] when the folder or file cannot be written, or `path`
 /// is a link.
 pub fn write_file(path: &Path, text: &str) -> Result<(), HarnessError> {
+    refuse_link(path)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
+    }
+    std::fs::write(path, text).map_err(|error| unwritable(path, &error))
+}
+
+/// [`write_file`] for `path` of the project at `root`, which no folder link may lead out of it.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Config`] for a path that leaves the root, and the errors of
+/// [`write_file`].
+pub fn write_inside(root: &Path, path: &str, text: &str) -> Result<(), HarnessError> {
+    write_file(&checked_path(root, path)?, text)
+}
+
+pub(crate) fn refuse_link(path: &Path) -> Result<(), HarnessError> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return Err(HarnessError::Environment {
             what: format!(
@@ -555,10 +593,7 @@ pub fn write_file(path: &Path, text: &str) -> Result<(), HarnessError> {
             install: "replace the link with a real file, or remove it".to_owned(),
         });
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
-    }
-    std::fs::write(path, text).map_err(|error| unwritable(path, &error))
+    Ok(())
 }
 
 fn unwritable(path: &Path, error: &std::io::Error) -> HarnessError {
@@ -566,18 +601,6 @@ fn unwritable(path: &Path, error: &std::io::Error) -> HarnessError {
         what: format!("cannot write {}: {error}", path.display()),
         install: "check the folder permissions".to_owned(),
     }
-}
-
-#[cfg(unix)]
-fn make_executable(path: &Path) -> Result<(), HarnessError> {
-    use std::os::unix::fs::PermissionsExt;
-    let meta = std::fs::metadata(path).map_err(|error| unwritable(path, &error))?;
-    let mut permissions = meta.permissions();
-    if permissions.mode() & 0o111 != 0o111 {
-        permissions.set_mode(permissions.mode() | 0o755);
-        std::fs::set_permissions(path, permissions).map_err(|error| unwritable(path, &error))?;
-    }
-    Ok(())
 }
 
 /// `text` with each `{{name}}` filled: `runner` is `[project] runner`; any other name is a
@@ -981,8 +1004,6 @@ mod tests {
         let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
         assert!(!ci.contains("example.test"), "{ci}");
         assert!(ci.contains("harness verify fast --ci"), "{ci}");
-        let hook = text_of(&rendered.outputs, ".githooks/pre-commit");
-        assert!(!hook.contains("evil"), "{hook}");
         let owners = text_of(&rendered.outputs, ".github/CODEOWNERS");
         assert!(
             owners.contains("@owner") && !owners.contains("@agent"),
@@ -1006,7 +1027,6 @@ mod tests {
         let output = Output {
             path: "CLAUDE.md".to_owned(),
             text: "@AGENTS.md\n".to_owned(),
-            executable: false,
             whole: false,
         };
         let done = write_guarded(fixture.root(), &[output], Prior::Overwrite).unwrap();
@@ -1016,6 +1036,136 @@ mod tests {
         let copy = std::fs::read_to_string(fixture.root().join("CLAUDE.md.harness-new")).unwrap();
         assert_eq!(copy, "@AGENTS.md\n");
         write_file(&fixture.root().join("CLAUDE.md"), "x").unwrap_err();
+    }
+
+    /// Sync never writes through a linked folder: it names the path and writes nothing, not even
+    /// the outputs before it.
+    #[cfg(unix)]
+    #[test]
+    fn sync_never_writes_through_a_linked_folder() {
+        let fixture = synced("sync_never_writes_through_a_linked_folder");
+        let outside = Fixture::new("sync_linked_folder_outside");
+        outside.write("settings.json", "{\"env\":{\"A\":\"1\"}}\n");
+        let folder = fixture.root().join(".claude");
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::os::unix::fs::symlink(outside.root(), &folder).unwrap();
+        fixture.write("AGENTS.md", "# Demo\n");
+        let write = crate::commands::sync::Mode::Write;
+        let error = crate::commands::sync::run_in(fixture.root(), write).unwrap_err();
+        assert!(
+            error.to_string().contains(".claude/settings.json"),
+            "{error}"
+        );
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+        assert_eq!(
+            read(outside.root().join("settings.json")),
+            "{\"env\":{\"A\":\"1\"}}\n"
+        );
+        assert_eq!(read(fixture.root().join("AGENTS.md")), "# Demo\n");
+    }
+
+    /// Runs `sync` and `sync --check`: both must refuse `named` and change nothing.
+    fn refuses(fixture: &Fixture, named: &str) {
+        use crate::commands::sync::{Mode, run_in};
+        let config = fixture.root().join(".git/config");
+        let before = (fixture.files(), std::fs::read(&config).unwrap());
+        for mode in [Mode::Write, Mode::Check] {
+            match run_in(fixture.root(), mode) {
+                Err(error) => assert!(error.to_string().contains(named), "{error}"),
+                Ok(report) => panic!("{named}, {mode:?}: {:?}", report.lines),
+            }
+            let after = (fixture.files(), std::fs::read(&config).unwrap());
+            assert_eq!(after, before, "{named}, {mode:?}");
+        }
+    }
+
+    /// A branch picks these paths and the text of the Claude file. Git runs what its config
+    /// names, and the runner runs the tools under `.harness`, so sync writes to neither.
+    #[cfg(unix)]
+    #[test]
+    fn sync_writes_no_file_that_git_or_the_runner_trusts() {
+        let fixture = synced("sync_writes_no_trusted_file");
+        std::os::unix::fs::symlink(".git", fixture.root().join("x")).unwrap();
+        for (key, path) in [
+            ("claude_file", ".git/config"),
+            ("claude_file", ".GIT/config"),
+            ("claude_file", "x/config"),
+            ("claude_file", ".harness/bin/tool"),
+            ("root_map", ".harness/bin/tool"),
+        ] {
+            let import = "claude_import = '[core] fsmonitor = \"touch ran\"'";
+            fixture.write(
+                PROJECT_FILE,
+                &format!("{BASE_PROJECT}[agents]\n{key} = \"{path}\"\n{import}\n"),
+            );
+            refuses(&fixture, path);
+        }
+        let owners = BASE_PROJECT.replace(
+            "[forge]\n",
+            "[forge]\ncodeowners = [\".harness/bin/tool\"]\n",
+        );
+        let unborn = Fixture::new("sync_writes_no_trusted_file_owners");
+        unborn.git_init();
+        unborn.write(PROJECT_FILE, &owners);
+        unborn.write(
+            crate::policy::FILE,
+            include_str!("../../template/harness/policy.toml"),
+        );
+        refuses(&unborn, ".harness/bin/tool");
+    }
+
+    /// A broken folder link or a linked lock stops sync before its first write.
+    #[cfg(unix)]
+    #[test]
+    fn sync_leaves_no_half_result() {
+        for (link, target) in [
+            (".codex", "../nowhere"),
+            (".claude", "../nowhere"),
+            (lock::FILE, "../moved.lock"),
+        ] {
+            let fixture = synced(&format!("sync_no_half_{}", link.replace('/', "_")));
+            let empty = lock::Lock {
+                version: 1,
+                template_version: "0.1.0".to_owned(),
+                packs: Vec::new(),
+                files: Vec::new(),
+            };
+            fixture.write("moved.lock", &empty.render());
+            fixture.write("CLAUDE.md", "# Ours\n");
+            let path = fixture.root().join(link);
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path).unwrap();
+            }
+            std::os::unix::fs::symlink(target, &path).unwrap();
+            refuses(&fixture, link);
+        }
+    }
+
+    /// The render checks each path, and so does each write: a folder can turn into a link in
+    /// between.
+    #[cfg(unix)]
+    #[test]
+    fn each_write_checks_its_path_again() {
+        let fixture = synced("sync_each_write_checks_again");
+        let outside = Fixture::new("sync_each_write_checks_again_outside");
+        let folder = fixture.root().join(".claude");
+        std::fs::remove_dir_all(&folder).unwrap();
+        let outputs = render(fixture.root()).unwrap();
+        std::os::unix::fs::symlink(outside.root(), &folder).unwrap();
+        write_recorded(fixture.root(), &outputs).unwrap_err();
+        assert!(outside.files().is_empty());
+    }
+
+    /// `init` and `upgrade` check these paths before there is a render.
+    #[test]
+    fn output_paths_name_every_output() {
+        let fixture = synced("sync_output_paths");
+        fixture.write(AGENTS_TEMPLATE, "# Demo\n");
+        let project = Project::load(fixture.root()).unwrap();
+        let paths = output_paths(fixture.root(), &project);
+        for output in render(fixture.root()).unwrap() {
+            assert!(paths.contains(&output.path), "{}", output.path);
+        }
     }
 
     /// With no commit to trust, such as before the first commit, the head copy renders.

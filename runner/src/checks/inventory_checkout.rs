@@ -35,7 +35,7 @@ impl Inventory {
         };
         let added = match self {
             Self::Rust(_) => git::worktree_add(root, &dir, base),
-            Self::Language => git::worktree_add_hookless(root, &dir, base),
+            Self::Language => git::worktree_add_neutral(root, &dir, base),
         };
         if let Err(error) = added {
             if let Err(cleanup) = discard_owned(root, &dir) {
@@ -47,7 +47,7 @@ impl Inventory {
     }
 }
 
-/// Only for a failed add in this run's reservation. A failed hook can leave
+/// Only for a failed add in this run's reservation. A stopped Git can leave
 /// a registered worktree. Never fall back to deleting it if Git refuses.
 pub(super) fn discard_owned(root: &Path, dir: &Path) -> Result<(), HarnessError> {
     if dir.join(".git").try_exists().map_err(failed)? {

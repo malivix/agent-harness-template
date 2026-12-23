@@ -21,7 +21,7 @@ use crate::exit::{ExitCode, HarnessError};
 use crate::pack::merge::{Application, Merged, NEW, is_new, merge_for};
 use crate::pack::render::Unit;
 use crate::pack::{self, Pack};
-use crate::scaffold::install::{self, CopyKind, NEW_SUFFIX};
+use crate::scaffold::install::{self, NEW_SUFFIX};
 use crate::scaffold::lock::{Class, Entry, Lock, digest, disk_digest};
 use crate::scaffold::source::{self, Source};
 use crate::scaffold::upgrade::{self, Action, Planned};
@@ -195,7 +195,7 @@ fn sync_upgrade(
 ) -> Result<Vec<String>, HarnessError> {
     let crate::sync::Rendered { outputs, held, .. } = crate::sync::render_held(root, None)?;
     let notes = crate::sync::notes(root, &outputs, "upgrade")?;
-    // A CI workflow or git hook that no longer holds what sync last wrote is the project's:
+    // A CI workflow that no longer holds what sync last wrote is the project's:
     // it stays, and the generated copy goes next to it (finding 10).
     let digests: std::collections::BTreeMap<String, String> = lock
         .files
@@ -236,6 +236,39 @@ struct Preparation {
     packs: Vec<String>,
 }
 
+/// Checks every path the upgrade can write, in both modes and before its first change: the
+/// files a pack addition edits, what sync writes, the lock and the file plan. `text` is the
+/// project file as the migrations and the addition leave it, when they change it.
+fn check_paths(
+    root: &Path,
+    source: &Source,
+    lock: &Lock,
+    packs: &[String],
+    text: Option<String>,
+) -> Result<(), HarnessError> {
+    for file in add_packs::FILES.iter().filter(|_| !packs.is_empty()) {
+        crate::scaffold::lock::checked_file(root, file)?;
+    }
+    let text = match text {
+        Some(text) => text,
+        None => crate::config::read(&root.join(crate::config::project::FILE))?,
+    };
+    let (settings, _, _) = crate::sync::render_settings(root, &text, None)?;
+    crate::sync::check_paths(root, &settings.project)?;
+    let names = planned_packs(lock, Mode::Check, packs);
+    let items = files::desired_with_project(root, source, &names, &text)?;
+    for step in upgrade::plan(root, &items, lock)? {
+        // The copy of an edited file goes next to it.
+        if matches!(
+            step.action,
+            Action::Add | Action::Update | Action::SkipEdited
+        ) {
+            crate::scaffold::lock::checked_path(root, &step.path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Check the requested packs against the migrated settings. For a read-only check, return
 /// the projected project file so that the file plan and notices use the same settings.
 fn migrate_and_add(
@@ -263,9 +296,13 @@ fn migrate_and_add(
     // a key or file move can change the local settings that the addition must preserve.
     let preview = migrations::preview_project(root, &pending)?;
     let mut packs = add_packs::wanted(root, asked, lock, preview.as_deref())?;
-    if mode == Mode::Apply && !pending.is_empty() && !packs.is_empty() {
-        add_packs::plan(root, source, &packs, lock, preview.clone())?;
+    let mut text = preview.clone();
+    if mode == Mode::Apply && !packs.is_empty() {
+        let addition = add_packs::plan(root, source, &packs, lock, text)?;
+        text = Some(addition.project().to_owned());
     }
+    migrations::check_paths(root, &pending)?;
+    check_paths(root, source, lock, &packs, text)?;
     for (version, migration) in &pending {
         if mode == Mode::Check {
             lines.push(format!("migrate: {version} would run"));
@@ -525,12 +562,12 @@ fn check_copies(
             && let files::Body::Bytes(bytes) = &item.body
         {
             let name = format!("{}{NEW_SUFFIX}", item.path);
-            install::needs_copy(root, &name, bytes, CopyKind::Document)?;
+            install::needs_copy(root, &name, bytes)?;
         }
     }
     for change in defaults {
         if let Some((name, text)) = &change.copy {
-            install::needs_copy(root, name, text.as_bytes(), CopyKind::Document)?;
+            install::needs_copy(root, name, text.as_bytes())?;
         }
     }
     Ok(())
@@ -549,7 +586,7 @@ impl SeedChange<'_> {
 
     fn apply(self, root: &Path, lock: &mut Lock) -> Result<Option<String>, HarnessError> {
         let line = if let Some((name, text)) = self.copy {
-            install::write_copy(root, &name, text.as_bytes(), CopyKind::Document)?;
+            install::write_copy(root, &name, text.as_bytes())?;
             Some(format!(
                 "upgrade: the packs now give {name}; merge what you want into {}",
                 self.entry.path

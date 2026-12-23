@@ -349,7 +349,6 @@ fn repeated_sync_keeps_an_edited_workflow_copy() {
     let outputs = [Output {
         path: path.to_owned(),
         text: "name: generated\n".to_owned(),
-        executable: false,
         whole: true,
     }];
     let sync = || write_guarded(root, &outputs, Prior::KeepExisting);
@@ -434,35 +433,66 @@ fn preview_and_apply_identify_the_pending_copy_and_give_the_same_help() {
     assert!(preview.lines.join("\n").contains(message));
 }
 
+/// A folder of the project that is a link out of it stops the upgrade before the first write.
 #[cfg(unix)]
 #[test]
-fn an_identical_non_executable_hook_copy_keeps_its_mode() {
-    use crate::sync::{Output, Prior, write_guarded};
-    use std::os::unix::fs::PermissionsExt;
-    let fixture = Fixture::new("sync_hook_mode");
-    let root = fixture.root();
-    let path = ".githooks/pre-commit";
-    let copy = ".githooks/pre-commit.harness-new";
-    fixture.write(path, "ours\n");
-    let outputs = [Output {
-        path: path.to_owned(),
-        text: "#!/bin/sh\nexit 0\n".to_owned(),
-        executable: true,
-        whole: true,
-    }];
-    let sync = || write_guarded(root, &outputs, Prior::KeepExisting);
-    sync().unwrap();
-    let mode = || {
-        std::fs::metadata(root.join(copy))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777
-    };
-    assert_eq!(mode(), 0o755);
-    sync().unwrap();
-    std::fs::set_permissions(root.join(copy), std::fs::Permissions::from_mode(0o600)).unwrap();
-    let error = sync().unwrap_err();
-    assert_eq!(mode(), 0o600);
-    assert!(error.to_string().contains("pending-copy"));
+fn an_upgrade_never_writes_through_a_linked_folder() {
+    let fixture = Fixture::new("upgrade_linked_folder");
+    let (root, source) = revised_defaults(&fixture);
+    fixture.write("v1/template/docs/a.md", "updated template\n");
+    std::fs::rename(root.join("docs"), fixture.root().join("outside")).unwrap();
+    std::os::unix::fs::symlink("../outside", root.join("docs")).unwrap();
+    let before = std::fs::read_to_string(fixture.root().join("outside/a.md")).unwrap();
+    for mode in [Mode::Check, Mode::Apply] {
+        let error = run_in(&root, &source, mode).unwrap_err().to_string();
+        assert!(error.contains("`docs/a.md` is no path inside"), "{error}");
+    }
+    let after = std::fs::read_to_string(fixture.root().join("outside/a.md")).unwrap();
+    assert_eq!(after, before);
+    assert!(!root.join("harness/gates.toml.harness-new").exists());
+}
+
+/// Each path the upgrade can write is checked before its first change, and `--check` reports
+/// the same refusal: a sync output, the lock, a planned file, a migration path and a file that
+/// a pack addition edits.
+#[cfg(unix)]
+#[test]
+fn an_upgrade_refuses_a_bad_path_before_its_first_change() {
+    for (path, packs) in [
+        (".claude", None),
+        (".codex", None),
+        ("harness/harness.lock", None),
+        ("guide", None),
+        ("moved", None),
+        ("harness/gates.toml", Some("python")),
+    ] {
+        let fixture = Fixture::new(&format!("upgrade_bad_path_{}", path.replace('/', "_")));
+        let (root, source) = v1_project_and_v2(&fixture);
+        fixture.write(
+            "v2/migrations/0.2.0.toml",
+            "version = 1\n[[rename]]\nfrom = \"docs/gone.md\"\nto = \"docs/gone2.md\"\n\
+             [[rename]]\nfrom = \"docs/a.md\"\nto = \"moved/a.md\"\n",
+        );
+        fixture.write("v2/template/guide/new.md", "new\n");
+        fixture.write(
+            "v2/packs/python/pack.toml",
+            include_str!("../../../../../packs/python/pack.toml"),
+        );
+        let outside = fixture.root().join("outside");
+        if root.join(path).exists() {
+            std::fs::rename(root.join(path), &outside).unwrap();
+        } else {
+            std::fs::create_dir(&outside).unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, root.join(path)).unwrap();
+        let packs: Vec<String> = packs.into_iter().map(str::to_owned).collect();
+        let before = fixture.files();
+        for mode in [Mode::Check, Mode::Apply] {
+            match run_with(&root, &source, mode, &packs) {
+                Err(error) => assert!(error.to_string().contains(path), "{path}: {error}"),
+                Ok(report) => panic!("{path}, {mode:?}: {:?}", report.lines),
+            }
+            assert_eq!(fixture.files(), before, "{path}, {mode:?}");
+        }
+    }
 }

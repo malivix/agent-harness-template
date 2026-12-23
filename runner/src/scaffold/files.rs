@@ -286,9 +286,9 @@ pub fn merged_paths(items: &[Item]) -> Vec<String> {
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when the file or link cannot be written, or when a
-/// real folder stands at `path`.
+/// real folder stands at `path`, and [`HarnessError::Config`] for a path that leaves the root.
 pub fn install(root: &Path, path: &str, body: &Body) -> Result<(), HarnessError> {
-    let full = root.join(path);
+    let full = super::lock::checked_path(root, path)?;
     if let Some(parent) = full.parent() {
         std::fs::create_dir_all(parent).map_err(|error| io_error(parent, &error))?;
     }

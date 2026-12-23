@@ -50,8 +50,6 @@ fn matches_index(root: &Path, index: Index) -> Result<bool, HarnessError> {
     #[cfg(unix)]
     git.args(["-c", "core.filemode=true", "-c", "core.symlinks=true"]);
     let output = git_output(git.args([
-        "-c",
-        "core.fsmonitor=false",
         "ls-files",
         "-v",
         "-z",

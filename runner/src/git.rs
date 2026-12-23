@@ -604,6 +604,21 @@ pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harnes
     output_text(root, &read, &output).map(Some)
 }
 
+/// The ID of the file or folder `path` at `rev`, `None` when `rev` has none.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or `rev` is no commit here.
+pub(crate) fn object_at(
+    root: &Path,
+    rev: &str,
+    path: &str,
+) -> Result<Option<String>, HarnessError> {
+    reject_option(rev)?;
+    let line = run_ok(root, &["ls-tree", rev, "--", path])?;
+    Ok(line.split_whitespace().nth(2).map(str::to_owned))
+}
+
 /// True when the commit `rev` holds `path`, by `git cat-file -e <rev>:<path>`.
 ///
 /// # Errors

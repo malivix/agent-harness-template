@@ -242,7 +242,7 @@ An upgrade keeps the project's policy. Before the owner switches from `"ask"` to
 **CI and review.** Local permissions and the ledger catch mistakes, but a local writer can bypass them. The real controls are CI and the forge settings in section 5.
 
 - With an installed runner, CI uses the pinned binary and the default branch's definitions of the core checks (R-28).
-- With a local runner crate, CI also builds the runner at the merge base for `commits`, `test-integrity` and `protected-diff`. Review changes to the runner itself.
+- With a local runner crate, CI also builds the runner at the merge base for `commits`, `test-integrity` and `protected-diff`, unless its release build has the same sources (R-376). Review changes to the runner itself.
 - The protected path check reads the policy at the merge base and reports changes for review.
 
 **Settings that control CI.** `harness sync` reads these settings from the merge base (R-80).

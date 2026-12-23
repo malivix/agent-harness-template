@@ -6,7 +6,8 @@
 //! `git show`: the copy the merge-base run plans from. When one runs, the run adds a detached worktree outside the checkout (see
 //! [`reserve_checkout`]), builds `xtask` there with `cargo build --locked`
 //! (see [`build_profile`]), and runs that `xtask` in the branch tree with `verify <tier> --ci --from-base`
-//! and one `--step` per core step.
+//! and one `--step` per core step. A release build whose sources equal those of the merge base
+//! runs these steps itself (ruling R-376).
 //!
 //! The branch build then runs the branch's own `harness/gates.toml` as the gate, with those
 //! core steps as report rows. That pass goes after the merge-base run, so no
@@ -302,14 +303,45 @@ fn without(mut steps: Vec<String>, skip: &[String]) -> Vec<String> {
     steps
 }
 
+/// The files that decide what a build of the crate makes, besides its own folder.
+const BUILD_FILES: [&str; 5] = [
+    ".cargo",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rust-toolchain",
+];
+
+/// True when a program built at the commit `own` is what the merge base `sha` would build: both
+/// commits hold the same crate folder and the same [`BUILD_FILES`]. A test build names no
+/// commit, so it is never the same.
+fn same_build(root: &Path, own: &str, sha: &str, crate_dir: &str) -> bool {
+    let crate_dir = crate_dir.trim_matches('/');
+    let object = |commit: &str, path: &str| git::object_at(root, commit, path);
+    let same = |path: &str| match (object(own, path), object(sha, path)) {
+        (Ok(own), Ok(base)) => own == base,
+        _ => false,
+    };
+    matches!(object(own, crate_dir), Ok(Some(_)))
+        && same(crate_dir)
+        && BUILD_FILES.iter().all(|path| same(path))
+}
+
 /// Builds the merge base in [`reserve_checkout`] and runs its core steps. The worktree is removed
-/// afterwards, whatever the result.
+/// afterwards, whatever the result. When this program is that build already, it runs them itself.
 fn gate_from_base(
     root: &Path,
     options: &Options,
     vars: &[(OsString, OsString)],
     sha: &str,
 ) -> Result<Report, HarnessError> {
+    let harness = harness_crate(root, sha)?;
+    if same_build(root, env!("HARNESS_BUILD_REVISION"), sha, harness.dir())
+        && let Ok(own) = std::env::current_exe()
+    {
+        let line = format!("merge-base build: not needed, {sha} holds the same runner");
+        return run_core(root, &own, options, vars, (sha, line));
+    }
     let prefix = base_prefix(root, vars)?;
     let dir = reserve_checkout(root, &prefix)?;
     if let Err(error) = git::worktree_add(root, &dir, sha) {
@@ -530,16 +562,28 @@ fn build_then_run(
     let target = base::isolate_cargo(&mut build, dir, "base-runner-build")?;
     build.arg("--target-dir").arg(&target);
     run_build(&mut build, sha)?;
-    let mut lines = vec![format!(
+    let line = format!(
         "merge-base build: {sha} built in {:.1} s ({profile})",
         begun.elapsed().as_secs_f64()
-    )];
+    );
     let binary = target.join(profile).join(format!(
         "{}{}",
         harness.binary_name(),
         std::env::consts::EXE_SUFFIX
     ));
-    let mut gate = Command::new(&binary);
+    run_core(root, &binary, options, vars, (sha, line))
+}
+
+/// Runs the core steps with the merge base's runner `binary`, after the line on its build.
+fn run_core(
+    root: &Path,
+    binary: &Path,
+    options: &Options,
+    vars: &[(OsString, OsString)],
+    (sha, line): (&str, String),
+) -> Result<Report, HarnessError> {
+    let mut lines = vec![line];
+    let mut gate = Command::new(binary);
     gate.current_dir(root)
         .env_clear()
         .envs(vars.iter().map(|(key, value)| (key, value)))
@@ -694,6 +738,28 @@ fn exit_code(status: Option<i32>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixture::Fixture;
+
+    #[test]
+    fn a_build_counts_for_the_merge_base_only_with_the_same_sources() {
+        let fixture = Fixture::new("same_build");
+        fixture.git_init();
+        fixture.write("runner/src/main.rs", "fn main() {}\n");
+        fixture.write("Cargo.lock", "version = 4\n");
+        let base = fixture.commit("feat: base");
+        fixture.write("README.md", "text\n");
+        let docs = fixture.commit("docs: text");
+        let same = |own: &str, dir: &str| same_build(fixture.root(), own, &base, dir);
+        assert!(same(&docs, "runner"));
+        assert!(!same(&docs, "missing"));
+        assert!(!same(&"0".repeat(40), "runner"));
+        assert!(!same("unknown", "runner"));
+        fixture.write("Cargo.lock", "version = 5\n");
+        assert!(!same(&fixture.commit("build: lock"), "runner"));
+        fixture.write("Cargo.lock", "version = 4\n");
+        fixture.write("runner/src/main.rs", "fn main() { }\n");
+        assert!(!same(&fixture.commit("fix: main"), "runner"));
+    }
     use crate::commands::verify::{Level, Rows};
     use crate::verify::plan::Tier;
 

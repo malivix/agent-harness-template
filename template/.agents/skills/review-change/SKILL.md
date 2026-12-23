@@ -28,4 +28,4 @@ Read them with `gh pr view <number> --comments` and `gh api repos/{owner}/{repo}
 
 ## Report
 
-Give the head commit, the findings by severity what you did with each one, and why any stays open.
+Give the head commit, the findings by severity, what you did with each one, and why any stays open.

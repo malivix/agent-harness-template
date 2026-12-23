@@ -55,5 +55,7 @@ Read this table in place of the records. It covers experiments E1 to E74 and the
 | 38 | Eight test threads cut the CI test run from 36 to 27 s, with no failure in 24 runs. | Medium | [threads](measurement/results/2026-12-18-ci-test-threads.md) |
 | 39 | One Cargo call for all packages saves 63 % or more of warm time, but misses a call behind a disabled feature (0 of 6 against 6 of 6). | Medium | [batched Cargo](measurement/results/2026-12-16-batched-cargo.md) |
 | 40 | A gate can pass on stale inputs: after an interrupted run, a restore, a rapid Python edit or a reused report. A configured rule is no proof either: in one adopter, three of five merges bypassed the required check. | Medium | [full trials](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md) |
+| 41 | A native duplicate check over 238 code commits here found real duplicates outside tests in 3. It scanned 1.08 million lines in 0.2 to 0.4 s. Not added: too few finds for 250 lines. | Medium | R-377 in the [rulings](../rulings.md) |
+| 42 | A copy-on-write clone of the Cargo build folder cut the first build in a new worktree from 17 to 12 s here, plus 2 s for the clone. Not added: most time goes to the runner crate itself. | Low | R-378 in the [rulings](../rulings.md) |
 
 **Not measured.** Claude Code with its skills and reviewer agent; long or multi-agent work; projects with a remote, CI and review; the runner's checks as a backstop over many sessions; larger codebases.

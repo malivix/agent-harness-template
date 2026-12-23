@@ -521,7 +521,7 @@ If the checkout disagrees with the event, start a new run from the correct check
 
 - For an **installed runner**, the pinned binary uses each configured core step from the default branch tip.
   This includes steps the branch removes, renames or weakens (R-28, **Proposed**).
-- With a **local runner crate**, CI builds the runner at the merge base.
+- With a **local runner crate**, CI builds the runner at the merge base, unless its release build has the same sources (R-376).
   Cargo has 480 seconds and 128 MiB per output stream. A timeout or excess output gives `merge-base-build` and exit 4.
   Keep `RUNNER_TEMP` outside the checkout. Use disposable workers. An interrupted build can leave a worktree.
   The two verification passes keep their existing limits.

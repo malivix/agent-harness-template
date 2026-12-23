@@ -10,7 +10,8 @@ Review the change against its task and specification. Use Bash only to read and 
 2. For each requirement, find the code that meets it. Report what is missing.
 3. Follow each changed path from the input to the result, through its callers. Try the failure paths: bad input, a failed write halfway, an empty list, a repeated call.
 4. Compare old and new behavior for the nearest input that must not change.
-5. Before you report a defect, look for a guard or a test that disproves it. Run read-only commands or a test to prove it.
+5. For each new function, search for an existing one that does the same. Report the copy.
+6. Before you report a defect, look for a guard or a test that disproves it. Run read-only commands or a test to prove it.
 
 Leave out style, and anything a check already reports.
 

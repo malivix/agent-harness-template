@@ -60,10 +60,14 @@ record = "harness blocked"
 # and its auto-review agent answers in the owner's place. `never` is not used: under
 # workspace-write `.git` stays read-only, so a commit from a `harness workon` worktree, whose git
 # data sits in the main checkout's `.git`, needs one escalation.
+# `claude = true` turns on Claude Code's sandbox (ruling R-384): a command writes only in the
+# project and a temporary folder, and cannot stop a program outside. Claude can run a command
+# again outside it. `harness sync` leaves a `sandbox` block in .claude/settings.json as it is.
 [sandbox]
 default = true
 mode = "workspace-write"
 network = true
+claude = true
 codex_approval_policy = "on-request"
 codex_approvals_reviewer = "auto_review"
 

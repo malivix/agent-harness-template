@@ -329,7 +329,8 @@ In a headless run, policy treats `ask` as a denial. The agent records it with `h
 
 The design favors a sandbox where the agent supports one.
 Codex defaults to `workspace-write` with network access, `on-request` approval and `auto_review`.
-Project settings can override these defaults (R-95). The harness does not enable a Claude Code sandbox.
+Claude Code runs shell commands in its own sandbox (R-384).
+Project settings can override these defaults (R-95).
 Local permission rules, Git hooks, the ledger and `harness trust` can prevent or reveal mistakes.
 A local agent with write access can change these controls.
 

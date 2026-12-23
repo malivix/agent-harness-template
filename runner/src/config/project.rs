@@ -1003,6 +1003,29 @@ mod tests {
         assert_eq!(project.docs.agent_files[0], "**/AGENTS.md");
     }
 
+    /// The reference of the guide gives every key, each with its built-in default.
+    #[test]
+    fn the_guide_lists_every_key_with_its_default() {
+        let guide = include_str!("../../../docs/guide/project-settings.md");
+        let block = guide.split("```toml\n").nth(1).unwrap();
+        let block = block.split("```").next().unwrap();
+        let default = Project::default();
+        assert_eq!(Project::parse(block, Path::new(FILE)).unwrap(), default);
+        for line in format!("{default:#?}").lines() {
+            if let Some((field, value)) = line.trim().split_once(": ")
+                && value != "Retired,"
+            {
+                let key = match field {
+                    "units" => "unit",
+                    "crate_name" => "crate",
+                    same => same,
+                };
+                let listed = [format!("{key} = "), format!("{key}]")];
+                assert!(listed.iter().any(|text| guide.contains(text)), "{key}");
+            }
+        }
+    }
+
     /// R-344: a new project's file asks no `Harness-change:` trailer, and a file that omits
     /// the key keeps the old default globs, so an adopted project that relies on it is
     /// unchanged. This repository's own file keeps the rule.

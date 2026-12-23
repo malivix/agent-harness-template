@@ -56,7 +56,6 @@ ci_setup = []
 "files/.cargo/config.toml" = ".cargo/config.toml"
 "files/supply-chain/exceptions.toml" = "supply-chain/exceptions.toml"
 "files/architecture.toml" = "harness/architecture.toml"
-"docs/research/rust-quality.md" = "docs/research/background/rust-quality.md"
 "AGENTS.md" = { to = "crates/AGENTS.md", when_dir = "crates" }
 
 # Fragments merged into a project file: missing lines (.gitignore) or missing tables (TOML).

@@ -432,7 +432,7 @@ fn init_says_what_it_changed_in_the_claude_settings() {
     let text = init(&fixture);
     for wanted in [
         "init: .claude/settings.json: agents may now use WebSearch, WebFetch, Write, Bash without",
-        "added rules: 33 allow, ",
+        "added rules: 4 allow, ",
         "allow Bash(make:*); ask WebFetch. ",
         ".claude/settings.local.json",
     ] {

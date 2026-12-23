@@ -71,6 +71,10 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Output {
     }
 }
 
+/// The Cargo files of [`core_globs`]. A project with neither the rust pack nor a harness crate
+/// has none to own.
+const CARGO: &[&str] = &["Cargo.toml", "Cargo.lock", ".cargo/config.toml"];
+
 /// The `[critical] paths` of the policy, then each core path of `protected-diff` the table
 /// lacks ([`core_globs`]: the compiled-in floor and the build inputs). A deleted or shortened
 /// table still leaves their owners, so `protected-diff` can find an owner to approve each
@@ -80,8 +84,10 @@ fn critical_paths(inputs: &Inputs<'_>, crate_dir: &str) -> Vec<String> {
     // Every core path `protected-diff` reads, the policy's `[core] paths` among them, so each
     // one has an owner who can approve it.
     let extra = table_paths(inputs.policy.core.as_ref());
+    let cargo = !crate_dir.is_empty() || inputs.packs().iter().any(|pack| pack == "rust");
     for glob in core_globs(crate_dir, &extra) {
-        if !paths.contains(&glob) {
+        let wanted = cargo || extra.contains(&glob) || !CARGO.contains(&glob.as_str());
+        if wanted && !paths.contains(&glob) {
             paths.push(glob);
         }
     }
@@ -121,6 +127,34 @@ mod tests {
         assert_eq!(anchor("**/tests/**"), "**/tests/**");
         assert_eq!(anchor("*.snap"), "*.snap");
         assert_eq!(anchor("harness/**"), "/harness/**");
+    }
+
+    /// With one account, a code-owner rule on tests or on Cargo files the project lacks would
+    /// stop every merge.
+    #[test]
+    fn a_project_without_rust_owns_no_tests_and_no_cargo_files() {
+        let raw = toml::Table::new();
+        let text = include_str!("../../../template/harness/policy.toml");
+        let policy = crate::policy::Policy::parse(text, std::path::Path::new("p")).unwrap();
+        let rendered = |packs: &[&str]| {
+            let mut project = crate::config::project::Project::default();
+            project.harness.crate_dir = String::new();
+            project.project.packs = packs.iter().map(|pack| (*pack).to_owned()).collect();
+            let inputs = Inputs {
+                root: std::path::Path::new("."),
+                project: &project,
+                raw: &raw,
+                policy: &policy,
+                git: true,
+            };
+            render(&inputs).text
+        };
+        let core = rendered(&["core"]);
+        assert!(!core.contains("argo"), "{core}");
+        assert!(!core.contains("tests/"), "{core}");
+        assert!(!core.contains("*.snap"), "{core}");
+        assert!(core.contains("/harness/**"), "{core}");
+        assert!(rendered(&["rust", "core"]).contains("/Cargo.lock"));
     }
 
     /// The compiled-in critical floor gets an owner even when the policy has no `[critical]`

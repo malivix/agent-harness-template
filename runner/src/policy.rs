@@ -179,11 +179,13 @@ pub struct Defaults {
 pub struct Policy {
     /// The file version, 1.
     pub version: u32,
-    /// `[tiers.*]`.
+    /// `[tiers.*]`: what an older policy file says of each tier; nothing reads it.
+    #[serde(default)]
     pub tiers: toml::Table,
     /// `[defaults]`.
     pub defaults: Defaults,
-    /// `[headless]`.
+    /// `[headless]`, from an older policy file; nothing reads it.
+    #[serde(default)]
     pub headless: toml::Table,
     /// `[sandbox]`.
     pub sandbox: Sandbox,

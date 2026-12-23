@@ -165,7 +165,7 @@ fn make_nested_project(name: &str) -> (Fixture, String) {
         ..options()
     };
     run_in(parent.root(), &outer).unwrap();
-    let settings = read(&parent, PROJECT).replace("setup = []", "setup = ['echo outer-only']");
+    let settings = read(&parent, PROJECT).replace("\nsetup = []", "\nsetup = ['echo outer-only']");
     assert!(settings.contains("echo outer-only"));
     parent.write(PROJECT, &settings);
     parent.commit("outer settings");

@@ -35,7 +35,7 @@ Scope: <the question, the size class and what is out of scope>
 ```
 
 1. Before the search, state the question, criteria, size class, decision and exclusions (RES-01).
-2. Set the recheck date within the interval in `harness/project.toml` under `[docs] research_recheck_months`.
+2. Set the recheck date within 6 months, or the value of `[docs] research_recheck_months` in `harness/project.toml`.
 3. Open each source you cite in this session (RES-03). Give the answer first. Separate observations from inferences (RES-04).
 4. End with `## Sources`. Give the link and read date for each source.
 

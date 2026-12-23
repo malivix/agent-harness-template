@@ -37,6 +37,7 @@ The example installs no checks, permissions or merge controls. For team use, fol
 | Skills and subagents | `.agents/skills/`, `.agents/agents/`, linked from `.claude/` | The template |
 | Instructions for specific paths | `.claude/rules/`, nested `AGENTS.md` files | The template and packs |
 | Checks, measures, tool versions | `harness/gates.toml`, `harness/quality.toml`, `harness/tools.toml` | The project, starting from the packs |
+| Project settings | `harness/project.toml` | The project. [Every key](project-settings.md) has a default. |
 | Autonomy policy | `harness/policy.toml` | The owner (T3) |
 | Agent settings, CODEOWNERS, CI | Files that `harness sync` writes | Change the source settings, then run `harness sync`. |
 | Installation record | `harness/harness.lock` | `init` and `upgrade` |
@@ -130,6 +131,8 @@ harness init --from ~/src/agent-harness-template --name myproj --owner my-login
 
 **Check the default branch before the first merge.** `init` uses the current branch name, so a work branch gives CI the wrong target.
 Look at `[workspace] default_branch` in `harness/project.toml` and `[repo] default_branch` in `harness/gates.toml`.
+
+`init` finds `uv.lock`, `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock` and writes the install command to `[workspace] workon_setup`. `harness workon` runs it in each new worktree. Check it.
 
 Read the report and resolve conflicts (section 3.1). Then run these commands.
 
@@ -334,7 +337,8 @@ It cannot authenticate a record or prove CI coverage.
 For a GitHub project, do these steps after `init`.
 
 1. Put the installation, or at least CODEOWNERS, on the default branch. The runner needs a code owner for each path before it counts an approval (R-29).
-2. Protect the default branch. Require the `required` status check and a pull request with code owner review. Dismiss stale approvals after a push.
+2. Protect the default branch. Require the `required` status check. Block force pushes and deletion. Allow auto-merge.
+   Do not require a code owner review while agents push with your account: GitHub accepts no review by the author, so nobody could merge. With a separate account in `[owner] bot_login`, you can require it.
 3. Run `harness doctor` in each clone that an earlier version set up. If it reports `core.hooksPath`, turn the tracked Git hooks off (R-370):
 
 ```bash
@@ -347,8 +351,8 @@ Then open a pull request and check on GitHub that:
 - a missing review stops the merge, if you require one;
 - the bypass list is empty. A rule does not prove enforcement: in one project, 3 of 5 merges bypassed it. The [rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites) show each bypass.
 
-A pull request can change its own workflow and pass `required` without `protected-diff`. A code owner review protects against this.
-An owner cannot review a pull request from the same account. This template repository requires only the `required` check (R-88).
+A pull request can change its own workflow and pass `required` without `protected-diff`. A code owner review protects against this, but only with a separate account for the agents.
+ This template repository requires only the `required` check (R-88).
 For an accepted ADR, or with strict path checks, a code owner must review the current head. The runner ignores comments and statuses.
 
 **Changes to settings in section 4.** Use two pull requests.

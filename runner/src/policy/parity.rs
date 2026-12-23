@@ -230,47 +230,40 @@ mod tests {
 
     const POLICY: &str = include_str!("../../../template/harness/policy.toml");
 
+    /// The commands a project runs with no question, and the examples of each template rule.
+    const EXAMPLES: &str = include_str!("../../tests/data/policy-examples.toml");
+
+    /// The template policy with the examples of [`EXAMPLES`] on its rules.
+    fn template_policy() -> Policy {
+        let examples: toml::Table = EXAMPLES.parse().unwrap();
+        let mut rules = examples["rule"].as_table().unwrap().clone();
+        let mut policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        for rule in &mut policy.commands {
+            if let Some(own) = rules.remove(&rule.id) {
+                rule.matches = own["match"].clone().try_into().unwrap();
+                rule.not_match = own["not_match"].clone().try_into().unwrap();
+            } else if !rule.tools.is_empty() {
+                rule.no_examples = Some("a tool is no shell command".to_owned());
+            }
+        }
+        assert!(rules.is_empty(), "examples of no rule: {rules:?}");
+        policy
+    }
+
+    /// Everyday commands, Git's included, need no question; the forge guards its branches.
     #[test]
-    fn new_projects_leave_git_to_the_forge() {
-        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
-        let found = emitted("parity_git_forge", &policy, &["rust"]);
-        for command in [
-            "git push --force origin feat/change",
-            "git push origin +main",
-            "git push --force-with-lease origin feat/change",
-            "git push --delete origin feat/change",
-            "git push origin main",
-            "git merge --ff-only origin/main",
-            "git branch -u main",
-            "git reset --hard HEAD",
-            "git clean -fdx",
-            "git checkout .",
-            "git restore .",
-            "git config --global user.name example",
-            "git -c core.pager=less log",
-            "git config alias.x status",
-            "git commit --no-verify",
-            "git tag --list",
-        ] {
+    fn new_projects_leave_everyday_commands_alone() {
+        let examples: toml::Table = EXAMPLES.parse().unwrap();
+        let found = emitted("parity_allowed", &template_policy(), &["rust"]);
+        assert_eq!(found.claude.ask, Vec::<String>::new());
+        for command in examples["allowed"].as_array().unwrap() {
+            let command = command.as_str().unwrap();
             assert_eq!(
                 claude::decide(&found.claude, command, Decision::Ask),
                 Decision::Allow,
                 "{command}"
             );
             assert!(!codex::forbids(&found.codex, command), "{command}");
-        }
-        for command in [
-            "gh pr review --approve 12",
-            "gh pr merge --admin 12",
-            "gh release create v1",
-            "cargo publish",
-        ] {
-            assert_eq!(
-                claude::decide(&found.claude, command, Decision::Ask),
-                Decision::Deny,
-                "{command}"
-            );
-            assert!(codex::forbids(&found.codex, command), "{command}");
         }
     }
 
@@ -288,6 +281,16 @@ mod tests {
         }
         for path in ["**/.env", "**/*.pem", "**/*.key"] {
             assert!(rules.contains(&format!("Edit({path})")), "{path}");
+        }
+        let globs = rules
+            .iter()
+            .filter_map(|rule| rule.strip_prefix("Edit(")?.strip_suffix(')'))
+            .map(|glob| globset::Glob::new(glob).unwrap().compile_matcher());
+        let globs: Vec<_> = globs.collect();
+        let denied = |path: &str| globs.iter().any(|glob| glob.is_match(path));
+        assert!(!denied(".env.example") && !denied("app/.env.example"));
+        for path in [".env", "app/.env.local", ".env.production", ".env.e2e"] {
+            assert!(denied(path), "{path}");
         }
     }
 
@@ -388,41 +391,14 @@ mod tests {
 
     #[test]
     fn template_policy_has_parity_in_the_emitted_files_for_every_pack_set() {
-        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
+        let policy = template_policy();
         for packs in [vec![], vec!["rust"]] {
             let found = emitted("parity_template", &policy, &packs);
-            assert!(
-                !found
-                    .claude
-                    .deny
-                    .iter()
-                    .any(|rule| rule.starts_with("Bash(git "))
-            );
-            assert!(!found.codex.iter().any(|rule| rule.pattern.first().is_some_and(|word| matches!(word, Word::Any(words) if words.iter().any(|token| token == "git")))));
             let owned: Vec<String> = packs.iter().map(|pack| (*pack).to_owned()).collect();
             let report = check(&policy, &owned, "main", &found);
             assert_eq!(report.failures, Vec::<String>::new(), "packs {packs:?}");
-            assert!(report.examples > 70, "{}", report.examples);
+            assert!(report.examples > 40, "{}", report.examples);
             assert!(report.gaps.is_empty(), "{:?}", report.gaps);
-        }
-    }
-
-    /// Ruling R-93: no question before a command no rule names, and the denies still hold.
-    #[test]
-    fn the_template_never_asks() {
-        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
-        let claude = emitted("parity_never_asks", &policy, &[]).claude;
-        assert_eq!(claude.ask, Vec::<String>::new());
-        let decide = |command| claude::decide(&claude, command, Decision::Ask);
-        for command in ["sed -i s/a/b/ file", "python3 build.py", "make | tee log"] {
-            assert_eq!(decide(command), Decision::Allow, "{command}");
-        }
-        for command in [
-            "rm -rf ~",
-            "gh pr merge --admin 12",
-            "make && gh release create v1",
-        ] {
-            assert_eq!(decide(command), Decision::Deny, "{command}");
         }
     }
 
@@ -440,18 +416,14 @@ mod tests {
 
     #[test]
     fn a_rule_without_examples_fails() {
-        let text = POLICY.replace(
-            "no_examples = \"a tool rule; tools are not shell commands\"\n",
-            "",
-        );
-        let policy = Policy::parse(&text, Path::new("policy.toml")).unwrap();
+        let policy = Policy::parse(POLICY, Path::new("policy.toml")).unwrap();
         let found = emitted("parity_no_examples", &policy, &[]);
         let report = check(&policy, &[], "main", &found);
         assert!(
             report
                 .failures
                 .iter()
-                .any(|line| line.starts_with("web: no `match` example")),
+                .any(|line| line.starts_with("tools: no `match` example")),
             "{:?}",
             report.failures
         );

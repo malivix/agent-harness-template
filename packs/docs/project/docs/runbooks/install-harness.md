@@ -78,9 +78,8 @@ The result is advisory. The owner can review the policy, gates and quality setti
 3. In the new worktree, run `harness verify fast`. Check for `0 failed, 0 unknown`.
 4. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
 
-For GitHub, the owner applies the rulesets in `harness/project.toml` to the default branch.
-Require the `required` check and code owner review.
-Check that the default branch has `CODEOWNERS`.
+For GitHub, the owner requires the `required` check on the default branch and blocks force pushes and deletion.
+Require a code owner review only when `[owner] bot_login` names a separate account for the agents.
 Verify the forge rules before you rely on them. The default path checks report changes for review.
 
 ## Check

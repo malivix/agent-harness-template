@@ -122,8 +122,17 @@ fn covered(have: &Permissions, rule: &str) -> bool {
         .and_then(|rest| rest.strip_suffix(')'))
         // `*` stands for any text, so no literal pattern of the project may match it.
         .map(|inner| inner.replace('*', "\u{1}"));
+    // `Edit(**/.env.*)` covers each glob that only narrows its last `*`.
+    let path = |own: &str| {
+        own.starts_with("Edit(")
+            && own
+                .strip_suffix("*)")
+                .and_then(|prefix| rule.strip_prefix(prefix))
+                .is_some_and(|rest| !rest.contains('/'))
+    };
     have.deny.iter().any(|own| {
         own == rule
+            || path(own)
             || command
                 .as_deref()
                 .is_some_and(|command| claude::rule_matches(own, command))
@@ -212,6 +221,21 @@ mod tests {
             lines[0].contains("rules to copy: gh-pr-merge-admin, secrets."),
             "{lines:?}"
         );
+    }
+
+    /// A project from before `.env.example` was editable refuses more than the template.
+    #[test]
+    fn the_older_wider_rules_are_not_missing() {
+        let wide = edited(
+            "\"**/.env.[0-9A-Za-df-z]*\", \"**/.env.e[0-9a-wyz]*\"",
+            "\"**/.env.*\"",
+        )
+        .replace("gh secret set|delete|remove", "gh secret")
+        .replace(
+            "gh auth login|logout|refresh|setup-git|switch|token",
+            "gh auth",
+        );
+        assert_eq!(compare_to_template(&wide), Vec::<String>::new());
     }
 
     /// A refusal under another ID, or a wider one, is not missing; a rule of a pack the project

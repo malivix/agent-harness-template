@@ -7,7 +7,7 @@ Recheck: 2027-03-13
 Scope: Local fact check on eight Python refactors at `1f24b6a`, template 0.1.0, macOS.
 
 **Verify the quote before acting on a location.** [V: resolved sheets and replay] The two prompts each found 15 of 16 faults after grading.
-Of 34 citations, 13 gave the wrong line. The [lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote)
+Of 34 citations, 13 gave the wrong line. The [lookup](https://github.com/malivix/agent-harness-template/blob/719c3d4/template/.agents/skills/review-change/SKILL.md#locate-a-quote)
 found all 13 in their files. Two other quotes appeared on more than one line.
 The counts give no reason to grant merge authority or prefer one prompt.
 
@@ -92,7 +92,7 @@ The lookup checks location only. It cannot confirm the reviewer's interpretation
 - [Trial procedure](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files), read 2026-12-13.
 - [Reviewer](../../../../template/.agents/agents/reviewer.md) and [counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py), read 2026-12-13.
 - [Cargo tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_probe_cargo_scope.py) and [lookup tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_probe_local_checks.py), read 2026-12-13.
-- [Lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote) and private replay records, checked 2026-12-13.
+- [Lookup](https://github.com/malivix/agent-harness-template/blob/719c3d4/template/.agents/skills/review-change/SKILL.md#locate-a-quote) and private replay records, checked 2026-12-13.
 
 We kept the private registration, session records, grades and replay logs outside the repository.
 The SHA-256 values identify the private files. They cannot establish registration time or reproduce a grade.

@@ -196,6 +196,7 @@ fn a_multi_repo_root_lists_its_repos_in_workspace_toml() {
     let settings: serde_json::Value =
         serde_json::from_str(&read(&fixture, ".claude/settings.json")).unwrap();
     assert_eq!(settings.get("hooks"), None, "no agent hook is generated");
+    assert_eq!(settings["outputStyle"], "Concise");
     let outputs = crate::sync::render(fixture.root()).unwrap();
     assert_eq!(
         crate::sync::drift(fixture.root(), &outputs),
@@ -330,6 +331,17 @@ fn a_crate_in_a_subfolder_is_left_alone() {
     assert!(read(&fixture, "harness/gates.toml").contains("dir = \"backend\""));
     let text = report.lines.join("\n");
     assert!(text.contains("strict files of the rust pack"), "{text}");
+}
+
+/// The generated settings ask for short replies, and a style the project names itself stays.
+#[test]
+fn init_keeps_the_projects_own_output_style() {
+    let fixture = Fixture::new("init_keeps_the_output_style");
+    fixture.write(".claude/settings.json", "{\"outputStyle\":\"Default\"}\n");
+    run_in(fixture.root(), &options(), Who::Agent).unwrap();
+    let settings: serde_json::Value =
+        serde_json::from_str(&read(&fixture, ".claude/settings.json")).unwrap();
+    assert_eq!(settings["outputStyle"], "Default");
 }
 
 /// A real `.claude/skills` folder, where the template wants a link, is the project's own: init

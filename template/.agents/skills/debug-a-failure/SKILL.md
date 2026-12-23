@@ -1,35 +1,30 @@
 ---
 name: debug-a-failure
-description: Find the cause of a failed test, a FAIL or UNKNOWN row, or a check that did not run.
+description: Find and fix the cause of a failing test or check. Use when a test fails, when `harness verify` prints FAIL or UNKNOWN, or when a check did not run.
 ---
 
 # Debug a failure
 
-For a timeout or cancellation, start with [After an interruption](../ship-a-change/SKILL.md#after-an-interruption).
+1. Read the first error in the log that the row names. Later errors often follow from it.
+2. Repeat only that step: `harness verify <tier> --step <id>` (for `lint@api`, use `lint`). For one test, use the test command of the package.
+3. State one cause and the result you expect if it is right. Change one thing and repeat. Undo the change when the result does not match.
+4. Fix the cause, not the check. For a wrong test or a wrong specification, follow Safety in `AGENTS.md`.
+5. Find out whether your change caused it: run the same command in a clean copy of the merge base.
+   `copy=$(mktemp -d "${TMPDIR:-/tmp}/base.XXXXXX") && git worktree add --detach "$copy/repo" "$(git merge-base <default-branch> HEAD)" && echo "$copy/repo"`
+   When it fails there too, report the step and the log, and continue your task.
 
-1. Read the step log and the row in `.artifacts/verify/<time>/gate.json`. Report a missing record. Find the first unexpected result.
-2. Select the failed tier and the step ID from `harness/gates.toml`. For `lint@api`, use `lint`.
-3. For tests, [separate the reports](../ship-a-change/SKILL.md#check-test-reports) before each retry.
-   Run `harness verify <tier> --step <id>`. For one failed test, use the package's test command.
-4. Check the input and result. SKIP and DEFER give no result for that step.
-   If no unit changed, try `--all-units`. For a `when_changed` skip, run the missing check directly.
-   For DEFER, identify the necessary CI check.
-5. Predict the effect of one change. Make the change and repeat the check. Undo the change if it did not help.
-6. Fix the cause. Never weaken a test. If a test contradicts the specification and nothing newer in the project supports the test, correct the test and say so in your report. If the specification looks wrong, run `harness blocked "<reason>"` and stop.
+| Row or symptom | Meaning and action |
+| --- | --- |
+| UNKNOWN | The step examined nothing or its output was unreadable. Treat it as FAIL. |
+| SKIP | No matching change or no such tool. Run the command by hand when your change needs it. |
+| DEFER | Only CI runs it. Name it in the report. |
+| Import or module error in a new worktree | The environment is not installed. Run the project's install command. |
+| Passes alone, fails together | Shared state. Give each test its own folder, port and data. |
+| Timeout, or a result that changes | Repeat in a clean copy ([ship-a-change](../ship-a-change/SKILL.md#when-a-result-looks-wrong)). |
+| Permission denied by the sandbox | Run the same command outside the sandbox. If that is refused, report the step as not run and name the CI check that covers it. |
 
-## If the failure continues
+After three wrong hypotheses, read the code path from the start and list what you have ruled out. Run `harness blocked "<reason>"` only when no hypothesis is left.
 
-- Compare an access denial with the same action before your change. Report the exact denial without private data.
-- For an earlier defect in Git, repeat the input in a clean worktree at the merge base (AGT-06).
-  Run `harness check <id>` only for a built-in check. For a program, use the same command and environment.
-  If you cannot repeat the check, report the cause as unknown.
-- For the same sandbox denial at the base, report the step as `not run`. Continue other work (DONE-03).
-- If your change needs the denied action, identify the necessary CI check. For a policy denial, follow AGT-07.
-- After two failed attempts on your own defect, run `harness blocked "<reason>"`. Report both attempts.
+## Report
 
-## Reporting
-
-Name the step, cause and fix. Quote the repeat result.
-For a gate run, cite the row in `.artifacts/verify/<time>/gate.json`.
-Include the step log path for details. An exit code alone cannot establish the cause.
-For a missing result, give the reason and evidence.
+Name the step, the cause, the fix and the result line of the repeated run.

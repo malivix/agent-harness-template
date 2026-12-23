@@ -11,7 +11,7 @@ Read only the standards for your change or search by rule ID. Only the owner cha
 | File | Prefix | Read before |
 | --- | --- | --- |
 | README.md | `STD` | you write or change a rule |
-| [writing.md](writing.md) | `WR` | you write documentation |
+| [writing.md](writing.md) | `ATE` | you write text that an agent or a person reads |
 | [agent-conduct.md](agent-conduct.md) | `AGT` | you brief a subagent, or are unsure whether to ask or stop |
 | [done.md](done.md) | `DONE` | you report that a change is done |
 | [harness.md](harness.md) | `HAR` | a command, hook or check surprises you, or you change the harness |

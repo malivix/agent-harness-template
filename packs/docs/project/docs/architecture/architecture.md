@@ -16,7 +16,7 @@ This page describes how the project is built: its parts, their layers, the data 
 
 ## 3. System diagram
 
-<A Mermaid diagram of the parts and the data that flows between them (WR-07).>
+<A Mermaid diagram of the parts and the data that flows between them (ATE-11).>
 
 ## 4. Parts and layers
 

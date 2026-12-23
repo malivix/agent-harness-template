@@ -191,7 +191,7 @@ without it, fix the cause and repeat `init`. With it, fix the reported hook or t
 4. Check `testpaths`. After the repair, repeat the affected tests and `harness verify fast`.
 
 After a restore, a rapid edit or a native rebuild, old bytecode or an old worker can give a false pass.
-Use the [private cache procedure](../../template/.agents/skills/ship-a-change/SKILL.md#check-restored-python-inputs), and match each result to the build in memory.
+Set `PYTHONPYCACHEPREFIX` to a new empty folder, and match each result to the build in memory.
 
 ### 3.3 Verification history
 
@@ -208,7 +208,7 @@ Checks that need history are skipped or deferred, which is not a pass. See [layo
 3. For a bug or behavior change, reproduce the failure. If a test already fails for the right reason, fix the code. For a missing input, prefer a row in an existing case table.
 4. Repeat the focused check and a nearby valid case. For a refactor, compare existing results. For prose, check the text and links.
 5. For a failed step, run `harness verify <tier> --step <id>`. Run `harness verify fast` before handover. If no unit changed, `--all-units` repeats the step for each.
-   After a timeout, follow the [interruption procedure](../../template/.agents/skills/ship-a-change/SKILL.md#after-an-interruption) and [separate the test reports](../../template/.agents/skills/ship-a-change/SKILL.md#check-test-reports) before a retry.
+   After a timeout, repeat it in a [clean copy](../../template/.agents/skills/ship-a-change/SKILL.md#when-a-result-looks-wrong).
 6. Commit with a Conventional Commits header. If `[commits] harness_change_globs` lists paths, a commit that changes one needs a `Harness-change:` trailer. A new project lists none (R-344).
 7. Push the branch and open a pull request. Use `review-change` for an independent review.
 8. Merge when CI `required` passes and the review has no open blocker.
@@ -327,7 +327,7 @@ python3 -B "$template/tools/report_gate.py" fast "$(git rev-parse HEAD)" "$run_f
 ```
 
 It prints the gate exit and counts PASS and REPORT separately. Exit 1 calls for inspection. Exit 2 means that it could not use the record.
-It cannot authenticate a record or prove CI coverage. For other formats, see the [delivery procedure](../../template/.agents/skills/ship-a-change/SKILL.md#reporting).
+It cannot authenticate a record or prove CI coverage.
 
 ## 5. The owner's job
 

@@ -8,14 +8,10 @@ paths:
   - ".codex/**"
 ---
 
-# Harness
+# Harness files
 
-- HAR-03: removing a step, adding a ratchet entry or a suppression needs a reason in the commit body. Raising a threshold needs an ADR the owner accepts.
-- HAR-09, HAR-11: a step reports how many items it examined (zero fails) and reads its tool's parsed output, never the exit code alone.
-- HAR-10: every step in `harness/gates.toml` has a row in `harness/quality.toml`.
-- HAR-12: a new check has a test with a planted fault in two forms: the exact pattern and one written another way.
-- SEC-09: workflow actions pinned by full SHA, images by digest. Least permissions per job. No `pull_request_target` or `workflow_run` on fork code. No long-lived tokens.
-- SEC-10: every outside tool has an exact version, source URL and SHA-256 in `harness/tools.toml`.
-- HAR-15, HAR-16: measure an instruction, skill or hook change and record a verdict (`helped`, `hurt`, `no effect`, `confounded`, `not measured`). A line added to `AGENTS.md`, `CLAUDE.md` or a checklist replaces one or carries a verdict.
-- Use normal PR review for workflow, gate, policy and runner pin edits. Record new T3 decisions in `docs/owner-queue.md`.
-- Generated files (`.claude/settings.json`, `.codex/**`, `.githooks/**`, CODEOWNERS, the CI workflow) come from `harness sync`. Edit the source config, never the output (DOC-07).
+- `.claude/settings.json`, `.codex/**`, `.githooks/**`, `CODEOWNERS` and the CI workflow are generated. Edit `harness/project.toml` or `harness/policy.toml`, then run `harness sync`.
+- A removed step, a higher limit or a new exception weakens a check. Give the reason in the commit body. The owner decides on limits and exceptions.
+- A new check needs a test with a planted fault in two forms and a valid input that passes.
+- Pin workflow actions by full commit SHA and tools by version and SHA-256. Pin images by digest. Give each job the least permissions and no long-lived token. Do not run fork code with `pull_request_target` or `workflow_run`.
+- When you add a line to `AGENTS.md` or a skill, remove one that did not change behavior.

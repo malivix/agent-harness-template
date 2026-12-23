@@ -27,7 +27,7 @@ meaning = "reversible local edits, branch, commit"
 actor = "agent"
 
 [tiers.T2]
-meaning = "shared and reversible: push own branch, open a pull request, merge on green CI `required` plus an independent review"
+meaning = "shared and reversible: push own branch, open a pull request, merge on green CI `required` plus an independent review (a small change needs none)"
 actor = "agent"
 
 [tiers.T3]

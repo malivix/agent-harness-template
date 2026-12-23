@@ -1,23 +1,18 @@
 ---
 name: write-test
-description: Cover a missing behavior or regression before changing code.
+description: Write the test that proves a behavior or a bug fix. Use before you change code for a bug or a new behavior that no test covers.
 ---
 
 # Test one behavior
 
-1. Reuse a test that exposes the defect. Correct a test that contradicts the spec when nothing newer in the project supports it, and say so in your report.
-2. If coverage is missing, prefer one case that also catches a wrong fix.
-   In an existing table, vary a constant column if one affects the result.
-   Use separate tests only for distinct behaviors or required layers.
-3. Name the behavior. Test the lowest layer that exposes the fault.
-   Assert the caller’s result against a literal from the task or spec.
-4. Run that case. Confirm the intended failure. Fix setup errors first.
-5. Change the code. Repeat the case and check the nearest valid input.
-   For a new harness check, plant an exact match and a variant (HAR-12).
+1. Look for a test that already exposes the defect and reuse it. Otherwise add one case, in an existing table when there is one.
+2. Test at the lowest layer that shows the fault. Name the test for the behavior (`rejects_empty_name`).
+3. Take the expected value from the task or the specification and write it as a literal. Never compute it with the code under test.
+4. Run the case and see it fail for the intended reason. Then change the code and see it pass.
+5. Add the nearest valid input, so that a fix that is too broad also fails.
 
-Use private fixtures and temporary folders. Supply the clock and random seed.
-Never call an external network, mock project code or weaken an assertion.
+Give each test its own temporary folder and data. Set the clock and the random seed. Use no network, no sleep and no mock of the project's own code.
 
-## Reporting
+## Report
 
-Cite the test and expected result source. Quote the failure and repair result. Explain changed assertions, removals and skips in `Test-change:`.
+Name the test, the failure line before the fix and the result after it.

@@ -4,7 +4,7 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-This standard covers commits, branches, history, pull requests, review, versions and the changelog. Only the owner changes a rule. See [QM-91 and QM-92](quality-measures.md#310-git-pull-requests-and-review) for limits and [harness.md section 11.2](harness.md#112-the-fresh-reader-and-the-reviewer) for reviewer files. Find commit types, scopes, trailers and the default branch in `harness/project.toml` under `[commits]` and `[workspace]`.
+This standard covers commits, branches, history, pull requests, review, versions and the changelog. Only the owner changes a rule. See [QM-91 and QM-92](quality-measures.md#310-git-pull-requests-and-review) for limits and [harness.md section 11.2](harness.md#112-the-reviewer-and-the-fresh-reader) for reviewer files. Find commit types, scopes, trailers and the default branch in `harness/project.toml` under `[commits]` and `[workspace]`.
 
 ## 1. Commits
 
@@ -85,7 +85,7 @@ Also answer these questions in the body.
 
 ### GIT-08 An independent review approves every change
 
-- Rule: An agent can merge a pull request only after CI `required` passes and an independent agent review leaves no open blocker.
+- Rule: An agent can merge a pull request only after CI `required` passes and an independent agent review leaves no open blocker. A small change ([agent-conduct.md](agent-conduct.md#autonomy-tiers)) needs no review.
 - Checked by: `review`.
 
 ### GIT-15 Agents push as a machine user, and an independent review approves
@@ -100,19 +100,19 @@ The target is one forge app with write access, no admin role and no ruleset bypa
 
 ### GIT-10 Severity decides the action
 
-- Rule: A blocker stops the merge. Fix a major finding in the same pull request or link an issue. The author decides on minor findings.
+- Rule: A blocker stops the merge. Fix every confirmed finding in the same pull request, unless the fix is larger than the change; then link an issue.
 
 | Severity | Means |
 | --- | --- |
-| blocker | A bug, a safety or security fault, or a broken rule the gate missed |
+| blocker | A wrong result, lost or half-written data, a security fault, or a requirement that is not met |
 | major | A broken design rule, a missing or weak test, or scope creep |
 | minor | Names, writing, small structure |
 
-The author answers each blocker and major finding with a fix commit, an issue or a reasoned disagreement. The owner settles a disagreement about a blocker. The verdict never fails CI.
+The author answers each finding with a fix commit, an issue or a reasoned disagreement. The owner settles a disagreement about a blocker. The verdict never fails CI.
 
 ### GIT-11 Review covers judgment, not what checks cover
 
-- Rule: The reviewer never repeats a finding a gate step already reports. Each finding cites a rule ID.
+- Rule: The reviewer never repeats a finding a gate step already reports. Each finding names the input, the wrong result and the requirement it breaks.
 
 ## 6. Versions and changelog
 
@@ -133,4 +133,4 @@ IDs are never reused ([STD-01](README.md#std-01-one-prefix-per-file-ids-never-re
 
 | ID | Title | Why |
 | --- | --- | --- |
-| GIT-16 | The reviewer writes findings in one fixed form | The owner never approved the form. No check parses it. See [harness.md section 11.2](harness.md#112-the-fresh-reader-and-the-reviewer) for the form. |
+| GIT-16 | The reviewer writes findings in one fixed form | The owner never approved the form. No check parses it. See [harness.md section 11.2](harness.md#112-the-reviewer-and-the-fresh-reader) for the form. |

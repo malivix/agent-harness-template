@@ -220,18 +220,50 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
         ),
         "{tail}"
     );
-    // A project without a remote can still meet "Done means": commit first (R-361).
+    // A project without a remote can still meet "Done means": commit first (R-361). The
+    // review skill is named, because clients seldom start a skill that no text names.
+    let done = tail.split_once("\n## Done means\n\n").unwrap().1;
     assert!(
-        tail.ends_with(
-            "\n## Done means\n\nResolve FAIL and UNKNOWN rows. Commit your work on your \
-             branch. If the project has a remote, confirm CI and independent review on the \
-             final PR head.\n"
-        ),
-        "{tail}"
+        done.starts_with("Resolve FAIL and UNKNOWN rows. Commit your work"),
+        "{done}"
+    );
+    let place = |words: &str| done.find(words).unwrap_or(usize::MAX);
+    assert!(
+        place("Commit your work") < place("`review-change`")
+            && place("`review-change`") < place("If the project has a remote")
+            && place("If the project has a remote") < place("**Not checked**")
+            && place("**Not checked**") < usize::MAX,
+        "{done}"
     );
     assert!(!tail.contains("## Rules easy to get wrong here"), "{tail}");
     assert!(!tail.contains("1. "), "{tail}");
     assert_eq!(messages(&agents_md(&fixture)), Vec::<&str>::new(), "{map}");
+}
+
+/// What an agent loads stays short. One skill once grew from 247 to 2,116 words, and agents
+/// read it for each change. To add a rule, cut one that changes no behavior.
+#[test]
+fn installed_agent_text_stays_within_its_word_budget() {
+    let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../template");
+    let words = |path: &Path| {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .split_whitespace()
+            .count()
+    };
+    assert!(words(&template.join("AGENTS.md")) <= 550);
+    assert!(words(&template.join("docs/standards/agent-conduct.md")) <= 650);
+    let mut total = 0;
+    for skill in std::fs::read_dir(template.join(".agents/skills")).unwrap() {
+        let path = skill.unwrap().path().join("SKILL.md");
+        let count = words(&path);
+        assert!(count <= 450, "{}: {count} words, over 450", path.display());
+        total += count;
+    }
+    assert!(
+        (1..=2800).contains(&total),
+        "all skills: {total} words, over 2800"
+    );
 }
 
 /// The managed Safety section tells an agent to correct a test that contradicts the

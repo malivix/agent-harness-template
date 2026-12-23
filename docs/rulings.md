@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-363; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-369; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -12,14 +12,16 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-6: Test and decision paths are T2 (review). Accepting an ADR stays T3.
 - R-22: Precedence: owner in the task, recorded owner decisions, ADRs, standards, research.
 - R-88 (owner): `main` here requires only the `required` check and blocks force pushes and deletion.
-- R-91: Report a sandbox or OS denial shown in the log as a step not run, and continue. It is no owner question.
+- R-91: Run a command that the sandbox denied again outside it (R-384). If that is refused, report the step as not run, and continue. It is no owner question.
 - R-92 (owner): Sync installs no agent hooks and removes those an older version wrote. Project hooks, Git hooks and static permission rules stay.
 - R-93 (owner): `unmatched = "allow"`: a command no deny rule names runs without a question. `harness hook` stays as a no-op.
 - R-189 (owner): No template Git restrictions, no comment approval. PRs may edit policy and workflows; path findings are reports. ADR acceptance needs a real owner review.
+- R-364: A small change (project documents, or one source file with no public API, schema, dependency or security code) needs no independent review. Agent instructions, `harness/`, standards and CI files are never small.
+- R-367: The reviewer may run tests. Half-written data is a blocker. The author fixes every confirmed finding, unless the fix is larger than the change (E76: 4 of 4 answers fixed the fault, 0 of 4 before).
+- R-368: The pull request opens before the review, so that CI and the review run together. Auto-merge only where the default branch requires the CI check.
 
 ## Working method
 
-- R-101: Write in Simplified Technical English, by the [writing guide](../packs/standards/docs/writing.md). The prose scan is optional.
 - R-102: First compare one failing case and one valid control. Repeat on a different case.
 - R-313: Reuse a test that exposes the failure. Add a case for a missing input, a test for a new behavior or required layer.
 - R-314: For a missing case, prefer a row that also catches a different wrong fix.
@@ -30,6 +32,9 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 
 ## Default text and install content
 
+- R-363: The core install has seven skills. `review-change` includes the work of `address-pr-comments`; `dream` is gone. A test holds the word limits of installed text ([E75, E76](research/measurement/results/2026-12-23-short-template.md)).
+- R-365: Text for agents follows Agent Technical English, ATE-01 to ATE-15, in the [writing guide](../packs/standards/docs/writing.md). It replaces the Simplified Technical English rule (R-101).
+- R-366: Sync sets Claude Code's built-in `Concise` output style when the project names none. No check counts the words of a reply.
 - R-17: `init` puts the managed block after the title of `AGENTS.md`, never on line 1.
 - R-134: A local project with a good check command starts without instructions. The ten-line map is for teams that need a checklist.
 - R-338: "How to work" tells agents to check other callers and copies of the faulty code before handover.
@@ -38,7 +43,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-342: The default install holds only `agent-conduct.md` of the standards. The rest is the opt-in `standards` pack; `[[adopt_pack]]` keeps it in older projects.
 - R-343: Docs scaffolding is the opt-in `docs` pack. The default keeps `docs/owner-queue.md`. Pack files at `local` paths stay the project's.
 - R-344: New projects require no `Harness-change:` trailer and run no `in-flight` step. Both are opt-in; adopted projects keep theirs.
-- R-346: Skills and path rules stay in the default install; condensed cards do not ship. A cut needs proof that nothing uses the file.
+- R-346: Condensed rule cards do not ship. The path rule `docs.md` is gone too: the skill `write-docs` holds its rules. A cut needs proof that nothing uses the file.
 - R-347: "How to work" says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
 - R-357: The text-only block has one optional line that lets agents commit and push a work branch.
@@ -67,17 +72,6 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-182: Keep one delivery skill.
 - R-288: Collect final evidence after the commit. Keep staged results separate.
 - R-322: The delivery skill has one advice line on waiting for CI; no prohibition, hook or size limit.
-
-## Skills: the `dream` reader
-
-- R-177: Keep the source of project memory. An index is read-only and links each claim to its scope and revision.
-- R-178: A location report includes parent conditions and child sections. Check the documents again before reuse.
-- R-179: Follow heading links both ways in the selected documents. Read short or heavily linked sources directly.
-- R-180: A receipt verifies the same query, sources and result only. Recheck the file list and the decision separately.
-- R-183: Offer a name check in small shared folders. Never add documents automatically.
-- R-184: Check folder identity on every open within a request.
-- R-185: Verify file versions during the request.
-- R-187: Offer a local metadata check for named shared folders.
 
 ## Install, sync and upgrade
 

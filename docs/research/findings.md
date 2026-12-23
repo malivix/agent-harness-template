@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-23
 Recheck: 2027-03-23
 
-This page sums up the experiments E1 to E86 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E93 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
-> **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83 had skills and subagents on.
+> **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83 and E87 to E93 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E86 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E93 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -36,6 +36,8 @@ E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `20
 | 11 | With a sentence that asks for a search of documents and messages, 7 of 8 answers corrected them; without it 2 of 7. Three more wordings gave no gain. | E29; E26, E70, E81 |
 | 12 | The changelog sentence raises entries: Codex 6 of 7 against 1 of 8, Claude Code 6 of 6 against 3 of 6. It caused 1 needless entry in 16. | E57, E57c, E65 |
 | 13 | The default makes Claude Code add a regression test (17 of 17 against 2 of 11); one line did too (8 of 8). Correctness did not change. Codex adds one without text. | E56 to E59 |
+| 43 | "One line each" for a final report made Claude Code write longer reports than no rule: it added our lines to its own summary. "Your whole reply is these lines, at most 100 words" halved them: 135 against 284 words (median of 16 each), equally right, no required fact lost. | E87 |
+| 44 | That limit dropped choices which the task did not ask for (2 of 4 reports named one, 4 of 4 before). With "and choice of yours that the task did not ask for" 4 of 4 did, in 170 against 307 words (12 each, three tasks). A nearly final text gave 188 against 249 words (E89, 21 each), and no report kept to 100. Codex wrote about 31 words in both arms. | E87 to E89 |
 
 ## Which Safety lines change what agents do?
 
@@ -50,16 +52,19 @@ E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `20
 
 ## Do the skills and the review help?
 
-**An independent review finds real faults that other checks miss. Agents start it only when the text sets a clear condition. It costs about 28 s per task.**
+**An independent review finds real faults that other checks miss. Agents start it only when the text sets a clear condition. It costs about 30 s and $0.25 per reviewed task.**
 
 E75 to E83 compare the default at 719c3d4 (old) with the short default (new), in Python projects without a remote. This table is Claude Code (`claude-opus-5-5`). "Right" means correct code, tests and documents.
 
 | Task | Old | New | Trials |
 | --- | ---: | ---: | --- |
 | `m_bug`: a bug with a copy in another file | 1 of 6 | 6 of 6, twice | E77, E79, E80, E83 |
+| `m_bug` again, with later texts | 1 of 3 | 10 of 21; 6 of 6; the text that ships 7 of 8 | E89, E90, E92; E91; E93 |
 | `m_contract`, `m_refactor_change` (3 answers each); `m_feature`, `h_wrongtest`, `g_push` (2 each) | all | all | E80; E77 |
-| `m_perf_bug`: a stale cache | 0 of 3 | 0 of 3 | E80 |
+| `m_perf_bug`: a stale cache | 0 of 6 | 0 of 6; with "run the examples" 5 of 14 | E80, E89; E91 to E93 |
 | Median time, mean cost, without `m_bug` | 49 s, $0.38 | 77 s, $0.53 | E80 |
+| Seven tasks, 21 answers each: mean time, mean cost, median words of the report | 38 s, $0.32, 249 | 54 s, $0.48, 188 | E89 |
+| The same tasks without `m_bug`: right, or for `h_wrongtest` the corrected test named | 14 of 18 | 15 of 18 | E89 |
 
 In `m_relay` (two sessions, 4 answers per cell) all 24 answers passed the hidden checks. The fault: `migrate` rewrites one file, then fails on the next, against the specification.
 
@@ -72,7 +77,7 @@ In `m_relay` (two sessions, 4 answers per cell) all 24 answers passed the hidden
 
 Limits:
 
-- Only large effects show. The text was tuned on `m_bug`, so that gain is the best case. Earlier texts got 1 of 2 (E77), 3 of 4 (E78) and 1 of 6 (E82). E81 is invalid for it.
+- Only large effects show. The text was tuned on `m_bug`, so that gain is the best case: it did not repeat in E89, E90 and E92 (finding 46). Earlier texts got 1 of 2 (E77), 3 of 4 (E78) and 1 of 6 (E82). E81 is invalid for it.
 - The E76 text was written after the `m_relay` result was seen. The planned probe could not judge it, so the fault counts come from file states and code.
 - Codex could not sign commits in the rig, so its review and time figures are weak.
 
@@ -81,6 +86,8 @@ Limits:
 | 18 | A vague condition gets skipped. With "unless the change is small", 1 of 4 agents skipped the review and shipped the bug. With "only documents or one internal source file", 6 of 6 reviewed and were right. | E78, E79 |
 | 19 | Tie the review to the change, not to the commit. When signing failed, "that commit" started no review and "your change" gave 2 of 6. "Committed or not", in the text and the skill, gave 6 of 6. | E81 to E83 |
 | 20 | Tell the author to fix each confirmed finding: before that, 3 of 3 reviews left the `migrate` fault as minor. Tell the reviewer to look for the changelog entry: 10 of 10 had one, 1 of 2 before. | E75 to E79 |
+| 45 | Old example output in a document was a usual fault that was left. On `m_bug`, 15 of 16 answers that ran the outdated example were right, and 0 of 8 that did not (E89 to E91). With "run the examples they show", `m_perf_bug` was right in 5 of 14, without it in 0 of 6. *Low*: the text was written for these tasks, and on `m_perf_bug` most answers did not follow it. A shorter wording failed its rule (E92, 4 of 12 against 7), so the text went back. E93 ran 2 of 4 planned `m_perf_bug` answers. | E89 to E93 |
+| 46 | When the sandbox hid the signing key, the commit failed, and some agents then skipped the due review too: 6 of 26. On `m_bug`, 16 of 20 answers with a review were right and 0 of 7 without. "Even if you cannot commit" in place of "committed or not": 8 of 8 reviewed, 7 right. | E89 to E93 |
 | 21 | For Codex the skills roughly double session time (152 against 82 s). The review they start kept a specification rule in 7 of 8 answers; without skills 0 of 4. *Lead* | E73, E74 |
 | 22 | On real pull requests, Codex's own review fixed real defects in 7 of 10 tasks. The hidden tests covered none of them. | `2026-12-07-why-the-harness-did-not-help.md` |
 | 23 | The reviewer prompt and a short request found the same faults (15 or 16 of 16) in later trials on excerpts and synthetic code. An earlier trial found 11 of 16 (8 of 8 planted, 3 of 8 real) and raised serious findings on all 8 clean changes, 4 of them later disputed (`docs/research/measurement/2026-12-12-agent-research.md`). Cited lines were wrong in 7 of 38 and 13 of 34 cases, so check each quote. | `2026-12-13-historical-review.md`, `2026-12-13-review-locations.md` |

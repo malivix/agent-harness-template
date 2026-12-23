@@ -30,8 +30,8 @@ The [owner queue](../../owner-queue.md) holds the other faults, with workarounds
 | A required check can be bypassed. | One adopter: 3 of 5 merges. | Ask that owner to check access. |
 | A merge can land before CI passes. | One adopter: only 3 of 10 merges had a prior pass on the matching base. | Goal 2. |
 | A pull request can edit its own workflow or policy. | Path findings are reports (R-189, owner). | Review them, or require code owners. |
-| A local run can reuse a false pass for 24 hours (R-372). | Read in code, not tested. | For OQ-008 to OQ-010, add `--rerun`. |
-| Agents leave an old value in a user guide example. | `m_perf_bug`: 0 of 3 right with old and new template. | Open. |
+| A local run can reuse a false pass for 24 hours (R-372). | Tests cover changed inputs. A fault outside the inputs, such as old bytecode (OQ-009), still passes. | For OQ-008 to OQ-010, add `--rerun`. CI reuses no pass. |
+| Agents leave an old value in a user guide example. | `m_perf_bug`: 0 of 6 right, and 5 of 14 with "run the examples" (E91 to E93). | Open. |
 | R-370 (no Git hooks) narrows R-92, an owner ruling. | No owner decision. | Add it to the owner queue. |
 
 ## Steps in order

@@ -15,4 +15,4 @@ Give each test its own temporary folder and data. Set the clock and the random s
 
 ## Report
 
-Name the test, the failure line before the fix and the result after it.
+Use the report lines of `AGENTS.md`. **Checked** gives the failure line before the fix and the result after it.

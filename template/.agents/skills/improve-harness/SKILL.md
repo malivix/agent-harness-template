@@ -33,5 +33,4 @@ disable-model-invocation: true
 
 ## Reporting
 
-Give the rule ID, before and after results, cost, verdict and next test.
-Use `helped`, `hurt`, `no effect`, `confounded` or `not measured`. Give the reason.
+Use the report lines of `AGENTS.md`. **Result** gives the rule ID and one verdict with its reason: `helped`, `hurt`, `no effect`, `confounded` or `not measured`. **Checked** gives the results before and after, and the cost.

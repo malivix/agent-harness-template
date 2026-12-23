@@ -28,4 +28,4 @@ Read them with `gh pr view <number> --comments` and `gh api repos/{owner}/{repo}
 
 ## Report
 
-Give the head commit, the findings by severity, what you did with each one, and why any stays open.
+Use the report lines of `AGENTS.md`. **Checked** names the reviewed commit and the number of findings you fixed. Name each finding that stays open under **Not checked** or **Decide**, with the reason.

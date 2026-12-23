@@ -216,7 +216,8 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
         how.contains(
             "\nBefore handover, check other callers and copies of the faulty code with a \
              nearby valid input. Search the project for documents and messages that state \
-             the changed behavior. If the project keeps a changelog, add an entry.\n"
+             the changed behavior, and run the local, harmless examples they show. If the \
+             project keeps a changelog, add an entry.\n"
         ),
         "{tail}"
     );

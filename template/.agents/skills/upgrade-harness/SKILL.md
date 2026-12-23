@@ -16,4 +16,4 @@ disable-model-invocation: true
 
 ## Report
 
-Give both versions, the counts per action and each local edit that you kept or changed.
+Use the report lines of `AGENTS.md`. **Changed** gives both versions, the counts per action and each local edit that you kept or changed.

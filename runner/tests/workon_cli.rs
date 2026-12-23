@@ -379,6 +379,49 @@ mod tests {
         assert_eq!(rows, expected);
     }
 
+    /// Without a language, the runner starts itself once more, so Git gets one (R-383). A
+    /// setting of the user stays.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn git_gets_a_language_on_macos() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let setup = local_repo("language");
+        let bin = setup.root.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin folder");
+        let fake = bin.join("git");
+        let path = std::env::var("PATH").expect("a PATH");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$LANG\" >> '{}'\nPATH='{path}' exec git \"$@\"\n",
+            setup.root.join("seen").display()
+        );
+        std::fs::write(&fake, script).expect("write the fake git");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let seen = |lang: Option<&str>| {
+            let _absent = std::fs::remove_file(setup.root.join("seen"));
+            let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
+            isolate(&mut command, &setup.root);
+            command.env("PATH", format!("{}:{path}", bin.display()));
+            if let Some(lang) = lang {
+                command.env("LANG", lang);
+            }
+            let out = command
+                .current_dir(&setup.repo)
+                .args(["workon", "--list"])
+                .output()
+                .expect("the runner starts");
+            assert!(out.status.success(), "{}", stderr(&out));
+            std::fs::read_to_string(setup.root.join("seen")).expect("git ran")
+        };
+        let without = seen(None);
+        assert!(
+            without.lines().all(|line| line.starts_with('C')),
+            "{without}"
+        );
+        let with = seen(Some("de_DE.UTF-8"));
+        assert!(with.lines().all(|line| line == "de_DE.UTF-8"), "{with}");
+    }
+
     #[test]
     fn remove_deletes_clean_worktree_keeping_branch() {
         let setup = remote_repo("remove_deletes_clean_worktree_keeping_branch");

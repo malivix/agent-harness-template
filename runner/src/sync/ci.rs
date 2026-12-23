@@ -710,11 +710,10 @@ fn ci(inputs: &Inputs<'_>) -> String {
          name: ci\n\non:\n  pull_request:\n  push:\n    branches: [{branch}]\n{review}\n\
          permissions:\n  contents: read\n\n\
          concurrency:\n  group: ci-${{{{ github.event.pull_request.number || github.run_id }}}}{}\n  cancel-in-progress: true\n\n\
-         jobs:\n{jobs}{}\
+         jobs:\n{jobs}\
          {}    needs: [{}]\n    runs-on: {}\n    timeout-minutes: 5\n    steps:\n\
          \x20     - run: test \"$RESULTS\" = \"{results}\"\n        env:\n          RESULTS: ${{{{ join(needs.*.result, ' ') }}}}\n",
         comment_suffix(),
-        upgrade_job(inputs),
         job_header(required, "always() && "),
         needs.join(", "),
         required_runs_on(inputs),
@@ -722,8 +721,9 @@ fn ci(inputs: &Inputs<'_>) -> String {
 }
 
 /// The `upgrade-check` job (design D-3, S14): `harness upgrade --check` against a clone of the
-/// pinned template, as a report. It is not in `required`'s `needs` and may fail without
-/// failing the run. Only a project with a template repo and a runner pin gets it. It does not
+/// pinned template. It judges no pull request, so it runs on the schedule and does not build
+/// the runner a third time for each push. A due upgrade fails the nightly run, else nobody
+/// sees it. Only a project with a template repo and a runner pin gets the job. It does not
 /// depend on the lock file, which `init` writes after the first sync.
 fn upgrade_job(inputs: &Inputs<'_>) -> String {
     let project = inputs.project;
@@ -749,11 +749,10 @@ fn upgrade_job(inputs: &Inputs<'_>) -> String {
         (format!("{rust}      - run: {line}\n{clone}"), source)
     };
     format!(
-        "{}    runs-on: {}\n    timeout-minutes: 30\n    continue-on-error: true\n    permissions:\n      contents: read\n    steps:\n\
+        "\n  upgrade-check:\n    runs-on: {}\n    timeout-minutes: 30\n    permissions:\n      contents: read\n    steps:\n\
          \x20     - uses: {CHECKOUT}\n        with:\n          persist-credentials: false\n\
          {steps}\
-         \x20     - run: {runner} upgrade --check --from {source}\n\n",
-        job_header("upgrade-check", ""),
+         \x20     - run: {runner} upgrade --check --from {source}\n",
         runs_on(inputs),
     )
 }
@@ -792,9 +791,10 @@ fn scheduled(inputs: &Inputs<'_>) -> String {
          concurrency:\n  group: scheduled\n  cancel-in-progress: false\n\n\
          jobs:\n  scheduled:\n    runs-on: {}\n    timeout-minutes: 180\n    permissions:\n      contents: read\n      issues: write\n    steps:\n{}\
          \x20     - run: {runner} verify scheduled --ci\n\
-         {SCHEDULED_REPORT}",
+         {SCHEDULED_REPORT}{}",
         runs_on(inputs),
         setup(inputs, "${{ github.token }}", Tools::Scheduled),
+        upgrade_job(inputs),
     )
 }
 
@@ -1068,7 +1068,7 @@ mod tests {
         let mut project = pinned("https://example.test/t", Some("0.3.1"));
         project.harness.runner_rev = "0123456789abcdef0123456789abcdef01234567".to_owned();
         let outputs = workflows(fixture.root(), &project);
-        let ci = text_of(&outputs, ".github/workflows/ci.yml");
+        let ci = text_of(&outputs, ".github/workflows/scheduled.yml");
         assert!(
             ci.contains(
                 "git -C \"$RUNNER_TEMP/harness-template\" checkout --quiet --detach \
@@ -1436,7 +1436,7 @@ mod tests {
         let suffix = format!("${{{{ {comment} && ' (comment)' || '' }}}}");
         let group = "group: ci-${{ github.event.pull_request.number || github.run_id }}";
         assert!(ci.contains(&format!("{group}{suffix}\n")));
-        for id in ["fast", "full", "upgrade-check", "merge-ok"] {
+        for id in ["fast", "full", "merge-ok"] {
             let prefix = if id == "merge-ok" { "always() && " } else { "" };
             let header = format!(
                 "  {id}:\n    name: {id}{suffix}\n    if: ${{{{ {prefix}!({comment}) }}}}\n"
@@ -1462,8 +1462,8 @@ mod tests {
             );
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&step).count(), 3);
-            assert_eq!(scheduled.matches(&step).count(), 1);
+            assert_eq!(ci.matches(&step).count(), 2);
+            assert_eq!(scheduled.matches(&step).count(), 2);
             assert!(ci.contains("needs: [fast, full]"));
         }
         project.ci.install_harness = "echo custom".to_owned();
@@ -1580,7 +1580,7 @@ mod tests {
         assert_eq!(commands.len(), 4);
         let job = Fixture::new("tools only worker");
         let mirror = source.root().join(".git");
-        for (index, name) in ["fast", "full", "upgrade", "scheduled"].iter().enumerate() {
+        for (index, name) in ["fast", "full", "scheduled", "upgrade"].iter().enumerate() {
             let (directory, result) = run_worker_install(&job, commands[index], name, "1", &mirror);
             assert!(result.status.success(), "{result:?}");
             assert_eq!(
@@ -1632,8 +1632,8 @@ mod tests {
         project.ci.runner_fingerprint = "b".repeat(64);
         project.ci.require_runner_binary = true;
         let outputs = workflows(fixture.root(), &project);
-        let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        let job = ci.split_once("  upgrade-check:\n").unwrap().1;
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let job = scheduled.split_once("  upgrade-check:\n").unwrap().1;
         assert_eq!(job.matches("git clone ").count(), 1);
         assert!(job.contains("HARNESS_TEMPLATE_MIRROR"));
         assert!(job.contains("upgrade --check --from \"$RUNNER_TEMP/harness-runner\""));
@@ -1674,7 +1674,7 @@ mod tests {
         ] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, conditional) in [("ci", 3, 3), ("scheduled", 1, 0)] {
+            for (file, jobs, conditional) in [("ci", 2, 2), ("scheduled", 2, 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(workflow.matches("id: runner\n").count(), conditional);
                 assert_eq!(
@@ -1703,15 +1703,12 @@ mod tests {
                 assert_eq!(workflow.matches("ci_runner.py ").count(), jobs);
             }
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
-            assert!(ci.contains("upgrade --check --from \"$RUNNER_TEMP/harness-runner\""));
             assert!(ci.contains("needs: [fast, full]"));
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+            assert!(!job_text(scheduled, "scheduled").contains("id: runner"));
             assert!(
-                !scheduled
-                    .split_once("  scheduled:\n")
-                    .unwrap()
-                    .1
-                    .contains("id: runner")
+                job_text(scheduled, "upgrade-check")
+                    .contains("upgrade --check --from \"$RUNNER_TEMP/harness-runner\"")
             );
         }
         project.ci.require_runner_binary = true;
@@ -1724,17 +1721,16 @@ mod tests {
         project.ci.rust_components = vec!["clippy".into()];
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert_eq!(ci.matches("id: runner\n").count(), 1);
+        assert_eq!(ci.matches("id: runner\n").count(), 0);
         assert_eq!(ci.matches("components: clippy").count(), 2);
         project.ci.rust_components.clear();
         project.project.packs.push("rust".into());
         let rust_jobs = workflows(fixture.root(), &project);
-        assert_eq!(
-            text_of(&rust_jobs, ".github/workflows/ci.yml")
-                .matches("id: runner\n")
-                .count(),
-            1
-        );
+        // Only the upgrade check needs no Rust there.
+        for (file, count) in [("ci", 0), ("scheduled", 1)] {
+            let workflow = text_of(&rust_jobs, &format!(".github/workflows/{file}.yml"));
+            assert_eq!(workflow.matches("id: runner\n").count(), count);
+        }
     }
 
     #[cfg(unix)]
@@ -1899,7 +1895,7 @@ mod tests {
         for archive in [String::new(), format!("file:{}", "c".repeat(64))] {
             project.ci.runner_archive = archive;
             let outputs = workflows(fixture.root(), &project);
-            for (file, jobs, toolchains) in [("ci", 3, 0), ("scheduled", 1, 1)] {
+            for (file, jobs, toolchains) in [("ci", 2, 0), ("scheduled", 2, 1)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert_eq!(
                     workflow
@@ -1947,9 +1943,9 @@ mod tests {
             let command = format!("ci_runner.py {rev} {pin} \"$root\" {archive} ||");
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&command).count(), 3);
-            assert_eq!(scheduled.matches(&command).count(), 1);
-            assert_eq!(ci.matches("sh ./ci-install.sh").count(), 3);
+            assert_eq!(ci.matches(&command).count(), 2);
+            assert_eq!(scheduled.matches(&command).count(), 2);
+            assert_eq!(ci.matches("sh ./ci-install.sh").count(), 2);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
                 2
@@ -1967,7 +1963,7 @@ mod tests {
             } else {
                 ("runner-archive:", "`runner_archive`")
             };
-            for (file, count) in [("ci", 3), ("scheduled", 1)] {
+            for (file, count) in [("ci", 2), ("scheduled", 2)] {
                 let workflow = text_of(&outputs, &format!(".github/workflows/{file}.yml"));
                 assert!(!workflow.contains("ci_runner.py") && !workflow.contains(&archive));
                 let errors = workflow
@@ -2005,8 +2001,8 @@ mod tests {
             let outputs = workflows(fixture.root(), &project);
             let ci = text_of(&outputs, ".github/workflows/ci.yml");
             let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
-            assert_eq!(ci.matches(&line).count(), 3);
-            assert_eq!(scheduled.matches(&line).count(), 1);
+            assert_eq!(ci.matches(&line).count(), 2);
+            assert_eq!(scheduled.matches(&line).count(), 2);
             assert_eq!(
                 ci.matches("harness tools install --skip-scheduled").count(),
                 2
@@ -2026,18 +2022,23 @@ mod tests {
         let fixture = crate::fixture::Fixture::new("ci_upgrade_check_job");
         let unpinned = pinned("", Some("0.3.1"));
         let without = workflows(fixture.root(), &unpinned);
-        assert!(!text_of(&without, ".github/workflows/ci.yml").contains("upgrade --check"));
+        for output in &without {
+            assert!(!output.text.contains("upgrade --check"), "{}", output.path);
+        }
         let project = pinned("https://example.test/t", Some("0.3.1"));
         let outputs = workflows(fixture.root(), &project);
         let ci = text_of(&outputs, ".github/workflows/ci.yml");
-        assert!(ci.contains("  upgrade-check:\n"), "{ci}");
-        assert!(ci.contains("continue-on-error: true"), "{ci}");
-        assert!(
-            ci.contains("git clone --quiet --depth 1 --branch v0.3.1 https://example.test/t"),
-            "{ci}"
-        );
-        assert!(ci.contains("harness upgrade --check --from"), "{ci}");
+        assert!(!ci.contains("upgrade"), "{ci}");
         assert!(ci.contains("needs: [fast, full]"), "{ci}");
+        let scheduled = text_of(&outputs, ".github/workflows/scheduled.yml");
+        let job = scheduled.split_once("  upgrade-check:\n").unwrap().1;
+        // A due upgrade fails the nightly run, else nobody sees it.
+        assert!(!job.contains("continue-on-error"), "{job}");
+        assert!(
+            job.contains("git clone --quiet --depth 1 --branch v0.3.1 https://example.test/t"),
+            "{job}"
+        );
+        assert!(job.contains("harness upgrade --check --from"), "{job}");
     }
 
     /// A pull request does not wait for a tool that only the scheduled tier runs.

@@ -1,0 +1,67 @@
+# Examples for the rules of template/harness/policy.toml, which the parity tests of
+# runner/src/policy/parity.rs read. `allowed` runs with no question; `match` and `not_match` belong
+# to the rule of that ID.
+
+allowed = [
+  "ls -la docs", "rg QM-10 docs/standards", "jq . harness/report.json", "mkdir -p docs/plans/active",
+  "sed -i s/a/b/ file", "python3 build.py", "make | tee log",
+  "git status", "git commit -m 'fix: x'", "git push -u origin feat/x",
+  "git push --force-with-lease origin feat/x", "git push --force origin feat/x",
+  "git push origin +feat/x", "git push origin main", "git push --delete origin feat/x",
+  "git branch -D feat/old", "git branch -u main", "git merge --ff-only origin/main",
+  "git rebase origin/main", "git clean -fdx", "git reset --hard HEAD", "git restore .",
+  "git checkout .", "git config --global user.name example", "git config core.hooksPath .githooks",
+  "git -c core.pager=less log", "git config alias.x status", "git commit --no-verify",
+  "git tag --list",
+  "gh pr create --fill", "gh pr merge 12 --squash --auto", "gh run view 99",
+  "gh api repos/o/r/pulls/12/comments",
+  "gh auth status", "gh secret list", "gh secret list -R o/r", "gh variable list",
+  "cargo nextest run --locked -p core parses_header", "cargo build --locked",
+  "rustfmt --check src/lib.rs",
+]
+
+[rule.rm-recursive-home-or-root]
+match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~", "rm -rf ~", "rm -rf /", "rm -fr $HOME"]
+not_match = ["rm -r target/tmp", "rm -rf target/tmp", "rm ~/notes.txt"]
+
+[rule.kill-by-name]
+match = ["pkill -f cat", "pkill node", "pkill -x node", "killall node", "killall -9 node"]
+not_match = ["pgrep -f cat", "kill 12345"]
+
+[rule.gh-api-write]
+match = ["gh api -X POST repos/o/r/issues", "gh api --method PATCH repos/o/r"]
+not_match = ["gh api repos/o/r/pulls/12/comments"]
+
+[rule.gh-pr-approve]
+match = ["gh pr review --approve 12", "gh pr review -a 12"]
+not_match = ["gh pr review --comment 12 -b ok"]
+
+[rule.gh-pr-merge-admin]
+match = ["gh pr merge --admin 12"]
+not_match = ["gh pr merge 12 --squash --auto"]
+
+[rule.gh-release]
+match = ["gh release create v1.0.0", "gh release upload v1.0.0 a.tar.gz", "make && gh release create v1"]
+not_match = ["gh release view v1.0.0", "gh release list", "gh release -R o/r view v1"]
+
+[rule.forge-settings]
+match = [
+  "gh repo edit --visibility public", "gh secret set TOKEN", "gh secret delete TOKEN",
+  "gh variable set NAME", "gh auth logout", "gh auth token", "gh auth status --show-token",
+  "gh auth git-credential get",
+]
+not_match = [
+  "gh repo view", "gh pr view 12", "gh auth status", "gh secret list", "gh variable list",
+]
+
+[rule.publish]
+match = ["cargo publish -p core"]
+not_match = ["cargo package --list", "cargo +stable build"]
+
+[rule.publish-package]
+match = [
+  "npm publish --access public", "yarn npm publish", "twine upload dist/x.whl",
+  "python3 -m twine upload dist/x.whl", "uv publish",
+]
+not_match = ["npm pack", "uv build", "poetry install"]
+

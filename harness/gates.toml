@@ -53,7 +53,8 @@ ci_env = { CARGO_INCREMENTAL = "0" }
 program = "cargo"
 args = ["clippy", "--locked", "--offline", "--all-targets", "--", "-D", "warnings"]
 dir = "runner"
-when_changed = ["runner/**", "packs/**", "template/**"]
+# Tests compile in the settings page of the guide, so a change of it can break the build.
+when_changed = ["runner/**", "packs/**", "template/**", "docs/guide/project-settings.md"]
 timeout_s = 180
 parser = "exit-code"
 measure = "QM-05"
@@ -73,7 +74,7 @@ dir = "runner"
 when_changed = [
     "runner/**", "packs/**", "template/**", "migrations/**", "fixtures/**",
     "harness/gates.toml", "harness/policy.toml", "harness/project.toml", "harness/quality.toml",
-    "tools/cargo_test_targets.py",
+    "tools/cargo_test_targets.py", "docs/guide/project-settings.md",
 ]
 timeout_s = 240
 parser = "exit-code"

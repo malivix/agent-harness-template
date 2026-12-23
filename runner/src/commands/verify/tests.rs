@@ -1568,6 +1568,23 @@ fn fast(fixture: &Fixture) -> Report {
     run_in(fixture.root(), &options, &vars, Instant::now()).unwrap()
 }
 
+/// A new worktree has no environment yet: the failing step says so and names the one fix.
+#[test]
+fn a_failing_step_names_the_missing_environment() {
+    let step = "[[fast]]\nid = \"t\"\nprogram = \"pytest\"\nparser = \"exit-code\"\n\
+                measure = \"QM-38\"\ntimeout_s = 9\n";
+    let fixture = branch_project("verify_no_environment", step, &[("uv.lock", "")]);
+    let text = fast(&fixture).lines.join("\n");
+    assert!(
+        text.contains("\nenvironment not installed; run uv sync --quiet\n"),
+        "{text}"
+    );
+    assert!(!text.contains("fix: install pytest"), "{text}");
+    fixture.write(".venv/pyvenv.cfg", "");
+    let installed = fast(&fixture).lines.join("\n");
+    assert!(!installed.contains("not installed;"), "{installed}");
+}
+
 /// A change cannot turn a step off by deleting the file or script it needs, or by making the
 /// script do nothing. Editing the step itself can, and that file is protected.
 #[test]

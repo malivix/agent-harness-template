@@ -282,9 +282,8 @@ fn init_checks_every_path_before_it_writes() {
     let settings = Fixture::new("init_checks_the_settings");
     settings.git_init();
     link(&settings, ".git", "x");
-    let template = include_str!("../../../../template/harness/project.toml");
-    let file = template.replace("[agents]\n", "[agents]\nclaude_file = \"x/config\"\n");
-    settings.write("harness/project.toml", &file);
+    let file = "version = 1\n[agents]\nclaude_file = \"x/config\"\n";
+    settings.write("harness/project.toml", file);
     for (fixture, named) in [(locked, "harness.lock"), (settings, "x/config")] {
         let before = fixture.files();
         let told = run_in(fixture.root(), &options()).unwrap_err().to_string();

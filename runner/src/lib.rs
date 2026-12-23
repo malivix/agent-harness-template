@@ -9,6 +9,7 @@ pub mod clock;
 pub mod commands;
 pub mod commit_message;
 pub mod config;
+mod environment;
 pub mod exit;
 #[cfg(test)]
 mod fixture;

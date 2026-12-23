@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-371; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-372; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -76,6 +76,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 
 ## Install, sync and upgrade
 
+- R-371: Default CODEOWNERS list no tests, and Cargo paths only with the Rust pack. The guide tells the owner to require the `required` check, not a code owner review, unless agents have their own account. `upgrade-check` runs in the scheduled workflow, outside `required`, and a due upgrade fails that run. The policy allows reading a login state and secret names.
 - R-10: `.harness-new` files are not ignored by Git, so they get settled.
 - R-13: `harness sync` fills placeholders in the template text and never rebuilds the block.
 - R-14: `upgrade --from` takes a folder. A Git ref comes later, cloned to a scratch folder.
@@ -193,7 +194,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 
 ## CI and runner delivery
 
-- R-30: An explicit `[ci] install_harness` wins. With no install source the CI step fails. The `upgrade-check` job only reports.
+- R-30: An explicit `[ci] install_harness` wins. With no install source the CI step fails.
 - R-188: CI may restore Rust tools from an image with an independent digest. The normal installer and all checks stay.
 - R-200: Linux may use verified publisher releases before the installer; each needs a project executable hash.
 - R-202: The merge-base runner builds in a new folder, with the `harness-ci` profile if that inherits `release`.

@@ -1524,11 +1524,14 @@ fn run_one(
         check.incomplete,
     );
     output.present(&mut row, &mut record, &ending, input.quality);
-    if row.kind.fails()
-        && let Some(path) = ran
-        && let Some(note) = fallback_note(input, step, &path)
-    {
-        row.lines.splice(1..1, [note]);
+    if row.kind.fails() {
+        let note = environment_note(input, step);
+        if note.is_some() {
+            // One fix: the program comes with the environment.
+            row.lines.retain(|line| !line.starts_with("fix: install "));
+        }
+        let note = note.or_else(|| ran.and_then(|path| fallback_note(input, step, &path)));
+        row.lines.splice(1..1, note);
     }
     if let (Some(note), Some(summary)) = (input.unpinned.get(&step.id), row.lines.first_mut()) {
         *summary = format!("{note}; {summary}");
@@ -1543,6 +1546,16 @@ fn run_one(
         },
         record,
     ))
+}
+
+/// The first line of a failing step whose unit has a lock file and nothing installed, as in a
+/// new worktree: that is the cause to remove first.
+fn environment_note(input: &RunInput<'_>, step: &Step) -> Option<String> {
+    let Action::Program { program, .. } = &step.action else {
+        return None;
+    };
+    let setup = crate::environment::missing(input.root, &step_folder(input, step), program)?;
+    Some(format!("environment not installed; run {setup}"))
 }
 
 /// The note on a failing step that names no pinned `tool` and ran the copy under

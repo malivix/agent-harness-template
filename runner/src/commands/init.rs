@@ -169,6 +169,8 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
         settings.layout = default_layout(&settings.vcs, &choice);
     }
     settings.units.clone_from(&choice.units);
+    let environment = environment(root, &choice);
+    settings.workon_setup = environment.argv;
     let apps = applications(root, &all, &choice, &settings.name)?;
     // init writes `[harness] crate_dir = ""`: the project installs the runner, so it has no
     // harness crate (ruling R-18).
@@ -209,11 +211,27 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
         settings.vcs
     ));
     lines.extend(ci_runner_line(&settings));
+    lines.extend(environment.due);
     lines.extend(tools_lines(root, &settings.vcs).map_err(|error| after_install(root, error))?);
     Ok(Report {
         lines,
         code: ExitCode::Success,
     })
+}
+
+/// The command that installs the dependencies of the chosen units, and in `due` the line that
+/// names it while they are missing.
+fn environment(root: &Path, choice: &Choice) -> crate::environment::Found {
+    let at_root = choice.root.iter().map(|pack| (".", pack.as_str()));
+    let in_units = choice.units.iter().flat_map(|unit| {
+        let packs = unit.packs.iter();
+        packs.map(|pack| (unit.path.as_str(), pack.as_str()))
+    });
+    let mut found = crate::environment::of_units(root, at_root.chain(in_units));
+    found.due = found
+        .due
+        .map(|command| format!("init: environment not installed; next: {command}"));
+    found
 }
 
 /// The lock is in place. A second init would fail before the probe.

@@ -122,8 +122,8 @@ The preview lists possible file moves separately. Its file rows use paths before
 A migration can rename a file before the runner applies the plan. Check links to the old path after each move.
 
 `harness upgrade --check` prints the plan without changing files. Exit code 1 means an upgrade is due.
-With a template repository and runner version, `ci.yml` runs `upgrade-check` on a clone of the pinned template.
-This job stays outside `required` (R-30).
+With a template repository and runner version, `scheduled.yml` runs `upgrade-check` on a clone of the pinned template.
+This job stays outside `required` (R-30). A due upgrade fails the nightly run (R-371).
 
 The agent runs the upgrade, resolves differences in `.harness-new` files and merges under D-6.
 The preview reports pending copies beside files in the lock (R-117).
@@ -341,8 +341,9 @@ The test does not run either agent. Acceptance test 4 remains a goal.
 The default path checks report changes. CI still rejects local state and unauthorized ADR acceptance.
 Only a code owner review can approve the head. Comment statuses have no effect.
 
-The design recommends that the owner put `CODEOWNERS` on the default branch and require the `required` check and code-owner review.
-The forge should dismiss stale approvals. A comment cannot replace a review that the forge requires.
+The owner requires the `required` check on the default branch and blocks force pushes and deletion.
+A required code-owner review needs a separate account for the agents in `[owner] bot_login`. With one account it blocks every merge.
+A comment cannot replace a review that the forge requires.
 Without branch protection, CI results and `CODEOWNERS` alone cannot prevent a merge.
 
 **Forge limit.** In this repository, the owner chose the `required` check alone (R-88).

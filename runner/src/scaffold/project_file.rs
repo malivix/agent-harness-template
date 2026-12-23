@@ -19,6 +19,8 @@ pub struct Settings {
     pub layout: String,
     /// `[workspace] default_branch`.
     pub default_branch: String,
+    /// `[workspace] workon_setup`.
+    pub workon_setup: Vec<String>,
     /// `[project] packs`: the root packs, `core` last.
     pub packs: Vec<String>,
     /// `[[unit]]` rows.
@@ -67,6 +69,7 @@ pub fn render(template: &str, settings: &Settings, seeds: &Seeds) -> String {
         "default_branch",
         string(&settings.default_branch),
     );
+    set("workspace", "workon_setup", strings(&settings.workon_setup));
     if !seeds.code_globs.is_empty() {
         set("commits", "code_globs", strings(&seeds.code_globs));
     }
@@ -156,6 +159,7 @@ mod tests {
             vcs: "git".to_owned(),
             layout: "monorepo".to_owned(),
             default_branch: "trunk".to_owned(),
+            workon_setup: vec!["npm".to_owned(), "ci".to_owned()],
             packs: vec!["rust".to_owned(), "core".to_owned()],
             units: vec![UnitChoice {
                 name: "web".to_owned(),
@@ -183,6 +187,7 @@ mod tests {
         assert_eq!(project.harness.template_repo, "https://example.test/t");
         assert_eq!(project.harness.runner_rev, "a".repeat(40));
         assert_eq!(project.workspace.default_branch.as_deref(), Some("trunk"));
+        assert_eq!(project.workspace.workon_setup, ["npm", "ci"]);
         assert_eq!(
             project.units.first().map(|unit| unit.path.as_str()),
             Some("apps/web")

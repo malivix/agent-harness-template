@@ -350,8 +350,8 @@ T3 changes need the owner's approval ([autonomy tiers](agent-conduct.md#autonomy
 | `docs/standards/**`, `docs/quality/history.jsonl` | The rules and the quality record |
 | `.gitattributes`, `.worktreeinclude`, `contracts/**`, `REUSE.toml`, `LICENSE*`, `LICENSES/**`, `vendor/**` | Git behavior, contracts, licences, vendored code |
 
-Tests and `docs/decisions/**` require T2 review.
-See `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)).
+`docs/decisions/**` requires T2 review. Tests have no code owner:
+with the Rust pack, `test-integrity` ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) reports a removed or weakened test. With the other packs, `test-lists` reports a removed test.
 `protected-diff` rejects unauthorized ADR acceptance ([HAR-05](#har-05-only-the-owner-accepts)).
 
 Protect each [security exception file](security.md#8-escape-hatches-in-supply-chain-config) when you add it.
@@ -484,7 +484,7 @@ In a client without subagents, start a separate read-only run with the same prom
 | `full` | `harness verify full --ci`, with `--skip <id>` for each step of `[[ci.jobs]]`. Only full-tier jobs run `defer_to_ci` steps |
 | each `[[ci.jobs]]` row | `harness verify full --ci --step <id>...` beside `full` (**Proposed**, R-331). With `shards = n`, jobs `<id>-1` to `<id>-<n>` each add `--shard <k>/<n>`. Each row has its own build cache key; only its first shard saves it |
 | `required` | Uses `always()` on verification runs. Fails unless every verification job succeeded. The ruleset requires only this job (`harness/project.toml` `[forge] required_job`). |
-| scheduled | `harness verify scheduled --ci` nightly and weekly. Reports failures as described in [section 7](#7-quality-gate) |
+| scheduled | `harness verify scheduled --ci` nightly and weekly. Reports failures as described in [section 7](#7-quality-gate). The `upgrade-check` job fails the run when `harness upgrade` to the pinned template revision is due. It opens no issue and does not look for a newer template |
 
 - The workflow installs pinned tools, toolchain and runner. It calls `harness` for gate logic.
 - See `[forge] ci_runner` in `harness/project.toml` for default job labels.

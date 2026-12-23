@@ -905,7 +905,7 @@ mod tests {
         assert_eq!(rendered.held, Vec::<String>::new());
         let ci = text_of(&rendered.outputs, ".github/workflows/ci.yml");
         let (fast, rest) = ci.split_once("  full:\n").unwrap();
-        let (full, other) = rest.split_once("  upgrade-check:\n").unwrap();
+        let (full, other) = rest.split_once("  required:\n").unwrap();
         for (job, tier, excluded) in [(fast, "fast", "full"), (full, "full", "fast")] {
             let shared = job.find("echo next").unwrap();
             let extra = job.find(&format!("echo {tier}-only")).unwrap();

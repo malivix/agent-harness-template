@@ -67,7 +67,7 @@ Run export outside the call path with a separate timeout. Flush the queue within
 
 ## Not in the template
 
-Project rules of the source project, dropped because they name its own product (see `docs/provenance.toml` in the template repository).
+Project rules of the source project, dropped because they name its own product.
 
 | ID | Why |
 | --- | --- |

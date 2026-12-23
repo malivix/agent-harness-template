@@ -67,7 +67,7 @@ The [full test ID](../../../guide/README.md#tests-for-a-shared-python-change) ex
 After I included both folders, the fast check failed on that test.
 After repair, the direct test passed. The fast check passed with both IDs in its report.
 
-Repeat with the [local probe](../../../../tools/probe_local_checks.py) and the [cached tools](2026-12-13-short-map.md#repeat-the-guide-examples).
+Repeat with the [local probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_local_checks.py) and the [cached tools](2026-12-13-short-map.md#repeat-the-guide-examples).
 
 ```sh
 python3 -B tools/probe_local_checks.py GuideExamples.test_python_consumer
@@ -119,5 +119,5 @@ I compared the assignments, command output, anonymous grades and replay results.
 - [Goal 6](../2026-12-10-good-version-plan.md), read 2026-12-13. [V] Sample and decision rules.
 - [Local comparison](2026-12-13-short-map.md), read 2026-12-13. [V] Earlier result and repeat procedure.
 - [Measurement plan, section 6](../spec.md), read 2026-12-13. [V] Private records and public results.
-- [Guide probe](../../../../tools/probe_local_checks.py), read 2026-12-13. [V] Test selection and repair on one installation.
+- [Guide probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_local_checks.py), read 2026-12-13. [V] Test selection and repair on one installation.
 - Private trial records, read 2026-12-13. [V] Inputs, assignments, sessions, grades and independent counts.

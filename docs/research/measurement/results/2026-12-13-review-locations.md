@@ -34,7 +34,7 @@ This trial informs how to check a citation. It excludes historical changes and c
 [V: private test logs] The eight control suites passed. Each of the 16 variants failed its target test.
 The first choice of test for one variant checked execution. It missed evidence of compilation.
 We added a compilation case before registration. In a separate copy we removed only the check for an unexpected compilation.
-All 67 previous tests passed. The [new test](../../../../tools/test_probe_cargo_scope.py) failed. All 68 passed with the check present.
+All 67 previous tests passed. The [new test](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_probe_cargo_scope.py) failed. All 68 passed with the check present.
 
 [V: registration and CLI events] Codex CLI 0.172.0 requested `gpt-6-sol` with low reasoning effort.
 The service snapshot is **unverified**. Each session used an empty folder and read-only access.
@@ -48,7 +48,7 @@ The two rounds took 164.83 seconds. Cached input is part of total input.
 
 ## How we resolved the grades
 
-[V: original sheets] The graders agreed on 47 of 48 responses. The [counter](../../../../tools/score_reviews.py)
+[V: original sheets] The graders agreed on 47 of 48 responses. The [counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py)
 stopped on the disagreement. Both gave the reviewer 15 hits. They gave the short request 14 and 15 hits.
 
 [V: direct replay] A response described another input that could expose the fault.
@@ -90,8 +90,8 @@ The lookup checks location only. It cannot confirm the reviewer's interpretation
 
 - [Decision rules](../2026-12-10-good-version-plan.md#1-what-a-good-version-is), read 2026-12-13.
 - [Trial procedure](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files), read 2026-12-13.
-- [Reviewer](../../../../template/.agents/agents/reviewer.md) and [counter](../../../../tools/score_reviews.py), read 2026-12-13.
-- [Cargo tests](../../../../tools/test_probe_cargo_scope.py) and [lookup tests](../../../../tools/test_probe_local_checks.py), read 2026-12-13.
+- [Reviewer](../../../../template/.agents/agents/reviewer.md) and [counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py), read 2026-12-13.
+- [Cargo tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_probe_cargo_scope.py) and [lookup tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_probe_local_checks.py), read 2026-12-13.
 - [Lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote) and private replay records, checked 2026-12-13.
 
 We kept the private registration, session records, grades and replay logs outside the repository.

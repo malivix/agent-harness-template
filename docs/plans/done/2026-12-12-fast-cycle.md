@@ -40,7 +40,7 @@ Use the local dependency cache. Run these commands from the repository root.
 python3 -B tools/probe_fast.py
 ```
 
-The [probe](../../../tools/probe_fast.py) also checks each program's output and examination count.
+The [probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_fast.py) also checks each program's output and examination count.
 It plants a failure in the eighth program. The runner must identify the failed step and exit with code 1.
 The probe exits with code 0 for no increase in Git starts, 1 for an increase and 2 for invalid evidence.
 Use `--binary <path>` to compare another build. The probe adds no hook or gate.

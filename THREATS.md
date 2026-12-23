@@ -82,7 +82,7 @@ For the generated install path and archive settings, see [T-05](tools/THREATS.md
 | Attacker | A worker that overwrites a result, hides a failed attempt or prints a misleading panic location. |
 | STRIDE | Tampering |
 | Mitigation | Check the expanded ID before using it as a file component. Create the report path only after the lockfile query succeeds. Offer a new directory per invocation. Check for a regular file and reject symbolic links. On Unix reject multiple hard links. Keep the exit status. Read failure and error elements for all attempts. Only built-in checks can mark a comparison incomplete. External JUnit steps keep their exit and attempt checks. Keep attempt directories in the current checkout when tools come from the main checkout. Never use step times to determine test outcomes. Ignore examples in captured output when counting failures. Read nextest locations from failure text or stderr. Ignore attributes and stdout. Require a path and positive coordinates. |
-| Test | [Runner](runner/tests/no_vcs.rs), [late writer](tools/probe_interruption.py), [retry cases](runner/src/parsers/generic.rs) and [panic paths](runner/src/parsers/test.rs) |
+| Test | [Runner](runner/tests/no_vcs.rs), [retry cases](runner/src/parsers/generic.rs) and [panic paths](runner/src/parsers/test.rs) |
 | Last review | 2026-12-15 |
 
 Both JUnit readers reject a clean result if a suite reports failures or errors.
@@ -120,7 +120,7 @@ The count assumes accurate nextest output. A list cannot prove that a test ran o
 | Attacker | A second writer changes the working files or stages a different version. |
 | STRIDE | Tampering |
 | Mitigation | Read the hook index. Use a private checkout for divergent files. Disable checkout hooks. Recheck the tree and head. Keep staged runs out of clean commit evidence. |
-| Test | [CLI](runner/tests/first_run.rs), [Git cases](tools/probe_gate_reports.py) |
+| Test | [CLI](runner/tests/first_run.rs) |
 | Last review | 2026-12-14 |
 
 A private copy shares Git objects. Use trusted local programs and a trusted temporary folder.
@@ -131,12 +131,12 @@ Checks at the start and end can miss a temporary edit. A local pass cannot repla
 
 | Field | Value |
 | --- | --- |
-| Paths | [CI status line](runner/src/commands/verify/step_results.rs), [merge reader](tools/THREATS.md#t-03) |
+| Paths | [CI status line](runner/src/commands/verify/step_results.rs) |
 | Asset | The distinction between gate passes and reports. Unit names and finding details. |
 | Attacker | A job emits private text or reports an advisory result as a pass. |
 | STRIDE | Information disclosure and tampering |
 | Mitigation | Read typed outcomes. Check the step ID format. Replace unit names and long IDs with positions. Omit the line if it cannot fit. Keep the saved gate unchanged. |
-| Test | [Runner cases](runner/src/commands/verify/step_results.rs), [both CI paths](runner/tests/ci_base.rs), [record comparison](tools/test_ci_checkouts.py) |
+| Test | [Runner cases](runner/src/commands/verify/step_results.rs), [both CI paths](runner/tests/ci_base.rs) |
 | Last review | 2026-12-15 |
 
 The configured step ID can appear in the job log. Keep private data out of IDs.
@@ -157,31 +157,3 @@ The line cannot authenticate a job or prove that a missing step ran.
 
 The old runner ignores the proposal. Review its values before merge.
 A matching digest alone cannot establish who built the binary.
-
-## T-10
-
-| Field | Value |
-| --- | --- |
-| Paths | [Linux transfer trial](.github/workflows/build-reuse.yml), [measurement](tools/probe_build_reuse.py) |
-| Asset | The identity of each measured build and its timing record. |
-| Attacker | A contributor supplies a different binary or a stale result. |
-| STRIDE | Tampering |
-| Mitigation | Use disposable public workers with read access. Leave compiler cache settings out of the transfer control. Give the download step the job token. Match the run and attempt. Fetch the exact upload ID. Check the ZIP digest before reading its sole member. Compare the returned bytes with the original digest on the worker. Never run the downloaded file. Exclude trial artifacts from verification and release. |
-| Test | [Revision, attempt and damaged file checks](tools/test_probe_build_reuse.py) |
-| Last review | 2026-12-15 |
-
-The trial runs branch code. Its numbers cannot authorize a build or a release.
-
-## T-11
-
-| Field | Value |
-| --- | --- |
-| Paths | [Linux compiler trial](.github/workflows/compiler-cache.yml), [cache probe](tools/probe_compiler_cache.py), [trial pin](tools/compiler-cache/harness/tools.toml), [install control](tools/probe_build_reuse.py) |
-| Asset | The executable, its revision and the comparison between builds. |
-| Attacker | A changed tool download or a stale compiler result can invalidate the trial. |
-| STRIDE | Tampering |
-| Mitigation | Verify the SHA-256 before extraction. Use a private socket and local cache on a disposable worker. Restore only that worker's archive. Supply no cache credentials. Compare each restored executable digest with a fresh control. Never publish or reuse trial output. |
-| Test | [Hash mismatch, error and source controls](tools/test_probe_compiler_cache.py) |
-| Last review | 2026-12-15 |
-
-The trial runs branch code. Keep all trial inputs and outputs out of release jobs.

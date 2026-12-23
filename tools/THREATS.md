@@ -12,7 +12,7 @@ Date: 2026-12-15
 | Asset | The executable that the installer probes and the gate runs. |
 | Attacker | A cache writer who can replace a program and its hash record. |
 | STRIDE | Tampering |
-| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. Only the T-04 probe selects stderr for an expected failure. |
+| Mitigation | Check the staged copies against a separate trusted digest. Ignore supplied records. Use a fresh private checkout and a trusted compiler. The reader still limits compiler stdout by time and bytes. |
 | Builder | Only trusted builds may write the store. A hard-linked file can affect several images. Check existing objects and links before reuse. Publish a complete folder in one rename. Keep the worker mount read-only and verify each private copy. |
 | Test | [Concurrent builds, damaged files and sidecars](test_ci_tools.py), [Go metadata, changed compiler and missing binary](test_go_tools.py) |
 | Last review | 2026-12-15 |
@@ -54,72 +54,6 @@ Treat each file as untrusted. Read bounded regular files by archive digest. Repl
 An advisory lock on a directory per digest coordinates fills. Never accept a file on the strength of the lock.
 Open the lock directory without following links. Recheck the archive and executable after waiting.
 The [tests](test_ci_releases.py) cover concurrent fills, corrupt and oversized files, changed pins and failed writes.
-
-## T-03
-
-| Field | Value |
-| --- | --- |
-| Paths | [Job log reader](ci_checkouts.py) and [checkout report](probe_merge.py) |
-| Asset | The reported base build time and private text in the job log |
-| Attacker | A job can print a false time, repeat a line or add private text. |
-| STRIDE | Tampering and information disclosure |
-| Mitigation | Require one complete timing line when present. Match the reviewed base and the next run header. Print only the validated duration and optional profile. Accept one optional list of up to three step times just before the branch totals. Check labels and order. Omit the list from the record and output. Use fixed errors for malformed lines. |
-| Test | [Checkout tests](test_ci_checkouts.py) include `test_reject_unexpected_step_times`, `test_a_partial_or_unexpected_build_line_cannot_supply_a_time` and `test_a_build_line_must_precede_its_run`. |
-| Last review | 2026-12-15 |
-
-The reader cannot authenticate a time that has the correct format. The saved digest excludes the time and profile.
-
-**Protected paths (R-286).** The same status can accompany different review notices.
-Hash the examined count, finding count and ordered visible rows. Omit the time and worker log location.
-Keep paths and reasons out of the record and console. Treat the digest as private. It can reveal a guessed list.
-The reader cannot compare unprinted rows or prove approval.
-See `test_protected_notices_bind_the_visible_rows_and_totals` in the [checkout tests](test_ci_checkouts.py).
-
-**Installed jobs (R-266).** A single summary could hide a missing base run. Require explicit `--installed`
-and the installed header in both jobs. Bind the mode to the saved record. Keep the two-pass reader separate.
-Reject an extra summary, a deferred result or conflicting checkout IDs. Print counts without paths or environment values.
-See the [checkout tests](test_ci_checkouts.py) for these cases.
-
-| Check | Test |
-| --- | --- |
-| Mode and digest | `test_installed_jobs_bind_the_record_and_show_only_one_summary` |
-| Mixed jobs | `test_installed_mode_rejects_mixed_incomplete_or_conflicting_reports` |
-| Extra results | `test_installed_jobs_refuse_extra_results_in_paths_or_headers` |
-| Time, link and tree | `test_installed_audit_keeps_time_link_and_tree_checks` |
-
-Job output can imitate the expected format. Retain the trusted workflow, reviewed pair and pre-merge evidence.
-
-**Run selection (R-287).** A newer failure or a late retry can make an older pass stale.
-Validate the history size and run identities before selection. Order PR events by workflow run number.
-Check the selected attempt against its own response. Read history again before saving or confirming a record.
-Reject competing runs. Recheck the PR before saving. A change after the last read can still invalidate the result.
-See `test_selection_rechecks_history_after_reading_logs` in the [checkout tests](test_ci_checkouts.py).
-
-**Step results (R-267, R-280).** A report and a pass can have the same total. Accept one optional ASCII line
-of at most 4096 bytes just before the final totals. Check labels, row positions, duplicates and counts.
-In v2, require an unsigned decimal count for each plain REPORT and reject counts on other statuses.
-Show only status counts and the sum of those findings. A v1 REPORT has no known count.
-Bind the line digest to its tier. A swap between units changes the digest even if the sum stays the same.
-See `test_installed_report_counts_keep_unit_order_in_the_digest`. A missing line in the original log leaves
-the steps unconfirmed. Job text alone cannot establish which steps ran.
-See `test_step_results_bind_the_record_even_when_the_totals_match`,
-`test_installed_step_results_follow_timing_and_match_totals` and
-`test_reject_incomplete_or_misplaced_step_results` in the [checkout tests](test_ci_checkouts.py).
-
-## T-04
-
-| Field | Value |
-| --- | --- |
-| Paths | [Native cache probe](probe_native_cache.py) |
-| Asset | Evidence that a local compiler cache preserves output |
-| Attacker | A previous build can leave stale output or run a conflicting server. |
-| STRIDE | Tampering and denial of service |
-| Risk | Stale objects, a different cache mode or a run without hits can mislead the reader. |
-| Mitigation | Start a private server with a fresh home, cache and socket. Check the mode, repeat hits, object bytes and a compiler error. After repair, require a hit on a new server socket and compare both builds with the original. Never run the objects. |
-| Test | [Evidence tests](test_probe_native_cache.py) and [two compiler trials](../docs/plans/active/production-readiness.md#can-a-cache-hit-change-a-native-object) |
-| Last review | 2026-12-14 |
-
-Trust the worker, compiler and sccache. The trial cannot detect false counters from a compromised server.
 
 ## T-05
 
@@ -170,18 +104,6 @@ Without a fingerprint, older commits without the script can still use shared Car
 | STRIDE | Tampering and information disclosure |
 | Mitigation | Check counts and totals. Require a positive finding count for a partial list on PASS or REPORT. Return the line index for inspection. Keep private text out of the summary. |
 | Test | [Partial lists, malformed counts and copied records](test_report_gate.py) |
-| Last review | 2026-12-14 |
-
-## T-07
-
-| Field | Value |
-| --- | --- |
-| Paths | [Cargo worker trial](probe_cargo_workers.py) |
-| Asset | Package results, timing and disk totals |
-| Attacker | A faulty tool can report the wrong library or an unrelated failure. |
-| STRIDE | Tampering and denial of service |
-| Mitigation | Use trusted tools and a private offline workspace. Bound each command and its output. Check manifests, build script identity, features, paths, errors and disk totals. Print only a complete table. |
-| Test | [Missing records, wrong targets and interruption](test_probe_cargo_workers.py) |
 | Last review | 2026-12-14 |
 
 ## T-08

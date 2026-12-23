@@ -13,10 +13,10 @@ from urllib.parse import quote
 
 if __package__:
     from .bounded_output import OutputTooLarge, read_output
-    from .probe_merge import valid_sha
+    from .report_gate import valid_sha
 else:
     from bounded_output import OutputTooLarge, read_output
-    from probe_merge import valid_sha
+    from report_gate import valid_sha
 
 QUERY = """query($owner:String!, $repo:String!) {
   repository(owner:$owner, name:$repo) {

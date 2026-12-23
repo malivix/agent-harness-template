@@ -164,10 +164,10 @@ python3 tools/prose_review.py
 python3 tools/probe_feedback.py
 ```
 
-The [installation probe](../../../tools/probe_template.py) fails if the expected behavior changes.
-The [feedback probe](../../../tools/probe_feedback.py) uses exit 1 for findings, 2 for an invalid experiment and 0 for no finding.
+The [installation probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_template.py) fails if the expected behavior changes.
+The [feedback probe](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/probe_feedback.py) uses exit 1 for findings, 2 for an invalid experiment and 0 for no finding.
 It reproduced F1 to F4. A separate set of three repetitions supplied the table for F1.
-The [prose tool](../../../tools/prose_review.py) gives estimates for review. These commands add no gate.
+The [prose tool](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/prose_review.py) gives estimates for review. These commands add no gate.
 
 ## Decision
 

@@ -1,9 +1,9 @@
-//! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask`,
-//! `permissions.deny`, takes out the hook groups that run a harness hook and adds a `sandbox`
-//! block where there is none; every other key and hook group stays as the project wrote it. A
-//! project's own deny rules go in `[agents] own_deny` of `harness/project.toml`, where `init`
-//! puts those it finds; its other rules go in `.claude/settings.local.json`, which Claude Code
-//! merges.
+//! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask` and
+//! `permissions.deny`, takes out the hook groups that run a harness hook, and adds a `sandbox`
+//! block and the built-in `Concise` output style where there is none; every other key and hook
+//! group stays as the project wrote it. A project's own deny rules go in `[agents] own_deny` of
+//! `harness/project.toml`, where `init` puts those it finds; its other rules go in
+//! `.claude/settings.local.json`, which Claude Code merges.
 
 use serde_json::{Map, Value};
 
@@ -13,6 +13,8 @@ use crate::policy::claude;
 
 /// The path of the file.
 pub const PATH: &str = ".claude/settings.json";
+/// The settings key of the reply style.
+const OUTPUT_STYLE: &str = "outputStyle";
 
 /// The `sandbox` block of a project that has none (ruling R-384). `gh` cannot check TLS
 /// certificates in the sandbox on macOS, so it runs outside.
@@ -59,6 +61,8 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
     } else {
         root.insert("hooks".to_owned(), Value::Object(kept));
     }
+    root.entry(OUTPUT_STYLE)
+        .or_insert_with(|| Value::from("Concise"));
     Ok(Output {
         path: PATH.to_owned(),
         text: pretty(&Value::Object(root)),

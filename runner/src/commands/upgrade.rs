@@ -331,8 +331,8 @@ fn pin_for_project(project: &crate::config::project::Project, source: &Source) -
     };
     Some(format!(
         "upgrade: CI installs another runner than this template's; first merge a pull request \
-         that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml. \
-         Then update this branch from the default branch, run harness sync and commit the upgrade"
+         that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml, with \
+         what the new runner's harness sync writes. Then update this branch from the default branch, run harness sync and commit the upgrade"
     ))
 }
 

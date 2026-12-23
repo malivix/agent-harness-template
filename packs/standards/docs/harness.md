@@ -122,7 +122,7 @@ harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <i
 - `--ci` runs `defer_to_ci` steps (section 12.1).
 - `--step` selects steps by ID. For `lint@api`, use `--step lint`.
   Examine each unit's result. A successful retry can include SKIP or DEFER.
-- `--all-units` includes all packages and unit programs, even without changes.
+- `--all-units` includes all packages and unit programs, even without changes. Use it after a change to a shared Cargo input when the workspace has a root package: the default run then tests only the root (R-138).
   Step selection, workspace filters, tool requirements and CI restrictions still apply.
   For example, `--step test-api` excludes `test-web`.
 - `--all-crates` includes all packages but retains unit path filters.
@@ -480,15 +480,15 @@ A ratchet holds known violations, each with a number that moves only in its good
 
 ### 11.1 Skills
 
-Each skill is `.agents/skills/<name>/SKILL.md`: frontmatter with `name` and `description`, a numbered procedure and a `## Reporting` section, within [QM-97](quality-measures.md#311-harness-and-agent-process). A skill with side effects sets `disable-model-invocation: true`. Skills: `ship-a-change`, `debug-a-failure`, `write-test`, `review-change`, `write-docs`, `address-pr-comments` (side effect: it posts comments), `improve-harness` and `upgrade-harness`.
+Each skill is `.agents/skills/<name>/SKILL.md`: frontmatter with `name` and a `description` that says what the skill does and then "Use when ...", then numbered steps and a report form, within [QM-97](quality-measures.md#311-harness-and-agent-process). Skills: `ship-a-change`, `review-change`, `debug-a-failure`, `write-test`, `write-docs`, `improve-harness` and `upgrade-harness`.
 
-### 11.2 The fresh reader and the reviewer
+### 11.2 The reviewer and the fresh reader
 
-Use a fresh context for each agent. Limit access to Read, Grep and Glob.
-The fresh reader answers one question and quotes unclear sentences.
-The reviewer gives five lines per finding. Give the rule ID, location, quote, severity and reason.
+Use a new context for each agent. Neither one edits files.
+The reviewer reads the diff, runs the code paths that can fail, and gives the location, the problem, the severity and the fix for each finding.
+The fresh reader answers one question from one document and quotes the sentences that are not clear.
 See [GIT-09](git-review.md#git-09-the-reviewer-works-in-a-fresh-context) through [GIT-11](git-review.md#git-11-review-covers-judgment-not-what-checks-cover).
-Under Codex, start a separate read-only run with the same prompt file.
+In a client without subagents, start a separate read-only run with the same prompt file.
 
 ## 12. CI layout
 

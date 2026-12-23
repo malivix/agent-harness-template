@@ -15,10 +15,8 @@ paths:
 
 # Dependencies
 
-Read the pack instructions for license, source and version checks. See `dependency_cooldown_days` in `harness/project.toml` for the minimum age.
-
-- CODE-40: a new direct dependency needs the owner's yes (T3) and a row with a reason in `harness/allowlist.toml`. Prefer the standard library.
-- SEC-05: never change a lockfile by a broad update. Update one named package to one named version.
-- SEC-07: a package that runs code at build or install time is listed in `build_time` and says so in its row.
-- SEC-08: every ignore, skip, bypass or exemption has an ID, reason, owner and expiry. The count never rises without the owner's approval.
-- API-12: a feature flag or optional extra only adds code.
+- Prefer the standard library or a package the project already has.
+- A new direct dependency is the owner's decision. Add it to `docs/owner-queue.md` with your recommendation, and to `harness/allowlist.toml` with a reason once it is accepted.
+- Pin an exact version that is at least `dependency_cooldown_days` old (`harness/project.toml`).
+- Update one named package at a time. Do not refresh the whole lockfile.
+- Name a package that runs code at install or build time in its allowlist row.

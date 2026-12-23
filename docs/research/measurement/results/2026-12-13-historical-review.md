@@ -52,7 +52,7 @@ The caller rejected that case and accepted the valid pair. We kept both false al
 
 [V: location replay] Four answers cited two locations each. We checked each literal quote against the full file.
 The first replay stopped when two cases used identical file content. We allowed an empty commit and repeated the location check.
-The [lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote) found all 38 quotes uniquely in each of `sh`, Bash and Zsh.
+The [lookup](https://github.com/malivix/agent-harness-template/blob/719c3d4/template/.agents/skills/review-change/SKILL.md#locate-a-quote) found all 38 quotes uniquely in each of `sh`, Bash and Zsh.
 The median of 114 calls was 62.5 ms, rounded to one decimal place. This timing includes shell startup.
 It excludes repository setup and any assessment of the finding.
 
@@ -98,7 +98,7 @@ A matching quote confirms a location only. File checks cannot establish who grad
 
 - [Decision rules](../2026-12-10-good-version-plan.md#1-what-a-good-version-is), read 2026-12-13.
 - [Trial procedure](../2026-12-13-review-trial.md#score-a-new-trial-with-separate-grade-files), read 2026-12-13.
-- [Reviewer](../../../../template/.agents/agents/reviewer.md) and [lookup](../../../../template/.agents/skills/review-change/SKILL.md#locate-a-quote), read 2026-12-13.
+- [Reviewer](../../../../template/.agents/agents/reviewer.md) and [lookup](https://github.com/malivix/agent-harness-template/blob/719c3d4/template/.agents/skills/review-change/SKILL.md#locate-a-quote), read 2026-12-13.
 - [Counter](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/score_reviews.py) and [tests](https://github.com/malivix/agent-harness-template/blob/719c3d4/tools/test_score_reviews.py), read 2026-12-13.
 - [Prior dispute](2026-12-13-review-locations.md#how-we-resolved-the-grades) and private replay records, checked 2026-12-13.
 

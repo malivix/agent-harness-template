@@ -109,7 +109,7 @@ A runbook explains how to operate the project or repository. Use these sections.
 
 - When to use
 - Before you start
-- Steps (numbered, [WR-11](writing.md#wr-11-procedures))
+- Steps (numbered, [ATE-01, ATE-11](writing.md#rules))
 - Check
 - If a step fails
 - Last run

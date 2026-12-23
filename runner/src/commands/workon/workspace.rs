@@ -103,7 +103,7 @@ fn list(workspace: &Workspace) -> Result<Report, HarnessError> {
             lines.push(format!("{} (no git: edited in place)", repo.name));
             continue;
         }
-        for (branch, path) in worktree::worktrees(&repo.dir)? {
+        for (branch, path) in worktree::named_worktrees(&repo.dir)? {
             lines.push(format!("{} {branch} {}", repo.name, path.display()));
         }
     }

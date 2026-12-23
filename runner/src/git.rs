@@ -99,6 +99,12 @@ fn command(root: &Path, index: Index) -> Command {
     command
 }
 
+/// Whether git tracks anything in `.jj`, in any spelling. jj itself never lets git do that.
+pub(crate) fn tracks_jj(root: &Path) -> bool {
+    run(root, &["ls-files", "-z", "--", ":(icase).jj"])
+        .map_or(true, |output| !output.stdout.is_empty())
+}
+
 /// The `-c` flags that, with those of [`command`], turn off each config setting that can change
 /// file content during a checkout or an add: the attributes file, line end conversion, the
 /// untracked cache, sparse checkout and submodule recursion.
@@ -419,7 +425,8 @@ pub fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// The branch `HEAD` is on, or `None` for a detached `HEAD`.
+/// The branch `HEAD` is on, or `None` for a detached `HEAD`. jj always detaches it, so in a jj
+/// repository the bookmark of the task answers.
 ///
 /// # Errors
 ///
@@ -427,7 +434,11 @@ pub fn is_object_id(text: &str) -> bool {
 pub fn current_branch(root: &Path) -> Result<Option<String>, HarnessError> {
     let output = run(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    Ok((output.status.success() && !name.is_empty()).then_some(name))
+    if output.status.success() && !name.is_empty() {
+        return Ok(Some(name));
+    }
+    let in_jj = crate::jj::is_workspace(root);
+    Ok(in_jj.then(|| crate::jj::bookmark(root)).flatten())
 }
 
 /// The commit SHA that `rev` names, or `None` when it names no commit.
@@ -557,17 +568,28 @@ pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, or the answer has no
 /// parent folder.
 pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
-    let text = run_ok(
-        root,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )?;
-    let common = PathBuf::from(text.trim_end_matches(['\n', '\r']));
+    let common = common_dir(root)?;
     common.parent().map(PathBuf::from).ok_or_else(|| {
         environment(format!(
             "git common dir has no parent: {}",
             common.display()
         ))
     })
+}
+
+/// The `.git` folder that all worktrees of the repository at `root` share.
+fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let text = run_ok(root, &args)?;
+    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// Waits until no other `workon` changes the worktrees of the repository at `root`, and keeps
+/// others out until the file closes.
+pub(crate) fn lock_worktrees(root: &Path) -> Result<std::fs::File, HarnessError> {
+    let path = common_dir(root)?.join("harness-workon.lock");
+    let made = std::fs::File::create(&path).and_then(|file| file.lock().map(|()| file));
+    made.map_err(|error| environment(format!("cannot lock {}: {error}", path.display())))
 }
 
 /// The comment string of commit messages: `core.commentString`, else `core.commentChar`, as

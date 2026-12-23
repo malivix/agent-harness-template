@@ -32,6 +32,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-330: A docs-only or one-file change with no public API, schema, dependency or security change needs no plan and no local `verify full`.
 - R-380: Keep the synthesis, not the raw record. An experiment ends as one row in [findings](research/findings.md); its raw record goes into the pull request text, and Git history holds the old ones. A finished plan of this repository is deleted. The owner asked for this on 2026-12-23.
 - R-381 (owner): Move from Git to jj (Jujutsu). The [plan](plans/active/2026-12-23-move-to-jj.md) holds the steps. Git stays in use until each step lands.
+- R-387: **Proposed.** In a jj repository `workon` makes a jj workspace with a bookmark for the branch, and it makes or removes one folder at a time. It removes with `git worktree remove` and `jj workspace forget`, because `jj workspace remove` runs `git worktree prune`. `jj workspace add` runs the person's own hooks (narrows R-370). Push with the plain tool, `git push` or `jj git push`. The runner has no push command: plain commands gave 40 of 40 right and signed pushes, and a command made nothing faster (E95).
 - R-382 (owner): For every measurement and quality check (security, lint, duplicate code and others), use the tool that is fastest and most reliable. If none exists, write it in the runner crate.
 - R-351: An evaluation rig runs clients without the operator's shell aliases and with stdin closed. Explain a surprising time gap before reporting it.
 

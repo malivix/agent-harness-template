@@ -14,4 +14,6 @@ pub struct DoctorFacts {
     pub tracked_hooks: Option<(String, String)>,
     /// The notice when the project installs the runner and pins another version.
     pub runner_pin: Option<String>,
+    /// The warning when the current folder is a plain Git worktree of a jj repository.
+    pub plain_worktree: Option<String>,
 }

@@ -115,6 +115,36 @@ The harness installs no agent hooks and no Git hooks. In a new project, Claude C
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
 
+### jj
+
+`harness` also works in a [jj](https://docs.jj-vcs.dev/latest/) repository that keeps `.jj` beside `.git` (R-387). It needs jj 0.48.0 or later. Run `jj git init --colocate` once in the main checkout. A task then takes these commands:
+
+```sh
+harness workon feat/<name>
+harness verify fast
+jj commit <files> -m "<message>"
+jj bookmark set feat/<name> -r @- && jj git push -b feat/<name>
+gh pr create --head feat/<name>
+```
+
+Put your name, your email address and these lines in your own settings (`jj config edit --user`). A commit then works without the key, and the push signs it or sends nothing. Without them, jj pushes unsigned commits and prints no warning.
+
+```toml
+[signing]
+behavior = "drop"
+backend = "ssh"
+key = "<path of the public key>"
+[revsets]
+git-sign-on-push = "~signed() & mine()"
+```
+
+- **New file over 1 MiB:** jj leaves it out and only warns. `jj file track --include-ignored <file>` adds it.
+- **Hooks:** jj runs none at a commit or a push. `workon` runs your own `reference-transaction` and `post-index-change` hooks.
+- **Plain Git worktree** of a jj repository, as some clients make: use Git there, because jj would change the main checkout. `verify` and `doctor` warn about it.
+- **Make a folder** only with `harness workon`. In a jj workspace without `.git`, `verify` reads the checkout around it.
+- **Remove a folder** only with `harness workon --remove`. `jj workspace remove` also runs `git worktree prune`.
+- **Stale folder:** `jj workspace update-stale` can take unsaved files out of it. `jj log -r 'divergent()' --summary` shows the change that holds them.
+
 ## 5. The owner's job
 
 For a GitHub project, do these steps after `init`.

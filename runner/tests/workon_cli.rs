@@ -482,6 +482,44 @@ mod tests {
         assert!(!inside.join(".worktrees").exists());
     }
 
+    /// `git worktree add` fails now and then while another one or a removal runs.
+    #[test]
+    fn one_workon_waits_for_another() {
+        let setup = local_repo("one_workon_waits_for_another");
+        for args in [
+            &["workon", "chore/smoke"][..],
+            &["workon", "--remove", "chore/smoke"],
+        ] {
+            let lock = setup.repo.join(".git").join("harness-workon.lock");
+            let other = std::fs::File::create(lock).unwrap();
+            other.lock().unwrap();
+            let mut waits = Command::new(env!("CARGO_BIN_EXE_harness"));
+            isolate(&mut waits, &setup.root);
+            let mut waits = waits
+                .args(args)
+                .current_dir(&setup.repo)
+                .spawn()
+                .expect("the runner starts");
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            assert_eq!(waits.try_wait().unwrap(), None, "{args:?}");
+            drop(other);
+            assert!(waits.wait().unwrap().success(), "{args:?}");
+        }
+    }
+
+    /// A branch can bring a `.jj` folder of its own. The runner starts no jj in it.
+    #[test]
+    fn a_jj_folder_that_git_tracks_is_not_a_jj_repository() {
+        let setup = local_repo("a_jj_folder_that_git_tracks");
+        std::fs::create_dir(setup.repo.join(".jj")).unwrap();
+        commit_in(&setup, &setup.repo, ".jj/repo", "planted");
+        let out = workon(&setup, &["chore/smoke"]);
+        assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr(&out));
+        let folder = setup.worktree("chore-smoke");
+        let branch = git(&setup.root, &folder, &["branch", "--show-current"]);
+        assert_eq!(branch, "chore/smoke");
+    }
+
     /// As [`remote_repo`], with `[workspace] workon_setup` set to `argv` on `main`.
     fn repo_with_setup(name: &str, argv: &str) -> Setup {
         let setup = remote_repo(name);

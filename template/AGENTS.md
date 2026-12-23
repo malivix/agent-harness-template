@@ -19,8 +19,8 @@
 | Task | Command |
 | --- | --- |
 | Start a change | Stay in the worktree you already have. Otherwise `{{runner}} workon <type>/<name>`, then work in the printed folder. Without Git, work in place. |
-| Check | `{{runner}} verify fast`, one step: `--step <id>`, all that CI runs: `{{runner}} verify full` |
-| Set up a new clone | `{{runner}} tools install`, then `{{runner}} doctor` |
+| Check | `{{runner}} verify fast`, one step: `--step <id>`, like CI: `{{runner}} verify full` |
+| Set up a clone | `{{runner}} tools install`, then `{{runner}} doctor` |
 <!-- harness:managed:end -->
 
 ## Where things live

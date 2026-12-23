@@ -109,6 +109,21 @@ pub fn worktrees(root: &Path) -> Result<Vec<(String, PathBuf)>, HarnessError> {
     Ok(found)
 }
 
+/// [`worktrees`], with the bookmark in place of `(detached)` in a jj workspace.
+///
+/// # Errors
+///
+/// Returns the errors of [`worktrees`].
+pub fn named_worktrees(root: &Path) -> Result<Vec<(String, PathBuf)>, HarnessError> {
+    let mut found = worktrees(root)?;
+    for (label, path) in &mut found {
+        if label == "(detached)" && path.join(".jj").is_dir() {
+            *label = super::current_branch(path)?.unwrap_or_else(|| label.clone());
+        }
+    }
+    Ok(found)
+}
+
 /// Whether the checkout at `dir` has uncommitted changes, untracked files included.
 ///
 /// # Errors

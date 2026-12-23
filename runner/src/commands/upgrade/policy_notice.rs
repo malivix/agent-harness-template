@@ -52,6 +52,18 @@ fn load_and_compare(
 
 /// [`lines`] for the policy `ours` of a project with `packs`, and the template's `theirs`.
 fn compare(ours: &Policy, theirs: &Policy, packs: &[String], branch: &str) -> Vec<String> {
+    let mut out = compare_rules(ours, theirs, packs, branch);
+    if theirs.sandbox.claude == Some(true) && ours.sandbox.claude.is_none() {
+        out.push(format!(
+            "upgrade: the template now runs Claude Code's shell commands in its sandbox; to do \
+             the same, add claude = true under [sandbox] in {FILE} and run harness sync"
+        ));
+    }
+    out
+}
+
+/// The part of [`compare`] about refusals and questions.
+fn compare_rules(ours: &Policy, theirs: &Policy, packs: &[String], branch: &str) -> Vec<String> {
     let have = claude::permissions(ours, packs, branch);
     let missing = missing_rules(&have, theirs, packs, branch);
     let asks = ours.defaults.unmatched != Decision::Allow;
@@ -158,6 +170,19 @@ mod tests {
         let lines = compare_to_template(&edited(ALLOW, ASK));
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("no longer asks"), "{lines:?}");
+    }
+
+    /// A policy from before the sandbox key hears how to turn the sandbox on, beside the rest.
+    #[test]
+    fn a_policy_without_the_sandbox_hears_of_it() {
+        let older = edited("\nclaude = true\n", "\n");
+        let lines = compare_to_template(&older);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("claude = true"), "{lines:?}");
+        let asking = compare_to_template(&older.replace(ALLOW, ASK));
+        assert_eq!(asking.len(), 2, "{asking:?}");
+        let chosen = edited("\nclaude = true\n", "\nclaude = false\n");
+        assert_eq!(compare_to_template(&chosen), Vec::<String>::new());
     }
 
     /// Missing refusals are named, and come before any advice to stop the asking.

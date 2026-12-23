@@ -291,6 +291,25 @@ mod tests {
         }
     }
 
+    /// `pkill -f cat` also matches `/Applications/...` and stops unrelated programs.
+    #[test]
+    fn no_agent_stops_programs_by_name() {
+        for (name, text) in [("parity_pkill", POLICY), ("parity_pkill_local", LOCAL)] {
+            let policy = Policy::parse(text, Path::new("policy.toml")).unwrap();
+            let found = emitted(name, &policy, &[]);
+            for command in ["pkill -f cat", "git status; pkill -x node", "killall node"] {
+                assert_eq!(
+                    claude::decide(&found.claude, command, Decision::Allow),
+                    Decision::Deny,
+                    "{name}: {command}"
+                );
+            }
+            assert!(codex::forbids(&found.codex, "pkill -f cat"), "{name}");
+            assert!(codex::forbids(&found.codex, "killall node"), "{name}");
+            assert!(!codex::forbids(&found.codex, "pgrep -f cat"), "{name}");
+        }
+    }
+
     // A project may keep its own Git rules. Exercise this repo's stricter local policy too.
     const LOCAL: &str = include_str!("../../../harness/policy.toml");
 

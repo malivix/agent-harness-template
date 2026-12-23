@@ -60,10 +60,14 @@ record = "harness blocked"
 # and its auto-review agent answers in the owner's place. `never` is not used: under
 # workspace-write `.git` stays read-only, so a commit from a `harness workon` worktree, whose git
 # data sits in the main checkout's `.git`, needs one escalation.
+# `claude = true` turns on Claude Code's sandbox (ruling R-384): a command writes only in the
+# project and a temporary folder, and cannot stop a program outside. Claude can run a command
+# again outside it. `harness sync` leaves a `sandbox` block in .claude/settings.json as it is.
 [sandbox]
 default = true
 mode = "workspace-write"
 network = true
+claude = true
 codex_approval_policy = "on-request"
 codex_approvals_reviewer = "auto_review"
 
@@ -184,6 +188,16 @@ reason = "deletes a home or root folder"
 match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~", "rm -rf ~", "rm -rf /", "rm -fr $HOME"]
 not_match = ["rm -r target/tmp", "rm -rf target/tmp", "rm ~/notes.txt"]
 gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
+
+[[command]]
+id = "kill-by-name"
+tier = "T1"
+decision = "deny"
+patterns = ["pkill|killall"]
+reason = "stops every program whose name or path matches, not only the agent's own"
+match = ["pkill -f cat", "pkill node", "pkill -x node", "killall node", "killall -9 node"]
+not_match = ["pgrep -f cat", "kill 12345"]
+gap = "A prefix rule misses `/usr/bin/pkill`, `sudo killall` and a script that calls them."
 
 # ---- T4: acts only the owner does (deny) ----
 

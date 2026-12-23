@@ -466,7 +466,13 @@ If no person can answer, deny actions that need a reply. Record the stop with `h
 The command `harness sync` translates `harness/policy.toml` into settings for each agent.
 The template sets `unmatched = "allow"` for shell commands in Claude Code.
 The template leaves Git commands to the user and branch rules to the forge. Other deny rules still apply. They match the first words of a command.
-A later flag or wrapper can escape a match. The harness does not enable the Claude Code sandbox.
+A later flag or wrapper can escape a match.
+
+A new project runs the shell commands of Claude Code in its sandbox (R-384).
+A sandboxed command writes only in the project and a temporary folder. It cannot stop a program outside.
+Claude can run a command again outside the sandbox. `gh` always runs outside.
+To change this, edit the `sandbox` block in `.claude/settings.json`. `harness sync` keeps your block.
+For a dev server on macOS, add `"network": {"allowLocalBinding": true}` to the block.
 Other tools can still ask for permission.
 
 An upgrade keeps the project's policy. Before the owner switches from `"ask"` to `"allow"`, check the missing deny rules in the upgrade report.

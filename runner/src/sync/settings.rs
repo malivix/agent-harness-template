@@ -1,8 +1,9 @@
 //! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask`,
-//! `permissions.deny` and takes out the hook groups that run a harness hook; every other key
-//! and hook group stays as the project wrote it. A project's own deny rules go in `[agents]
-//! own_deny` of `harness/project.toml`, where `init` puts those it finds; its other rules go in
-//! `.claude/settings.local.json`, which Claude Code merges.
+//! `permissions.deny`, takes out the hook groups that run a harness hook and adds a `sandbox`
+//! block where there is none; every other key and hook group stays as the project wrote it. A
+//! project's own deny rules go in `[agents] own_deny` of `harness/project.toml`, where `init`
+//! puts those it finds; its other rules go in `.claude/settings.local.json`, which Claude Code
+//! merges.
 
 use serde_json::{Map, Value};
 
@@ -12,6 +13,12 @@ use crate::policy::claude;
 
 /// The path of the file.
 pub const PATH: &str = ".claude/settings.json";
+
+/// The `sandbox` block of a project that has none (ruling R-384). `gh` cannot check TLS
+/// certificates in the sandbox on macOS, so it runs outside.
+fn sandbox_block() -> Value {
+    serde_json::json!({"enabled": true, "excludedCommands": ["gh *"]})
+}
 
 /// The rendered settings file.
 ///
@@ -43,6 +50,9 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
         }
     }
     root.insert("permissions".to_owned(), Value::Object(block));
+    if inputs.policy.sandbox.claude == Some(true) {
+        root.entry("sandbox").or_insert_with(sandbox_block);
+    }
     let kept = hooks::without_harness(root.get("hooks"), &inputs.project.project.runner);
     if kept.is_empty() {
         root.remove("hooks");
@@ -67,7 +77,8 @@ pub fn rules(text: &str, key: &str) -> Vec<String> {
 }
 
 /// What `rendered` changes in the permissions of `current`, the file on disk: the tools agents
-/// may now use without asking, the count of added rules and each removed one.
+/// may now use without asking, the count of added rules and each removed one; and a sandbox
+/// that it turns on.
 #[must_use]
 pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -103,6 +114,13 @@ pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
         if !gone.is_empty() {
             removed.push(format!("{key} {}", gone.join(", ")));
         }
+    }
+    let sandboxed = |text| object(PATH, text).is_ok_and(|root| root.contains_key("sandbox"));
+    if sandboxed(rendered) && !sandboxed(current.unwrap_or_default()) {
+        out.push(format!(
+            "{PATH}: shell commands now run in Claude Code's sandbox; to turn it off, set \
+             sandbox.enabled to false there"
+        ));
     }
     if !added.is_empty() {
         out.push(format!("{PATH}: added rules: {}", added.join(", ")));
@@ -142,4 +160,71 @@ pub fn object(path: &str, text: &str) -> Result<Map<String, Value>, HarnessError
         line: u32::try_from(error.line()).ok(),
         message: "not a JSON object, which holds no comments; fix or remove it".to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::config::project::Project;
+    use crate::fixture::Fixture;
+    use crate::policy::Policy;
+
+    const TEMPLATE: &str = include_str!("../../../template/harness/policy.toml");
+
+    /// The text `harness sync` writes for a project at `fixture` with the policy `text`.
+    fn rendered(fixture: &Fixture, text: &str) -> String {
+        let policy = Policy::parse(text, Path::new("policy.toml")).unwrap();
+        let inputs = Inputs {
+            root: fixture.root(),
+            project: &Project::default(),
+            raw: &toml::Table::new(),
+            policy: &policy,
+            git: true,
+        };
+        render(&inputs).unwrap().text
+    }
+
+    fn sandbox(text: &str) -> Option<Value> {
+        object(PATH, text).unwrap().remove("sandbox")
+    }
+
+    /// Without the sandbox, one `pkill -f cat` closed every app of the person (R-384).
+    #[test]
+    fn the_template_turns_on_the_sandbox_of_claude_code() {
+        let fixture = Fixture::new("settings_sandbox_on");
+        let first = rendered(&fixture, TEMPLATE);
+        assert_eq!(
+            sandbox(&first),
+            Some(serde_json::json!({"enabled": true, "excludedCommands": ["gh *"]}))
+        );
+        let said = notes(None, &first).join("\n");
+        assert!(said.contains("in Claude Code's sandbox"), "{said}");
+        fixture.write(PATH, &first);
+        assert_eq!(rendered(&fixture, TEMPLATE), first);
+        let again = notes(Some(&first), &first).join("\n");
+        assert!(!again.contains("sandbox"), "{again}");
+    }
+
+    #[test]
+    fn a_project_s_own_sandbox_settings_stay() {
+        let fixture = Fixture::new("settings_sandbox_own");
+        let own = serde_json::json!({"enabled": false, "network": {"allowLocalBinding": true}});
+        let current = serde_json::json!({ "sandbox": own }).to_string();
+        fixture.write(PATH, &current);
+        let text = rendered(&fixture, TEMPLATE);
+        assert_eq!(sandbox(&text), Some(own));
+        let said = notes(Some(&current), &text).join("\n");
+        assert!(!said.contains("sandbox"), "{said}");
+    }
+
+    /// An upgrade keeps the project's policy, so an older one changes nothing by itself.
+    #[test]
+    fn a_policy_without_the_key_writes_no_sandbox() {
+        let older = TEMPLATE.replace("\nclaude = true\n", "\n");
+        assert_ne!(older, TEMPLATE);
+        let fixture = Fixture::new("settings_sandbox_older");
+        assert_eq!(sandbox(&rendered(&fixture, &older)), None);
+    }
 }

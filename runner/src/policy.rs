@@ -146,7 +146,7 @@ pub struct Protected {
     pub pack: Option<String>,
 }
 
-/// `[sandbox]`: the Codex sandbox and approval settings.
+/// `[sandbox]`: the Codex sandbox and approval settings, and the switch of Claude Code's.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sandbox {
@@ -156,6 +156,9 @@ pub struct Sandbox {
     pub mode: String,
     /// The sandbox has the network.
     pub network: bool,
+    /// Claude Code runs shell commands in its sandbox (ruling R-384). An older policy has no
+    /// such key, and changes nothing.
+    pub claude: Option<bool>,
     /// The Codex approval policy.
     pub codex_approval_policy: String,
     /// Who answers Codex's approval requests.

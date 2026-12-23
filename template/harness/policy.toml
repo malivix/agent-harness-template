@@ -185,6 +185,16 @@ match = ["rm -r /", "rm --recursive $HOME/", "rm -R ~", "rm -rf ~", "rm -rf /", 
 not_match = ["rm -r target/tmp", "rm -rf target/tmp", "rm ~/notes.txt"]
 gap = "A prefix rule misses a flag after the operands and an option before the subcommand."
 
+[[command]]
+id = "kill-by-name"
+tier = "T1"
+decision = "deny"
+patterns = ["pkill|killall"]
+reason = "stops every program whose name or path matches, not only the agent's own"
+match = ["pkill -f cat", "pkill node", "pkill -x node", "killall node", "killall -9 node"]
+not_match = ["pgrep -f cat", "kill 12345"]
+gap = "A prefix rule misses `/usr/bin/pkill`, `sudo killall` and a script that calls them."
+
 # ---- T4: acts only the owner does (deny) ----
 
 [[command]]

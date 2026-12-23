@@ -27,4 +27,4 @@ After three wrong hypotheses, read the code path from the start and list what yo
 
 ## Report
 
-Name the step, the cause, the fix and the result line of the repeated run.
+Use the report lines of `AGENTS.md`. **Result** names the step, the cause and the fix.

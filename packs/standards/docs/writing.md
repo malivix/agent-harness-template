@@ -27,13 +27,13 @@ A script can find ATE-02, 05, 09 and 14. A reviewer judges the others.
 | ATE-12 | Add an example only for a format, or for a case the rule cannot state. |
 | ATE-13 | An error message says what is wrong, where, and the exact next command: `links: docs/a.md:4: no file b.md; fix the path or restore the file`. |
 | ATE-14 | A skill description says what the skill does, then "Use when ..." with words that a user or a check prints. |
-| ATE-15 | A report starts with the result, then what changed, what was checked with its result line, and what was not checked. |
+| ATE-15 | A report starts with the result, then what changed, what was checked with its result line, what was not checked, and choices that the task did not ask for. Give it a word limit and say that nothing else belongs in it. |
 
 Ask a fresh reader one question about the text. If the answer is wrong, rewrite it.
 
 ## Limits
 
-Word limits for the writer, with no check: root `AGENTS.md` 550, a skill 450, a reply after a change 120 (failures and corrected tests are always complete), a pull request body 150, a row in a decision log 60. Keep every fact that the reader needs in order to act.
+Word limits for the writer, with no check: root `AGENTS.md` 550, a skill 450, a reply after a change 100 (always name each failure, skipped check, corrected test and choice that the task did not ask for), a pull request body 150, a row in a decision log 60. Keep every fact that the reader needs in order to act.
 
 ## Evidence
 
@@ -46,7 +46,7 @@ No study tested this standard as a whole, so its effect on agents is **unverifie
 - ATE-09: of repositories with instruction files for two or more tools, about 21 % contain a conflict ([2612.00485](https://arxiv.org/abs/2612.00485)).
 - ATE-10: in benchmarks, compressed input cost about 1.15 times more on average, and accuracy fell ([2606.24083](https://arxiv.org/abs/2606.24083)).
 - ATE-13: naming the call to repeat recovered 88 % of rate-limited tasks, "Wait before retrying." 6 % ([2609.35381](https://arxiv.org/abs/2609.35381)).
-- ATE-15: 37 % of 435 agent reports held a false claim ([2611.25760](https://arxiv.org/abs/2611.25760)). No study measured whether this report form lowers that share.
+- ATE-15: 37 % of 435 agent reports held a false claim ([2611.25760](https://arxiv.org/abs/2611.25760)). No study measured whether this report form lowers that share. Our own trial: with the limit, reports of Claude Code had 170 words in place of 307, with the same facts (E88), and 188 in place of 249 with a nearly final text (E89).
 
 File size, line position and file structure had no detectable effect in 1,650 sessions ([2605.10039](https://arxiv.org/abs/2605.10039)). Do not spend time on the order of lines.
 

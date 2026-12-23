@@ -32,7 +32,7 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. The fast-tier timeouts sum to 180 s (Proposed budget), so two python or go
+# ---- Gate steps. The fast-tier timeouts sum to 195 s (Proposed budget), so two python or go
 # units fit a project's 480 s fast tier beside core. The rust pack (390 s) leaves 90 s, which
 # only the typescript pack fits; such a project lowers one set by hand.
 
@@ -80,6 +80,22 @@ measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["!new", "!pyproject.toml#tool.ruff", "!ruff.toml", "!.ruff.toml"]
 timeout_s = 30
+
+# Security faults that Ruff finds without a new tool: eval, exec, pickle, a shell with user
+# text, unsafe YAML, no certificate check, SQL from strings, hidden text direction. A report,
+# because an older project can have some: `--exit-zero` keeps the step from failing, and the
+# findings still print. `# noqa: <rule>` with a reason accepts one line. A project that selects
+# RUF100 sets `external = ["S"]` under `[tool.ruff.lint]`, or Ruff calls that comment unused.
+[[gates.fast]]
+id = "py-security"
+program = "ruff"
+tool = "ruff"
+args = ["check", "--output-format", "concise", "--no-cache", "--extend-exclude", ".harness", "--extend-exclude", ".artifacts", "--extend-exclude", "tests", "--extend-exclude", "test_*.py", "--extend-exclude", "*_test.py", "--extend-exclude", "conftest.py", "--exit-zero", "--select", "S102,S301,S302,S306,S307,S323,S501,S506,S508,S602,S605,S608,S701,PLE2502", "."]
+parser = "lines"
+pattern = '^(?P<path>.+?):(?:cell \d+:)?(?P<line>\d+):\d+: (?P<msg>.+)$'
+measure = "QM-05.security"
+when_changed = ["**/*.py", "**/*.ipynb", "pyproject.toml", "ruff.toml", ".ruff.toml"]
+timeout_s = 15
 
 # QM-05 (type part): mypy errors. Proposed: the catalogue has no type-check row; type errors are
 # build diagnostics, as they are inside the rust pack's clippy row. Code that was there before
@@ -131,6 +147,16 @@ stage = "gate"
 threshold = "0"
 direction = "down"
 tool = "ruff format"
+
+[[quality]]
+qm = "QM-05.security"
+step = "py-security"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0"
+direction = "down"
+tool = "ruff S rules"
 
 [[quality]]
 qm = "QM-05"

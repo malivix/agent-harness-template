@@ -106,6 +106,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"
 timeout_s = 75
+when_changed = ["**", "!**/*.md"]
 
 # QM-64: advisories on a fresh database; needs the network, so CI only, report.
 [[gates.full]]

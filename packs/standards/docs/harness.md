@@ -271,7 +271,7 @@ Packs supply steps. `harness/project.toml` names the default branch.
 | `shard_args` | list of strings | Program steps only. Added to `args` in a `verify --shard <k>/<n>` run, with `{shard}` as `k` and `{shards}` as `n`, such as `["--partition", "count:{shard}/{shards}"]` for nextest. Without it the step runs whole in every shard. |
 | `scope` | `"workspace"` or `"changed-units"` | Default `"workspace"`. |
 | `packages` | `"all"` or `"lib"` | Default `"all"`. `"lib"` keeps only changed units with a library target, and needs `scope = "changed-units"`. |
-| `when_changed` | list of globs | Skip unless a changed path matches. |
+| `when_changed` | list of globs | Skip unless a changed path matches. A `!` glob excludes paths: with `["**", "!**/*.md"]` a change of documents alone skips the step. A run with `--ci` ignores the `!` globs, because a test can read a document. |
 | `timeout_s` | integer | Required for `program` steps. At most 3600. If fast limits exceed the tier deadline, the runner warns and keeps the deadline. |
 | `reuse` | bool | `false`: a local run never takes the last pass of the step (section 3.3). Default true. |
 | `defer_to_ci` | bool | Required true for a tool with `ci_only = true`. |

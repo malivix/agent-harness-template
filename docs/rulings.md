@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-375; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-376; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -257,6 +257,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-85: The template's benefit is measured by the [measurement spec](research/measurement/spec.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
+- R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.
 - R-374: `harness stats` prints five trend numbers: merged changes, wait for `verify fast`, share fixed within 7 days, owner items, failures by step. It narrows R-85. None is a gate.
 - R-106: `harness stats` excludes notes. It counts first-parent commits as merged changes, because 223 of 313 squash commits here had no PR number.
 - R-125: The ledger skips a damaged line, and the next record starts on its own line.

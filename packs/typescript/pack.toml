@@ -59,6 +59,8 @@ pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["package.json#scripts.lint"]
 timeout_s = 20
+# The script of a project can lint Markdown too.
+when_changed = ["**"]
 
 # QM-05: eslint, in a project that has its config and no `lint` script. The stylish form puts
 # the path on its own line, so findings carry the line and message only.
@@ -71,6 +73,7 @@ pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["eslint.config.*", "!package.json#scripts.lint"]
 timeout_s = 20
+when_changed = ["**", "!**/*.md"]
 
 # QM-05 (type part, Proposed as in the python pack): tsc errors. A tsconfig.json with
 # `references` checks its own files only, often none, so there ts-types-build runs.
@@ -124,6 +127,7 @@ pattern = '^\s*(?:✖|✕|×|●|FAIL|not ok \d+ -)\s+(?P<msg>\S.*[^:\s])\s*$'
 measure = "QM-38"
 uses = ["package.json#scripts.test"]
 timeout_s = 120
+when_changed = ["**", "!**/*.md"]
 
 # QM-64: advisories; needs the network, so CI only, report.
 [[gates.full]]

@@ -244,6 +244,24 @@ fn when_changed_skips_on_no_match() {
     );
 }
 
+/// A test can read a document, so CI runs the step that a local docs edit skips.
+#[test]
+fn an_excluded_path_skips_the_step_on_this_computer_only() {
+    let step = "[[fast]]\nid = \"unit\"\nprogram = \"cargo\"\n\
+                when_changed = [\"**\", \"!**/*.md\"]\ntimeout_s = 10\n";
+    let mut case = Case::new(&[step]);
+    case.changed = vec![PathBuf::from("README.md"), PathBuf::from("docs/a.md")];
+    assert_eq!(
+        case.verdict("unit"),
+        Verdict::Skip("no changed path matches".to_owned())
+    );
+    case.place = Place::Ci;
+    assert_eq!(case.verdict("unit"), Verdict::Run);
+    case.place = Place::Local;
+    case.changed.push(PathBuf::from("src/a.py"));
+    assert_eq!(case.verdict("unit"), Verdict::Run);
+}
+
 #[test]
 fn all_crates_flag_overrides_skip() {
     let mut case = Case::new(&[TEST]);

@@ -461,19 +461,28 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
     let selected = matches!(step.action, Action::Program { .. })
         && ((input.crates == CrateScope::AllUnits && step.scope == Scope::ChangedCrates)
             || step_dir(step).is_some_and(|dir| selected_dirs.iter().any(|unit| unit == dir)));
-    if !step.when_changed.is_empty()
-        && !selected
-        && !any_matches(&step.when_changed, input.changed_files)
-    {
+    if !step.when_changed.is_empty() && !selected && !selected_by_path(input, step) {
         return Verdict::Skip("no changed path matches".to_owned());
     }
     Verdict::Run
 }
 
+/// A run with `--ci` ignores the `!` globs: a test can read a document, so the step still runs before a merge.
+fn selected_by_path(input: &PlanInput<'_>, step: &Step) -> bool {
+    if input.place == Place::Local {
+        return any_matches(&step.when_changed, input.changed_files);
+    }
+    let globs = step
+        .when_changed
+        .iter()
+        .filter(|glob| !glob.starts_with('!'));
+    any_matches(&globs.cloned().collect::<Vec<_>>(), input.changed_files)
+}
+
 fn any_matches(globs: &[String], changed: &[PathBuf]) -> bool {
     changed.iter().any(|path| {
         let text = crate::walk::path_text(path);
-        globs.iter().any(|glob| walk::glob_matches(glob, &text))
+        walk::selects(globs, &text)
     })
 }
 

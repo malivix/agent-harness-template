@@ -1,5 +1,5 @@
 //! The rules of `harness/protected.toml` that `protected-diff` reads: the `[protected]` path
-//! globs and the `[[deny_content]]` line rules (harness.md section 9). A template project
+//! globs and the `[[deny_content]]` line rules (harness.md). A template project
 //! keeps the same rules in `harness/policy.toml` as `[[protected]]` groups
 //! ([`ProtectedRules::from_policy`]), and with neither file the compiled-in floor holds
 //! ([`ProtectedRules::floor`]).

@@ -1,5 +1,5 @@
 //! `agents-md` (QM-96): the root `AGENTS.md`, `CLAUDE.md` and each crate `AGENTS.md`, against
-//! harness.md section 3.
+//! harness.md.
 //!
 //! - `AGENTS.md` exists, starts with a `# <name>` title, has at most `MAX_LINES` lines, and
 //!   holds the `##` sections of `SECTIONS` in that order and no other. Its `## Safety`

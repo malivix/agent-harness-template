@@ -1,4 +1,4 @@
-//! `cargo xtask blocked "<reason>"`: writes a blocked report (AGT-05, harness.md section 4.8).
+//! `cargo xtask blocked "<reason>"`: writes a blocked report (AGT-05, harness.md).
 //!
 //! The report is `.artifacts/blocked/<stamp>.md`, with a UTC stamp from [`clock::utc_stamp`].
 //! A second report in the same second gets `-2`, then `-3`. It has four headings in this

@@ -17,8 +17,8 @@
 //! target ([`manifest`]). In the fast tier a branch commit with a `Test-change:` trailer that
 //! meets QM-91 discloses the findings: they move to [`QM_DISCLOSED`], a report row, and stay in
 //! the record. With `--ci` a finding moves to [`QM_APPROVED`], a report row, when a code owner
-//! of its path approved the head commit ([`protected_diff::owner_approved_head`], harness.md
-//! section 15.2), by a review. The CI run also compares the tests that
+//! of its path approved the head commit ([`protected_diff::owner_approved_head`]),
+//! by a review. The CI run also compares the tests that
 //! `cargo nextest list` reports at the head and at the merge base ([`listing`]).
 //!
 //! The owner decided on 2026-11-29 that the owner no longer reviews agent pull requests. So

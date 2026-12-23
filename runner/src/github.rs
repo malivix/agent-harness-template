@@ -1,4 +1,4 @@
-//! GitHub reads for the owner-approval checks ([harness.md section 15.2]).
+//! GitHub reads for the owner-approval checks ([harness.md]).
 //!
 //! [`reviews`] runs `gh api` as a program with an argument list, with a GET request only. The pull request comes from
 //! [`PullRequest::from_ref`], which reads the `GITHUB_REF` and `GITHUB_REPOSITORY` values the
@@ -6,7 +6,7 @@
 //! at a given commit into [`CodeOwners`]. No test calls GitHub: the parser reads recorded
 //! responses.
 //!
-//! [harness.md section 15.2]: ../../docs/standards/harness.md
+//! [harness.md]: ../../docs/standards/harness.md
 
 use std::path::Path;
 use std::process::Command;
@@ -266,7 +266,7 @@ mod tests {
         }
     }
 
-    /// Each core path of harness.md section 15.1 needs an owner, or `QM-108.core` on it could
+    /// Each core path of harness.md needs an owner, or `QM-108.core` on it could
     /// never be approved and every change to it would fail CI.
     #[test]
     fn shipped_code_owners_name_the_owner_of_every_core_path() {

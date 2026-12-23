@@ -83,7 +83,7 @@ agent_files = ["AGENTS.md", "CLAUDE.md"]   # dogfood: template/, packs/ and fixt
 max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
 max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
-max_rules_lines = 40                 # a .claude/rules file (harness.md section 3)
+max_rules_lines = 40                 # a .claude/rules file (harness.md)
 max_how_to_work_steps = 7
 sections = [
   { name = "Safety", required = true },

@@ -1,4 +1,4 @@
-//! `cargo xtask check-harness` and `cargo xtask check <id>` (harness.md section 4.8).
+//! `cargo xtask check-harness` and `cargo xtask check <id>` (harness.md).
 //!
 //! Both read the current checkout, the root `git rev-parse --show-toplevel` names. A problem
 //! prints as `path:line: check-id: message; fix`, and the last line is `harness: ok` or

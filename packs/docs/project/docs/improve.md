@@ -79,7 +79,7 @@ Keep one harness change open at a time.
 
 ## Protect the judges
 
-Follow the core check procedure (harness.md section 12.1 in the standards pack; add it with `harness upgrade --packs standards`).
+Follow the core check procedure (harness.md in the standards pack; add it with `harness upgrade --packs standards`).
 To mark harness changes, list their paths in `[commits] harness_change_globs`; each commit that changes one then needs a `Harness-change: <rule ID or file>` trailer.
 The runner reads the setting from the merge base. Empty globs, the default of a new project, disable the check.
 

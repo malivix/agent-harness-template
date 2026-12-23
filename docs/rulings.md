@@ -2,7 +2,7 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-380; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-385; never reuse a number.
 
 ## Authority, permissions and review
 
@@ -30,11 +30,14 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-315: Run affected tests that the project command missed. The guide tells adopters to name each rules file by path in line 1 of the map.
 - R-329: Word maximums per document kind and "no history in reference docs" are DOC-16 and DOC-17. A plan keeps one Progress entry.
 - R-330: A docs-only or one-file change with no public API, schema, dependency or security change needs no plan and no local `verify full`.
+- R-380: Keep the synthesis, not the raw record. An experiment ends as one row in [findings](research/findings.md); its raw record goes into the pull request text, and Git history holds the old ones. A finished plan of this repository is deleted. The owner asked for this on 2026-12-23.
+- R-381 (owner): Move from Git to jj (Jujutsu). The [plan](plans/active/2026-12-23-move-to-jj.md) holds the steps. Git stays in use until each step lands.
+- R-382 (owner): For every measurement and quality check (security, lint, duplicate code and others), use the tool that is fastest and most reliable. If none exists, write it in the runner crate.
 - R-351: An evaluation rig runs clients without the operator's shell aliases and with stdin closed. Explain a surprising time gap before reporting it.
 
 ## Default text and install content
 
-- R-363: The core install has seven skills. `review-change` includes the work of `address-pr-comments`; `dream` is gone. A test holds the word limits of installed text ([E75, E76](research/measurement/results/2026-12-23-short-template.md)).
+- R-363: The core install has seven skills. `review-change` includes the work of `address-pr-comments`; `dream` is gone. A test holds the word limits of installed text ([E75, E76](research/findings.md)).
 - R-365: Text for agents follows Agent Technical English, ATE-01 to ATE-15, in the [writing guide](../packs/standards/docs/writing.md). It replaces the Simplified Technical English rule (R-101).
 - R-366: Sync sets Claude Code's built-in `Concise` output style when the project names none. No check counts the words of a reply.
 - R-17: `init` puts the managed block after the title of `AGENTS.md`, never on line 1.
@@ -49,7 +52,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-347: "How to work" says: if the project keeps a changelog, add an entry.
 - R-354: The [text-only start](guide/text-only-start.md) is an optional path without the runner. The default does not change.
 - R-357: The text-only block has one optional line that lets agents commit and push a work branch.
-- R-361: "Done means" says to commit on the branch and to review the change, committed or not, unless it is a small change as agent-conduct.md defines it: only project documents, or one internal source file and its tests ([E77 to E83](research/measurement/results/2026-12-23-whole-template.md)). It asks for a pull request and CI only with a remote.
+- R-361: "Done means" says to commit on the branch and to review the change, committed or not, unless it is a small change as agent-conduct.md defines it: only project documents, or one internal source file and its tests ([E77 to E83](research/findings.md)). It asks for a pull request and CI only with a remote.
 
 ## Skills: delivery, review and recovery
 
@@ -80,7 +83,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-13: `harness sync` fills placeholders in the template text and never rebuilds the block.
 - R-14: `upgrade --from` takes a folder. A Git ref comes later, cloned to a scratch folder.
 - R-16: `init` ends by printing `harness tools install`. `verify` with no merge base is a first run against an empty base.
-- R-20: Worktree and ledger locations and session ID sources stay as built (design S5 and S6).
+- R-20: Worktree and ledger locations and session ID sources stay as built.
 - R-26: `init` writes `packages = "cargo"` when the root packs include rust and the project has units.
 - R-80: Trust-bearing keys of `harness/project.toml` are read from the merge base. `sync` prints `held:` for each key the branch changed.
 - R-81: `[harness] runner_rev` is a full commit ID; empty means the tag `v<runner_version>`. `verify --ci` checks the trusted pin.
@@ -255,11 +258,11 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-11: Here, a commit that changes a harness path needs a `Harness-change:` trailer.
 - R-369: Nobody used `ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, the `in-flight` check, `THEIRS` rows, paired Go race runs, the notice socket or the ledger hash chain, so they are gone. `runner/src/retired.rs` keeps each retired command as one line of output and exit 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because a script that still calls them must not go on without a result.
 - R-46: Only the runner writes `verify`, `run`, `hook`, `blocked` and `owner` records. `ledger add` writes notes.
-- R-85: The template's benefit is measured by the [measurement spec](research/measurement/spec.md): owner attention per merged PR first.
+- R-85: The template's benefit is measured by the [measurement method](research/how-to-measure.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
 - R-378: `workon` does not clone the Cargo build folder: it saved about 3 s of 17 here. Measure again for a workspace of many crates, where a trial saved 15 to 45 s.
-- R-377: No duplicate-code check: it found real duplicates in 3 of 238 commits. The reviewer looks for a helper that exists already.
+- R-377: No duplicate-code check yet: a trial found real duplicates in 3 of 238 commits. R-382 (owner) reopens this. The reviewer looks for a helper that exists already.
 - R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice: here `full` gains and `fast` does not. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
 - R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.
 - R-374: `harness stats` prints five trend numbers: merged changes, wait for `verify fast`, share fixed within 7 days, owner items, failures by step. It narrows R-85. None is a gate.

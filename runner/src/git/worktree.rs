@@ -1,4 +1,4 @@
-//! Worktree helpers for builds and `workon` (harness.md section 4.2).
+//! Worktree helpers for builds and `workon` (harness.md).
 //!
 //! Each helper runs git as a program with an argument list. A path or a start ref that git
 //! takes from the caller follows `--end-of-options`, so git never reads it as an option.

@@ -1,4 +1,4 @@
-# Outside tools, pinned to exact versions (harness.md section 8.2).
+# Outside tools, pinned to exact versions (harness.md).
 # Each version was read from the crates.io release list on 2026-11-29. A release newer than
 # 2026-11-22 sits inside the 7-day cooldown (QM-63) and is not pinned.
 # `source` is the repository URL. A row with `url` is a binary install and needs `sha256`.

@@ -232,7 +232,7 @@ fn passes_on(name: &OsStr, place: Place, system: System) -> Option<OsString> {
     ci.then(|| OsString::from(name))
 }
 
-/// The program a step names, as harness.md section 6 resolves it.
+/// The program a step names, as harness.md resolves it.
 ///
 /// `cargo` is the `CARGO` variable of `env`. Any other name is the first file of that name on
 /// the `PATH` of `env`, which starts with `.harness/tools/bin` of the main checkout. A name

@@ -1,5 +1,5 @@
 # One row per harness piece: what failure it prevents and who checks that it still earns its
-# place (harness.md section 2). On a model upgrade, switch pieces off one at a time, rerun a few
+# place (harness.md). On a model upgrade, switch pieces off one at a time, rerun a few
 # fixed tasks, and propose removing a piece whose removal changes nothing.
 # Source: https://www.anthropic.com/engineering/harness-design-long-running-apps
 # No check reads this file. Review keeps it equal to the hooks, gates.toml and the skills.

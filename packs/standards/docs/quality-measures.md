@@ -4,176 +4,90 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-Only the owner changes a row. This file defines every number a check enforces ([STD-04](README.md#std-04-a-checked-number-lives-in-quality-measuresmd)).
-For steps that run, reviewers make sure that the rows agree with `harness/quality.toml` ([HAR-10](harness.md#har-10-every-step-has-one-qm-row)).
-See [harness.md](harness.md) for operation and `docs/research/open-spikes.md` (docs pack) for open spikes (`SQ-NN`).
-Pack supplements add rows. IDs never change.
+This file defines every number that a check enforces. Only the owner changes a row. Pack supplements add rows under the section 3 headings.
 
 ## 1. How to read a row
 
-Review each QM row as a rule. The Step column gives the `Checked by` value ([STD-02](README.md#std-02-checked-by-is-true-at-the-stage-its-row-names)).
-
 ### 1.1 Columns
 
-| Column | Meaning |
-| --- | --- |
-| ID | `QM-NN`, never reused. A part of a row has a suffix, such as `QM-40.early-exit`. Retired IDs are listed in [section 3](#3-catalogue). |
-| Measure | What the check counts or compares, and its formula. A Rust construct in a measure is an example. The pack supplement gives each language's form. |
-| Tool | The program that produces the number. A role such as "pack lint" means the tool the language pack names for that role. The Rust tool follows in brackets. "harness" means an own check in the runner. Versions live in `harness/tools.toml` only. |
-| Tier | `fast`, `full` or `scheduled` ([section 4.1](#41-tier-budgets-qm-103)). |
-| Stage | The stage now ([section 1.2](#12-stages)). |
-| Threshold | The limit the check applies. A "start value" is a first guess that a baseline replaces. |
-| Step | The step ID in `harness/gates.toml`. |
-| Gate trigger | What moves a planned row to `gate`: a milestone, an event such as the first release, a spike `SQ-NN`, `ADR`, or `never`. `M1` means the project's first product milestone, `M2` and `M3` the next ones (roadmap `docs/product/roadmap.md` of the docs pack). An `SQ-NN` names a spike of the background research. The project runs it again or replaces it before the row gates. |
-| Counter | How an agent could fake a good number, and what stops it. Rows with a running step only. |
-
-Planned rows show only ID, Measure, Tool, Step and Gate trigger. A **Proposed** planned row needs owner approval.
+- **ID**: a suffix names a part, such as `QM-40.early-exit`.
+- **Measure**: what the check counts. A planned row gives its limit here.
+- **Threshold**: the limit. A "start value" is a first guess that a baseline replaces.
+- **Step**: the step ID in `harness/gates.toml`.
+- **Gate trigger**: what moves a planned row to `gate`: a milestone (`M1` is the project's first), an event, a spike `SQ-NN` that the project runs, `ADR` or `never`.
 
 ### 1.2 Stages
 
-| Stage | Meaning |
-| --- | --- |
-| `planned` | No check exists yet. |
-| `report` | The step writes a number and never fails. |
-| `baseline` | The number is recorded on real code, M1 at the earliest. |
-| `ratchet` | The number may not get worse than its stored value. |
-| `gate` | A breach fails the tier. |
+- `planned`: no check exists yet. Every row with a Gate trigger is planned.
+- `report`: the step writes a number and never fails.
+- `baseline`: the number is recorded on real code.
+- `ratchet`: the number may not get worse than its stored value.
+- `gate`: a breach fails the tier.
 
-Report values never affect the agent's success signal.
+### 1.3 Tools by role
 
-### 1.3 Abbreviations
+"harness" is an own check in the runner, and "parser" one on the pack's parser. For the other roles, Rust uses clippy (lint), bca (metrics), cargo-nextest (tests), cargo-llvm-cov (coverage), cargo-mutants (mutation), trycmd (CLI cases), cargo-deny (deny) and Gungraun on Linux CI (counts).
 
-| Term | Meaning |
-| --- | --- |
-| Ca, Ce, SDP | afferent and efferent unit coupling. The Stable Dependencies Principle |
-| WMC | weighted methods per class: the sum of cyclomatic complexity over a type's methods |
-| CRAP | complexity squared times missing coverage cubed, plus complexity |
-| Ir | instructions executed, counted by the pack's count harness |
+### 1.4 Order of stages
 
-A mutant is a small code change a tool makes. A test detects the mutant if the change causes failure.
-A clone is duplicate code.
+[HAR-07](harness.md#har-07-a-new-measure-starts-at-report) sets the order and [HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate) says which row can gate.
 
-### 1.4 Source names
+### 1.5 Rows that run from `harness init`
 
-The template repository archives the original research. See the research index (`docs/research/README.md`, docs pack).
-
-### 1.5 How other files link a row
-
-Link the row ID to its group heading, as in `[QM-10](quality-measures.md#32-size-and-complexity)`.
-Section 3 headings are permanent. Packs use the same names.
+Every row with a Stage column runs from the start. The packs add rows, such as QM-01, QM-05, QM-33 and QM-39 in Rust.
 
 ### 1.6 Proposed row changes
 
-These **Proposed** changes need owner approval. Current rows still apply.
+These changes are **Proposed**. The current rows apply.
 
 | Row | Proposed change |
 | --- | --- |
-| QM-87 | Check each subcommand that takes a path. Include a non-UTF-8 path on Unix and a non-ASCII name. Show the path without loss. Until the owner selects a format, check only that the output succeeds. |
-| QM-79 | Also reports estimated cycles and cache hits from the count harness summary that `perf-counts` writes for QM-73, report only. |
-| QM-96.generated | New row: each file that `harness sync` writes (the managed part of `AGENTS.md`, `CLAUDE.md`, the agent settings, the `.codex` files, `CODEOWNERS`, the CI workflows) equals what sync would write now. Tool harness. Tier fast. Stage gate. Threshold 0 differing files. Step `generated-drift`. |
-| QM-40 | Also counts a test that the pack's test lister (`[[test_list]]` of `harness/project.toml`) reports at the merge base and not at the head. Step `test-lists`, full tier, report. |
-| QM-05 | In the python and typescript packs, type-checker errors (mypy, tsc) count under QM-05 too, as the rust pack's compiler diagnostics do under clippy. |
-| QM-82 | Web links run as the scheduled step `links-online` (lychee), report only. |
+| QM-87 | Check each subcommand that takes a path with a non-UTF-8 path on Unix and a non-ASCII name. |
+| QM-79 | Also report estimated cycles and cache hits from `perf-counts`. |
+| QM-96.generated | New row: each file that `harness sync` writes equals what sync would write now. Tier fast, stage gate, threshold 0, step `generated-drift`. |
+| QM-40 | Also count a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base. Step `test-lists`, full tier, report. |
+| QM-05 | Count type-checker errors (mypy, tsc) in the python and typescript packs. |
+| QM-82 | Check web links in the scheduled step `links-online` (lychee), report only. |
 
 ### 1.7 Changing a row
 
-Changes to thresholds, stages or tools are protected at [tier T3](agent-conduct.md#autonomy-tiers).
+A change of threshold, stage or tool is [tier T3](agent-conduct.md#autonomy-tiers).
 
-1. Open an issue with the row, old value and new value.
-2. In one commit, update the row, its `harness/quality.toml` key and the tool settings.
-3. For promotion to `gate`, write the [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) ADR. Only the owner accepts it.
-
-For a lower ratchet value, edit the ratchet file in the fix commit. The row stays unchanged.
+1. Open an issue with the row, the old value and the new value.
+2. In one commit, change the row, its `harness/quality.toml` key and the tool settings.
+3. For a move to `gate`, write the HAR-07 ADR.
 
 ### 1.8 Approved gates
 
-The owner approved these gates ([HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate), E3). Each gate requires its trigger.
-See pack supplements for pack rows.
-
-| Group | Approved gates |
-| --- | --- |
-| 3.1, 3.2 | QM-01 to QM-08, QM-10, QM-11, QM-13, QM-14 |
-| 3.3, 3.4 | QM-29, QM-33, QM-37 |
-| 3.5, 3.6 | QM-38, QM-49, QM-57, QM-58 |
-| 3.7 | QM-61, QM-64, QM-66 |
-| 3.9 to 3.11 | QM-80 to QM-82, QM-91 (header rules), QM-96, QM-97, QM-98 |
+The owner approved these gates, each at its trigger: QM-01 to QM-08, QM-10, QM-11, QM-13, QM-14, QM-29, QM-33, QM-37, QM-38, QM-49, QM-57, QM-58, QM-61, QM-64, QM-66, QM-80 to QM-82, QM-91 (header rules), QM-96 to QM-98.
 
 ### 1.9 Allow list schema
 
-**Proposed**. Each entry under a new harness allow list key requires `path` or `name` (never both), `part`, `reason` and `owner`.
-The part identifies the exempt part letter or lint. Existing lists keep their format.
+**Proposed**. An entry under a new allow list key has `path` or `name` (never both), `part` (the exempt part letter or lint), `reason` and `owner`.
 
 ### 1.10 Reason grammar for disallowed lint expects
 
-**Proposed**. For disallowed-method or disallowed-type suppressions, use the prefix, colon and reason in `reason`.
-Until owner approval, the pack rule applies (Rust HAR-04).
+**Proposed**. The `reason` of a disallowed-method or disallowed-type suppression starts with one of these prefixes.
 
-| Prefix | Meaning | Owner |
-| --- | --- | --- |
-| `internal keys:` | A hasher suppression in its collection module. The map holds only keys the project makes. Names a `bench:<id>` or `ADR NNNN`. | DES-13, QM-184 |
-| `bound:` | A linear call inside a loop. The first word names the project constant that bounds the loop. | DES-17, QM-191 |
-| `once:` | A single linear call that no loop or adapter closure in its item encloses. | DES-17, QM-191 |
-| `adapter:` | A call inside the one module that a code.md ban names as its exception. | ASYNC-05, ASYNC-06, CODE-41, QM-191 |
-
-## 2. Lifecycle and eligibility
-
-- [HAR-07](harness.md#har-07-a-new-measure-starts-at-report) specifies `planned`, `report`, `baseline`, `ratchet`, then `gate` with an ADR the owner accepts. A rule by definition can start at `gate` when eligible.
-- [HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate) permits only two types of gates. Research must verify a third-party tool. A harness check must pass planted-fault tests ([HAR-12](harness.md#har-12-each-check-proves-it-can-fail)).
-- A row with trigger `never` stays at the report stage.
-- Pin tools outside the pack ecosystem. Run them only in CI.
-
-### 2.1 The starting gate set
-
-These steps run from `harness init` onward. The template supplies core steps.
-Language packs supply the other steps. The table uses Rust as an example.
-Other rows remain `planned` with a gate trigger.
-
-| Step | Rows | What fails at the start |
-| --- | --- | --- |
-| `commits` | QM-91 | a malformed header, a merge commit, or a `docs` or `chore` commit that touches `[commits] code_globs`. Trailers report as `QM-91.trailers` |
-| `agents-md`, `links` | QM-96, QM-82 | all findings |
-| `protected-diff` | QM-108 | committed `.worktrees/`, `.harness/` or `.artifacts/` paths, and an ADR moved to Accepted without the owner's approval of the head commit |
-| `test-integrity` | QM-40 | nothing. Every finding is a report row |
-| `verify` itself | QM-100 | a step that examined nothing |
-| pack: format (rust `fmt`) | QM-01 | any format diff |
-| pack: lint (rust `clippy`) | QM-05, QM-10 to QM-13, QM-109 | the lint table and the size limits |
-| pack: tests (rust `test`, `test-all`, `doctest`) | QM-38, QM-39 | failing tests and doc tests |
-| pack: rust `unsafe-scope` | QM-33 | `unsafe` outside unsafe crates |
-| pack: `deps-policy` | QM-61 | licences, bans and sources under the deny policy, which also bans upward layer edges |
-| pack: `diff-coverage` | QM-52 | nothing. Report only |
-
-For pull requests, `verify --ci` uses core checks from the default branch.
-See [section 12.1](harness.md#121-merge-base-checks) for `commits`, `test-integrity`, `test-lists` and `protected-diff`.
-QM-91 findings, local state paths and unauthorized ADR acceptance fail the check.
-The default reports changes to protected or core paths (`QM-108.unapproved`, `QM-108.core`).
-The runner reports `QM-40.*` findings.
-
-If fast `timeout_s` values total more than 480 seconds, `init` gives a warning.
-The runner enforces the 480-second deadline on the planned fast steps.
+- `internal keys:` a hasher for keys the project makes, with a `bench:<id>` or `ADR NNNN` (DES-13, QM-184).
+- `bound:` a linear call in a loop, with the constant that bounds the loop (DES-17, QM-191).
+- `once:` a single linear call outside every loop and adapter closure (DES-17, QM-191).
+- `adapter:` a call in the one module that a ban excepts (ASYNC-05, ASYNC-06, CODE-41, QM-191).
 
 ## 3. Catalogue
 
-Never reuse retired IDs. The source project's Git history contains their text.
-IDs 115 to 129 and 187 remain unused. Sections 7 and 8 list pack rows and excluded product rules.
-Tables with a Gate trigger column list planned rows.
+Packs use the same headings, so never rename one. IDs 115 to 129 and 187 are unused.
 
-| IDs | Reason |
+| Retired IDs | What replaces them |
 | --- | --- |
-| QM-30, QM-110 | review: review reads each escape hatch and each code change without a test |
-| QM-31, QM-32, QM-62 | config: the pack's dependency layer rules in `deps-policy` and each pure unit's lint config replace them |
-| QM-83, QM-154 to QM-159 | The old prose check and its style rules remain retired. Reviewers check the current writing guidance. |
-| QM-99, QM-104 | scorecard: the `measures-sync`, `scorecard` and `quality-report` commands were removed |
-| QM-101 | tests: the planted-fault tests run in `test` |
-| QM-102 | output: `verify` keeps its output cut ([section 4.1](#41-tier-budgets-qm-103)) |
-| QM-106 | hooks: the `session-report` and Stop hooks were removed |
-| QM-108.listed | merged: only the full-tier `protected-diff` step remains |
-| QM-111, QM-112, QM-207 | review: their steps (`single-purpose` names and types, `branch-name`) are removed. Review reads names, files and branches |
+| QM-30, QM-83, QM-110, QM-111, QM-112, QM-154 to QM-159, QM-207 | review |
+| QM-31, QM-32, QM-62 | `deps-policy` and each pure unit's lint config |
+| QM-101 | the planted-fault tests in `test` |
+| QM-102 | HAR-13 |
+| QM-108.listed | the full-tier `protected-diff` step |
+| QM-99, QM-104, QM-106 | nothing |
 
 ### 3.1 Format, build and lints
-
-Pack supplements specify format, build and lint measures and counters (Rust QM-01 to QM-09, QM-109).
-
-QM-211 covers COMPAT-10. Pack lints cover CODE-41.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
@@ -183,353 +97,262 @@ QM-211 covers COMPAT-10. Pack lints cover CODE-41.
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-10 | Function length: lines of the span that hold code. Blank and comment-only lines skipped | pack lint (rust: clippy `too_many_lines`) | fast | gate | 80 | `clippy` |
-| QM-11 | Interface size: arguments per function. Bool parameters per function. Bool fields per struct | pack lint (rust: clippy) | fast | gate | 5, 1, 2 | `clippy` |
-| QM-12 | Block nesting: enclosing blocks plus `impl`, `trait` and inline `mod` items | pack lint (rust: clippy `excessive_nesting`) | fast | gate | 5 (changed from 4) | `clippy` |
+| QM-10 | Function length in code lines | lint | fast | gate | 80 | `clippy` |
+| QM-11 | Arguments per function, bool parameters per function, bool fields per struct | lint | fast | gate | 5, 1, 2 | `clippy` |
+| QM-12 | Block nesting, with `impl`, `trait` and inline `mod` items | lint | fast | gate | 5 | `clippy` |
 
-The initial limits lack evidence. After SQ-22, an ADR can reduce QM-10 to 60 and QM-12 to 4.
-For QM-10 and QM-11, reviewers look for helpers with one caller and context structs with unrelated inputs.
-For pack row QM-13, reviewers detect aliases that hide type scores.
-
-These checks cover CODE-02, CODE-45, CODE-46.
+These limits lack evidence. After SQ-22, an ADR can lower QM-10 to 60 and QM-12 to 4.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-14 | File length in code lines, test modules excluded. Limit warn 500, fail 600 | harness | `file-size` | M1 |
-| QM-15 | Cyclomatic complexity per function, `?` not counted. Limit 10 | pack metrics tool (rust: bca) | `complexity` | SQ-01 |
-| QM-16 | Cognitive complexity per function. Limit 15, 10 printed as an agent hint | pack metrics tool (rust: bca) | `complexity` | SQ-01 |
-| QM-17 | Impl and type size: functions per impl, WMC, methods per type across impl blocks. Limit 20, 40 | pack metrics tool, pack parser and project check (rust: bca and syn harness) | `complexity` | SQ-01 |
-| QM-18 | Derived measures: Halstead volume and effort, ABC, maintainability index, exits, tokens per function, LOC kinds | pack metrics tool (rust: bca, tokei) | `metrics` | never |
-| QM-21 | CRAP per function. Limit 30 | pack coverage tool, pack CRAP tool (rust: cargo-crap with llvm-cov LCOV) | `crap` | SQ-18, then after 4 weekly runs |
+| QM-14 | File length in code lines, without test modules. Warn 500, fail 600 | harness | `file-size` | M1 |
+| QM-15 | Cyclomatic complexity per function, `?` not counted. Limit 10 | metrics | `complexity` | SQ-01 |
+| QM-16 | Cognitive complexity per function. Limit 15, hint at 10 | metrics | `complexity` | SQ-01 |
+| QM-17 | Functions per impl, methods and summed complexity (WMC) per type. Limit 20, 40 | metrics, parser | `complexity` | SQ-01 |
+| QM-18 | Halstead, ABC, maintainability index, exits, tokens per function, LOC kinds | metrics | `metrics` | never |
+| QM-21 | CRAP per function: complexity squared times missing coverage cubed, plus complexity. Limit 30 | CRAP tool | `crap` | SQ-18, then after 4 weekly runs |
 
 ### 3.3 Duplication, dead code and debt
 
-These checks cover CODE-09, CODE-10, HAR-03, [HAR-14](harness.md#har-14-every-escape-hatch-has-a-reason-and-is-counted), DOC-11, SEC-08, AGT-06, TEST-12.
-
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-22 | New exact clones in non-test code. Limit 0 new. Block 50 tokens and 6 lines | jscpd or a pack clone tool (rust: cargo-dupes), chosen by SQ-02 | `dupes` | SQ-02 |
-| QM-23 | Duplicated token share. Limit ceiling 3 percent | same tool | `dupes` | ADR |
-| QM-24 | Renamed and near-miss clones. Limit similarity 0.8 | same tool, identifier and similarity modes | `dupes-near` | never |
-| QM-27 | TODO without an issue key. Total debt markers. Limit 0 without key | harness | `todo-comments` | M1 |
-| QM-28 | Commented-out code on changed lines | pack parser and project check (rust: syn harness) | `commented-code` | SQ-13 |
+| QM-22 | New exact clones in non-test code, from 50 tokens and 6 lines. Limit 0 | jscpd or a pack tool | `dupes` | SQ-02 |
+| QM-23 | Duplicated token share. Ceiling 3 percent | same | `dupes` | ADR |
+| QM-24 | Near-miss clones. Similarity 0.8 | same | `dupes-near` | never |
+| QM-27 | TODO without an issue key (limit 0), total debt markers | harness | `todo-comments` | M1 |
+| QM-28 | Commented-out code on changed lines | parser | `commented-code` | SQ-13 |
 | QM-29 | Debt marks per lint. The count only falls | harness | `debt-marks` | M1 |
 
 ### 3.4 Structure and API
 
-The unsafe column in the allow list and QM-67 identify dependencies that contain unsafe code.
-Pack rules in `deps-policy` (QM-61) prohibit layer edges.
-
-These checks cover [code.md](code.md) layer and unit flags and GIT-12.
-Packs cover unsafe scope, cycles and public APIs (QM-33, QM-34, QM-36, QM-37).
-
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-35 | Unit coupling: Ca, Ce, instability, abstractness, distance, SDP violations, propagation cost, graph depth | pack package metadata. Own check (rust: harness over cargo metadata) | `arch-metrics` | never. Ratchet after 12 weekly runs |
-| QM-200 (**Proposed**) | `if`, `match` and loop expressions in bin units. Limit start value 0 outside `fn main`, no evidence | pack parser and project check (rust: syn harness) | `bin-wiring` | ADR, after the M1 baseline |
+| QM-35 | Unit coupling, instability, abstractness, distance, dependencies on less stable units, propagation cost, graph depth | harness | `arch-metrics` | never. Ratchet after 12 weekly runs |
+| QM-200 (**Proposed**) | `if`, `match` and loops in bin units outside `fn main`. Start value 0, no evidence | parser | `bin-wiring` | ADR, after the M1 baseline |
 
 ### 3.5 Tests: pass, integrity and hygiene
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-38 | Failed tests in one nextest run with zero retries. A test past its kill limit fails | pack test runner (rust: cargo-nextest) | fast (changed units), full (all units) | gate | 0 | `test`, `test-all` |
-| QM-40 | Test weakening against the merge base: tests gone by path, name and body hash. Fewer assertions per test. New skip attributes. Changed `assert_eq!` expected sides. In CI, tests that `cargo nextest list` shows at the merge base and not at the head. `test = false`, `doctest = false` or `autotests = false` in a member manifest. A changed `.snap` or trycmd case file | pack parser and project check (rust: syn and git harness) | full (CI) | report | 0 without a `Test-change:` trailer, which discloses only | `test-integrity` |
-| QM-40.early-exit | A `return` or `?` before the first assertion | pack parser and project check (rust: syn and git harness) | full (CI) | report | 0 | `test-integrity` |
-| QM-40.disclosed | QM-40 findings that a `Test-change:` trailer disclosed in the full tier, kept for the evidence list | pack parser and project check (rust: syn and git harness) | full | report | none. Listed for the owner | `test-integrity` |
-| QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed in CI | pack parser and project check (rust: syn and git harness) | full (CI) | report | none. Listed for the owner | `test-integrity` |
-| QM-40.unapproved | QM-40 findings that a trailer disclosed in CI with no code owner's approval of the head commit | pack parser and project check (rust: syn and git harness) | full, CI | report | none. Listed for the record | `test-integrity` |
+| QM-38 | Failed tests in one run with zero retries. A test past its kill limit fails | tests | fast (changed units), full (all units) | gate | 0 | `test`, `test-all` |
+| QM-40 | Test weakening since the merge base: a removed or skipped test, fewer assertions, a changed `assert_eq!` expected side, a changed `.snap` or trycmd file, or `test`, `doctest` or `autotests = false` in a manifest | parser, git | full (CI) | report | 0 without a `Test-change:` trailer | `test-integrity` |
+| QM-40.early-exit | A `return` or `?` before the first assertion | parser, git | full (CI) | report | 0 | `test-integrity` |
+| QM-40.disclosed | QM-40 findings with a trailer | parser, git | full | report | none | `test-integrity` |
+| QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed | parser, git | full (CI) | report | none | `test-integrity` |
+| QM-40.unapproved | QM-40 findings with a trailer and no such approval | parser, git | full (CI) | report | none | `test-integrity` |
 
-**Weakened tests**
-
-The agent discloses a weakened test in a `Test-change: <why>` commit trailer. The trailer never gives approval.
-With a local runner crate, CI uses the merge-base build for `test-integrity` ([section 12.1](harness.md#121-merge-base-checks)).
-`test-integrity` reports each finding. QM-40 findings never fail the run.
-An independent agent review blocks weakened tests before each merge.
-
-QM-40 reports deletion of a failing test (QM-38) or a change that ignores it.
-QM-40 detects renamed tests by body hash. Helper assertions count.
-Test list comparison detects exclusions by build settings and filters.
-
-These checks cover CODE-28, TEST-02, TEST-03, TEST-04, TEST-05, TEST-08, TEST-10, TEST-11, AGT-04.
+QM-40 findings never fail the run. The trailer discloses a weakened test and never approves it. The independent review decides.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-41 | Test-aware production code: `cfg(test)` logic outside test modules, test-name literals, CI variable reads, `eq` bodies that return a constant | pack parser and project check (rust: syn harness) | `test-integrity` | SQ-03 |
-| QM-42 | Zero-assert tests, banned asserts, smell rules (empty test, sleep, `#[ignore]` without reason, print). Limit 0 new | pack lint, pack parser and project check (rust: syn harness and clippy) | `test-integrity` | SQ-03 |
-| QM-43 | Pending and unreferenced snapshots | pack snapshot tool (rust: cargo-insta, check mode) | `snapshots` | M1 |
-| QM-44 | Flaky tests: stress runs of new and changed tests. Scheduled hunt | pack test runner (rust: cargo-nextest stress and retry profile) | `stress`, `flaky-hunt` | M1 |
-| QM-45 | Quarantine entries: age and share | pack test runner. Own check (rust: harness with nextest overrides) | `quarantine` | M1 |
-| QM-46 | Test time: kill limits. P50 and p95 per kind | pack test runner (rust: nextest slow-timeout) | `test`, `test-all` | ADR |
-| QM-47 | Test names in behavior form, no `test_` prefix. Limit 100 percent of new tests | pack lint. Own check (rust: clippy `redundant_test_prefix`, harness) | `test-integrity` | M1 (prefix part). Never (behavior form) |
-| QM-48 | Test pyramid shape: count and time by kind | pack test runner (rust: nextest list and JUnit) | `test-shape` | never |
-| QM-135 | On-disk state and config formats: each format version in `harness/formats.toml` has a fixture under `tests/fixtures/formats/` and a passing read or migration test. Limit 0 missing fixtures or tests | pack test runner. Own check (rust: harness with nextest) | `state-fixtures` | the first release that writes a format |
-| QM-142 (**Proposed**) | Oracle smells per test: only test-local operands. Identical operands. Every assert under a condition, a closure or a non-literal loop. Limit 0 new | pack parser and project check (rust: syn harness) | `test-integrity` | M1 (exact parts), SQ-37 (condition part) |
-| QM-143 (**Proposed**) | `assert_eq!` and `assert_ne!` calls whose both sides are computed, without an `// oracle:` comment. Limit 0 new | pack parser and project check (rust: syn harness with source spans) | `test-integrity` | SQ-37 and SQ-42 |
-| QM-145 (**Proposed**) | Exact duplicate test bodies. Limit 0 new groups | pack parser and project check (rust: syn harness, the QM-40 body hash) | `test-integrity` | M1 |
-| QM-146 (**Proposed**) | Mock framework crates in the crate graph, dev-dependencies included | pack deny-policy tool (rust: cargo-deny `[bans] deny`) | `deps-policy` | M1 (ban list). SQ-60 (`exclude-dev` part) |
-| QM-202 (**Proposed**) | Error enum variants that reach the binary and that no test names. Limit 0 untested variants | pack parser and project check (rust: syn harness) | `error-tests` | M1, after the owner defines which enums count |
+| QM-41 | In production code: `cfg(test)` logic, test-name literals, CI variable reads, `eq` bodies that return a constant | parser | `test-integrity` | SQ-03 |
+| QM-42 | Zero-assert tests, banned asserts, empty tests, sleeps, prints, `#[ignore]` without reason. Limit 0 new | lint, parser | `test-integrity` | SQ-03 |
+| QM-43 | Pending and unreferenced snapshots | snapshot tool | `snapshots` | M1 |
+| QM-44 | Flaky tests: stress runs of new and changed tests, scheduled hunt | tests | `stress`, `flaky-hunt` | M1 |
+| QM-45 | Quarantine entries: age and share | harness | `quarantine` | M1 |
+| QM-46 | Test time: kill limits, p50 and p95 per kind | tests | `test`, `test-all` | ADR |
+| QM-47 | New test names in behavior form, no `test_` prefix. Limit 100 percent | lint, harness | `test-integrity` | M1 (prefix). Never (behavior form) |
+| QM-48 | Test count and time by kind | tests | `test-shape` | never |
+| QM-135 | Versions in `harness/formats.toml` without a fixture and a passing read or migration test. Limit 0 | harness | `state-fixtures` | the first release that writes a format |
+| QM-142 (**Proposed**) | Assertions that use only test-local or identical operands, or that may not run. Limit 0 new | parser | `test-integrity` | M1 (exact parts), SQ-37 (condition part) |
+| QM-143 (**Proposed**) | Assertions with both sides computed and no `// oracle:` comment. Limit 0 new | parser | `test-integrity` | SQ-37 and SQ-42 |
+| QM-145 (**Proposed**) | Duplicate test bodies. Limit 0 new groups | parser | `test-integrity` | M1 |
+| QM-146 (**Proposed**) | Mock frameworks in the crate graph | deny | `deps-policy` | M1 (ban list). SQ-60 (`exclude-dev`) |
+| QM-202 (**Proposed**) | Error variants that reach the binary and no test names. Limit 0 | parser | `error-tests` | M1, after the owner defines which enums count |
 
 ### 3.6 Test strength and input space
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-52 | Diff coverage: covered executable lines among added or changed lines, divided by executable lines among them. Unmapped lines left out | pack coverage tool. Own check (rust: own harness over llvm-cov JSON) | full (CI) | report | 90 percent | `diff-coverage` |
+| QM-52 | Covered share of the executable lines among added or changed lines. Unmapped lines are counted apart | coverage | full (CI) | report | 90 percent | `diff-coverage` |
 
-Core units gate after M1 and SQ-05. Other units never gate. Mutants on changed lines have priority.
-Coverage has no minimum. The runner reports unmapped line counts. The exclusion list is protected.
-
-These checks cover TEST-09, TEST-12, TEST-13.
+QM-52 gates for core units after M1 and SQ-05, and never for other units. Total coverage has no minimum.
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-49 | Missed mutants on changed lines of core units. For test-only diffs, in the files those tests cover. Changed lines of other units as a report. Limit 0 missed. Timeouts reported | pack mutation tool (rust: cargo-mutants, diff mode, explicit timeout) | `mutants` | M1 (core crates), SQ-04 (test-only diffs), ADR after SQ-04 (other crates) |
-| QM-50 | Mutation score per unit, full sharded run | pack mutation tool (rust: cargo-mutants) | `mutants-all` | never |
-| QM-51 | Pseudo-tested functions. Unviable and timeout share. Limit investigate unviable over 30 percent | pack mutation tool (rust: from mutants outcomes) | `mutants`, `mutants-all` | never |
-| QM-53 | Line, region and function coverage per unit | pack coverage tool (rust: cargo-llvm-cov) | `coverage` | never |
-| QM-55 | Property tests in listed modules. Regression files append-only | pack parser and project check (rust: syn harness) | `input-tests` | M1 |
-| QM-56 | Fuzz target per listed parser. Corpus replay as a stable test | harness. Plain tests | `input-tests`, `test-all` | M1 |
-| QM-57 | Fuzz crashes. Limit 0 in 300 s per target | pack fuzzer (rust: cargo-fuzz, nightly) | `fuzz` | M1 |
-| QM-144 (**Proposed**) | Tests that fail on no caught mutant of their package. Blast radius per caught mutant | pack test runner, pack mutation tool. Own check (rust: harness over cargo-mutants logs and `cargo nextest list`) | `mutants-all` | never (gate). SQ-38 (ratchet) |
-| QM-147 (**Proposed**) | Fail-first replay: the added or changed tests of a `fix` pull request, run against the merge-base sources. Limit none at report | pack test runner. Own check (rust: git and nextest harness) | `fail-first` | SQ-39 (report), ADR after 4 weeks of report (gate. The 4 weeks is a start value, **unverified**) |
+| QM-49 | Missed mutants on changed lines of core units, and in the files that a test-only diff covers. Limit 0 | mutation | `mutants` | M1 (core), SQ-04 (test-only diffs), ADR after SQ-04 (others) |
+| QM-50 | Mutation score per unit | mutation | `mutants-all` | never |
+| QM-51 | Pseudo-tested functions, timeout and unviable share. Investigate unviable over 30 percent | mutation | `mutants`, `mutants-all` | never |
+| QM-53 | Line, region and function coverage per unit | coverage | `coverage` | never |
+| QM-55 | Property tests in listed modules. Regression files append-only | parser | `input-tests` | M1 |
+| QM-56 | Fuzz target and corpus replay test per listed parser | harness, tests | `input-tests`, `test-all` | M1 |
+| QM-57 | Fuzz crashes. Limit 0 in 300 s per target | fuzzer | `fuzz` | M1 |
+| QM-144 (**Proposed**) | Tests that fail on no caught mutant, blast radius per caught mutant | mutation | `mutants-all` | never (gate). SQ-38 (ratchet) |
+| QM-147 (**Proposed**) | The new and changed tests of a `fix` pull request fail on the merge-base sources | tests, git | `fail-first` | SQ-39 (report). ADR after 4 weeks, a start value, **unverified** (gate) |
 
 ### 3.7 Supply chain and security
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-61 | Licence, ban, duplicate, wildcard and source findings under `deny.toml`. Advisories wait for a networked CI run | pack deny-policy tool (rust: cargo-deny, `--offline`) | full | gate | 0. Unmaintained and unsound `all`. Yanked `deny`. Licence confidence 0.93. Database staleness 7 days | `deps-policy` |
-
-The deny policy uses the LIC-03 license allow list except for unpublished project packages.
-Reviewers examine protected edits to `ignore`, `skip`, `skip-tree` and any decrease in level.
-
-These checks cover SEC-01, SEC-03, SEC-05, SEC-06, SEC-07, SEC-09, SEC-11. Packs add SEC-12 (QM-68).
+| QM-61 | Licence, ban, duplicate, wildcard and source findings under the deny policy, offline | deny | full | gate | 0. Unmaintained and unsound `all`. Yanked `deny`. Licence confidence 0.93. Database staleness 7 days | `deps-policy` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-63 | Cooldown: config value. Age of new lockfile entries. Override variable in no committed file. Limit 7 days | pack package manager. Own check (rust: Cargo, harness) | `cooldown` | M1 (config), SQ-08 and SQ-26 (age) |
-| QM-64 | Advisories on a fresh database | pack advisory tool (rust: cargo-audit) | `audit` | M1 |
-| QM-65 | Secrets in staged changes and in history. Limit 0 outside the allowlist | Kingfisher, validation off | `secrets` | SQ-07 |
-| QM-66 | Workflow security. Actions pinned by full SHA. No stored registry token. Limit 0 at the regular persona, 100 percent pinned | zizmor offline, harness | `workflows` | M1 |
-| QM-67 | Dependency health: unsafe in dependencies, unmaintained crates, libyears, name distance of new crates, dependency counts. Limit name distance 2 or less is flagged | pack dependency health tools. Own check (rust: cargo-geiger, cargo-unmaintained, cargo-outdated, harness) | `deps-health` | never |
-| QM-69 | Release artifacts: embedded dependency list clean, SBOM complete, attestation verifies with the signer workflow | pack advisory tool, pack release tools (rust: cargo-auditable, cargo-audit, cargo-cyclonedx, GitHub attestation (CI only)) | `release-verify` | the first release |
-| QM-70 | Reproducible release build. Limit identical SHA-256 | harness | `repro` | SQ-20 |
-| QM-71 | Threat model currency: a change in a trust-boundary path changes its `THREATS.md` entry. Named enforcing tests exist | harness | `threats` | M1 |
-| QM-72 | Secret canary in logs, traces and errors. Limit 0 hits | integration test | `test`, `test-all` | M1 |
-| QM-140 | Licence statement: root `LICENSE` files match the workspace SPDX expression. Every manifest inherits `license`. `REUSE.toml` covers every tracked file. Vendored and generated paths have their own annotation | harness | `licensing` | ADR |
-| QM-141 | Each release archive includes third-party notices. Use the locked graph for that binary, target and feature set. Include each bundled component outside the pack. Limit 0 crates or components missing | pack notices tool. Own check (rust: cargo-about, harness) | `notices` | SQ-33 |
+| QM-63 | Cooldown: config value, age of new lockfile entries, no committed override. Limit 7 days | package manager, harness | `cooldown` | M1 (config), SQ-08 and SQ-26 (age) |
+| QM-64 | Advisories on a fresh database | advisory tool | `audit` | M1 |
+| QM-65 | Secrets in staged changes and in history. Limit 0 outside the allowlist | Kingfisher, no validation | `secrets` | SQ-07 |
+| QM-66 | Workflow findings at the regular persona (limit 0), actions pinned by full SHA (100 percent), no stored registry token | zizmor, offline | `workflows` | M1 |
+| QM-67 | Unsafe and unmaintained dependencies, libyears, counts, new names within distance 2 of another | health tools | `deps-health` | never |
+| QM-69 | Release artifacts: clean dependency list, complete SBOM, verified attestation | release tools | `release-verify` | the first release |
+| QM-70 | Two release builds have the same SHA-256 | harness | `repro` | SQ-20 |
+| QM-71 | A trust-boundary change updates its `THREATS.md` entry. Named tests exist | harness | `threats` | M1 |
+| QM-72 | Secret canary in logs, traces and errors. Limit 0 | tests | `test`, `test-all` | M1 |
+| QM-140 | `LICENSE` files match the SPDX expression, manifests inherit it, `REUSE.toml` covers every tracked file | harness | `licensing` | ADR |
+| QM-141 | Crates and bundled components without a notice in a release archive. Limit 0 | notices tool | `notices` | SQ-33 |
 
 ### 3.8 Performance and size
 
-Counts determine the gate result because they remain stable on shared runners. Wall time is report only.
-
-These checks cover PERF-02, PERF-04, PERF-05, PERF-06, PERF-07. The owner adds a project row for the PERF-07 startup budget.
-
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-73 | Instruction count per benchmark against the default branch, same runner. Limit start 3 percent, set from noise | pack count harness (rust: Gungraun, Linux CI only) | `perf-counts` | SQ-09 |
-| QM-74 | Required benchmarks present. Drops over 20 percent flagged. Limit 100 percent of `harness/perf.toml` IDs | harness | `perf-counts` | SQ-09 |
-| QM-75 | Heap blocks and bytes per scenario. Zero allocations in hot paths | counting allocator tests | `perf-heap` | ADR |
-| QM-76 | Stripped binary size per shipped target, default and full feature builds | harness | `binary-size` | ADR |
-| QM-79 | Wall-time benchmarks, request latency percentiles, peak RSS, build times, generated code size, size by unit | pack timing harness, pack size tools, pack build timings, pack package manager. Own check (rust: Criterion, harness driver, hyperfine, Cargo timings, cargo-llvm-lines, cargo-bloat) | `perf-wall` | never |
+| QM-73 | Instructions per benchmark against the default branch. Start value 3 percent, set from noise | counts | `perf-counts` | SQ-09 |
+| QM-74 | Benchmarks of `harness/perf.toml` present, limit 100 percent. Drops over 20 percent flagged | harness | `perf-counts` | SQ-09 |
+| QM-75 | Heap blocks and bytes per scenario, zero in hot paths | allocator tests | `perf-heap` | ADR |
+| QM-76 | Stripped binary size per target, default and full features | harness | `binary-size` | ADR |
+| QM-79 | Wall time, latency percentiles, peak RSS, build times, generated code size, size by unit | timing tools | `perf-wall` | never |
 
 ### 3.9 Docs, prose, CLI output and logs
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-82 | Local links, heading anchors and backticked paths resolve. No two paths differ only by case. No file named `agents.md` in another case. lychee fetches outside links in the scheduled tier | harness. Lychee | fast (local), scheduled (outside, job summary and issue when enabled) | gate | 0 | `links` |
-
-Reviewers identify links that authors delete instead of repairing.
+| QM-82 | Broken local links, heading anchors and backticked paths, paths that differ only by case. Outside links in the scheduled tier | harness, lychee | fast (local), scheduled (outside) | gate | 0 | `links` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
 | QM-80 | Markdown lint | rumdl | `markdown` | M1 |
 | QM-81 | Spelling | typos-cli | `spelling` | M1 |
-| QM-86 | Freshness: overdue research recheck dates, plans with no progress entry, stale doc symbols, untouched mapped docs. Limit plans 14 days | harness | `freshness` | ADR (doc-map part, after M1). Never (dates) |
-| QM-87 | CLI cases: each subcommand has a help case, an error case and a `--json` case. `NO_COLOR` and no-TTY cases exist. Limit 100 percent of subcommands | pack CLI case tool. Own check (rust: harness with trycmd) | `cli-cases` | M1 |
-| QM-89 | Error message style | pack parser and project check (rust: syn harness) | `error-style` | SQ-10 |
-| QM-90 | Log event schema | pack parser and project check (rust: syn harness) | `log-schema` | SQ-10 |
-| QM-132 | Error-code registry: every code string in source is in `contracts/error-codes.toml`. No entry removed, renamed or given a new kind. Retired codes stay | pack parser and project check (rust: syn harness) | `error-codes` | ADR |
-| QM-148 (**Proposed**) | Narration phrases in added comment lines | harness over the SQ-42 comment scanner | `comments` | the comment calibration spike (SQ-56) |
-| QM-149 (**Proposed**) | Banners and block comments in source files | harness over the SQ-42 comment scanner | `comments` | M1 |
-| QM-150 (**Proposed**) | Echo comments and two-word comments | harness over the SQ-42 comment scanner | `comments` | the comment calibration spike (SQ-56) |
-| QM-151 (**Proposed**) | Plain comment density per function. Comment lines removed where code stayed. Limit start value 0.25, no evidence | harness over the SQ-42 comment scanner | `comments` | never |
-| QM-152 (**Proposed**) | Doc summary shape: one sentence, ends with a period, plural heading names, exact echo of the item name, length | harness over the SQ-42 comment scanner | `doc-shape` | M1 (sentence, period, headings). The comment calibration spike, SQ-56 (exact echo). ADR after the M1 baseline (length) |
-| QM-153 (**Proposed**) | Doc summary echo ratio and imperative first word. Limit echo ratio above 0.5 | harness over the SQ-42 comment scanner | `doc-shape` | the comment calibration spike, SQ-56 (echo). Never (first word) |
-| QM-203 (**Proposed**) | Doc and harness data file names that break the name rule. Limit 0 outside the fixed names | harness over `git ls-files` | `file-names` | M1 |
-| QM-204 (**Proposed**) | Escape bytes in `NO_COLOR` and no-TTY CLI transcripts, and progress text on stdout | pack CLI case tool. Own check (rust: harness with trycmd) | `cli-cases` | M1 |
-| QM-205 (**Proposed**) | Incident notes: required parts, and the named regression test exists. Limit 0 missing parts | harness | `incidents` | the first release |
+| QM-86 | Overdue recheck dates, plans with no progress entry for 14 days, stale doc symbols, untouched mapped docs | harness | `freshness` | ADR, after M1 (doc map). Never (dates) |
+| QM-87 | Subcommands with a help, an error, a `--json`, a `NO_COLOR` and a no-TTY case. Limit 100 percent | CLI cases | `cli-cases` | M1 |
+| QM-89 | Error message style | parser | `error-style` | SQ-10 |
+| QM-90 | Log event schema | parser | `log-schema` | SQ-10 |
+| QM-132 | Code strings missing from `contracts/error-codes.toml`, entries removed, renamed or given a new kind | parser | `error-codes` | ADR |
+| QM-148 (**Proposed**) | Narration phrases in added comments | SQ-42 scanner | `comments` | SQ-56 |
+| QM-149 (**Proposed**) | Banners and block comments | SQ-42 scanner | `comments` | M1 |
+| QM-150 (**Proposed**) | Echo comments and two-word comments | SQ-42 scanner | `comments` | SQ-56 |
+| QM-151 (**Proposed**) | Comment density per function (start value 0.25, no evidence), comments removed where code stayed | SQ-42 scanner | `comments` | never |
+| QM-152 (**Proposed**) | Doc summary: one sentence, final period, plural headings, no echo of the name, length | SQ-42 scanner | `doc-shape` | M1 (sentence, period, headings). SQ-56 (echo). ADR after the M1 baseline (length) |
+| QM-153 (**Proposed**) | Doc summary echo ratio above 0.5, imperative first word | SQ-42 scanner | `doc-shape` | SQ-56 (echo). Never (first word) |
+| QM-203 (**Proposed**) | Doc and harness data file names that break the name rule. Limit 0 | harness | `file-names` | M1 |
+| QM-204 (**Proposed**) | Escape bytes in `NO_COLOR` and no-TTY transcripts, progress text on stdout | CLI cases | `cli-cases` | M1 |
+| QM-205 (**Proposed**) | Incident notes with a missing part or regression test. Limit 0 | harness | `incidents` | the first release |
 
 ### 3.10 Git, pull requests and review
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-91 | Commit header matches `type(scope)!: summary`. `docs` and `chore` never touch `[commits] code_globs`. No merge commit, from the merge base to the head | git harness | fast | gate | header 72 characters. Trailer at least 8 words, 0 merge commits | `commits` |
-| QM-91.trailers | The [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers) trailer rules of QM-91: each checked trailer value has at least 8 words and is not made of blocklist words. A checked trailer key outside the trailer block is a finding. The `commit-msg` hook prints each finding and still passes | git harness | fast | report | trailer at least 8 words, inside the trailer block | `commits` |
-
-A missing or empty required `Harness-change:` trailer fails QM-91.
-Other trailer findings appear in the `QM-91.trailers` report.
-`commits` accepts a COMPAT-01 surface ID in `Api-change:`.
-
-Reviewers read each trailer and check `fix` commits for breaking changes.
-The Rust pack plans a semantic version check (QM-37).
+| QM-91 | Commit header `type(scope)!: summary`, no `docs` or `chore` commit on `[commits] code_globs`, no merge commit, required `Harness-change:` trailer present | git harness | fast | gate | header 72 characters, trailer at least 8 words, 0 merge commits | `commits` |
+| QM-91.trailers | Other [GIT-02](git-review.md#git-02-the-body-says-why-and-carries-the-required-trailers) trailer values that are too short, made of blocklist words or outside the trailer block | git harness | fast | report | trailer at least 8 words, inside the trailer block | `commits` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
 | QM-92 | Pull request size | harness | `pr-size` | M1 |
-| QM-93 | Pull request evidence: body rules, judgment checklist answered. Limit 0 failed rules | harness | `pr-evidence` | M1 |
-| QM-94 | `CODEOWNERS` covers every protected path. No dead pattern. Limit 0 gaps | harness | `codeowners` | M1 |
-| QM-95 | Review and delivery report: review coverage, veto rate, useful comments, change entropy per pull request, adapted DORA five | harness with `gh` | `review-report` | never |
-| QM-160 (**Proposed**) | Reviewer output form. Check grammar, label and severity pairs, known rule ID and `Review:` SHA range. A gate rule requires blocker severity. Verify the file, lines, evidence and counts. Report part: a cited QM ID is checked at report until the QM parse has a stage field. Size parts: quote length, finding size and count | harness | `review-format` | SQ-45, then M1 (exact parts). A QM parse with a stage field (cited QM ID part). Never (size parts) |
-| QM-161 (**Proposed**) | Author replies. Exact parts: one reply per blocker and major, reply grammar, `Fixed in` commit in range and not a merge, issue key not the pull request's own. Report parts: fix touches the finding's path, reason length, open blockers | harness, CI only | `review-replies` | SQ-45, then M1 (exact parts). Never (report parts) |
-| QM-208 (**Proposed**) | `CHANGELOG.md` changed in a pull request that the release tool did not open. Limit 0 changed lines | harness with git, CI only | `changelog` | M1 |
-| QM-209 (**Proposed**) | Tangle signal: units per commit outside the cross-cutting scopes. Limit flag above 1 unit | harness | `commits` | ADR, after the M1 baseline |
-| QM-210 (**Proposed**) | Reviewer catch rate on the SQ-14 seeded diffs, rerun on each reviewer prompt change. Limit none until a baseline. ADR sets the floor | harness over the SQ-14 eval | `reviewer-eval` | SQ-14 and SQ-57, then ADR |
+| QM-93 | Failed pull request body rules, checklist answered. Limit 0 | harness | `pr-evidence` | M1 |
+| QM-94 | Protected paths missing from `CODEOWNERS`, dead patterns. Limit 0 | harness | `codeowners` | M1 |
+| QM-95 | Review coverage, veto rate, useful comments, change entropy, adapted DORA five | harness | `review-report` | never |
+| QM-160 (**Proposed**) | Reviewer output form: severity, rule ID, SHA range, file, lines, evidence. A gate rule needs blocker severity | harness | `review-format` | SQ-45, then M1 (exact parts). A QM parse with a stage field (cited QM ID). Never (sizes) |
+| QM-161 (**Proposed**) | Author replies: one per blocker and major, with a fix commit in range or an issue key | harness | `review-replies` | SQ-45, then M1 (exact parts). Never (fix path, reason length, open blockers) |
+| QM-208 (**Proposed**) | `CHANGELOG.md` lines changed outside a release tool pull request. Limit 0 | git harness | `changelog` | M1 |
+| QM-209 (**Proposed**) | Units per commit outside the cross-cutting scopes. Flag above 1 | harness | `commits` | ADR, after the M1 baseline |
+| QM-210 (**Proposed**) | Reviewer catch rate on seeded diffs, per reviewer prompt change. No limit until a baseline | SQ-14 eval | `reviewer-eval` | SQ-14 and SQ-57, then ADR |
 
 ### 3.11 Harness and agent process
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-96 | Line counts of the root `AGENTS.md` and `CLAUDE.md`, of their Safety section and of each nested `AGENTS.md`. Sections in order. No repeated line. An `AGENTS.override.md` anywhere | harness | fast | gate | 100 lines. Safety at most 20 lines. Nested `AGENTS.md` at most 40 lines | `agents-md` |
-| QM-100 | Each step reports `examined`. Zero or no count prints `UNKNOWN` and fails ([HAR-09](harness.md#har-09-a-step-that-examined-nothing-fails)) | `verify` | every tier | gate | examined above 0 | every step |
-| QM-103 | Wall time per tier and per step, warm cache ([section 4.1](#41-tier-budgets-qm-103)) | `verify` | every tier | report | the tier budgets | every tier |
-| QM-108 | Paths under `.worktrees/`, `.harness/` or `.artifacts/` in the diff. An ADR whose status moves to Accepted without the owner's approval of the head commit | harness with `gh`, merge-base build | full, CI | gate | 0 local-state paths, 0 ADRs moved to Accepted without approval | `protected-diff` |
-| QM-108.unapproved | A path that [harness.md section 8](harness.md#8-protected-files) protects, changed with no code owner's approval of the head commit | harness with `gh`, merge-base build | full, CI | report | none. List protected changes for PR review | `protected-diff` |
-| QM-108.core | A core path of [harness.md section 12.1](harness.md#121-merge-base-checks) changed in a CI pull request run with no owner approval of the head commit | harness with `gh`, merge-base build | full, CI | report | none. List core changes for PR review | `protected-diff` |
-| QM-108.core-local | A protected or core path changed in a run with no approval to read, such as a local run | harness with `gh`, merge-base build | full, CI | report | none. A run with no approval to read lists protected and core changes with the next step | `protected-diff` |
-| QM-108.approved | Protected-diff findings that a code owner's approval of the head commit passed | harness with `gh`, merge-base build | full, CI | report | none. Listed for the owner | `protected-diff` |
-
-For QM-100, a narrower input glob requires a protected change to `harness/gates.toml`.
-QM-108 compares Git trees for all edits. Installed projects use the pinned runner.
+| QM-96 | Lines of the root `AGENTS.md` and `CLAUDE.md`, of Safety and of each nested `AGENTS.md`. Section order, repeated lines, an `AGENTS.override.md` | harness | fast | gate | 100 lines. Safety at most 20 lines. Nested `AGENTS.md` at most 40 lines | `agents-md` |
+| QM-100 | The `examined` count of each step (HAR-09) | `verify` | every tier | gate | above 0 | every step |
+| QM-103 | Wall time per tier and per step, warm cache | `verify` | every tier | report | [section 4.1](#41-tier-budgets-qm-103) | every tier |
+| QM-108 | Committed `.worktrees/`, `.harness/` or `.artifacts/` paths. An ADR moved to Accepted without the owner's approval of the head commit | harness | full, CI | gate | 0 paths, 0 ADRs | `protected-diff` |
+| QM-108.unapproved | A [protected path](harness.md#8-protected-files) changed with no code owner's approval of the head commit | harness | full, CI | report | none | `protected-diff` |
+| QM-108.core | A [core path](harness.md#121-merge-base-checks) changed in a CI pull request run with no such approval | harness | full, CI | report | none | `protected-diff` |
+| QM-108.core-local | A protected or core path changed in a run with no approval to read | harness | full, CI | report | none | `protected-diff` |
+| QM-108.approved | Findings that such an approval passed | harness | full, CI | report | none | `protected-diff` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
 | QM-97 | Skill limits | harness | `skills` | M1 |
-| QM-98 | Doc formats: ADRs, plans, research notes, placeholders, gitignore, shared agent files. Research recheck date at most 6 months after the note date | harness | `adr`, `plans`, `research`, `placeholders`, `gitignore`, `shared-agent-files` | M1 |
+| QM-98 | Formats of the files that the steps name. Research recheck date at most 6 months after the note date | harness | `adr`, `plans`, `research`, `placeholders`, `gitignore`, `shared-agent-files` | M1 |
 | QM-105 | Changed files outside the plan's `Paths:` list | harness | `scope` | ADR, after M1 |
-| QM-107 | History: churn, hotspots, cross-unit change coupling, agent code no human reviewed | kimun after SQ-17, or harness over `git log` | `history` | never |
+| QM-107 | Churn, hotspots, cross-unit change coupling, agent code no human reviewed | kimun after SQ-17, or harness | `history` | never |
 
 ### 3.12 Single purpose proxies
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-113 | Public items per module. Limit start value 20, no evidence | pack parser and project check (rust: syn harness) | `single-purpose` | never. Ratchet after M1 |
-| QM-114 | Fan-out: `use` items per module that name other project modules | pack parser and project check (rust: syn harness) | `single-purpose` | never. Ratchet after M1 |
+| QM-113 | Public items per module. Start value 20, no evidence | parser | `single-purpose` | never. Ratchet after M1 |
+| QM-114 | `use` items per module that name other project modules | parser | `single-purpose` | never. Ratchet after M1 |
 
 ### 3.13 Design records
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-162 (**Proposed**) | Hits of T1, T2, T5 and T6 with no resolving `Design:` trailer. Report: `Design: none` count, old-record pairings, and lines T3, T4, R1 and R2. Limit 0 unresolved. Report lines have no limit | pack package metadata. Own check (rust: harness with cargo_metadata and git) | `design-trigger` | SQ-46 (triggers). Never (report lines) |
-| QM-163 (**Proposed**) | Design section parts, two or more alternatives with a reason line, Quality goals IDs that resolve. Reason line length | harness | `plans` | M1 (parts and IDs). ADR (length) |
-| QM-164 (**Proposed**) | ADR driver coverage: driver IDs listed, each option's pros and cons name every driver ID, the outcome cites at least one driver ID. Limit 0 gaps | harness | `adr` | never. It proves shape only |
-| QM-165 (**Proposed**) | ADR graph: two-way supersede links, no reused number, no ADR file deleted against the merge base, an Accepted ADR changed only in its status line | harness with git | `adr` | M1 |
-| QM-166 (**Proposed**) | `check:` confirmations that do not resolve to a step and a fitness row with a planted-fault test. Steps removed while an Accepted ADR names them. `manual:` share. Limit 0 unresolved. Share has no limit | harness | `fitness` | M1 (resolution). Never (share) |
-| QM-168 (**Proposed**) | Erosion share per unit and per pull request | pack metrics tool (rust: bca) | `complexity` | never |
+| QM-162 (**Proposed**) | Hits of a [design trigger](design.md#11-design-triggers) with no resolving `Design:` trailer. Limit 0 | harness | `design-trigger` | SQ-46 (triggers). Never (report lines) |
+| QM-163 (**Proposed**) | Design section parts, two or more alternatives with a reason, resolving goal IDs | harness | `plans` | M1 (parts, IDs). ADR (reason length) |
+| QM-164 (**Proposed**) | ADR driver IDs that an option or the outcome does not name. Limit 0 | harness | `adr` | never. It proves shape only |
+| QM-165 (**Proposed**) | ADR graph: two-way supersede links, no reused number or deleted file, an Accepted ADR changed only in its status line | git harness | `adr` | M1 |
+| QM-166 (**Proposed**) | ADR `check:` confirmations without a live step and planted-fault test (limit 0), `manual:` share | harness | `fitness` | M1. Never (share) |
+| QM-168 (**Proposed**) | Erosion share per unit and per pull request | metrics | `complexity` | never |
 
 ### 3.14 Clarity
 
-Packs define **Proposed** `clarity` rows QM-169 to QM-173 and their parts.
-Record exceptions in `harness/architecture.toml` under `clarity_allow` ([section 1.9](#19-allow-list-schema)).
+Packs hold the **Proposed** rows QM-169 to QM-173, with exceptions in `harness/architecture.toml` under `clarity_allow` (section 1.9).
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-174 (**Proposed**) | Bare numeric literals per unit | pack parser and project check (rust: syn harness) | `clarity` | never |
+| QM-174 (**Proposed**) | Bare numeric literals per unit | parser | `clarity` | never |
 
 ### 3.15 Design patterns
 
-Packs define **Proposed** `patterns` rows QM-175 to QM-183.
+Packs hold the **Proposed** rows QM-175 to QM-183.
 
 ### 3.16 Data structures
 
-Packs define **Proposed** data structure rows QM-184 to QM-186 and QM-212.
+Packs hold the **Proposed** rows QM-184 to QM-186 and QM-212.
 
 ### 3.17 Algorithms
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |
-| QM-188 (**Proposed**) | Functions in scope with no `# Complexity` section or no `O(` token. A doc class that differs from its scaling entry. A hot-path entry with no function | pack parser and project check (rust: syn harness) | `complexity-docs` | M1 |
-| QM-189 (**Proposed**) | Ir ratio r = Ir(8N) / Ir(N) per `scaling` entry, for the typical pair and the worst-case pair. A "fits a lower class" line | pack count harness (rust: Gungraun, Linux CI only) | `perf-scaling` | SQ-53, then ADR |
-| QM-190 (**Proposed**) | Peak live bytes ratio and block ratio at N and 8N per `scaling` entry. Limit same class limits as QM-189 | counting allocator tests | `perf-heap` | ADR |
-| QM-191 (**Proposed**) | Any `disallowed_methods` expect whose reason has no prefix from [section 1.10](#110-reason-grammar-for-disallowed-lint-expects). A `bound:` const that does not resolve. A `once:` call inside a loop in its own item. Report part: a `bound:` const that no comparison in the function uses. A `once:` helper called from a loop | pack parser and project check (rust: syn harness) | `bound-reasons` | M1 (gate part), after the owner settles the missing prefixes. SQ-54 (report part) |
-| QM-192 (**Proposed**) | Loop-aware idiom findings of DES-17. Hand-written algorithm hints | pack parser and project check (rust: syn harness) | `algo-lint` | SQ-54, then ADR |
-| QM-193 (**Proposed**) | Batch scenarios in `call_bounds` with no call-count test, or with a test that writes the bound as a literal | pack parser and project check (rust: syn harness) | `call-counts` | M1 |
-| QM-194 (**Proposed**) | A per-item `.await` inside a loop body or an adapter closure | pack parser and project check (rust: syn harness) | `algo-lint` | SQ-54, then ADR |
-| QM-195 (**Proposed**) | Algorithms modules with no model property test. Model code that names the module under test | pack parser and project check (rust: syn harness) | `input-tests` | M1 |
+| QM-188 (**Proposed**) | Functions in scope without a `# Complexity` section and `O(` class that agree with the scaling entry | parser | `complexity-docs` | M1 |
+| QM-189 (**Proposed**) | Instructions at 8N over N per `scaling` entry, typical and worst case | counts | `perf-scaling` | SQ-53, then ADR |
+| QM-190 (**Proposed**) | Peak live bytes and blocks at 8N over N, with the class limits of QM-189 | allocator tests | `perf-heap` | ADR |
+| QM-191 (**Proposed**) | A `disallowed_methods` expect without a [prefix](#110-reason-grammar-for-disallowed-lint-expects), an unresolved or unused `bound:` constant, a `once:` call in a loop | parser | `bound-reasons` | M1 (gate part), after the owner settles the missing prefixes. SQ-54 (report part) |
+| QM-192 (**Proposed**) | Loop-aware idiom findings of DES-17, hand-written algorithm hints | parser | `algo-lint` | SQ-54, then ADR |
+| QM-193 (**Proposed**) | Batch scenarios in `call_bounds` with no call-count test or a literal bound | parser | `call-counts` | M1 |
+| QM-194 (**Proposed**) | A per-item `.await` in a loop or an adapter closure | parser | `algo-lint` | SQ-54, then ADR |
+| QM-195 (**Proposed**) | Algorithms modules with no independent model property test | parser | `input-tests` | M1 |
 
-## 4. Tier budgets and output budgets
+## 4. Tiers
 
 ### 4.1 Tier budgets (QM-103)
 
 Only this table defines where tiers run.
 
-| Tier | Runs | Network | Budget | Report target |
-| --- | --- | --- | --- | --- |
-| fast | agent loop, CI on push. A `--pre-commit` run has only its in-process checks and format steps | none | under 3 minutes warm | 30 seconds for a one-unit change |
-| full | CI on each pull request, required to merge. A local run is optional | registry, plus pinned CI-only packages for `defer_to_ci` steps | under 15 minutes | none |
-| scheduled | nightly CI, weekly jobs, release tags | yes | none | none |
+| Tier | Runs | Network | Budget |
+| --- | --- | --- | --- |
+| fast | agent loop, CI on push | none | under 3 minutes warm, target 30 seconds for a one-unit change |
+| full | CI on each pull request, required to merge | registry, pinned CI-only packages for `defer_to_ci` steps | under 15 minutes |
+| scheduled | nightly CI, weekly jobs, release tags | yes | none |
 
-QM-103 compares elapsed time per tier and step with the budgets. Excess time is report only.
-A [harness timeout](harness.md#33-verify-fast-and-verify-full) fails the run. The protected file `harness/gates.toml` assigns steps to tiers.
-
-On success, `verify` prints a summary. Notes can add lines.
-On failure, it prints at most [40 lines](harness.md#33-verify-fast-and-verify-full).
+Only a [timeout](harness.md#33-verify-fast-and-verify-full) fails the run, never a missed budget.
 
 ### 4.2 Scheduled steps
 
-At installation, the core pack supplies one scheduled step. For QM-82, the `links-online` step uses lychee to check external links.
-Failures do not block pull requests. See [the reporting rules](harness.md#7-quality-gate).
-With `--ci`, timeouts with no error give a REPORT row, because a timeout does not show a dead link. Check a repeated row by hand.
+The core pack supplies `links-online` (QM-82). With `--ci`, timeouts and no error give a REPORT row.
 
 ## 5. Ratchet files
 
-Each [ratchet file](harness.md#101-how-the-ratchet-works) comes with its step.
+Each [ratchet file](harness.md#10-debt-ratchet) in `harness/ratchets/` comes with its step: `file-size.toml` (QM-14), `debt-marks.toml` (QM-27, QM-29), `duplication.toml` (QM-23), `suppressions.toml` (QM-42, QM-61, pack QM-39, QM-68, QM-109), `coverage.toml` (QM-53), `mutation.toml` (QM-50) and `arch.toml` (QM-35).
 
-| File | Holds | Rows |
-| --- | --- | --- |
-| `harness/ratchets/file-size.toml` | code-line count of each file over the QM-14 fail limit | QM-14 |
-| `harness/ratchets/debt-marks.toml` | `debt:` suppression count per lint, total debt markers | QM-29, QM-27 |
-| `harness/ratchets/duplication.toml` | duplicated-token share and clone count | QM-23 |
-| `harness/ratchets/suppressions.toml` | escape-hatch counts per kind and unit: zero-assert tests, deny policy skip entries, and the pack's own hatches (rust: `ignore` doc examples, cargo-vet exemptions, QM-109 expects) | QM-42, QM-61, and pack rows QM-39, QM-68, QM-109 |
-| `harness/ratchets/coverage.toml` | line coverage per unit | QM-53 |
-| `harness/ratchets/mutation.toml` | mutation score per unit | QM-50 |
-| `harness/ratchets/arch.toml` | coupling values and SDP violations per unit | QM-35 |
+The project's ratchet step adds one JSON line per changed value to `docs/quality/history.jsonl`. A tool upgrade resets each ratchet whose value changes.
 
-Heap bounds (QM-75) use `harness/perf.toml` outside the ratchets.
-
-## 6. Quality history
-
-`docs/quality/history.jsonl` holds one JSON line per changed ratchet value. The project's own ratchet step writes it.
-There is no scorecard file.
-
-### 6.1 Rules
-
-1. Exclude report values from the agent's success signal.
-2. A tool upgrade requires a protected edit to `harness/tools.toml`. The upgrade resets each ratchet whose value changes.
-
-## 7. Rows in language packs
-
-Pack supplements own these IDs. Never reuse them here.
+## 6. Rows in language packs
 
 | IDs | Pack |
 | --- | --- |
-| QM-01 to QM-09, QM-13, QM-19, QM-20, QM-25, QM-26 | rust (`packs/rust/standards/quality-measures.md`) |
-| QM-33, QM-34, QM-36, QM-37, QM-39, QM-54, QM-58, QM-68 | rust |
-| QM-78, QM-84, QM-85, QM-109, QM-130, QM-133, QM-137 | rust |
-| QM-169 to QM-173, QM-175 to QM-186, QM-196 to QM-199, QM-201, QM-212 | rust |
+| QM-01 to QM-09, QM-13, QM-19, QM-20, QM-25, QM-26, QM-33, QM-34, QM-36, QM-37, QM-39, QM-54, QM-58, QM-68, QM-78, QM-84, QM-85, QM-109, QM-130, QM-133, QM-137, QM-169 to QM-173, QM-175 to QM-186, QM-196 to QM-199, QM-201, QM-212 | rust (`packs/rust/standards/quality-measures.md`) |
 
-## 8. Not in the template
+## 7. Not in the template
 
-These measures belong to the source product. Keep their IDs unused.
-
-| ID | Why |
+| IDs | Why |
 | --- | --- |
-| QM-59 | Protocol conformance suite of one product. |
-| QM-60 | Generated SDK type checks of one product. |
-| QM-77 | Startup budget of one product's binary. PERF-07 asks the project for its own row. |
-| QM-88 | One product's exit code table. |
-| QM-131 | Shutdown order of one product's daemon and gateway. |
-| QM-134 | Contract snapshots of one product's surfaces. |
-| QM-136 | Target support tiers of one product. |
-| QM-138 | Telemetry privacy test with one product's fixture. |
-| QM-139 | Telemetry schema of one product. |
-| QM-167 | One product's architecture crate block. |
-| QM-206 | One product's config reference. |
+| QM-59, QM-60, QM-77, QM-88, QM-131, QM-134, QM-136, QM-138, QM-139, QM-167, QM-206 | Each measured one product. |

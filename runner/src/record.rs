@@ -1,4 +1,4 @@
-//! The record every gate step reports (harness.md section 6, "What every step reports").
+//! The record every gate step reports.
 
 use serde::{Deserialize, Serialize};
 

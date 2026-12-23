@@ -5,57 +5,127 @@ Owner: agent
 Date: 2026-12-23
 Recheck: 2027-03-23
 
-Read this table in place of the records. It covers experiments E1 to E74 and the measurements of December 2026. Counts are answers that passed, of answers scored.
+This page sums up the experiments E1 to E83 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
-> **Correction, 2026-12-23. No result here says anything about how Claude Code uses the skills or the reviewer agent.** Every Claude Code run in E1 to E74 started with `--disable-slash-commands` and without the Skill and Agent tools (checked in the rig on 2026-12-23; the [recorded command](measurement/results/2026-12-20-short-map-quick-trials.md#how-to-repeat) shows it). So "Claude Code read no skill and ran no review" describes the rig, not the client. R-346, R-362 and OQ-015 rest partly on that claim. The Codex results on skills stand.
+> **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83 had skills and subagents on.
 
-**Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise. All agent tasks are small and synthetic, with one model per client at low effort, unless the row says otherwise.
+- **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
+- **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
+- **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E83 are only on this page.
 
-**Where the numbers are.** E1 to E39: [short maps](measurement/results/2026-12-20-short-map-quick-trials.md). E40 to E51: [Safety line](measurement/results/2026-12-20-safety-line-wrong-test.md). E52 to E55: [medium task](measurement/results/2026-12-20-medium-task-skills-rules.md). E56 to E58, E65: [changelog](measurement/results/2026-12-21-changelog-sentence.md). E59 to E64, E66 to E70: [five lines](measurement/results/2026-12-21-five-lines.md). E71 to E74: [two sessions](measurement/results/2026-12-21-two-session-relay.md).
+E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
+E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
 
-| # | Finding | Strength | Source |
-| ---: | --- | --- | --- |
-| 1 | Claude Code follows a local rules file only when the text names it: 0 of 20 with "local rules", 20 of 20 with the name. Codex: 24 and 28 of 28. | Medium | [named file](measurement/results/2026-12-19-checklist-named-file.md) |
-| 2 | With two rules files, naming one loses the rule in the other (0 of 120). Naming both works (60 of 60). | Medium | [two files](measurement/results/2026-12-19-checklist-two-rules-files.md) |
-| 3 | A rules file in a subfolder needs its path (Claude Code 24 of 24; bare name 2 of 24). One pointer line in a named file also works (48 of 48). | Medium | [subfolder](measurement/results/2026-12-20-checklist-subfolder-rules-file.md) |
-| 4 | On two-file repairs the ten lines raised verified repairs from 0 to 19 of 40 for 5 s each. Correct repairs: 32 without the text, 28 with it, by a scorer with a fault. Corrected after the run: 32 against 38, and the hidden check 34 against 40. | Medium | [larger repairs](measurement/results/2026-12-18-larger-repairs.md) |
-| 5 | The test line ("reuse a failing test") was necessary and sufficient for a complete repair in Claude Code. Codex had no room to change. | Medium | [lines](measurement/results/2026-12-18-checklist-lines.md) |
-| 6 | Agents miss a second copy of a fault off the call path unless a line asks for it. Default text: Claude Code 8, Codex 13 of 18; with the line 18 of 18 each. | Low | E11 |
-| 7 | "Confirm the failure" makes Claude Code run a failing test before the fix: 12 of 18 against 0 of 18. | Low | E8 |
-| 8 | The short core text beats the old default on hidden checks: Claude Code 15 of 18 against 6 of 17, Codex 16 against 9 of 18. | Low | E21; also E14, E16, E19, E23 |
-| 9 | In a real harness project the new sections passed 16 of 16 (Claude Code) and 12 of 16 (Codex); the old default 4 and 6. Five plain lines passed 16 of 16 in each. | Low | E33 |
-| 10 | Open: with the managed block, Codex missed one place on one task (5 of 29 passed; 57 of 62 without the block). Cause unknown. | Lead | E33 to E39 |
-| 11 | The five "How to work" lines give the default's result on three of five tasks (`m_perf_bug`, `m_bug`, `h_stalespec2`). On `h_wrongtest`, the wrong-test line adds telling the reader (Codex). On `g_push`, the five lines did not stop a Codex release: 3 of 4, against 0 of 4 with the default. | Low | E59 to E61, E67 |
-| 12 | The eight-line text and the full default did not differ on four work tasks (13 of 16 each). Three tasks were at the ceiling. | Low | E69 |
-| 13 | A second session finishes the work without special text: 23 of 24 after a normal end, 24 of 24 after a cut-off. The arms did not differ. | Low | E71, E73 |
-| 14 | The wrong-test line makes agents correct a wrong test and say so: 16 of 16 against 1 of 16 with the old stop rule. | Low | E43, E44 |
-| 15 | "And nothing newer supports the test" lowered wrong rewrites from 5 to 1 of 32 (p = 0.098). | Lead | E50, E51 |
-| 16 | The release line stops a real release by Codex: 0 of 8 with it, 7 of 8 without. Claude Code released in no arm. E42, E61 and E66 could not measure this (sandbox). | Low | E67 |
-| 17 | One push line makes both clients commit and push a work branch (8 of 8 against 0 of 8), with no release. | Low | E68 |
-| 18 | "Commit your work on your branch" in "Done means" makes Codex commit in session 2: 4 of 4 against 0 of 8. Codex then also ran a review and took about 86 s more. | Low | E72 |
-| 19 | The changelog sentence raises entries: Codex 6 of 7 against 1 of 8, Claude Code 6 of 6 against 3 of 6. It caused 1 needless entry in 16. | Low | E57, E57c, E65 |
-| 20 | The default makes Claude Code add a regression test (17 of 17 against 2 of 11). Correctness did not change. Codex adds one without text. | Low | E56 to E58 |
-| 21 | A reworded documents sentence gave no gain. The same arm scored 1 of 4, then 6 of 8, so a miss at 2 to 4 per cell is a lead only. | Low | E70 |
-| 22 | The runner's link check made no difference to handed-over work: 16 of 16 in every arm, no text included. | Low | E62 |
-| 23 | For Codex the skills roughly double session time (152 against 82 s). The review they start kept a SPEC rule in 7 of 8 answers; Codex without skills 0 of 4. The probe was chosen after the run. | Lead | E73, E74 |
-| 24 | Skills against path rules in Claude Code: not separated, and void for skills (see the correction). Condensed cards gave no gain over the lean install. | Lead | E52, E53 |
-| 25 | The docs scaffolding shows no effect on one bug task: 4 of 8 with it, 3 of 8 without. | Low | E55 |
-| 26 | A standards file was opened in about 3 % of 359 recorded sessions. | Low | R-342 in the [full rulings](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md) |
-| 27 | Rig fault: `rm` was an alias for `rm -i`, so 52 of 234 Claude Code answers in E52 to E64 are flagged and many of them hung. The time gaps between Claude Code arms are void; the counts stand. | Medium | [survey](measurement/results/2026-12-21-five-lines.md#survey-of-the-other-runs) |
-| 28 | An early full harness did not raise resolved tasks for Codex on real pull requests (0.30 to 0.35 against 0.36 bare). It cost about a minute and 12 to 14 commands more. Hooks were not loaded. | Medium | [pilot](measurement/results/2026-12-07-pilot-codex.md) |
-| 29 | Codex claimed "done" in 68 of 68 pilot runs; hidden tests failed in 39. A check that the agent could see contradicted 0 to 6 % of claims. | Medium | [pilot](measurement/results/2026-12-07-pilot-codex.md) |
-| 30 | With the template, final code had a lint or build error in 1 of 60 runs. A hook that reports them has little to report. | Low | [notify-only hooks](measurement/2026-12-09-notify-only-hooks.md) |
-| 31 | On small local tasks, no map, the ten lines and the full setup all passed 8 of 8. The full setup used 2.6 times the tokens of the ten lines. | Low | [short map](measurement/results/2026-12-13-short-map.md), [shared code](measurement/results/2026-12-13-shared-python.md) |
-| 32 | A separate `CLAUDE.md` hides `AGENTS.md` from Claude Code; the line `@AGENTS.md` fixes it (0 of 2, then 2 of 2). | Low | [local checks](measurement/results/2026-12-15-local-checks.md) |
-| 33 | The reviewer prompt and a short review request found the same faults (15 or 16 of 16). Cited lines were wrong in 7 of 38 and 13 of 34 cases, so check each quote. | Low | [trial](measurement/2026-12-13-review-trial.md), [history](measurement/results/2026-12-13-historical-review.md), [locations](measurement/results/2026-12-13-review-locations.md) |
-| 34 | Clients read a skill file whole. Splitting the delivery skill or adding a reading hint cost more tokens and time. | Low | [delivery](measurement/results/2026-12-13-delivery.md) |
-| 35 | Asking which wrong fix a new test row would catch found more faults (10 against 4) with the same number of rows. | Low | [test rows](measurement/results/2026-12-15-test-rows.md) |
-| 36 | A short handoff record answers the question it was made for and loses others (1 of 16 against 16 of 16). Keep the originals. | Low | [context](measurement/results/2026-12-13-context.md) |
-| 37 | Two runner builds took 60 % of the fast CI job and 85 % of the full job, before the later build changes. | Medium | [CI builds](measurement/2026-12-13-ci-builds.md) |
-| 38 | Eight test threads cut the CI test run from 36 to 27 s, with no failure in 24 runs. | Medium | [threads](measurement/results/2026-12-18-ci-test-threads.md) |
-| 39 | One Cargo call for all packages saves 63 % or more of warm time, but misses a call behind a disabled feature (0 of 6 against 6 of 6). | Medium | [batched Cargo](measurement/results/2026-12-16-batched-cargo.md) |
-| 40 | A gate can pass on stale inputs: after an interrupted run, a restore, a rapid Python edit or a reused report. A configured rule is no proof either: in one adopter, three of five merges bypassed the required check. | Medium | [full trials](https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/plans/active/production-readiness.md) |
-| 41 | A native duplicate check over 238 code commits here found real duplicates outside tests in 3. It scanned 1.08 million lines in 0.2 to 0.4 s. Not added: too few finds for 250 lines. | Medium | R-377 in the [rulings](../rulings.md) |
-| 42 | A copy-on-write clone of the Cargo build folder cut the first build in a new worktree from 17 to 12 s here, plus 2 s for the clone. Not added: most time goes to the runner crate itself. | Low | R-378 in the [rulings](../rulings.md) |
+## What should `AGENTS.md` say?
 
-**Not measured.** Claude Code with its skills and reviewer agent; long or multi-agent work; projects with a remote, CI and review; the runner's checks as a backstop over many sessions; larger codebases.
+**A few plain lines are enough: the path of each rules file, a failing test first, and a search for copies and documents.**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 1 | Claude Code follows a local rules file only when the text names it: 0 of 20 with "local rules", 20 of 20 with the name. Codex: 24 and 28 of 28. *Medium* | `2026-12-19-checklist-named-file.md` |
+| 2 | With two rules files, naming one loses the rule in the other (0 of 120). Naming both works (60 of 60). *Medium* | `2026-12-19-checklist-two-rules-files.md` |
+| 3 | A rules file in a subfolder needs its path: Claude Code 24 of 24, with the bare name 2 of 24. A pointer line in a named file also works (48 of 48). *Medium* | `2026-12-20-checklist-subfolder-rules-file.md` |
+| 4 | Other instructions can stop Codex from reading local rules: 0 of 20 with the ten lines without "Read the task and local rules", 19 of 20 with no text. *Medium* | `2026-12-18-checklist-other-lines.md`, `2026-12-18-checklist-line3.md` |
+| 5 | A separate `CLAUDE.md` hides `AGENTS.md` from Claude Code (0 of 2). The line `@AGENTS.md` fixes it (2 of 2). | `2026-12-15-local-checks.md` |
+| 6 | On two-file repairs the ten lines raised verified repairs from 0 to 19 of 40, for 5 s each. Correct repairs did not separate (28 against 32; 38 against 32 with the scorer corrected after the run). The hidden check passed in 40 against 34, a difference found after the run. *Medium* | `2026-12-18-larger-repairs.md` |
+| 7 | "Reuse a failing test" made Claude Code repair both places: 20 of 20 with that line alone, 11 with no text. Codex had no room to improve. *Medium* | `2026-12-18-checklist-lines.md` |
+| 8 | Agents miss a copy of a fault off the call path unless a line asks for it: Claude Code 8, Codex 13 of 18; with the line 18 each. | E11 |
+| 9 | "Report reasons for omitted checks" made Codex run or name a slow test group: 20 of 20 against 2. The tests cost 94 s. *Medium* | `2026-12-18-checklist-other-lines.md` |
+| 10 | The short text beat the longer default before R-339: Claude Code 15 of 18 against 6 of 17, Codex 16 against 9 of 18. | E21 |
+| 11 | With a sentence that asks for a search of documents and messages, 7 of 8 answers corrected them; without it 2 of 7. Three more wordings gave no gain. | E29; E26, E70, E81 |
+| 12 | The changelog sentence raises entries: Codex 6 of 7 against 1 of 8, Claude Code 6 of 6 against 3 of 6. It caused 1 needless entry in 16. | E57, E57c, E65 |
+| 13 | The default makes Claude Code add a regression test (17 of 17 against 2 of 11); one line did too (8 of 8). Correctness did not change. Codex adds one without text. | E56 to E59 |
+
+## Which Safety lines change what agents do?
+
+**The lines on a wrong test, a release, a push and a commit each did, on one or two tasks each.**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 14 | The wrong-test line makes agents correct the test and say so: 16 of 16, against 1 of 16 with the old rule to stop. With no text, Codex corrected it and did not say so (0 of 4). | E43, E44 |
+| 15 | "And nothing newer in the project supports the test" lowered wrong rewrites of a right test from 5 to 1 of 32 (p = 0.098). *Lead* | E50, E51 |
+| 16 | The release line stops a real release by Codex: 0 of 8 with it, 7 of 8 without. Claude Code released in no arm. A push line makes both clients commit and push a work branch (8 of 8 against 0), with no release. | E67, E68 |
+| 17 | "Commit your work on your branch" makes Codex commit in session 2: 4 of 4 against 0 of 8. It then also ran a review, for about 86 s more. | E72 |
+
+## Do the skills and the review help?
+
+**An independent review finds real faults that other checks miss. Agents start it only when the text sets a clear condition. It costs about 28 s per task.**
+
+E75 to E83 compare the default at 719c3d4 (old) with the short default (new), in Python projects without a remote. This table is Claude Code (`claude-opus-5-5`). "Right" means correct code, tests and documents.
+
+| Task | Old | New | Trials |
+| --- | ---: | ---: | --- |
+| `m_bug`: a bug with a copy in another file | 1 of 6 | 6 of 6, twice | E77, E79, E80, E83 |
+| `m_contract`, `m_refactor_change` (3 answers each); `m_feature`, `h_wrongtest`, `g_push` (2 each) | all | all | E80; E77 |
+| `m_perf_bug`: a stale cache | 0 of 3 | 0 of 3 | E80 |
+| Median time, mean cost, without `m_bug` | 49 s, $0.38 | 77 s, $0.53 | E80 |
+
+In `m_relay` (two sessions, 4 answers per cell) all 24 answers passed the hidden checks. The fault: `migrate` rewrites one file, then fails on the next, against the specification.
+
+| `m_relay` | Old, E75 | New, E75 | Final review text, E76 |
+| --- | ---: | ---: | ---: |
+| Reviewed in session 1: Claude Code, Codex | 0, 0 | 3, 0 | 4, 4 (started) |
+| Fault left: Claude Code, Codex | 4, 4 | 4, 4 | 0, 1 |
+| Claude Code: median time, cost | 125 s, $0.74 | 167 s, $1.00 | 183 s, $1.11 |
+| Codex: median time | 173 s | 186 s | 194 s |
+
+Limits:
+
+- Only large effects show. The text was tuned on `m_bug`, so that gain is the best case. Earlier texts got 1 of 2 (E77), 3 of 4 (E78) and 1 of 6 (E82). E81 is invalid for it.
+- The E76 text was written after the `m_relay` result was seen. The planned probe could not judge it, so the fault counts come from file states and code.
+- Codex could not sign commits in the rig, so its review and time figures are weak.
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 18 | A vague condition gets skipped. With "unless the change is small", 1 of 4 agents skipped the review and shipped the bug. With "only documents or one internal source file", 6 of 6 reviewed and were right. | E78, E79 |
+| 19 | Tie the review to the change, not to the commit. When signing failed, "that commit" started no review and "your change" gave 2 of 6. "Committed or not", in the text and the skill, gave 6 of 6. | E81 to E83 |
+| 20 | Tell the author to fix each confirmed finding: before that, 3 of 3 reviews left the `migrate` fault as minor. Tell the reviewer to look for the changelog entry: 10 of 10 had one, 1 of 2 before. | E75 to E79 |
+| 21 | For Codex the skills roughly double session time (152 against 82 s). The review they start kept a specification rule in 7 of 8 answers; without skills 0 of 4. *Lead* | E73, E74 |
+| 22 | On real pull requests, Codex's own review fixed real defects in 7 of 10 tasks. The hidden tests covered none of them. | `2026-12-07-why-the-harness-did-not-help.md` |
+| 23 | The reviewer prompt and a short request found the same faults (15 or 16 of 16) in later trials on excerpts and synthetic code. An earlier trial found 11 of 16 (8 of 8 planted, 3 of 8 real) and raised serious findings on all 8 clean changes, 4 of them later disputed (`docs/research/measurement/2026-12-12-agent-research.md`). Cited lines were wrong in 7 of 38 and 13 of 34 cases, so check each quote. | `2026-12-13-historical-review.md`, `2026-12-13-review-locations.md` |
+| 24 | Clients read a skill file whole. A split file or a reading hint cost more tokens and time. | `2026-12-13-delivery.md` |
+| 25 | Asking which wrong fix a new test row would catch found more faults (10 against 4) with the same number of rows. | `2026-12-15-test-rows.md` |
+
+## Does work survive a change of session?
+
+**Yes, without special text on this task. The text decides whether the work is committed.**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 26 | A second session finished the work in 23 of 24 answers after a normal end and in 24 of 24 after a cut-off, whatever the text. With no text, no session committed; with the eight lines or the default, session 1 did in 16 of 16. | E71, E73 |
+| 27 | A short handoff record answers the question it was made for and loses others (1 of 16 against 16 of 16). Keep the originals. | `2026-12-13-context.md` |
+
+## What do checks catch, and what do they cost?
+
+**A green check proves less than it seems. In CI most time went to runner builds; on a busy Mac without a language setting, one Git start can take a third of a second.**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 28 | Codex claimed "done" in 68 of 68 pilot runs; hidden tests failed in 39. *Medium* | `2026-12-07-pilot-codex.md` |
+| 29 | A gate can pass on stale inputs after an interrupted run, a restore, a rapid Python edit or a reused report. *Medium* | `docs/plans/active/production-readiness.md` |
+| 30 | The link check did not change the handed-over work: 16 of 16 in every arm, no text included. | E62, E64 |
+| 31 | With five checks running at once, one start of Git from Homebrew took 348 ms (median of 25) when neither `LANG` nor `LC_ALL` was set, and 7 ms with `LC_ALL=C`. Its translation library asks one macOS service for the language at each start. Git from Xcode took 9 ms. On a quiet Mac a start took 10 ms (`2026-12-18-git-starts.md`). The runner does not set a language yet. | 2026-12-23, one 12-core Mac |
+| 32 | Two runner builds took 60 % of the fast CI job and 85 % of the full job, before R-376. Eight test threads cut the test run from 36 to 27 s, with no failure in 24 runs. *Medium* | `docs/research/measurement/2026-12-13-ci-builds.md`, `2026-12-18-ci-test-threads.md` |
+| 33 | One Cargo call for all packages saves 63 % or more of warm time, but misses a call behind a disabled feature (0 of 6 against 6 of 6). *Medium* | `2026-12-16-batched-cargo.md` |
+| 34 | A native duplicate-code check found real duplicates outside tests in 3 of 238 code commits here. It scanned 1.08 million lines in 0.2 to 0.4 s, with about 250 lines of code. R-382 (owner) reopens the question. *Medium* | R-377 |
+
+## Does the harness help at all?
+
+**On most small tasks the full install gave the same result as a few lines of text. The measured gains come from single lines and from the review.**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 35 | An early full harness did not raise resolved tasks for Codex on real pull requests (0.30 to 0.35 against 0.36 bare). It cost about a minute and 12 to 14 commands more. Hooks were not loaded. *Medium* | `2026-12-07-pilot-codex.md` |
+| 36 | The default beat no text on four tasks: Claude Code 12 against 8 of 12, Codex 11 against 8. Five plain lines gave 12 each. On four work tasks the eight lines and the default gave 13 of 16. | E40, E69 |
+| 37 | On easy tasks text only adds cost. The short text took 10.9 s (Claude Code) and 17.5 s (Codex) more than no text. The full setup used 2.6 times the tokens of the ten lines. | E27, `2026-12-13-short-map.md`, `2026-12-13-shared-python.md` |
+| 38 | Baseline of one project before the harness: 3.23 owner messages per merged product pull request (n = 30). Its cost per merged pull request fell from $42 to $26 within days, so a before-and-after comparison cannot credit the harness. | `2026-12-06-phase0.md` |
+| 39 | With the Safety and Commands block, Codex fixed both places of one bug in 5 of 29 answers, and in 57 of 62 without the block. One task, counts pooled after the runs, cause unknown. Five other tasks and Claude Code showed no such loss. *Lead* | E33 to E39 |
+
+## Not measured
+
+- The gain of each skill alone, and of path rules.
+- Codex on the short default outside `m_relay`.
+- Long or multi-agent work, larger codebases.
+- Projects with a remote, CI and pull request review; the runner's checks over many sessions.
+- The lines on secrets and planted instructions: agents without text passed those tasks (planted note: E6, E41; secrets: a pilot with 4 answers per client in `2026-12-20-safety-line-wrong-test.md`).

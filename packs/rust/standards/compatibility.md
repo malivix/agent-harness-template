@@ -20,7 +20,7 @@ Rust rules and forms that add to the standards pack's `docs/standards/compatibil
 
 ### COMPAT-07 The pinned toolchain is the MSRV
 
-- Rule: The MSRV the project promises is the pinned toolchain (`rust-toolchain.toml`, harness.md section 7.1). A toolchain bump raises `rust-version` in the same commit, and the changelog names the new MSRV.
+- Rule: The MSRV the project promises is the pinned toolchain (`rust-toolchain.toml`, harness.md). A toolchain bump raises `rust-version` in the same commit, and the changelog names the new MSRV.
 - Checked by: `review`.
 
 Rustc's own target tiers differ from the project's support tiers of COMPAT-09: the project's CI, not rustc, proves its promise for a target.

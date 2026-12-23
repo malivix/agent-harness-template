@@ -4,72 +4,34 @@ Status: **Decided**
 Owner: the owner
 Date: 2026-12-05
 
-These rules cover span names, OpenTelemetry (OTel) metric names, trace context and exclusions from telemetry. Only the owner changes a rule. See [CODE-44](code.md#code-44-log-events-use-a-literal-message-and-listed-fields) for log events and the observability section of `docs/architecture/architecture.md` (docs pack) for signals. The registry in `harness/telemetry.toml` lists all spans, attributes, OTel metrics and value sets. Until the project has telemetry code, review covers every rule.
-
-## 1. Off by default and local
+These rules cover traces and OpenTelemetry (OTel) metrics. `harness/telemetry.toml` lists every span, attribute, metric and value set.
 
 ### OBS-01 Telemetry is off until the user turns it on
 
-- Rule: Without OTel settings, the project creates no exporter and opens no telemetry connection. Only `OTEL_EXPORTER_OTLP_ENDPOINT` or the user configuration layer can enable export. Never send usage data or crash reports.
-- Checked by: `review`.
-
-Ignore telemetry settings in project files and all other shared configuration sources. Issue a warning for such settings.
-
-## 2. Spans
+- Rule: Only `OTEL_EXPORTER_OTLP_ENDPOINT` or the user configuration layer enables export. Otherwise the project opens no telemetry connection. Ignore telemetry settings in project files and warn about them. Never send usage data or crash reports.
 
 ### OBS-02 Span names come from a fixed list
 
-- Rule: Use only literal span names from `harness/telemetry.toml`. Never include an ID, URL, path, argument or server text in a name.
-- Checked by: `review`.
-
-For a protocol method, use only its name. Put the target in an attribute. Use `<project>.<area>.<operation>` for project spans. Instrumentation takes a literal name and skips arguments by default.
-
-See `harness/telemetry.toml` for the name, kind and location of each span.
-
-## 3. OTel metrics
+- Rule: Use only literal span names from `harness/telemetry.toml`, in the form `<project>.<area>.<operation>`. Never include an ID, URL, path, argument or server text. A protocol method uses its own name, with the target in an attribute.
 
 ### OBS-05 OTel metric names follow the conventions
 
-- Rule: Use the semantic convention name for an OTel metric if one exists. Otherwise use `<project>.<area>.<thing>`.
-- Checked by: `review`.
-
-Record durations as histograms in seconds. Omit the `_total` suffix on counters. List each OTel metric and its unit in `harness/telemetry.toml`.
+- Rule: Use the semantic convention name if one exists, else `<project>.<area>.<thing>`. Record durations as histograms in seconds, and counters without the `_total` suffix.
 
 ### OBS-06 Attribute values on OTel metrics come from bounded sets
 
-- Rule: Limit each OTel metric attribute to a bounded set, such as error kinds or configured target IDs. Never use a caller, session, request or run ID, a URL, a path or free external text on an OTel metric. The SDK view limits series per instrument to the value in `harness/telemetry.toml`.
-- Checked by: `review`.
-
-## 4. What never enters telemetry
+- Rule: Limit each metric attribute to a bounded set, such as error kinds. Never use a caller, session, request or run ID, a URL, a path or free external text.
 
 ### OBS-07 No secret or payload enters telemetry
 
-- Rule: Keep secrets, tokens and payloads out of spans, attributes, OTel metrics and log fields. Exclude call arguments and results, prompt variables, user answers, environment values, file contents and script source. Also exclude stderr or error text from child processes and the query or user information in URLs.
-- Checked by: `review`.
+- Rule: Keep these out of spans, attributes, metrics and log fields: secrets, tokens, call arguments and results, prompt variables, user answers, environment values, file contents, script source, child process error text, and the query or user part of a URL.
 
-The only permitted external text is a name that the span table explicitly allows. Remove control characters and limit the length of that name.
-
-An audit log records argument key names and types. Never record the values. An opt-in for payloads requires an ADR.
-
-## 5. Failure and logs
+The only external text allowed is a name that the span table permits, cleaned and cut to a length limit. An audit log records argument key names and types. An opt-in for payloads needs an ADR.
 
 ### OBS-08 Telemetry never fails or slows a call
 
-- Rule: Log an exporter error once and discard the data. Limit the export queue. If the queue is full, discard the data and count the loss in `<project>.telemetry.dropped`.
-- Checked by: `review`.
-
-Run export outside the call path with a separate timeout. Flush the queue within the project shutdown deadline.
+- Rule: Export outside the call path with its own timeout and a bounded queue. Log an exporter error once. Count a loss from a full queue in `<project>.telemetry.dropped`. Flush within the shutdown deadline.
 
 ### OBS-09 Logs follow CODE-44 and join their trace
 
-- Rule: Follow [CODE-44](code.md#code-44-log-events-use-a-literal-message-and-listed-fields) for log events. With export on, each event inside a span includes the trace ID and span ID of that span as fields. With export off, omit all trace fields from logs.
-- Checked by: `review`.
-
-## Not in the template
-
-Project rules of the source project, dropped because they name its own product.
-
-| ID | Why |
-| --- | --- |
-| OBS-03 | Required span attributes of one product's protocol spans. |
-| OBS-04 | Trace context edges between one product's processes. |
+- Rule: With export on, each log event inside a span has the trace ID and span ID as fields. With export off, logs have no trace fields.

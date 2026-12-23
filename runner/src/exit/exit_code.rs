@@ -1,6 +1,6 @@
 //! The `ExitCode` type of the `exit` module, in its own file (CODE-13).
 
-/// The process exit codes of the harness, from harness.md section 4.1.
+/// The process exit codes of the harness, from harness.md.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ExitCode {

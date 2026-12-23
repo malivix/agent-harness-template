@@ -1,4 +1,4 @@
-//! `cargo xtask verify <fast|full|scheduled>` (harness.md section 4.3).
+//! `cargo xtask verify <fast|full|scheduled>` (harness.md).
 //!
 //! It parses the flags, loads the branch's and the default branch's `harness/gates.toml` and
 //! `harness/quality.toml`, plans, runs each step and renders one row per step. A program step
@@ -395,7 +395,7 @@ impl Inputs {
 ///
 /// A run plans from the branch's own `harness/gates.toml`, in branch form, and reads the
 /// default branch's copy only to mark each step the branch removed or changed (option B of
-/// harness.md section 15.1). The merge-base run of a CI pull request (`--from-base`) plans
+/// harness.md). The merge-base run of a CI pull request (`--from-base`) plans
 /// from the default branch's copy alone. A step the branch adds then runs only in the branch
 /// pass, and a branch file this build cannot load, such as one that names a newer check, does
 /// not stop that run.
@@ -1313,7 +1313,7 @@ fn as_report(row: Row) -> Row {
     }
 }
 
-/// The checks that read the owner's approval (harness.md section 15.2). `commits` reads only
+/// The checks that read the owner's approval (harness.md). `commits` reads only
 /// its checked head, so a fast CI run does not count GitHub's test merge as a branch commit.
 const APPROVAL_CHECKS: &[&str] = &["protected-diff", "test-integrity", "commits"];
 
@@ -1428,7 +1428,7 @@ fn pin_policy(options: &Options, vars: &[(OsString, OsString)]) -> pins::Policy 
 }
 
 /// Where the run happens: `--ci` and the CI event name. A review event is a pull request
-/// run too, so it sees a new approval (harness.md section 15.2).
+/// run too, so it sees a new approval (harness.md).
 fn place(options: &Options, event_name: Option<&str>) -> Place {
     match (options.ci, event_name) {
         (false, _) => Place::Local,

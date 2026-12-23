@@ -1,6 +1,6 @@
 //! The `BasePlan` type of the `base` module, in its own file (CODE-13).
 
-/// What runs from the merge base in a CI pull request run (harness.md section 15.1).
+/// What runs from the merge base in a CI pull request run (harness.md).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BasePlan {
     /// The branch build alone gates, core checks included. `reason` is the line the run

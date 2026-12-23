@@ -2,7 +2,7 @@
 
 use crate::github::{CodeOwners, Review};
 
-/// What a CI run read from GitHub for the owner-approval checks (harness.md section 15.2).
+/// What a CI run read from GitHub for the owner-approval checks (harness.md).
 ///
 /// `verify --ci` builds it once, on a pull request ref, and the checks read it through
 /// [`super::CheckContext::approval`]. Tests build it by hand, so no test calls GitHub.

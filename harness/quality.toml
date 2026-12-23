@@ -24,6 +24,26 @@ direction = "down"
 tool = "git harness"
 
 [[row]]
+qm = "QM-214"
+step = "secrets"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 new secrets, private keys and environment files"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-214.disclosed"
+step = "secrets"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; a `Not-a-secret:` trailer names the file"
+direction = "down"
+tool = "harness"
+
+[[row]]
 qm = "QM-96"
 step = "agents-md"
 tier = "fast"

@@ -12,6 +12,10 @@ id = "commits"
 check = "commits"
 
 [[fast]]
+id = "secrets"
+check = "secrets"
+
+[[fast]]
 id = "agents-md"
 check = "agents-md"
 

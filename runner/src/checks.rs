@@ -17,6 +17,7 @@ mod inventory_checkout;
 pub mod links;
 pub mod members;
 pub mod protected_diff;
+pub mod secrets;
 pub mod test_integrity;
 pub mod test_lists;
 #[cfg(test)]
@@ -112,6 +113,12 @@ pub const CHECKS: &[CheckEntry] = &[
         id: "generated-drift",
         run: |ctx, _| generated_drift::run(ctx),
         harness: true,
+        needs_merge_base: false,
+    },
+    CheckEntry {
+        id: "secrets",
+        run: |ctx, _| secrets::run(ctx),
+        harness: false,
         needs_merge_base: false,
     },
     CheckEntry {

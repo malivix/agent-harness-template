@@ -250,7 +250,7 @@ Put a step that reads another step's output in the same row. Job labels are in `
 
 ### 12.1 Merge-base checks
 
-For a pull request, CI runs `commits`, `test-integrity`, `test-lists` and `protected-diff` with the default branch's settings, also when the branch removes or weakens them (R-28, **Proposed**). A failure in either run fails CI, and the stricter stage applies.
+For a pull request, CI runs `commits`, `test-integrity`, `test-lists`, `protected-diff` and `secrets` with the default branch's settings, also when the branch removes or weakens them (R-28, **Proposed**). A failure in either run fails CI, and the stricter stage applies.
 
 - Check out the event commit with full history. If the checkout disagrees with the event, start a new run.
 - With a local runner crate, CI builds the runner at the merge base within 480 s, unless its release build has the same sources (R-376). A failed build gives `merge-base-build` and exit 4.

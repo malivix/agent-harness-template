@@ -129,6 +129,7 @@ flowchart LR
 - A step that should examine inputs and examines none is `UNKNOWN`, never a pass (HAR-09).
 - Code without a gating program step gives an `UNKNOWN` row with the ID `code` (R-98).
 - `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. Rust also has `test-integrity`. Neither proves that a test ran.
+- `secrets` reads each new or changed file for private keys and provider tokens, also a file that Git does not track yet. A value that the file had at the merge base is no finding. A `Not-a-secret: <path> <why>` commit trailer turns a false alarm into a report line (R-391). With no merge base, the check compares with `HEAD` and reads the trailers of the last 10 commits.
 
 ### D-6 Autonomy by reversibility
 
@@ -165,7 +166,7 @@ flowchart LR
    - Propose to retire a rule that never finds anything. Plant a violation for a check that has never failed.
 4. **Adoption door.** A new check starts in the report stage. It must detect a planted violation and pass the closest valid input.
 5. **Protect the judges.** A pull request must not change the check that grades it.
-   - *Installed runner:* the pinned binary judges. The core steps `commits`, `test-integrity`, `test-lists` and `protected-diff` keep their form at the default-branch tip (R-28).
+   - *Installed runner:* the pinned binary judges. The core steps `commits`, `test-integrity`, `test-lists`, `protected-diff` and `secrets` keep their form at the default-branch tip (R-28, R-391).
    - *Runner crate in the project*, as here with `[harness] crate_dir = "runner"`: CI runs the core checks from a runner built at the merge base. It uses the current program instead when that was built from the same runner folder, Cargo files and toolchain file (R-376).
    - One pass reads its gates and quality rows from one target commit, and it stops if the target moves (R-305, R-306).
    - The branch binary builds first and starts the merge-base run. This order does not isolate branch code.

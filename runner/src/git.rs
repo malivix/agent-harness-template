@@ -4,7 +4,7 @@
 //! given root. A revision that starts with `-` is refused, so git never reads it as an option.
 //! Paths come back relative to the root, sorted and without repeats.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -647,6 +647,31 @@ pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harnes
     output_text(root, &read, &output).map(Some)
 }
 
+/// The old name of each file that the change since `base` renamed, by its new name. It compares
+/// the working files, because jj puts a new file into the index without its content. Git knows
+/// no rename before `git add`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` that starts with `-`.
+pub(crate) fn renames(root: &Path, base: &str) -> Result<BTreeMap<PathBuf, PathBuf>, HarnessError> {
+    reject_option(base)?;
+    let only_renames = [
+        "diff",
+        "--name-status",
+        "-z",
+        "--find-renames",
+        "--diff-filter=R",
+    ];
+    let text = run_ok(root, &[&only_renames[..], &[base, "--"]].concat())?;
+    // Each record is a status, the old name and the new name.
+    let fields: Vec<&str> = text.split('\0').collect();
+    let (records, _) = fields.as_chunks::<3>();
+    let pair = |[_, old, new]: &[&str; 3]| (PathBuf::from(new), PathBuf::from(old));
+    Ok(records.iter().map(pair).collect())
+}
+
 /// The ID of the file or folder `path` at `rev`, `None` when `rev` has none.
 ///
 /// # Errors
@@ -867,6 +892,18 @@ pub fn commits_to(root: &Path, base: &str, tip: &str) -> Result<Vec<Commit>, Har
     parse_history(&text)
 }
 
+/// The messages of the last `count` commits up to `HEAD`, newest first.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or `HEAD` has no commit.
+pub(crate) fn last_messages(root: &Path, count: usize) -> Result<Vec<String>, HarnessError> {
+    let count = format!("--max-count={count}");
+    let plain = ["--no-show-signature", "--encoding=UTF-8", "--format=%B"];
+    let text = run_ok(root, &[&["log", "-z", &count][..], &plain[..]].concat())?;
+    Ok(text.split('\0').map(str::to_owned).collect())
+}
+
 /// Each NUL-delimited record starts with an empty field, then a commit ID,
 /// parents, message and zero or more paths. Only the first path has a separator
 /// newline. A path itself can start with a newline but can never be empty.
@@ -1013,4 +1050,4 @@ pub(crate) fn is_checkout_root(root: &Path) -> Result<bool, HarnessError> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

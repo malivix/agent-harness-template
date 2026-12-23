@@ -185,6 +185,8 @@ QM-52 gates for core units after M1 and SQ-05, and never for other units. Total 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-61 | Licence, ban, duplicate, wildcard and source findings under the deny policy, offline | deny | full | gate | 0. Unmaintained and unsound `all`. Yanked `deny`. Licence confidence 0.93. Database staleness 7 days | `deps-policy` |
+| QM-214 (**Proposed**) | New secrets since the merge base: a private key, a provider token, or a new key or environment file. Git-ignored files do not count. QM-65 adds the history | harness | fast | gate | 0 | `secrets` |
+| QM-214.disclosed (**Proposed**) | QM-214 findings in a file that a `Not-a-secret:` trailer names | harness | fast | report | none | `secrets` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |

@@ -741,6 +741,7 @@ mod tests {
                 "doctest",
                 "unsafe-scope",
                 "commits",
+                "secrets",
                 "fails-first",
                 "agents-md",
                 "links",

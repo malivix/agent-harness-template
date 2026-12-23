@@ -30,6 +30,7 @@ Date: 2026-12-05
 | `Large-change:` | belongs to a pull request over the GIT-06 limit | why it cannot be split |
 | `Api-change:` | breaks semver (GIT-12) | what callers must change |
 | `No-test:` | changes code under `[commits] code_globs` and no test in the unit | why no test can show it |
+| `Not-a-secret:` | adds a false alarm of the `secrets` step (QM-214) | the file path, then why the value opens nothing |
 | `Urgent:` | is a `fix` that cannot wait (optional) | why |
 
 Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` and `tidy` alone are reported.

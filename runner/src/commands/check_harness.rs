@@ -123,9 +123,11 @@ pub(crate) fn run_entries(
 /// One problem as `path:line: check-id: message; fix`. A finding with no line drops `:line`,
 /// and one with no path starts at the check ID.
 pub(crate) fn problem_line(id: &str, finding: &Finding) -> String {
+    // A line break in a file name could start a line that a CI worker runs as a command.
+    let name = |path: &std::path::Path| path.to_string_lossy().replace(char::is_control, "?");
     let place = match (&finding.path, finding.line) {
-        (Some(path), Some(line)) => format!("{}:{line}: ", path.display()),
-        (Some(path), None) => format!("{}: ", path.display()),
+        (Some(path), Some(line)) => format!("{}:{line}: ", name(path)),
+        (Some(path), None) => format!("{}: ", name(path)),
         (None, _) => String::new(),
     };
     format!("{place}{id}: {}; {}", finding.message, finding.fix)
@@ -149,6 +151,12 @@ mod tests {
             message: "bad thing".to_owned(),
             fix: "do this".to_owned(),
         }
+    }
+
+    #[test]
+    fn a_file_name_starts_no_line_of_its_own() {
+        let line = problem_line("links", &finding(Some("x\n::error::pwn.md"), Some(3)));
+        assert_eq!(line, "x?::error::pwn.md:3: links: bad thing; do this");
     }
 
     #[expect(clippy::unnecessary_wraps, reason = "a CheckFn returns a Result")]

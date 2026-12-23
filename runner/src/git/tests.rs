@@ -5,7 +5,7 @@ use crate::fixture::Fixture;
 
 thread_local! {
     // Count only helpers on the calling thread. Other tests create repositories in parallel.
-    pub(super) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[test]

@@ -11,7 +11,8 @@ use crate::git::{Index, command, reject_option};
 
 const TREE_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Take the paths and IDs from the same Git tree walk.
+/// Take the paths and IDs of the files from the same Git tree walk. A submodule is no file, and
+/// this repository has no object for its ID.
 pub(crate) fn objects(root: &Path, rev: &str) -> Result<BTreeMap<PathBuf, ObjectId>, HarnessError> {
     reject_option(rev)?;
     let tree = Process::start(
@@ -38,7 +39,7 @@ pub(crate) fn objects(root: &Path, rev: &str) -> Result<BTreeMap<PathBuf, Object
     let mut files = BTreeMap::new();
     for entry in tree
         .split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
+        .filter(|entry| !entry.is_empty() && !entry.starts_with(b"160000 "))
     {
         let mut fields = entry.splitn(2, |byte| *byte == b'\t');
         let info = fields

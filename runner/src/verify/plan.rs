@@ -229,9 +229,15 @@ pub fn check_history(
 }
 
 /// The harness checks that judge a change (design D-7 item 5, ruling R-28): the commit rules,
-/// the test checks and the protected paths. This is code, not config, so a branch cannot
-/// shrink it.
-pub const CORE_CHECKS: &[&str] = &["commits", "test-integrity", "test-lists", "protected-diff"];
+/// the test checks, the protected paths and the secrets (R-391). This is code, not config, so a
+/// branch cannot shrink it.
+pub const CORE_CHECKS: &[&str] = &[
+    "commits",
+    "test-integrity",
+    "test-lists",
+    "protected-diff",
+    "secrets",
+];
 
 /// True when `step` runs one of [`CORE_CHECKS`].
 fn is_core_step(step: &Step) -> bool {

@@ -4,3 +4,6 @@
 
 # Local-only research inputs (private project details); never committed.
 .private/
+
+# Task folders of `harness workon`.
+.worktrees/

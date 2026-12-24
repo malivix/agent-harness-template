@@ -18,6 +18,7 @@ use crate::checks::tree::Source;
 use crate::exit::HarnessError;
 use crate::git;
 use crate::git::blobs::ObjectId;
+use crate::scaffold::detect::{self, copied_name};
 use crate::syntax::{self, Parsed};
 
 /// The tree of one commit.
@@ -76,19 +77,60 @@ impl Source for Revision<'_> {
     }
 }
 
-/// The workspace members at the commit, sorted by folder. A root manifest that is missing or
-/// does not parse gives none.
+/// The workspace members at the commit, sorted by folder. A root with no `Cargo.toml` has the
+/// members of each outermost workspace one or two folders down, as
+/// [`crate::checks::members::members`] has. A manifest that does not parse gives none.
+///
+/// Cargo also takes each path dependency inside the workspace as a member. Of those, the ones in
+/// `at_head` are added, which are the members of the working tree.
 ///
 /// # Errors
 ///
 /// Returns the git error.
-pub fn members(revision: &Revision<'_>) -> Result<Vec<Member>, HarnessError> {
-    let Some(root_table) = manifest(revision, Path::new(""))? else {
+pub fn members(revision: &Revision<'_>, at_head: &[Member]) -> Result<Vec<Member>, HarnessError> {
+    let mut found = Vec::new();
+    for root in workspace_roots(&revision.files) {
+        found.extend(members_at(revision, &root)?);
+    }
+    for member in at_head {
+        if !found.iter().any(|known| known.dir == member.dir) {
+            found.extend(member_at(revision, member.dir.clone())?);
+        }
+    }
+    found.sort_by(|left, right| left.dir.cmp(&right.dir));
+    Ok(found)
+}
+
+/// The folders whose `Cargo.toml` starts a workspace or is a package on its own.
+fn workspace_roots(files: &BTreeMap<PathBuf, ObjectId>) -> Vec<PathBuf> {
+    let is_cargo = |folder: &Path| files.contains_key(&folder.join("Cargo.toml"));
+    if is_cargo(Path::new("")) {
+        return vec![PathBuf::new()];
+    }
+    let is_read = |folder: &Path| {
+        folder.components().count() <= 2
+            && !folder
+                .ancestors()
+                .any(|part| detect::skipped(part) || part.file_name().is_some_and(copied_name))
+    };
+    let mut outer: Vec<PathBuf> = Vec::new();
+    for folder in folders(files) {
+        let is_inside = outer.last().is_some_and(|last| folder.starts_with(last));
+        if !is_inside && is_read(&folder) && is_cargo(&folder) {
+            outer.push(folder);
+        }
+    }
+    outer
+}
+
+/// The members of the workspace at the folder `root`.
+fn members_at(revision: &Revision<'_>, root: &Path) -> Result<Vec<Member>, HarnessError> {
+    let Some(root_table) = manifest(revision, root)? else {
         return Ok(Vec::new());
     };
     let mut dirs = BTreeSet::new();
     if root_table.contains_key("package") {
-        dirs.insert(PathBuf::new());
+        dirs.insert(root.to_path_buf());
     }
     if let Some(workspace) = root_table.get("workspace").and_then(toml::Value::as_table) {
         let list = |key: &str| -> Vec<String> {
@@ -107,8 +149,11 @@ pub fn members(revision: &Revision<'_>) -> Result<Vec<Member>, HarnessError> {
         };
         let (patterns, excluded) = (list("members"), list("exclude"));
         for dir in folders(&revision.files) {
-            let listed = patterns.iter().any(|pattern| path_matches(pattern, &dir));
-            let skipped = excluded.iter().any(|pattern| path_matches(pattern, &dir));
+            let Ok(inside) = dir.strip_prefix(root) else {
+                continue;
+            };
+            let listed = patterns.iter().any(|pattern| path_matches(pattern, inside));
+            let skipped = excluded.iter().any(|pattern| path_matches(pattern, inside));
             if listed && !skipped && revision.files.contains_key(&dir.join("Cargo.toml")) {
                 dirs.insert(dir);
             }
@@ -116,24 +161,26 @@ pub fn members(revision: &Revision<'_>) -> Result<Vec<Member>, HarnessError> {
     }
     let mut found = Vec::new();
     for dir in dirs {
-        let Some(table) = manifest(revision, &dir)? else {
-            continue;
-        };
-        let Some(name) = table
-            .get("package")
-            .and_then(|package| package.get("name"))
-            .and_then(toml::Value::as_str)
-        else {
-            continue;
-        };
-        found.push(Member {
-            name: name.to_owned(),
-            targets: targets(&revision.files, &dir, &table, name),
-            manifest: dir.join("Cargo.toml"),
-            dir,
-        });
+        found.extend(member_at(revision, dir)?);
     }
     Ok(found)
+}
+
+/// The package in the folder `dir`, if there is one.
+fn member_at(revision: &Revision<'_>, dir: PathBuf) -> Result<Option<Member>, HarnessError> {
+    let Some(table) = manifest(revision, &dir)? else {
+        return Ok(None);
+    };
+    let name = table
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str);
+    Ok(name.map(|name| Member {
+        name: name.to_owned(),
+        targets: targets(&revision.files, &dir, &table, name),
+        manifest: dir.join("Cargo.toml"),
+        dir,
+    }))
 }
 
 fn manifest(revision: &Revision<'_>, dir: &Path) -> Result<Option<toml::Table>, HarnessError> {

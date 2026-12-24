@@ -100,7 +100,7 @@ pub fn compare(base: &[TestItem], head: &[TestItem]) -> Matched {
             let moved = pool.take(old);
             if let Some(new) = moved {
                 matched.findings.extend(weakened(old, new));
-            } else if old.kind == ItemKind::Test || old.assertions > 0 {
+            } else if old.kind == ItemKind::Test || !old.assertions.is_empty() {
                 matched.findings.push(removed(old));
             }
         }
@@ -214,7 +214,8 @@ fn removed(old: &TestItem) -> Finding {
         ItemKind::Test => format!("test {} was removed", old.name),
         ItemKind::Helper => format!(
             "helper {}, which held {} assertions, was removed",
-            old.name, old.assertions
+            old.name,
+            old.assertions.len()
         ),
     };
     // The merge-base line would point at another item in the head file.
@@ -223,25 +224,48 @@ fn removed(old: &TestItem) -> Finding {
     found
 }
 
+/// How much of an assertion a finding shows.
+const ASSERTION_SHOWN: usize = 120;
+
+/// The first assertion of `old` that `new` does not have. An agent that edits the expected
+/// value to match wrong code leaves the count as it was.
+fn changed_assertion<'a>(old: &'a TestItem, new: &TestItem) -> Option<&'a String> {
+    let mut left: Vec<&String> = new.assertions.iter().collect();
+    old.assertions.iter().find(|text| {
+        let place = left.iter().position(|other| other == text);
+        place.map(|index| left.swap_remove(index)).is_none()
+    })
+}
+
 /// The findings of one item that exists at both ends. A helper is compared by its
 /// assertions only, and a test that became a helper lost its test attribute.
 fn weakened(old: &TestItem, new: &TestItem) -> Vec<Finding> {
     let mut findings = Vec::new();
-    if new.assertions < old.assertions {
+    let (before, after) = (old.assertions.len(), new.assertions.len());
+    if after < before {
         let mut found = finding(
             QM,
             new,
             format!(
-                "{} {} went from {} assertions to {}",
+                "{} {} went from {before} assertions to {after}",
                 new.kind.label(),
                 new.name,
-                old.assertions,
-                new.assertions
             ),
         );
-        found.value = Some(new.assertions.to_string());
-        found.limit = Some(old.assertions.to_string());
+        found.value = Some(after.to_string());
+        found.limit = Some(before.to_string());
         findings.push(found);
+    } else if let Some(gone) = changed_assertion(old, new) {
+        let text: String = gone.chars().take(ASSERTION_SHOWN).collect();
+        findings.push(finding(
+            QM,
+            new,
+            format!(
+                "{} {} no longer asserts `{text}`",
+                new.kind.label(),
+                new.name
+            ),
+        ));
     }
     if new.kind == ItemKind::Helper {
         if old.kind != ItemKind::Helper {

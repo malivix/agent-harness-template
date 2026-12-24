@@ -17,8 +17,8 @@ pub struct TestItem {
     pub line: Option<u32>,
     /// A hash of the body's tokens.
     pub body_hash: u64,
-    /// The assertion macro calls in the body.
-    pub assertions: u32,
+    /// What each assertion macro call in the body compares, without its failure message.
+    pub assertions: Vec<String>,
     /// True when the test does not run, or cannot fail on its assertions.
     pub ignored: bool,
     /// True when a `return` or a `?` comes before the first assertion.

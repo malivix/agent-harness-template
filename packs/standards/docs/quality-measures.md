@@ -61,7 +61,7 @@ These limits lack evidence. An ADR can lower QM-10 to 60 and QM-12 to 4.
 | QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed | parser, git | full (CI) | report | none | `test-integrity` |
 | QM-40.unapproved | QM-40 findings with a trailer and no such approval | parser, git | full (CI) | report | none | `test-integrity` |
 
-QM-40 findings never fail the run. The trailer discloses a weakened test and never approves it. The independent review decides. **Proposed**: the full-tier step `test-lists` also reports a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base.
+QM-40 findings never fail the run. In Rust, `test-integrity` names a removed or skipped test, a lost assertion and an assertion that compares something else. It does not read an expected value in a constant, a table or a snapshot file. The trailer discloses a weakened test and never approves it. The independent review decides. **Proposed**: the full-tier step `test-lists` also reports a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base.
 
 ### 3.6 Test strength and input space
 

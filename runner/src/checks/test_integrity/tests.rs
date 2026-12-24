@@ -90,6 +90,117 @@ fn messages(test: &str, base_lib: &str, head_lib: &str) -> Vec<String> {
         .collect()
 }
 
+/// The crate sits in `backend/`, and the root has no `Cargo.toml`.
+#[test]
+fn a_removed_test_is_found_in_a_workspace_below_the_root() {
+    let fixture = Fixture::new("integrity_below_the_root");
+    let two = format!("#[test]\nfn a() {{\n    assert_eq!(1, 1);\n}}\n{KEEP}");
+    fixture.write(
+        "backend/Cargo.toml",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n",
+    );
+    fixture.write(
+        "backend/Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.0.0\"\n",
+    );
+    fixture.write(&format!("backend/{MANIFEST}"), PACKAGE);
+    fixture.write(&format!("backend/{LIB}"), &two);
+    fixture.write("vendor/x/Cargo.toml", "[package]\nname = \"x\"\n");
+    fixture.git_init();
+    let base = fixture.commit("base");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write(&format!("backend/{LIB}"), KEEP);
+    let output = fast(&fixture, &base);
+    assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+    assert_eq!(output.findings[0].message, "test a was removed");
+}
+
+/// An expected value edited to match wrong code leaves the count of assertions as it was.
+#[test]
+fn a_changed_assertion_is_found_and_a_new_message_is_not() {
+    let test = |body: &str| format!("#[test]\nfn a() {{\n    {body}\n}}\n");
+    let base = test("assert_eq!(add(1, 2), 3, \"sum\"); assert!(ok(), \"ok\");");
+    for (name, head, wanted) in [
+        (
+            "value",
+            "assert_eq!(add(1, 2), 4, \"sum\"); assert!(ok());",
+            "3",
+        ),
+        ("kind", "assert_ne!(add(1, 2), 3); assert!(ok());", "3"),
+        (
+            "message",
+            "assert_eq!(\nadd(1, 2),\n3,\n); assert!(ok(), \"x\");",
+            "",
+        ),
+        ("order", "assert!(ok()); assert_eq!(add(1, 2), 3);", ""),
+        ("format", "assert_eq!(add(1,2),3); assert!(ok());", ""),
+        (
+            "more",
+            "assert!(ok()); assert_eq!(add(1, 2), 3); assert!(a());",
+            "",
+        ),
+    ] {
+        let found = messages(&format!("integrity_assertion_{name}"), &base, &test(head));
+        assert_eq!(
+            found.len(),
+            usize::from(!wanted.is_empty()),
+            "{name}: {found:?}"
+        );
+        if let Some(message) = found.first() {
+            assert!(
+                message.starts_with("test a no longer asserts `assert_eq!("),
+                "{message}"
+            );
+            assert!(message.contains(wanted), "{message}");
+        }
+    }
+}
+
+/// A comma between type arguments separates no arguments of the assertion.
+#[test]
+fn a_changed_value_after_type_arguments_is_found() {
+    let test = |value: &str, message: &str| {
+        format!(
+            "#[test]\nfn a() {{\n    assert_eq!(rows().collect::<HashMap<_, _>>(), {value}, \
+             \"{message}\");\n}}\n"
+        )
+    };
+    let found = messages(
+        "integrity_type_arguments",
+        &test("one()", "x"),
+        &test("two()", "y"),
+    );
+    let text = "test a no longer asserts `assert_eq!(rows().collect::<HashMap<_,_>>(),one())`";
+    assert_eq!(found, [text]);
+}
+
+/// Cargo takes a path dependency of the root package as a member. No list names it.
+#[test]
+fn a_removed_test_is_found_in_a_path_dependency() {
+    let fixture = Fixture::new("integrity_path_dependency");
+    fixture.write(
+        "Cargo.toml",
+        "[workspace]\n[package]\nname = \"root\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
+         [dependencies]\na = { path = \"lib/a\" }\n",
+    );
+    fixture.write(
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.0.0\"\n\n[[package]]\n\
+         name = \"root\"\nversion = \"0.0.0\"\ndependencies = [\n \"a\",\n]\n",
+    );
+    fixture.write("src/lib.rs", "");
+    fixture.write("lib/a/Cargo.toml", PACKAGE);
+    let two = format!("#[test]\nfn a() {{\n    assert_eq!(1, 1);\n}}\n{KEEP}");
+    fixture.write("lib/a/src/lib.rs", &two);
+    fixture.git_init();
+    let base = fixture.commit("base");
+    fixture.git(&["switch", "--quiet", "-c", "feat/x"]);
+    fixture.write("lib/a/src/lib.rs", KEEP);
+    let output = fast(&fixture, &base);
+    assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+    assert_eq!(output.findings[0].message, "test a was removed");
+}
+
 fn form_one(test: &str, message: &str) -> (Fixture, String) {
     let (fixture, base) = branch(
         test,

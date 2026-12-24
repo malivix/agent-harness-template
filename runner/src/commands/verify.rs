@@ -527,7 +527,12 @@ fn default_of(
     loaded: Option<&GatesFile>,
 ) -> Result<(DefaultPolicy, Option<String>), HarnessError> {
     if let Some(pr) = &options.pr {
-        let policy = DefaultPolicy::load(root, pr.branch.clone(), pr.target.clone())?;
+        let mut policy = DefaultPolicy::load(root, pr.branch.clone(), pr.target.clone())?;
+        // The event names the target, so its copy can name another default branch, as in a pull
+        // request onto the branch of another one.
+        if let DefaultCopy::Mismatch(file) = policy.copy {
+            policy.copy = DefaultCopy::Found(file);
+        }
         return Ok((policy, None));
     }
     let from_file = project
@@ -896,6 +901,14 @@ fn execute_plan(
             &mut report,
             vec!["used a private copy of the index without local build folders".to_owned()],
         );
+    }
+    if options.pr.is_some() && !inputs.from_base && inputs.branch.default_branch != inputs.name {
+        let note = format!(
+            "This pull request goes to `{}`, not to the default branch. A gate that this target \
+             changed is not marked, so run CI again after a change of the target.",
+            inputs.name
+        );
+        prepend_notes(&mut report, vec![note]);
     }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_phases(report, options, &result.walls);

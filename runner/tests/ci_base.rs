@@ -354,6 +354,74 @@ mod tests {
         check_step_results(&fixture, &preview, "REPORT-PASS=commits");
     }
 
+    /// The gates file of the target names `main`, and the event names the target itself.
+    #[test]
+    fn a_pull_request_onto_another_branch_marks_only_what_it_changed() {
+        let gates = "version = 1\n[repo]\ndefault_branch = \"main\"\n\
+                     [[fast]]\nid = \"commits\"\ncheck = \"commits\"\n\
+                     [[fast]]\nid = \"links\"\ncheck = \"links\"\n";
+        let fixture = make_installed_branch("stacked_pull_request", gates);
+        write_maps(&fixture);
+        fixture.write("README.md", "first\n");
+        fixture.commit("docs: describe setup\n\nExplain how to start a local trial.");
+        let base = fixture.git(&["rev-parse", "HEAD"]);
+        fixture.git(&["switch", "--quiet", "-c", "feat/y"]);
+        let edited = gates.replace("id = \"links\"", "id = \"links\"\nreport_only = true");
+        for (text, marked) in [(gates, false), (edited.as_str(), true)] {
+            fixture.write("harness/gates.toml", text);
+            fixture.write("README.md", &format!("second {marked}\n"));
+            fixture.commit(
+                "docs: explain more\n\nSay what the second step does and why.\n\nHarness-change: links",
+            );
+            let head = fixture.git(&["rev-parse", "HEAD"]);
+            fixture.git(&["switch", "--quiet", "--detach", "feat/x"]);
+            fixture.git(&["merge", "--no-ff", "-m", "preview", &head]);
+            let preview = fixture.git(&["rev-parse", "HEAD"]);
+            fixture.git(&["update-ref", "refs/remotes/origin/feat/x", &base]);
+            let event = format!(
+                r#"{{"pull_request":{{"number":7,"base":{{"ref":"feat/x","sha":"{base}"}},"head":{{"sha":"{head}"}}}}}}"#
+            );
+            fixture.write("target/event.json", &event);
+            let run = ["verify", "fast", "--ci"];
+            let name = Some("example/project");
+            let output = run_preview(&fixture, "pull_request", &preview, name, &run);
+            let seen = stdout(&output);
+            assert!(seen.contains("=commits"), "{seen}");
+            assert!(!seen.contains("GATE-DIFF=commits"), "{seen}");
+            assert_eq!(seen.contains("GATE-DIFF=links"), marked, "{seen}");
+            assert!(seen.contains("goes to `feat/x`"), "{seen}");
+            fixture.git(&["switch", "--quiet", "feat/y"]);
+        }
+    }
+
+    /// `harness check` compares with the branch that `verify` compares with.
+    #[test]
+    fn a_branch_that_names_itself_the_default_is_still_checked() {
+        let fixture = make_installed_branch("names_itself", &format!("{HEAD}{CORE}"));
+        let main = fixture.git(&["rev-parse", "main"]);
+        fixture.git(&["update-ref", "refs/remotes/origin/main", &main]);
+        fixture.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        let gates = format!("{HEAD}{CORE}").replace("\"main\"", "\"feat/x\"");
+        fixture.write("harness/gates.toml", &gates);
+        fixture.commit("no conventional header");
+        let output = fixture.xtask(&["check", "commits"], &[]);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains("commits"), "{text}");
+
+        // The remote renamed its default branch, and `origin/HEAD` still has the old name.
+        fixture.git(&["update-ref", "-d", "refs/remotes/origin/main"]);
+        fixture.git(&["branch", "--quiet", "-m", "main", "trunk"]);
+        let renamed = format!("{HEAD}{CORE}").replace("\"main\"", "\"trunk\"");
+        fixture.write("harness/gates.toml", &renamed);
+        let after = fixture.xtask(&["check", "commits"], &[]);
+        assert_eq!(after.status.code(), Some(1), "{}", stdout(&after));
+    }
+
     #[test]
     fn queued_preview_reports_missing_repository_instead_of_a_branch_merge() {
         let (fixture, preview) =

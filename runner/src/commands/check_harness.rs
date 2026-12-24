@@ -41,7 +41,15 @@ fn with_context(
     crate::config::quality::QualityFile::load(&root)?.check_report_steps(&gates)?;
     let project = Project::load(&root)?;
     let (merge_base, changed) = if crate::vcs::is_git(&root, &project) {
-        let merge_base = git::merge_base(&root, &gates.default_branch)?;
+        // As `verify` does. A branch that names itself would be its own merge base.
+        let configured = || {
+            let named = project.workspace.default_branch.clone();
+            named.unwrap_or(gates.default_branch)
+        };
+        // After a rename of the default branch, `origin/HEAD` can name one that is gone.
+        let trusted = git::origin_head(&root)?.filter(|name| git::branch_exists(&root, name));
+        let default = trusted.unwrap_or_else(configured);
+        let merge_base = git::merge_base(&root, &default)?;
         let changed = git::changed_files(&root, merge_base.as_deref(), git::Changes::WorkingTree)?;
         (merge_base, changed)
     } else {

@@ -314,8 +314,30 @@ fn is_listed(root: &Path, path: &Path) -> Result<bool, HarnessError> {
         .any(|(_, listed)| listed.canonicalize().is_ok_and(|listed| listed == wanted)))
 }
 
+/// A worktree below `path`, such as one that an agent made in an ignored folder. Git would
+/// delete it with its unsaved files.
+fn nested_worktree(root: &Path, path: &Path) -> Result<Option<PathBuf>, HarnessError> {
+    let Ok(outer) = path.canonicalize() else {
+        return Ok(None);
+    };
+    let mut listed = worktree::worktrees(root)?.into_iter().map(|(_, at)| at);
+    Ok(listed.find(|at| {
+        at.canonicalize()
+            .is_ok_and(|at| at != outer && at.starts_with(&outer))
+    }))
+}
+
 fn remove(root: &Path, branch: &BranchName) -> Result<Report, HarnessError> {
-    remove_at(root, branch, &worktree_path(root, branch))
+    let usual = worktree_path(root, branch);
+    if is_listed(root, &usual)? {
+        return remove_at(root, branch, &usual);
+    }
+    // Beside a bare repository, the checkout that holds `.worktrees` can be another one now.
+    let place = Path::new(crate::workspace::WORKTREES).join(branch.slug());
+    let found = worktree::named_worktrees(root)?
+        .into_iter()
+        .find(|(name, path)| *name == branch.full() && path.ends_with(&place));
+    remove_at(root, branch, &found.map_or(usual, |(_, path)| path))
 }
 
 /// What Git keeps while an operation is stopped. A rebase can hold unsaved edits in there.
@@ -325,6 +347,8 @@ const UNFINISHED: &[&str] = &[
     "MERGE_HEAD",
     "CHERRY_PICK_HEAD",
     "REVERT_HEAD",
+    "sequencer",
+    "BISECT_LOG",
 ];
 
 /// [`remove`] for the worktree at `path`.
@@ -339,6 +363,12 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
             "workon: {shown} has uncommitted changes; commit them or drop them first"
         )));
     }
+    if let Some(inside) = nested_worktree(root, path)? {
+        return Ok(failed(format!(
+            "workon: {shown} holds another worktree, {}; remove that one first",
+            inside.display()
+        )));
+    }
     let own = git::own_dir(path)?;
     if let Some(name) = UNFINISHED.iter().find(|name| own.join(name).exists()) {
         return Ok(failed(format!(
@@ -348,8 +378,11 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
     }
     let default = default_branch(root)?;
     let unheld = worktree::unheld_commits(path, &default)?;
-    // A squash merge gives the default branch the changes, not the commits.
+    // A squash merge gives the default branch the changes, not the commits. With no branch, Git
+    // would lose the commits. jj keeps them.
+    let has_branch = in_jj || worktree::is_on_a_branch(path)?;
     let merged = git::branch_commit(root, &default)?
+        .filter(|_| has_branch)
         .map(|target| worktree::adds_nothing_to(path, &target))
         .transpose()?;
     if unheld > 0 && merged != Some(true) {

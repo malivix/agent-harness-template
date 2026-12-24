@@ -466,6 +466,45 @@ mod tests {
     }
 
     #[test]
+    fn remove_keeps_a_worktree_inside_and_commits_without_a_branch() {
+        let setup = remote_repo("remove_keeps_a_worktree_inside_and_commits_without_a_branch");
+        let in_repo = |args: &[&str]| git(&setup.root, &setup.repo, args);
+        assert_eq!(workon(&setup, &["feat/a"]).status.code(), Some(0));
+        let path = setup.worktree("feat-a");
+        std::fs::write(path.join(".gitignore"), "/sub/\n").unwrap();
+        commit_in(&setup, &path, "one.md", "one");
+        in_repo(&["merge", "--quiet", "feat/a"]);
+        let inside = path.join("sub/agent");
+        let inside_text = inside.to_str().unwrap();
+        in_repo(&["worktree", "add", "--quiet", "-b", "agent", inside_text]);
+        std::fs::write(inside.join("draft.md"), "unsaved\n").unwrap();
+        let out = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+        assert!(
+            stdout(&out).contains("another worktree"),
+            "{}",
+            stdout(&out)
+        );
+        assert!(inside.join("draft.md").is_file());
+        in_repo(&["worktree", "remove", "--force", inside_text]);
+
+        // Two commits that undo each other add nothing to `main`, but no branch holds them.
+        git(&setup.root, &path, &["switch", "--quiet", "--detach"]);
+        commit_in(&setup, &path, "two.md", "two");
+        git(&setup.root, &path, &["revert", "--no-edit", "HEAD"]);
+        let loose = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(loose.status.code(), Some(1), "{}", stdout(&loose));
+        // The tip of the branch itself is safe, also when it is not checked out by name.
+        git(
+            &setup.root,
+            &path,
+            &["switch", "--quiet", "--detach", "feat/a"],
+        );
+        let held = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(held.status.code(), Some(0), "{}", stdout(&held));
+    }
+
+    #[test]
     fn works_beside_a_bare_repository_and_in_a_submodule() {
         let setup = remote_repo("works_beside_a_bare_repository_and_in_a_submodule");
         let in_root = |args: &[&str]| git(&setup.root, &setup.root, args);
@@ -476,12 +515,19 @@ mod tests {
         let local = "protocol.file.allow=always";
         let add = ["submodule", "--quiet", "add", "../origin.git", "app"];
         in_root(&[&["-C", "super", "-c", local][..], &add].concat());
-        for checkout in ["many/main", "super/app"] {
+        in_root(&["clone", "--quiet", "--bare", "origin.git", "bare/.git"]);
+        in_root(&["-C", "bare", "worktree", "add", "--quiet", "main", "main"]);
+        for checkout in ["many/main", "bare/main", "super/app"] {
             let checkout = setup.root.join(checkout);
             let out = xtask_in(&setup, &checkout, &["workon", "feat/a"]);
             assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
             let task = checkout.join(".worktrees/feat-a");
             assert!(task.join("README.md").is_file(), "{}", stdout(&out));
+            if checkout.ends_with("main") {
+                // It sorts before `main`, so it would be the checkout that counts.
+                let args = ["worktree", "add", "--quiet", "-b", "early", "../another"];
+                git(&setup.root, &checkout, &args);
+            }
             let removed = xtask_in(&setup, &task, &["workon", "--remove", "feat/a"]);
             assert_eq!(
                 removed.status.code(),

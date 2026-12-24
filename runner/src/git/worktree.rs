@@ -43,6 +43,22 @@ pub fn adds_nothing_to(dir: &Path, target: &str) -> Result<bool, HarnessError> {
     Ok(merged.status.success() && text.trim() == tree.trim())
 }
 
+/// Whether a local branch holds the commit that is checked out at `dir`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn is_on_a_branch(dir: &Path) -> Result<bool, HarnessError> {
+    let args = [
+        "for-each-ref",
+        "--count=1",
+        "--contains",
+        "HEAD",
+        "refs/heads",
+    ];
+    Ok(!run_ok(dir, &args)?.trim().is_empty())
+}
+
 /// Runs `git worktree add --end-of-options <path> <branch>` in `root`, with no hook, for a
 /// branch that exists. Git refuses when another worktree has it checked out.
 ///

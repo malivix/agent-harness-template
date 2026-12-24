@@ -577,7 +577,9 @@ pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
 /// parent folder.
 pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
     let common = common_dir(root)?;
-    if common.file_name().is_none_or(|name| name != ".git")
+    // A bare repository has no index.
+    let is_far = common.file_name().is_none_or(|name| name != ".git");
+    if (is_far || !common.join("index").exists())
         && let Some(checkout) = checkout_of_far_git(root, &common)?
     {
         return Ok(checkout);
@@ -610,7 +612,8 @@ fn checkout_of_far_git(root: &Path, common: &Path) -> Result<Option<PathBuf>, Ha
         parts.any(|part| part.as_os_str() == crate::workspace::WORKTREES)
     };
     let found = worktree::worktrees(root)?.into_iter();
-    let checkouts = found.filter(|(label, path)| label != "(bare)" && !is_task(path));
+    let checkouts = found
+        .filter(|(label, path)| label != "(bare)" && !is_task(path) && path.join(".git").exists());
     Ok(checkouts.map(|(_, path)| path).min())
 }
 

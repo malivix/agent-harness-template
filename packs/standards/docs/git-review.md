@@ -105,6 +105,6 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 - Rule: Use semantic versioning. A [breaking change](compatibility.md#compat-01-each-public-contract-is-listed-with-its-snapshot) raises the major version. Keep one project version until a package has a separate release.
 - Checked by: `commits`.
 
-### GIT-13 The changelog is generated from commits
+### GIT-13 The changelog says what is new for the user
 
-- Rule: If a release tool generates `CHANGELOG.md`, do not edit it by hand. Otherwise add an entry with the change.
+- Rule: If a release tool generates `CHANGELOG.md`, do not edit it by hand. Otherwise add one line for each feature or fix that a user notices: what it does for them, in plain words, with no commit IDs or internal names.

@@ -732,3 +732,69 @@ fn upgrade_reports_held_settings_until_the_trusted_base_changes() {
     assert!(after.contains(&new) && !after.contains(&old));
     assert!(after.contains("private-marker"));
 }
+
+/// The instructions below the managed block reach a project that never edited them.
+#[test]
+fn an_upgrade_brings_the_new_instructions() {
+    let fixture = Fixture::new("upgrade_instructions");
+    let old = source_at(&fixture, "v1", "0.1.0", &[]);
+    let block = "<!-- harness:managed:start -->\nb\n<!-- harness:managed:end -->\n";
+    let map = |how: &str, done: &str| {
+        format!(
+            "# {{{{project.name}}}}\n\n{block}\n## How to work\n\n{how}\n\n## Done means\n\n{done}\n"
+        )
+    };
+    fixture.write("v1/template/AGENTS.md", &map("Run `{{runner}} a`.", "Old."));
+    let root = fixture.root().join("app");
+    std::fs::create_dir_all(&root).unwrap();
+    let options = Options {
+        from: Some(old.dir),
+        packs: Some(Vec::new()),
+        yes: true,
+        ..Options::default()
+    };
+    init::run_in(&root, &options).unwrap();
+    let edited = read(&fixture, "AGENTS.md").replace("Old.", "Our rule.");
+    fixture.write("app/AGENTS.md", &edited);
+    let new = source_at(&fixture, "v2", "0.1.0", &[]);
+    fixture.write("v2/template/AGENTS.md", &map("Run `{{runner}} b`.", "New."));
+    let shipped = digest(b"Run `harness a`.");
+    fixture.write(
+        "v2/migrations/agents-md-sections.txt",
+        &format!("{} How to work\n", &shipped[..16]),
+    );
+    let check = run_in(&root, &new, Mode::Check).unwrap();
+    assert_eq!(check.code, ExitCode::Failed);
+    let told = check.lines.join("\n");
+    assert!(told.contains("AGENTS.md: How to work\n"), "{told}");
+    assert!(
+        told.contains("keeps your own text in: Done means."),
+        "{told}"
+    );
+    assert_eq!(read(&fixture, "AGENTS.md"), edited);
+
+    // The harness writes through no link, and the upgrade still ends.
+    #[cfg(unix)]
+    {
+        std::fs::rename(root.join("AGENTS.md"), root.join("OURS.md")).unwrap();
+        std::os::unix::fs::symlink("OURS.md", root.join("AGENTS.md")).unwrap();
+        let linked = run_in(&root, &new, Mode::Apply).unwrap().lines.join("\n");
+        assert!(
+            linked.contains("AGENTS.md is a link, so the upgrade leaves these sections alone: How to work, Done means."),
+            "{linked}"
+        );
+        assert_eq!(read(&fixture, "OURS.md"), edited);
+        std::fs::rename(root.join("OURS.md"), root.join("AGENTS.md")).unwrap();
+    }
+
+    run_in(&root, &new, Mode::Apply).unwrap();
+    let text = read(&fixture, "AGENTS.md");
+    assert!(
+        text.ends_with("\n## How to work\n\nRun `harness b`.\n\n## Done means\n\nOur rule.\n"),
+        "{text}"
+    );
+    assert_eq!(
+        run_in(&root, &new, Mode::Check).unwrap().code,
+        ExitCode::Success
+    );
+}

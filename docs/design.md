@@ -172,7 +172,7 @@ flowchart LR
    - One pass reads its gates and quality rows from one target commit, and it stops if the target moves (R-305, R-306).
    - The branch binary builds first and starts the merge-base run. This order does not isolate branch code.
 6. **Scope.** Agents improve settings, packs, skills, rules and documents in their project. Engine changes belong in this repository.
-7. **Measures.** `harness stats` prints five trends, and none is a gate (R-374). It withholds a rate with fewer than ten cases. No verified source counts the planted faults that checks miss.
+7. **Measures.** `harness stats` prints repairs after the merge and the wait for `verify fast`. None is a gate (ruling `stats-that-can-be-read`). It withholds a rate with fewer than ten cases. No verified source counts the planted faults that checks miss.
 
 ### D-8 Every rule ID is kept
 

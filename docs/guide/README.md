@@ -203,7 +203,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 4. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
 5. Apply with the same command without `--check`.
 6. Merge each `.harness-new` file into your edited file and delete the copy.
-7. Compare your `How to work` section with the [current one](../../template/AGENTS.md#how-to-work). An upgrade keeps your text there.
+7. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work).
 8. Run `harness sync --check` and both tiers.
 
 The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, or a kept document links to it.

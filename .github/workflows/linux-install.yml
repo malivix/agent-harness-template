@@ -8,6 +8,9 @@ on:
       - runner/src/commands/tool_probe.rs
       - runner/src/commands/tools_install.rs
       - runner/src/hash/sha256.rs
+      # The settings that a new project gets, which the tool plan reads.
+      - runner/src/scaffold/project_file.rs
+      - template/harness/project.toml
       - tools/probe_linux_install.sh
       - tools/ci_releases.toml
       - tools/ci_releases.py

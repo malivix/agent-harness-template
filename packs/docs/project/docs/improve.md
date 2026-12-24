@@ -91,6 +91,6 @@ The `ask` command formats a question from those items. It does not collect every
 
 ## Measures
 
-Run `harness stats [--since YYYY-MM-DD]`. It shows merged changes, the wait for `verify fast`, the share of changes fixed within 7 days, owner items and the steps that fail most.
-Compare with the last period and fix the first cause in the list. No number is a target or a gate: each one alone is easy to game.
-A merged change is one first-parent commit of the default branch. The share of fixes is an estimate: it follows changed lines, not causes.
+Run `harness stats [--since YYYY-MM-DD]`. It shows the share of code changes repaired within 3 days of the merge, the newest of them, and the wait for `verify fast`.
+Read the repaired changes and remove the cause that comes back. No number is a target or a gate: each one alone is easy to game.
+The share is an estimate: it follows changed lines, not causes. A planned series of changes counts too, and a fix that only adds lines, or replaces one or two, does not.

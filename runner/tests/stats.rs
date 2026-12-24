@@ -9,8 +9,6 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    use harness_runner::ledger::{self, Class, Entry};
-
     fn project(name: &str) -> Scratch {
         let root = Scratch::new(&format!("stats-{name}-{}", std::process::id()));
         std::fs::create_dir_all(root.join("harness")).unwrap();
@@ -31,6 +29,7 @@ mod tests {
             .env("HOME", root)
             .env("HARNESS_SESSION", "note-only")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_COMMITTER_DATE", "2026-01-05T00:00:00Z")
             .env("GIT_AUTHOR_NAME", "fixture")
             .env("GIT_COMMITTER_NAME", "fixture")
             .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
@@ -44,31 +43,11 @@ mod tests {
 
     const HARNESS: &str = env!("CARGO_BIN_EXE_harness");
 
-    #[test]
-    fn notes_do_not_count() {
-        let root = project("notes");
-        let failed = Entry::new("verify", "unit", Class::TestFail, 1_795_000_000);
-        ledger::append(&root, &failed).unwrap();
-        let before = run(&root, HARNESS, &["stats"]);
-        assert!(before.contains("failures by step: unit 1\n"), "{before}");
-        for class in ["question", "blocked", "policy-deny"] {
-            let note = [
-                "ledger",
-                "add",
-                "--class",
-                class,
-                "--check",
-                "test",
-                "--summary",
-                "note",
-            ];
-            run(&root, HARNESS, &note);
-        }
-        assert_eq!(before, run(&root, HARNESS, &["stats"]));
-    }
-
+    /// A commit that adds a code file.
     fn commit(repo: &Path, subject: &str) {
-        run(repo, "git", &["commit", "--allow-empty", "-m", subject]);
+        std::fs::write(repo.join(format!("{}.rs", subject.len())), "one\n").unwrap();
+        run(repo, "git", &["add", "-A"]);
+        run(repo, "git", &["commit", "-m", subject]);
     }
 
     #[test]
@@ -94,6 +73,7 @@ mod tests {
             &["merge", "--no-ff", "topic", "-m", "Merge topic"],
         );
         let report = run(&root, HARNESS, &["stats"]);
-        assert!(report.contains("merged changes: 3 on "), "{report}");
+        assert!(report.contains("(n=3, need 10)"), "{report}");
+        assert!(report.contains("3 days: 0 of 0\n"), "{report}");
     }
 }

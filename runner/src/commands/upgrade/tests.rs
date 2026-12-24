@@ -773,6 +773,20 @@ fn an_upgrade_brings_the_new_instructions() {
     );
     assert_eq!(read(&fixture, "AGENTS.md"), edited);
 
+    // The harness writes through no link, and the upgrade still ends.
+    #[cfg(unix)]
+    {
+        std::fs::rename(root.join("AGENTS.md"), root.join("OURS.md")).unwrap();
+        std::os::unix::fs::symlink("OURS.md", root.join("AGENTS.md")).unwrap();
+        let linked = run_in(&root, &new, Mode::Apply).unwrap().lines.join("\n");
+        assert!(
+            linked.contains("AGENTS.md is a link, so the upgrade leaves these sections alone: How to work, Done means."),
+            "{linked}"
+        );
+        assert_eq!(read(&fixture, "OURS.md"), edited);
+        std::fs::rename(root.join("OURS.md"), root.join("AGENTS.md")).unwrap();
+    }
+
     run_in(&root, &new, Mode::Apply).unwrap();
     let text = read(&fixture, "AGENTS.md");
     assert!(

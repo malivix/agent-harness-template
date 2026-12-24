@@ -48,7 +48,7 @@ impl Renewal {
 ///
 /// # Errors
 ///
-/// Returns the error of a file that cannot be read.
+/// Returns the error of the project file.
 pub(super) fn plan(
     root: &Path,
     source: &Source,
@@ -59,19 +59,35 @@ pub(super) fn plan(
         None => Project::load(root)?,
     };
     let path = project.agents.root_map.clone();
+    let full = root.join(&path);
     let files = [
-        root.join(&path),
+        full.clone(),
         source.dir.join("template/AGENTS.md"),
         source.dir.join(SHIPPED),
     ];
-    if !files.iter().all(|file| file.is_file()) {
+    // A project can have no map, or one that is no text. A source can be older than the list.
+    let [Ok(current), Ok(template), Ok(shipped)] = files.map(std::fs::read_to_string) else {
         return Ok(Renewal::default());
-    }
-    let [current, template, shipped] = files.map(|file| crate::config::read(&file));
+    };
     let runner = &project.project.runner;
-    let template = template?.replace("{{runner}}", runner);
-    let (text, new, own) = renew(&current?, &template, &shipped?, runner);
+    let template = template.replace("{{runner}}", runner);
+    let (text, new, own) = renew(&current, &template, &shipped, runner);
     let mut lines = Vec::new();
+    if full.is_symlink() {
+        let old: Vec<String> = new.into_iter().chain(own).collect();
+        if !old.is_empty() {
+            lines.push(format!(
+                "upgrade: {path} is a link, so the upgrade leaves these sections alone: {}. \
+                 Compare them with template/AGENTS.md of the template",
+                old.join(", ")
+            ));
+        }
+        return Ok(Renewal {
+            path,
+            text: None,
+            lines,
+        });
+    }
     if !new.is_empty() {
         lines.push(format!("update       {path}: {}", new.join(", ")));
     }
@@ -97,6 +113,10 @@ fn renew(
     shipped: &str,
     runner: &str,
 ) -> (String, Vec<String>, Vec<String>) {
+    let known: BTreeSet<&str> = shipped
+        .lines()
+        .filter_map(|line| line.get(LENGTH + 1..))
+        .collect();
     let shipped: BTreeSet<&str> = shipped.lines().collect();
     let theirs = sections(template);
     let (mut text, mut new, mut own) = (String::new(), Vec::new(), Vec::new());
@@ -118,7 +138,7 @@ fn renew(
                 text.extend(["## ", &heading, "\n\n", wanted, gap]);
             }
             new.push(heading);
-        } else if wanted.is_some_and(|wanted| !wanted.is_empty()) {
+        } else if wanted.is_some() || known.contains(heading.as_str()) {
             own.push(heading);
         }
     }
@@ -187,6 +207,7 @@ mod tests {
             row("How", "Run `harness verify`.", "harness"),
             row("Old", "Gone.", "harness"),
             row("Where", "Look here.", "harness"),
+            row("Rules", "One.", "harness"),
         ]
         .join("\n");
         let template = format!(
@@ -195,7 +216,7 @@ mod tests {
         let current = format!(
             "# Mine\n\n## How\n\nabove the block\n\n{END}\n\nIntro.\n\n## Where\n\nLook here.\n\n\
              ## How\n\nRun `tool verify`.\n\n## Team\n\nOurs.\n\n```md\n## Old\n```\n\n\
-             ## Old\n\nGone.\n\n## Done\n\nOur own words.\n"
+             ## Old\n\nGone.\n\n## Done\n\nOur own words.\n\n## Rules\n\nOne, and ours.\n"
         );
         let (text, new, own) = renew(&current, &template, &list, "tool");
         assert_eq!(
@@ -203,13 +224,14 @@ mod tests {
             format!(
                 "# Mine\n\n## How\n\nabove the block\n\n{END}\n\nIntro.\n\n## Where\n\n\
                  ## How\n\nRun `tool verify fast`.\n\n## Team\n\nOurs.\n\n```md\n## Old\n```\n\n\
-                 ## Done\n\nOur own words.\n"
+                 ## Done\n\nOur own words.\n\n## Rules\n\nOne, and ours.\n"
             )
         );
         assert_eq!(new, ["Where", "How", "Old"]);
-        assert_eq!(own, ["Done"]);
+        // The template dropped "Rules". The text of the project can still point to what is gone.
+        assert_eq!(own, ["Done", "Rules"]);
         // A second upgrade finds nothing to do.
         let again = renew(&text, &template, &list, "tool");
-        assert_eq!(again, (text, Vec::new(), vec!["Done".to_owned()]));
+        assert_eq!(again, (text, Vec::new(), own));
     }
 }

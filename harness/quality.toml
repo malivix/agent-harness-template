@@ -84,6 +84,26 @@ direction = "down"
 tool = "harness"
 
 [[row]]
+qm = "QM-40"
+step = "test-integrity"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 without a Test-change: trailer, which discloses only"
+direction = "down"
+tool = "harness"
+
+[[row]]
+qm = "QM-40.disclosed"
+step = "test-integrity"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the review"
+direction = "down"
+tool = "harness"
+
+[[row]]
 qm = "QM-108"
 step = "protected-diff"
 tier = "full, CI"

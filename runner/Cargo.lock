@@ -79,11 +79,9 @@ version = "0.2.3"
 dependencies = [
  "cargo_metadata",
  "globset",
- "proc-macro2",
  "regex",
  "serde",
  "serde_json",
- "syn",
  "toml",
 ]
 

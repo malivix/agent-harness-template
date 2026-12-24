@@ -38,7 +38,7 @@ Use the first row that can show the behavior. A listed parser or module is an en
 ### TEST-03 Never weaken a test to get green
 
 - Rule: Explain each removed or skipped test and each changed assertion or snapshot ([QM-40](quality-measures.md#35-tests-pass-integrity-and-hygiene)) in a `Test-change:` trailer and in the pull request. The independent reviewer decides whether it blocks.
-- Checked by: `test-integrity` (report, Rust), `test-lists` (report, removed tests in each language), `commits` (report), `review`.
+- Checked by: `test-integrity` (report), `test-lists` (report, removed tests), `commits` (report), `review`.
 
 If a test contradicts the specification and nothing newer in the project supports the test, correct the test. If the specification looks wrong, run `harness blocked "<reason>"` and stop.
 

@@ -26,7 +26,7 @@ use crate::exit::HarnessError;
 use crate::record::Finding;
 use crate::{git, trailers, walk};
 
-mod code;
+pub(super) mod code;
 use code::{Language, Token};
 
 const QM: &str = "QM-22";
@@ -236,15 +236,15 @@ fn changed_files(
 
 /// The two versions of a file, and for each line of the new one whether the change adds it.
 #[derive(Default)]
-struct Sides {
-    path: PathBuf,
-    old: String,
-    new: String,
+pub(super) struct Sides {
+    pub(super) path: PathBuf,
+    pub(super) old: String,
+    pub(super) new: String,
     added: Vec<bool>,
 }
 
 /// Reads a diff whose hunks hold the whole files.
-fn sides(diff: &str) -> Vec<Sides> {
+pub(super) fn sides(diff: &str) -> Vec<Sides> {
     let mut found: Vec<Sides> = Vec::new();
     let mut in_text = false;
     for line in diff.split_inclusive('\n') {

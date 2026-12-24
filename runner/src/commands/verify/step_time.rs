@@ -2,23 +2,18 @@
 
 use std::fmt::Write as _;
 
-use crate::checks::Phases;
-
-/// Wall time in milliseconds, with details only for checks that supply them.
+/// Wall time in milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct StepTime {
     /// The expanded step ID in plan order.
     pub step: String,
-    /// Elapsed time, including the measured phases.
+    /// Elapsed time.
     pub wall_ms: u128,
     /// True when a recorded pass stood in for the run.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reused: bool,
     /// True only when the tier deadline prevented the step from starting.
     pub deadline_before_start: bool,
-    /// Partial times for a check. They never affect the verdict.
-    #[serde(flatten)]
-    pub phases: Phases,
 }
 
 /// Keep the first three by elapsed time. Equal times retain plan order.
@@ -62,26 +57,19 @@ pub(super) fn step_label(step: &str, position: usize) -> String {
 }
 
 /// Keep the final totals last and never displace a finding or a skip reason.
-pub(super) fn with_phases(
+pub(super) fn with_slowest(
     mut report: super::Report,
     options: &super::Options,
     steps: &[StepTime],
 ) -> super::Report {
-    if options.ci && report.code == super::ExitCode::Success {
-        super::render::before_totals(
-            &mut report.lines,
-            steps
-                .iter()
-                .filter(|step| !step.phases.is_empty())
-                .map(|step| format!("{} ms {}", step.step, step.phases.summary())),
-        );
-        if options.level == super::Level::Top
-            && options
-                .base_result
-                .is_none_or(|code| code == super::ExitCode::Success)
-        {
-            super::render::before_totals(&mut report.lines, slowest(steps).into_iter());
-        }
+    if options.ci
+        && report.code == super::ExitCode::Success
+        && options.level == super::Level::Top
+        && options
+            .base_result
+            .is_none_or(|code| code == super::ExitCode::Success)
+    {
+        super::render::before_totals(&mut report.lines, slowest(steps).into_iter());
     }
     report
 }

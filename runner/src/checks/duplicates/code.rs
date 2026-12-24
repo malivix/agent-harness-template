@@ -39,7 +39,7 @@ impl Token {
 
 /// The languages that need their own rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Language {
+pub(in crate::checks) enum Language {
     Rust,
     Go,
     Python,
@@ -52,14 +52,14 @@ pub(super) enum Language {
 }
 
 /// The Git path patterns of all files that [`Language::of`] knows.
-pub(super) const PATTERNS: &[&str] = &[
+pub(in crate::checks) const PATTERNS: &[&str] = &[
     "*.rs", "*.go", "*.py", "*.pyi", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.mts",
     "*.cts", "*.svelte", "*.vue", "*.c", "*.h", "*.cc", "*.cpp", "*.hpp", "*.java", "*.cs",
 ];
 
 impl Language {
     /// The language of `path`, by its extension. `None` for a file that is not compared.
-    pub(super) fn of(path: &Path) -> Option<Self> {
+    pub(in crate::checks) fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()? {
             "rs" => Some(Self::Rust),
             "go" => Some(Self::Go),
@@ -137,13 +137,13 @@ enum Kind {
 }
 
 /// One part of the text, with no comment and no white space.
-struct Part<'a> {
-    text: &'a [u8],
+pub(in crate::checks) struct Part<'a> {
+    pub(in crate::checks) text: &'a [u8],
     kind: Kind,
-    line: u32,
+    pub(in crate::checks) line: u32,
     column: usize,
     /// True for the first part of a line.
-    first: bool,
+    pub(in crate::checks) first: bool,
 }
 
 enum Attribute {
@@ -156,7 +156,7 @@ enum Attribute {
 
 /// Reads the parts of a text in order.
 #[derive(Clone, Copy)]
-struct Reader<'a> {
+pub(in crate::checks) struct Reader<'a> {
     text: &'a [u8],
     language: Language,
     at: usize,
@@ -169,7 +169,7 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn new(language: Language, text: &'a [u8]) -> Self {
+    pub(in crate::checks) fn new(language: Language, text: &'a [u8]) -> Self {
         let mut reader = Self {
             text,
             language,
@@ -404,7 +404,7 @@ impl<'a> Reader<'a> {
         *self = start;
     }
 
-    fn next(&mut self) -> Option<Part<'a>> {
+    pub(in crate::checks) fn next(&mut self) -> Option<Part<'a>> {
         let line_before = if self.at == 0 { 0 } else { self.line };
         self.skip_space();
         let start = self.at;

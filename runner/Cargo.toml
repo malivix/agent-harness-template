@@ -24,12 +24,9 @@ path = "src/bin/step-probe.rs"
 [dependencies]
 cargo_metadata = "=0.23.1"
 globset = "=0.4.21"
-# `span-locations` makes a span report its line outside a proc macro.
-proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 regex = "=1.13.2"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
-syn = { version = "=3.0.10", features = ["full", "visit"] }
 toml = "=1.2.2"
 
 # Build once for a CI job. Keep release checks and skip the optimizer.

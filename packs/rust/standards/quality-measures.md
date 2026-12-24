@@ -30,7 +30,7 @@ Rules these rows check: SEC-04 (QM-109), CODE-41.
 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| QM-33 | `unsafe` blocks, functions and impls, counted by syn, in crates without `unsafe = true` | harness | fast | gate | 0 | `unsafe-scope` |
+| QM-33 | Lines of code with the word `unsafe`, or with an attribute `no_mangle`, `export_name` or `link_section`, in crates without `unsafe = true` | harness | fast | gate | 0 | `unsafe-scope` |
 
 ### 3.5 Tests: pass, integrity and hygiene
 

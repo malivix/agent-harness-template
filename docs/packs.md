@@ -137,7 +137,7 @@ One entry that holds is enough. Without one, the row is `SKIP`, or `UNKNOWN` whe
 
 - The step ID and its quality rows get the suffix `-<unit name>`. A program runs in `dir = "<unit path>"`.
 - `when_changed` gets the unit path as a prefix. The default is `<unit path>/**`; `[]` removes the filter.
-- A Rust unit has no `test-integrity` step, and its steps cover its whole Cargo workspace.
+- The steps of a Rust unit cover its whole Cargo workspace.
 - List a file that several units read in `[scope] build_inputs`, so that a change selects all units.
 
 ### What an upgrade does

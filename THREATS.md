@@ -57,7 +57,7 @@ In CI, use disposable workers without other credentials and with one writer; mos
 
 **A change hides a removed test, or a concurrent job shares a temporary folder** (tampering, denial of service).
 
-- Control: the runner rejects a test list with repeated names, wrong totals or unknown states (R-245). A skipped comparison is reported and hides no finding. Each base build and inventory reserves its own folder, and the runner removes only that one.
+- Control: `test-integrity` names each test and assertion that a change takes away, and `test-lists` compares the names that the lister prints. A skipped comparison is reported and hides no finding. Each base build and inventory reserves its own folder, and the runner removes only that one.
 - Code: [test_integrity.rs](runner/src/checks/test_integrity.rs), [test_lists.rs](runner/src/checks/test_lists.rs), [base_run.rs](runner/src/commands/verify/base_run.rs), [inventory_checkout.rs](runner/src/checks/inventory_checkout.rs)
 - Test: [ci_base.rs](runner/tests/ci_base.rs), [tests.rs](runner/src/checks/test_integrity/tests.rs)
 - Open: a list cannot prove that a test ran. After an interruption, discard the worker.

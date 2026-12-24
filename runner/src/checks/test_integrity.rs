@@ -1,326 +1,204 @@
-//! `test-integrity` (QM-40): tests the branch weakened against the merge base.
+//! `test-integrity` (QM-40): what the tests of a change no longer prove, in each language.
 //!
-//! The check reads the tests and test helpers ([`inventory`]) of every workspace member, at the
-//! head through the working tree and at the merge base by Git blob ID. Both sides follow
-//! the module tree ([`crate::checks::tree`]), and the merge-base members and targets come from
-//! [`merge_base`]. `examined` counts test functions at the head. In CI, a larger count
-//! of selected head cases includes generated tests when the source parses.
-//! [`matching`] pairs the two sides and finds:
+//! The check reads the changed files at both ends of the change as text (`proofs`) and names:
 //!
-//! - a test that is gone, from its file, from the module tree or with its member;
-//! - a key defined more times at the head than at the merge base;
-//! - a test or a helper with fewer assertions, or a helper with assertions that is gone;
-//! - a test or a helper that no longer compares what it compared, such as an expected value
+//! - an assertion that is gone or compares something else, such as an expected value that was
 //!   edited to match the code;
-//! - a test that gained a skip, also a gate on a module that leads to it;
-//! - a test that gained a `return` or a `?` before its first assertion ([`QM_EARLY_EXIT`]).
+//! - a test that is gone;
+//! - a new skip.
 //!
-//! In each changed member manifest it finds a switch that turns tests off, or a dropped test
-//! target ([`manifest`]). In the fast tier a branch commit with a `Test-change:` trailer that
-//! meets QM-91 discloses the findings: they move to [`QM_DISCLOSED`], a report row, and stay in
-//! the record. With `--ci` a finding moves to [`QM_APPROVED`], a report row, when a code owner
-//! of its path approved the head commit ([`protected_diff::owner_approved_head`]),
-//! by a review. The CI run also compares the tests that
-//! `cargo nextest list` reports at the head and at the merge base ([`listing`]).
+//! The whole change is one pool, so an assertion or a test that moved is no finding, and neither
+//! is a test with a new name and the same body. For the same reason a test can lose an assertion
+//! unseen when the change adds the same text elsewhere.
 //!
-//! The owner decided on 2026-11-29 that the owner no longer reviews agent pull requests. So
-//! with `--ci` and the same trailer on the branch, a finding with no approval goes to
-//! [`QM_UNAPPROVED`], a report row, and never fails the run. As in the fast tier, the one
-//! trailer covers every finding of the branch. Since the owner's decision of 2026-12-02 the
-//! QM-40 rows report too, so no finding of this step fails a run.
-//!
-//! A syntax error at the head is a finding, and neither the trailer nor an approval passes
-//! it. Tests that a `macro_rules!` call generates are out of the syntax compare, because the
-//! tree holds only the call. The CI compare sees them.
+//! No finding fails a run (the owner's decision of 2026-12-02). A `Test-change:` trailer on the
+//! branch moves the findings to `QM_DISCLOSED`, for a project that gates QM-40.
 
-pub mod inventory;
-pub mod listing;
-pub mod manifest;
-pub mod matching;
-pub mod merge_base;
+mod proofs;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::checks::phases::Phase;
-use crate::checks::{CheckContext, CheckOutput, members, protected_diff, tree};
+use crate::checks::duplicates::code::PATTERNS;
+use crate::checks::{CheckContext, CheckOutput, duplicates};
 use crate::exit::HarnessError;
-use crate::git::{self, Changes};
 use crate::record::Finding;
-use crate::syntax::{self, Parsed};
-use crate::trailers;
+use crate::{git, trailers};
+use proofs::{Kind, Proof};
 
-pub use listing::no_longer_listed;
-
-use inventory::{ItemKind, TestItem};
-use matching::Move;
-
-/// The measure of the exact parts.
-pub const QM: &str = "QM-40";
-/// The measure of the early-exit part.
-pub const QM_EARLY_EXIT: &str = "QM-40.early-exit";
-/// The measure of a finding a `Test-change:` trailer disclosed in the fast tier.
-pub const QM_DISCLOSED: &str = "QM-40.disclosed";
-/// The measure of a finding a code owner's approval of the head commit passed in CI.
-pub const QM_APPROVED: &str = "QM-40.approved";
-/// The measure of a finding a `Test-change:` trailer disclosed in CI with no code owner's
-/// approval of the head commit, a report row since the owner's decision of 2026-11-29.
-pub const QM_UNAPPROVED: &str = "QM-40.unapproved";
-/// The fix line of every finding.
-pub const FIX: &str = "restore the test, or add a Test-change: trailer that says why";
-// The trailer that discloses a weakened test is `[commits] test_change_trailer` of the
-// merge-base `harness/project.toml` (`Test-change` by default).
+const QM: &str = "QM-40";
+/// The measure of a finding that a `Test-change:` trailer explains.
+const QM_DISCLOSED: &str = "QM-40.disclosed";
+const FIX: &str = "restore it, or add a Test-change: trailer that says why";
+/// How many characters of an assertion a finding shows.
+const SHOWN: usize = 120;
 
 /// Runs the check.
 ///
 /// # Errors
 ///
-/// Returns the error of `cargo metadata`, of git, of reading a file, or with `--ci` of
-/// `cargo nextest list`.
-pub fn run(
-    ctx: &CheckContext<'_>,
-    check: &mut crate::checks::CheckRun,
-) -> Result<CheckOutput, HarnessError> {
-    match (ctx.ci, ctx.merge_base) {
-        (true, Some(base)) => {
-            let head = check.measure(Phase::HeadList, |deadline, main| {
-                let text = listing::list_with_deadline(ctx.root, main, deadline)?;
-                listing::running(&text)
-            })?;
-            let base_cases =
-                listing::merge_base_with(ctx.root, base, check, |text| listing::running(&text))?;
-            check.measure(Phase::Compare, |_, _| {
-                compare_listings(ctx, &head, base_cases.as_ref())
-            })
+/// Returns the error of git.
+pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
+    // Without a merge base the planner runs this check only when `HEAD` is that commit.
+    let base = ctx.merge_base.unwrap_or("HEAD");
+    let diff = git::whole_file_diff(ctx.root, base, PATTERNS)?;
+    let (mut old, mut new) = (Vec::new(), Vec::new());
+    let mut examined = 0_u64;
+    for both in duplicates::sides(&diff) {
+        let read = |text| proofs::read(&both.path, text);
+        if let (Some(before), Some(after)) = (read(&both.old), read(&both.new)) {
+            examined += 1;
+            old.extend(located(&both.path, before));
+            new.extend(located(&both.path, after));
         }
-        _ => compare(ctx),
     }
-}
-
-#[cfg(test)]
-fn with_listings(
-    ctx: &CheckContext<'_>,
-    head: &str,
-    base: Option<&str>,
-) -> Result<CheckOutput, HarnessError> {
-    let head = listing::running(head)?;
-    let base = base.map(listing::running).transpose()?;
-    compare_listings(ctx, &head, base.as_ref())
-}
-
-/// Use the merge-base manifest for a removed package so code owners can review the finding.
-fn compare_listings(
-    ctx: &CheckContext<'_>,
-    head: &BTreeSet<listing::Listed>,
-    base: Option<&BTreeSet<listing::Listed>>,
-) -> Result<CheckOutput, HarnessError> {
-    let mut manifests = BTreeMap::new();
-    let (mut output, moves) = compare_with_moves(ctx, Some(&mut manifests), head.len())?;
-    let mut listed = listing::missing(base, head, &moves, &manifests);
-    mark_approved(ctx, &mut listed);
-    if let Some(rev) = ctx.merge_base
-        && ctx.ci
-        && !listed.is_empty()
-        && trailer_on_branch(ctx, rev)?
+    let tracked = git::tracked_files(ctx.root)?;
+    for path in ctx
+        .changed_files
+        .iter()
+        .filter(|path| !tracked.contains(*path))
     {
-        mark_unapproved(&mut listed);
+        let text = std::fs::read_to_string(ctx.root.join(path));
+        if let Some(found) = text.ok().and_then(|text| proofs::read(path, &text)) {
+            examined += 1;
+            new.extend(located(path, found));
+        }
     }
-    output.findings.extend(listed);
+    let mut output = CheckOutput {
+        examined,
+        skipped: (examined == 0).then(|| "no compared code changed".to_owned()),
+        ..CheckOutput::default()
+    };
+    let lost = left(
+        old.iter().filter(|(_, proof)| proof.kind != Kind::Skip),
+        &new,
+    );
+    let lost = without_renamed(lost, &left(tests(&new), &old));
+    let known: BTreeSet<&str> = tests(&old).map(|(_, proof)| proof.text.as_str()).collect();
+    // A new test for one platform is no skip. A test that ran on all of them is.
+    let is_new_skip = |(_, proof): &&Located| {
+        proof.kind == Kind::Skip
+            && (known.contains(proof.test.as_str()) || !proof.text.starts_with("#[cfg("))
+    };
+    let skips = left(new.iter().filter(is_new_skip), &old);
+    output.findings = findings(&lost, &new)
+        .chain(findings(&skips, &new))
+        .collect();
+    if !output.findings.is_empty() && explained(ctx, base)? {
+        for found in &mut output.findings {
+            QM_DISCLOSED.clone_into(&mut found.qm);
+        }
+    }
     Ok(output)
 }
 
-/// The check without the CI test listing: the syntax and manifest compare and the trailer.
-///
-/// # Errors
-///
-/// As [`run`], without the `cargo nextest list` part.
-pub fn compare(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
-    compare_with_moves(ctx, None, 0).map(|(output, _)| output)
+type Located = (PathBuf, Proof);
+
+fn located(path: &Path, proofs: Vec<Proof>) -> impl Iterator<Item = Located> {
+    proofs.into_iter().map(|proof| (path.to_path_buf(), proof))
 }
 
-fn compare_with_moves(
-    ctx: &CheckContext<'_>,
-    mut manifests: Option<&mut BTreeMap<String, PathBuf>>,
-    listed_at_head: usize,
-) -> Result<(CheckOutput, Vec<Move>), HarnessError> {
-    let all = members::members(ctx.root)?;
-    let (head, broken) = head_items(ctx.root, &all)?;
-    let tests = head
+/// Those of `from` that have no equal in `to`, one for one. An equal in the same test comes
+/// first, so a test that did not change loses nothing to another one. Tests with one name in two
+/// files are two tests; [`without_renamed`] knows one that moved by its body.
+fn left<'a>(from: impl Iterator<Item = &'a Located>, to: &[Located]) -> Vec<&'a Located> {
+    let mut near: BTreeMap<(&Path, &str, Kind, &str), usize> = BTreeMap::new();
+    for (path, proof) in to {
+        let key = (path.as_path(), &*proof.test, proof.kind, &*proof.text);
+        *near.entry(key).or_default() += 1;
+    }
+    let rest: Vec<_> = from
+        .filter(|(path, proof)| {
+            let key = (path.as_path(), &*proof.test, proof.kind, &*proof.text);
+            !take(&mut near, &key)
+        })
+        .collect();
+    let mut far: BTreeMap<(Kind, &str), usize> = BTreeMap::new();
+    for ((_, _, kind, text), count) in near {
+        if kind != Kind::Test {
+            *far.entry((kind, text)).or_default() += count;
+        }
+    }
+    rest.into_iter()
+        .filter(|(_, proof)| !take(&mut far, &(proof.kind, &*proof.text)))
+        .collect()
+}
+
+/// Takes one `key` from `pool`, when there is one.
+fn take<K: Ord>(pool: &mut BTreeMap<K, usize>, key: &K) -> bool {
+    let count = pool.get_mut(key).filter(|count| **count > 0);
+    count.is_some_and(|count| {
+        *count -= 1;
+        true
+    })
+}
+
+fn tests(all: &[Located]) -> impl Iterator<Item = &Located> {
+    all.iter().filter(|(_, proof)| proof.kind == Kind::Test)
+}
+
+/// `lost` without the tests that only have a new name: one of the `added` tests has the same body.
+fn without_renamed<'a>(lost: Vec<&'a Located>, added: &[&Located]) -> Vec<&'a Located> {
+    let mut bodies: BTreeMap<&str, usize> = BTreeMap::new();
+    for (_, proof) in added {
+        *bodies.entry(&proof.body).or_default() += 1;
+    }
+    lost.into_iter()
+        .filter(|(_, proof)| proof.kind != Kind::Test || !take(&mut bodies, &proof.body.as_str()))
+        .collect()
+}
+
+/// One finding for each test: a removed test says it all, so its assertions are not listed. A lost
+/// assertion points to its test in `new`.
+fn findings(lost: &[&Located], new: &[Located]) -> impl Iterator<Item = Finding> {
+    let gone: BTreeSet<(&PathBuf, &str)> = lost
         .iter()
-        .filter(|item| item.kind == ItemKind::Test)
-        .count();
-    // A selected test can appear in both inventories. Take a lower bound.
-    // A list cannot compensate for a source file that failed to parse.
-    let examined = if broken.is_empty() {
-        tests.max(listed_at_head)
-    } else {
-        tests
-    };
-    let mut output = CheckOutput {
-        examined: u64::try_from(examined).unwrap_or(u64::MAX),
-        findings: Vec::new(),
-        ..CheckOutput::default()
-    };
-    let mut moves = Vec::new();
-    if let Some(base) = ctx.merge_base {
-        let revision = merge_base::Revision::new(ctx.root, base)?;
-        let members = merge_base::members(&revision, &all)?;
-        let matched = matching::compare(&merge_base_items(&revision, &members)?, &head);
-        if let Some(paths) = &mut manifests {
-            paths.extend(members.into_iter().map(|m| (m.name, m.manifest)));
-        }
-        moves = matched.moves;
-        output.findings = matched.findings;
-        let changed: BTreeSet<PathBuf> =
-            git::changed_files(ctx.root, Some(base), Changes::WorkingTree)?
-                .into_iter()
-                .collect();
-        output
-            .findings
-            .extend(manifest_findings(ctx.root, &revision, &all, &changed)?);
-        revision.finish()?;
-        let disclosed = !output.findings.is_empty() && trailer_on_branch(ctx, base)?;
-        if !ctx.ci && disclosed {
-            for found in &mut output.findings {
-                QM_DISCLOSED.clone_into(&mut found.qm);
-            }
-        }
-        mark_approved(ctx, &mut output.findings);
-        if ctx.ci && disclosed {
-            mark_unapproved(&mut output.findings);
+        .filter(|(_, proof)| proof.kind == Kind::Test)
+        .map(|(path, proof)| (path, proof.text.as_str()))
+        .collect();
+    let mut groups: BTreeMap<(&PathBuf, &str, Kind), Vec<&Proof>> = BTreeMap::new();
+    for (path, proof) in lost {
+        if proof.kind == Kind::Test || !gone.contains(&(path, proof.test.as_str())) {
+            let group = groups.entry((path, &proof.test, proof.kind));
+            group.or_default().push(proof);
         }
     }
-    // Prefer the current manifest when a package moved.
-    if let Some(paths) = manifests {
-        paths.extend(all.into_iter().map(|m| (m.name, m.manifest)));
+    let mut lines: BTreeMap<(&PathBuf, &str), u32> = BTreeMap::new();
+    for (path, proof) in tests(new) {
+        lines.entry((path, &proof.text)).or_insert(proof.line);
     }
-    output.findings.extend(broken);
-    Ok((output, moves))
-}
-
-/// Moves each finding to [`QM_APPROVED`] on a CI run whose head commit a code owner of the
-/// finding's path approved.
-fn mark_approved(ctx: &CheckContext<'_>, findings: &mut [Finding]) {
-    if !ctx.ci {
-        return;
-    }
-    for found in findings {
-        if protected_diff::approved(ctx.approval, found.path.as_deref()) {
-            QM_APPROVED.clone_into(&mut found.qm);
-        }
-    }
-}
-
-/// Moves each finding still on a gate row to [`QM_UNAPPROVED`]. A CI run calls it when a
-/// `Test-change:` trailer disclosed the findings, so only the owner's approval is missing.
-/// The owner decided on 2026-11-29 that the owner no longer reviews agent pull requests.
-fn mark_unapproved(findings: &mut [Finding]) {
-    for found in findings
-        .iter_mut()
-        .filter(|found| found.qm == QM || found.qm == QM_EARLY_EXIT)
-    {
-        QM_UNAPPROVED.clone_into(&mut found.qm);
-    }
-}
-
-/// The tests and helpers of `all` at the head, and a finding for each file that does not parse.
-fn head_items(
-    root: &Path,
-    all: &[members::Member],
-) -> Result<(Vec<TestItem>, Vec<Finding>), HarnessError> {
-    let mut head = Vec::new();
-    let mut broken = Vec::new();
-    for member in all {
-        for file in tree::load(root, member)?.files {
-            match &file.parsed {
-                Parsed::File(parsed) => {
-                    head.extend(inventory::package_items(
-                        &member.name,
-                        parsed,
-                        &file.path,
-                        file.context,
-                    )?);
-                }
-                Parsed::Broken(fault) => {
-                    broken.push(syntax::broken_finding(QM, &file.path, fault));
-                }
-            }
-        }
-    }
-    Ok((head, broken))
-}
-
-/// The tests and helpers of every member at the merge base. A file that does not parse there
-/// gives none.
-fn merge_base_items(
-    revision: &merge_base::Revision<'_>,
-    members: &[members::Member],
-) -> Result<Vec<TestItem>, HarnessError> {
-    let mut found = Vec::new();
-    for member in members {
-        for file in tree::load_from(revision, member)?.files {
-            if let Parsed::File(parsed) = &file.parsed {
-                found.extend(inventory::package_items(
-                    &member.name,
-                    parsed,
-                    &file.path,
-                    file.context,
-                )?);
-            }
-        }
-    }
-    Ok(found)
-}
-
-/// The findings of each changed member manifest and of the root manifest.
-fn manifest_findings(
-    root: &Path,
-    revision: &merge_base::Revision<'_>,
-    all: &[members::Member],
-    changed: &BTreeSet<PathBuf>,
-) -> Result<Vec<Finding>, HarnessError> {
-    let mut manifests: BTreeSet<&Path> =
-        all.iter().map(|member| member.manifest.as_path()).collect();
-    manifests.insert(Path::new("Cargo.toml"));
-    let mut findings = Vec::new();
-    for manifest_path in manifests
-        .into_iter()
-        .filter(|path| changed.contains(*path) && root.join(path).is_file())
-    {
-        let old = revision
-            .text(manifest_path)?
-            .and_then(|source| manifest::read(&source).ok())
-            .unwrap_or_default();
-        let path = root.join(manifest_path);
-        let source = std::fs::read_to_string(&path).map_err(|error| HarnessError::Environment {
-            what: format!("cannot read {}: {error}", path.display()),
-            install: "check the file permissions and that the file is UTF-8 text".to_owned(),
-        })?;
-        let new = manifest::read(&source).map_err(|message| HarnessError::Config {
-            path: manifest_path.to_path_buf(),
-            line: None,
+    let rows = groups.into_iter().map(|((path, test, kind), proofs)| {
+        let name = if test.is_empty() { "the file" } else { test };
+        let shown: String = proofs[0].text.chars().take(SHOWN).collect();
+        let more = match proofs.len() {
+            1 => String::new(),
+            count => format!(" and {} more", count - 1),
+        };
+        let message = match kind {
+            Kind::Test => format!("test {name} was removed"),
+            Kind::Skip => format!("{name} has the new skip `{shown}`{more}"),
+            Kind::Assertion => format!("{name} no longer has `{shown}`{more}"),
+        };
+        let line = if kind == Kind::Skip {
+            Some(proofs[0].line)
+        } else {
+            lines.get(&(path, test)).copied()
+        };
+        Finding {
+            qm: QM.to_owned(),
+            path: Some(path.clone()),
+            line,
+            value: None,
+            limit: None,
             message,
-        })?;
-        findings.extend(
-            manifest::weakened(&old, &new)
-                .into_iter()
-                .map(|message| Finding {
-                    qm: QM.to_owned(),
-                    path: Some(manifest_path.to_path_buf()),
-                    line: None,
-                    value: None,
-                    limit: None,
-                    message,
-                    fix: FIX.to_owned(),
-                }),
-        );
-    }
-    Ok(findings)
+            fix: FIX.to_owned(),
+        }
+    });
+    rows.collect::<Vec<_>>().into_iter()
 }
 
-/// True when a commit of the branch since `base` carries the test-change trailer of the
-/// trusted policy, with a value that meets QM-91.
-fn trailer_on_branch(ctx: &CheckContext<'_>, base: &str) -> Result<bool, HarnessError> {
+/// True when a commit of the branch explains changed tests, with a value that meets QM-91.
+fn explained(ctx: &CheckContext<'_>, base: &str) -> Result<bool, HarnessError> {
     let policy = &ctx.policy.commits;
     Ok(git::commits(ctx.root, base)?.iter().any(|commit| {
         trailers::find(&commit.message, &policy.test_change_trailer)

@@ -23,7 +23,7 @@ The owner approved these gates, each at its trigger: QM-01 to QM-08, QM-10, QM-1
 | QM-101 | the planted-fault tests in `test` |
 | QM-102 | HAR-13 |
 | QM-108.listed | the full-tier `protected-diff` step |
-| QM-99, QM-104, QM-106 | nothing |
+| QM-40.early-exit, QM-40.approved, QM-40.unapproved, QM-99, QM-104, QM-106 | nothing |
 | QM-59, QM-60, QM-77, QM-88, QM-131, QM-134, QM-136, QM-138, QM-139, QM-167, QM-206 | nothing. Each measured one product |
 
 ## Proposed changes of planned rows

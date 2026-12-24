@@ -1,194 +1,134 @@
-//! `unsafe-scope` (QM-33): `unsafe` outside the crates marked `unsafe = true`.
+//! `unsafe-scope` (QM-33): the word `unsafe` outside the crates marked `unsafe = true`.
 //!
-//! The check reads every file of every workspace package except the packages whose row
-//! in `harness/architecture.toml` sets `unsafe = true`. That includes `xtask`, which forbids
-//! unsafe code, and any package with no row. `examined` is the
-//! count of `.rs` files read.
-//!
-//! The check reads each member through its module tree ([`crate::checks::tree`]), so a file
-//! that no target compiles is not read, and a file behind a stray `Cargo.toml` is. A
-//! `#[path]` out of the crate or to a file that is not Rust, and an `include!`, are findings.
-//!
-//! The visitor reports an `unsafe` block, `unsafe fn`, `unsafe impl`, `unsafe trait`, `unsafe
-//! extern` block, `unsafe mod`, an `#[unsafe(...)]` attribute, and a bare `#[no_mangle]`,
-//! `#[export_name]` or `#[link_section]`, also inside `cfg_attr`. `syn` does not expand macros,
-//! so the check also reports the word `unsafe` in the tokens of any macro call or definition.
+//! `unsafe` is a keyword of Rust, so outside comments and strings it is always unsafe code. The
+//! check reads each `.rs` file in the folder of a crate, also one that no target compiles. It
+//! leaves out a package that is no workspace member, such as a fuzz crate or vendored code. A
+//! `Cargo.toml` below `src/` hides nothing, because the crate can still compile the files.
 
 use std::path::Path;
 
-use proc_macro2::{TokenStream, TokenTree};
-use syn::visit::Visit;
-
-use crate::checks::{CheckContext, CheckOutput, members, tree};
+use crate::checks::duplicates::code::{Language, Reader};
+use crate::checks::{CheckContext, CheckOutput, members};
 use crate::config::architecture::Architecture;
 use crate::exit::HarnessError;
 use crate::record::Finding;
-use crate::syntax::{self, Parsed};
+use crate::walk;
 
-const QM: &str = "QM-33";
+/// The attributes that are unsafe, which an edition before 2024 writes without the keyword.
+const ATTRIBUTES: &[&[u8]] = &[b"no_mangle", b"export_name", b"link_section"];
+
 const FIX: &str = "remove the unsafe code; only the owner marks a crate unsafe = true";
 
 /// Runs the check.
 ///
 /// # Errors
 ///
-/// Returns the error of loading `harness/architecture.toml`, of `cargo metadata` or of
-/// reading a file.
+/// Returns the error of `harness/architecture.toml`, of `cargo metadata` or of a file.
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
-    let architecture = Architecture::load(ctx.root)?;
+    let rows = Architecture::load(ctx.root)?.crates;
     let all = members::members(ctx.root)?;
     let mut output = CheckOutput::default();
-    for member in &all {
-        let owner = architecture
-            .crates
+    for path in walk::files(ctx.root, &["**/*.rs"])? {
+        let holds = all.iter().filter(|member| path.starts_with(&member.dir));
+        let Some(member) = holds.max_by_key(|member| member.dir.components().count()) else {
+            continue;
+        };
+        let allowed = rows
             .iter()
             .any(|row| row.name == member.name && row.unsafe_code);
-        if owner {
+        if allowed || is_other_package(ctx.root, &path, &member.dir) {
             continue;
         }
-        let tree = tree::load(ctx.root, member)?;
-        output.examined = output
-            .examined
-            .saturating_add(u64::try_from(tree.files.len()).unwrap_or(u64::MAX));
-        output.findings.extend(tree.issues.iter().map(|issue| {
-            let suffix = format!(" in crate `{}`, which has no `unsafe = true`", member.name);
-            issue.finding(QM, &suffix)
-        }));
-        for file in &tree.files {
-            output
-                .findings
-                .extend(file_findings(&file.path, &file.parsed, &member.name));
+        let text =
+            std::fs::read(ctx.root.join(&path)).map_err(|error| HarnessError::Environment {
+                what: format!("cannot read {}: {error}", path.display()),
+                install: "check the file permissions".to_owned(),
+            })?;
+        output.examined += 1;
+        let mut reader = Reader::new(Language::Rust, &text);
+        let mut reported = None;
+        let mut attribute = InAttribute::default();
+        while let Some(part) = reader.next() {
+            let is_name = attribute.is_name(part.text);
+            let is_unsafe = part.text == b"unsafe" || (is_name && ATTRIBUTES.contains(&part.text));
+            // One finding per line: `#[unsafe(no_mangle)]` holds two of the words.
+            if is_unsafe && reported != Some(part.line) {
+                reported = Some(part.line);
+                output.findings.push(Finding {
+                    qm: "QM-33".to_owned(),
+                    path: Some(path.clone()),
+                    line: Some(part.line),
+                    value: None,
+                    limit: None,
+                    message: format!(
+                        "`{}` in crate `{}`, which has no `unsafe = true` in \
+                         harness/architecture.toml",
+                        String::from_utf8_lossy(part.text),
+                        member.name
+                    ),
+                    fix: FIX.to_owned(),
+                });
+            }
         }
     }
     Ok(output)
 }
 
-fn file_findings(file: &Path, parsed: &Parsed, krate: &str) -> Vec<Finding> {
-    match parsed {
-        Parsed::Broken(broken) => vec![syntax::broken_finding(QM, file, broken)],
-        Parsed::File(tree) => uses(tree)
-            .into_iter()
-            .map(|(line, what)| Finding {
-                qm: QM.to_owned(),
-                path: Some(file.to_path_buf()),
-                line,
-                value: None,
-                limit: None,
-                message: format!(
-                    "{what} in crate `{krate}`, which has no `unsafe = true` in \
-                     harness/architecture.toml"
-                ),
-                fix: FIX.to_owned(),
-            })
-            .collect(),
-    }
+/// Follows the attributes `#[...]` and `#![...]` of a file.
+#[derive(Default)]
+struct InAttribute {
+    /// The open square brackets of the attribute.
+    depth: usize,
+    next: Next,
+    /// The attribute is `cfg_attr`, which holds other attributes after a comma.
+    is_list: bool,
 }
 
-/// Every use of `unsafe` in the file: the line and what it is, in source order.
-fn uses(file: &syn::File) -> Vec<(Option<u32>, &'static str)> {
-    let mut visitor = Unsafe { found: Vec::new() };
-    visitor.visit_file(file);
-    visitor.found.sort_by_key(|(line, _)| *line);
-    visitor.found
+/// What the next part of the file can be.
+#[derive(Default, PartialEq)]
+enum Next {
+    #[default]
+    Any,
+    /// The last parts were `#` or `#!`, so a bracket opens an attribute.
+    Bracket,
+    /// The name of an attribute.
+    Name,
 }
 
-struct Unsafe {
-    found: Vec<(Option<u32>, &'static str)>,
-}
-
-impl Unsafe {
-    fn note(&mut self, token: &syn::token::Unsafe, what: &'static str) {
-        self.found.push((syntax::line_of(token.span), what));
-    }
-
-    fn scan_tokens(&mut self, stream: TokenStream, what: &'static str) {
-        for tree in stream {
-            match tree {
-                TokenTree::Group(group) => self.scan_tokens(group.stream(), what),
-                TokenTree::Ident(ident) if ident == "unsafe" => {
-                    self.found.push((syntax::line_of(ident.span()), what));
-                }
-                TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+impl InAttribute {
+    /// True when `part`, the next one of the file, is the name of an attribute.
+    fn is_name(&mut self, part: &[u8]) -> bool {
+        let now = std::mem::take(&mut self.next);
+        match part {
+            b"#" => self.next = Next::Bracket,
+            b"!" if now == Next::Bracket => self.next = Next::Bracket,
+            b"[" if now == Next::Bracket && self.depth == 0 => {
+                (self.next, self.depth, self.is_list) = (Next::Name, 1, false);
             }
+            b"[" if self.depth > 0 => self.depth += 1,
+            b"]" => self.depth = self.depth.saturating_sub(1),
+            b"," if self.depth > 0 && self.is_list => self.next = Next::Name,
+            b"cfg_attr" if now == Next::Name => self.is_list = true,
+            _ => {}
         }
+        now == Next::Name
     }
 }
 
-impl<'ast> Visit<'ast> for Unsafe {
-    fn visit_expr_unsafe(&mut self, node: &'ast syn::ExprUnsafe) {
-        self.note(&node.unsafe_token, "`unsafe` block");
-        syn::visit::visit_expr_unsafe(self, node);
-    }
-
-    fn visit_signature(&mut self, node: &'ast syn::Signature) {
-        if let syn::Safety::Unsafe(token) = &node.safety {
-            self.note(token, "`unsafe fn`");
-        }
-        syn::visit::visit_signature(self, node);
-    }
-
-    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
-        if let Some(token) = &node.unsafety {
-            self.note(token, "`unsafe impl`");
-        }
-        syn::visit::visit_item_impl(self, node);
-    }
-
-    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
-        if let Some(token) = &node.unsafety {
-            self.note(token, "`unsafe trait`");
-        }
-        syn::visit::visit_item_trait(self, node);
-    }
-
-    fn visit_item_foreign_mod(&mut self, node: &'ast syn::ItemForeignMod) {
-        if let Some(token) = &node.unsafety {
-            self.note(token, "`unsafe extern` block");
-        }
-        syn::visit::visit_item_foreign_mod(self, node);
-    }
-
-    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
-        if let Some(token) = &node.unsafety {
-            self.note(token, "`unsafe mod`");
-        }
-        syn::visit::visit_item_mod(self, node);
-    }
-
-    fn visit_attribute(&mut self, node: &'ast syn::Attribute) {
-        if syntax::path_is(node.path(), "unsafe") {
-            self.found.push((
-                syntax::line_of(node.pound_token.span),
-                "`#[unsafe(...)]` attribute",
-            ));
-        }
-        let bare = crate::checks::attrs::expand_meta_list(&node.meta)
-            .iter()
-            .any(|meta| {
-                UNSAFE_ATTRIBUTES
-                    .iter()
-                    .any(|name| syntax::path_is(meta.path(), name))
-            });
-        if bare {
-            self.found.push((
-                syntax::line_of(node.pound_token.span),
-                "an unsafe attribute written without `unsafe(...)`",
-            ));
-        }
-        if let syn::Meta::List(list) = &node.meta {
-            self.scan_tokens(list.tokens.clone(), "`unsafe` in an attribute");
-        }
-        syn::visit::visit_attribute(self, node);
-    }
-
-    fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        self.scan_tokens(node.tokens.clone(), "`unsafe` in a macro body");
-        syn::visit::visit_macro(self, node);
-    }
+/// True for a file of another package in the folder of the crate at `dir`.
+fn is_other_package(root: &Path, path: &Path, dir: &Path) -> bool {
+    let sources = dir.join("src");
+    path.ancestors()
+        .skip(1)
+        .take_while(|folder| *folder != dir && !folder.starts_with(&sources))
+        .any(|folder| {
+            let manifest = std::fs::read_to_string(root.join(folder).join("Cargo.toml"));
+            manifest.is_ok_and(|text| {
+                text.lines()
+                    .any(|line| line.trim().starts_with("[package]"))
+            })
+        })
 }
-
-/// The attributes that are unsafe, which an edition before 2024 may write bare.
-const UNSAFE_ATTRIBUTES: &[&str] = &["no_mangle", "export_name", "link_section"];
 
 #[cfg(test)]
 mod tests {
@@ -198,8 +138,6 @@ mod tests {
 
     const ARCH: &str = "version = 1\nlayers = [\"core\"]\n\
         [crates.safe]\nlayer = \"core\"\n[crates.owner]\nlayer = \"core\"\nunsafe = true\n";
-    const FIX: &str = "remove the unsafe code; only the owner marks a crate unsafe = true";
-
     fn safe(test: &str, source: &str) -> Vec<Finding> {
         let fixture = workspace(
             test,
@@ -299,6 +237,16 @@ mod tests {
         );
     }
 
+    /// A field or function can have the name of an attribute.
+    #[test]
+    fn a_name_that_is_also_an_attribute_is_no_unsafe_code() {
+        let source = "pub struct A { pub export_name: [u8; 2] }\n\
+                      pub fn link_section(no_mangle: &[u8]) -> bool { no_mangle.is_empty() }\n\
+                      #[diesel(column_name = export_name)]\nstruct B;\n\
+                      #[instrument(skip(a, export_name))]\nfn c() {}\n";
+        assert_eq!(safe("unsafe_scope_attribute_names", source), []);
+    }
+
     #[test]
     fn an_unsafe_crate_may_use_unsafe() {
         let fixture = workspace(
@@ -350,9 +298,16 @@ mod tests {
         );
         fixture.write("crates/safe/tests/data/p/src/lib.rs", "unsafe fn f() {}\n");
         fixture.write("crates/safe/tests/it.rs", "fn t() {}\n");
+        // A crate that the workspace excludes, such as a fuzz crate.
+        fixture.write("crates/safe/fuzz/Cargo.toml", "[workspace]\n[package]\n");
+        fixture.write("crates/safe/fuzz/src/a.rs", "unsafe fn f() {}\n");
         let output = run_check(run, &fixture);
         assert_eq!(output.findings, []);
         assert_eq!(output.examined, 2);
+        // An empty manifest makes no package.
+        fixture.write("crates/safe/gen/Cargo.toml", "");
+        fixture.write("crates/safe/gen/a.rs", "unsafe fn f() {}\n");
+        assert_eq!(run_check(run, &fixture).findings.len(), 1);
     }
 
     fn safe_with(test: &str, lib: &str, extra: &[(&str, &str)]) -> Vec<Finding> {
@@ -390,55 +345,16 @@ mod tests {
         );
     }
 
-    #[test]
-    fn planted_unsafe_scope_unreadable_modules() {
-        let findings = safe_with(
-            "planted_unsafe_scope_path_txt_and_include",
-            "#[path = \"x.txt\"]\nmod x;\ninclude!(\"y.txt\");\n#[path = \"../../owner/src/z.rs\"]\nmod z;\n",
-            &[("crates/owner/src/z.rs", "")],
-        );
-        let fixes: Vec<&str> = findings.iter().map(|f| f.fix.as_str()).collect();
-        assert_eq!(
-            fixes,
-            [
-                "point #[path] at a .rs file so the check can read it",
-                "replace include! with a mod item so the check can read the code",
-                "keep the module inside the crate folder; a #[path] may not leave it"
-            ]
-        );
-    }
-
+    /// No target has to name the file, so a macro that declares its module hides nothing.
     #[test]
     fn planted_unsafe_scope_macro_mod() {
         let findings = safe_with(
             "planted_unsafe_scope_macro_mod",
-            "macro_rules! m { () => { mod evil; } }\nm!();\n",
-            &[("crates/safe/src/evil.rs", "fn f() { unsafe {} }\n")],
-        );
-        let fixes: Vec<&str> = findings.iter().map(|f| f.fix.as_str()).collect();
-        assert_eq!(
-            fixes,
-            [
-                "declare the module outside the macro so the check can read it",
-                FIX
-            ],
-            "{findings:?}"
-        );
-    }
-
-    #[test]
-    fn planted_unsafe_scope_macro_mod_metavar() {
-        let findings = safe_with(
-            "planted_unsafe_scope_macro_mod_metavar",
             "macro_rules! m { ($n:ident) => { mod $n; } }\nm!(evil);\n",
             &[("crates/safe/src/evil.rs", "fn f() { unsafe {} }\n")],
         );
-        let fixes: Vec<&str> = findings.iter().map(|f| f.fix.as_str()).collect();
-        assert_eq!(
-            fixes,
-            ["declare the module outside the macro so the check can read it"],
-            "{findings:?}"
-        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].fix, FIX);
     }
 
     #[test]
@@ -452,9 +368,11 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_does_not_parse_is_a_finding() {
-        let findings = safe("unsafe_scope_a_file_that_does_not_parse", "fn f( {\n");
+    fn a_file_that_does_not_parse_is_still_read() {
+        let findings = safe(
+            "unsafe_scope_a_file_that_does_not_parse",
+            "fn f( { unsafe {}\n",
+        );
         assert_eq!(findings.len(), 1, "{findings:?}");
-        assert_eq!(findings[0].fix, crate::syntax::BROKEN_FIX);
     }
 }

@@ -35,7 +35,6 @@ pub mod sha256;
 pub mod snapshot;
 pub mod swap;
 pub mod sync;
-pub mod syntax;
 pub mod trailers;
 pub mod vcs;
 pub mod verify;

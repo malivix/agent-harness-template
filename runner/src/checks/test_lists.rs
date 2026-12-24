@@ -21,7 +21,7 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::checks::inventory_checkout::Inventory;
+use crate::checks::inventory_checkout::checkout;
 use crate::checks::{CheckContext, CheckOutput};
 use crate::config::project::TestList;
 use crate::exit::HarnessError;
@@ -85,7 +85,7 @@ pub fn run(
     if let Some(limit) = deadline {
         limit.check()?;
     }
-    let dir = Inventory::Language.checkout(ctx.root, base)?;
+    let dir = checkout(ctx.root, base)?;
     let gone = gone_names(&commands, &head, &dir, &mut skips);
     let removed = git::remove_checkout(ctx.root, &dir);
     findings.extend(gone?);

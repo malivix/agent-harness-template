@@ -206,9 +206,7 @@ fn applied_step(
         return Ok(None);
     };
     if !app.unit.is_root() {
-        if !cargo_in_unit(&app.unit, &mut step) {
-            return Ok(None);
-        }
+        cargo_in_unit(&app.unit, &mut step);
         let id = step
             .get("id")
             .and_then(toml::Value::as_str)
@@ -237,14 +235,10 @@ fn applied_step(
     Ok(Some((step, note)))
 }
 
-/// The check that reads the root cargo workspace at both ends of a change, so it has nothing to
-/// compare for a crate in a unit.
-const ROOT_CARGO_CHECK: &str = "test-integrity";
-
 /// Rewrites a step written for the cargo workspace of the root to run on the workspace in
 /// `unit`: `{packages}` becomes the whole of it, since the root knows none of its crates, and
-/// the step keeps the parser its ID named. False when the step has no meaning there.
-fn cargo_in_unit(unit: &Unit, step: &mut toml::Table) -> bool {
+/// the step keeps the parser its ID named.
+fn cargo_in_unit(unit: &Unit, step: &mut toml::Table) {
     let text = |table: &toml::Table, key: &str| {
         table
             .get(key)
@@ -252,11 +246,8 @@ fn cargo_in_unit(unit: &Unit, step: &mut toml::Table) -> bool {
             .unwrap_or_default()
             .to_owned()
     };
-    if text(step, "check") == ROOT_CARGO_CHECK {
-        return false;
-    }
     if text(step, "program").is_empty() {
-        return true;
+        return;
     }
     let nextest = text(step, "tool") == "cargo-nextest";
     if !step.contains_key("parser") {
@@ -292,7 +283,6 @@ fn cargo_in_unit(unit: &Unit, step: &mut toml::Table) -> bool {
             args.splice(at + 1..=at, config.map(toml::Value::String));
         }
     }
-    true
 }
 
 /// Settles the [`NEW`] entries of the step's `uses` key; false when the step is left out.

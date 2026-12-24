@@ -475,10 +475,6 @@ program = "cargo"
 args = ["+stable", "deny", "check"]
 timeout_s = 5
 
-[[fast]]
-id = "inventory"
-check = "test-integrity"
-
 [[full]]
 id = "all"
 program = "cargo"
@@ -499,7 +495,7 @@ timeout_s = 5
 "#;
         let keys = ["cargo-deny", "cargo-nextest", "ruff"];
         let root = project("indirect", gates, &keys);
-        install(&root, &["--tier", "fast"], &keys);
+        install(&root, &["--tier", "fast"], &["cargo-deny", "ruff"]);
         install(&root, &["--tier", "full"], &["cargo-nextest", "ruff"]);
         install(&root, &["--tier", "scheduled"], &["cargo-deny"]);
     }

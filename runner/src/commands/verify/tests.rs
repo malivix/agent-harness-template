@@ -487,7 +487,7 @@ fn reviews_are_read_only_for_approval_checks() {
     )]));
     assert!(reads_approval(&[
         check_step("layers", Verdict::Run),
-        check_step("test-integrity", Verdict::Run),
+        check_step("protected-diff", Verdict::Run),
     ]));
     assert!(!reads_approval(&[check_step("layers", Verdict::Run)]));
     // `commits` ends its range at the checked pull request head, not GitHub's test merge.
@@ -497,8 +497,12 @@ fn reviews_are_read_only_for_approval_checks() {
         Verdict::Defer
     )]));
     assert!(!reads_approval(&[check_step(
-        "test-integrity",
+        "protected-diff",
         Verdict::Skip("no merge base".to_owned())
+    )]));
+    assert!(!reads_approval(&[check_step(
+        "test-integrity",
+        Verdict::Run
     )]));
 }
 
@@ -509,13 +513,12 @@ fn github_is_read_only_for_review_checks() {
     assert!(!needs_github(&[
         check_step("commits", Verdict::Run),
         check_step("protected-diff", Verdict::Defer),
-        check_step("test-integrity", Verdict::Skip("no merge base".to_owned())),
+        check_step("test-integrity", Verdict::Run),
     ]));
     assert!(needs_github(&[
         check_step("commits", Verdict::Run),
         check_step("protected-diff", Verdict::Run),
     ]));
-    assert!(needs_github(&[check_step("test-integrity", Verdict::Run)]));
 }
 
 /// The vars of a pull request run checked out at `sha`, with the event file at `event` and a
@@ -592,10 +595,10 @@ fn check_step_runs_in_process() {
 
 fn sleeping(
     _: &CheckContext<'_>,
-    phases: &mut checks::CheckRun,
+    check: &mut checks::CheckRun,
 ) -> Result<crate::checks::CheckOutput, HarnessError> {
     std::thread::sleep(Duration::from_millis(1300));
-    two_examined(&context(Path::new(".")), phases)
+    two_examined(&context(Path::new(".")), check)
 }
 
 #[test]
@@ -1798,7 +1801,6 @@ fn waiting_step() -> StepTime {
         wall_ms: 0,
         reused: false,
         deadline_before_start: true,
-        phases: crate::checks::Phases::default(),
     }
 }
 
@@ -1999,7 +2001,6 @@ fn elapsed_step(id: &str, wall_ms: u128) -> StepTime {
         wall_ms,
         reused: false,
         deadline_before_start: false,
-        phases: crate::checks::Phases::default(),
     }
 }
 
@@ -2009,7 +2010,7 @@ fn timed_report(steps: &[StepTime]) -> Vec<String> {
         lines: vec!["totals".to_owned()],
         code: ExitCode::Success,
     };
-    step_time::with_phases(report, &ci, steps).lines
+    step_time::with_slowest(report, &ci, steps).lines
 }
 
 #[test]
@@ -2057,7 +2058,7 @@ fn slowest_steps_need_a_spare_line_before_the_totals() {
             lines,
             code: ExitCode::Success,
         };
-        step_time::with_phases(report, &ci, &[elapsed_step("build", 1)]).lines
+        step_time::with_slowest(report, &ci, &[elapsed_step("build", 1)]).lines
     };
     let mut full = vec!["detail".to_owned(); render::PASS_MAX - 1];
     full.push("totals".to_owned());
@@ -2075,7 +2076,7 @@ fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
             lines: vec!["totals".to_owned()],
             code,
         };
-        step_time::with_phases(report, &options, &[elapsed_step("lint", 5)]).lines
+        step_time::with_slowest(report, &options, &[elapsed_step("lint", 5)]).lines
     };
     let ci = &["full", "--ci"];
     assert_eq!(

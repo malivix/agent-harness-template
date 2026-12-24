@@ -31,6 +31,10 @@ check = "generated-drift"
 id = "duplicates"
 check = "duplicates"
 
+[[fast]]
+id = "test-integrity"
+check = "test-integrity"
+
 # Fast program timeouts total 475 s. The tier deadline stays at 480 s.
 [[fast]]
 id = "git-links-test"

@@ -203,7 +203,8 @@ fn sync_upgrade(
         .filter(|entry| entry.class == crate::scaffold::lock::Class::Generated)
         .map(|entry| (entry.path.clone(), entry.sha256.clone()))
         .collect();
-    let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::Recorded(&digests))?;
+    let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::Recorded(&digests))
+        .inspect_err(|_| crate::sync::say_notes(&notes))?;
     lines.extend(done.kept_lines(root, "upgrade"));
     for output in outputs
         .iter()

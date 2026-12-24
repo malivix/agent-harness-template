@@ -511,3 +511,48 @@ fn a_second_init_takes_no_generated_deny_rule() {
     init(&fixture);
     assert_eq!(read(&fixture, "harness/project.toml"), file);
 }
+
+/// Git takes the last rule that matches, so the rules of the project must stay last.
+#[test]
+fn the_projects_git_rules_still_win() {
+    let fixture = Fixture::new("init_the_projects_git_rules_still_win");
+    fixture.git(&["init", "--quiet", "--template="]);
+    fixture.write(".gitattributes", "*.bat text eol=crlf\n*.dat -text\n");
+    fixture.write(".gitignore", ".env*\n!.env.public\n");
+    init(&fixture);
+    for (file, wanted) in [("a.bat", "eol: crlf"), ("a.dat", "text: unset")] {
+        let got = fixture.git(&["check-attr", "text", "eol", "--", file]);
+        assert!(got.contains(wanted), "{file}: {got}");
+    }
+    fixture.write(".env.public", "A=1\n");
+    let seen = fixture.git(&["status", "--porcelain", "--untracked-files=all"]);
+    assert!(seen.contains(".env.public"), "{seen}");
+}
+
+/// GitHub reads only the first file that it finds, `.github/` before the root.
+#[test]
+fn owners_go_into_the_file_that_the_project_has() {
+    let fixture = Fixture::new("init_owners_go_into_the_file_that_the_project_has");
+    fixture.git(&["init", "--quiet", "--template="]);
+    fixture.write("CODEOWNERS", "* @team\n");
+    init(&fixture);
+    let text = read(&fixture, "CODEOWNERS");
+    assert!(text.starts_with("* @team\n\n"), "{text}");
+    assert!(text.contains("\n/harness/"), "{text}");
+    assert!(!fixture.root().join(".github/CODEOWNERS").exists());
+    assert_settled(&fixture);
+}
+
+/// A map can explain the markers in a code block.
+#[test]
+fn a_marker_in_an_example_is_no_marker() {
+    let fixture = Fixture::new("init_a_marker_in_an_example_is_no_marker");
+    let example =
+        "```md\n<!-- harness:managed:start -->\nmine\n<!-- harness:managed:end -->\n```\n";
+    fixture.write("AGENTS.md", &format!("# T\n\n{example}"));
+    init(&fixture);
+    let text = read(&fixture, "AGENTS.md");
+    assert!(text.contains(example), "{text}");
+    assert_eq!(text.matches("harness:managed:start").count(), 2, "{text}");
+    assert_settled(&fixture);
+}

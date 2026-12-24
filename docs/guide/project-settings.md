@@ -41,7 +41,7 @@ workon_setup = []                    # a program and its arguments, run by `harn
 
 [forge]
 kind = "github"                      # "github" | "none"
-codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]  # `sync` writes the first
+codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]  # `sync` writes the first; `init` puts an existing file there
 ci_runner = ["ubuntu-latest"]        # runs-on labels
 # required_runner = ["ubuntu-latest"]  # labels of the required job alone
 required_job = "required"            # the one CI job the branch ruleset requires

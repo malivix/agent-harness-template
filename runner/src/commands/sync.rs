@@ -161,7 +161,8 @@ fn write_pinned(root: &Path) -> Result<Report, HarnessError> {
 fn write(root: &Path, rendered: crate::sync::Rendered) -> Result<Report, HarnessError> {
     let outputs = rendered.outputs;
     let notes = crate::sync::notes(root, &outputs, "sync")?;
-    let done = crate::sync::write_recorded(root, &outputs)?;
+    let done = crate::sync::write_recorded(root, &outputs)
+        .inspect_err(|_| crate::sync::say_notes(&notes))?;
     let written = &done.written;
     let mut lines: Vec<String> = written.iter().map(|path| format!("wrote {path}")).collect();
     lines.extend(done.kept_lines(root, "sync"));

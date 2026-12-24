@@ -141,7 +141,11 @@ impl Lock {
     ///
     /// Returns [`HarnessError::Environment`] when the file cannot be written.
     pub fn write(&self, root: &Path) -> Result<(), HarnessError> {
-        crate::sync::write_inside(root, FILE, &self.render())
+        let text = self.render();
+        if std::fs::read_to_string(root.join(FILE)).is_ok_and(|old| old == text) {
+            return Ok(());
+        }
+        crate::sync::write_inside(root, FILE, &text)
     }
 }
 

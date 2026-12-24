@@ -307,7 +307,7 @@ pub fn install(root: &Path, path: &str, body: &Body) -> Result<(), HarnessError>
         std::fs::remove_file(&full).map_err(|error| io_error(&full, &error))?;
     }
     match body {
-        Body::Bytes(bytes) => std::fs::write(&full, bytes).map_err(|error| io_error(&full, &error)),
+        Body::Bytes(bytes) => crate::swap::replace_kept(&full, bytes),
         Body::Link(target) => link(target, &full),
     }
 }

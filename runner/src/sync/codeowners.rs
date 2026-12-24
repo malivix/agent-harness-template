@@ -64,8 +64,16 @@ pub(super) fn render_for(inputs: &Inputs<'_>, crate_dir: &str) -> Result<Output,
     }
     lines.push(HASH_END.to_owned());
     let block = format!("{}\n", lines.join("\n"));
+    // The last matching line wins, so a new block goes below the project's own lines.
+    let own = current
+        .as_deref()
+        .filter(|text| !text.contains(HASH_START) && !text.trim().is_empty());
+    let text = own.map_or_else(
+        || replace_block(current.as_deref(), &block, HASH_START, HASH_END),
+        |own| format!("{}\n\n{block}", own.trim_end()),
+    );
     Ok(Output {
-        text: replace_block(current.as_deref(), &block, HASH_START, HASH_END),
+        text,
         path,
         whole: false,
     })

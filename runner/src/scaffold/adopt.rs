@@ -14,7 +14,7 @@ use crate::exit::HarnessError;
 use crate::markdown::{self, MdKind};
 use crate::pack::render::string;
 use crate::policy::{Policy, claude};
-use crate::sync::agents_md::{END, START};
+use crate::sync::agents_md::{END, START, marker};
 use crate::sync::settings;
 
 /// Whose project file it is.
@@ -57,7 +57,7 @@ pub fn agents_file(
     let mut lines = part_files(&project.agents, &map, &claude_file)?;
     let is_file = std::fs::symlink_metadata(&map).is_ok_and(|meta| meta.is_file());
     let current = std::fs::read_to_string(&map).unwrap_or_default();
-    if !is_file || current.trim().is_empty() || current.contains(START) {
+    if !is_file || current.trim().is_empty() || marker(&current, START).is_some() {
         return Ok(lines);
     }
     let raw: toml::Table = crate::config::parse_toml(&file, &path)?;

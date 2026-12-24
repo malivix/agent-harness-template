@@ -165,6 +165,13 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
         .collect())
 }
 
+/// Says `notes` on stderr when a write fails: the retry compares with files already replaced.
+pub(crate) fn say_notes(notes: &[String]) {
+    for note in notes {
+        let _said = crate::output::error_line(note);
+    }
+}
+
 /// One line per Codex key the project sets to another value than the policy's: no fault, so
 /// `sync --check` and a `verify` run with `generated-drift` only name it.
 ///
@@ -587,7 +594,7 @@ pub fn write_file(path: &Path, text: &str) -> Result<(), HarnessError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
     }
-    std::fs::write(path, text).map_err(|error| unwritable(path, &error))
+    crate::swap::replace_kept(path, text.as_bytes())
 }
 
 /// [`write_file`] for `path` of the project at `root`, which no folder link may lead out of it.
@@ -654,7 +661,11 @@ fn lookup(name: &str, raw: &toml::Table, runner: &str) -> Result<String, Harness
         value = table.and_then(|current| current.get(part));
         table = value.and_then(toml::Value::as_table);
     }
+    let default = Project::default();
     match value {
+        None if name == "project.name" => Ok(default.project.name),
+        None if name == "project.description" => Ok(default.project.description),
+        None if name == "workspace.default_branch" => Ok("main".to_owned()),
         Some(toml::Value::String(text)) => Ok(text.clone()),
         Some(toml::Value::Integer(number)) => Ok(number.to_string()),
         Some(toml::Value::Boolean(flag)) => Ok(flag.to_string()),

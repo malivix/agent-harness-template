@@ -86,6 +86,10 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
     for item in items.iter().filter(|item| item.class != Class::Merged) {
         let found = disk_digest(root, &item.path);
         let locked = lock.entry(&item.path).map(|entry| entry.sha256.as_str());
+        // The digest of a local or merged file covers the project's own text.
+        let own = lock
+            .entry(&item.path)
+            .is_some_and(|entry| matches!(entry.class, Class::Local | Class::Merged));
         // A real file or folder where the template wants a link is the project's own: it
         // is never replaced, and it stays a local edit to settle until the link is there.
         let real_at_link = matches!(item.body, Body::Link(_))
@@ -96,7 +100,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
             (Class::Local, Some(_)) => Action::SkipLocal,
             (_, Some(_)) if real_at_link => Action::SkipEdited,
             (_, Some(now)) if now == item.digest() => Action::Keep,
-            (_, Some(now)) if Some(now) == locked => Action::Update,
+            (_, Some(now)) if Some(now) == locked && !own => Action::Update,
             // Edited locally, and the template is what the lock recorded: nothing to settle.
             (_, Some(_)) if locked == Some(item.digest().as_str()) => Action::Keep,
             (_, Some(_)) => Action::SkipEdited,
@@ -268,6 +272,28 @@ mod tests {
             ours
         );
         assert!(fixture.root().join(".gitignore.harness-new").is_file());
+    }
+
+    /// The lock holds the digest of the project's own text, so it proves no unedited copy.
+    #[test]
+    fn a_file_of_the_project_is_not_replaced_when_the_template_claims_it() {
+        for class in [Class::Local, Class::Merged] {
+            let fixture = Fixture::new("upgrade_claims_a_local_file");
+            fixture.write("README.md", "# mine\n");
+            let item = Item {
+                path: "README.md".to_owned(),
+                body: Body::Bytes(b"# template\n".to_vec()),
+                class: Class::Template,
+                source: "template/README.md".to_owned(),
+            };
+            let mut lock = lock();
+            lock.set(Entry {
+                class,
+                ..generated("README.md", "# mine\n")
+            });
+            let plan = plan(fixture.root(), &[item], &lock).unwrap();
+            assert_eq!(plan[0].action, Action::SkipEdited);
+        }
     }
 
     /// A lock path that leaves the root through a folder link is never deleted by.

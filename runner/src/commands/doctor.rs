@@ -298,6 +298,27 @@ fn is_pin_older(project: &Project) -> bool {
     !pinned.is_empty() && version_key(pinned) < version_key(runner_pin::RUNNING)
 }
 
+/// The line for the trusted commit `pin` when it is not this build. An upgraded project that pins
+/// no version does not tell which of the two is old, so its line names both ways. It gets none
+/// when the files at `root` pin this build already: that pin counts from the merge on.
+fn revision_line(root: &Path, project: &Project, pin: &str) -> Option<String> {
+    let line = super::revision_hint(pin)?;
+    let version = project.project.runner_version.as_deref();
+    let is_unpinned = version.unwrap_or_default().trim().is_empty();
+    let is_upgraded = locked_version(root).is_some_and(|locked| locked == runner_pin::RUNNING);
+    if !is_unpinned || !is_upgraded {
+        return Some(line);
+    }
+    let here = Project::load(root).ok();
+    if here.is_some_and(|branch| branch.harness.runner_rev.trim() == super::BUILD) {
+        return None;
+    }
+    Some(format!(
+        "{line}. If the pin is the older one, set runner_rev and runner_version to this runner \
+         instead"
+    ))
+}
+
 /// The template version that the files at `root` come from.
 fn locked_version(root: &Path) -> Option<String> {
     let lock = crate::scaffold::lock::Lock::load(root).ok()??;
@@ -395,7 +416,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
                     .to_owned(),
             );
             if !old_pin && let Some(Ok(pin)) = crate::sync::ci::runner_rev(&project) {
-                lines.extend(super::revision_hint(pin));
+                lines.extend(revision_line(&checkout, &project, pin));
             }
         }
         let (details, code) = report(&facts);
@@ -454,6 +475,39 @@ mod tests {
         facts.toolchain = probes(&[missing], &root).unwrap();
         let (named, _) = report(&facts);
         assert_eq!(named[0], "toolchain: no-such-program not found");
+    }
+
+    /// Nothing tells which one is old when an upgraded project pins a commit and no version.
+    #[test]
+    fn a_commit_pin_without_a_version_gets_both_ways() {
+        let fixture = crate::fixture::Fixture::new("doctor_commit_pin");
+        let set = |version: &str, rev: &str, locked: &str| {
+            let text = format!(
+                "[project]\nrunner_version = \"{version}\"\n[harness]\nrunner_rev = \"{rev}\"\n"
+            );
+            fixture.write("harness/project.toml", &text);
+            let lock = format!("version = 1\ntemplate_version = \"{locked}\"\npacks = []\n");
+            fixture.write("harness/harness.lock", &lock);
+            Project::load(fixture.root()).unwrap()
+        };
+        let old = "b".repeat(64);
+        let line = |trusted: &Project| revision_line(fixture.root(), trusted, &old);
+        let both = "set runner_rev and runner_version";
+        let trusted = set("", &old, runner_pin::RUNNING);
+        let said = line(&trusted).unwrap();
+        assert!(said.contains(&old) && said.contains(both), "{said}");
+        // The branch pins this build already: that counts from the merge on.
+        set(
+            runner_pin::RUNNING,
+            super::super::BUILD,
+            runner_pin::RUNNING,
+        );
+        assert_eq!(line(&trusted), None);
+        for (version, locked) in [("", "0.0.1"), (runner_pin::RUNNING, runner_pin::RUNNING)] {
+            let project = set(version, &old, locked);
+            let plain = line(&project).unwrap();
+            assert!(plain.contains(&old) && !plain.contains(both), "{plain}");
+        }
     }
 
     #[test]

@@ -465,9 +465,14 @@ fn hooks_notice(root: &Path, source: &Source, lock: &Lock) -> Option<String> {
         return None;
     }
     let project = crate::config::project::Project::load(root).ok()?;
+    let hooks = |checkout: &Path| {
+        super::doctor::tracked_hooks(checkout, &project)
+            .ok()
+            .flatten()
+    };
     // A worktree shares the setting, which can name the folder of the main checkout.
-    let main = crate::git::main_checkout_of(root).unwrap_or_else(|_| root.to_path_buf());
-    let (scope, folder) = super::doctor::tracked_hooks(&main, &project).ok()??;
+    let (scope, folder) =
+        hooks(root).or_else(|| hooks(&crate::git::main_checkout_of(root).ok()?))?;
     let hook = std::fs::read_to_string(root.join(&folder).join("pre-commit")).ok()?;
     hook.contains("harness verify").then(|| {
         format!(

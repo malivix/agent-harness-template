@@ -166,6 +166,26 @@ fn a_linked_skill_keeps_the_files_of_its_folder() {
     }
 }
 
+/// A document that stays only with its skill can link to a dropped document, which stays too.
+#[test]
+fn a_kept_skill_leaves_no_dead_link() {
+    let fixture = Fixture::new("upgrade_linked_skill_chain");
+    let root = fixture.root();
+    let files = [
+        doc("old/SKILL.md", "Read `references/a.md`.\n"),
+        doc("old/references/a.md", "[more](../../docs/more.md)\n"),
+        doc("docs/more.md", "more\n"),
+        doc("docs/unused.md", "unused\n"),
+    ];
+    let lock = install(root, &files);
+    fixture.write("notes.md", "[skill](old/SKILL.md)\n");
+    let steps = plan(root, &[], &lock).unwrap();
+    for file in &files[..3] {
+        assert_eq!(action(&steps, &file.path), "leave-linked", "{}", file.path);
+    }
+    assert_eq!(action(&steps, "docs/unused.md"), "remove");
+}
+
 #[test]
 fn a_guide_that_left_the_lock_protects_its_links_in_later_upgrades() {
     let fixture = Fixture::new("upgrade_guide_left_lock");

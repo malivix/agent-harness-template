@@ -568,9 +568,20 @@ fn the_check_in_a_worktree_names_the_hooks_of_the_main_checkout() {
     git(&["config", "core.hooksPath", &folder]);
     let tree = fixture.root().join("tree");
     git(&["worktree", "add", "--quiet", &tree.to_string_lossy()]);
-    let report = run_in(&tree, &v2, Mode::Check).unwrap();
-    let text = report.lines.join("\n");
-    assert!(text.contains("--unset core.hooksPath"), "{text}");
+    let shown = || run_in(&tree, &v2, Mode::Check).unwrap().lines.join("\n");
+    let shared = shown();
+    assert!(shared.contains("--unset core.hooksPath"), "{shared}");
+
+    // A setting of this worktree alone, which the main checkout does not see.
+    git(&["config", "--unset", "core.hooksPath"]);
+    git(&["config", "extensions.worktreeConfig", "true"]);
+    let own = ["config", "--worktree", "core.hooksPath", ".githooks"];
+    git_in(&tree, &own);
+    let alone = shown();
+    assert!(
+        alone.contains("--worktree --unset core.hooksPath"),
+        "{alone}"
+    );
 }
 
 /// An older program cannot read what a newer template adds, so it says what to install.

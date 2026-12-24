@@ -84,7 +84,7 @@ flowchart LR
 | `skip-local` | Keep a file that belongs to the project. |
 | `remove` | Delete an unchanged file that the template dropped. |
 | `leave-edited` | Keep a dropped file that has local edits. |
-| `leave-linked` | Keep a dropped Markdown file that a remaining document needs, or a dropped file of a skill whose `SKILL.md` stays. |
+| `leave-linked` | Keep a dropped Markdown file that a remaining document needs, or a file of a dropped skill whose `SKILL.md` stays. |
 
 **What binds a change.**
 

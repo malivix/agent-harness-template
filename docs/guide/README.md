@@ -199,7 +199,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 
 1. Update the template clone and [install its runner](#2-install-the-runner): an older runner cannot read a newer template. In the project, run `harness workon chore/upgrade-harness`.
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.
-3. If a notice names old Git hooks, the owner runs its command before the first commit. Delete the folder of these hooks with the upgrade. A Git hook of your own that calls `harness` stops commits too, and no notice names it: turn that call off until step 6 is done.
+3. If a notice names old Git hooks, the owner runs its command before the first commit. Delete the folder `.githooks` with the upgrade. A Git hook of your own that calls `harness` stops commits too, and a notice may not name it: turn that call off until step 6 is done.
 4. If a notice asks for a new runner pin, merge a pull request that changes only the keys it names, without `harness sync`. Then update the branch and preview again. Merge the upgrade soon after: in between, CI can fail on the default branch and on every other pull request.
 5. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
 6. Apply with the same command without `--check`.
@@ -207,7 +207,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 8. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work). In a section that you keep, delete the template lines that link to a removed heading.
 9. Run `harness sync --check` and both tiers.
 
-The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, a kept document links to it, or it belongs to a skill that stays for one of these reasons.
+The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, a kept document links to it, or it belongs to a dropped skill that stays for one of these reasons.
 
 ## 8. Customize
 

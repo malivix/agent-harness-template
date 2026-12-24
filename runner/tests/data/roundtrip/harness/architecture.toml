@@ -1,103 +1,103 @@
 version = 1
 layers = ["types", "core", "ports", "adapters", "faces", "bin"]
 
-[crates.nexo-model]
+[crates.acme-model]
 layer = "types"
 io = false
 core = true
 
-[crates.nexo-api]
+[crates.acme-api]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-protocol]
+[crates.acme-protocol]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-schema]
+[crates.acme-schema]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-catalog]
+[crates.acme-catalog]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-config]
+[crates.acme-config]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-codegen]
+[crates.acme-codegen]
 layer = "core"
 io = false
 core = true
 
-[crates.nexo-runtime]
+[crates.acme-runtime]
 layer = "ports"
 io = false
 core = true
 
-[crates.nexo-http]
+[crates.acme-http]
 layer = "adapters"
 
-[crates.nexo-auth]
+[crates.acme-auth]
 layer = "adapters"
 
-[crates.nexo-mcp]
+[crates.acme-mcp]
 layer = "adapters"
 
-[crates.nexo-registry]
+[crates.acme-registry]
 layer = "adapters"
 
-[crates.nexo-openapi]
+[crates.acme-openapi]
 layer = "adapters"
 
-[crates.nexo-graphql]
+[crates.acme-graphql]
 layer = "adapters"
 
-[crates.nexo-grpc]
+[crates.acme-grpc]
 layer = "adapters"
 
-[crates.nexo-a2a]
+[crates.acme-a2a]
 layer = "adapters"
 
-[crates.nexo-wrap]
+[crates.acme-wrap]
 layer = "adapters"
 
-[crates.nexo-store]
+[crates.acme-store]
 layer = "adapters"
 
-[crates.nexo-sandbox]
+[crates.acme-sandbox]
 layer = "adapters"
 unsafe = true
 
-[crates.nexo-codemode]
+[crates.acme-codemode]
 layer = "adapters"
 
-[crates.nexo-worker]
+[crates.acme-worker]
 layer = "adapters"
 
-[crates.nexo-engine-js]
+[crates.acme-engine-js]
 layer = "adapters"
 
-[crates.nexo-engine-py]
+[crates.acme-engine-py]
 layer = "adapters"
 
-[crates.nexo-testkit]
+[crates.acme-testkit]
 layer = "adapters"
 
-[crates.nexo-daemon]
+[crates.acme-daemon]
 layer = "faces"
 
-[crates.nexo-cli]
+[crates.acme-cli]
 layer = "faces"
 
-[crates.nexo-gateway]
+[crates.acme-gateway]
 layer = "faces"
 
-[crates.nexo]
+[crates.acme]
 layer = "bin"

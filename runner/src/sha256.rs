@@ -1,5 +1,5 @@
 //! SHA-256 (FIPS 180-4) in safe Rust, for the no-VCS snapshot. No new dependency: the runner
-//! keeps nexo's eight. `hash.rs` still asks the operating system's tool for downloads.
+//! keeps the first project's eight. `hash.rs` still asks the operating system's tool for downloads.
 
 /// The round constants.
 const K: [u32; 64] = [

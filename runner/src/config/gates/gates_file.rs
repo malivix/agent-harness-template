@@ -24,10 +24,28 @@ impl GatesFile {
     ///
     /// # Errors
     ///
-    /// Returns [`HarnessError::Config`] when the file is missing or invalid.
+    /// Returns [`HarnessError::Config`] when the file is missing or invalid, or a `report` is
+    /// outside the project. Only this copy is checked for that: an older value at the merge base
+    /// must not stop the branch that repairs it.
     pub fn load(root: &Path) -> Result<Self, HarnessError> {
         let path = root.join("harness").join("gates.toml");
-        Self::parse(&crate::config::read(&path)?, &path, Some(CHECKS))
+        let file = Self::parse(&crate::config::read(&path)?, &path, Some(CHECKS))?;
+        let steps = file.fast.iter().chain(&file.full).chain(&file.scheduled);
+        for step in steps {
+            if let Some(report) = &step.parse.report
+                && !crate::own_paths::stays_below(report)
+            {
+                return Err(HarnessError::Config {
+                    path,
+                    line: None,
+                    message: format!(
+                        "step `{}`: `report` is `{report}`; use a relative path in the project",
+                        step.id
+                    ),
+                });
+            }
+        }
+        Ok(file)
     }
 
     /// Parses and checks the text of a gates file, against [`CHECKS`].

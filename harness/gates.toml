@@ -88,6 +88,8 @@ when_changed = [
 ]
 timeout_s = 240
 parser = "exit-code"
+# The line of each failed test, with its name and place, in place of "test failed".
+pattern = "^(?P<msg>thread '.* panicked at .*):$"
 measure = "QM-38"
 
 [[full]]

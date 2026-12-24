@@ -573,7 +573,8 @@ impl Default for Git {
     }
 }
 
-/// `[harness]`: the harness crate inside the project, for the CI merge-base build. nexo builds
+/// `[harness]`: the harness crate inside the project, for the CI merge-base build. The first
+/// project builds
 /// its `xtask` member; a project that installs the `harness` binary has no such crate.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -588,7 +589,8 @@ pub struct HarnessCrate {
     /// runner, so its install step fails with the fix.
     pub template_repo: String,
     /// The binary the merge-base build runs. Empty (the default): the package name, as
-    /// nexo's `xtask` has it. The template repo builds the package `harness-runner`, whose
+    /// the first project's `xtask` has it. The template repo builds the package `harness-runner`,
+    /// whose
     /// binary is `harness`.
     pub binary: String,
     /// The commit of `template_repo` that CI installs the runner from (40 or 64 hex digits).
@@ -678,7 +680,8 @@ pub struct Repo {
 }
 
 /// The default harness paths of `[commits] harness_change_globs` (ruling R-11) for a
-/// `project.toml` that omits the key. nexo's xtask had no such rule. Since R-344 `harness init`
+/// `project.toml` that omits the key. The first project's xtask had no such rule. Since R-344
+/// `harness init`
 /// writes `harness_change_globs = []`, so a new project asks no trailer; this default stays so
 /// an adopted project whose file omits the key keeps the rule it had.
 pub const HARNESS_CHANGE_GLOBS: &[&str] = &[
@@ -734,24 +737,41 @@ impl Project {
             return Ok(None);
         }
         let project = Self::parse(&crate::config::read(&path)?, &path)?;
-        project.check_scratch(&path)?;
+        project.check_inside(&path)?;
         let vcs = crate::vcs::check_root(root, project.workspace.vcs)?;
         Ok(Some((project, vcs)))
     }
 
-    /// Stops when `[paths] scratch` leaves the project. Only the checked-out file counts: an
-    /// older value at the merge base must not stop the branch that repairs it.
-    pub(super) fn check_scratch(&self, path: &Path) -> Result<(), HarnessError> {
-        let Some(scratch) = &self.paths.scratch else {
+    /// Stops when a path or name that the harness reads or writes by leaves the project. Only the
+    /// checked-out file counts: an older value at the merge base must not stop the branch that
+    /// repairs it.
+    pub(super) fn check_inside(&self, path: &Path) -> Result<(), HarnessError> {
+        let agents = &self.agents;
+        let inside =
+            |value: &&String| crate::scaffold::lock::is_inside(value.trim_start_matches("./"));
+        let unit = self.units.iter().map(|unit| &unit.name);
+        let unit = unit
+            .filter(|name| !crate::own_paths::stays_below(name))
+            .map(|name| ("[[unit]] name", name));
+        let bad = self
+            .paths
+            .scratch
+            .iter()
+            .map(|scratch| ("[paths] scratch", scratch))
+            .chain([
+                ("[agents] root_map", &agents.root_map),
+                ("[agents] claude_file", &agents.claude_file),
+            ])
+            .filter(|(_, value)| !inside(value))
+            .chain(unit)
+            .next();
+        let Some((key, value)) = bad else {
             return Ok(());
         };
-        if crate::scaffold::lock::is_inside(scratch.trim_start_matches("./")) {
-            return Ok(());
-        }
         Err(HarnessError::Config {
             path: path.to_path_buf(),
             line: None,
-            message: format!("`[paths] scratch` is `{scratch}`; name a folder in the project"),
+            message: format!("`{key}` is `{value}`; use a relative path in the project"),
         })
     }
 
@@ -884,7 +904,8 @@ pub fn default_scratch(root: &Path) -> PathBuf {
 }
 
 /// The scratch folder of the checkout at `root`. With no `harness/project.toml` it is
-/// `target`, as nexo's xtask had it. A project file that cannot be read gives the default;
+/// `target`, as the first project's xtask had it. A project file that cannot be read gives the
+/// default;
 /// `verify` loads the file strictly first, so its fault is reported there.
 #[must_use]
 pub fn scratch_of(root: &Path) -> PathBuf {
@@ -1121,6 +1142,24 @@ mod tests {
         ] {
             fixture.write(FILE, &format!("[paths]\nscratch = \"{folder}\"\n"));
             assert_eq!(Project::load(fixture.root()).is_ok(), good, "{folder}");
+        }
+    }
+
+    /// A unit name is a part of record and log names, and the harness reads the agent maps.
+    #[test]
+    fn names_and_agent_maps_stay_in_the_project() {
+        let fixture = Fixture::new("project_names_inside");
+        for (text, good) in [
+            ("[[unit]]\nname = \"@acme/web\"\npath = \"web\"\n", true),
+            ("[[unit]]\nname = \"core::api\"\npath = \"web\"\n", true),
+            ("[[unit]]\nname = \"x/../../new\"\npath = \"web\"\n", false),
+            ("[[unit]]\nname = \"/new\"\npath = \"web\"\n", false),
+            ("[agents]\nroot_map = \"docs/map.md\"\n", true),
+            ("[agents]\nroot_map = \"../map.md\"\n", false),
+            ("[agents]\nclaude_file = \"/map.md\"\n", false),
+        ] {
+            fixture.write(FILE, text);
+            assert_eq!(Project::load(fixture.root()).is_ok(), good, "{text}");
         }
     }
 

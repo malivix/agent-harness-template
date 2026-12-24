@@ -131,9 +131,12 @@ impl Fixture {
             return;
         }
         let files = BLANK.get_or_init(|| {
-            let seed = Self::new("blank-git-dir");
+            // `cargo nextest` runs each test in a process of its own, several at a time.
+            let seed = Self::new(&format!("blank-git-dir-{}", std::process::id()));
             init(&seed);
-            files_below(&seed.root.join(".git"))
+            let files = files_below(&seed.root.join(".git"));
+            std::fs::remove_dir_all(&seed.root).expect("remove the seed");
+            files
         });
         for folder in ["objects/info", "objects/pack", "refs/heads", "refs/tags"] {
             std::fs::create_dir_all(git_dir.join(folder)).expect("create a git folder");

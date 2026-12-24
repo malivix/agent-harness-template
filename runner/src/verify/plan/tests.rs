@@ -222,7 +222,7 @@ fn changed_crates_scope_skips_when_none_changed() {
 #[test]
 fn lib_packages_step_skips_without_a_library_crate() {
     let mut case = Case::new(&[DOCTEST]);
-    case.packages = vec!["nexo".to_owned()];
+    case.packages = vec!["acme".to_owned()];
     assert_eq!(
         case.verdict("doctest"),
         Verdict::Skip("no changed crate has a library target".to_owned())
@@ -237,7 +237,7 @@ fn lib_packages_step_skips_without_a_library_crate() {
 #[test]
 fn lib_packages_step_runs_with_a_library_crate() {
     let mut case = Case::new(&[DOCTEST]);
-    case.packages = vec!["nexo".to_owned(), "xtask".to_owned()];
+    case.packages = vec!["acme".to_owned(), "xtask".to_owned()];
     case.lib_packages = vec!["xtask".to_owned()];
     assert_eq!(case.verdict("doctest"), Verdict::Run);
 }

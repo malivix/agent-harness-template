@@ -50,8 +50,8 @@ mod tests {
     #[test]
     fn verbatim_disk_becomes_plain() {
         assert_eq!(
-            plain(Path::new(r"\\?\D:\a\nexo")),
-            PathBuf::from(r"D:\a\nexo")
+            plain(Path::new(r"\\?\D:\a\acme")),
+            PathBuf::from(r"D:\a\acme")
         );
         let here = canonical(Path::new(env!("CARGO_MANIFEST_DIR")));
         assert!(

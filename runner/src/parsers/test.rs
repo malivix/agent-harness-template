@@ -66,7 +66,8 @@ const CLOCK_SLACK: Duration = Duration::from_secs(2);
 ///
 /// # Errors
 ///
-/// Never; a report that cannot be read gives `examined = 0`.
+/// Returns the errors of [`crate::own_paths::check_link`]. A report that cannot be read gives
+/// `examined = 0`.
 pub fn parse(
     output: &ProgramOutput,
     context: &ParseContext<'_>,
@@ -76,8 +77,7 @@ pub fn parse(
         (Some(_), Some(bound)) if Path::new(bound).is_absolute() => bound,
         _ => return missing(output, context),
     };
-    let parsed = fresh_report(&context.root.join(path), context.started)
-        .and_then(|text| read_report(&text, context));
+    let parsed = fresh_report(context, path)?.and_then(|text| read_report(&text, context));
     let Some(mut parsed) = parsed else {
         return missing(output, context);
     };
@@ -109,12 +109,19 @@ pub(crate) fn missing(
 }
 
 /// The report text, when the file exists and is not older than `started`.
-pub(crate) fn fresh_report(path: &Path, started: SystemTime) -> Option<String> {
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
-    if modified < earliest(started) {
-        return None;
+///
+/// Its findings go into the step record, so a tracked link must not lead out of the project.
+pub(crate) fn fresh_report(
+    context: &ParseContext<'_>,
+    report: &str,
+) -> Result<Option<String>, HarnessError> {
+    crate::own_paths::check_link(context.root, report)?;
+    let path = context.root.join(report);
+    let modified = std::fs::metadata(&path).and_then(|meta| meta.modified());
+    if !modified.is_ok_and(|modified| modified >= earliest(context.started)) {
+        return Ok(None);
     }
-    std::fs::read_to_string(path).ok()
+    Ok(std::fs::read_to_string(path).ok())
 }
 
 /// The oldest time a report of a step that began at `started` may carry.

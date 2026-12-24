@@ -11,7 +11,8 @@
 //! The core checks ([`CORE_CHECKS`]) are the exception (design D-7 item 5, ruling R-28): a
 //! core step of the default copy always runs in its default form, so a branch that deletes,
 //! renames or weakens it is still judged by it. A project that installs the runner has no
-//! merge-base build, so this is what keeps its judges; in nexo the merge-base build runs them
+//! merge-base build, so this is what keeps its judges; in the first project the merge-base build
+//! runs them
 //! first and the branch pass only reports them.
 //!
 //! The merge-base run of a CI pull request (`--from-base`) passes the default copy as the

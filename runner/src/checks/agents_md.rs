@@ -27,7 +27,7 @@ use crate::walk;
 
 const QM: &str = "QM-96";
 // The limits and the `##` sections come from `[agents]` of `harness/project.toml`; the
-// defaults are nexo's: 100, 20 and 40 lines and six sections.
+// defaults are the first project's: 100, 20 and 40 lines and six sections.
 
 /// The Codex file that replaces the `AGENTS.md` of its folder.
 const OVERRIDES: &str = "**/AGENTS.override.md";

@@ -9,7 +9,7 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT OR Apache-2.0"
 publish = false
-description = "Gate runner of the agent harness template (extracted from nexo's xtask)."
+description = "Gate runner of the agent harness template."
 # `harness` is the runner; `step-probe` is a test helper.
 default-run = "harness"
 
@@ -37,14 +37,12 @@ toml = "=1.2.2"
 inherits = "release"
 opt-level = 0
 
-# Same dev profile as nexo.
 [profile.dev]
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
 
-# Lint table copied from nexo's root Cargo.toml [workspace.lints.*] (d9cb23f).
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

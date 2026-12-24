@@ -30,14 +30,14 @@ The [owner queue](../../owner-queue.md) holds the other faults, with workarounds
 | A required check can be bypassed. | One adopter: 3 of 5 merges. | Ask that owner to check access. |
 | A merge can land before CI passes. | One adopter: only 3 of 10 merges had a prior pass on the matching base. | Goal 2. |
 | A pull request can edit its own workflow or policy. | Path findings are reports (R-189, owner). | Review them, or require code owners. |
-| A local run can reuse a false pass for 24 hours (R-372). | Tests cover changed inputs. A fault outside the inputs, such as old bytecode (OQ-009), still passes. | For OQ-008 to OQ-010, add `--rerun`. CI reuses no pass. |
+| A local run can reuse a false pass for 24 hours (R-372). | It compares every changed and every ignored file (`reuse-reads-every-file`). A fault outside the checkout still passes. | Add `--rerun` for OQ-008 to OQ-010 and after an update outside the checkout. CI reuses no pass. |
 | Agents leave an old value in a user guide example. | `m_perf_bug`: 0 of 6 right, and 5 of 14 with "run the examples" (E91 to E93). | Open. |
 | A fix that follows the one review gets no second look (`review-once`). | 28 of 28 answers kept the data whole after a failed write, but none of 14 started the second review that the text asks for when a fix adds behavior (E108, E110). | Count faults in fix commits on real pull requests. |
 | R-370 (no Git hooks) narrows R-92, an owner ruling. | No owner decision. | Add it to the owner queue. |
 
 ## Steps in order
 
-1. A smaller default (OQ-015). The comparison is done: the eight lines are as right and about twice as fast, but left half-written data in 5 of 5 answers (findings 54 to 56). Next: the eight lines, one sentence on failure paths and one review of each change, against the default. A review only for large or risky changes lost a fault (finding 57). The synthetic tasks are at their ceiling, so use real changes of this repository: take a merged pull request with a known review finding, give an agent the task before it, and count the findings that come back.
+1. Test the promises. Give an agent only the documentation of one feature and let it write probes. It found what tests and reviews had missed in both features tried so far (findings 59 and 62). Repair what ordinary work meets, and name the rest in the ruling. The smaller default (OQ-015) is answered: two real changes gave no reason for a further cut (findings 58 and 60).
 2. Goal 2: follow the first pull request of an authorized adopter. Record only counts that its team permits.
 3. Goals 3 and 4: count questions and contradicted claims.
 4. Goal 5: use whole pull requests and an independent judge.
@@ -67,9 +67,8 @@ For each candidate:
 | 3 | TypeScript lint | ESLint | oxlint first, ESLint for the other rules | 9.6 s to 0.1 s | Templates of Svelte and Vue; inline settings; rules that need types |
 | 4 | Python types, fast tier | mypy | Pyrefly; zuban for projects without mypy plug-ins | 15 to 25 s to under 1 s | Empty list filled later; generic callback |
 | 5 | Known vulnerabilities, all languages | cargo-deny, pip-audit, govulncheck, the package manager's audit | osv-scanner 2.8 or later, offline, each lockfile named | not compared here | A lockfile that `.gitignore` matches |
-| 6 | Rust builds in several worktrees | None | sccache 0.22 | no proven gain in time | Changed `clippy.toml` and `Cargo.toml` |
-| 7 | Security patterns in all languages | Ruff rules for Python (R-388) | Opengrep with a few own rules, on changed files | 3.0 s to 0.45 s | A file over the time limit |
-| 8 | Copied code, all languages | `duplicates` in the runner, a report (R-385) | None. Count useful findings in real use before a gate. | about 50 ms for 1 million lines | A copy with other names; test tables that look alike |
+| 6 | Security patterns in all languages | Ruff rules for Python (R-388) | Opengrep with a few own rules, on changed files | 3.0 s to 0.45 s | A file over the time limit |
+| 7 | Copied code, all languages | `duplicates` in the runner, a report (R-385) | None. Count useful findings in real use before a gate. | about 50 ms for 1 million lines | A copy with other names; test tables that look alike |
 
 Speeds come from makers and users of the tools, not from us. Bun belongs to Anthropic, which also makes the agent that wrote this page. Do not use `eslint --cache` or `prettier --cache` with typed rules, or `fsModuleCache` of Vitest 5: they can give old results. Wait with ty, tsrs, kache and Biome.
 

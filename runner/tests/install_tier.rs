@@ -639,7 +639,7 @@ tool = "ruff"
                 .env_remove("CI")
                 .env_remove("GITHUB_ACTIONS")
                 .env_remove("HARNESS_ALLOW_UNPINNED_TOOLS")
-                .env_remove("NEXO_ALLOW_UNPINNED_TOOLS")
+                .env_remove("ACME_ALLOW_UNPINNED_TOOLS")
                 .args(["verify", "fast", "--step", "lint"])
                 .output()
                 .unwrap()

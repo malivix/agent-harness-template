@@ -233,7 +233,7 @@ mod tests {
         assert!(rules.is_protected(Path::new("AGENTS.md")));
         assert!(rules.is_protected(Path::new("Harness/gates.toml")));
         assert!(rules.is_protected(Path::new("xtask/src/main.rs")));
-        assert!(!rules.is_protected(Path::new("crates/nexo/src/lib.rs")));
+        assert!(!rules.is_protected(Path::new("crates/acme/src/lib.rs")));
         assert!(!rules.is_protected(Path::new("docs/standards")));
     }
 

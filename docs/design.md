@@ -112,7 +112,7 @@ flowchart LR
 - `.git` at the root means Git. The runner refuses `vcs = "none"` there, so a branch cannot turn off its history checks. It refuses a nested root unless Git ignores the folder or a workspace lists it (R-32).
 - Only a complete, successful tier saves a snapshot. A snapshot stays pending until its gate record is complete (R-129).
 - One lock per checkout, `.artifacts/verify.lock`, covers all local runs (R-122).
-- A local run reuses a clean pass of a program step for 24 hours while its inputs are the same. CI, `--staged` and the scheduled tier never do (R-372).
+- A local run reuses a clean pass of a program step for 24 hours while no input that it knows changed: each changed file and most ignored files. CI, `--staged` and the scheduled tier never do (R-372, `reuse-reads-every-file`).
 - Each merge-base build and test inventory gets its own new worktree and removes only that one (R-226, R-227).
 - In CI on Linux and macOS, each program has its own process group (R-191). At a timeout the runner sends up to two TERM requests, then always KILL (R-209). `HARNESS_SUPERVISE_LOCAL=1` gives a local `verify` the same supervision (R-276).
 - A test in another process group can survive. Repeat an interrupted run in an isolated folder (OQ-008).

@@ -4,7 +4,7 @@
 /// of its `harness/gates.toml` row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ParseSpec {
-    /// The parser name. `None` means the step ID, as nexo's xtask keyed its parsers.
+    /// The parser name. `None` means the step ID, as the first project's xtask keyed its parsers.
     pub parser: Option<String>,
     /// The measure ID of each finding of a generic parser.
     pub measure: Option<String>,

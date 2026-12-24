@@ -8,7 +8,7 @@ mod tests {
 
     const PROJECT: &str = "version = 1\n[workspace]\nlayout = \"folder\"\nvcs = \"git\"\n";
 
-    /// Each run of the step adds a line to `runs.log`, which git ignores.
+    /// Each run of the step adds a line to `.harness/runs.log`, which is no input.
     const GATES: &str = r#"version = 1
 [repo]
 default_branch = "main"
@@ -16,7 +16,7 @@ default_branch = "main"
 [[fast]]
 id = "count"
 program = "sh"
-args = ["-c", "echo run >> runs.log; ! grep -q bad src/a.txt && test ! -e .harness/broken"]
+args = ["-c", "echo run >> .harness/runs.log; ! grep -q bad src/a.txt && test ! -e .harness/broken"]
 when_changed = ["src/**"]
 parser = "exit-code"
 measure = "QM-01"
@@ -70,7 +70,7 @@ tool = "sh"
         write(
             &root,
             ".gitignore",
-            "runs.log\n.harness/\n.artifacts/\ntarget/\n",
+            ".harness/runs.log\n.harness/\n.artifacts/\ntarget/\n",
         );
         write(&root, "src/a.txt", "one\n");
         git(&root, &["init", "-q", "-b", "main"]);
@@ -100,7 +100,7 @@ tool = "sh"
             }
         }
         let done = run.envs(env.iter().copied()).output().unwrap();
-        let runs = std::fs::read_to_string(root.join("runs.log")).unwrap_or_default();
+        let runs = std::fs::read_to_string(root.join(".harness/runs.log")).unwrap_or_default();
         let text = [done.stdout, done.stderr].concat();
         (String::from_utf8(text).unwrap(), runs.lines().count())
     }
@@ -118,14 +118,14 @@ tool = "sh"
         assert!(again.contains("reused the pass of count"), "{again}");
         assert!(again.contains("1 passed, 0 failed"), "{again}");
 
-        // A commit of the same files and a file outside `when_changed` change no input.
+        // A commit of the same files changes no input.
         git(&root, &["commit", "-q", "--allow-empty", "-m", "feat: b"]);
-        write(&root, "docs/note.md", "text\n");
         assert_eq!(verify(&root, &[]).1, 1);
 
-        // A new file, an edit and a deletion are inputs.
-        write(&root, "src/b.txt", "new\n");
+        // A new file, an edit and a deletion are inputs, also outside `when_changed`.
+        write(&root, "docs/b.txt", "new\n");
         assert_eq!(verify(&root, &[]).1, 2);
+        std::fs::rename(root.join("docs/b.txt"), root.join("src/b.txt")).unwrap();
         write(&root, "src/b.txt", "edited\n");
         assert_eq!(verify(&root, &[]).1, 3);
         std::fs::remove_file(root.join("src/b.txt")).unwrap();
@@ -203,8 +203,8 @@ tool = "sh"
         write(&root, "harness/project.toml", &format!("{PROJECT}{unit}"));
         let step = GATES
             .replace(
-                "runs.log; ! grep -q bad src/a.txt",
-                "../runs.log; ! grep -q bad ../*/lib.txt",
+                ".harness/runs.log; ! grep -q bad src/a.txt",
+                "../.harness/runs.log; ! grep -q bad ../*/lib.txt",
             )
             .replace("when_changed", "dir = \"web\"\nwhen_changed")
             .replace("src/**", "web/**");
@@ -320,8 +320,9 @@ tool = "sh"
     #[test]
     fn a_rerun_drops_the_passes_before_it_starts_a_step() {
         let root = project("rerun_drops");
-        let look = "echo run >> runs.log; cat .harness/state/passes.json >> seen.log 2>&1;";
-        let gates = GATES.replace("echo run >> runs.log;", look);
+        let look =
+            "echo run >> .harness/runs.log; cat .harness/state/passes.json >> seen.log 2>&1;";
+        let gates = GATES.replace("echo run >> .harness/runs.log;", look);
         write(&root, "harness/gates.toml", &gates);
         write(&root, ".gitignore", "*.log\n.harness/\n.artifacts/\n");
         verify(&root, &[]);
@@ -332,18 +333,170 @@ tool = "sh"
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// Git does not report them, and an install, an edit of `.env` or a generator changes them.
+    #[test]
+    fn an_ignored_file_is_an_input() {
+        let root = project("ignored");
+        write(
+            &root,
+            ".gitignore",
+            "*.log\n.harness/\n.artifacts/\nlocal/\n",
+        );
+        // The step may write one itself.
+        let own = GATES.replace("echo run", "date > own.log; echo run");
+        write(&root, "harness/gates.toml", &own);
+        for file in [
+            "local/node_modules/a/index.js",
+            "local/venv/pyvenv.cfg",
+            "local/venv/CACHEDIR.TAG",
+            "local/cache/CACHEDIR.TAG",
+            "local/node_modules/.vite/results.json",
+        ] {
+            write(&root, file, "1\n");
+        }
+        assert_eq!(verify(&root, &[]).1, 1);
+        assert_eq!(verify(&root, &[]).1, 1);
+        // A tool checks its own cache.
+        write(&root, "local/cache/data", "2\n");
+        write(&root, "local/node_modules/.vite/results.json", "2\n");
+        assert_eq!(verify(&root, &[]).1, 1);
+        write(&root, "local/node_modules/a/index.js", "2\n");
+        assert_eq!(verify(&root, &[]).1, 2);
+        write(&root, "local/venv/lib/b.py", "new\n");
+        assert_eq!(verify(&root, &[]).1, 3);
+        std::fs::remove_file(root.join("local/venv/lib/b.py")).unwrap();
+        assert_eq!(verify(&root, &[]).1, 4);
+        assert_eq!(verify(&root, &[]).1, 4);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The gates file and the quality file with a second step `other`, which runs `command`.
+    fn with_other_step(root: &Path, first: &str, other: &str) {
+        let step = |id: &str, command: &str| {
+            format!(
+                "\n[[fast]]\nid = \"{id}\"\nprogram = \"sh\"\nargs = [\"-c\", \"echo {id} >> \
+                 .harness/runs.log; {command}\"]\nparser = \"exit-code\"\nmeasure = \"QM-01\"\n\
+                 timeout_s = 30\n"
+            )
+        };
+        let head = GATES.split("\n[[fast]]").next().unwrap();
+        let steps = [step("count", first), step("other", other)].concat();
+        write(root, "harness/gates.toml", &format!("{head}{steps}"));
+        let row = QUALITY.replace("version = 1\n", "");
+        let row = row.replace("count", "other");
+        write(root, "harness/quality.toml", &format!("{QUALITY}{row}"));
+        let ignore = "*.log\n.harness/\n.artifacts/\nlocal/\n";
+        write(root, ".gitignore", ignore);
+    }
+
+    /// As a lint cache and a coverage report do: each run writes both files anew.
+    #[test]
+    fn two_steps_that_write_ignored_files_do_not_end_the_pass_of_each_other() {
+        let root = project("writers");
+        with_other_step(&root, "date > one.log", "mkdir -p local; date > local/two");
+        let both = ["--step", "other"];
+        assert_eq!(verify(&root, &both).1, 2);
+        assert_eq!(verify(&root, &both).1, 2);
+        write(&root, "src/a.txt", "three\n");
+        assert_eq!(verify(&root, &both).1, 4);
+        assert_eq!(verify(&root, &both).1, 4);
+        // A person changed the file of the second step, and the first one can read it too.
+        write(&root, "local/two", "edited\n");
+        assert_eq!(verify(&root, &both).1, 6);
+        // Only its own step makes a deleted file again.
+        std::fs::remove_file(root.join("one.log")).unwrap();
+        assert_eq!(verify(&root, &both).1, 7);
+        assert_eq!(verify(&root, &both).1, 7);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Perhaps somebody else changed it after the step read it. The second time, the file is known.
+    #[test]
+    fn a_step_that_changes_a_file_of_unknown_origin_runs_once_more() {
+        let root = project("origin");
+        with_other_step(&root, "date > one.log", "date > two.log");
+        write(&root, "one.log", "by hand\n");
+        write(&root, "two.log", "by hand\n");
+        let both = ["--step", "other"];
+        assert_eq!(verify(&root, &both).1, 2);
+        assert_eq!(verify(&root, &both).1, 4);
+        assert_eq!(verify(&root, &both).1, 4);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A large folder is read by several threads, and a clone in an ignored folder can be a package.
+    #[test]
+    fn each_file_of_a_large_folder_and_of_a_clone_is_an_input() {
+        let root = project("large");
+        write(&root, ".gitignore", ".harness/\n.artifacts/\nlocal/\n");
+        for number in 0..200 {
+            write(&root, &format!("local/many/{number}.js"), "1\n");
+        }
+        write(&root, "local/clone/.git/HEAD", "ref: refs/heads/main\n");
+        write(&root, "local/clone/lib.js", "1\n");
+        write(
+            &root,
+            "local/worktree/.git",
+            "gitdir: ../../.git/worktrees/w\n",
+        );
+        write(&root, "local/worktree/lib.js", "1\n");
+        assert_eq!(verify(&root, &[]).1, 1);
+        write(&root, "local/worktree/lib.js", "2\n");
+        write(&root, "local/clone/.git/index", "2\n");
+        assert_eq!(verify(&root, &[]).1, 1);
+        for (runs, file) in [(2, "many/0.js"), (3, "many/199.js"), (4, "clone/lib.js")] {
+            write(&root, &format!("local/{file}"), "2\n");
+            assert_eq!(verify(&root, &[]).1, runs, "{file}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The first step passed on a generated file. The second one deleted it.
+    #[test]
+    fn a_step_that_deletes_an_ignored_file_drops_the_passes_before_it() {
+        let root = project("generator");
+        let check = "echo run >> .harness/runs.log; test -e gen.log";
+        let gates = GATES.replace(
+            "echo run >> .harness/runs.log; ! grep -q bad src/a.txt && test ! -e .harness/broken",
+            check,
+        );
+        let generate = r#"
+[[fast]]
+id = "generate"
+program = "sh"
+args = ["-c", "if grep -q bad src/a.txt; then rm -f gen.log; fi"]
+parser = "exit-code"
+measure = "QM-01"
+timeout_s = 30
+"#;
+        write(&root, ".gitignore", "*.log\n.harness/\n.artifacts/\n");
+        write(&root, "harness/gates.toml", &format!("{gates}{generate}"));
+        let row = QUALITY
+            .replace("version = 1\n", "")
+            .replace("count", "generate");
+        write(&root, "harness/quality.toml", &format!("{QUALITY}{row}"));
+        write(&root, "src/a.txt", "bad\n");
+        write(&root, "gen.log", "good\n");
+        let both = ["--step", "generate"];
+        let (first, runs) = verify(&root, &both);
+        assert!(runs == 1 && first.contains("2 passed"), "{first}");
+        let (second, total) = verify(&root, &both);
+        assert!(total == 2 && second.contains("1 failed"), "{second}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// The step passed on the new commit, not on the broken one that the run started from.
     #[test]
     fn a_commit_during_the_run_keeps_no_pass_for_the_old_commit() {
         let root = project("commit_inside");
-        let fix = "echo run >> runs.log; if test -e fix.log; then rm fix.log; \
+        let fix = "echo run >> .harness/runs.log; if test -e fix.log; then rm fix.log; \
                    echo good > src/a.txt; git add -A; tree=$(git write-tree); \
                    git update-ref HEAD $(git -c user.name=t -c user.email=t@example.invalid \
                    commit-tree -p HEAD -m fix $tree); fi;";
         write(
             &root,
             "harness/gates.toml",
-            &GATES.replace("echo run >> runs.log;", fix),
+            &GATES.replace("echo run >> .harness/runs.log;", fix),
         );
         write(&root, ".gitignore", "*.log\n.harness/\n.artifacts/\n");
         write(&root, "src/a.txt", "bad\n");
@@ -392,6 +545,10 @@ tool = "sh"
                 &format!("#!/bin/sh\n# {note}\necho fake 1.2.3\n"),
             );
             std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // A package manager can give two versions the same size and time.
+            // The file closes at once: Linux starts no program that is open for writing.
+            let open = std::fs::File::options().write(true).open(&tool);
+            open.unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
             let (text, total) = verify(&root, &[]);
             assert_eq!(total, runs, "{text}");
             assert_eq!(verify(&root, &[]).1, runs);
@@ -402,12 +559,12 @@ tool = "sh"
     /// An earlier step of the same run, such as a generator, can break what a later one reads.
     #[test]
     fn a_step_that_ran_before_can_change_the_inputs_of_a_kept_pass() {
-        let root = project("generator");
+        let root = project("made_input");
+        let copy = "cmp .harness/from.txt src/a.txt || cp .harness/from.txt src/a.txt";
         let args = GATES.lines().find(|line| line.starts_with("args")).unwrap();
         let first = GATES
             .replace("\"count\"", "\"make\"")
-            .replace(args, "args = [\"-c\", \"cp from.txt src/a.txt\"]")
-            .replace("[\"src/**\"]", "[\"from.txt\"]");
+            .replace(args, &format!("args = [\"-c\", \"{copy}\"]\nreuse = false"));
         let make = first.split("[[fast]]").nth(1).unwrap();
         let gates = GATES.replace("[[fast]]", &format!("[[fast]]{make}[[fast]]"));
         write(&root, "harness/gates.toml", &gates);
@@ -418,12 +575,12 @@ tool = "sh"
             "harness/quality.toml",
             &format!("{QUALITY}[[row]]{row}"),
         );
-        write(&root, "from.txt", "good\n");
+        write(&root, ".harness/from.txt", "two\n");
         let both = ["--step", "make"];
         verify(&root, &both);
         let (kept, runs) = verify(&root, &both);
         assert!(kept.contains("reused the pass of"), "{kept}");
-        write(&root, "from.txt", "bad\n");
+        write(&root, ".harness/from.txt", "bad\n");
         let (broken, total) = verify(&root, &both);
         assert_eq!(total, runs + 1, "{broken}");
         assert!(broken.contains("1 failed"), "{broken}");
@@ -433,24 +590,29 @@ tool = "sh"
     /// The step reads a file that git ignores, so only the failure tells that the pass is old.
     #[test]
     fn a_failure_in_any_kind_of_run_removes_the_pass() {
-        for (case, options) in [("ci", &["--ci"][..]), ("staged", &["--staged"][..])] {
+        for option in ["--ci", "--staged", "--report-only"] {
+            let (case, options) = (option.trim_start_matches('-'), &[option]);
             let root = project(&format!("failed_{case}"));
             git(&root, &["update-ref", "refs/remotes/origin/main", "main"]);
             let head = "refs/remotes/origin/HEAD";
             git(&root, &["symbolic-ref", head, "refs/remotes/origin/main"]);
             let state = root.join(".harness/broken");
             let look = format!(
-                "echo run >> runs.log; ! test -e '{}' && ! grep",
+                "echo run >> .harness/runs.log; ! test -e '{}' && ! grep",
                 state.display()
             );
-            let gates = GATES.replace("echo run >> runs.log; ! grep", &look);
+            let gates = GATES.replace("echo run >> .harness/runs.log; ! grep", &look);
             write(&root, "harness/gates.toml", &gates);
             write(&root, "src/a.txt", "three\n");
             git(&root, &["add", "-A"]);
             assert!(verify(&root, &[]).0.contains("1 passed"));
             write(&root, ".harness/broken", "");
             let (told, _) = verify(&root, options);
-            assert!(told.contains("1 failed"), "{case}: {told}");
+            let failed = ["1 failed", "count: was FAIL"];
+            assert!(
+                failed.iter().any(|text| told.contains(text)),
+                "{case}: {told}"
+            );
             let (after, _) = verify(&root, &[]);
             assert!(after.contains("1 failed"), "{case}: {after}");
             std::fs::remove_dir_all(root).unwrap();
@@ -544,8 +706,8 @@ tool = "sh"
     fn a_step_that_changes_its_own_input_is_not_kept() {
         let root = project("own_input");
         let gates = GATES.replace(
-            "echo run >> runs.log;",
-            "echo run | tee -a runs.log >> src/a.txt;",
+            "echo run >> .harness/runs.log;",
+            "echo run | tee -a .harness/runs.log >> src/a.txt;",
         );
         write(&root, "harness/gates.toml", &gates);
         assert_eq!(verify(&root, &[]).1, 1);

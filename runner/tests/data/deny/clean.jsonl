@@ -8,7 +8,7 @@
 {"fields":{"level":"INFO","message":"checking licenses...","timestamp":"2026-11-29T09:50:55.259906Z"},"type":"log"}
 {"fields":{"level":"INFO","message":"checking bans...","timestamp":"2026-11-29T09:50:55.259883Z"},"type":"log"}
 {"fields":{"code":"skipped-private-workspace-crate","graphs":[{"Krate":{"name":"harness-guard","version":"0.0.0"},"parents":[{"Krate":{"name":"xtask","version":"0.0.0"}}]}],"message":"skipping private workspace crate 'harness-guard = 0.0.0'","severity":"note"},"type":"diagnostic"}
-{"fields":{"code":"skipped-private-workspace-crate","graphs":[{"Krate":{"name":"nexo-testkit","version":"0.0.0"}}],"message":"skipping private workspace crate 'nexo-testkit = 0.0.0'","severity":"note"},"type":"diagnostic"}
+{"fields":{"code":"skipped-private-workspace-crate","graphs":[{"Krate":{"name":"acme-testkit","version":"0.0.0"}}],"message":"skipping private workspace crate 'acme-testkit = 0.0.0'","severity":"note"},"type":"diagnostic"}
 {"fields":{"code":"skipped-private-workspace-crate","graphs":[{"Krate":{"name":"xtask","version":"0.0.0"}}],"message":"skipping private workspace crate 'xtask = 0.0.0'","severity":"note"},"type":"diagnostic"}
 {"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":24,"message":"unmatched license allowance","span":"Apache-2.0 WITH LLVM-exception"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}
 {"fields":{"code":"license-not-encountered","graphs":[],"labels":[{"column":6,"line":25,"message":"unmatched license allowance","span":"BSD-2-Clause"}],"message":"license was not encountered","severity":"note"},"type":"diagnostic"}

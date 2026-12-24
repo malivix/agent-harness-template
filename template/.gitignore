@@ -1,7 +1,7 @@
-# Harness state, run folders and worktrees. Language packs add their build output.
-.harness/
-.artifacts/
-.worktrees/
+# Harness state, run folders and worktrees. No final `/`, so that a link counts too. Language packs add their build output.
+.harness
+.artifacts
+.worktrees
 .claude/worktrees/
 
 # Secrets stay out of commits (the policy's `secrets` rule). Example files and public test

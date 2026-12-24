@@ -2,6 +2,7 @@
 //! of the fragment that it lacks, with the comments above it; any other target gets each
 //! fragment line it lacks. Both merges add only, so a second run changes nothing.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::config;
@@ -9,20 +10,29 @@ use super::toml_text::set_key;
 use crate::exit::HarnessError;
 use crate::pack::render::inline;
 
-/// `current` with the missing parts of `fragment` added; the target is TOML when `path` ends
-/// in `.toml`.
+/// `current` with the missing parts of `fragments` added; the target is TOML when `path` ends
+/// in `.toml`. Else all fragments count at once, so that each one knows the lines of the others.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Config`] when a TOML target or fragment does not parse.
-pub fn merge(path: &str, current: Option<&str>, fragment: &str) -> Result<String, HarnessError> {
+pub fn merge(
+    path: &str,
+    current: Option<&str>,
+    fragments: &[impl AsRef<str>],
+) -> Result<String, HarnessError> {
     if Path::new(path)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
     {
-        merge_tables(path, current, fragment)
+        let mut text = current.unwrap_or_default().to_owned();
+        for fragment in fragments {
+            text = merge_tables(path, Some(&text), fragment.as_ref())?;
+        }
+        Ok(text)
     } else {
-        Ok(merge_lines(current, fragment))
+        let lines: Vec<&str> = fragments.iter().map(AsRef::as_ref).collect();
+        Ok(merge_lines(current, &lines.join("\n")))
     }
 }
 
@@ -30,40 +40,41 @@ pub fn merge(path: &str, current: Option<&str>, fragment: &str) -> Result<String
 /// project's own lines.
 #[must_use]
 pub fn merge_lines(current: Option<&str>, fragment: &str) -> String {
-    let current = current.unwrap_or_default();
-    let have: Vec<&str> = current.lines().map(str::trim).collect();
+    const BOM: char = '\u{feff}';
+    let whole = current.unwrap_or_default();
+    // Git skips the mark only at the start of the file.
+    let text = whole.strip_prefix(BOM).unwrap_or(whole);
+    let have: Vec<&str> = text.lines().map(str::trim).collect();
+    let mut seen: BTreeSet<&str> = have.iter().copied().collect();
     let missing: Vec<&str> = fragment
         .lines()
-        .filter(|line| !line.trim().is_empty() && !have.contains(&line.trim()))
+        .filter(|line| !line.trim().is_empty() && seen.insert(line.trim()))
         .collect();
     if missing.is_empty() {
-        return current.to_owned();
+        return whole.to_owned();
     }
-    let added: String = missing.iter().flat_map(|line| [line, "\n"]).collect();
     // Git takes the last rule that matches, so the project's own rules stay below the template's.
-    // A file that has the first line of the fragment was merged before: go on from there.
-    let merged_before = fragment
-        .lines()
-        .next()
-        .is_some_and(|line| have.contains(&line.trim()));
-    if !merged_before {
-        return format!("{added}{current}");
-    }
-    let wanted: Vec<&str> = fragment
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect();
-    let after = have
+    // New lines join the template's lines that already stand at the top. A project can have the
+    // same rules of its own, so only a comment of the template shows that `init` wrote them.
+    let wanted: Vec<&str> = fragment.lines().map(str::trim).collect();
+    let top = have
         .iter()
-        .rposition(|line| wanted.contains(line))
-        .map_or(0, |at| at + 1);
-    let mut out: String = current.split_inclusive('\n').take(after).collect();
-    if !out.ends_with('\n') {
+        .take_while(|line| line.is_empty() || wanted.contains(line));
+    let top: Vec<&&str> = top.collect();
+    let after = if top.iter().any(|line| line.starts_with('#')) {
+        top.iter()
+            .rposition(|line| !line.is_empty())
+            .map_or(0, |at| at + 1)
+    } else {
+        0
+    };
+    let mut out: String = whole.chars().take_while(|first| *first == BOM).collect();
+    out.extend(text.split_inclusive('\n').take(after));
+    if after > 0 && !out.ends_with('\n') {
         out.push('\n');
     }
-    out.push_str(&added);
-    out.extend(current.split_inclusive('\n').skip(after));
+    out.extend(missing.iter().flat_map(|line| [line, "\n"]));
+    out.extend(text.split_inclusive('\n').skip(after));
     out
 }
 
@@ -205,6 +216,13 @@ mod tests {
         let later = merge_lines(Some(own), "# rust\n*.snap\n*.tmp\n");
         assert_eq!(later, "# rust\n*.snap\n*.tmp\n!keep.snap\n");
         assert_eq!(merge_lines(Some("# rust"), "# rust\na\n"), "# rust\na\n");
+        // The same rule in a file of the project makes no template file of it.
+        let first = merge_lines(Some(".env.*\n"), "# secrets\n.env.*\n!.env.example\n");
+        assert_eq!(first, "# secrets\n!.env.example\n.env.*\n");
+        // An older `init` put the template's lines below. A byte order mark stays in front.
+        let older = "\u{feff}!keep.p12\n# rust\n*.snap\n";
+        let upgraded = merge_lines(Some(older), "# rust\n*.snap\n*.p12\n");
+        assert_eq!(upgraded, "\u{feff}*.p12\n!keep.p12\n# rust\n*.snap\n");
     }
 
     #[test]
@@ -212,14 +230,18 @@ mod tests {
         let fragment = "# top\n\n[workspace]\nresolver = \"3\"\n\n# dev\n[profile.dev]\n\
                         debug = 0\n\n[profile.dev.package.\"*\"]\ndebug = false\n";
         let current = "[package]\nname = \"a\"\n\n[profile.dev]\ndebug = 2\n";
-        let merged = merge("Cargo.toml", Some(current), fragment).unwrap();
+        let merged = merge("Cargo.toml", Some(current), &[fragment]).unwrap();
         assert!(merged.contains("[workspace]\nresolver = \"3\""), "{merged}");
         assert!(
             merged.contains("debug = 2") && !merged.contains("debug = 0"),
             "{merged}"
         );
-        let into_workspace =
-            merge("Cargo.toml", Some("[workspace]\nmembers = []\n"), fragment).unwrap();
+        let into_workspace = merge(
+            "Cargo.toml",
+            Some("[workspace]\nmembers = []\n"),
+            &[fragment],
+        )
+        .unwrap();
         assert_eq!(
             into_workspace.matches("[workspace]").count(),
             1,
@@ -232,7 +254,7 @@ mod tests {
         assert!(merged.contains("[profile.dev.package.\"*\"]"), "{merged}");
         assert!(!merged.contains("# top"));
         assert_eq!(
-            merge("Cargo.toml", Some(&merged), fragment).unwrap(),
+            merge("Cargo.toml", Some(&merged), &[fragment]).unwrap(),
             merged
         );
     }

@@ -535,7 +535,8 @@ fn owners_go_into_the_file_that_the_project_has() {
     let fixture = Fixture::new("init_owners_go_into_the_file_that_the_project_has");
     fixture.git(&["init", "--quiet", "--template="]);
     fixture.write("CODEOWNERS", "* @team\n");
-    init(&fixture);
+    let said = init(&fixture);
+    assert!(said.contains("the last line that matches"), "{said}");
     let text = read(&fixture, "CODEOWNERS");
     assert!(text.starts_with("* @team\n\n"), "{text}");
     assert!(text.contains("\n/harness/"), "{text}");

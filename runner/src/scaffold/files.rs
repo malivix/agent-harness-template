@@ -233,15 +233,14 @@ pub fn merged_text(
     current: Option<&str>,
     items: &[&Item],
 ) -> Result<String, HarnessError> {
-    let mut text = current.map(str::to_owned);
-    for item in items {
-        let Body::Bytes(bytes) = &item.body else {
-            continue;
-        };
-        let fragment = String::from_utf8_lossy(bytes);
-        text = Some(fragments::merge(path, text.as_deref(), &fragment)?);
-    }
-    Ok(text.unwrap_or_default())
+    let parts: Vec<_> = items
+        .iter()
+        .filter_map(|item| match &item.body {
+            Body::Bytes(bytes) => Some(String::from_utf8_lossy(bytes)),
+            Body::Link(_) => None,
+        })
+        .collect();
+    fragments::merge(path, current, &parts)
 }
 
 /// The current state of a merged file, as [`read_merged`] finds it.
@@ -358,6 +357,21 @@ fn link(target: &str, at: &Path) -> Result<(), HarnessError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A later rule of one part belongs below the earlier rules of the same part.
+    #[test]
+    fn the_lines_of_each_part_stay_above_the_projects_and_in_order() {
+        let part = |text: &str| item(".gitignore", text.into(), Class::Merged, String::new());
+        let (core, rust) = (part("# core\n.env.*\n"), part("# rust\ntarget/\n"));
+        let first = merged_text(".gitignore", Some("!.env.mine\n"), &[&core, &rust]).unwrap();
+        assert_eq!(first, "# core\n.env.*\n# rust\ntarget/\n!.env.mine\n");
+        let newer = part("# core\n.env.*\n!.env.dist\n");
+        let second = merged_text(".gitignore", Some(&first), &[&newer, &rust]).unwrap();
+        assert_eq!(
+            second,
+            "# core\n.env.*\n# rust\ntarget/\n!.env.dist\n!.env.mine\n"
+        );
+    }
 
     #[test]
     fn the_template_installs_agents_md_as_the_sync_template_and_links_as_links() {

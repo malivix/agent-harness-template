@@ -156,6 +156,20 @@ pub fn notes(root: &Path, outputs: &[Output], command: &str) -> Result<Vec<Strin
                     out.push("review and remove the retired .github/workflows/owner-approval.yml in a PR. Sync leaves existing files intact.".to_owned());
                 }
             }
+            path if path.ends_with("CODEOWNERS") => {
+                let lines = current.iter().flat_map(|text| text.lines());
+                let own = |line: &str| !line.trim().is_empty() && !line.starts_with('#');
+                let is_new = !current
+                    .as_ref()
+                    .is_some_and(|text| text.contains(HASH_START));
+                if is_new && lines.into_iter().any(own) {
+                    out.push(format!(
+                        "the block at the end of {path} now names the owner of each path in it. \
+                         GitHub takes the last line that matches, so your own lines count for \
+                         the other paths"
+                    ));
+                }
+            }
             _ => {}
         }
     }

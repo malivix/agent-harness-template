@@ -42,6 +42,12 @@ pub fn replace_kept(dest: &Path, bytes: &[u8]) -> Result<(), HarnessError> {
     use std::io::Write as _;
 
     let kept = std::fs::metadata(dest).ok().map(|meta| meta.permissions());
+    if kept.as_ref().is_some_and(std::fs::Permissions::readonly) {
+        return Err(HarnessError::Environment {
+            what: format!("{} is read-only", dest.display()),
+            install: "allow yourself to write it, then run this again".to_owned(),
+        });
+    }
     replace_file(dest, "check the folder permissions", |file| {
         file.write_all(bytes)?;
         kept.map_or(Ok(()), |mode| file.set_permissions(mode))
@@ -159,6 +165,9 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o750);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o440)).unwrap();
+        assert!(replace_kept(&path, b"newer").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
     }
 
     #[test]

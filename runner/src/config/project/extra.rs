@@ -1,6 +1,6 @@
 //! The tables of `harness/project.toml` that `init`, `sync` and `upgrade` read and that the first
 //! project's
-//! xtask never had: `[owner]`, `[forge]`, `[ci]`, `[quality]`, `[hooks]` and `[[test_list]]`.
+//! xtask never had: `[owner]`, `[forge]`, `[ci]` and `[[test_list]]`.
 //! Their defaults are the template's values, since the first project has no such keys to
 //! round-trip.
 
@@ -73,8 +73,6 @@ pub struct Forge {
     pub required_runner: Option<Vec<String>>,
     /// The one job the branch ruleset requires.
     pub required_job: String,
-    /// The rulesets the owner sets in forge settings (T4); documentation only.
-    pub rulesets: Vec<String>,
 }
 
 /// An omitted list inherits the build pool. Each supplied label must be
@@ -105,7 +103,6 @@ impl Default for Forge {
             ci_runner: strings(&["ubuntu-latest"]),
             required_runner: None,
             required_job: "required".to_owned(),
-            rulesets: strings(&["linear-history", "signed-commits"]),
         }
     }
 }
@@ -343,22 +340,6 @@ impl Default for Ci {
             one_pr_changes: false,
             rerun_on_review: true,
             jobs: Vec::new(),
-        }
-    }
-}
-
-/// `[quality]`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct Quality {
-    /// The prefix of a quality measure ID.
-    pub id_prefix: String,
-}
-
-impl Default for Quality {
-    fn default() -> Self {
-        Self {
-            id_prefix: "QM-".to_owned(),
         }
     }
 }

@@ -215,7 +215,9 @@ fn resolve_ci(
         Project::parse(text, &named)?;
     }
     let keep = &with_one_pr(&base, keep)[..];
-    let current = overlay(head, &base, keep);
+    let mut current = overlay(head, &base, keep);
+    // A branch can remove a setting that nothing reads.
+    current.1.retain(|name| !super::unused::is_unused(name));
     if current.1.is_empty() {
         return Ok(current);
     }
@@ -337,6 +339,22 @@ mod tests {
 
     fn table(text: &str) -> toml::Table {
         text.parse().unwrap()
+    }
+
+    /// `harness doctor` tells a project to remove these, so no key is held back for it.
+    #[test]
+    fn a_branch_can_remove_a_setting_that_nothing_reads() {
+        let fixture = crate::fixture::Fixture::new("trusted_unused_setting");
+        let head = "[forge]\nrequired_job = \"required\"\n";
+        let unused = "[docs]\nplans = \"notes\"\n";
+        fixture.write(FILE, &format!("{head}rulesets = [\"main\"]\n{unused}"));
+        fixture.git_init();
+        let base = fixture.commit("base");
+        let merged = merge(fixture.root(), head, Some(&base), &[]).unwrap();
+        assert_eq!(merged.held, Vec::<String>::new());
+        // A template of the project can still name one: `{{docs.plans}}`.
+        let kept = merge(fixture.root(), &format!("{head}{unused}"), None, &[]).unwrap();
+        assert_eq!(kept.raw["docs"]["plans"].as_str(), Some("notes"));
     }
 
     #[test]

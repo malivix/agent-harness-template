@@ -18,7 +18,6 @@ runner = "harness"                   # the command agents type
 runner_version = "0.2.3"             # with `crate_dir = ""`, `harness doctor` reports a binary of another version
 packs = ["core"]                     # language packs merged by `harness init` and `harness upgrade`
 license = "MIT OR Apache-2.0"        # LIC-01: stated once, inherited by every package
-env_prefix = "HARNESS"               # e.g. HARNESS_ALLOW_UNPINNED_TOOLS
 
 [owner]
 name = "the owner"                   # the person who decides (glossary: owner)
@@ -49,31 +48,15 @@ kind = "github"                      # "github" | "none"; other forges need a pr
 codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]
 ci_runner = ["ubuntu-latest"]        # runs-on labels, such as a self-hosted runner label
 required_job = "required"            # the one CI job the branch ruleset requires
-rulesets = ["linear-history", "signed-commits"]   # set by the owner in forge settings (T4)
 
 [paths]
 scratch = ".harness/out"             # step reports and merge-base builds; the rust pack uses target/
-state = ".harness/state"
-tools = ".harness/tools"
-ledger = ".harness/ledger"
-artifacts = ".artifacts"             # verify, bench and blocked run folders
-worktrees = ".worktrees"
-agent_worktrees = [".claude/worktrees"]
-keep_runs = 10                       # run folders kept per kind
 
 [docs]
-standards = "docs/standards"
-plans = "docs/plans"
-decisions = "docs/decisions"
-research = "docs/research"
-runbooks = "docs/runbooks"
-architecture = "docs/architecture/architecture.md"
-owner_queue = "docs/owner-queue.md"
 link_scope = ["docs/*.md", "docs/guide/**/*.md", "runner/NOTES.md"]
 path_extensions = [".md", ".toml", ".json", ".yml", ".yaml", ".sh"]  # packs add theirs, e.g. ".rs"
 research_recheck_months = 6          # RES-02, QM-98
 dependency_cooldown_days = 7         # SEC-06, RES-06, QM-63
-plan_stale_days = 14                 # QM-86
 
 [agents]
 tools = []                           # dogfood: no agent settings until the runner is on every agent PATH (Proposed)
@@ -83,8 +66,6 @@ agent_files = ["AGENTS.md", "CLAUDE.md"]   # dogfood: template/, packs/ and fixt
 max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
 max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
-max_rules_lines = 40                 # a .claude/rules file (harness.md)
-max_how_to_work_steps = 7
 sections = [
   { name = "Safety", required = true },
   { name = "Commands", required = true },
@@ -97,7 +78,6 @@ sections = [
 [commits]
 max_header = 72                      # GIT-01, QM-91
 types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "style", "revert"]
-branch_types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build"]
 scopes = ["harness", "docs", "ci", "deps"]   # plus one scope per unit or package
 checked_trailers = ["Test-change", "Fails-first", "Large-change", "Api-change", "No-test", "Urgent", "Design"]
 test_change_trailer = "Test-change"
@@ -116,9 +96,6 @@ harness_change_globs = ["harness/**", "packs/**", "runner/**", ".agents/**", "te
 build_inputs = ["runner/Cargo.toml", "runner/Cargo.lock", "runner/rust-toolchain.toml", "runner/clippy.toml"]
 harness_inputs = ["harness/**", "docs/standards/harness.md", ".claude/settings.json", ".claude/skills", ".claude/agents", ".codex/**", ".github/**", ".githooks/**"]
 harness_packages = []
-
-[quality]
-id_prefix = "QM-"
 
 # In this repo the branch holds the engine that judges it. CI on a pull
 # request builds the merge-base copy of runner/ and runs the core checks from that build

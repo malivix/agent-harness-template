@@ -10,6 +10,8 @@
 //! - a test that is gone, from its file, from the module tree or with its member;
 //! - a key defined more times at the head than at the merge base;
 //! - a test or a helper with fewer assertions, or a helper with assertions that is gone;
+//! - a test or a helper that no longer compares what it compared, such as an expected value
+//!   edited to match the code;
 //! - a test that gained a skip, also a gate on a module that leads to it;
 //! - a test that gained a `return` or a `?` before its first assertion ([`QM_EARLY_EXIT`]).
 //!
@@ -162,7 +164,7 @@ fn compare_with_moves(
     let mut moves = Vec::new();
     if let Some(base) = ctx.merge_base {
         let revision = merge_base::Revision::new(ctx.root, base)?;
-        let members = merge_base::members(&revision)?;
+        let members = merge_base::members(&revision, &all)?;
         let matched = matching::compare(&merge_base_items(&revision, &members)?, &head);
         if let Some(paths) = &mut manifests {
             paths.extend(members.into_iter().map(|m| (m.name, m.manifest)));

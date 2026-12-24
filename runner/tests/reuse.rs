@@ -410,6 +410,98 @@ tool = "sh"
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// The second step read the output of the first one, failed on it and deleted it.
+    #[test]
+    fn a_step_whose_output_is_gone_runs_again() {
+        let root = project("emptied");
+        let build = "mkdir -p local; echo SECRET > local/app";
+        let scan = "grep -q SECRET local/app; found=$?; rm -rf local; test $found = 1";
+        with_other_step(&root, build, scan);
+        for _ in 0..3 {
+            let (text, _) = verify(&root, &["--step", "other"]);
+            assert!(text.contains("1 failed"), "{text}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A project with the units `a` and `b`. One step runs `command` in each, with its path as `$0`.
+    fn with_two_units(case: &str, command: &str) -> PathBuf {
+        let root = project(case);
+        let project_file = PROJECT.replace("folder", "monorepo");
+        let units = "[repo]\npackage_arg = [\"{path}\"]\n[[unit]]\nname = \"a\"\npath = \"a\"\n\
+                     [[unit]]\nname = \"b\"\npath = \"b\"\n";
+        write(
+            &root,
+            "harness/project.toml",
+            &format!("{project_file}{units}"),
+        );
+        let head = GATES.split("\n[[fast]]").next().unwrap();
+        let step = format!(
+            "{head}\n[[fast]]\nid = \"count\"\nprogram = \"sh\"\nargs = [\"-c\", \"echo run >> \
+             .harness/runs.log; {command}\", \"{{packages}}\"]\nscope = \"changed-units\"\n\
+             parser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 30\n"
+        );
+        write(&root, "harness/gates.toml", &step);
+        write(&root, ".gitignore", "*.log\n.harness/\n.artifacts/\n");
+        write(&root, "a/a.txt", "one\n");
+        write(&root, "b/b.txt", "one\n");
+        root
+    }
+
+    /// Each run writes a report. The first unit runs once more, because it can have read the
+    /// report of the second one.
+    #[test]
+    fn the_units_of_one_step_do_not_end_the_pass_of_each_other() {
+        let root = with_two_units("units", "date > $0/report.log");
+        let (first, runs) = verify(&root, &[]);
+        assert!(first.contains("2 passed") && runs == 2, "{runs} {first}");
+        assert_eq!(verify(&root, &[]).1, 3);
+        assert_eq!(verify(&root, &[]).1, 3);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A build can give its files a new name in each run.
+    #[test]
+    fn new_names_in_each_run_do_not_repeat_the_units_for_ever() {
+        let root = with_two_units("names", "rm -f $0/*.log; date > $0/$$.log");
+        assert_eq!([0; 4].map(|_| verify(&root, &[]).1), [2, 3, 3, 3]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Both units write one file, such as a test database.
+    #[test]
+    fn a_file_of_two_units_counts_for_both() {
+        let command = "! grep -q bad state.log 2>/dev/null && cat $0/$0.txt >> state.log";
+        let root = with_two_units("both_write", command);
+        for _ in 0..3 {
+            verify(&root, &[]);
+        }
+        write(&root, "b/b.txt", "bad\n");
+        verify(&root, &[]);
+        let (broken, _) = verify(&root, &[]);
+        assert!(
+            broken.contains("failed") && !broken.contains(" 0 failed"),
+            "{broken}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Unit `a` fails on what unit `b` built, and `b` runs after it.
+    #[test]
+    fn a_unit_that_reads_the_output_of_a_later_unit_runs_again() {
+        let command = "if test $0 = b; then cp b/b.txt b/out.log; \
+                       else ! grep -q bad b/out.log; fi";
+        let root = with_two_units("later_unit", command);
+        for _ in 0..2 {
+            assert!(verify(&root, &[]).0.contains("2 passed"));
+        }
+        write(&root, "b/b.txt", "bad\n");
+        verify(&root, &[]);
+        let (broken, _) = verify(&root, &[]);
+        assert!(broken.contains("1 failed"), "{broken}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// Perhaps somebody else changed it after the step read it. The second time, the file is known.
     #[test]
     fn a_step_that_changes_a_file_of_unknown_origin_runs_once_more() {

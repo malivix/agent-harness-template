@@ -9,7 +9,7 @@
 //!
 //! - `body_hash` hashes the tokens of the body, so spaces, line breaks and comments do not
 //!   change it.
-//! - `assertions` counts macro calls whose name starts with `assert` or `debug_assert`, also
+//! - `assertions` holds the macro calls whose name starts with `assert` or `debug_assert`, also
 //!   inside the tokens of another macro call.
 //! - `ignored` is true for a skip attribute ([`crate::checks::attrs::is_skip`]) on the
 //!   function, a gate on a module around it, also on a `mod x;` that leads to the file, and a
@@ -20,6 +20,7 @@
 use std::path::{Component, Path};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use syn::parse::{ParseStream, Parser as _};
 use syn::visit::Visit;
 
 use crate::checks::attrs;
@@ -299,10 +300,74 @@ impl Fnv {
     }
 }
 
-/// Counts assertions and finds an early exit in a test body.
+/// The call of the assertion `name` with what it compares. The failure message and a trailing
+/// comma are left out, because they change nothing that the test proves.
+fn compared(name: &str, tokens: TokenStream) -> String {
+    let arguments = match name.trim_start_matches("debug_") {
+        "assert" => 1,
+        "assert_eq" | "assert_ne" | "assert_matches" => 2,
+        _ => 0,
+    };
+    // A comma inside `HashMap<_, _>` separates no arguments, so `syn` reads each one.
+    let after = |input: ParseStream<'_>| -> syn::Result<TokenStream> {
+        for index in 0..arguments {
+            if index > 0 {
+                input.parse::<syn::Token![,]>()?;
+            }
+            input.parse::<syn::Expr>()?;
+        }
+        input.parse()
+    };
+    let message = if arguments == 0 {
+        TokenStream::new()
+    } else {
+        after.parse2(tokens.clone()).unwrap_or_default()
+    };
+    let mut kept: Vec<TokenTree> = tokens.into_iter().collect();
+    kept.truncate(kept.len().saturating_sub(message.into_iter().count()));
+    if matches!(kept.last(), Some(TokenTree::Punct(punct)) if punct.as_char() == ',') {
+        kept.pop();
+    }
+    let mut text = format!("{name}!(");
+    push_tokens(&mut text, kept.into_iter().collect());
+    text.push(')');
+    text
+}
+
+/// Adds `stream` to `text` with a space between two words only, so that no format changes it.
+fn push_tokens(text: &mut String, stream: TokenStream) {
+    for tree in stream {
+        let word = match &tree {
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::None => ("", ""),
+                };
+                text.push_str(open);
+                push_tokens(text, group.stream());
+                text.push_str(close);
+                continue;
+            }
+            TokenTree::Punct(punct) => {
+                text.push(punct.as_char());
+                continue;
+            }
+            TokenTree::Ident(ident) => ident.to_string(),
+            TokenTree::Literal(literal) => literal.to_string(),
+        };
+        if text.ends_with(|last: char| last.is_alphanumeric() || "_\"'".contains(last)) {
+            text.push(' ');
+        }
+        text.push_str(&word);
+    }
+}
+
+/// Collects assertions and finds an early exit in a test body.
 #[derive(Default)]
 struct BodyScan {
-    assertions: u32,
+    assertions: Vec<String>,
     early_exit: bool,
     /// How many closures or async blocks enclose the node being visited.
     nested: u32,
@@ -310,7 +375,7 @@ struct BodyScan {
 
 impl BodyScan {
     fn exit_point(&mut self) {
-        if self.assertions == 0 && self.nested == 0 {
+        if self.assertions.is_empty() && self.nested == 0 {
             self.early_exit = true;
         }
     }
@@ -325,8 +390,13 @@ impl BodyScan {
                         trees.get(index.saturating_add(1)),
                         Some(TokenTree::Punct(punct)) if punct.as_char() == '!'
                     );
-                    if bang && is_assertion(&crate::syntax::ident_name(ident)) {
-                        self.assertions = self.assertions.saturating_add(1);
+                    let name = crate::syntax::ident_name(ident);
+                    if bang && is_assertion(&name) {
+                        let tokens = match trees.get(index.saturating_add(2)) {
+                            Some(TokenTree::Group(group)) => group.stream(),
+                            _ => TokenStream::new(),
+                        };
+                        self.assertions.push(compared(&name, tokens));
                     }
                 }
                 TokenTree::Punct(_) | TokenTree::Literal(_) => {}
@@ -337,13 +407,10 @@ impl BodyScan {
 
 impl<'ast> Visit<'ast> for BodyScan {
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        if node
-            .path
-            .segments
-            .last()
-            .is_some_and(|last| is_assertion(&crate::syntax::ident_name(&last.ident)))
-        {
-            self.assertions = self.assertions.saturating_add(1);
+        let last = node.path.segments.last();
+        let name = last.map(|last| crate::syntax::ident_name(&last.ident));
+        if let Some(name) = name.filter(|name| is_assertion(name)) {
+            self.assertions.push(compared(&name, node.tokens.clone()));
         }
         self.scan_tokens(node.tokens.clone());
     }
@@ -418,7 +485,7 @@ mod tests {
             items_in(&helper, Path::new("a/tests/it.rs"), FileContext::default()).unwrap();
         assert_eq!(under_tests.len(), 1);
         assert_eq!(under_tests[0].kind, ItemKind::Helper);
-        assert_eq!(under_tests[0].assertions, 1);
+        assert_eq!(under_tests[0].assertions.len(), 1);
         let gated = FileContext {
             gated: true,
             test_only: false,
@@ -455,7 +522,7 @@ mod tests {
             "#[test]\nfn a() {\n    assert_eq!(1, 1);\n    debug_assert!(true);\n    \
              let v = vec![assert_ne!(1, 2)];\n    let _ = || assert!(v.is_empty());\n}\n",
         );
-        assert_eq!(first[0].assertions, 4);
+        assert_eq!(first[0].assertions.len(), 4);
         let spaced = tests_of(
             "#[test]\nfn a()\n{\n  // a comment\n  assert_eq!( 1 , 1 );\n  debug_assert!(true);\n  \
              let v = vec![ assert_ne!(1, 2) ];\n  let _ = || assert!(v.is_empty());\n}\n",

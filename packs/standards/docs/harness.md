@@ -69,9 +69,9 @@ harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <i
 - `--shard <k>/<n>` runs one part of each step that has `shard_args`.
 - `--rerun` ignores earlier passes.
 
-Without `--rerun`, a local run reuses a program step's pass from the last 24 hours while nothing in the checkout changed: every changed file, and the size and time of each file that Git ignores, such as installed packages. An ignored file that a step wrote, such as a coverage report, ends no pass of another step until somebody else changes it. Linked worktrees, common cache folders and folders with a `CACHEDIR.TAG`, except a Python environment, do not count.
+Without `--rerun`, a local run reuses a program step's pass from the last 24 hours while nothing in the checkout changed: every changed file, and the size and time of each file that Git ignores, such as installed packages. An ignored file that a step wrote, such as a coverage report, ends no pass of another step until somebody else changes it. Such a file of a step that keeps no pass, because it failed or has `reuse = false`, ends the passes of the later steps. Linked worktrees, common cache folders and folders with a `CACHEDIR.TAG`, except a Python environment, do not count.
 
-It does not compare files outside the checkout, the target of a link, an ignored file of a submodule, an edit that Git is told to hide, the Git history and index, or a tool that the program starts and the step does not name in `tool`. Set `reuse = false` on a step that needs them.
+It does not compare files outside the checkout, the target of a link, an ignored file of a submodule, an edit that Git is told to hide, the Git history and index, a tool that the program starts and the step does not name in `tool`, or a chain of three or more units of one step that build on each other against the order of their names. Set `reuse = false` on a step that needs them.
 
 A fast step that cannot start within the tier's deadline (default 480 s) fails with `not started`. On Linux and macOS, `HARNESS_SUPERVISE_LOCAL=1` makes a local timeout stop the whole process group, as `--ci` does.
 

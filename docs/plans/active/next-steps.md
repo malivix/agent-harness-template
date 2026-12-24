@@ -31,13 +31,14 @@ The [owner queue](../../owner-queue.md) holds the other faults, with workarounds
 | A merge can land before CI passes. | One adopter: only 3 of 10 merges had a prior pass on the matching base. | Goal 2. |
 | A pull request can edit its own workflow or policy. | Path findings are reports (R-189, owner). | Review them, or require code owners. |
 | A local run can reuse a false pass for 24 hours (R-372). | It compares every changed and every ignored file (`reuse-reads-every-file`). A fault outside the checkout still passes. | Add `--rerun` for OQ-008 to OQ-010 and after an update outside the checkout. CI reuses no pass. |
+| A branch can loosen a linter setting that the policy does not list, and no row says so. | One tester case (finding 63). A list of all build inputs would report each lockfile change. | Add the lint settings of a project to `[[protected]]` in its `harness/policy.toml`. |
 | Agents leave an old value in a user guide example. | `m_perf_bug`: 0 of 6 right, and 5 of 14 with "run the examples" (E91 to E93). | Open. |
 | A fix that follows the one review gets no second look (`review-once`). | 28 of 28 answers kept the data whole after a failed write, but none of 14 started the second review that the text asks for when a fix adds behavior (E108, E110). | Count faults in fix commits on real pull requests. |
 | R-370 (no Git hooks) narrows R-92, an owner ruling. | No owner decision. | Add it to the owner queue. |
 
 ## Steps in order
 
-1. Test the promises. Give an agent only the documentation of one feature and let it write probes. It found what tests and reviews had missed in both features tried so far (findings 59 and 62). Repair what ordinary work meets, and name the rest in the ruling. The smaller default (OQ-015) is answered: two real changes gave no reason for a further cut (findings 58 and 60).
+1. Test the promises. Give an agent only the documentation of one feature and let it write probes. It found what tests and reviews had missed in each of the six features tried so far (findings 59, 62 and 63). Let a second agent repeat each failure. Repair what ordinary work meets, and name the rest in the ruling. The smaller default (OQ-015) is answered: two real changes gave no reason for a further cut (findings 58 and 60).
 2. Goal 2: follow the first pull request of an authorized adopter. Record only counts that its team permits.
 3. Goals 3 and 4: count questions and contradicted claims.
 4. Goal 5: use whole pull requests and an independent judge.

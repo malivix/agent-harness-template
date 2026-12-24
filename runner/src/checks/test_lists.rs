@@ -251,7 +251,7 @@ fn gone_names(
                     "test `{name}` of unit `{}` is listed at the merge base and not at the head",
                     list.unit
                 ),
-                fix: "restore the test, or add a `Test-change:` trailer that says why it went"
+                fix: "restore the test, or say in a `Test-change:` trailer why it went. This row stays: the review decides"
                     .to_owned(),
             });
         }

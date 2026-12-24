@@ -159,7 +159,7 @@ Review each `protected-diff` finding. Add each new [exception file](security.md#
 
 ### HAR-07 A new measure starts at report
 
-- Rule: A QM row moves through `planned`, `report`, `baseline`, `ratchet`, then `gate` at its Gate trigger. The move to `gate` and each move of a tuned threshold need an ADR the owner accepts.
+- Rule: A QM row starts with a working check. It moves through `report`, `baseline`, `ratchet`, then `gate`. The move to `gate` and each move of a tuned threshold need an ADR the owner accepts.
 
 An exact rule, such as a cycle or a format diff, can go straight to `gate` when HAR-08 allows. A measure with no defect-linked threshold stays at `report` or `ratchet`.
 
@@ -169,7 +169,7 @@ An exact rule, such as a cycle or a format diff, can go straight to `gate` when 
 
 - E1: A third-party tool is "Verified yes" (RES-06), and the promotion pull request shows it catching a planted fault in this workspace.
 - E2: An own check has an exact rule and passes its planted-fault tests.
-- E3: The [approved gates](quality-measures.md#18-approved-gates) keep their stage until the owner changes it.
+- E3: A gate that the owner approved keeps its stage until the owner changes it.
 - E6: The tool version is in `harness/tools.toml`, never in a QM row.
 
 ### HAR-09 A step that examined nothing fails

@@ -540,6 +540,7 @@ fn every_language_step_tool_is_pinned() {
         "go",
         "gofmt",
         "npm",
+        "pnpm",
         "prettier",
         "eslint",
         "tsc",

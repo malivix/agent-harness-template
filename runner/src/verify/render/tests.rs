@@ -559,6 +559,20 @@ fn a_green_run_shows_what_a_report_step_found() {
     assert!(last.contains(", 1 with findings to read."), "{last}");
 }
 
+/// The advisory service was away. That is no vulnerability, and no pass.
+#[test]
+fn an_audit_that_broke_says_so() {
+    let mut audit = report_step();
+    audit.parse.pattern = Some("^Found".to_owned());
+    let mut broke = finding("QM-50");
+    broke.message = format!("{}1: no network", crate::parsers::generic::EXITED);
+    let ending = exited(Some(1), 1, vec![broke]);
+    let row = row_for(&audit, &ending, &quality("report"), &[]);
+    assert_eq!(row.kind, RowKind::Report);
+    assert!(row.lines[0].starts_with("DID NOT FINISH"), "{row:?}");
+    assert!(row.lines[1].contains("no network"), "{row:?}");
+}
+
 #[test]
 fn cut_always_keeps_line_zero() {
     let mut lines = vec!["FAIL      demo: header".to_owned()];

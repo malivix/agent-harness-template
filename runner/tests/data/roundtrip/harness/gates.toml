@@ -108,6 +108,7 @@ program = "cargo-deny"
 args = ["--locked", "--color", "never", "check", "advisories"]
 tool = "cargo-deny"
 parser = "exit-code"
+pattern = '^error\[[\w-]+\]: (?P<msg>.+)$'
 measure = "QM-64"
 report_only = true
 defer_to_ci = true

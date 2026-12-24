@@ -13,7 +13,7 @@ use crate::commands::problem_line;
 use crate::config::gates::Action;
 use crate::config::quality::{QualityFile, Stage};
 use crate::exit::ExitCode;
-use crate::record::{StepRecord, StepState};
+use crate::record::{Finding, StepRecord, StepState};
 use crate::verify::plan::{BRANCH_SUFFIX, PlannedStep, Verdict};
 use crate::verify::run_step::ProgramRun;
 
@@ -333,12 +333,23 @@ fn judge_report(
             fail_lines("examined nothing", &unknown_fix(end), end),
         );
     }
-    let summary = format!(
-        "{} findings, {} examined in {}",
-        output.findings.len(),
-        output.examined,
-        seconds(end.wall)
-    );
+    // The `pattern` names what the tool can find. An exit code alone is then no finding. It does
+    // not fail the run: an outage of an advisory service must not stop each merge.
+    let is_exit = |found: &Finding| found.message.starts_with(crate::parsers::generic::EXITED);
+    let broke = end.step.parse.pattern.is_some() && output.findings.iter().any(is_exit);
+    let summary = if broke {
+        format!(
+            "DID NOT FINISH, so it checked nothing, in {}",
+            seconds(end.wall)
+        )
+    } else {
+        format!(
+            "{} findings, {} examined in {}",
+            output.findings.len(),
+            output.examined,
+            seconds(end.wall)
+        )
+    };
     let mut lines = vec![summary];
     // A report that nobody sees finds nothing. An audit that could not run ends here too.
     let shown = output.findings.iter().take(REPORT_ROW_SHOWN);

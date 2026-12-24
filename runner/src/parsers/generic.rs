@@ -72,6 +72,9 @@ pub(super) fn finding(
     }
 }
 
+/// How the message of a finding starts that only repeats the exit code.
+pub(crate) const EXITED: &str = "the program exited with ";
+
 /// The finding of a non-zero exit with no other finding: the first `error` line, else the last
 /// non-empty line of stderr, then of stdout. `None` for a zero exit.
 fn exit_line_finding(output: &ProgramOutput, qm: &str) -> Option<Finding> {
@@ -96,13 +99,13 @@ fn exit_line_finding(output: &ProgramOutput, qm: &str) -> Option<Finding> {
     };
     let text = error.or_else(last).unwrap_or_default();
     if text.is_empty() {
-        let message = format!("the program exited with {code} and printed nothing");
+        let message = format!("{EXITED}{code} and printed nothing");
         let mut silent = finding(qm, None, None, message);
         "Review the command and its inputs. For a gate run, cite gate.json."
             .clone_into(&mut silent.fix);
         return Some(silent);
     }
-    let message = format!("the program exited with {code}: {text}");
+    let message = format!("{EXITED}{code}: {text}");
     Some(finding(qm, None, None, message))
 }
 
@@ -237,14 +240,22 @@ fn read_sarif(text: &str, qm: &str, root: &Path) -> Option<CheckOutput> {
         return None;
     }
     let mut artifacts: u64 = 0;
+    let mut stopped = false;
     let mut findings = Vec::new();
     for run in runs {
+        let calls = run.get("invocations").and_then(serde_json::Value::as_array);
+        let failed =
+            |call: &serde_json::Value| call.get("executionSuccessful") == Some(&false.into());
+        stopped |= calls.is_some_and(|calls| calls.iter().any(failed));
         let listed = run.get("artifacts").and_then(serde_json::Value::as_array);
         artifacts = artifacts.saturating_add(listed.map_or(0, |list| list.len() as u64));
         let results = run.get("results").and_then(serde_json::Value::as_array);
         for result in results.into_iter().flatten() {
             findings.push(sarif_finding(result, qm, root));
         }
+    }
+    if stopped && findings.is_empty() {
+        return None;
     }
     let examined = artifacts.max(findings.len() as u64).max(1);
     Some(CheckOutput {
@@ -442,6 +453,18 @@ mod tests {
         }
     }
 
+    /// Google's C++ test library lists a disabled test as `notrun`. An error of a suite belongs to no case.
+    #[test]
+    fn junit_counts_no_test_that_did_not_run() {
+        for xml in [
+            "<testsuite><testcase name='a' status=\"notrun\"/></testsuite>",
+            "<testsuite><testcase name='a'/><error message='collect'/></testsuite>",
+        ] {
+            let result = read_junit(xml, "QM-38", Path::new(".")).unwrap_or_default();
+            assert_eq!(result.examined, 0, "{xml}");
+        }
+    }
+
     #[test]
     fn junit_decodes_zero_counts_once() {
         let xml = "<testsuites failures='&#48;'><testsuite errors='&#x30;'>\
@@ -613,6 +636,12 @@ mod tests {
         let clean = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}"#;
         let ok = sarif(&sample::output(0, clean.as_bytes(), b""), &ctx).unwrap();
         assert_eq!((ok.examined, ok.findings.len()), (1, 0));
+        let stopped = clean.replace(
+            "\"results\"",
+            "\"invocations\":[{\"executionSuccessful\":false}],\"results\"",
+        );
+        let none = sarif(&sample::output(0, stopped.as_bytes(), b""), &ctx).unwrap();
+        assert_eq!((none.examined, none.findings.len()), (0, 0));
         let junk = sarif(&sample::output(2, b"not json", b"Error: crashed"), &ctx).unwrap();
         assert_eq!(junk.examined, 0);
         let spec_file = spec("sarif", Some("r.sarif"), None);

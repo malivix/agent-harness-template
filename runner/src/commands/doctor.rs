@@ -274,6 +274,18 @@ fn no_project(folder: &Path) -> Result<Vec<String>, HarnessError> {
     ])
 }
 
+/// What to do about a runner other than the pinned one. An upgrade to this runner's version
+/// leaves the pin to the project, so the pin is old then and not the runner.
+fn pin_advice(root: &std::path::Path) -> String {
+    let running = runner_pin::RUNNING;
+    match crate::scaffold::lock::Lock::load(root) {
+        Ok(Some(lock)) if lock.template_version == running => format!(
+            "The project is upgraded to {running}, so change the pin as harness upgrade --check says"
+        ),
+        _ => "Install that runner and check again".to_owned(),
+    }
+}
+
 /// Runs the command for the main checkout. `--quiet` prints the [`quiet`] report.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let quiet_run = match args {
@@ -315,7 +327,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         .as_ref()
         .map(|project| runner_pin::check(project, runner_pin::RUNNING))
     {
-        facts.runner_pin = Some(format!("{what}. Install that runner and check again"));
+        facts.runner_pin = Some(format!("{what}. {}", pin_advice(&checkout)));
     }
     let (lines, code) = if quiet_run {
         quiet(&facts)

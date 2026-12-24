@@ -344,36 +344,62 @@ fn migrate_and_add(
     })
 }
 
-/// What to do when CI installs the runner from another commit than the template's: that runner
-/// would judge the files this upgrade writes. `sync` reads the pin from the merge base (ruling
-/// R-80), so the pin lands first, in its own pull request.
+/// What to do when CI installs another runner than the template's: that runner would judge the
+/// files this upgrade writes. `sync` reads the pin from the merge base (ruling R-80), so the pin
+/// lands first, in its own pull request. That one holds no `sync` output: the old runner still
+/// checks it and refuses files that the new runner wrote.
 fn pin_notice(root: &Path, source: &Source) -> Option<String> {
     let project = crate::config::project::Project::load(root).ok()?;
     pin_for_project(&project, source)
 }
 
 fn pin_for_project(project: &crate::config::project::Project, source: &Source) -> Option<String> {
-    let repo = project.harness.template_repo.trim();
-    let commit = source.published_commit()?;
-    let pinned = project.harness.runner_rev.trim() == commit;
-    let own_install = !project.ci.install_harness.trim().is_empty();
-    if repo != source.origin_url() || pinned || own_install {
+    let (harness, ci) = (&project.harness, &project.ci);
+    if !ci.install_harness.trim().is_empty() {
         return None;
     }
+    let own_crate = !harness.crate_dir.trim_matches('/').is_empty();
     // CI refuses a runner of another version than the merge base's `runner_version`.
-    let version = match project.project.runner_version.as_deref() {
-        Some(version) if version.trim().trim_start_matches('v') != source.version => {
+    let pinned = project.project.runner_version.as_deref().map(str::trim);
+    let version = pinned
+        .filter(|pinned| !pinned.is_empty() && pinned.trim_start_matches('v') != source.version)
+        .map(|_| format!("runner_version = \"{}\" under [project]", source.version));
+    let repo = harness.template_repo.trim();
+    let origin = source.origin_url();
+    if repo.is_empty() {
+        let version = version.filter(|_| !own_crate)?;
+        return Some(format!(
+            "upgrade: harness/project.toml pins another runner version; set {version} there"
+        ));
+    }
+    let rev = if origin.is_empty() {
+        // A downloaded release holds no Git data. Its tag names the commit.
+        version.as_ref().filter(|_| !own_crate)?;
+        let tag = format!("v{}", source.version);
+        (!harness.runner_rev.trim().is_empty()).then(|| {
             format!(
-                " and runner_version = \"{}\" under [project]",
-                source.version
+                "runner_rev = the commit of tag {tag} (git ls-remote <template_repo> \
+                 'refs/tags/{tag}^{{}}') under [harness]"
             )
-        }
-        _ => String::new(),
+        })
+    } else {
+        let commit = source.published_commit().filter(|_| repo == origin)?;
+        (harness.runner_rev.trim() != commit)
+            .then(|| format!("runner_rev = \"{commit}\" under [harness]"))
     };
+    let mut keys: Vec<String> = rev.into_iter().chain(version).collect();
+    if keys.is_empty() {
+        return None;
+    }
+    if !ci.runner_fingerprint.is_empty() || !ci.runner_archive.is_empty() {
+        keys.push("the new runner's runner_fingerprint and runner_archive under [ci]".to_owned());
+    }
     Some(format!(
         "upgrade: CI installs another runner than this template's; first merge a pull request \
-         that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml, with \
-         what the new runner's harness sync writes. Then update this branch from the default branch, run harness sync and commit the upgrade"
+         that changes only harness/project.toml: {}. Then update this branch from the default \
+         branch, run harness sync and commit the upgrade. CI on the default branch can fail \
+         until the upgrade is merged",
+        keys.join(", ")
     ))
 }
 

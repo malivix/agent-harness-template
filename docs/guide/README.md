@@ -199,7 +199,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 
 1. Update the template clone. In the project, run `harness workon chore/upgrade-harness`.
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.
-3. If a notice asks for a new runner pin, merge that change first. Then update the branch and preview again.
+3. If a notice asks for a new runner pin, merge a pull request that changes only the keys it names, without `harness sync`. Then update the branch and preview again. CI on the default branch can fail until the upgrade is merged.
 4. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
 5. Apply with the same command without `--check`.
 6. Merge each `.harness-new` file into your edited file and delete the copy.

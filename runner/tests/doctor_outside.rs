@@ -168,6 +168,23 @@ mod tests {
         }
     }
 
+    /// After an upgrade the pin is old, not the runner: nobody must install the older one.
+    #[test]
+    fn doctor_asks_for_a_new_pin_after_an_upgrade() {
+        let root = Scratch::new("doctor_upgraded");
+        std::fs::create_dir_all(root.join("harness")).unwrap();
+        let running = env!("CARGO_PKG_VERSION");
+        let project = "[project]\nrunner_version = '0.0.1'\n[workspace]\nvcs = 'none'\n[harness]\ncrate_dir = ''\n";
+        std::fs::write(root.join("harness/project.toml"), project).unwrap();
+        let lock = format!("version = 1\ntemplate_version = \"{running}\"\npacks = []\n");
+        std::fs::write(root.join("harness/harness.lock"), lock).unwrap();
+        let result = harness(&root, &["doctor"]);
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains("pins runner_version 0.0.1"), "{text}");
+        assert!(text.contains("change the pin"), "{text}");
+        assert!(!text.contains("Install that runner"), "{text}");
+    }
+
     #[test]
     fn doctor_keeps_the_trusted_pin_when_a_branch_proposes_another() {
         let root = Scratch::new("doctor_trusted");

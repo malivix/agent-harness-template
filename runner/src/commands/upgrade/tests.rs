@@ -345,19 +345,22 @@ fn upgrade_names_the_runner_pin_ci_needs() {
     git(&["remote", "add", "origin", url]);
     git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     let commit = v2.published_commit().unwrap();
-    assert_eq!(super::pin_notice(&root, &v2), None, "another template repo");
+    let local = super::pin_notice(&root, &v2).unwrap();
+    assert!(!local.contains("CI"), "CI installs no runner: {local}");
 
     let set = |key: &str, value: &str| {
         let path = "harness/project.toml";
-        let text = read(&fixture, path);
+        let before = read(&fixture, path);
         let edited = crate::scaffold::toml_text::set_key(
-            &text,
+            &before,
             "harness",
             key,
             &crate::pack::render::string(value),
         );
         fixture.write(&format!("app/{path}"), &edited);
     };
+    set("template_repo", "https://example.test/org/other");
+    assert_eq!(super::pin_notice(&root, &v2), None, "another template repo");
     set("template_repo", url);
     let report = run_in(&root, &v2, Mode::Check).unwrap();
     let text = report.lines.join("\n");
@@ -366,7 +369,15 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         "{text}"
     );
     assert!(text.contains("runner_version = \"0.2.0\""), "{text}");
+    assert!(text.contains("changes only harness/project.toml"), "{text}");
+    // CI refuses a runner of another version, so the commit alone is not enough.
     set("runner_rev", &commit);
+    let rest = super::pin_notice(&root, &v2).unwrap();
+    assert!(!rest.contains("runner_rev"), "{rest}");
+    let file = "harness/project.toml";
+    let (old, new) = ("runner_version = \"0.1.0\"", "runner_version = \"0.2.0\"");
+    let done = read(&fixture, file).replace(old, new);
+    fixture.write(&format!("app/{file}"), &done);
     assert_eq!(super::pin_notice(&root, &v2), None);
 
     // `init` pins the commit, and warns when the template folder has none to pin.
@@ -389,6 +400,59 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         assert_eq!(project.harness.runner_rev, rev);
         let said = installed.lines.join("\n");
         assert_eq!(said.contains(warning), warns, "{said}");
+    }
+}
+
+/// A downloaded release holds no Git data. Its upgrade still says which pins CI needs, and that
+/// the first pull request changes nothing else: the old runner checks the generated files.
+#[test]
+fn an_upgrade_from_a_release_folder_names_the_pins() {
+    let fixture = Fixture::new("upgrade_release_pin");
+    let (_, v2) = v1_project_and_v2(&fixture);
+    let notice = |tables: &str| {
+        let project = crate::config::project::Project::parse(tables, Path::new("project.toml"));
+        super::pin_for_project(&project.unwrap(), &v2)
+    };
+    let url = "template_repo = \"https://example.test/org/template\"\n";
+    let old = "[project]\nrunner_version = \"0.1.0\"\n[harness]\ncrate_dir = \"\"\n";
+
+    let text = notice(&format!("{old}{url}runner_rev = \"{}\"\n", "a".repeat(64))).unwrap();
+    for part in [
+        "runner_version = \"0.2.0\" under [project]",
+        "runner_rev = the commit of tag v0.2.0",
+        "changes only harness/project.toml",
+    ] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    assert!(!text.contains("runner_fingerprint"), "{text}");
+
+    // Without a commit pin CI installs the tag of the version.
+    let tagged = notice(&format!("{old}{url}")).unwrap();
+    assert!(!tagged.contains("runner_rev"), "{tagged}");
+
+    // A stored binary belongs to one commit, so its keys change too.
+    let stored = format!(
+        "{old}{url}[ci]\nrunner_fingerprint = \"{}\"\n",
+        "b".repeat(64)
+    );
+    let keys = notice(&stored).unwrap();
+    assert!(keys.contains("runner_fingerprint"), "{keys}");
+
+    // CI installs no runner here, so one change is enough.
+    let local = notice(old).unwrap();
+    assert!(local.contains("set runner_version = \"0.2.0\""), "{local}");
+    assert!(!local.contains("pull request"), "{local}");
+
+    let current = "[project]\nrunner_version = \"0.2.0\"\n[harness]\ncrate_dir = \"\"\n";
+    let own_crate = old.replace("crate_dir = \"\"", "crate_dir = \"runner\"");
+    let own_install = format!("{old}{url}[ci]\ninstall_harness = \"true\"\n");
+    for quiet in [
+        &format!("{current}{url}"),
+        current,
+        &own_crate,
+        &own_install,
+    ] {
+        assert_eq!(notice(quiet), None, "{quiet}");
     }
 }
 

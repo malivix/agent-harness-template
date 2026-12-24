@@ -37,7 +37,7 @@ The [owner queue](../../owner-queue.md) holds the other faults, with workarounds
 
 ## Steps in order
 
-1. A smaller default (OQ-015). The comparison is done: the eight lines are as right and about twice as fast, but left half-written data in 5 of 5 answers (findings 54 to 56). Next: the eight lines, one sentence on failure paths and one review of each change, against the default. A review only for large or risky changes lost a fault (finding 57). The synthetic tasks are at their ceiling, so use real changes of this repository: take a merged pull request with a known review finding, give an agent the task before it, and count the findings that come back.
+1. Test the promises. Give an agent only the documentation of one feature and let it write probes. It found what tests and reviews had missed in both features tried so far (findings 59 and 62). Repair what ordinary work meets, and name the rest in the ruling. The smaller default (OQ-015) is answered: two real changes gave no reason for a further cut (findings 58 and 60).
 2. Goal 2: follow the first pull request of an authorized adopter. Record only counts that its team permits.
 3. Goals 3 and 4: count questions and contradicted claims.
 4. Goal 5: use whole pull requests and an independent judge.

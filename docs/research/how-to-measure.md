@@ -53,7 +53,7 @@ The rig and its tasks are not in this repository. The client commands are in `gi
 | Hidden checks as the only judge | All 80 answers passed, but without a review 8 of 8 answers of `m_refactor_change` broke a rule that the checks do not test (E106, E107). An independent reviewer of the conclusion found it. | Before you conclude, let a reviewer compare the answers of the arms and look for a difference. |
 | The operator writes the tasks and the probes | In E112 all 12 answers passed them. | Give the task and the answers without names to an agent. Let it write harder probes before you compare the arms. |
 | The probe leaves a file in the checkout | In E113 an answer that compares ignored files looked wrong. | Keep counters and logs of a probe outside the checkout. |
-| A time limit near the usual time | It cut answers at 300 s and hid how slow an arm was (E98). Again at 45 min in E113. | Set the limit to three times the usual time. |
+| A time limit near the usual time | It cut answers at 300 s and hid how slow an arm was (E98). Again at 45 min in E113, and in E114 most reviews started minutes before the end, so it decided nothing. | Set the limit to three times the usual time. To compare reviewers, give each one the same finished change. |
 | Shared `/tmp` files, later commits, the web | An answer can read another one or the fix. | Set a private `TMPDIR`. Squash the history. For a public change, close the web and search the commands for the repository name. |
 
 For Claude Code cost, read `total_cost_usd` or `modelUsage`: `usage` leaves out subagents.

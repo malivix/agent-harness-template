@@ -287,13 +287,35 @@ fn no_project(folder: &Path) -> Result<Vec<String>, HarnessError> {
 /// True when the pin of `project` is old, not this runner: an upgrade to this runner's version
 /// leaves the pin to the project. A newer pin waits for its upgrade, so that runner is right.
 fn has_old_pin(root: &Path, project: &Project) -> bool {
+    is_pin_older(project)
+        && locked_version(root).is_some_and(|version| version == runner_pin::RUNNING)
+}
+
+/// True when `project` pins a version below this runner's. No pin is no older one.
+fn is_pin_older(project: &Project) -> bool {
     let pinned = project.project.runner_version.as_deref();
     let pinned = pinned.unwrap_or_default().trim().trim_start_matches('v');
-    let is_upgraded = matches!(
-        crate::scaffold::lock::Lock::load(root),
-        Ok(Some(lock)) if lock.template_version == runner_pin::RUNNING
-    );
-    is_upgraded && version_key(pinned) < version_key(runner_pin::RUNNING)
+    !pinned.is_empty() && version_key(pinned) < version_key(runner_pin::RUNNING)
+}
+
+/// The template version that the files at `root` come from.
+fn locked_version(root: &Path) -> Option<String> {
+    let lock = crate::scaffold::lock::Lock::load(root).ok()??;
+    Some(lock.template_version)
+}
+
+/// The request for the pinned runner in place of this one, which `what` names. Before an upgrade
+/// this runner can be the new one that the upgrade needs, so the line names that way too.
+fn other_runner_line(root: &Path, project: &Project, what: &str) -> String {
+    let is_before_upgrade = is_pin_older(project)
+        && locked_version(root)
+            .is_some_and(|version| version_key(&version) < version_key(runner_pin::RUNNING));
+    let upgrade = if is_before_upgrade {
+        ". To upgrade the project instead, run harness upgrade --check"
+    } else {
+        ""
+    };
+    format!("{what}. Install that runner and check again{upgrade}")
 }
 
 /// The request for a new pin in place of the old one, which `what` names. Nothing when the files
@@ -351,14 +373,14 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         .as_ref()
         .is_ok_and(|project| has_old_pin(&checkout, project));
     // The install line is a CI command that holds the template URL, so it stays out.
-    if let Ok(Err(HarnessError::Environment { what, .. })) = project
-        .as_ref()
-        .map(|project| runner_pin::check(project, runner_pin::RUNNING))
+    if let Ok(project) = &project
+        && let Err(HarnessError::Environment { what, .. }) =
+            runner_pin::check(project, runner_pin::RUNNING)
     {
         facts.runner_pin = if old_pin {
             new_pin_line(&checkout, &what)
         } else {
-            Some(format!("{what}. Install that runner and check again"))
+            Some(other_runner_line(&checkout, project, &what))
         };
     }
     let (lines, code) = if quiet_run {

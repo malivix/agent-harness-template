@@ -484,11 +484,14 @@ fn an_upgrade_from_a_release_folder_names_the_pins() {
         format!("[harness]\ncrate_dir = \"xtask\"\n{url}{rev}"),
     ] {
         let said = notice(&unpinned).unwrap();
-        assert!(
-            said.contains("tag v0.2.0") && !said.contains("runner_version"),
-            "{said}"
-        );
+        assert!(said.contains("tag v0.2.0"), "{said}");
+        // Its version pin is what ends the request once that pull request is merged.
+        assert!(said.contains("runner_version = \"0.2.0\""), "{said}");
+        let merged = format!("[project]\nrunner_version = \"0.2.0\"\n{unpinned}");
+        assert_eq!(notice(&merged), None);
     }
+    let no_ci = "[harness]\ncrate_dir = \"\"\n";
+    assert_eq!(notice(no_ci), None, "nothing installs or pins a runner");
 
     // The project's own install command decides what CI runs.
     let own_install = notice(&format!("{old}{url}[ci]\ninstall_harness = \"true\"\n")).unwrap();
@@ -545,6 +548,42 @@ fn the_check_names_old_git_hooks_before_the_first_commit() {
     );
     run_in(&root, &v2, Mode::Apply).unwrap();
     assert!(!named(), "the files are new now");
+}
+
+/// The upgrade runs in a worktree, and the setting can name the folder of the main checkout.
+#[test]
+fn the_check_in_a_worktree_names_the_hooks_of_the_main_checkout() {
+    let fixture = Fixture::new("upgrade_old_hooks_worktree");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let git = |args: &[&str]| git_in(&root, args);
+    git(&["init", "--quiet", "-b", "main"]);
+    let file = "harness/project.toml";
+    let project = read(&fixture, file).replace("vcs = \"none\"", "vcs = \"git\"");
+    fixture.write(&format!("app/{file}"), &project);
+    let hook = "exec harness verify fast --staged\n";
+    fixture.write("app/.githooks/pre-commit", hook);
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "base"]);
+    let folder = root.join(".githooks").display().to_string();
+    git(&["config", "core.hooksPath", &folder]);
+    let tree = fixture.root().join("tree");
+    git(&["worktree", "add", "--quiet", &tree.to_string_lossy()]);
+    let report = run_in(&tree, &v2, Mode::Check).unwrap();
+    let text = report.lines.join("\n");
+    assert!(text.contains("--unset core.hooksPath"), "{text}");
+}
+
+/// An older program cannot read what a newer template adds, so it says what to install.
+#[test]
+fn a_program_older_than_the_template_folder_asks_for_the_newer_one() {
+    let error = super::check_program("0.10.0", "0.9.0").unwrap_err();
+    let text = error.to_string();
+    for part in ["0.10.0", "0.9.0", "install"] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    for source in ["0.9.0", "0.8.9"] {
+        assert!(super::check_program(source, "0.9.0").is_ok(), "{source}");
+    }
 }
 
 /// A project installed from the shipped template with no language pack.

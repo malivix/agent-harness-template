@@ -81,12 +81,25 @@ fn parse(args: &[String]) -> Result<(Option<PathBuf>, Mode), HarnessError> {
     Ok((from, mode))
 }
 
+/// Refuses a template folder of a newer version than the `running` program: that program cannot
+/// read what the newer template adds, and its own error would not name the cause.
+fn check_program(source: &str, running: &str) -> Result<(), HarnessError> {
+    if migrations::version_key(source) <= migrations::version_key(running) {
+        return Ok(());
+    }
+    Err(HarnessError::Environment {
+        what: format!("this harness is {running}, older than the template folder ({source})"),
+        install: format!("install harness {source} first, then repeat the command"),
+    })
+}
+
 /// Runs `upgrade` in the current checkout.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let (args, packs) = parse_packs(args)?;
     let (from, mode) = parse(&args)?;
     let root = crate::repo::toplevel()?;
     let source = source::resolve(from.as_deref())?;
+    check_program(&source.version, super::verify::runner_pin::RUNNING)?;
     run_with(&root, &source, mode, &packs)
 }
 
@@ -388,25 +401,27 @@ fn pin_for_project(
     }
     // CI refuses a runner of another version than the merge base's `runner_version`. Without
     // one, the version that the project comes from tells whether CI installs an old runner.
-    let version = (!pinned.is_empty() && pinned != new)
-        .then(|| format!("runner_version = \"{new}\" under [project]"));
-    let due = version.is_some() || (pinned.is_empty() && from != new);
+    let old = if pinned.is_empty() { from } else { pinned };
+    let due = old != new;
+    let version = due.then(|| format!("runner_version = \"{new}\" under [project]"));
     let mut keys = Vec::new();
     if own_install {
         keys.extend(due.then(|| format!("install_harness under [ci], so that it installs {new}")));
     } else if installs {
-        let old = harness.runner_rev.trim();
+        let rev = harness.runner_rev.trim();
         if let Some(commit) = commit_in(&harness.template_repo, source) {
             keys.extend(
-                (old != commit).then(|| format!("runner_rev = \"{commit}\" under [harness]")),
+                (rev != commit).then(|| format!("runner_rev = \"{commit}\" under [harness]")),
             );
-        } else if due && !old.is_empty() {
+        } else if due && !rev.is_empty() {
             // The tag of the version names the commit that this folder cannot name.
             keys.push(format!(
                 "runner_rev = the commit of tag v{new} (git ls-remote <template_repo> \
                  'refs/tags/v{new}^{{}}') under [harness]"
             ));
         }
+    } else if pinned.is_empty() {
+        return None;
     } else {
         return Some(format!(
             "upgrade: harness/project.toml pins another runner version; set {} there",
@@ -450,7 +465,9 @@ fn hooks_notice(root: &Path, source: &Source, lock: &Lock) -> Option<String> {
         return None;
     }
     let project = crate::config::project::Project::load(root).ok()?;
-    let (scope, folder) = super::doctor::tracked_hooks(root, &project).ok()??;
+    // A worktree shares the setting, which can name the folder of the main checkout.
+    let main = crate::git::main_checkout_of(root).unwrap_or_else(|_| root.to_path_buf());
+    let (scope, folder) = super::doctor::tracked_hooks(&main, &project).ok()??;
     let hook = std::fs::read_to_string(root.join(&folder).join("pre-commit")).ok()?;
     hook.contains("harness verify").then(|| {
         format!(

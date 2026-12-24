@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Upgrade the harness
 
-1. Start a branch: `harness workon chore/upgrade-harness`.
+1. Compare `harness version` with the file `VERSION` in the template folder. If the program is older, ask the user to install the new one first. Then start a branch: `harness workon chore/upgrade-harness`.
 2. Preview: `harness upgrade --from <template-folder> --check`. Exit code 1 means that changes are available. Read every notice and each `remove` row. When a notice names `harness/policy.toml` (a missing deny rule, the sandbox key), add it to `docs/owner-queue.md` and leave the policy as it is.
 3. When a notice names old Git hooks, ask the user to run its command before your first commit. When a notice asks for a new runner pin, change only the keys that it names in a first pull request. Run no `harness sync` there: the old runner still checks that pull request. Merge it, update this branch and preview again.
 4. Apply: `harness upgrade --from <template-folder>`.

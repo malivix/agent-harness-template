@@ -166,6 +166,8 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
     }
     retained::protect_skills(&mut out);
     retained::protect(root, &mut out)?;
+    // Again for a skill that stays because a document links to it.
+    retained::protect_skills(&mut out);
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
 }

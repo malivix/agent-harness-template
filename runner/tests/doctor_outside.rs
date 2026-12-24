@@ -198,8 +198,18 @@ mod tests {
         let text = pinned_report("doctor_newer_pin", "99.10.0", env!("CARGO_PKG_VERSION"));
         assert!(text.contains("Install that runner"), "{text}");
         assert!(!text.contains("change the pin"), "{text}");
+        assert!(!text.contains("harness upgrade"), "{text}");
         let before = pinned_report("doctor_not_upgraded", "0.0.1", "0.0.1");
         assert!(before.contains("Install that runner"), "{before}");
+        // The new program is the first step of an upgrade, so that way is open too.
+        assert!(before.contains("harness upgrade --check"), "{before}");
+    }
+
+    /// Without a version pin nothing says that the commit pin is old, so the report compares it.
+    #[test]
+    fn doctor_compares_the_build_when_the_project_pins_no_version() {
+        let text = pinned_report("doctor_no_pin", "", env!("CARGO_PKG_VERSION"));
+        assert!(text.contains(&"a".repeat(64)), "{text}");
     }
 
     /// A branch that did what the report asks gets no second request, and the report reads the

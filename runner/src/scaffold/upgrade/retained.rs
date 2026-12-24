@@ -74,12 +74,12 @@ fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
     found
 }
 
-/// A skill whose `SKILL.md` stays because the project edited it keeps every file of its folder,
-/// such as a script that its text runs.
+/// A skill whose `SKILL.md` stays keeps every file of its folder, such as a script that its text
+/// runs. It stays because the project edited it or because a document links to it.
 pub(super) fn protect_skills(steps: &mut [Planned]) {
     let folders: Vec<String> = steps
         .iter()
-        .filter(|step| step.action == Action::LeaveEdited)
+        .filter(|step| matches!(step.action, Action::LeaveEdited | Action::LeaveLinked))
         .filter_map(|step| step.path.strip_suffix("SKILL.md"))
         .filter(|folder| folder.ends_with('/'))
         .map(str::to_owned)

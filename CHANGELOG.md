@@ -7,7 +7,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 **Before you upgrade**
 
 - Install the 0.3.0 program first. The old one cannot do this upgrade.
-- Turn off the Git hooks of an older version. They stop each commit until the upgrade is applied. `harness upgrade --check` prints the command. Later, delete the folder `.githooks`.
+- Turn off the Git hooks of an older version. They stop each commit until the upgrade is applied. `harness upgrade --check` prints the command. Later, delete the folder `.githooks`. Turn off a hook of your own that calls `harness` too, until the upgrade is applied.
 - If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it: in between, CI fails on the default branch and on your other pull requests.
 - The new checks are off until you turn them on. After the upgrade, merge `harness/gates.toml.harness-new`, `harness/quality.toml.harness-new` and `harness/tools.toml.harness-new` into your files.
 - If a script of yours calls `harness accept`, `bench`, `lease`, `ledger verify` or `ratchet`, remove the call: it now stops with an error.
@@ -16,7 +16,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 **Faster**
 
 - A local check that you repeat without a change is done at once. In this repository it takes 0.3 seconds, not up to 2 minutes.
-- A change of documents alone starts no tests, once the new checks are on.
+- On your computer, a change of documents alone starts no tests in Python, TypeScript and Go projects, once the new checks are on. CI still runs them.
 - A pull request installs `harness` two times in CI, not three.
 - CI can run your slow checks at the same time, in jobs of their own.
 

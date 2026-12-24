@@ -151,6 +151,21 @@ fn an_edited_skill_keeps_the_files_of_its_folder() {
     }
 }
 
+/// A skill that a document of the project links to stays, and its script stays with it.
+#[test]
+fn a_linked_skill_keeps_the_files_of_its_folder() {
+    let fixture = Fixture::new("upgrade_linked_skill");
+    let root = fixture.root();
+    let folder = ".agents/skills/dream";
+    let files = ["SKILL.md", "scripts/review"].map(|file| format!("{folder}/{file}"));
+    let lock = install(root, &files.each_ref().map(|file| doc(file, "text\n")));
+    fixture.write("notes.md", &format!("[skill]({folder}/SKILL.md)\n"));
+    let steps = plan(root, &[], &lock).unwrap();
+    for file in &files {
+        assert_eq!(action(&steps, file), "leave-linked", "{file}");
+    }
+}
+
 #[test]
 fn a_guide_that_left_the_lock_protects_its_links_in_later_upgrades() {
     let fixture = Fixture::new("upgrade_guide_left_lock");

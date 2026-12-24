@@ -2,6 +2,7 @@
 
 `harness init` writes only the values a project sets. The runner uses the defaults below for each key left out.
 To change one, add its table and key to `harness/project.toml`. An unknown key is an error.
+A key of an older version that nothing reads any more still loads, and `harness doctor` names it.
 CI and `harness sync` read some keys from the default branch: see [How agents work](README.md#4-how-agents-work-in-the-project).
 
 The block shows each default. A key in a comment has none, and the comment gives an example.
@@ -18,7 +19,6 @@ runner = "harness"                   # the command agents type
 # runner_version = "0.2.3"           # `doctor` reports another version, and `verify --ci` refuses it
 packs = []                           # merged by `harness init` and `harness upgrade`
 license = ""                         # LIC-01, such as "MIT OR Apache-2.0"
-env_prefix = "HARNESS"               # the prefix of project variables
 
 [owner]
 name = "the owner"
@@ -45,33 +45,16 @@ codeowners = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]  # `sync` w
 ci_runner = ["ubuntu-latest"]        # runs-on labels
 # required_runner = ["ubuntu-latest"]  # labels of the required job alone
 required_job = "required"            # the one CI job the branch ruleset requires
-rulesets = ["linear-history", "signed-commits"]  # a note for the owner; nothing reads it
 
 [paths]
-harness_dir = "harness"
 # scratch = ".harness/out"           # a folder in the project; left out: `target` beside a root Cargo.toml, else `.harness/out`
-state = ".harness/state"
-tools = ".harness/tools"
-ledger = ".harness/ledger"
-artifacts = ".artifacts"             # verify, bench and blocked run folders
-worktrees = ".worktrees"
-agent_worktrees = [".claude/worktrees"]
-keep_runs = 10                       # run folders kept per kind
 
 [docs]
-standards = "docs/standards"
-plans = "docs/plans"
-decisions = "docs/decisions"
-research = "docs/research"
-runbooks = "docs/runbooks"
-architecture = "docs/architecture/architecture.md"
-owner_queue = "docs/owner-queue.md"
 agent_files = ["**/AGENTS.md", "CLAUDE.md", ".agents/skills/**/*.md", ".claude/rules/**/*.md"]
 link_scope = ["docs/*.md", "docs/standards/**/*.md", "docs/runbooks/**/*.md", "docs/product/**/*.md", "docs/architecture/**/*.md", "docs/decisions/**/*.md", "docs/plans/**/*.md"]
 path_extensions = [".md", ".toml", ".rs", ".json", ".yml", ".yaml", ".sh"]
 research_recheck_months = 6          # RES-02, QM-98
 dependency_cooldown_days = 7         # SEC-06, RES-06, QM-63
-plan_stale_days = 14                 # QM-86
 
 [agents]
 tools = ["claude", "codex"]
@@ -82,8 +65,6 @@ claude_import = "@AGENTS.md"         # first line of CLAUDE.md
 max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
 max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
-max_rules_lines = 40                 # a .claude/rules file; no check reads it yet
-max_how_to_work_steps = 7
 own_deny = []                        # the project's own deny rules for Claude Code, added to the policy's
 sections = [
   { name = "Safety", required = true },
@@ -97,7 +78,6 @@ sections = [
 [commits]
 max_header = 72                      # GIT-01, QM-91
 types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "style", "revert"]
-branch_types = ["feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build"]
 scopes = []                          # a note for agents; nothing reads it
 checked_trailers = ["Test-change", "Fails-first", "Large-change", "Api-change", "No-test", "Urgent", "Design"]
 test_change_trailer = "Test-change"
@@ -145,9 +125,6 @@ one_run_per_step = false             # one run for all changed units instead of 
 
 [doctor]
 probes = [["rustc", "--version"]]    # `doctor` prints the first line of each
-
-[quality]
-id_prefix = "QM-"
 
 # See docs/guide/ci-tools.md for the runner binary, the caches and the extra jobs.
 [ci]

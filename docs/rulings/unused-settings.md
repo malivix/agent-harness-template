@@ -1,0 +1,1 @@
+- unused-settings: **Proposed.** A setting of `harness/project.toml` that nothing reads is taken out of the guide and of the runner. An older file that holds one still loads, and `harness doctor` names it. A setting that only a rule text names stays: `license`, `scopes`, `dependency_cooldown_days`, `research_recheck_months`.

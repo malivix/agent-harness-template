@@ -1,5 +1,4 @@
 //! Reads `harness/project.toml`. A missing identity uses the public template defaults.
-//! Explicit names and variable prefixes stay local to the project.
 //! The default for `[paths] scratch` is `target` if no project file exists or the root
 //! holds a `Cargo.toml`. Otherwise the default is `.harness/out`.
 //!
@@ -16,12 +15,13 @@ use crate::exit::HarnessError;
 mod extra;
 mod next_ci;
 mod runner_upgrade;
-pub use extra::{Ci, CiJob, Forge, Owner, Quality, TestList, ToolInstall};
+pub use extra::{Ci, CiJob, Forge, Owner, TestList, ToolInstall};
 pub use next_ci::NextCi;
 pub(crate) use next_ci::{is_archive_pin, is_digest};
 pub(crate) use runner_upgrade::check_staged;
 
 pub mod trusted;
+pub(crate) mod unused;
 
 /// The path of the file under the root.
 pub const FILE: &str = "harness/project.toml";
@@ -65,8 +65,6 @@ pub struct Project {
     pub git: Git,
     /// `[harness]`.
     pub harness: HarnessCrate,
-    /// `[accept]`: the test naming of the retired `accept` command; kept so an older file loads.
-    pub accept: super::Retired,
     /// `[doctor]`.
     pub doctor: Doctor,
     /// `[repo]`.
@@ -79,22 +77,16 @@ pub struct Project {
     pub ci: Ci,
     /// A pending change to the CI runner and its setup.
     pub next_ci: Option<NextCi>,
-    /// `[quality]`.
-    pub quality: Quality,
-    /// `[hooks]`: limits of the agent hooks that ruling R-93 deleted; kept so an older file loads.
-    pub hooks: super::Retired,
     /// `[[test_list]]`: the test list commands of the `test-lists` check.
     pub test_list: Vec<TestList>,
 }
 
-/// `[project]`: the name and the variable prefix.
+/// `[project]`: the name, the packs and the runner.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Identity {
     /// The project name.
     pub name: String,
-    /// The prefix of project variables, such as `HARNESS`.
-    pub env_prefix: String,
     /// The runner version the project pins. With an empty `[harness] crate_dir`, `doctor`
     /// reports a binary of another version and `verify --ci` refuses it.
     pub runner_version: Option<String>,
@@ -112,7 +104,6 @@ impl Default for Identity {
     fn default() -> Self {
         Self {
             name: "example".to_owned(),
-            env_prefix: "HARNESS".to_owned(),
             runner_version: None,
             description: String::new(),
             runner: "harness".to_owned(),
@@ -122,45 +113,13 @@ impl Default for Identity {
     }
 }
 
-/// `[paths]`: where the harness keeps its config, its scratch output and its worktrees.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// `[paths]`: where the harness keeps its scratch output.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Paths {
-    /// The folder of the harness config files.
-    pub harness_dir: String,
     /// The scratch folder of records and merge-base builds. `None` picks `target` in a
     /// cargo workspace, else `.harness/out`.
     pub scratch: Option<String>,
-    /// The folder of the linked worktrees.
-    pub worktrees: String,
-    /// The runner's state folder.
-    pub state: String,
-    /// The pinned tool installs.
-    pub tools: String,
-    /// The ledger folder.
-    pub ledger: String,
-    /// The run folders of verify and blocked.
-    pub artifacts: String,
-    /// The worktree folders agents create.
-    pub agent_worktrees: Vec<String>,
-    /// Run folders kept per kind.
-    pub keep_runs: u32,
-}
-
-impl Default for Paths {
-    fn default() -> Self {
-        Self {
-            harness_dir: "harness".to_owned(),
-            scratch: None,
-            worktrees: ".worktrees".to_owned(),
-            state: ".harness/state".to_owned(),
-            tools: ".harness/tools".to_owned(),
-            ledger: ".harness/ledger".to_owned(),
-            artifacts: ".artifacts".to_owned(),
-            agent_worktrees: strings(&[".claude/worktrees"]),
-            keep_runs: 10,
-        }
-    }
 }
 
 /// `[workspace]`: the layout and the version control system.
@@ -322,10 +281,6 @@ pub struct Agents {
     pub tools: Vec<String>,
     /// The agent-facing files; when set it replaces `[docs] agent_files`.
     pub agent_files: Option<Vec<String>>,
-    /// The line limit of a `.claude/rules` checklist.
-    pub max_rules_lines: usize,
-    /// The most steps of `## How to work`.
-    pub max_how_to_work_steps: usize,
     /// The project's own deny rules, which `sync` adds to those of the policy in
     /// `.claude/settings.json`.
     pub own_deny: Vec<String>,
@@ -354,8 +309,6 @@ impl Default for Agents {
             ],
             tools: strings(&["claude", "codex"]),
             agent_files: None,
-            max_rules_lines: 40,
-            max_how_to_work_steps: 7,
             own_deny: Vec::new(),
         }
     }
@@ -371,26 +324,10 @@ pub struct Docs {
     pub link_scope: Vec<String>,
     /// The file extensions that make a backticked code span read as a repository path.
     pub path_extensions: Vec<String>,
-    /// The standards folder; pack standards install under `<standards>/<pack>/` (R-2).
-    pub standards: String,
-    /// The plans folder.
-    pub plans: String,
-    /// The decisions folder.
-    pub decisions: String,
-    /// The research folder.
-    pub research: String,
-    /// The runbooks folder.
-    pub runbooks: String,
-    /// The architecture doc.
-    pub architecture: String,
-    /// The owner queue (design D-6).
-    pub owner_queue: String,
     /// RES-02: months until a research note is due a recheck.
     pub research_recheck_months: u32,
     /// SEC-06: days a new dependency release waits.
     pub dependency_cooldown_days: u32,
-    /// QM-86: days a plan may go without a progress entry.
-    pub plan_stale_days: u32,
 }
 
 impl Default for Docs {
@@ -412,16 +349,8 @@ impl Default for Docs {
                 "docs/plans/**/*.md",
             ]),
             path_extensions: strings(&[".md", ".toml", ".rs", ".json", ".yml", ".yaml", ".sh"]),
-            standards: "docs/standards".to_owned(),
-            plans: "docs/plans".to_owned(),
-            decisions: "docs/decisions".to_owned(),
-            research: "docs/research".to_owned(),
-            runbooks: "docs/runbooks".to_owned(),
-            architecture: "docs/architecture/architecture.md".to_owned(),
-            owner_queue: "docs/owner-queue.md".to_owned(),
             research_recheck_months: 6,
             dependency_cooldown_days: 7,
-            plan_stale_days: 14,
         }
     }
 }
@@ -456,8 +385,6 @@ pub struct Commits {
     /// The harness paths: a commit that changes one needs [`Self::harness_change_trailer`].
     /// Empty turns the rule off.
     pub harness_change_globs: Vec<String>,
-    /// The branch types of `workon`.
-    pub branch_types: Vec<String>,
     /// The commit scopes; documentation for agents.
     pub scopes: Vec<String>,
 }
@@ -501,9 +428,6 @@ impl Default for Commits {
             test_change_trailer: "Test-change".to_owned(),
             harness_change_trailer: "Harness-change".to_owned(),
             harness_change_globs: strings(HARNESS_CHANGE_GLOBS),
-            branch_types: strings(&[
-                "feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build",
-            ]),
             scopes: Vec::new(),
         }
     }
@@ -560,15 +484,12 @@ impl Default for Duplicates {
 pub struct Git {
     /// The tracked folder `core.hooksPath` must not name; `doctor` warns when it does.
     pub hooks_path: String,
-    /// The hook files an earlier version generated there.
-    pub hooks: super::Retired,
 }
 
 impl Default for Git {
     fn default() -> Self {
         Self {
             hooks_path: ".githooks".to_owned(),
-            hooks: super::Retired,
         }
     }
 }
@@ -775,13 +696,30 @@ impl Project {
         })
     }
 
+    /// The file as it is, else without the settings that nothing reads any more.
+    fn read_older(text: &str, path: &Path) -> Result<Self, HarnessError> {
+        crate::config::parse_toml(text, path).or_else(|error| {
+            let mut file: toml::Table = crate::config::parse_toml(text, path)?;
+            if unused::take(&mut file).is_empty() {
+                return Err(error);
+            }
+            file.try_into()
+                .map_err(|fault: toml::de::Error| HarnessError::Config {
+                    path: path.to_path_buf(),
+                    line: None,
+                    // The table has no lines. The text names the key: "... in `quality.max_lines`".
+                    message: fault.to_string().trim().replace('\n', " "),
+                })
+        })
+    }
+
     /// Parses the text of a project file.
     ///
     /// # Errors
     ///
     /// Returns [`HarnessError::Config`] for a TOML fault, an unknown key or a bad value.
     pub fn parse(text: &str, path: &Path) -> Result<Self, HarnessError> {
-        let mut project: Self = crate::config::parse_toml(text, path)?;
+        let mut project = Self::read_older(text, path)?;
         let max = super::gates::MAX_TIMEOUT_S;
         if !(1..=max).contains(&project.fast_deadline_s()) {
             return Err(HarnessError::Config {
@@ -1008,22 +946,29 @@ mod tests {
         let project = Project::load(fixture.root()).unwrap();
         assert_eq!(project, Project::default());
         assert_eq!(project.project.name, "example");
-        assert_eq!(project.project.env_prefix, "HARNESS");
         assert_eq!(project.commits.max_header, 72);
         assert_eq!(project.agents.max_lines, 100);
         assert_eq!(project.scope.harness_packages, ["xtask"]);
     }
 
-    /// A project keeps its own `project.toml`, so the `[hooks]` table of an older one loads.
+    /// A project keeps its own `project.toml`, so an older one with a setting that nothing reads
+    /// loads. Its other faults still stop it.
     #[test]
-    fn a_hooks_table_of_an_older_file_loads() {
-        let fixture = Fixture::new("project_old_hooks");
-        fixture.write(
-            FILE,
-            "[hooks]\nlint_limit_s = 60\ntest_commands = [\"cargo test\"]\n\
-             [[hooks.format]]\nglob = \"**/*.rs\"\nprogram = \"rustfmt\"\n",
-        );
+    fn an_older_file_with_unused_settings_loads() {
+        let fixture = Fixture::new("project_unused_settings");
+        let old = "[hooks]\nlint_limit_s = 60\ntest_commands = [\"cargo test\"]\n\
+             [[hooks.format]]\nglob = \"**/*.rs\"\nprogram = \"rustfmt\"\n\
+             [paths]\nkeep_runs = 5\n[docs]\nplans = \"plans\"\n";
+        fixture.write(FILE, old);
         assert_eq!(Project::load(fixture.root()).unwrap(), Project::default());
+        let names = ["hooks", "paths.keep_runs", "docs.plans"];
+        assert_eq!(unused::of(fixture.root()), names);
+        fixture.write(FILE, &format!("{old}plan = 1\n"));
+        let error = Project::load(fixture.root()).unwrap_err();
+        assert!(error.to_string().contains("`plan`"), "{error}");
+        fixture.write(FILE, &format!("{old}[agents]\nmax_lines = \"100\"\n"));
+        let wrong = Project::load(fixture.root()).unwrap_err();
+        assert!(wrong.to_string().contains("agents.max_lines"), "{wrong}");
     }
 
     #[test]
@@ -1049,7 +994,6 @@ mod tests {
         let mut expected = Project::default();
         let source: toml::Value = toml::from_str(text).unwrap();
         expected.project.name = source["project"]["name"].as_str().unwrap().to_owned();
-        expected.project.env_prefix = source["project"]["env_prefix"].as_str().unwrap().to_owned();
         expected.project.runner = "cargo xtask".to_owned();
         // R-352: a file that pins `link_scope` keeps its own list, the pre-R-352 default.
         expected.docs.link_scope = strings(&[
@@ -1068,7 +1012,6 @@ mod tests {
         let project = Project::parse(text, Path::new(FILE)).unwrap();
         assert_eq!(project.project.runner, "harness");
         assert_eq!(project.project.name, Identity::default().name);
-        assert_eq!(project.project.env_prefix, Identity::default().env_prefix);
         assert_eq!(project.workspace.default_branch.as_deref(), Some("main"));
         assert_eq!(project.owner.login, "owner-login");
         assert_eq!(project.docs.agent_files[0], "**/AGENTS.md");
@@ -1083,9 +1026,7 @@ mod tests {
         let default = Project::default();
         assert_eq!(Project::parse(block, Path::new(FILE)).unwrap(), default);
         for line in format!("{default:#?}").lines() {
-            if let Some((field, value)) = line.trim().split_once(": ")
-                && value != "Retired,"
-            {
+            if let Some((field, _)) = line.trim().split_once(": ") {
                 let key = match field {
                     "units" => "unit",
                     "crate_name" => "crate",

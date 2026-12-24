@@ -1,8 +1,8 @@
 //! Walks the checkout for files that match globs.
 //!
 //! The walker uses std only. It never follows a symlink: a symlinked file or folder is left
-//! out. It skips the folders named in [`SKIPPED`], as paths from the root, so `src/target/`
-//! inside a crate is walked.
+//! out. It skips the folders named in [`SKIPPED`], as paths from the root, and the `target/`
+//! beside a `Cargo.toml`, so `src/target/` inside a crate is walked.
 
 use std::path::{Path, PathBuf};
 
@@ -50,6 +50,7 @@ pub fn files(root: &Path, globs: &[&str]) -> Result<Vec<PathBuf>, HarnessError> 
             let path = relative.join(&name);
             let skipped = SKIPPED.iter().any(|skip| path == Path::new(skip))
                 || SKIPPED_NAMES.iter().any(|skip| name == *skip)
+                || (name == "target" && folder.join("Cargo.toml").is_file())
                 || (kind.is_dir() && is_cache(&folder.join(&name)))
                 || (kind.is_dir() && is_project(&folder.join(&name)));
             if kind.is_dir() && !skipped {
@@ -219,6 +220,24 @@ mod tests {
             [
                 PathBuf::from("unit/AGENTS.md"),
                 PathBuf::from("unit/out/AGENTS.md")
+            ]
+        );
+    }
+
+    /// With a build folder elsewhere, Cargo writes no tag into it, and old test files stay there.
+    #[test]
+    fn the_build_folder_of_a_crate_is_skipped_without_a_tag() {
+        let fixture = Fixture::new("walk_skips_crate_target");
+        for path in ["unit/target/old", "unit/src/target", "docs/target"] {
+            fixture.write(&format!("{path}/AGENTS.md"), "# a\n");
+        }
+        fixture.write("unit/Cargo.toml", "[package]\n");
+        let found = files(fixture.root(), &["**/AGENTS.md"]).unwrap();
+        assert_eq!(
+            found,
+            [
+                PathBuf::from("docs/target/AGENTS.md"),
+                PathBuf::from("unit/src/target/AGENTS.md")
             ]
         );
     }

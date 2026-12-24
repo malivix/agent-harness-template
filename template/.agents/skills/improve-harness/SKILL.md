@@ -33,4 +33,4 @@ disable-model-invocation: true
 
 ## Reporting
 
-Use the report lines of `AGENTS.md`. **Result** gives the rule ID and one verdict with its reason: `helped`, `hurt`, `no effect`, `confounded` or `not measured`. **Checked** gives the results before and after, and the cost.
+Use the report lines of `AGENTS.md`. **Result** gives the change in plain words and one verdict with its reason: `helped`, `hurt`, `no effect`, `confounded` or `not measured`. **Checked** also gives the rule ID, the results before and after, and the cost.

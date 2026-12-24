@@ -27,4 +27,4 @@ After three wrong hypotheses, read the code path from the start and list what yo
 
 ## Report
 
-Use the report lines of `AGENTS.md`. **Result** names the step, the cause and the fix.
+Use the report lines of `AGENTS.md`. **Result** says what was broken, why, and what works now. **Checked** also names the step.

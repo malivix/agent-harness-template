@@ -117,6 +117,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
         toolchain: probes(&project.doctor.probes, root)?,
         tools,
         tracked_hooks,
+        unused_settings: crate::config::project::unused::of(root),
         runner_pin: None,
         plain_worktree: None,
     })
@@ -194,6 +195,11 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
         ),
         false,
     )];
+    if !facts.unused_settings.is_empty() {
+        let names = facts.unused_settings.join(", ");
+        let line = format!("harness/project.toml: nothing reads {names}; remove them");
+        lines.push((line, false));
+    }
     let notices = facts.plain_worktree.iter().chain(&facts.runner_pin);
     lines.extend(notices.map(|line| (line.clone(), true)));
     let mut blocked = false;
@@ -352,9 +358,20 @@ mod tests {
             toolchain: Some("rustc 1.100.0".to_owned()),
             tools: vec![tool("cargo-nextest", Some("0.9.152"))],
             tracked_hooks: None,
+            unused_settings: Vec::new(),
             runner_pin: None,
             plain_worktree: None,
         }
+    }
+
+    #[test]
+    fn a_setting_that_nothing_reads_is_named() {
+        let mut facts = good();
+        facts.unused_settings = vec!["paths.keep_runs", "docs.plans"];
+        let (lines, code) = report(&facts);
+        let wanted = "harness/project.toml: nothing reads paths.keep_runs, docs.plans; remove them";
+        assert!(lines.iter().any(|line| line == wanted), "{lines:?}");
+        assert_eq!(code, ExitCode::Success);
     }
 
     #[test]
@@ -441,7 +458,7 @@ mod tests {
         let hooks_line = || {
             let (lines, code) = report(&collect(fixture.root()).unwrap());
             assert_eq!(code, ExitCode::Success);
-            let mut found = lines.into_iter().filter(|line| line.contains("hooks"));
+            let mut found = lines.into_iter().filter(|line| line.contains("hooks:"));
             let line = found.next();
             assert_eq!(found.next(), None);
             line

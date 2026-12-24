@@ -1,0 +1,31 @@
+# Every text that the template shipped for the sections of AGENTS.md below the managed block:
+# the first 16 characters of the SHA-256 of the text, then the heading. `harness upgrade` brings
+# the new text to a section that still holds one of these. Add a line when a section changes.
+560cdf0af5a6c3a2 Where things live
+23a02092e5783378 Where things live
+218514de3e5a068d Where things live
+e3b0c44298fc1c14 Where things live
+b7a71a9e8560237f How to work
+7d659788faee998e How to work
+544756557fcc97f2 How to work
+14427843f7ca2976 How to work
+d1d632444f3f022b How to work
+7e256d2d4deaf7e3 How to work
+4da121e0afccab50 How to work
+747147de4f1587cb How to work
+3ea9871f8da0f394 How to work
+8e72027b15b6cdca How to work
+306e2cf315d3f5b7 How to work
+5cc486cde74c6386 Rules easy to get wrong here
+9558b1d84d46928e Rules easy to get wrong here
+ee93eb989838a208 Rules easy to get wrong here
+1f4874ac300bb197 Done means
+2cb5b65754214790 Done means
+8f2804459baa98b7 Done means
+30c4933fdefd329c Done means
+8187446617235620 Done means
+2426888f8c1e7d04 Done means
+4c2e73c3031ced80 Done means
+786fec80f161648e Done means
+fa293bd79346c265 Done means
+e5c4841e808eedce Done means

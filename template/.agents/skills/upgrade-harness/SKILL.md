@@ -10,7 +10,7 @@ disable-model-invocation: true
 2. Preview: `harness upgrade --from <template-folder> --check`. Exit code 1 means that changes are available. Read every notice and each `remove` row. When a notice names `harness/policy.toml` (a missing deny rule, the sandbox key), add it to `docs/owner-queue.md` and leave the policy as it is.
 3. When a notice asks for a new `runner_rev`, change it with `runner_version` in a first pull request, run `harness sync` with the new runner there and commit what it writes. Merge that, update this branch and preview again.
 4. Apply: `harness upgrade --from <template-folder>`.
-5. For each `.harness-new` file, merge the new text into the local file, keep the local intent and delete the copy.
+5. For each `.harness-new` file, merge the new text into the local file, keep the local intent and delete the copy. Do the same for each section of `AGENTS.md` that the upgrade names.
 6. Run `harness sync`, then `harness verify fast`. Fix links to removed files.
 7. Deliver with `ship-a-change`. Name the old and the new version in the commit body.
 

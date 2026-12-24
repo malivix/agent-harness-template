@@ -14,6 +14,7 @@ What is new for you, in plain words. `Next` is on `main` and not yet in a releas
 
 - A new project no longer stops an agent for test files, package installs or a login check.
 - The agent instructions are half as long, and an independent review finds faults before the merge.
+- An upgrade brings the new instructions to your project and keeps each part that you wrote yourself.
 - Reports have one plain line per feature: what it does for you, and whether it is merged.
 - In a new project, Claude Code runs its commands in a sandbox and cannot stop your other programs.
 

@@ -12,6 +12,7 @@
 
 mod add_packs;
 mod policy_notice;
+mod sections;
 
 use std::path::{Path, PathBuf};
 
@@ -126,9 +127,12 @@ fn run_with(
     let merged = seeds(root, source, &lock, projected.as_deref())?;
     let defaults = seed_changes(root, &lock, &merged);
     let copies = check_copies(root, &plan, &defaults);
+    let instructions = sections::plan(root, source, projected.as_deref())?;
+    lines.extend_from_slice(&instructions.lines);
     let due = plan.iter().any(|step| step.action.is_drift())
         || source.version != lock.template_version
         || packs_due
+        || instructions.is_due()
         || !defaults.is_empty();
     let notice = if let Some(text) = &projected {
         let project =
@@ -143,10 +147,8 @@ fn run_with(
         notices
     };
     if mode == Mode::Check {
-        let text = match projected {
-            Some(text) => text,
-            None => crate::config::read(&root.join(crate::config::project::FILE))?,
-        };
+        let project_file = root.join(crate::config::project::FILE);
+        let text = projected.map_or_else(|| crate::config::read(&project_file), Ok)?;
         let (settings, _, _) = crate::sync::render_settings(root, &text, None)?;
         lines.extend(defaults.iter().map(SeedChange::preview));
         lines.extend(pending_copy_notice(root, &lock));
@@ -173,6 +175,7 @@ fn run_with(
     for change in defaults {
         lines.extend(change.apply(root, &mut lock)?);
     }
+    instructions.apply(root)?;
     lock.template_version.clone_from(&source.version);
     let held = sync_upgrade(root, &mut lock, &mut lines)?;
     lines.extend(notice);

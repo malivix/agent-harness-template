@@ -809,8 +809,13 @@ fn run_with_main(
 
 /// The run says what it found also when its passes cannot be written.
 fn with_kept_passes(mut report: Report, reuse: Option<Reuse<'_>>) -> Report {
-    if let Some(Err(error)) = reuse.map(Reuse::save) {
-        prepend_notes(&mut report, vec![format!("no pass is kept: {error}")]);
+    let note = match reuse.map(Reuse::save) {
+        Some(Ok(note)) => note,
+        Some(Err(error)) => Some(format!("no pass is kept: {error}")),
+        None => None,
+    };
+    if let Some(note) = note {
+        prepend_notes(&mut report, vec![note]);
     }
     report
 }
@@ -847,11 +852,12 @@ fn execute_plan(
     let result = run_steps_in(run, records, &expanded, links)?;
     write_timing(run.run_dir, options.tier, &result)?;
     if options.rows == Rows::ReportOnly {
+        let forgotten = reuse::forget_failed(records.root, &result.rows);
         options.check_pr(records.root)?;
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
         let (lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
-        return Ok(Report { lines, code });
+        return Ok(with_forgotten(Report { lines, code }, forgotten.err()));
     }
     let mut rows = result.rows;
     rows.extend(unchecked_row(run.root, options, inputs, &rows)?);
@@ -891,10 +897,15 @@ fn execute_plan(
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {
         render::before_totals(&mut report.lines, statuses.into_iter());
     }
-    if let Some(Err(error)) = forgotten {
+    Ok(with_forgotten(report, forgotten.and_then(Result::err)))
+}
+
+/// `report` with a note when the pass of a failed step could not be removed.
+fn with_forgotten(mut report: Report, error: Option<HarnessError>) -> Report {
+    if let Some(error) = error {
         prepend_notes(&mut report, vec![format!("an old pass stays: {error}")]);
     }
-    Ok(report)
+    report
 }
 
 /// `report` with the Codex keys the project sets itself first, when the run compared the

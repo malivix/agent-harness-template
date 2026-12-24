@@ -694,6 +694,27 @@ fn changes_with_index(
     Ok(found.into_iter().collect())
 }
 
+/// Each file that git ignores in the checkout at `root`, without the data of jj. A folder that is
+/// ignored as a whole is one path.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git fails.
+pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
+    let list = [
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+    ];
+    let found = run_ok(root, &list)?;
+    Ok(paths(&found)
+        .filter(|path| !path.starts_with(".jj"))
+        .collect())
+}
+
 /// The text of `path` at `rev`, or `None` when `rev` has no such path.
 ///
 /// Bytes that are not UTF-8 are replaced.

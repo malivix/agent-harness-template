@@ -112,11 +112,6 @@ id = "unsafe-scope"
 check = "unsafe-scope"
 
 [[gates.full]]
-id = "test-integrity"
-check = "test-integrity"
-note = "The full tier. With --ci, test-integrity also compares the nextest test lists of the head and the merge base. Since the owner's decision of 2026-11-29, a finding a Test-change: trailer disclosed with no approval reports as QM-40.unapproved. Since the owner's decision of 2026-12-02 every test-integrity row reports; none gates."
-
-[[gates.full]]
 id = "test-all"
 program = "cargo"
 args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
@@ -270,57 +265,6 @@ stage = "gate"
 threshold = "0"
 direction = "down"
 tool = "xtask"
-
-[[quality]]
-qm = "QM-40"
-step = "test-integrity"
-tier = "full (CI)"
-mode = "report"
-stage = "report"
-threshold = "0 without a Test-change: trailer, which discloses only"
-direction = "down"
-tool = "syn and git xtask"
-
-[[quality]]
-qm = "QM-40.early-exit"
-step = "test-integrity"
-tier = "full (CI)"
-mode = "report"
-stage = "report"
-threshold = "0"
-direction = "down"
-tool = "syn and git xtask"
-
-[[quality]]
-qm = "QM-40.disclosed"
-step = "test-integrity"
-tier = "full"
-mode = "report"
-stage = "report"
-threshold = "none; listed for the owner"
-direction = "down"
-tool = "syn and git xtask"
-
-[[quality]]
-qm = "QM-40.approved"
-step = "test-integrity"
-tier = "full (CI)"
-mode = "report"
-stage = "report"
-threshold = "none; listed for the owner"
-direction = "down"
-tool = "syn and git xtask"
-
-[[quality]]
-qm = "QM-40.unapproved"
-step = "test-integrity"
-tier = "full, CI"
-mode = "report"
-stage = "report"
-threshold = "none; listed for the record"
-direction = "down"
-tool = "syn and git xtask"
-
 
 [[quality]]
 qm = "QM-61"

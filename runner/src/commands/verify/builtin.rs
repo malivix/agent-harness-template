@@ -1,4 +1,4 @@
-//! Share one deadline across the phases of an in-process check.
+//! Runs an in-process check within its deadline.
 
 use super::{Ending, Place, RunInput, config, run_step, write_log};
 use crate::checks;
@@ -50,33 +50,19 @@ pub(super) fn finish_check(
     result: Result<checks::CheckOutput, HarnessError>,
     end: Instant,
 ) -> Result<Ending, HarnessError> {
-    let phases = &check.phases;
-    let times = if phases.is_empty() {
-        String::new()
-    } else {
-        format!("{}\n", serde_json::json!(phases))
-    };
     if let Some(deadline) = check.deadline
         && end.duration_since(deadline.start) >= deadline.limit
     {
         let detail = result
             .err()
             .map_or_else(String::new, |error| error.to_string());
-        write_log(
-            log,
-            &format!("{times}xtask check {id}: timeout\n{detail}\n"),
-        )?;
+        write_log(log, &format!("xtask check {id}: timeout\n{detail}\n"))?;
         return Ok(Ending::TimedOut {
             limit: deadline.limit,
         });
     }
-    let output = result.inspect_err(|_error| {
-        if !times.is_empty() {
-            // The tier exits before timing.json. Preserve the check error even if the log fails.
-            drop(write_log(log, &times));
-        }
-    })?;
-    let mut text = format!("xtask check {id}: {} examined\n{times}", output.examined);
+    let output = result?;
+    let mut text = format!("xtask check {id}: {} examined\n", output.examined);
     for finding in &output.findings {
         text.push_str(&crate::commands::problem_line(id, finding));
         text.push('\n');

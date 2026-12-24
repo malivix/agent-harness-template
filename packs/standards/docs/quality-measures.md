@@ -10,8 +10,8 @@ A measure without a check is not here. The template repository lists those and t
 
 ## 1. How to read a row
 
-- **ID**: a suffix names a part, such as `QM-40.early-exit`.
-- **Tool**: "harness" is an own check in the runner, "parser" one on the pack's parser. The pack supplement names the others.
+- **ID**: a suffix names a part, such as `QM-40.disclosed`.
+- **Tool**: "harness" is an own check in the runner. The pack supplement names the others.
 - **Step**: the step ID in `harness/gates.toml`.
 - **Stage**: how strict the row is. A row climbs in this order ([HAR-07](harness.md#har-07-a-new-measure-starts-at-report), [HAR-08](harness.md#har-08-only-a-verified-tool-or-a-tested-own-check-can-gate)).
 
@@ -55,13 +55,11 @@ These limits lack evidence. An ADR can lower QM-10 to 60 and QM-12 to 4.
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-38 | Failed tests in one run with zero retries. A test past its kill limit fails | tests | fast (changed units), full (all units) | gate | 0 | `test`, `test-all` |
-| QM-40 | Also count a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base. Step `test-lists`, full tier, report. |
-| QM-40.early-exit | A `return` or `?` before the first assertion | parser, git | full (CI) | report | 0 | `test-integrity` |
-| QM-40.disclosed | QM-40 findings with a trailer | parser, git | full | report | none | `test-integrity` |
-| QM-40.approved | QM-40 findings that a code owner's approval of the head commit passed | parser, git | full (CI) | report | none | `test-integrity` |
-| QM-40.unapproved | QM-40 findings with a trailer and no such approval | parser, git | full (CI) | report | none | `test-integrity` |
+| QM-40 | A test that is gone, an assertion that is gone or compares something else, or a new skip, with no `Test-change:` trailer | harness, git | fast | report | 0 | `test-integrity` |
+| QM-40.disclosed | The same, with the trailer | harness, git | fast | report | none | `test-integrity` |
+| QM-40 | A test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base | the lister | full | report | 0 | `test-lists` |
 
-QM-40 findings never fail the run. In Rust, `test-integrity` names a removed or skipped test, a lost assertion and an assertion that compares something else. It does not read an expected value in a constant, a table or a snapshot file. The trailer discloses a weakened test and never approves it. The independent review decides. **Proposed**: the full-tier step `test-lists` also reports a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base.
+QM-40 findings never fail the run. The trailer discloses a weakened test and never approves it: the independent review decides. `test-integrity` compares the text of the changed tests in Rust, Python, JavaScript, TypeScript and Go: files whose name or folder says `test`, `spec` or `e2e`, and Rust test code. It does not read an expected value in a constant, a table or a snapshot file, and an assertion that moves to another test is no finding.
 
 ### 3.6 Test strength and input space
 

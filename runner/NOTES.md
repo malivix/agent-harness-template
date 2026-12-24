@@ -59,6 +59,6 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 
 ## Traps
 
-- Rust merge-base and inventory builds run in their own worktrees with their own target folder. Never point them at the checkout's `target/` (R-201, R-226).
+- A Rust merge-base build runs in its own worktree with its own target folder. Never point it at the checkout's `target/` (R-226).
 - In a folder without Git, `verify --ci` can exit 0 with `advisory: no VCS`. It proves nothing about history.
 - Exit codes: 0 pass, 1 failed, 2 usage, 3 configuration, 4 environment.

@@ -65,15 +65,6 @@ That is the shape of a test that failed and then passed on a retry. The step run
 
 The `test-*` samples were recorded with cargo-nextest 0.9.92, the only nextest on the recording machine. They were not recorded with the pin, 0.9.152 in `harness/tools.toml`. Installing the pin is an owner step. After the owner installs it, the `test-*` samples get recorded again with 0.9.152, and the parser tests run on them.
 
-## The nextest list samples
-
-`nextest-list-base.json` and `nextest-list-head.json` are the stdout of `cargo nextest list --locked --message-format json`, exit 0, for the `test-integrity` tests in `xtask/src/checks/test_integrity.rs`. They were recorded on 2026-11-29 with cargo-nextest 0.9.92, not the pin 0.9.152, for the reason in "The nextest version" above.
-
-- The crate was a scratch `fixture` crate with three unit tests, `tests::adds`, `tests::adds_zero` and `tests::slow`. `tests::slow` has `#[ignore]`.
-- The base sample is that crate. The head sample is the same crate after `#[cfg(any())]` went onto `tests::adds_zero`, so the head lists 2 tests and the base lists 3.
-- The toolchain was the pin, Rust 1.100.0, with a cleared environment that held only `PATH` and `HOME`.
-- The scratch crate folder is replaced by `/work/fixture`, and the rustup folder by `/work/rustup`. No home folder or account name is left.
-
 ## The diff-coverage samples
 
 The `diff-coverage-*` samples are the output of `cargo llvm-cov --locked --json`, recorded on 2026-11-29 for `xtask/src/parsers/diff_coverage.rs`.

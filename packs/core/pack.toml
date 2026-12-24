@@ -45,6 +45,12 @@ check = "generated-drift"
 id = "duplicates"
 check = "duplicates"
 
+# QM-40: a test or an assertion that the change takes away or changes, and a new skip, in Rust,
+# Python, JavaScript, TypeScript and Go.
+[[gates.fast]]
+id = "test-integrity"
+check = "test-integrity"
+
 # QM-108: protected paths changed against the merge base, and an ADR moved to Accepted.
 [[gates.full]]
 id = "protected-diff"
@@ -214,6 +220,26 @@ stage = "report"
 threshold = "0 broken outside links"
 direction = "down"
 tool = "lychee"
+
+[[quality]]
+qm = "QM-40"
+step = "test-integrity"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 without a Test-change: trailer, which discloses only"
+direction = "down"
+tool = "harness"
+
+[[quality]]
+qm = "QM-40.disclosed"
+step = "test-integrity"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; listed for the review"
+direction = "down"
+tool = "harness"
 
 # The language-neutral test-integrity (design D-5): a language pack that sets `test_list` gets
 # the `test-lists` step, which compares the test names at the head and at the merge base.

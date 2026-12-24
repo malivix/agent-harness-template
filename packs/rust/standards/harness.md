@@ -30,7 +30,7 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 | `rust-audit` step | `cargo-deny --locked check advisories`, in CI only, a report (QM-64). `DID NOT FINISH` means that the advisory database did not load. |
 | `diff-coverage` step | `cargo llvm-cov --locked --workspace --json` |
 | Building steps in CI | `CARGO_INCREMENTAL=0`, as Cargo sets it itself since 1.99 where `CI` is set; the runner passes no `CI` |
-| `unsafe-scope` check | parses each crate with `syn` and fails `unsafe` outside `unsafe = true` crates (CODE-37) |
+| `unsafe-scope` check | fails the word `unsafe` in code outside `unsafe = true` crates (CODE-37), also in a file that no target compiles. It does not read a package that is no workspace member |
 | `doctest` row | SKIP when the run finds no doc example. UNKNOWN when the library sets `doctest = false` or the output has no result. FAIL when the change removes the last example. |
 | One test | `cargo nextest run --locked -p <package> <test-name>` |
 | Code lines (ratchet) | exclude `#[cfg(test)]` modules |

@@ -9,7 +9,6 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 
 pub mod agents_md;
-pub mod attrs;
 pub mod commits;
 pub(crate) mod doc_text;
 pub mod duplicates;
@@ -23,7 +22,6 @@ pub mod test_integrity;
 pub mod test_lists;
 #[cfg(test)]
 pub(crate) mod test_support;
-pub mod tree;
 pub mod unsafe_scope;
 
 mod approval;
@@ -34,9 +32,6 @@ pub use check_output::CheckOutput;
 
 mod check_run;
 pub use check_run::CheckRun;
-
-mod phases;
-pub use phases::Phases;
 
 mod check_entry;
 pub use check_entry::CheckEntry;
@@ -88,7 +83,7 @@ pub const CHECKS: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "test-integrity",
-        run: test_integrity::run,
+        run: |ctx, _| test_integrity::run(ctx),
         harness: false,
         needs_merge_base: true,
     },

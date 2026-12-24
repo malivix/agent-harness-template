@@ -128,7 +128,7 @@ flowchart LR
 - Prefer a generic parser: `exit-code`, `junit`, `sarif`, `lines` or `test-output`.
 - A step that should examine inputs and examines none is `UNKNOWN`, never a pass (HAR-09).
 - Code without a gating program step gives an `UNKNOWN` row with the ID `code` (R-98).
-- `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. Rust also has `test-integrity`. Neither proves that a test ran.
+- `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. `test-integrity` compares the tests and assertions in the changed files. Neither proves that a test ran.
 - `secrets` reads each new or changed file for private keys and provider tokens, also a file that Git does not track yet. A value that the file had at the merge base is no finding. A `Not-a-secret: <path> <why>` commit trailer turns a false alarm into a report line (R-391). With no merge base, the check compares with `HEAD` and reads the trailers of the last 10 commits.
 - `duplicates` lists each block of code in the change that the project holds a second time (QM-22). One small reader covers the languages of the packs, C, C++, C# and Java. It only reports (R-385).
 

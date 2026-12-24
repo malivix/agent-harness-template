@@ -47,7 +47,6 @@ pub const CORE_STEPS: &[&str] = &["commits", "test-integrity", "protected-diff"]
 pub(crate) fn reserve_build(
     root: &Path,
     path: &Path,
-    deadline: Option<Deadline>,
     failed: fn(std::io::Error) -> HarnessError,
 ) -> Result<PathBuf, HarnessError> {
     match git::reserve_directory(path) {
@@ -57,7 +56,7 @@ pub(crate) fn reserve_build(
         }
         Err(error) => return Err(failed(error)),
     }
-    let registered = registered_path(root, path, deadline);
+    let registered = registered_path(root, path);
     if matches!(registered, Ok(false)) {
         return Ok(path.to_owned());
     }
@@ -67,18 +66,13 @@ pub(crate) fn reserve_build(
     git::reserve_checkout(path).map_err(failed)
 }
 
-/// A timed inventory keeps its own deadline. Otherwise apply the existing
-/// base setup limit to Git alone. Keep both raw streams out of the report.
-fn registered_path(
-    root: &Path,
-    path: &Path,
-    deadline: Option<Deadline>,
-) -> Result<bool, HarnessError> {
-    let limit = deadline.unwrap_or_else(|| Deadline {
+/// Applies the limit of the base setup to Git alone. Keep both raw streams out of the report.
+fn registered_path(root: &Path, path: &Path) -> Result<bool, HarnessError> {
+    let limit = Deadline {
         start: std::time::Instant::now(),
         limit: std::time::Duration::from_secs(u64::from(crate::config::gates::FAST_DEADLINE_S)),
         place: Place::Ci,
-    });
+    };
     let failed = |reason: String| HarnessError::Environment {
         what: format!("base-checkout: git worktree list failed: {reason}"),
         install: "check the worktree registrations before retrying".to_owned(),

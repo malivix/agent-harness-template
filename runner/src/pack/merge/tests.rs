@@ -125,8 +125,13 @@ fn rust_and_core_reproduce_the_roundtrip_gates() {
         ("full", &roundtrip.full, &merged.full),
         ("scheduled", &roundtrip.scheduled, &merged.scheduled),
     ] {
-        // Ruling R-93 retired `fails-first` with the hook that fed it.
-        for step in theirs.iter().filter(|step| step.id != "fails-first") {
+        // Ruling R-93 retired `fails-first` with the hook that fed it. `test-integrity` moved to
+        // the fast tier of the core pack.
+        let moved = ["fails-first", "test-integrity"];
+        for step in theirs
+            .iter()
+            .filter(|step| !moved.contains(&step.id.as_str()))
+        {
             let found = ours.iter().find(|candidate| candidate.id == step.id);
             assert_eq!(found, Some(step), "{tier} step {}", step.id);
         }
@@ -136,7 +141,7 @@ fn rust_and_core_reproduce_the_roundtrip_gates() {
             .map(|step| step.id.as_str())
             .collect();
         let expected: &[&str] = match tier {
-            "fast" => &["generated-drift", "duplicates"],
+            "fast" => &["generated-drift", "duplicates", "test-integrity"],
             "scheduled" => &["links-online"],
             _ => &[],
         };
@@ -170,10 +175,9 @@ fn rust_and_core_reproduce_the_roundtrip_quality_rows_and_tools() {
         row.step == "protected-diff"
             && ["QM-108.unapproved", "QM-108.core", "QM-108.core-local"].contains(&row.qm.as_str())
     };
-    for row in roundtrip_rows
-        .iter()
-        .filter(|row| !differs(row) && row.step != "fails-first")
-    {
+    for row in roundtrip_rows.iter().filter(|row| {
+        !differs(row) && !["fails-first", "test-integrity"].contains(&row.step.as_str())
+    }) {
         assert!(merged.rows.contains(row), "{row:?}");
     }
     let local = QualityFile::from_toml(include_str!("../../../../harness/quality.toml")).unwrap();
@@ -193,7 +197,14 @@ fn rust_and_core_reproduce_the_roundtrip_quality_rows_and_tools() {
         .filter(|row| !differs(row) && !roundtrip_rows.contains(row))
         .map(|row| row.step.as_str())
         .collect();
-    assert_eq!(extra, ["generated-drift", "duplicates", "links-online"]);
+    let core = [
+        "generated-drift",
+        "duplicates",
+        "links-online",
+        "test-integrity",
+        "test-integrity",
+    ];
+    assert_eq!(extra, core);
 
     let fixture = Fixture::new("pack_merge_tools");
     fixture.write(
@@ -640,6 +651,6 @@ fn a_crate_in_a_subfolder_runs_its_own_cargo() {
         Some("services/api/target/nextest/default/junit.xml")
     );
     assert!(step("doctest-api").is_some() && step("unsafe-scope-api").is_some());
-    assert!(step("test").is_none() && step("test-integrity-api").is_none());
+    assert!(step("test").is_none());
     assert!(merged.quality.contains("step = \"test-api\""));
 }

@@ -911,7 +911,7 @@ fn execute_plan(
         prepend_notes(&mut report, vec![note]);
     }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
-    let mut report = step_time::with_phases(report, options, &result.walls);
+    let mut report = step_time::with_slowest(report, options, &result.walls);
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {
         render::before_totals(&mut report.lines, statuses.into_iter());
     }
@@ -1344,7 +1344,7 @@ fn as_report(row: Row) -> Row {
 
 /// The checks that read the owner's approval (harness.md). `commits` reads only
 /// its checked head, so a fast CI run does not count GitHub's test merge as a branch commit.
-const APPROVAL_CHECKS: &[&str] = &["protected-diff", "test-integrity", "commits"];
+const APPROVAL_CHECKS: &[&str] = &["protected-diff", "commits"];
 
 /// The approval checks that read only the checked pull request head, which git and the event
 /// file give. Every other approval check needs the GitHub reads.
@@ -1654,7 +1654,6 @@ fn run_one(
             wall_ms: wall.as_millis(),
             reused: false,
             deadline_before_start,
-            phases: check.phases,
         },
         record,
     ))
@@ -1714,7 +1713,6 @@ fn reused(
             wall_ms: wall.as_millis(),
             reused: true,
             deadline_before_start: false,
-            phases: checks::Phases::default(),
         },
         StepRecord {
             step: step.id.clone(),

@@ -422,7 +422,7 @@ fn reserve_checkout(root: &Path, prefix: &Path) -> Result<PathBuf, HarnessError>
     let name = prefix
         .file_name()
         .ok_or_else(|| checkout_error("missing folder name"))?;
-    base::reserve_build(root, &resolved.join(name), None, failed)
+    base::reserve_build(root, &resolved.join(name), failed)
 }
 
 /// The prefix is `ci-base` under `RUNNER_TEMP` or `<checkout name>.ci-base`

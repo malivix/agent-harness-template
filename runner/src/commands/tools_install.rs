@@ -685,9 +685,7 @@ pub(super) fn outside_tier(gates: &GatesFile, tier: Tier, key: &str) -> bool {
 /// with the same set of tools as a pull request, which excludes scheduled-only pins.
 fn calls(gates: &GatesFile, step: &Step, key: &str) -> bool {
     match &step.action {
-        Action::Check(check) => {
-            check == "test-lists" || (check == "test-integrity" && key == "cargo-nextest")
-        }
+        Action::Check(check) => check == "test-lists",
         Action::Program { program, args } => {
             let file = program.rsplit(['/', '\\']).next().unwrap_or(program);
             let name = file.strip_suffix(".exe").unwrap_or(file);

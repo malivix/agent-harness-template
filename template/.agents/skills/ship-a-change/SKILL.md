@@ -19,10 +19,10 @@ description: Commit, push, review and merge a change. Use when the code is ready
    ```
 
 5. **Review** while CI runs: use `review-change`, then push its fix commits. Only a small change ([agent-conduct.md](../../../docs/standards/agent-conduct.md#autonomy-tiers)) skips this step.
-6. **Merge** when the review has no open blocker. `<sha>` is the full ID of the last reviewed commit, and the head of the pull request.
+6. **Merge** when the review has no open blocker. `<sha>` is the full ID of the head of the pull request.
    - The default branch requires the CI check and the repository allows auto-merge: `gh pr merge <number> --auto --squash --match-head-commit <sha>`. Without a required check, `--auto` merges before CI ends.
    - Otherwise: `gh pr checks <number> --watch`. If it prints "no checks reported", repeat it. When `required` has passed, run the merge command without `--auto`.
-   - Before a later push: `gh pr merge <number> --disable-auto`. Then push, review the new commits and repeat this step.
+   - Before a later push: `gh pr merge <number> --disable-auto`. Then push and repeat this step. Review new work, and fixes that add behavior.
    - Confirm the merge: `gh pr view <number> --json state`. When a check is red, fix it.
 7. **Clean up:** `harness workon --remove <type>/<name>`.
 

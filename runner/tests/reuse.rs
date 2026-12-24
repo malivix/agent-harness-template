@@ -546,8 +546,9 @@ timeout_s = 30
             );
             std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
             // A package manager can give two versions the same size and time.
-            let file = std::fs::File::options().write(true).open(&tool).unwrap();
-            file.set_modified(std::time::UNIX_EPOCH).unwrap();
+            // The file closes at once: Linux starts no program that is open for writing.
+            let open = std::fs::File::options().write(true).open(&tool);
+            open.unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
             let (text, total) = verify(&root, &[]);
             assert_eq!(total, runs, "{text}");
             assert_eq!(verify(&root, &[]).1, runs);

@@ -65,6 +65,7 @@ tool = "cargo"
             .current_dir(root)
             .env_remove("CI")
             .env_remove("CARGO_TARGET_DIR")
+            .env_remove("CARGO_BUILD_TARGET_DIR")
             .env_remove("CARGO_BUILD_BUILD_DIR")
             .envs(env.iter().copied())
             .output()
@@ -107,11 +108,13 @@ tool = "cargo"
         let (passed, text) = verify(&root, &[]);
         assert!(passed, "{text}");
         let mut names = Vec::new();
-        let mut folders = vec![base.join("build")];
+        // Only the names below `build`: the harness that runs this test can add a folder above it.
+        let build = base.join("build");
+        let mut folders = vec![build.clone()];
         while let Some(folder) = folders.pop() {
             for entry in std::fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
-                names.push(path.display().to_string());
+                names.push(path.strip_prefix(&build).unwrap().display().to_string());
                 if path.is_dir() {
                     folders.push(path);
                 }

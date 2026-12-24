@@ -27,6 +27,7 @@ program = "cargo"
 args = ["clippy", "--locked", "{packages}", "--all-targets", "--message-format", "json"]
 scope = "changed-crates"
 env = { CARGO_BUILD_WARNINGS = "deny" }
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 120
 
 [[fast]]
@@ -35,6 +36,7 @@ program = "cargo"
 args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "{packages}"]
 tool = "cargo-nextest"
 scope = "changed-crates"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180
 
 [[fast]]
@@ -43,6 +45,7 @@ program = "cargo"
 args = ["test", "--doc", "--locked", "{packages}"]
 scope = "changed-crates"
 packages = "lib"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 60
 
 [[fast]]
@@ -86,6 +89,7 @@ id = "test-all"
 program = "cargo"
 args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
 tool = "cargo-nextest"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 1800
 
 # cargo-deny on licences, bans and sources (QM-61). Advisories wait for the owner's first
@@ -132,4 +136,5 @@ report_only = true
 defer_to_ci = true
 # The first run took 32.3 s. On the self-hosted runner it took 58 s against the old 70 s
 # limit, and a cold local run went over 70 s once. 180 s is about three times the runner's.
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180

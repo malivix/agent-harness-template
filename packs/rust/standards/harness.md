@@ -29,6 +29,7 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 | `deps-policy` step | `cargo-deny --locked --offline --format json check licenses bans sources`; CI runs `cargo fetch --locked` first |
 | `rust-audit` step | `cargo-deny --locked check advisories`, in CI only, a report (QM-64). One finding can also mean that the advisory database did not load: read `rust-audit.log`. |
 | `diff-coverage` step | `cargo llvm-cov --locked --workspace --json` |
+| Building steps in CI | `CARGO_INCREMENTAL=0`, as Cargo sets it itself since 1.99 where `CI` is set; the runner passes no `CI` |
 | `unsafe-scope` check | parses each crate with `syn` and fails `unsafe` outside `unsafe = true` crates (CODE-37) |
 | `doctest` row | SKIP when the run finds no doc example. UNKNOWN when the library sets `doctest = false` or the output has no result. FAIL when the change removes the last example. |
 | One test | `cargo nextest run --locked -p <package> <test-name>` |

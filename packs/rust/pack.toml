@@ -85,6 +85,7 @@ program = "cargo"
 args = ["clippy", "--locked", "{packages}", "--all-targets", "--message-format", "json"]
 scope = "changed-crates"
 env = { CARGO_BUILD_WARNINGS = "deny" }
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 120
 note = "clippy lints the changed crates only, as test and doctest do; a shared build input such as Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning without `-D warnings` in the rustc flags; the clippy docs advise that form (https://doc.rust-lang.org/clippy/usage.html). Proposed by the agent on 2026-12-02."
 
@@ -94,6 +95,7 @@ program = "cargo"
 args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "{packages}"]
 tool = "cargo-nextest"
 scope = "changed-crates"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180
 
 [[gates.fast]]
@@ -102,6 +104,7 @@ program = "cargo"
 args = ["test", "--doc", "--locked", "{packages}"]
 scope = "changed-crates"
 packages = "lib"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 60
 
 [[gates.fast]]
@@ -118,6 +121,7 @@ id = "test-all"
 program = "cargo"
 args = ["nextest", "run", "--locked", "--profile", "default", "--retries", "0", "--no-tests=fail", "--workspace"]
 tool = "cargo-nextest"
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 1800
 note = "QM-38 on every crate of the workspace. CI runs it on Linux only, and macOS runs it locally."
 
@@ -150,6 +154,7 @@ env = { CARGO_LLVM_COV_SETUP = "no" }
 when_changed = ["crates/*/src/**", "{{crate_dir}}/src/**"]
 report_only = true
 defer_to_ci = true
+ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180
 note = "QM-52: coverage of the changed lines of src files (`{{crate_dir}}` is [harness] crate_dir, the root when empty; ruling R-18), from the cargo-llvm-cov JSON export. It is a report on every crate at M0. CARGO_LLVM_COV_SETUP=no stops cargo-llvm-cov from installing the llvm-tools component itself; a toolchain without it gives the install command."
 

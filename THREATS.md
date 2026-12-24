@@ -4,7 +4,7 @@ Status: Proposed
 Owner: agent
 Date: 2026-12-23
 
-T-01 to T-09 cover the runner. T-10 to T-14 cover the Python helpers in `tools/`.
+T-01 to T-09 cover the runner. T-10 to T-12 and T-14 cover the Python helpers in `tools/`.
 
 In CI, use disposable workers without other credentials and with one writer; most controls assume this. Update the entry when you change a control.
 
@@ -114,15 +114,6 @@ In CI, use disposable workers without other credentials and with one writer; mos
 - Code: [ci_runner.py](tools/ci_runner.py), [ci.rs](runner/src/sync/ci.rs), [ci-install.sh](runner/ci-install.sh)
 - Test: [test_ci_runner.py](tools/test_ci_runner.py)
 - Open: the digest does not prove the source. A source build trusts the worker's compiler cache.
-
-## T-13
-
-**A changed gate record holds false counts or private text** (tampering, information disclosure).
-
-- Control: the reader checks counts and totals, and its summary leaves out private text.
-- Code: [report_gate.py](tools/report_gate.py)
-- Test: [test_report_gate.py](tools/test_report_gate.py)
-- Open: none recorded.
 
 ## T-14
 

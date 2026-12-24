@@ -45,6 +45,7 @@ These changes are **Proposed**. The current rows apply.
 | QM-87 | Check each subcommand that takes a path with a non-UTF-8 path on Unix and a non-ASCII name. |
 | QM-79 | Also report estimated cycles and cache hits from `perf-counts`. |
 | QM-96.generated | New row: each file that `harness sync` writes equals what sync would write now. Tier fast, stage gate, threshold 0, step `generated-drift`. |
+| QM-22 | Report each new copy in function bodies of non-test code, also with new names. At least 60 tokens and 5 lines (`[duplicates]` in `harness/project.toml`). Step `duplicates`, fast tier, report. |
 | QM-40 | Also count a test that the pack's lister (`[[test_list]]` in `harness/project.toml`) shows only at the merge base. Step `test-lists`, full tier, report. |
 | QM-05 | Count type-checker errors (mypy, tsc) in the python and typescript packs. |
 | QM-82 | Check web links in the scheduled step `links-online` (lychee), report only. |
@@ -185,6 +186,8 @@ QM-52 gates for core units after M1 and SQ-05, and never for other units. Total 
 | ID | Measure | Tool | Tier | Stage | Threshold | Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | QM-61 | Licence, ban, duplicate, wildcard and source findings under the deny policy, offline | deny | full | gate | 0. Unmaintained and unsound `all`. Yanked `deny`. Licence confidence 0.93. Database staleness 7 days | `deps-policy` |
+| QM-214 (**Proposed**) | New secrets since the merge base: a private key, a provider token, or a new key or environment file. Git-ignored files do not count. QM-65 adds the history | harness | fast | gate | 0 | `secrets` |
+| QM-214.disclosed (**Proposed**) | QM-214 findings in a file that a `Not-a-secret:` trailer names | harness | fast | report | none | `secrets` |
 
 | ID | Measure | Tool | Step | Gate trigger |
 | --- | --- | --- | --- | --- |

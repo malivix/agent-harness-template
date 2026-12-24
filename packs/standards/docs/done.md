@@ -12,7 +12,7 @@ Date: 2026-12-05
 | --- | --- |
 | built | The new tests failed first and now pass. `verify fast` passes. |
 | verified | CI `required` is green at the head commit. |
-| done | It is verified and meets DONE-05. Unless the change is small, an independent review found no blocker. |
+| done | It is verified and meets DONE-05. Unless the change is small, an independent review left no open blocker. |
 | accepted | The owner, and only the owner, accepted the change. |
 
 ### DONE-02 Give the command and the value you saw

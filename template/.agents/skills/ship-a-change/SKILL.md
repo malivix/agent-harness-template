@@ -5,10 +5,10 @@ description: Commit, push, review and merge a change. Use when the code is ready
 
 # Ship a change
 
-1. **Isolate.** Stay in the worktree that your client or this change already has. Otherwise run `harness workon <type>/<name>` and work in the folder it prints. In a folder without Git, work in place and do only steps 2 and 5 and the report.
+1. **Isolate.** Stay in the worktree you already have. Otherwise run `harness workon <type>/<name>` and work in the folder it prints. Without Git, work in place and do only steps 2 and 5 and the report.
 2. **Check.** Run `harness verify fast`. Resolve every FAIL and UNKNOWN row (`debug-a-failure`). Add `harness verify full` when the change touches security, data formats or a public API.
-3. **Commit.** Stage only your files. Write a Conventional Commits header (`fix: reject empty names`). Say why in the body. Add `Test-change: <why>` when you remove a test, skip a test or change an assertion.
-4. **Push and open a pull request** with a Conventional Commits title, so that CI starts. With no remote, skip this step and step 6. Use this body:
+3. **Commit** only your files. Write a Conventional Commits header (`fix: reject empty names`). Say why in the body. Add `Test-change: <why>` when you remove or skip a test or change an assertion. Beside a `.jj` folder: `jj commit <files> -m "<message>"`, then `jj bookmark set <branch> -r @- && jj git push -b <branch>`.
+4. **Push and open a pull request** with a Conventional Commits title. With no remote, skip this step and step 6. Use this body:
 
    ```text
    What: one sentence
@@ -19,14 +19,14 @@ description: Commit, push, review and merge a change. Use when the code is ready
    ```
 
 5. **Review** while CI runs: use `review-change`, then push its fix commits. Only a small change ([agent-conduct.md](../../../docs/standards/agent-conduct.md#autonomy-tiers)) skips this step.
-6. **Merge** when the review has no open blocker. `<sha>` is the full ID of the last reviewed commit, and the head of the pull request.
+6. **Merge** when the review has no open blocker. `<sha>` is the full ID of the head of the pull request.
    - The default branch requires the CI check and the repository allows auto-merge: `gh pr merge <number> --auto --squash --match-head-commit <sha>`. Without a required check, `--auto` merges before CI ends.
    - Otherwise: `gh pr checks <number> --watch`. If it prints "no checks reported", repeat it. When `required` has passed, run the merge command without `--auto`.
-   - Before a later push: `gh pr merge <number> --disable-auto`. Then push, review the new commits and repeat this step.
+   - Before a later push: `gh pr merge <number> --disable-auto`. Then push and repeat this step. Review new work, and fixes that add behavior.
    - Confirm the merge: `gh pr view <number> --json state`. When a check is red, fix it.
-7. **Clean up** after the merge: `harness workon --remove <type>/<name>`.
+7. **Clean up:** `harness workon --remove <type>/<name>`.
 
-For a decision that belongs to the owner, add your recommendation to `docs/owner-queue.md` and continue.
+For an owner decision, add your recommendation to `docs/owner-queue.md` and continue.
 
 ## When a result looks wrong
 

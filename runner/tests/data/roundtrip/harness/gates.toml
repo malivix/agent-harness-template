@@ -53,6 +53,10 @@ check = "unsafe-scope"
 id = "commits"
 check = "commits"
 
+[[fast]]
+id = "secrets"
+check = "secrets"
+
 # CODE-28 as a report (QM-213): new tests that never failed in a run the test-runs hook
 # recorded. Owner approval in chat on 2026-12-03. CI has no record, so the check skips there.
 [[fast]]

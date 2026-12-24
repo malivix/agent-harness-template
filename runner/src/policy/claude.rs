@@ -1,4 +1,4 @@
-//! Compiles the policy into Claude Code permission rules, and decides a command the way those
+//! Compiles the policy into Claude Code permission rules. The tests decide a command the way those
 //! rules do.
 //!
 //! A pattern becomes one rule per choice of its `a|b` words. A pattern with a last `*` word
@@ -130,8 +130,8 @@ pub fn rule_matches(rule: &str, command: &str) -> bool {
 /// The decision Claude Code gives `command` under `permissions`. Claude Code splits a compound
 /// line into its simple commands ([`super::argv::split`]) and each part gets deny, then ask,
 /// then allow, else `unmatched`; the line gets the strictest decision of its parts.
-#[must_use]
-pub fn decide(permissions: &Permissions, command: &str, unmatched: Decision) -> Decision {
+#[cfg(test)]
+pub(super) fn decide(permissions: &Permissions, command: &str, unmatched: Decision) -> Decision {
     super::argv::split(command)
         .iter()
         .map(|words| decide_part(permissions, &words.join(" "), unmatched))
@@ -140,6 +140,7 @@ pub fn decide(permissions: &Permissions, command: &str, unmatched: Decision) -> 
 }
 
 /// The decision of one simple command.
+#[cfg(test)]
 fn decide_part(permissions: &Permissions, command: &str, unmatched: Decision) -> Decision {
     let hit = |list: &[String]| list.iter().any(|rule| rule_matches(rule, command));
     if hit(&permissions.deny) {
@@ -169,13 +170,13 @@ mod tests {
             ],
             tools: Vec::new(),
             reason: String::new(),
-            matches: Vec::new(),
-            not_match: Vec::new(),
+            matches: crate::config::Retired,
+            not_match: crate::config::Retired,
             agents: Vec::new(),
             gap: None,
             enforced_by: None,
             pack: None,
-            no_examples: None,
+            no_examples: crate::config::Retired,
             when: crate::config::Retired,
         };
         assert_eq!(

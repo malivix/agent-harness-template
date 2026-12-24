@@ -26,7 +26,7 @@ Start child processes with an argv array, never with a shell. Remove terminal co
 
 ### SEC-03 Secrets never reach logs, errors, argv or the repo
 
-- Rule: A secret appears only in its redacting type, its intended store or its intended child environment. The type prints a fixed mask. A canary test proves it (QM-72).
+- Rule: A secret appears only in its redacting type, its intended store or its intended child environment. The type prints a fixed mask. A canary test proves it (QM-72). The `secrets` step finds a known token form or a key file before it enters a commit (QM-214).
 
 Rotate a leaked secret at its provider first, because Git history keeps it.
 

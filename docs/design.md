@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: agent
 Date: 2026-12-23
 
-The owner can overrule decisions D-1 to D-9. A later [ruling](rulings.md) wins over this text; R numbers are rulings.
+The owner can overrule decisions D-1 to D-9. A later [ruling](rulings.md) or file in `docs/rulings/` wins over this text; R numbers are rulings.
 
 ## 1. Goal
 
@@ -129,6 +129,8 @@ flowchart LR
 - A step that should examine inputs and examines none is `UNKNOWN`, never a pass (HAR-09).
 - Code without a gating program step gives an `UNKNOWN` row with the ID `code` (R-98).
 - `test-lists` compares the test names of each `[[test_list]]` at the head and at the merge base. Rust also has `test-integrity`. Neither proves that a test ran.
+- `secrets` reads each new or changed file for private keys and provider tokens, also a file that Git does not track yet. A value that the file had at the merge base is no finding. A `Not-a-secret: <path> <why>` commit trailer turns a false alarm into a report line (R-391). With no merge base, the check compares with `HEAD` and reads the trailers of the last 10 commits.
+- `duplicates` lists each block of code in the change that the project holds a second time (QM-22). One small reader covers the languages of the packs, C, C++, C# and Java. It only reports (R-385).
 
 ### D-6 Autonomy by reversibility
 
@@ -149,7 +151,7 @@ flowchart LR
 
 - Only the forge can block a merge. The owner must require the `required` check and block force pushes and deletion. A required code-owner review needs a separate agent account in `[owner] bot_login`; with one account it blocks every merge.
 - This repository requires only `required` (R-88, owner). A pull request that changes its own CI workflow can therefore leave out `protected-diff` and still pass.
-- The parity test runs no agent. This repository has six known gaps, all in the Codex rules for Git.
+- A Codex rule matches whole words, so a pattern that ends in `*` binds only Claude Code. Four Git rules of this repository have such a pattern.
 - A local agent with write access can change every local control.
 
 ### D-7 Self-improvement loop, report-first
@@ -165,7 +167,7 @@ flowchart LR
    - Propose to retire a rule that never finds anything. Plant a violation for a check that has never failed.
 4. **Adoption door.** A new check starts in the report stage. It must detect a planted violation and pass the closest valid input.
 5. **Protect the judges.** A pull request must not change the check that grades it.
-   - *Installed runner:* the pinned binary judges. The core steps `commits`, `test-integrity`, `test-lists` and `protected-diff` keep their form at the default-branch tip (R-28).
+   - *Installed runner:* the pinned binary judges. The core steps `commits`, `test-integrity`, `test-lists`, `protected-diff` and `secrets` keep their form at the default-branch tip (R-28, R-391).
    - *Runner crate in the project*, as here with `[harness] crate_dir = "runner"`: CI runs the core checks from a runner built at the merge base. It uses the current program instead when that was built from the same runner folder, Cargo files and toolchain file (R-376).
    - One pass reads its gates and quality rows from one target commit, and it stops if the target moves (R-305, R-306).
    - The branch binary builds first and starts the merge-base run. This order does not isolate branch code.
@@ -202,10 +204,9 @@ flowchart LR
 
 ## 4. Acceptance tests
 
-Code comments cite these numbers. Number 1 is not in use.
+Code comments cite these numbers. Numbers 1 and 4 are not in use.
 
 | Test | Goal | Tests that cover a part |
 | --- | --- | --- |
 | 2 | Layouts: `init`, then `verify`, passes in a Python folder without Git, a Rust and TypeScript monorepo, and a folder with one Git repository and one folder without Git. | `no_vcs.rs`, `monorepo.rs` and `multi_repo.rs` in `runner/tests/` |
 | 3 | Upgrade: a local edit survives, `.harness-new` appears and unedited files are updated. | `runner/src/commands/upgrade/tests.rs` |
-| 4 | Policy parity: the Claude and Codex rules agree on every example in `policy.toml`. | `runner/src/policy/parity.rs`. Still a goal: see D-6. |

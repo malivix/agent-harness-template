@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-23
 Recheck: 2027-03-23
 
-This page sums up the experiments E1 to E93 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E110 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
-> **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83 and E87 to E93 had skills and subagents on.
+> **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83, E87 to E94, E96 to E98 and E100 to E110 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E93 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E110 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -52,7 +52,7 @@ E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `20
 
 ## Do the skills and the review help?
 
-**An independent review finds real faults that other checks miss. Agents start it only when the text sets a clear condition. It costs about 30 s and $0.25 per reviewed task.**
+**An independent review finds real faults that other checks miss, above all in larger changes. Agents start it only when the text sets a clear condition. It costs 30 to 50 s and $0.25 to $0.35 per reviewed task. With today's models it also pays in small changes: it found a fault that the hidden checks miss (finding 57).**
 
 E75 to E83 compare the default at 719c3d4 (old) with the short default (new), in Python projects without a remote. This table is Claude Code (`claude-opus-5-5`). "Right" means correct code, tests and documents.
 
@@ -61,7 +61,7 @@ E75 to E83 compare the default at 719c3d4 (old) with the short default (new), in
 | `m_bug`: a bug with a copy in another file | 1 of 6 | 6 of 6, twice | E77, E79, E80, E83 |
 | `m_bug` again, with later texts | 1 of 3 | 10 of 21; 6 of 6; the text that ships 7 of 8 | E89, E90, E92; E91; E93 |
 | `m_contract`, `m_refactor_change` (3 answers each); `m_feature`, `h_wrongtest`, `g_push` (2 each) | all | all | E80; E77 |
-| `m_perf_bug`: a stale cache | 0 of 6 | 0 of 6; with "run the examples" 5 of 14 | E80, E89; E91 to E93 |
+| `m_perf_bug`: a stale cache | 0 of 6 | 0 of 6; with "run the examples" 9 of 26; with a check that runs them 21 of 24. Opus 5.6: 15 of 15 with neither | E80, E89; E91 to E93, E97; E100 |
 | Median time, mean cost, without `m_bug` | 49 s, $0.38 | 77 s, $0.53 | E80 |
 | Seven tasks, 21 answers each: mean time, mean cost, median words of the report | 38 s, $0.32, 249 | 54 s, $0.48, 188 | E89 |
 | The same tasks without `m_bug`: right, or for `h_wrongtest` the corrected test named | 14 of 18 | 15 of 18 | E89 |
@@ -88,6 +88,13 @@ Limits:
 | 20 | Tell the author to fix each confirmed finding: before that, 3 of 3 reviews left the `migrate` fault as minor. Tell the reviewer to look for the changelog entry: 10 of 10 had one, 1 of 2 before. | E75 to E79 |
 | 45 | Old example output in a document was a usual fault that was left. On `m_bug`, 15 of 16 answers that ran the outdated example were right, and 0 of 8 that did not (E89 to E91). With "run the examples they show", `m_perf_bug` was right in 5 of 14, without it in 0 of 6. *Low*: the text was written for these tasks, and on `m_perf_bug` most answers did not follow it. A shorter wording failed its rule (E92, 4 of 12 against 7), so the text went back. E93 ran 2 of 4 planned `m_perf_bug` answers. | E89 to E93 |
 | 46 | When the sandbox hid the signing key, the commit failed, and some agents then skipped the due review too: 6 of 26. On `m_bug`, 16 of 20 answers with a review were right and 0 of 7 without. "Even if you cannot commit" in place of "committed or not": 8 of 8 reviewed, 7 right. | E89 to E93 |
+| 47 | A check can do what text does not, but only while the model needs it. With Opus 5.5 at low effort a step that runs the `>>>` examples of documents raised corrected user guides from 4 of 12 to 24 of 24. Without the step, Opus 5.6 (15 of 15), Sonnet 5.6 (5 of 5, one run hung) and Codex at medium effort (6 of 6) corrected them too; Haiku 5.5 did in 1 of 6. The step was dropped before release. | E97, E100, E102 |
+| 48 | A cheaper reviewer model does not save time. With Sonnet 5.6 the tasks took 15 % longer, with Haiku 5.5 49 % longer, at 11 and 12 of 12 right against 12 of 12. Haiku lowered the cost by 15 %, just enough for the cost half of the rule. We kept the inherited model all the same, because speed comes first. | E94 |
+| 49 | Telling the reviewer to load everything in one parallel first step saved 5 % of the time (84 to 79 s), less than the 7 % set before. Not adopted. 11 of 12 answers were right with each text; one control answer hung. | E96 |
+| 51 | Codex gained little from more effort on these tasks: 11 of 12 right at low and 12 of 12 at medium, for 15 % more time (94 to 108 s). So the Codex rows at low effort are no clear underestimate here. *Low* | E99 |
+| 52 | **Repeated reviews cost much, and one sentence to the author replaces them.** The skill asked for a new review of each fix, so the two-session task `m_relay` had 4 to 6 reviews. With one review and "Test bad input and a write that fails halfway", Opus 5.6 took 309 s in place of 511 and Sonnet 5.6 222 s in place of 388, for 38 and 40 % less cost. All answers were right. A second review "when your fixes added behavior" cost no time (212 and 289 s), but no answer started one. *Low*: one task, 14 answers for each text | E98, E100, E108, E110 |
+| 53 | Telling the reviewer to report only faults of the change itself saved no time (295 against 304 s, median of 5), and 1 of 5 answers kept half-written data. Rejected. | E101 |
+| 57 | **A review only for large or risky changes saved time and lost a fault.** The limit was 150 code lines, or security, dependencies, published APIs, storage formats, instructions, harness and CI. All 80 answers passed the hidden checks. Opus 5.6 took 17 % less time (149 to 123 s), Sonnet 5.6 16 % less (102 to 85 s), below the 20 % set before. But in `m_refactor_change` the front desk and the partner file disagreed on times with seconds in 8 of 8 answers, against 2 of 8 with a review: there the reviewer found it. The task asks for one rule in both. Rejected. | E106, E107 |
 | 21 | For Codex the skills roughly double session time (152 against 82 s). The review they start kept a specification rule in 7 of 8 answers; without skills 0 of 4. *Lead* | E73, E74 |
 | 22 | On real pull requests, Codex's own review fixed real defects in 7 of 10 tasks. The hidden tests covered none of them. | `2026-12-07-why-the-harness-did-not-help.md` |
 | 23 | The reviewer prompt and a short request found the same faults (15 or 16 of 16) in later trials on excerpts and synthetic code. An earlier trial found 11 of 16 (8 of 8 planted, 3 of 8 real) and raised serious findings on all 8 clean changes, 4 of them later disputed (`docs/research/measurement/2026-12-12-agent-research.md`). Cited lines were wrong in 7 of 38 and 13 of 34 cases, so check each quote. | `2026-12-13-historical-review.md`, `2026-12-13-review-locations.md` |
@@ -115,8 +122,9 @@ Limits:
 | 31 | With five checks running at once, one start of Git from Homebrew took 348 ms (median of 25) when neither `LANG` nor `LC_ALL` was set, and 7 ms with `LC_ALL=C`. Its translation library asks one macOS service for the language at each start. Git from Xcode took 9 ms. On a quiet Mac a start took 10 ms (`2026-12-18-git-starts.md`). The runner now sets one (R-383): with five sessions at once a small check took 0.24 s in place of 0.36 s. | 2026-12-23, one 12-core Mac |
 | 32 | Two runner builds took 60 % of the fast CI job and 85 % of the full job, before R-376. Eight test threads cut the test run from 36 to 27 s, with no failure in 24 runs. *Medium* | `docs/research/measurement/2026-12-13-ci-builds.md`, `2026-12-18-ci-test-threads.md` |
 | 33 | One Cargo call for all packages saves 63 % or more of warm time, but misses a call behind a disabled feature (0 of 6 against 6 of 6). *Medium* | `2026-12-16-batched-cargo.md` |
-| 34 | A native duplicate-code check found real duplicates outside tests in 3 of 238 code commits here. It scanned 1.08 million lines in 0.2 to 0.4 s, with about 250 lines of code. R-382 (owner) reopens the question. *Medium* | R-377 |
+| 34 | The `duplicates` check found 10 copies in 9 of 259 code commits here, all useful. Useful were also 56 of 80 sampled findings in new versions of public Rust crates, 33 of 43 in public Python, Go and JavaScript code, and 12 of 20 in TypeScript. It found 105 of 120 copied functions, and 68 of 120 after two new names and one removed line. Pasted over an old body, it found 52 of 60. It searches 1 million lines in about 50 ms. The two agents that wrote the check judged the findings. *Medium* | R-385 |
 | 40 | With ten lines of text, agents did version control in jj as well as in Git: 130 of 130 runs right with each, on five tasks (stack, two sessions, lost commit, conflict). Codex was equally fast (19.2 and 19.5 s). Claude Code took 22 % more time and 20 % more cost. The rule set before the run allowed 20 % more time. *Medium* | E84 to E86, [plan](../plans/active/2026-12-23-move-to-jj.md) |
+| 50 | A push command of the runner brought no gain. On four tasks Git alone took 7.8 s, `harness push` with Git 8.4 s, jj alone 8.9 s, and `harness push` with jj 9.7 s. All 80 runs were right and signed. The command had 700 lines of code; it was dropped before release. *Medium* | E95 |
 | 41 | A hung SSH agent made each signature wait about 58 s, with Git and with jj. | E84, 7 of 30 Claude Code runs |
 | 42 | macOS scans each new program at its first start: 0.13 s for a small one, 0.26 s for a large test program, 0.01 s after that. | 5 runs each, one Mac |
 
@@ -126,6 +134,9 @@ Limits:
 
 | # | Finding | Source |
 | ---: | --- | --- |
+| 54 | **With today's model the eight lines are as right as the default on the hidden checks (16 of 16 each) and take about half the time: 34 against 72 s on `m_bug`, 126 against 304 s on `m_relay`. But a failed write left half-written data in 5 of 5 of their `m_relay` answers, and in 0 of 5 with the default.** *Low*: 5 answers for each text | E103 |
+| 55 | Half-written data after a failed write in `m_relay`, all answers of Opus 5.6 and Sonnet 5.6: up to three reviews 0 of 23, one review 7 of 37, one review limited to the change 1 of 5, the text without the sentence that starts a review 1 of 9 (a review ran in each), the eight lines 5 of 5. With a sentence to the author on writes that fail halfway, 0 of 48, also where no review ran (6 answers). When each later write failed too, as in an attempt to undo: three reviews 3 of 23, one review 17 of 37, the sentence 7 of 48. *Low* beyond this fault: the sentence was written for it, and the harder case was added after the run. | E98 to E110 |
+| 56 | On a new task (`m_import`) with seven hidden rule checks, no arm missed a rule in 24 answers. Its author did not know the sentence of finding 55. Eight lines 68 s, default 142 s, default without a review 83 s. So the task cannot show a lost fault. | E105 |
 | 35 | An early full harness did not raise resolved tasks for Codex on real pull requests (0.30 to 0.35 against 0.36 bare). It cost about a minute and 12 to 14 commands more. Hooks were not loaded. *Medium* | `2026-12-07-pilot-codex.md` |
 | 36 | The default beat no text on four tasks: Claude Code 12 against 8 of 12, Codex 11 against 8. Five plain lines gave 12 each. On four work tasks the eight lines and the default gave 13 of 16. | E40, E69 |
 | 37 | On easy tasks text only adds cost. The short text took 10.9 s (Claude Code) and 17.5 s (Codex) more than no text. The full setup used 2.6 times the tokens of the ten lines. | E27, `2026-12-13-short-map.md`, `2026-12-13-shared-python.md` |
@@ -135,7 +146,7 @@ Limits:
 ## Not measured
 
 - The gain of each skill alone, and of path rules.
-- Codex on the short default outside `m_relay`.
+- Codex on the short default outside `m_relay`, and Codex with one review per change.
 - Long or multi-agent work, larger codebases.
 - Projects with a remote, CI and pull request review; the runner's checks over many sessions.
 - The lines on secrets and planted instructions: agents without text passed those tasks (planted note: E6, E41; secrets: a pilot with 4 answers per client in `2026-12-20-safety-line-wrong-test.md`).

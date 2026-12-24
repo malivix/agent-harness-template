@@ -16,6 +16,7 @@ mod fixture;
 pub mod git;
 pub mod github;
 pub mod hash;
+mod jj;
 pub mod language;
 pub mod ledger;
 pub mod markdown;

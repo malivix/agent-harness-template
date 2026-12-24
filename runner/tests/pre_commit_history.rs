@@ -110,6 +110,51 @@ mod tests {
         assert_eq!(whole.status.code(), Some(1), "{whole:?}");
     }
 
+    /// QM-22: an agent sees a copied block before the first commit of its branch, also when the
+    /// environment turns Git patterns into plain names.
+    #[test]
+    fn a_copied_block_shows_before_the_first_commit() {
+        let root = branch_with_a_bad_commit("copy");
+        let body = "    let mut total = 0;\n    for row in rows {\n        if row.open && row.count > 3 {\n            \
+                    total += row.count * row.width;\n        }\n    }\n    report(total, rows.len());\n    \
+                    if total > 100 { log(\"large\", total); }\n    total + rows.first().map_or(0, |row| row.count)\n";
+        write(&root, "src/old.rs", &format!("fn old() {{\n{body}}}\n"));
+        write(&root, "src/new.rs", "fn keep() {}\n");
+        write(&root, ".gitignore", ".artifacts/\n.harness/\n");
+        let step = "[[fast]]\nid = \"duplicates\"\ncheck = \"duplicates\"\n";
+        write(&root, "harness/gates.toml", &format!("{GATES}{step}"));
+        let row = "[[row]]\nqm = \"QM-22\"\nstep = \"duplicates\"\ntier = \"fast\"\nmode = \"report\"\n\
+            stage = \"report\"\nthreshold = \"0\"\ndirection = \"down\"\ntool = \"harness\"\n";
+        write(&root, "harness/quality.toml", &format!("{QUALITY}{row}"));
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "chore: old"]);
+        let tip = "refs/remotes/origin/trunk";
+        git(&root, &["update-ref", tip, "HEAD"]);
+        git(&root, &["symbolic-ref", "refs/remotes/origin/HEAD", tip]);
+        write(
+            &root,
+            "src/new.rs",
+            &format!("fn keep() {{}}\nfn new() {{\n{body}}}\n"),
+        );
+        let shown = "src/new.rs:3: duplicates: lines 3-11 repeat src/old.rs:2-10 (9 lines)";
+        for (flags, literal) in [
+            (&[][..], "0"),
+            (&["--staged", "--pre-commit"], "0"),
+            (&[], "1"),
+        ] {
+            let out = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .args(["verify", "fast", "--step", "duplicates"])
+                .args(flags)
+                .current_dir(&root)
+                .env("GIT_LITERAL_PATHSPECS", literal)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert!(text.contains(shown), "{flags:?} {literal}: {text} {out:?}");
+            git(&root, &["add", "--all"]);
+        }
+    }
+
     /// A project whose `harness_change_globs` is `globs`, with `harness/gates.toml` staged.
     fn staged_project(name: &str, globs: &str, path: &str) -> Scratch {
         let root = Scratch::new(&format!("harness-trailer-{name}-{}", std::process::id()));

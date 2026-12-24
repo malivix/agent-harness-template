@@ -2,7 +2,9 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-390; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. Never reuse a number.
+
+Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in the form of this page. Its name is the slug, for example `push-one-branch`. Two changes at once then never edit the same line. Read all rulings with `cat docs/rulings.md docs/rulings/*.md`.
 
 ## Authority, permissions and review
 
@@ -32,6 +34,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-330: A docs-only or one-file change with no public API, schema, dependency or security change needs no plan and no local `verify full`.
 - R-380: Keep the synthesis, not the raw record. An experiment ends as one row in [findings](research/findings.md); its raw record goes into the pull request text, and Git history holds the old ones. A finished plan of this repository is deleted. The owner asked for this on 2026-12-23.
 - R-381 (owner): Move from Git to jj (Jujutsu). The [plan](plans/active/2026-12-23-move-to-jj.md) holds the steps. Git stays in use until each step lands.
+- R-387: **Proposed.** In a jj repository `workon` makes a jj workspace with a bookmark for the branch, and it makes or removes one folder at a time. It removes with `git worktree remove` and `jj workspace forget`, because `jj workspace remove` runs `git worktree prune`. `jj workspace add` runs the person's own hooks (narrows R-370). Push with the plain tool, `git push` or `jj git push`. The runner has no push command: plain commands gave 40 of 40 right and signed pushes, and a command made nothing faster (E95).
 - R-382 (owner): For every measurement and quality check (security, lint, duplicate code and others), use the tool that is fastest and most reliable. If none exists, write it in the runner crate.
 - R-351: An evaluation rig runs clients without the operator's shell aliases and with stdin closed. Explain a surprising time gap before reporting it.
 
@@ -160,6 +163,8 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-304: `{nextest-junit}` binds a new report store per invocation.
 - R-372: A local run reuses a program step's clean pass for 24 hours while the command, environment, program, runner, pinned tool, merge base and each changed file that can select the step are the same. CI, `--staged` and the scheduled tier never do. When a step ran before it in the same run, the files are read again. A finding or a FAIL removes the pass, in every kind of run. `--rerun` drops the kept passes and runs all steps, `reuse = false` turns it off for one step. Measured here: a repeated `verify fast` takes 0.3 s, not 40 to 134 s.
 - R-373: Before the first commit on a branch, a local run applies `when_changed` to the uncommitted files. Until now it ran every step. A clean checkout of the default tip still runs every step.
+- R-391 (**Proposed**): `secrets` (QM-214) fails the fast tier for a new private key, provider token, or key or environment file. It matches fixed token forms only: a rule for `password = "..."` gave 42 false alarms in 7,370 public files. A `Not-a-secret: <path> <why>` commit trailer moves a false alarm to a report row, as `Test-change:` does. It keeps values out of every output. It is a core step (R-28), so a branch cannot switch it off.
+- R-392 (**Proposed**): `init` reads every settings file that it keeps before its first write (a broken link stays as it is), and the CI setup quotes a unit folder with special characters. These two faults were OQ-006 and OQ-007; the 1,261 lines of Python that looked for them are deleted.
 - R-317: `report_only` covers findings only. A timeout, signal or fault still fails.
 - R-318: The over-budget note names up to two steps with the largest totals.
 - R-320: In cargo mode, a changed build input outside all crates selects all crates, unless a plain `[[unit]]` row without crates owns it.
@@ -233,7 +238,7 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-272: Two tool sets may share a worker, staged by digest.
 - R-277: With Issues disabled, a scheduled failure is reported in the job summary and stays red.
 - R-280: That line shows the finding count of each REPORT step.
-- R-282: The core CI failure header lists the positions of failed scheduled links.
+- R-282: The CI row of a failed scheduled link run prints the first 20 positions as `path:line:column`, with no URL. The scheduled workflow uploads the log with the whole list (R-394).
 - R-285: Go tools and Lychee restore together in one step.
 - R-286: Review notices are counted separately.
 - R-289: Release bundles build with locked dependencies and an embedded revision. The owner publishes.
@@ -263,10 +268,12 @@ Every line is **Proposed**: an agent decided it inside the approved [design](des
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.
 - R-378: `workon` does not clone the Cargo build folder: it saved about 3 s of 17 here. Measure again for a workspace of many crates, where a trial saved 15 to 45 s.
 - R-383: On macOS the runner starts itself once more with `LANG=C.UTF-8` (`C` where the system lacks it) when `LANG` and `LC_ALL` are not set. Git from Homebrew otherwise asks one system service for the language at each start. With five sessions at once, a small check took 0.24 s in place of 0.36 s (median of 30 runs each).
+- R-385 (**Proposed**, replaces R-377): `duplicates` (QM-22) lists each block of a change that the project holds a second time. It compares function bodies outside tests, also with new names, from 60 tokens and 5 lines on. It reports and does not fail: all 10 findings in 259 commits here were useful, but only 56 of 80 in new versions of public crates and 12 of 20 in TypeScript. Before the first commit of a branch it compares with `HEAD`. A `Duplicate-code:` trailer accepts the copies in one file.
 - R-386: The Rust pack checks known vulnerabilities in CI (`rust-audit`, a report, QM-64), as the other packs do. Its comments promised this step, and no step did it. cargo-deny was pinned already.
 - R-388 (**Proposed**): The Python pack reports 14 security rules of Ruff in the fast tier (`py-security`): 10 of 10 planted faults, and 49 findings in 533,000 lines of installed packages, in under 0.1 s for each. The owner decides whether a finding stops the check.
 - R-389 (**Proposed**): A final report has at most 100 words, more only to name a failure, another problem, a skipped check, a corrected test or a choice that the task did not ask for. The commit message holds the details. Measured: 170 against 307 words with the same facts (E88), and 188 against 249 with a nearly final text (E89).
-- R-377: No duplicate-code check yet: a trial found real duplicates in 3 of 238 commits. R-382 (owner) reopens this. The reviewer looks for a helper that exists already.
+- R-390 (**Proposed**): Four Python helpers that no job ran are deleted: `compare_permissions`, `compare_standards`, `read_standard` and `report_gate`. `git diff` and `rg` do the same work.
+- R-394 (**Proposed**): Two parts of the runner are deleted, because they cost more than they help. The code that packed the positions of dead links into one line goes, with the command `link-locations` that read it: plain positions and an uploaded log do the same (R-282). The policy parity check goes: no command ran it, and the tests in `runner/src/policy/agent_rules.rs` keep what both agents must refuse and allow. The policy keys `match`, `not_match` and `no_examples` still load and do nothing.
 - R-376: The merge-base run uses the current program when the commit that it was built from holds the same runner folder, Cargo files and toolchain file as the merge base. Else CI builds the merge base. Only a release build names its commit, so a job that installs a debug build still builds twice: here `full` gains and `fast` does not. 50 of the last 100 merges here did not change the runner; the second build took 13 to 20 s.
 - R-375: A `!` glob in `when_changed` excludes paths in a local run. The Python, TypeScript and Go packs use it, so a change of Markdown files alone runs no tests and no code linter. A run with `--ci` ignores the `!` globs. 41 of the last 100 merges here changed only Markdown.
 - R-374: `harness stats` prints five trend numbers: merged changes, wait for `verify fast`, share fixed within 7 days, owner items, failures by step. It narrows R-85. None is a gate.

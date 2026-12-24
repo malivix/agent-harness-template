@@ -67,6 +67,22 @@ impl Unit {
             .replace("{{unit_name}}", &self.name)
     }
 
+    /// [`Self::fill`] for a shell command: a folder with a space or another special character is
+    /// one quoted word.
+    #[must_use]
+    pub fn fill_shell(&self, line: &str) -> String {
+        let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/._-+@%:,=".contains(&byte);
+        // A program reads a word that starts with `-` as an option.
+        let start = if self.path.starts_with('-') { "./" } else { "" };
+        let path = if self.path.bytes().all(plain) {
+            format!("{start}{}", self.path)
+        } else {
+            format!("{start}'{}'", self.path.replace('\'', "'\\''"))
+        };
+        let name = self.name.clone();
+        Self { name, path }.fill(line)
+    }
+
     /// `value` with every string filled.
     #[must_use]
     pub fn fill_value(&self, value: &toml::Value) -> toml::Value {
@@ -224,5 +240,38 @@ mod tests {
             web.fill("npm ci --prefix {{unit}} # {{unit_name}}"),
             "npm ci --prefix apps/web # web"
         );
+    }
+
+    /// The generated CI setup enters the folder of a unit, whatever its name is (OQ-007).
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_command_enters_a_folder_with_any_name() {
+        let fixture = crate::fixture::Fixture::new("unit_shell_name");
+        for path in [
+            "apps/web",
+            "my app",
+            "it's\t$(x) & co",
+            "-lead/web",
+            "-my app",
+        ] {
+            fixture.write(&format!("{path}/here.txt"), "found");
+            let unit = Unit {
+                name: "x".to_owned(),
+                path: path.to_owned(),
+            };
+            for line in ["cd {{unit}} && cat here.txt", "cat {{unit}}/here.txt"] {
+                let output = std::process::Command::new("sh")
+                    .args(["-c", &unit.fill_shell(line)])
+                    .current_dir(fixture.root())
+                    .output()
+                    .unwrap();
+                assert_eq!(output.stdout, b"found", "{path}: {output:?}");
+            }
+        }
+        let plain = Unit {
+            name: "web".to_owned(),
+            path: "apps/web".to_owned(),
+        };
+        assert_eq!(plain.fill_shell("cd {{unit}}"), "cd apps/web");
     }
 }

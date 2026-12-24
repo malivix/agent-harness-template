@@ -1,7 +1,8 @@
 //! `workon`: starts one change on a new branch in a worktree (harness.md).
 //!
 //! The worktree path is the main checkout's `.worktrees/<slug>`, built from the checked branch
-//! name only. The command never commits, pushes, merges or deletes a branch.
+//! name only. The command never commits, pushes, merges or deletes a branch. In a jj repository
+//! the worktree is a jj workspace and the branch a bookmark (`jj.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ use crate::branch::BranchName;
 use crate::config::gates::GatesFile;
 use crate::exit::{ExitCode, HarnessError};
 use crate::git::{self, worktree};
-use crate::repo;
+use crate::{jj, repo};
 
 mod workspace;
 
@@ -139,9 +140,16 @@ fn create_at(
         )));
     }
     let start = start_of(root, from)?;
-    if let Err(text) = worktree::add(root, &full, path, &start)? {
+    // `git worktree add` can read half-written files of another one, or of a removal, and fail.
+    let lock = git::lock_worktrees(root)?;
+    if jj::is_workspace(root) {
+        if let Err(text) = jj::add(root, &full, path, &start)? {
+            return Ok(failed(format!("workon: {text}")));
+        }
+    } else if let Err(text) = worktree::add(root, &full, path, &start)? {
         return Ok(failed(format!("workon: git worktree add refused: {text}")));
     }
+    drop(lock);
     let mut lines = vec![format!("workon: created branch {full} from {start}")];
     lines.extend(run_setup(root, path));
     lines.push(path.display().to_string());
@@ -240,7 +248,7 @@ fn trusted_setup(root: &Path) -> Result<Vec<String>, HarnessError> {
 }
 
 fn list(root: &Path) -> Result<Report, HarnessError> {
-    let lines = worktree::worktrees(root)?
+    let lines = worktree::named_worktrees(root)?
         .into_iter()
         .map(|(branch, path)| format!("{branch} {}", path.display()))
         .collect();
@@ -267,6 +275,7 @@ fn remove(root: &Path, branch: &BranchName) -> Result<Report, HarnessError> {
 /// [`remove`] for the worktree at `path`.
 fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, HarnessError> {
     let shown = path.display();
+    let in_jj = jj::is_workspace(root);
     if !is_listed(root, path)? {
         return Ok(failed(format!("workon: no worktree at {shown}")));
     }
@@ -277,15 +286,28 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
     }
     let unheld = worktree::unheld_commits(path, &default_branch(root)?)?;
     if unheld > 0 {
+        // A fetch in jj also forgets the remote branch that a merge deleted.
+        let merged = if in_jj {
+            ". If they are merged, run jj workspace update-stale in it, then repeat this"
+        } else {
+            ""
+        };
         return Ok(failed(format!(
             "workon: {shown} has {unheld} commit(s) that no remote and no default branch hold; \
-             push the branch first"
+             push the branch first{merged}"
         )));
+    }
+    let _lock = git::lock_worktrees(root)?;
+    if in_jj && let Err(text) = jj::answers(root)? {
+        return Ok(failed(format!("workon: {text}")));
     }
     if let Err(text) = worktree::remove(root, path)? {
         return Ok(failed(format!(
             "workon: git worktree remove refused: {text}"
         )));
+    }
+    if in_jj && let Err(text) = jj::forget(root, path)? {
+        return Ok(failed(format!("workon: {text}")));
     }
     Ok(Report {
         lines: vec![format!(

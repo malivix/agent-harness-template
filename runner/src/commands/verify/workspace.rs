@@ -132,7 +132,7 @@ fn checkouts(repo: &RepoAt) -> Vec<RepoAt> {
         return found;
     }
     let main = crate::real_path::canonical(&repo.dir);
-    let linked = crate::git::worktree::worktrees(&repo.dir).unwrap_or_default();
+    let linked = crate::git::worktree::named_worktrees(&repo.dir).unwrap_or_default();
     for (branch, dir) in linked {
         if crate::real_path::canonical(&dir) != main {
             found.push(RepoAt {

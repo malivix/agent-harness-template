@@ -18,6 +18,7 @@ const MUTANTS: &str =
 const DIFF: &str = "[[fast]]\nid = \"diff-check\"\ncheck = \"diff-check\"\n";
 const DOCTEST: &str = "[[fast]]\nid = \"doctest\"\nprogram = \"cargo\"\n\
                        scope = \"changed-crates\"\npackages = \"lib\"\ntimeout_s = 60\n";
+const DUPLICATES: &str = "[[fast]]\nid = \"copies\"\ncheck = \"duplicates\"\n";
 const LAYERS: &str = "[[fast]]\nid = \"layers\"\ncheck = \"layers\"\n";
 const AGENTS: &str = "[[fast]]\nid = \"agents-md\"\ncheck = \"agents-md\"\n";
 const AGENTS_DOCS: &str =
@@ -42,6 +43,12 @@ const REGISTRY: &[CheckEntry] = &[
     },
     CheckEntry {
         id: "diff-check",
+        run: pass,
+        harness: false,
+        needs_merge_base: true,
+    },
+    CheckEntry {
+        id: "duplicates",
         run: pass,
         harness: false,
         needs_merge_base: true,
@@ -436,6 +443,18 @@ fn local_run_without_merge_base_fails_closed() {
         case.verdict("diff-check"),
         Verdict::Skip("no merge base".to_owned())
     );
+}
+
+/// Before the first commit of a branch, `HEAD` is the merge base. `duplicates` compares with it.
+#[test]
+fn uncommitted_work_on_the_default_tip_is_compared_with_head() {
+    let mut case = Case::new(&[DUPLICATES, DIFF]);
+    case.merge_base = None;
+    let skip = Verdict::Skip("no merge base".to_owned());
+    assert_eq!(case.verdict("copies"), skip);
+    case.history = History::LocalTip;
+    assert_eq!(case.verdict("copies"), Verdict::Run);
+    assert_eq!(case.verdict("diff-check"), skip);
 }
 
 #[test]

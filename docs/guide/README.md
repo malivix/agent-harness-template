@@ -115,6 +115,36 @@ The harness installs no agent hooks and no Git hooks. In a new project, Claude C
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
 
+### jj
+
+`harness` also works in a [jj](https://docs.jj-vcs.dev/latest/) repository that keeps `.jj` beside `.git` (R-387). It needs jj 0.48.0 or later. Run `jj git init --colocate` once in the main checkout. A task then takes these commands:
+
+```sh
+harness workon feat/<name>
+harness verify fast
+jj commit <files> -m "<message>"
+jj bookmark set feat/<name> -r @- && jj git push -b feat/<name>
+gh pr create --head feat/<name>
+```
+
+Put your name, your email address and these lines in your own settings (`jj config edit --user`). A commit then works without the key, and the push signs it or sends nothing. Without them, jj pushes unsigned commits and prints no warning.
+
+```toml
+[signing]
+behavior = "drop"
+backend = "ssh"
+key = "<path of the public key>"
+[revsets]
+git-sign-on-push = "~signed() & mine()"
+```
+
+- **New file over 1 MiB:** jj leaves it out and only warns. `jj file track --include-ignored <file>` adds it.
+- **Hooks:** jj runs none at a commit or a push. `workon` runs your own `reference-transaction` and `post-index-change` hooks.
+- **Plain Git worktree** of a jj repository, as some clients make: use Git there, because jj would change the main checkout. `verify` and `doctor` warn about it.
+- **Make a folder** only with `harness workon`. In a jj workspace without `.git`, `verify` reads the checkout around it.
+- **Remove a folder** only with `harness workon --remove`. `jj workspace remove` also runs `git worktree prune`.
+- **Stale folder:** `jj workspace update-stale` can take unsaved files out of it. `jj log -r 'divergent()' --summary` shows the change that holds them.
+
 ## 5. The owner's job
 
 For a GitHub project, do these steps after `init`.
@@ -187,7 +217,7 @@ The plan shows `leave-edited` or `leave-linked` for a file that the template dro
 | New language | [Add a pack](../packs.md#add-a-pack-later), or write `packs/<name>/pack.toml` and propose it upstream. |
 | New rule | Use the next free ID in its `docs/standards/` file. Add a `Checked by` line. |
 | Change a limit | Get an owner decision. Then change the check, its QM row and `harness/quality.toml` together. |
-| Command rule | Add a `[[command]]` row with `match` and `not_match` examples in `harness/policy.toml`. Run `harness sync`. |
+| Command rule | Add a `[[command]]` row in `harness/policy.toml`. Run `harness sync`. |
 | Replace another harness | Run `init` on a branch. Move its rules to `docs/standards/` and its steps to `harness/gates.toml`. Remove it when both gates agree on one commit. |
 
 ## 9. Change the CI runner or its setup
@@ -229,17 +259,10 @@ Add custom labels to the actionlint configuration.
 
 ## 10. Rare cases and trouble
 
-`$template` is the template clone and `$runner` is the absolute path of `harness`. The Python tools only read the project. Exit 1 names a problem or a difference. Exit 2 means that the check is incomplete.
-
 | Case | Action |
 | --- | --- |
-| A `harness/` folder exists before `init` | `init` can write files and then stop at a bad setting (OQ-006). First run `python3 -I -B "$template/tools/check_existing.py" --runner "$runner" --step-settings "$PWD"`. |
-| An older project keeps the template's earlier deny rules | An upgrade never changes `harness/policy.toml`. With the owner's approval, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`. Keep the Git allow rule, the secret rules and your own rules, and copy the deny rules that the upgrade names. Then run `harness sync` and compare the permissions. |
-| Unit paths have spaces or tabs | They break the generated CI setup (OQ-007). Find them: the same command with `--unit-paths`. |
+| An older project keeps the template's earlier deny rules | An upgrade never changes `harness/policy.toml`. With the owner's approval, remove the template's Git denials, `skip-hooks`, `gh-owner-approval` and `harness-judges`. Keep the Git allow rule, the secret rules and your own rules, and copy the deny rules that the upgrade names. Then run `harness sync` and read the diff of `.claude/settings.json`. |
 | `init` failed | Without `harness/harness.lock`, fix the cause and repeat `init`. With it, fix the reported error and run `harness sync --check` and `harness doctor`. |
-| Did `init` or an upgrade change the Claude Code permissions? | Compare two project copies: `python3 -B "$template/tools/compare_permissions.py" "$original" "$candidate"` |
-| Look up a rule by ID | `python3 -B "$template/tools/read_standard.py" docs/standards TEST-04 QM-41` |
-| Cite one saved run | `python3 -B "$template/tools/report_gate.py" fast "$(git rev-parse HEAD)" "$run_folder"`. `verify` prints the run folder. |
 | A step timed out, or its result changes | Repeat it in a [clean copy](../../template/.agents/skills/ship-a-change/SKILL.md#when-a-result-looks-wrong). |
 | `py-test` passes, but `py-types` cannot import `pytest` | Install both tools in the project's `.venv`. |
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |

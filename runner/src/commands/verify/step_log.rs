@@ -6,22 +6,18 @@ use super::{
 use crate::record::{StepRecord, StepState};
 use std::path::{Path, PathBuf};
 
-pub(super) struct StepLog<'a> {
+pub(super) struct StepLog {
     pub(super) path: PathBuf,
-    pub(super) locations: Option<link_locations::Report<'a>>,
+    pub(super) locations: Option<link_locations::Report>,
 }
 
-impl<'a> StepLog<'a> {
-    pub(super) fn new(
-        run_dir: &Path,
-        step: &Step,
-        scheduled: Option<&'a logs::MeasuredHead>,
-    ) -> Self {
+impl StepLog {
+    pub(super) fn new(run_dir: &Path, step: &Step, links: link_locations::Console) -> Self {
+        let positions =
+            links == link_locations::Console::Positions && link_locations::supports(step);
         Self {
             path: run_dir.join(format!("{}.log", step.id)),
-            locations: scheduled
-                .filter(|_| link_locations::supports(step))
-                .map(link_locations::Report::new),
+            locations: positions.then(link_locations::Report::new),
         }
     }
 
@@ -49,18 +45,18 @@ impl<'a> StepLog<'a> {
                 row.report_findings = Some(timeouts);
                 record.state = StepState::Ok;
                 row.lines = vec![
-                    format!("{timeouts} timeouts, 0 errors. {}", report.line),
+                    report.line.clone(),
                     "note: a timeout does not show a dead link. Check these links if the row repeats"
                         .to_owned(),
-                    render::log_line(&self.path),
                 ];
-                return;
+            } else {
+                row.lines = vec![
+                    format!("exited with {code}. {}", report.line),
+                    report.fix().to_owned(),
+                ];
             }
-            row.lines = vec![
-                format!("exited with {code}. {}", report.line),
-                report.fix().to_owned(),
-                render::log_line(&self.path),
-            ];
+            row.lines.extend(report.positions.iter().cloned());
+            row.lines.push(render::log_line(&self.path));
         }
     }
 

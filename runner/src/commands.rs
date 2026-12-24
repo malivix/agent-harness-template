@@ -23,7 +23,7 @@ use crate::exit::{ExitCode, HarnessError};
 /// The usage line for an unknown or missing command.
 const USAGE: &str = "usage: cargo xtask <verify|check-harness|check|doctor|tools|\
                      workon|commit-msg|blocked|init|sync|upgrade|workspace|ledger|\
-                     owner-queue|link-locations|stats|version|help> ...";
+                     owner-queue|stats|version|help> ...";
 
 const BUILD: &str = env!("HARNESS_BUILD_REVISION");
 
@@ -103,18 +103,12 @@ pub fn run(args: &[String]) -> Result<Report, HarnessError> {
             lines: vec![version()],
             code: ExitCode::Success,
         }),
-        // `link-locations` prints its own usage.
-        Some((name, [flag]))
-            if matches!(flag.as_str(), "--help" | "-h") && name != "link-locations" =>
-        {
-            help(name)
-        }
+        Some((name, [flag])) if matches!(flag.as_str(), "--help" | "-h") => help(name),
         Some((name, rest)) if name == "check-harness" => check_harness::run_harness(rest),
         Some((name, rest)) if name == "check" => check_harness::run_check(rest),
         Some((name, rest)) if name == "doctor" => doctor::run(rest),
         Some((name, rest)) if name == "tools" => tools_install::run(rest),
         Some((name, rest)) if name == "verify" => verify::run(rest),
-        Some((name, rest)) if name == "link-locations" => verify::decode_links(rest),
         Some((name, rest)) if name == "workon" => workon::run(rest),
         Some((name, rest)) if name == "commit-msg" => commit_msg::run(rest),
         Some((name, rest)) if name == "blocked" => blocked::run(rest),

@@ -118,6 +118,7 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
         tools,
         tracked_hooks,
         runner_pin: None,
+        plain_worktree: None,
     })
 }
 
@@ -183,8 +184,8 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
 }
 
 /// The report lines, each with true when it names a problem, and true when a line is a
-/// blocker. A problem is a blocker, a runner other than the pinned version or git hooks in a
-/// tracked folder.
+/// blocker. A problem is a blocker, a runner other than the pinned version, git hooks in a
+/// tracked folder or a plain Git worktree of a jj repository.
 fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
     let mut lines = vec![(
         format!(
@@ -193,7 +194,8 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
         ),
         false,
     )];
-    lines.extend(facts.runner_pin.iter().map(|line| (line.clone(), true)));
+    let notices = facts.plain_worktree.iter().chain(&facts.runner_pin);
+    lines.extend(notices.map(|line| (line.clone(), true)));
     let mut blocked = false;
     for fact in &facts.tools {
         let (line, blocker) = tool_line(fact);
@@ -299,6 +301,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         });
     }
     let mut facts = collect(&repo::main_checkout()?)?;
+    facts.plain_worktree = crate::jj::warning(&checkout);
     // A project that does not load fails only the full report; `--quiet` skips the notice.
     let project = crate::config::project::trusted::load(&checkout, None);
     // The install line is a CI command that holds the template URL, so it stays out.
@@ -350,6 +353,7 @@ mod tests {
             tools: vec![tool("cargo-nextest", Some("0.9.152"))],
             tracked_hooks: None,
             runner_pin: None,
+            plain_worktree: None,
         }
     }
 

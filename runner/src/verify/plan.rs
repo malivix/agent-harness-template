@@ -188,6 +188,10 @@ pub(crate) fn plan_for_project(
 /// commit-msg hook, a plain `verify fast` and CI judge it (R-345).
 const HISTORY_CHECKS: &[&str] = &["commits"];
 
+/// The checks that compare with `HEAD` when it is the merge base. Before the first commit of a
+/// branch, they judge the uncommitted change (QM-22).
+const HEAD_CHECKS: &[&str] = &["duplicates"];
+
 /// True unless the run is `--pre-commit` and `step` is a program step without
 /// `pre_commit = true` (R-336), or a check of [`HISTORY_CHECKS`] (R-345).
 fn pre_commit_keeps(input: &PlanInput<'_>, step: &Step) -> bool {
@@ -229,9 +233,15 @@ pub fn check_history(
 }
 
 /// The harness checks that judge a change (design D-7 item 5, ruling R-28): the commit rules,
-/// the test checks and the protected paths. This is code, not config, so a branch cannot
-/// shrink it.
-pub const CORE_CHECKS: &[&str] = &["commits", "test-integrity", "test-lists", "protected-diff"];
+/// the test checks, the protected paths and the secrets (R-391). This is code, not config, so a
+/// branch cannot shrink it.
+pub const CORE_CHECKS: &[&str] = &[
+    "commits",
+    "test-integrity",
+    "test-lists",
+    "protected-diff",
+    "secrets",
+];
 
 /// True when `step` runs one of [`CORE_CHECKS`].
 fn is_core_step(step: &Step) -> bool {
@@ -445,7 +455,9 @@ fn verdict(input: &PlanInput<'_>, step: &Step, selected_dirs: &[PathBuf]) -> Ver
     } else if input.merge_base.is_none() {
         // check_history already refused a CI run without history, so this is a local run or
         // a run on the default-branch tip: fail closed.
-        if needs_merge_base(input.registry, step) {
+        let reads_head = input.history == History::LocalTip
+            && matches!(&step.action, Action::Check(id) if HEAD_CHECKS.contains(&id.as_str()));
+        if needs_merge_base(input.registry, step) && !reads_head {
             return Verdict::Skip("no merge base".to_owned());
         }
         if input.history != History::LocalTip {

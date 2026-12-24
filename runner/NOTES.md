@@ -51,7 +51,7 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 
 | You change | Then check |
 | --- | --- |
-| `harness/*.toml` of this repository | `tests/dogfood.rs` and the parity test in `src/policy/parity.rs`. Its list `EXPECTED_GAPS` must match. |
+| `harness/*.toml` of this repository | `tests/dogfood.rs`. For `policy.toml` also the commands in `src/policy/agent_rules.rs`. |
 | `packs/rust` or `packs/core` | `src/pack/merge/tests.rs` compares the steps, quality rows and tool pins with the copies in `tests/data/roundtrip/`. Change both. |
 | A new pack | The list in `every_shipped_pack_loads` in `src/pack.rs` |
 | The lint table in `Cargo.toml` | Its copies in `tests/data/lints/` (`planted_lint_tables_match_root`) |

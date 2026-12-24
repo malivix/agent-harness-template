@@ -164,8 +164,6 @@ pub(crate) fn capture_output(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OutputMode {
     Capture,
-    /// A supervised CLI reader needs the caller’s input even when redirected.
-    CaptureInput,
     Stream,
 }
 
@@ -176,9 +174,7 @@ pub(crate) fn bounded_output(
     mode: OutputMode,
 ) -> io::Result<Listing> {
     check_time(deadline)?;
-    if mode == OutputMode::Capture
-        || (mode == OutputMode::Stream && deadline.place == crate::verify::plan::Place::Ci)
-    {
+    if mode == OutputMode::Capture || deadline.place == crate::verify::plan::Place::Ci {
         command.stdin(Stdio::null());
     }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());

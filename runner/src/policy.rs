@@ -1,6 +1,6 @@
 //! Reads `harness/policy.toml`, the autonomy policy (design D-6), and expands its command
 //! patterns. `sync` compiles the result into Claude Code permissions ([`claude`]) and Codex
-//! prefix rules ([`codex`]); [`parity`] checks that the agents agree on every example.
+//! prefix rules ([`codex`]).
 //!
 //! Pattern grammar: words split on spaces. A word `a|b` is either word. A word that ends in `*`
 //! matches any word with that prefix and must be last. `{default_branch}` expands to
@@ -12,10 +12,10 @@ use serde::Deserialize;
 
 use crate::exit::HarnessError;
 
-pub mod argv;
+#[cfg(test)]
+mod argv;
 pub mod claude;
 pub mod codex;
-pub mod parity;
 
 /// The path of the file under the root.
 pub const FILE: &str = "harness/policy.toml";
@@ -50,16 +50,16 @@ pub struct CommandRule {
     pub tools: Vec<String>,
     /// Why.
     pub reason: String,
-    /// Commands the rule must decide.
+    /// An example of the deleted parity check (ruling R-394); kept so an older policy file loads.
     #[serde(default, rename = "match")]
-    pub matches: Vec<String>,
-    /// Commands the rule must not match.
+    pub matches: crate::config::Retired,
+    /// As `match`.
     #[serde(default)]
-    pub not_match: Vec<String>,
+    pub not_match: crate::config::Retired,
     /// The agents the rule is compiled for; empty means every agent.
     #[serde(default)]
     pub agents: Vec<String>,
-    /// What an agent cannot express; the parity check reports it instead of failing.
+    /// What an agent cannot express.
     #[serde(default)]
     pub gap: Option<String>,
     /// What enforces the rule besides its patterns, such as `review`. `hook:policy` names the
@@ -69,9 +69,9 @@ pub struct CommandRule {
     /// The language pack the rule belongs to; compiled only when the project lists it.
     #[serde(default)]
     pub pack: Option<String>,
-    /// Why the rule has no `match` example; the parity check fails a rule with neither.
+    /// As `match`.
     #[serde(default)]
-    pub no_examples: Option<String>,
+    pub no_examples: crate::config::Retired,
     /// Read by the deleted policy hook (ruling R-93); kept so an older policy file loads.
     #[serde(default)]
     pub when: crate::config::Retired,
@@ -218,10 +218,10 @@ pub enum Word {
     Prefix(String),
 }
 
+#[cfg(test)]
 impl Word {
     /// True when `word` matches.
-    #[must_use]
-    pub fn matches(&self, word: &str) -> bool {
+    fn matches(&self, word: &str) -> bool {
         match self {
             Self::Any(choices) => choices.iter().any(|choice| choice == word),
             Self::Prefix(prefix) => word.starts_with(prefix.as_str()),
@@ -340,14 +340,17 @@ pub fn parse_pattern(pattern: &str, default_branch: &str) -> Result<Vec<Word>, S
 }
 
 /// True when the words of `command` start with `pattern`.
-#[must_use]
-pub fn prefix_matches(pattern: &[Word], command: &[String]) -> bool {
+#[cfg(test)]
+fn prefix_matches(pattern: &[Word], command: &[String]) -> bool {
     command.len() >= pattern.len()
         && pattern
             .iter()
             .zip(command)
             .all(|(word, given)| word.matches(given))
 }
+
+#[cfg(test)]
+mod agent_rules;
 
 #[cfg(test)]
 mod tests {
@@ -428,6 +431,19 @@ mod tests {
         for rule in &policy.path_rules {
             assert!(!rule.compiled_for("claude") && !rule.compiled_for("codex"));
         }
+    }
+
+    /// The examples of the deleted parity check and its reason for having none (R-394).
+    #[test]
+    fn a_policy_with_examples_still_loads_and_ignores_them() {
+        let examples = "pack = \"rust\"\nmatch = [\"cargo publish -p core\"]\n\
+                        not_match = [\"cargo package --list\"]\nno_examples = \"r\"\n";
+        let older = TEMPLATE.replacen("pack = \"rust\"\n", examples, 1);
+        assert_ne!(older, TEMPLATE);
+        assert_eq!(
+            Policy::parse(&older, Path::new(FILE)).unwrap(),
+            Policy::parse(TEMPLATE, Path::new(FILE)).unwrap()
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@ version = 1
 [pack]
 name = "core"
 version = "0.2.3"
-description = "Language-neutral checks: commits, agent maps, links, protected paths, generated-file drift, test lists."
+description = "Language-neutral checks: commits, secrets, agent maps, links, protected paths, generated-file drift, test lists."
 detect = []
 per_unit = false
 build_inputs = []
@@ -19,6 +19,11 @@ build_inputs = []
 [[gates.fast]]
 id = "commits"
 check = "commits"
+
+# QM-214: secrets and private key files that the change adds, also in files Git does not track yet.
+[[gates.fast]]
+id = "secrets"
+check = "secrets"
 
 [[gates.fast]]
 id = "agents-md"
@@ -33,6 +38,12 @@ check = "links"
 [[gates.fast]]
 id = "generated-drift"
 check = "generated-drift"
+
+# QM-22 (R-385): a block of code in the change that the project holds a second time. The limits
+# are `[duplicates]` of project.toml.
+[[gates.fast]]
+id = "duplicates"
+check = "duplicates"
 
 # QM-108: protected paths changed against the merge base, and an ADR moved to Accepted.
 [[gates.full]]
@@ -83,6 +94,26 @@ direction = "down"
 tool = "git harness"
 
 [[quality]]
+qm = "QM-214"
+step = "secrets"
+tier = "fast"
+mode = "gate"
+stage = "gate"
+threshold = "0 new secrets, private keys and environment files"
+direction = "down"
+tool = "harness"
+
+[[quality]]
+qm = "QM-214.disclosed"
+step = "secrets"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "none; a `Not-a-secret:` trailer names the file"
+direction = "down"
+tool = "harness"
+
+[[quality]]
 qm = "QM-96"
 step = "agents-md"
 tier = "fast"
@@ -113,6 +144,16 @@ stage = "gate"
 threshold = "0 generated files that differ from `harness sync` output"
 direction = "down"
 tool = "harness sync --check"
+
+[[quality]]
+qm = "QM-22"
+step = "duplicates"
+tier = "fast"
+mode = "report"
+stage = "report"
+threshold = "0 new copies of 60 tokens and 5 lines in function bodies"
+direction = "down"
+tool = "harness"
 
 [[quality]]
 qm = "QM-108"

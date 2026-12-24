@@ -4,7 +4,7 @@
 //! given root. A revision that starts with `-` is refused, so git never reads it as an option.
 //! Paths come back relative to the root, sorted and without repeats.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -97,6 +97,12 @@ fn command(root: &Path, index: Index) -> Command {
         command.args(["-c", &format!("hook.{event}.enabled=false")]);
     }
     command
+}
+
+/// Whether git tracks anything in `.jj`, in any spelling. jj itself never lets git do that.
+pub(crate) fn tracks_jj(root: &Path) -> bool {
+    run(root, &["ls-files", "-z", "--", ":(icase).jj"])
+        .map_or(true, |output| !output.stdout.is_empty())
 }
 
 /// The `-c` flags that, with those of [`command`], turn off each config setting that can change
@@ -419,7 +425,8 @@ pub fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// The branch `HEAD` is on, or `None` for a detached `HEAD`.
+/// The branch `HEAD` is on, or `None` for a detached `HEAD`. jj always detaches it, so in a jj
+/// repository the bookmark of the task answers.
 ///
 /// # Errors
 ///
@@ -427,7 +434,11 @@ pub fn is_object_id(text: &str) -> bool {
 pub fn current_branch(root: &Path) -> Result<Option<String>, HarnessError> {
     let output = run(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    Ok((output.status.success() && !name.is_empty()).then_some(name))
+    if output.status.success() && !name.is_empty() {
+        return Ok(Some(name));
+    }
+    let in_jj = crate::jj::is_workspace(root);
+    Ok(in_jj.then(|| crate::jj::bookmark(root)).flatten())
 }
 
 /// The commit SHA that `rev` names, or `None` when it names no commit.
@@ -464,6 +475,53 @@ pub fn diff(root: &Path, base: &str) -> Result<String, HarnessError> {
             "--",
         ],
     )
+}
+
+/// [`diff`] of the tracked files that match `patterns`, with every line of each file, so a
+/// reader gets both versions of all changed files from one call. A rename shows as a deleted
+/// and a new file.
+///
+/// # Errors
+///
+/// As [`diff`].
+pub(crate) fn whole_file_diff(
+    root: &Path,
+    base: &str,
+    patterns: &[&str],
+) -> Result<String, HarnessError> {
+    reject_option(base)?;
+    let args = [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--text",
+        "--unified=2000000",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+        "--",
+    ];
+    let mut diff = command(root, Index::Drop);
+    allow_patterns(&mut diff).args(args).args(patterns);
+    output_text(root, &args, &git_output(&mut diff)?)
+}
+
+/// Removes the variables that change how Git reads a pattern. Inherited literal mode would turn
+/// the patterns into ordinary filenames.
+fn allow_patterns(command: &mut Command) -> &mut Command {
+    for name in [
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    ] {
+        command.env_remove(name);
+    }
+    command
 }
 
 /// The paths of the change a `git commit` is about to make: `git diff --cached --name-only`.
@@ -510,17 +568,28 @@ pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, or the answer has no
 /// parent folder.
 pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
-    let text = run_ok(
-        root,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )?;
-    let common = PathBuf::from(text.trim_end_matches(['\n', '\r']));
+    let common = common_dir(root)?;
     common.parent().map(PathBuf::from).ok_or_else(|| {
         environment(format!(
             "git common dir has no parent: {}",
             common.display()
         ))
     })
+}
+
+/// The `.git` folder that all worktrees of the repository at `root` share.
+fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let text = run_ok(root, &args)?;
+    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// Waits until no other `workon` changes the worktrees of the repository at `root`, and keeps
+/// others out until the file closes.
+pub(crate) fn lock_worktrees(root: &Path) -> Result<std::fs::File, HarnessError> {
+    let path = common_dir(root)?.join("harness-workon.lock");
+    let made = std::fs::File::create(&path).and_then(|file| file.lock().map(|()| file));
+    made.map_err(|error| environment(format!("cannot lock {}: {error}", path.display())))
 }
 
 /// The comment string of commit messages: `core.commentString`, else `core.commentChar`, as
@@ -647,6 +716,31 @@ pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, Harnes
     output_text(root, &read, &output).map(Some)
 }
 
+/// The old name of each file that the change since `base` renamed, by its new name. It compares
+/// the working files, because jj puts a new file into the index without its content. Git knows
+/// no rename before `git add`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails, and
+/// [`HarnessError::Usage`] for a `base` that starts with `-`.
+pub(crate) fn renames(root: &Path, base: &str) -> Result<BTreeMap<PathBuf, PathBuf>, HarnessError> {
+    reject_option(base)?;
+    let only_renames = [
+        "diff",
+        "--name-status",
+        "-z",
+        "--find-renames",
+        "--diff-filter=R",
+    ];
+    let text = run_ok(root, &[&only_renames[..], &[base, "--"]].concat())?;
+    // Each record is a status, the old name and the new name.
+    let fields: Vec<&str> = text.split('\0').collect();
+    let (records, _) = fields.as_chunks::<3>();
+    let pair = |[_, old, new]: &[&str; 3]| (PathBuf::from(new), PathBuf::from(old));
+    Ok(records.iter().map(pair).collect())
+}
+
 /// The ID of the file or folder `path` at `rev`, `None` when `rev` has none.
 ///
 /// # Errors
@@ -672,38 +766,6 @@ pub fn has_path(root: &Path, rev: &str, path: &str) -> Result<bool, HarnessError
     reject_option(rev)?;
     let object = format!("{rev}:{path}");
     Ok(run(root, &["cat-file", "-e", &object])?.status.success())
-}
-
-/// Include HEAD and untracked paths in a single status query.
-pub(crate) fn status_with_head(root: &Path) -> Command {
-    let mut status = command(root, Index::Drop);
-    status.args([
-        "status",
-        "--porcelain=v2",
-        "--branch",
-        "--no-ahead-behind",
-        "-z",
-        "--untracked-files=all",
-    ]);
-    status
-}
-
-/// Resolve the local commit under the caller's deadline.
-pub(crate) fn head_command(root: &Path) -> Command {
-    let mut head = command(root, Index::Drop);
-    head.env("GIT_NO_LAZY_FETCH", "1")
-        .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-    head
-}
-
-/// List the recursive tree in Git order with modes and NUL separators.
-pub(crate) fn tree_records(root: &Path, commit: &str) -> Option<Command> {
-    if !is_object_id(commit) {
-        return None;
-    }
-    let mut list = command(root, Index::Drop);
-    list.args(["ls-tree", "-r", "-z", "--full-tree", commit]);
-    Some(list)
 }
 
 /// Build a literal path query. Reject revisions that start with a dash.
@@ -767,16 +829,7 @@ pub(crate) fn tracked_in_folders(
 pub(crate) fn index_command(root: &Path, names: impl Iterator<Item = &'static str>) -> Command {
     let args = ["ls-files", "-z", "--"];
     let mut list = command(root, Index::Drop);
-    list.args(args);
-    // Inherited literal mode would turn the patterns into ordinary filenames.
-    for name in [
-        "GIT_LITERAL_PATHSPECS",
-        "GIT_GLOB_PATHSPECS",
-        "GIT_NOGLOB_PATHSPECS",
-        "GIT_ICASE_PATHSPECS",
-    ] {
-        list.env_remove(name);
-    }
+    allow_patterns(&mut list).args(args);
     for name in names {
         list.arg(format!(":(glob,icase)**/{name}"))
             .arg(format!(":(glob,icase)**/{name}/**"));
@@ -865,6 +918,18 @@ pub fn commits_to(root: &Path, base: &str, tip: &str) -> Result<Vec<Commit>, Har
         ],
     )?;
     parse_history(&text)
+}
+
+/// The messages of the last `count` commits up to `HEAD`, newest first.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or `HEAD` has no commit.
+pub(crate) fn last_messages(root: &Path, count: usize) -> Result<Vec<String>, HarnessError> {
+    let count = format!("--max-count={count}");
+    let plain = ["--no-show-signature", "--encoding=UTF-8", "--format=%B"];
+    let text = run_ok(root, &[&["log", "-z", &count][..], &plain[..]].concat())?;
+    Ok(text.split('\0').map(str::to_owned).collect())
 }
 
 /// Each NUL-delimited record starts with an empty field, then a commit ID,
@@ -1013,4 +1078,4 @@ pub(crate) fn is_checkout_root(root: &Path) -> Result<bool, HarnessError> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

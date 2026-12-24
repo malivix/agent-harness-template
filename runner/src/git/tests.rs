@@ -5,7 +5,7 @@ use crate::fixture::Fixture;
 
 thread_local! {
     // Count only helpers on the calling thread. Other tests create repositories in parallel.
-    pub(super) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn no_git_command_runs_a_program_of_the_config() {
     file.set_modified(std::time::SystemTime::UNIX_EPOCH)
         .unwrap();
     changed_files(fixture.root(), Some(&base), Changes::WorkingTree).unwrap();
-    git_output(&mut status_with_head(fixture.root())).unwrap();
+    is_clean(fixture.root()).unwrap();
     assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "");
 }
 

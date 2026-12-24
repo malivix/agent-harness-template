@@ -16,6 +16,7 @@ mod tests {
             ("trust", 0),
             ("improve --max 0", 0),
             ("upstream a.md", 0),
+            ("link-locations", 0),
             ("bench", 2),
             ("bench --help", 2),
             ("accept M1", 2),

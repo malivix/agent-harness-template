@@ -18,9 +18,9 @@
 
 | Task | Command |
 | --- | --- |
-| Start a change | Stay in the worktree you already have. Otherwise `{{runner}} workon <type>/<name>`, then work in the printed folder. Without Git, work in place. |
-| Check | `{{runner}} verify fast`, one step: `--step <id>`, all that CI runs: `{{runner}} verify full` |
-| Set up a new clone | `{{runner}} tools install`, then `{{runner}} doctor` |
+| Start a change | Stay in the worktree you have. Otherwise `{{runner}} workon <type>/<name>`, then work in the printed folder. |
+| Check | `{{runner}} verify fast`, one step: `--step <id>`, like CI: `{{runner}} verify full` |
+| Set up a clone | `{{runner}} tools install`, then `{{runner}} doctor` |
 <!-- harness:managed:end -->
 
 ## Where things live
@@ -29,7 +29,7 @@
 
 Work here. Read the task and local rules.
 For bugs and behavior changes, reuse a failing test. Add cases only for gaps. Vary relevant inputs.
-Confirm the failure. Fix its cause. Check a nearby valid input.
+Confirm the failure. Fix its cause. Check a nearby valid input. Test bad input and a write that fails halfway.
 Before handover, check other callers and copies of the faulty code with a nearby valid input. Search the project for documents and messages that state the changed behavior, and run the local, harmless examples they show. If the project keeps a changelog, add an entry.
 When a document describes a convention the code no longer uses, follow the code and report the document. The task and the specification win over code.
 Run `{{runner}} verify fast` before handover. Run affected tests it misses.

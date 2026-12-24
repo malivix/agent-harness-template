@@ -183,8 +183,8 @@ pub fn key_notes(root: &Path) -> Result<Vec<String>, HarnessError> {
     Ok(notes.iter().map(|note| format!("note: {note}")).collect())
 }
 
-/// Parses each file that `init` renders into from its own text, so that one it cannot read or
-/// write stops `init` before it writes.
+/// Parses each file that `init` keeps or renders into from its own text, so that one it cannot
+/// read or write stops `init` before it writes.
 ///
 /// # Errors
 ///
@@ -198,6 +198,16 @@ pub fn check_existing(root: &Path) -> Result<(), HarnessError> {
     };
     if root.join(crate::policy::FILE).is_file() {
         Policy::load(root)?;
+    }
+    let kept = |file| Ok::<_, HarnessError>(checked_path(root, file)?.is_file());
+    if kept("harness/gates.toml")? {
+        crate::config::gates::GatesFile::load(root)?;
+    }
+    if kept("harness/quality.toml")? {
+        crate::config::quality::QualityFile::load(root)?;
+    }
+    if kept("harness/tools.toml")? {
+        crate::config::tools::ToolsFile::load(root)?;
     }
     let text = |file: &str| -> Result<String, HarnessError> {
         Ok(std::fs::read_to_string(checked_path(root, file)?).unwrap_or_default())

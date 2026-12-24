@@ -2,7 +2,7 @@
 
 Status: active
 Owner: agent
-Date: 2026-12-23
+Date: 2026-12-24
 
 **Keep use experimental.** Critical projects and large teams are not tested.
 
@@ -32,12 +32,12 @@ The [owner queue](../../owner-queue.md) holds the other faults, with workarounds
 | A pull request can edit its own workflow or policy. | Path findings are reports (R-189, owner). | Review them, or require code owners. |
 | A local run can reuse a false pass for 24 hours (R-372). | Tests cover changed inputs. A fault outside the inputs, such as old bytecode (OQ-009), still passes. | For OQ-008 to OQ-010, add `--rerun`. CI reuses no pass. |
 | Agents leave an old value in a user guide example. | `m_perf_bug`: 0 of 6 right, and 5 of 14 with "run the examples" (E91 to E93). | Open. |
-| A fix that follows the one review gets no second look (`review-once`). | 14 of 14 answers kept the data whole after a failed write (E108). | Count faults in fix commits on real pull requests. |
+| A fix that follows the one review gets no second look (`review-once`). | 28 of 28 answers kept the data whole after a failed write, but none of 14 started the second review that the text asks for when a fix adds behavior (E108, E110). | Count faults in fix commits on real pull requests. |
 | R-370 (no Git hooks) narrows R-92, an owner ruling. | No owner decision. | Add it to the owner queue. |
 
 ## Steps in order
 
-1. OQ-015: with the Skill and Agent tools on, compare the default, the default without skills, and the eight lines. Score half-finished writes with a hidden check. A read-only file does not show them: temporary copies pass.
+1. A smaller default (OQ-015). The comparison is done: the eight lines are as right and about twice as fast, but left half-written data in 5 of 5 answers (findings 54 to 56). Next: the eight lines, one sentence on failure paths and one review of each change, against the default. A review only for large or risky changes lost a fault (finding 57). The synthetic tasks are at their ceiling, so use real changes of this repository: take a merged pull request with a known review finding, give an agent the task before it, and count the findings that come back.
 2. Goal 2: follow the first pull request of an authorized adopter. Record only counts that its team permits.
 3. Goals 3 and 4: count questions and contradicted claims.
 4. Goal 5: use whole pull requests and an independent judge.

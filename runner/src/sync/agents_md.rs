@@ -22,8 +22,10 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         let filled = fill(&template, inputs.raw, &inputs.project.project.runner)?;
         // A new map gets the whole template; an existing one keeps all but the block.
         let text = match (managed(&filled), inputs.current(&root_map)?) {
-            (Some(block), Some(current)) if current.contains(START) => {
-                replace_block(Some(&current), block, START, END)
+            (Some(block), Some(current)) if marker(&current, START).is_some() => {
+                let from = marker(&current, START).unwrap_or_default();
+                let (head, tail) = current.split_at(from);
+                format!("{head}{}", replace_block(Some(tail), block, START, END))
             }
             (Some(block), Some(current)) if !current.trim().is_empty() => {
                 after_title(&current, block)
@@ -50,6 +52,18 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Vec<Output>, HarnessError> {
         });
     }
     Ok(out)
+}
+
+/// Where the first line outside code that starts with `mark` begins.
+pub(crate) fn marker(text: &str, mark: &str) -> Option<usize> {
+    let mut offset = 0;
+    for (line, read) in text.split_inclusive('\n').zip(markdown::lines(text)) {
+        if read.kind != MdKind::Code && line.starts_with(mark) {
+            return Some(offset);
+        }
+        offset += line.len();
+    }
+    None
 }
 
 /// `current`, a Claude file, with `import` as its first line. All other text stays; an import on

@@ -420,7 +420,11 @@ fn read_inputs(
     };
     let (policy, mut first_run) =
         default_of(root, options, (place, vars), &project, loaded.as_ref())?;
-    let quality = policy.effective_quality(root, QualityFile::load(root)?)?;
+    let quality = QualityFile::load(root)?;
+    if let Some(gates) = &loaded {
+        quality.check_report_steps(gates)?;
+    }
+    let quality = policy.effective_quality(root, quality)?;
     let check_tip = first_run.is_none();
     let found = merge_base_of(root, options, place, &policy, &mut first_run)?;
     // A trusted root commit can match HEAD even when there is no merge base.
@@ -601,6 +605,7 @@ fn read_inputs_no_vcs(
 ) -> Result<Inputs, HarnessError> {
     let branch = GatesFile::load(root)?;
     let quality = QualityFile::load(root)?;
+    quality.check_report_steps(&branch)?;
     let snapshot::Selection {
         changed,
         taken,

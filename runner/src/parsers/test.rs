@@ -239,11 +239,14 @@ fn read_case<'a>(tag: &'a str, rest: &mut &'a str, cases: &mut Vec<TestCase<'a>>
         failure: None,
         stderr: "",
     };
+    // GoogleTest lists a disabled test this way.
+    let mut is_skipped = attribute(tag, "status").as_deref() == Some("notrun");
     if tag.ends_with('/') {
-        cases.push(case);
+        if !is_skipped {
+            cases.push(case);
+        }
         return Some(());
     }
-    let mut is_skipped = false;
     let mut depth = 0_usize;
     loop {
         let child = next_tag(rest)?;
@@ -296,6 +299,8 @@ pub(crate) fn test_cases<'a>(root: &str, mut rest: &'a str) -> Option<Vec<TestCa
         if matches!(element, "testsuite" | "testsuites") {
             can_pass &= allows_clean_result(tag);
         }
+        // A case reads its own children, so this one belongs to a suite.
+        can_pass &= !matches!(element, "failure" | "error");
         if element == close {
             suites -= 1;
         } else if element == suite && !tag.ends_with('/') {

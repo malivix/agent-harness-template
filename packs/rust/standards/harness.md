@@ -27,7 +27,7 @@ The template's `pack:<role>` tokens map to these steps: `lint` is `clippy`; `tes
 | `test` and `test-all` steps | `cargo nextest run --locked --profile default --retries 0 --no-tests=fail`; JUnit at `target/nextest/default/junit.xml` |
 | `doctest` step | `cargo test --doc --locked {packages}`, `packages = "lib"` |
 | `deps-policy` step | `cargo-deny --locked --offline --format json check licenses bans sources`; CI runs `cargo fetch --locked` first |
-| `rust-audit` step | `cargo-deny --locked check advisories`, in CI only, a report (QM-64). One finding can also mean that the advisory database did not load: read `rust-audit.log`. |
+| `rust-audit` step | `cargo-deny --locked check advisories`, in CI only, a report (QM-64). `DID NOT FINISH` means that the advisory database did not load. |
 | `diff-coverage` step | `cargo llvm-cov --locked --workspace --json` |
 | Building steps in CI | `CARGO_INCREMENTAL=0`, as Cargo sets it itself since 1.99 where `CI` is set; the runner passes no `CI` |
 | `unsafe-scope` check | parses each crate with `syn` and fails `unsafe` outside `unsafe = true` crates (CODE-37) |

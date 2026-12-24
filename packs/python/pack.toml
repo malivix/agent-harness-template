@@ -131,6 +131,7 @@ program = "pip-audit"
 tool = "pip-audit"
 args = ["--progress-spinner", "off", "."]
 parser = "exit-code"
+pattern = '^(?P<msg>Found \d+ known vulnerabilit(?:y|ies)\b.*)$'
 measure = "QM-64"
 report_only = true
 defer_to_ci = true

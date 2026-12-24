@@ -33,6 +33,21 @@ pub fn replace_file(
     replace_file_after(dest, &temp_of(dest), install, write, || Ok(()))
 }
 
+/// [`replace_file`] with `bytes`, keeping the permissions of the file at `dest`.
+///
+/// # Errors
+///
+/// The errors of [`replace_file`].
+pub fn replace_kept(dest: &Path, bytes: &[u8]) -> Result<(), HarnessError> {
+    use std::io::Write as _;
+
+    let kept = std::fs::metadata(dest).ok().map(|meta| meta.permissions());
+    replace_file(dest, "check the folder permissions", |file| {
+        file.write_all(bytes)?;
+        kept.map_or(Ok(()), |mode| file.set_permissions(mode))
+    })
+}
+
 /// Buffer the small writes from the JSON encoder. Flush before syncing
 /// so a short write cannot leave a partial record under the final name.
 pub(crate) fn replace_json_after(
@@ -130,6 +145,20 @@ mod tests {
         replace_file(&dest, "hint", |file| file.write_all(b"new\n")).unwrap();
         assert_eq!(std::fs::read_to_string(&dest).unwrap(), "new\n");
         assert!(!temp_of(&dest).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = Fixture::new("swap_a_kept_file_keeps_its_permissions");
+        fixture.write("run.sh", "old");
+        let path = fixture.root().join("run.sh");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o750)).unwrap();
+        replace_kept(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o750);
     }
 
     #[test]

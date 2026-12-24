@@ -139,11 +139,12 @@ program = "cargo-deny"
 args = ["--locked", "--color", "never", "check", "advisories"]
 tool = "cargo-deny"
 parser = "exit-code"
+pattern = '^error\[[\w-]+\]: (?P<msg>.+)$'
 measure = "QM-64"
 report_only = true
 defer_to_ci = true
 timeout_s = 300
-note = "QM-64: known vulnerabilities, withdrawn and unmaintained crates. It fetches the advisory database, so CI only, as a report. One finding can also mean that the advisory database did not load: read rust-audit.log."
+note = "QM-64: known vulnerabilities, withdrawn and unmaintained crates. It fetches the advisory database, so CI only, as a report."
 
 [[gates.full]]
 id = "diff-coverage"

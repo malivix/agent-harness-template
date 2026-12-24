@@ -567,12 +567,21 @@ pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
 /// The root of the main checkout of the repository at `root`, the parent of the shared
 /// `.git` folder. A linked worktree answers with the checkout it was made from.
 ///
+/// A submodule keeps its shared folder elsewhere, and its config names the checkout. A bare
+/// repository has no main checkout: there the first worktree by path counts that is not below
+/// `.worktrees`.
+///
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, or the answer has no
 /// parent folder.
 pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
     let common = common_dir(root)?;
+    if common.file_name().is_none_or(|name| name != ".git")
+        && let Some(checkout) = checkout_of_far_git(root, &common)?
+    {
+        return Ok(checkout);
+    }
     common.parent().map(PathBuf::from).ok_or_else(|| {
         environment(format!(
             "git common dir has no parent: {}",
@@ -581,10 +590,40 @@ pub fn main_checkout_of(root: &Path) -> Result<PathBuf, HarnessError> {
     })
 }
 
+/// The main checkout when the shared folder `common` does not stand in it.
+fn checkout_of_far_git(root: &Path, common: &Path) -> Result<Option<PathBuf>, HarnessError> {
+    let top = run(root, &["rev-parse", "--show-toplevel"])?;
+    if top.status.success() && own_dir(root)? == common {
+        let top = String::from_utf8_lossy(&top.stdout);
+        return Ok(Some(PathBuf::from(top.trim_end_matches(['\n', '\r']))));
+    }
+    let named = run(common, &["config", "core.worktree"])?;
+    let place = String::from_utf8_lossy(&named.stdout);
+    let place = common.join(place.trim_end_matches(['\n', '\r']));
+    if named.status.success()
+        && let Ok(checkout) = place.canonicalize()
+    {
+        return Ok(Some(checkout));
+    }
+    let is_task = |path: &Path| {
+        let mut parts = path.components();
+        parts.any(|part| part.as_os_str() == crate::workspace::WORKTREES)
+    };
+    let found = worktree::worktrees(root)?.into_iter();
+    let checkouts = found.filter(|(label, path)| label != "(bare)" && !is_task(path));
+    Ok(checkouts.map(|(_, path)| path).min())
+}
+
 /// The `.git` folder that all worktrees of the repository at `root` share.
 fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let text = run_ok(root, &args)?;
+    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// The Git folder of the one checkout at `root`.
+pub(crate) fn own_dir(root: &Path) -> Result<PathBuf, HarnessError> {
+    let text = run_ok(root, &["rev-parse", "--absolute-git-dir"])?;
     Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
 }
 

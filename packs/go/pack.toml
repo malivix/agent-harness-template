@@ -96,6 +96,7 @@ program = "govulncheck"
 tool = "govulncheck"
 args = ["./..."]
 parser = "exit-code"
+pattern = '^Vulnerability #\d+: (?P<msg>\S.*)$'
 measure = "QM-64"
 report_only = true
 defer_to_ci = true

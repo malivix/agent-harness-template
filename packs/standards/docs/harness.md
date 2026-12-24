@@ -50,7 +50,9 @@ harness workon --remove [<repo>] <type>/<name>
 
 - A name matches `^(<types>)/[a-z0-9][a-z0-9._-]*$` with the fixed types `feat|fix|chore|docs|refactor|test|perf|ci|build`.
 - The start is `--from`, else `origin/<default_branch>`, else the local default branch.
-- `--remove` keeps the branch and refuses local edits or unpushed commits.
+- `workon` refuses a name that a local or remote branch has. To continue that branch, give it as the start: `harness workon feat/a --from feat/a`, or `--from origin/feat/a`.
+- `--remove` keeps the branch. It refuses local edits, and commits that no remote and no default branch hold, unless a merge into the default branch would change nothing, as after a squash merge.
+- `--remove` moves single ignored files, such as `.env`, and the `harness blocked` reports to `.worktrees/.kept/`. A folder that Git ignores as a whole, such as `target/`, goes.
 - `[workspace] workon_setup` of the default branch runs in the new worktree for at most 600 s. A failure only warns. Read `.artifacts/workon/setup.log`.
 
 ### 3.3 verify fast and verify full
@@ -81,7 +83,7 @@ A second run in one checkout waits for `.artifacts/verify.lock`. Do not delete i
 | UNKNOWN | The step has inputs but examined none. Fails the run |
 | DEFER | `defer_to_ci = true` without `--ci` |
 | SKIP | No matching change, or no version control |
-| REPORT | `report_only = true` and the check finished |
+| REPORT | `report_only = true` and the check finished. The output shows its first findings, and the last line counts it apart from the passes. An audit that broke, for example without network, says `DID NOT FINISH`. |
 | GATE-DIFF | The branch removed or changed a default-branch step. |
 
 ## 4. Hooks
@@ -159,7 +161,7 @@ Review each `protected-diff` finding. Add each new [exception file](security.md#
 
 ### HAR-07 A new measure starts at report
 
-- Rule: A QM row moves through `planned`, `report`, `baseline`, `ratchet`, then `gate` at its Gate trigger. The move to `gate` and each move of a tuned threshold need an ADR the owner accepts.
+- Rule: A QM row starts with a working check. It moves through `report`, `baseline`, `ratchet`, then `gate`. The move to `gate` and each move of a tuned threshold need an ADR the owner accepts.
 
 An exact rule, such as a cycle or a format diff, can go straight to `gate` when HAR-08 allows. A measure with no defect-linked threshold stays at `report` or `ratchet`.
 
@@ -169,7 +171,7 @@ An exact rule, such as a cycle or a format diff, can go straight to `gate` when 
 
 - E1: A third-party tool is "Verified yes" (RES-06), and the promotion pull request shows it catching a planted fault in this workspace.
 - E2: An own check has an exact rule and passes its planted-fault tests.
-- E3: The [approved gates](quality-measures.md#18-approved-gates) keep their stage until the owner changes it.
+- E3: A gate that the owner approved keeps its stage until the owner changes it.
 - E6: The tool version is in `harness/tools.toml`, never in a QM row.
 
 ### HAR-09 A step that examined nothing fails

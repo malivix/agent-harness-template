@@ -182,7 +182,7 @@ flowchart LR
 
 - Rules for one language live in `packs/<language>/standards/` under their original IDs.
 - List a rule that no longer applies under "Retired IDs" in its standard.
-- A quality row has one of the stages `gate`, `report`, `baseline`, `ratchet` or `planned`.
+- A quality row has one of the stages `gate`, `report`, `baseline` or `ratchet`. A measure without a check is in [planned measures](research/planned-measures.md) only.
 
 ### D-9 Standalone
 

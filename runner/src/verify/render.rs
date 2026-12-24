@@ -13,7 +13,7 @@ use crate::commands::problem_line;
 use crate::config::gates::Action;
 use crate::config::quality::{QualityFile, Stage};
 use crate::exit::ExitCode;
-use crate::record::{StepRecord, StepState};
+use crate::record::{Finding, StepRecord, StepState};
 use crate::verify::plan::{BRANCH_SUFFIX, PlannedStep, Verdict};
 use crate::verify::run_step::ProgramRun;
 
@@ -333,13 +333,31 @@ fn judge_report(
             fail_lines("examined nothing", &unknown_fix(end), end),
         );
     }
-    let summary = format!(
-        "{} findings, {} examined in {}",
-        output.findings.len(),
-        output.examined,
-        seconds(end.wall)
-    );
-    (RowKind::Report, vec![summary])
+    // The `pattern` names what the tool can find. An exit code alone is then no finding. It does
+    // not fail the run: an outage of an advisory service must not stop each merge.
+    let is_exit = |found: &Finding| found.message.starts_with(crate::parsers::generic::EXITED);
+    let broke = end.step.parse.pattern.is_some() && output.findings.iter().any(is_exit);
+    let summary = if broke {
+        format!(
+            "DID NOT FINISH, so it checked nothing, in {}",
+            seconds(end.wall)
+        )
+    } else {
+        format!(
+            "{} findings, {} examined in {}",
+            output.findings.len(),
+            output.examined,
+            seconds(end.wall)
+        )
+    };
+    let mut lines = vec![summary];
+    // A report that nobody sees finds nothing. An audit that could not run ends here too.
+    let shown = output.findings.iter().take(REPORT_ROW_SHOWN);
+    lines.extend(shown.map(|finding| problem_line(&end.step.id, finding)));
+    if !output.findings.is_empty() {
+        lines.push(log_line(end.log));
+    }
+    (RowKind::Report, lines)
 }
 
 /// The `FAIL` row of a step that exited non-zero, or was ended by a signal, with no failing
@@ -391,6 +409,9 @@ pub fn stage_of(quality: &QualityFile, step: &str, qm: &str) -> Option<Stage> {
 
 /// The most report findings a passing row prints before it names its log.
 pub(crate) const REPORT_SHOWN: usize = 10;
+
+/// The most findings that a `REPORT` row prints. A coverage report can have hundreds.
+const REPORT_ROW_SHOWN: usize = 3;
 
 /// The most lines a report pass prints, its last line included (QM-102).
 pub const PASS_MAX: usize = 30;
@@ -458,8 +479,8 @@ pub fn gate_diff_row(id: &str, reason: &str) -> Row {
 /// A run with no failure prints findings and a summary. A failing run prints each `FAIL`
 /// and `UNKNOWN` row in full, each cut to [`FAIL_MAX`] lines, and no other row. Past
 /// [`RUN_MAX`] lines, `fit` shares the room among the failing rows. The last line counts
-/// the rows and names the log folder. `REPORT` counts as passed, and `GATE-DIFF` is not
-/// counted.
+/// the rows and names the log folder. A `REPORT` row without findings counts as passed, and
+/// `GATE-DIFF` is not counted.
 #[must_use]
 pub fn render(rows: &[Row], logs: &Path) -> (Vec<String>, ExitCode) {
     let last = last_line(rows, logs);
@@ -613,12 +634,20 @@ fn header(row: &Row) -> String {
     }
 }
 
-/// `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`.
+/// `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`. A `REPORT` row with
+/// findings did not pass, so it has its own count.
 fn last_line(rows: &[Row], logs: &Path) -> String {
     let count = |kinds: &[RowKind]| rows.iter().filter(|row| kinds.contains(&row.kind)).count();
+    let found = |row: &&Row| row.report_findings.is_some_and(|findings| findings > 0);
+    let reports = rows.iter().filter(found).count();
+    let note = if reports > 0 {
+        format!(", {reports} with findings to read")
+    } else {
+        String::new()
+    };
     format!(
-        "{} passed, {} failed, {} unknown, {} deferred, {} skipped. Logs: {}",
-        count(&[RowKind::Pass, RowKind::Report]),
+        "{} passed, {} failed, {} unknown, {} deferred, {} skipped{note}. Logs: {}",
+        count(&[RowKind::Pass, RowKind::Report]) - reports,
         count(&[RowKind::Fail]),
         count(&[RowKind::Unknown]),
         count(&[RowKind::Defer]),

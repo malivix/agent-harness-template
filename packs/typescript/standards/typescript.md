@@ -20,6 +20,7 @@ Each step runs what the project set up, and is a SKIP row in a project that does
 | `ts-svelte` | `svelte-check` with the unit config | The unit lists `svelte-check` in dependencies or devDependencies. | QM-05 | gate |
 | `ts-format` | `prettier --check` | a prettier config, or a script that calls prettier | QM-01 | gate |
 | `ts-audit` | `npm audit` | `package-lock.json` | QM-64 | report, CI only |
+| `ts-audit-pnpm` | `pnpm audit` | `pnpm-lock.yaml` | QM-64 | report, CI only |
 | `test-lists` | `vitest list` | vitest | QM-40 | report |
 
 The fast steps can use up to 180 seconds, or 205 seconds with a Svelte check. Keep the TypeScript compiler step: `ts-types` and `ts-svelte` each caught a fault that the other missed.

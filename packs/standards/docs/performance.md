@@ -6,7 +6,7 @@ Date: 2026-12-05
 
 A **hot path** runs on every request or call. The protected file `harness/perf.toml` lists the hot paths, the required benchmark IDs and the heap bounds. A higher bound needs an ADR the owner accepts.
 
-Until the first benchmark exists, no performance step runs. [Section 3.8](quality-measures.md#38-performance-and-size) of the measures holds the limits.
+Until the first benchmark exists, no performance step runs. [Section 3.18](quality-measures.md#318-limits-without-a-check) of the measures holds the limits.
 
 ### PERF-01 Gate on counts, report wall time
 

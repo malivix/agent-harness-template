@@ -347,6 +347,153 @@ mod tests {
         );
     }
 
+    /// A kept branch opens again, for example to answer a review or after a stopped start.
+    #[test]
+    fn from_its_own_name_continues_a_kept_branch() {
+        let setup = remote_repo("from_its_own_name_continues_a_kept_branch");
+        let path = setup.worktree("feat-a");
+        assert_eq!(workon(&setup, &["feat/a"]).status.code(), Some(0));
+        let work = commit_in(&setup, &path, "work.md", "work");
+        git(&setup.root, &path, &["push", "--quiet", "origin", "feat/a"]);
+        let taken = workon(&setup, &["feat/a", "--from", "feat/a"]);
+        assert!(stdout(&taken).contains("work there"), "{}", stdout(&taken));
+        assert_eq!(
+            workon(&setup, &["--remove", "feat/a"]).status.code(),
+            Some(0)
+        );
+        let refused = stdout(&workon(&setup, &["feat/a"]));
+        assert!(refused.contains("--from feat/a"), "{refused}");
+        let out = workon(&setup, &["feat/a", "--from", "feat/a"]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+        assert!(stdout(&out).contains("continues branch feat/a"));
+        assert_eq!(head_of(&setup, &path), work);
+        let branch = git(&setup.root, &path, &["branch", "--show-current"]);
+        assert_eq!(branch, "feat/a");
+    }
+
+    /// Else a push with a lease could remove the commit of a colleague.
+    #[test]
+    fn a_name_that_a_remote_holds_is_refused() {
+        let setup = remote_repo("a_name_that_a_remote_holds_is_refused");
+        let theirs = commit_in(&setup, &setup.repo, "mate.md", "mate");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "HEAD:feat/a"],
+        );
+        git(
+            &setup.root,
+            &setup.repo,
+            &["reset", "--quiet", "--hard", "HEAD~1"],
+        );
+        let out = workon(&setup, &["feat/a"]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            stdout(&out).contains("--from origin/feat/a"),
+            "{}",
+            stdout(&out)
+        );
+        assert!(!setup.worktree("feat-a").exists());
+        let joined = workon(&setup, &["feat/a", "--from", "origin/feat/a"]);
+        assert_eq!(joined.status.code(), Some(0), "{}", stderr(&joined));
+        assert_eq!(head_of(&setup, &setup.worktree("feat-a")), theirs);
+    }
+
+    /// Git deletes ignored files without a word, and nothing else holds them.
+    #[test]
+    fn remove_keeps_the_ignored_files() {
+        let setup = remote_repo("remove_keeps_the_ignored_files");
+        let ignore = ".worktrees/\n.env\n*.key\ntarget/\n.artifacts/\n";
+        std::fs::write(setup.repo.join(".gitignore"), ignore).unwrap();
+        commit_in(&setup, &setup.repo, "more.md", "more");
+        git(
+            &setup.root,
+            &setup.repo,
+            &["push", "--quiet", "origin", "main"],
+        );
+        assert_eq!(workon(&setup, &["feat/a"]).status.code(), Some(0));
+        let path = setup.worktree("feat-a");
+        let files = [".env", "data/dev.key", ".artifacts/blocked/1.md"];
+        for file in files.iter().chain(&["target/out.bin", ".artifacts/x.log"]) {
+            let place = path.join(file);
+            std::fs::create_dir_all(place.parent().unwrap()).unwrap();
+            std::fs::write(place, "synthetic\n").unwrap();
+        }
+        git(
+            &setup.root,
+            &setup.repo,
+            &["worktree", "lock", ".worktrees/feat-a"],
+        );
+        let refused = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(refused.status.code(), Some(1), "{}", stdout(&refused));
+        assert!(files.iter().all(|file| path.join(file).is_file()));
+        git(
+            &setup.root,
+            &setup.repo,
+            &["worktree", "unlock", ".worktrees/feat-a"],
+        );
+
+        let out = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(out.status.code(), Some(0), "{}", stdout(&out));
+        assert!(!path.exists());
+        assert!(stdout(&out).contains(".env"), "{}", stdout(&out));
+        let kept = std::fs::read_dir(setup.repo.join(".worktrees/.kept")).unwrap();
+        let folders: Vec<PathBuf> = kept.map(|entry| entry.unwrap().path()).collect();
+        let full = |folder: &&PathBuf| files.iter().all(|file| folder.join(file).is_file());
+        let one = folders.iter().find(full).expect("one folder has each file");
+        assert!(!one.join("target").exists() && !one.join(".artifacts/x.log").exists());
+    }
+
+    /// The forge deleted the branch after a squash merge, and `git fetch --prune` followed.
+    #[test]
+    fn remove_accepts_work_that_a_squash_merge_took() {
+        let setup = remote_repo("remove_accepts_work_that_a_squash_merge_took");
+        let in_repo = |args: &[&str]| git(&setup.root, &setup.repo, args);
+        assert_eq!(workon(&setup, &["feat/a"]).status.code(), Some(0));
+        let path = setup.worktree("feat-a");
+        commit_in(&setup, &path, "one.md", "one");
+        commit_in(&setup, &path, "two.md", "two");
+        let out = workon(&setup, &["--remove", "feat/a"]);
+        assert!(stdout(&out).contains("run git fetch"), "{}", stdout(&out));
+        in_repo(&["merge", "--quiet", "--squash", "feat/a"]);
+        in_repo(&["commit", "--quiet", "-m", "feat: a (squashed)"]);
+        commit_in(&setup, &setup.repo, "later.md", "later");
+        in_repo(&["push", "--quiet", "origin", "main"]);
+        let removed = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(removed.status.code(), Some(0), "{}", stdout(&removed));
+        assert!(!path.exists());
+        assert_eq!(in_repo(&["branch", "--list", "feat/a"]), "feat/a");
+    }
+
+    #[test]
+    fn works_beside_a_bare_repository_and_in_a_submodule() {
+        let setup = remote_repo("works_beside_a_bare_repository_and_in_a_submodule");
+        let in_root = |args: &[&str]| git(&setup.root, &setup.root, args);
+        in_root(&["clone", "--quiet", "--bare", "origin.git", "many/.bare"]);
+        std::fs::write(setup.root.join("many/.git"), "gitdir: ./.bare\n").unwrap();
+        in_root(&["-C", "many", "worktree", "add", "--quiet", "main", "main"]);
+        in_root(&["init", "--quiet", "--template=", "super"]);
+        let local = "protocol.file.allow=always";
+        let add = ["submodule", "--quiet", "add", "../origin.git", "app"];
+        in_root(&[&["-C", "super", "-c", local][..], &add].concat());
+        for checkout in ["many/main", "super/app"] {
+            let checkout = setup.root.join(checkout);
+            let out = xtask_in(&setup, &checkout, &["workon", "feat/a"]);
+            assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+            let task = checkout.join(".worktrees/feat-a");
+            assert!(task.join("README.md").is_file(), "{}", stdout(&out));
+            let removed = xtask_in(&setup, &task, &["workon", "--remove", "feat/a"]);
+            assert_eq!(
+                removed.status.code(),
+                Some(0),
+                "{}{}",
+                stdout(&removed),
+                stderr(&removed)
+            );
+            assert!(!task.exists());
+        }
+    }
+
     #[test]
     fn list_prints_one_line_per_worktree() {
         let setup = remote_repo("list_prints_one_line_per_worktree");
@@ -457,6 +604,33 @@ mod tests {
             stdout(&out)
         );
         assert!(folder.is_dir());
+    }
+
+    /// The folder is clean then, and Git holds the unsaved edit in the data of the rebase.
+    #[test]
+    fn remove_refuses_a_stopped_rebase() {
+        let setup = remote_repo("remove_refuses_a_stopped_rebase");
+        assert_eq!(workon(&setup, &["feat/a"]).status.code(), Some(0));
+        let path = setup.worktree("feat-a");
+        commit_in(&setup, &path, "work.md", "work");
+        git(&setup.root, &path, &["push", "--quiet", "origin", "feat/a"]);
+        std::fs::write(path.join("README.md"), "unsaved\n").unwrap();
+        let stop = [
+            "rebase",
+            "--quiet",
+            "--autostash",
+            "--exec",
+            "false",
+            "HEAD~1",
+        ];
+        let mut rebase = Command::new("git");
+        isolate(&mut rebase, &setup.root);
+        let done = rebase.current_dir(&path).args(stop).output().unwrap();
+        assert!(!done.status.success(), "the rebase did not stop");
+        let out = workon(&setup, &["--remove", "feat/a"]);
+        assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+        assert!(stdout(&out).contains("rebase-merge"), "{}", stdout(&out));
+        assert!(path.is_dir());
     }
 
     #[test]

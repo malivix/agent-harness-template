@@ -59,6 +59,8 @@ static FAILED_SUMMARY: LazyLock<Regex> = LazyLock::new(|| {
         // An import error can fail a file or suite before the runner registers any tests.
         r"[ \t]*(?:Tests|Test Files)[ \t]+(?:\d+ (?:passed|skipped|todo) \| )*[1-9]\d* failed",
         r"(?: \| \d+ (?:passed|skipped|todo))* \(\d+\)|",
+        // An error outside a test, such as an unhandled rejection.
+        r"[ \t]*Tests[ \t]+[^\r\n]*\(\d+\)\r?\n[ \t]*Errors[ \t]+[1-9]\d* errors?|",
         r"[ \t]*(?:Tests|Test Suites):[ \t]+(?:\d+ (?:passed|skipped|todo), )*[1-9]\d* failed",
         r"(?:, \d+ (?:passed|skipped|todo))*, \d+ total",
         r")[ \t]*$"
@@ -184,13 +186,14 @@ mod tests {
             " Test Files  1 failed | 1 passed (2)\n Tests  1 passed (1)\n",
             "Test Suites: 1 passed, 1 total\nTests: 1 passed, 1 total\n",
             " Test Files  1 passed (1)\n Tests  1 passed (1)\n",
+            " Test Files  1 passed (1)\n Tests  1 passed (1)\n Errors  1 error\n",
         ]
         .map(|text| {
             let output = sample::output(0, text.as_bytes(), b"");
             let parsed = parse(&output, &context).unwrap();
             (parsed.examined, parsed.findings.len())
         });
-        assert_eq!(results, [(1, 1), (1, 1), (1, 0), (1, 0)]);
+        assert_eq!(results, [(1, 1), (1, 1), (1, 0), (1, 0), (1, 1)]);
     }
 
     #[test]

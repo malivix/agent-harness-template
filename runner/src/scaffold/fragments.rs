@@ -26,7 +26,8 @@ pub fn merge(path: &str, current: Option<&str>, fragment: &str) -> Result<String
     }
 }
 
-/// `current` with each non-blank `fragment` line it lacks appended, in fragment order.
+/// `current` with each non-blank `fragment` line it lacks, in fragment order, above the
+/// project's own lines.
 #[must_use]
 pub fn merge_lines(current: Option<&str>, fragment: &str) -> String {
     let current = current.unwrap_or_default();
@@ -38,14 +39,31 @@ pub fn merge_lines(current: Option<&str>, fragment: &str) -> String {
     if missing.is_empty() {
         return current.to_owned();
     }
-    let mut out = current.trim_end_matches('\n').to_owned();
-    if !out.is_empty() {
+    let added: String = missing.iter().flat_map(|line| [line, "\n"]).collect();
+    // Git takes the last rule that matches, so the project's own rules stay below the template's.
+    // A file that has the first line of the fragment was merged before: go on from there.
+    let merged_before = fragment
+        .lines()
+        .next()
+        .is_some_and(|line| have.contains(&line.trim()));
+    if !merged_before {
+        return format!("{added}{current}");
+    }
+    let wanted: Vec<&str> = fragment
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let after = have
+        .iter()
+        .rposition(|line| wanted.contains(line))
+        .map_or(0, |at| at + 1);
+    let mut out: String = current.split_inclusive('\n').take(after).collect();
+    if !out.ends_with('\n') {
         out.push('\n');
     }
-    for line in missing {
-        out.push_str(line);
-        out.push('\n');
-    }
+    out.push_str(&added);
+    out.extend(current.split_inclusive('\n').skip(after));
     out
 }
 
@@ -179,9 +197,14 @@ mod tests {
     #[test]
     fn lines_merge_once() {
         let once = merge_lines(Some("target/\n.env\n"), "# rust\ntarget/\n*.snap\n");
-        assert_eq!(once, "target/\n.env\n# rust\n*.snap\n");
+        assert_eq!(once, "# rust\n*.snap\ntarget/\n.env\n");
         assert_eq!(merge_lines(Some(&once), "# rust\ntarget/\n*.snap\n"), once);
         assert_eq!(merge_lines(None, "a\n"), "a\n");
+        // A line that a later template adds goes to the others, also above the project's rules.
+        let own = "# rust\n*.snap\n!keep.snap\n";
+        let later = merge_lines(Some(own), "# rust\n*.snap\n*.tmp\n");
+        assert_eq!(later, "# rust\n*.snap\n*.tmp\n!keep.snap\n");
+        assert_eq!(merge_lines(Some("# rust"), "# rust\na\n"), "# rust\na\n");
     }
 
     #[test]

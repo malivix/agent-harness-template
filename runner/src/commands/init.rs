@@ -519,7 +519,17 @@ fn project_text(
         return Ok((ProjectFile::Kept, crate::config::read(&path)?));
     }
     let template = crate::config::read(&source.template().join(PROJECT))?;
-    let text = project_file::render(&template, settings, &merged.seeds);
+    let mut text = project_file::render(&template, settings, &merged.seeds);
+    // GitHub reads the first of these files only, so sync writes into the one the project has.
+    let mut owners = crate::config::project::Project::default().forge.codeowners;
+    if let Some(at) = owners.iter().position(|name| present(&root.join(name)))
+        && at > 0
+    {
+        owners.swap(0, at);
+        let list: Vec<String> = owners.iter().map(|name| format!("{name:?}")).collect();
+        let list = format!("[{}]", list.join(", "));
+        text = crate::scaffold::toml_text::set_key(&text, "forge", "codeowners", &list);
+    }
     Ok((ProjectFile::New, text))
 }
 
@@ -618,7 +628,8 @@ fn sync_and_lock(root: &Path, lock: &mut Lock) -> Result<Vec<String>, HarnessErr
     // An existing CI workflow is the project's own: it stays, and the generated copy goes next
     // to it (finding 10). The lock records the generated text, so a later sync replaces the
     // file only once it holds that text.
-    let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::KeepExisting)?;
+    let done = crate::sync::write_guarded(root, &outputs, crate::sync::Prior::KeepExisting)
+        .inspect_err(|_| crate::sync::say_notes(&notes))?;
     for output in &outputs {
         lock.set(crate::scaffold::upgrade::generated(
             &output.path,

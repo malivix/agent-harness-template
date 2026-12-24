@@ -178,8 +178,13 @@ tool = "sh"
         assert!(!names.contains("feat-"), "{names}");
         let trees = setup.git(&setup.repo, &["worktree", "list"]);
         assert!(trees.contains(".worktrees/away"), "{trees}");
-        // The bookmark stays, so the name is taken.
+        // The bookmark stays, so the name is taken, and the task can go on.
         setup.harness(1, &setup.repo, &["workon", "feat/a"]);
+        let again = setup.workon(&["feat/a", "--from", "feat/a"]);
+        let text = std::fs::read_to_string(again.join("src/a.txt")).unwrap();
+        assert_eq!(text, "two\n");
+        let here = setup.jj(&again, &["log", "--no-graph", "-r", "@", "-T", "bookmarks"]);
+        assert!(here.contains("feat/a"), "{here}");
     }
 
     /// Git alone would remove the folder and leave a workspace that blocks the name in jj.
@@ -257,7 +262,7 @@ tool = "sh"
     /// The forge squashed the branch and deleted it, and another session fetched. jj then drops
     /// the pushed commit, and the task folder is stale.
     #[test]
-    fn a_merged_task_names_the_way_out() {
+    fn a_merged_task_can_go() {
         let Some(setup) = Setup::new() else { return };
         let folder = setup.task("feat/a");
         setup.jj(&folder, &["git", "push", "-b", "feat/a"]);
@@ -267,11 +272,7 @@ tool = "sh"
         setup.git(&folder, &forge);
         setup.jj(&setup.repo, &["git", "fetch"]);
 
-        let remove = ["workon", "--remove", "feat/a"];
-        let out = setup.harness(1, &setup.repo, &remove);
-        assert!(out.contains("jj workspace update-stale"), "{out}");
-        setup.jj(&folder, &["workspace", "update-stale"]);
-        setup.harness(0, &setup.repo, &remove);
+        setup.harness(0, &setup.repo, &["workon", "--remove", "feat/a"]);
         assert!(!folder.exists());
     }
 

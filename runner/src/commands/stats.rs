@@ -127,21 +127,29 @@ struct Change {
     time: u64,
     /// The subject. For a merge commit, the title of the pull request in its body.
     title: String,
-    /// The commit that the text names: `This reverts commit 1a2b3c`.
-    undone: Option<String>,
+    /// The commits that the text names: `This reverts commit 1a2b3c`.
+    undone: Vec<String>,
     repair: bool,
     /// The files that are not Markdown. A change of text alone has none.
     code: Vec<String>,
 }
 
 impl Change {
-    /// True when `old` is the change that this revert names, by its commit or by its title.
-    fn names(&self, old: &Self) -> bool {
-        match (&self.undone, reverted(&self.title)) {
-            (Some(id), _) if old.id.starts_with(id.as_str()) => true,
-            (_, Some(title)) => plain(title) == plain(&old.title),
-            _ => false,
+    /// Those of the `older` changes that this repair names: by their commits, else one by its
+    /// title. Two changes can have the same title, so a title with its number comes first.
+    fn names<'a>(&self, older: &'a [Self]) -> Vec<&'a Self> {
+        let is_named = |old: &&Self| self.undone.iter().any(|id| old.id.starts_with(id));
+        let named: Vec<&Self> = older.iter().filter(is_named).collect();
+        if !named.is_empty() {
+            return named;
         }
+        let Some(title) = reverted(&self.title) else {
+            return Vec::new();
+        };
+        let same = older.iter().find(|old| old.title == title);
+        same.or_else(|| older.iter().find(|old| is_same(title, &old.title)))
+            .into_iter()
+            .collect()
     }
 }
 
@@ -155,11 +163,17 @@ fn reverted(title: &str) -> Option<&str> {
     kind.eq_ignore_ascii_case("revert").then_some(text)
 }
 
-/// `title` without the number of its pull request: `feat: a (#2)`.
-fn plain(title: &str) -> &str {
-    match title.rsplit_once(" (#") {
-        Some((text, number)) if number.trim_end_matches(')').parse::<u64>().is_ok() => text,
-        _ => title,
+/// True for `feat: a` and `feat: a (#2)`, but not for two titles with different numbers.
+fn is_same(one: &str, two: &str) -> bool {
+    let split = |title: &str| {
+        let (text, number) = title.strip_suffix(')')?.rsplit_once(" (#")?;
+        Some((text.to_owned(), number.parse::<u64>().ok()?))
+    };
+    match (split(one), split(two)) {
+        (Some(one), Some(two)) => one == two,
+        (Some((text, _)), None) => text == two,
+        (None, Some((text, _))) => text == one,
+        (None, None) => one == two,
     }
 }
 
@@ -193,13 +207,17 @@ impl Merged {
             if !repair.repair {
                 continue;
             }
-            // Each line of a revert goes back, so one line is enough.
-            let is_revert = reverted(&repair.title).is_some();
-            let enough = if is_revert { 1 } else { MIN_LINES };
-            let named = changes[at..].iter().find(|old| repair.names(old));
-            let ids = match named.filter(|_| is_revert) {
-                Some(change) => BTreeMap::from([(change.id.clone(), enough)]),
-                None => blamed(repo, repair),
+            let named = repair.names(&changes[at + 1..]);
+            let ids = if named.is_empty() {
+                blamed(repo, repair)
+            } else {
+                let ids = named.iter().map(|change| change.id.clone());
+                ids.map(|id| (id, MIN_LINES)).collect()
+            };
+            // A revert can be one line long. It undoes the change that wrote most of its lines.
+            let enough = match reverted(&repair.title) {
+                Some(_) if named.is_empty() => ids.values().sum::<usize>().div_ceil(2),
+                _ => MIN_LINES,
             };
             for (id, count) in ids {
                 if let Some(change) = settled.get(id.as_str())
@@ -262,12 +280,19 @@ fn change(text: &str) -> Option<Change> {
         let words = ["fix", "fixes", "bugfix", "hotfix"];
         words.iter().any(|known| word.eq_ignore_ascii_case(known))
     };
-    // A merge has two parents. A change can also be called `Merge the two parsers`.
     let (id, parent) = (ids.next()?, ids.next().unwrap_or_default());
-    let is_merge = ids.next().is_some();
+    // A subject that Git, GitHub, GitLab or Bitbucket wrote. A merge can also have its own title.
+    let generated = [
+        "Merge pull request #",
+        "Merge branch",
+        "Merge remote-tracking",
+    ];
+    let is_merge = subject.starts_with("Merged in ")
+        || (ids.next().is_some() && generated.iter().any(|start| subject.starts_with(start)));
     let undone = message
-        .split_once("This reverts commit ")
-        .and_then(|(_, after)| after.split(|end: char| !end.is_ascii_hexdigit()).next())
+        .split("This reverts commit ")
+        .skip(1)
+        .filter_map(|after| after.split(|end: char| !end.is_ascii_hexdigit()).next())
         .filter(|commit| commit.len() >= 7);
     let title = lines.next().filter(|_| is_merge).unwrap_or(subject);
     let kind = title.split(|end: char| !end.is_ascii_alphabetic()).next();
@@ -281,7 +306,7 @@ fn change(text: &str) -> Option<Change> {
         parent: parent.to_owned(),
         time: time.parse().ok()?,
         title: title.to_owned(),
-        undone: undone.map(str::to_owned),
+        undone: undone.map(str::to_owned).collect(),
         repair,
         code: files
             .lines()
@@ -457,6 +482,14 @@ mod tests {
             ("revert: feat: a\n", true, Some("feat: a")),
             ("Revert button in the editor\n", false, None),
             ("Merge the two parsers (#7)\n\nFixes #7\n", false, None),
+            // GitHub can also give a merge the title of the pull request.
+            ("fix: thing (#7)\n\nWhat it does\n", true, None),
+            ("feat: next (#7)\n\nFixes #7\n", false, None),
+            (
+                "Revert \"feat: a\" (#9)\n\nReverts o/x#7\n",
+                true,
+                Some("feat: a"),
+            ),
             ("Merge pull request #2 from o/x\n\nfix: y\n", true, None),
             (
                 "Merge pull request #2 from o/fix/x\n\nfeat: y\n",
@@ -480,10 +513,7 @@ mod tests {
             ("fixture: z\n", false, None),
             ("feat: fix\n", false, None),
         ] {
-            let is_merge = message.starts_with("Merge ") && !message.contains("(#7)")
-                || message.starts_with("Merged in");
-            let parents = if is_merge { "a b c" } else { "a b" };
-            let found = change(&format!("{parents}\t1\t{message}\u{1}\na b.rs\n")).unwrap();
+            let found = change(&format!("a b c\t1\t{message}\u{1}\na b.rs\n")).unwrap();
             assert_eq!(
                 (found.repair, reverted(&found.title)),
                 (repair, reverts),
@@ -491,6 +521,15 @@ mod tests {
             );
             assert_eq!(found.code, ["a b.rs"]);
         }
+    }
+
+    /// The changes that the merged changes of `fixture` repaired.
+    fn repaired(fixture: &Fixture) -> Vec<String> {
+        let found = changes(fixture.root(), None);
+        let mut merged = Merged::default();
+        merged.add(fixture.root(), &found, found[0].time + FIX_WINDOW);
+        let rows = merged.changes.repaired.into_iter();
+        rows.map(|(_, id)| id).collect()
     }
 
     /// A revert counts for the change that it names, in each form, also when it only adds lines.
@@ -503,32 +542,57 @@ mod tests {
         fixture.write("a.rs", "one\n");
         let less = fixture.commit("feat: b (#1)");
         fixture.write("a.rs", "one\n\n");
+        let same = fixture.commit("feat: b (#5)");
+        fixture.write("a.rs", "one\n\n\n");
         fixture.commit("feat: b and more");
-        for title in [
-            "Revert \"feat: b\" (#2)".to_owned(),
-            "revert: feat: b".to_owned(),
-            "revert(a): feat: b (#1)".to_owned(),
-            format!("revert(a): drop it\n\nThis reverts commit {less}."),
+        let both = BTreeSet::from([less.clone(), same.clone()]);
+        let one = |id: &String| BTreeSet::from([id.clone()]);
+        for (title, wanted) in [
+            // The newest of two changes with one title, unless the number says which.
+            ("Revert \"feat: b\" (#6)".to_owned(), one(&same)),
+            ("revert: feat: b".to_owned(), one(&same)),
+            ("Revert \"feat: b (#1)\" (#6)".to_owned(), one(&less)),
+            ("revert(a): feat: b (#1)".to_owned(), one(&less)),
+            (
+                format!("Revert \"feat: b\"\n\nThis reverts commit {less}."),
+                one(&less),
+            ),
+            (
+                format!(
+                    "revert(a): drop it\n\nThis reverts commit {less}.\n\
+                     This reverts commit {same}."
+                ),
+                both,
+            ),
         ] {
-            let mut merged = Merged::default();
             fixture.write("a.rs", "one\ntwo\nthree\nfour\n");
             fixture.commit(&title);
-            let found = changes(fixture.root(), None);
-            merged.add(fixture.root(), &found, found[0].time + FIX_WINDOW);
-            let ids: Vec<_> = merged.changes.repaired.iter().map(|(_, id)| id).collect();
-            assert_eq!(ids, [&less], "{title}");
+            let found: BTreeSet<String> = repaired(&fixture).into_iter().collect();
+            assert_eq!(found, wanted, "{title}");
             fixture.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
         }
-        // No commit and no title: the one line that goes back tells it.
+    }
+
+    /// Without a commit and a title, a revert undoes the change that wrote most of its lines.
+    #[test]
+    fn a_revert_without_a_name_counts_by_its_lines() {
+        let fixture = Fixture::new("stats_revert_lines");
+        fixture.git_init();
+        fixture.write("a.rs", "one\n");
+        fixture.commit("feat: a");
         fixture.write("a.rs", "one\n2\n");
-        let line = fixture.commit("feat: c");
-        fixture.write("a.rs", "one\n\n");
+        let line = fixture.commit("feat: b");
+        fixture.write("a.rs", "one\n");
         fixture.commit("revert(a): the number");
-        let found = changes(fixture.root(), None);
-        let mut merged = Merged::default();
-        merged.add(fixture.root(), &found, found[0].time + FIX_WINDOW);
-        let ids: Vec<_> = merged.changes.repaired.iter().map(|(_, id)| id).collect();
-        assert_eq!(ids, [&line]);
+        assert_eq!(repaired(&fixture), [line.as_str()]);
+        fixture.write("a.rs", "one\n2\n3\n4\n5\n");
+        let search = fixture.commit("feat: search");
+        fixture.write("a.rs", "one\n2\nthree\n4\n5\n");
+        fixture.commit("refactor: names");
+        fixture.write("a.rs", "one\n");
+        fixture.commit("revert(a): drop the search");
+        let found: BTreeSet<String> = repaired(&fixture).into_iter().collect();
+        assert_eq!(found, BTreeSet::from([line, search]));
     }
 
     /// The commits of a topic branch are not merged yet.

@@ -28,4 +28,4 @@ Read them with `gh pr view <number> --comments` and `gh api repos/{owner}/{repo}
 
 ## Report
 
-Use the report lines of `AGENTS.md`. **Checked** names the reviewed commit and the number of findings you fixed. Name each finding that stays open under **Not checked** or **Decide**, with the reason.
+Use the report lines of `AGENTS.md`. **Checked** also names the reviewed commit and the number of findings you fixed. Name each finding that stays open under **Not checked** or **Decide**, with the reason.

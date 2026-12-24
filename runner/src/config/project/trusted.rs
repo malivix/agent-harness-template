@@ -215,9 +215,13 @@ fn resolve_ci(
         Project::parse(text, &named)?;
     }
     let keep = &with_one_pr(&base, keep)[..];
-    let mut current = overlay(head, &base, keep);
-    // A branch can remove a setting that nothing reads.
-    current.1.retain(|name| !super::unused::is_unused(name));
+    let compare = |trusted: &toml::Table| {
+        let mut found = overlay(head, trusted, keep);
+        // A branch can remove a setting that nothing reads.
+        found.1.retain(|name| !super::unused::is_unused(name));
+        found
+    };
+    let current = compare(&base);
     if current.1.is_empty() {
         return Ok(current);
     }
@@ -257,7 +261,7 @@ fn resolve_ci(
             .ok_or_else(mismatch)?
             .insert(key, value);
     }
-    let next = overlay(head, &base, keep);
+    let next = compare(&base);
     if !next.1.is_empty() {
         return Err(mismatch());
     }

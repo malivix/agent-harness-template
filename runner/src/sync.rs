@@ -815,6 +815,21 @@ mod tests {
         assert_eq!(drift(root, &render(root).unwrap()), Vec::<String>::new());
     }
 
+    /// The branch that applies a proposal can also remove a setting that nothing reads.
+    #[test]
+    fn next_ci_applies_while_an_unused_setting_goes() {
+        let (active, staged, target) = make_migration();
+        let unused = staged.replace("[forge]\n", "[forge]\nrulesets = ['main']\n");
+        let fixture = sync_main("next_ci_unused", &active);
+        fixture.write(PROJECT_FILE, &unused);
+        fixture.commit("propose");
+        fixture.git(&["switch", "-qc", "activate"]);
+        fixture.write(PROJECT_FILE, &target);
+        let next = render_held(fixture.root(), None).unwrap();
+        assert_eq!(next.runner_pin, Some("b".repeat(64)));
+        assert_eq!(next.held, Vec::<String>::new());
+    }
+
     #[test]
     fn next_ci_needs_an_exact_proposal_at_the_merge_base() {
         let (active, staged, target) = make_migration();

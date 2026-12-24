@@ -18,6 +18,50 @@ pub fn branch_exists(root: &Path, branch: &str) -> Result<bool, HarnessError> {
     Ok(resolve(root, &format!("refs/heads/{branch}"))?.is_some())
 }
 
+/// The remote-tracking branch with the name `branch`, such as `origin/feat/a`.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or fails.
+pub fn remote_branch(root: &Path, branch: &str) -> Result<Option<String>, HarnessError> {
+    let place = format!("refs/remotes/*/{branch}");
+    let args = ["for-each-ref", "--count=1", "--format=%(refname)", &place];
+    let text = run_ok(root, &args)?;
+    Ok(text.trim().strip_prefix("refs/remotes/").map(str::to_owned))
+}
+
+/// Whether a merge of `HEAD` at `dir` into `target` would change nothing, as after a squash
+/// merge. False when git cannot tell: a conflict, or git before 2.38.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run or `target` names no commit.
+pub fn adds_nothing_to(dir: &Path, target: &str) -> Result<bool, HarnessError> {
+    let merged = run_hookless(dir, &["merge-tree", "--write-tree", target, "HEAD"])?;
+    let tree = run_ok(dir, &["rev-parse", &format!("{target}^{{tree}}")])?;
+    let text = String::from_utf8_lossy(&merged.stdout);
+    Ok(merged.status.success() && text.trim() == tree.trim())
+}
+
+/// Runs `git worktree add --end-of-options <path> <branch>` in `root`, with no hook, for a
+/// branch that exists. Git refuses when another worktree has it checked out.
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when git cannot run.
+pub fn reopen(root: &Path, branch: &str, path: &Path) -> Result<Result<(), String>, HarnessError> {
+    let path_text = path.to_string_lossy();
+    let args = [
+        "worktree",
+        "add",
+        "--quiet",
+        "--end-of-options",
+        &path_text,
+        branch,
+    ];
+    Ok(refusal_of(&run_hookless(root, &args)?))
+}
+
 /// Runs `git worktree add --no-track -b <branch> --end-of-options <path> <start>` in `root`,
 /// with no hook.
 ///

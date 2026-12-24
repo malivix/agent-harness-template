@@ -97,9 +97,21 @@ fn workspace_of(path: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// Makes the workspace `path` with a new change on `start`, and the bookmark `name` on that
-/// change, so that the first `jj commit` keeps it.
-pub(crate) fn add(root: &Path, name: &str, path: &Path, start: &str) -> Answer<()> {
+/// Whether [`add`] makes the bookmark or moves the one that a removed workspace left.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bookmark {
+    New,
+    Kept,
+}
+
+/// Makes the workspace `path` with a new change on `start`, and puts the bookmark `name` on
+/// that change, so that the first `jj commit` keeps it.
+pub(crate) fn add(
+    root: &Path,
+    (name, bookmark): (&str, Bookmark),
+    path: &Path,
+    start: &str,
+) -> Answer<()> {
     let parent = path.parent().unwrap_or(root);
     if let Err(error) = std::fs::create_dir_all(parent) {
         return Ok(Err(format!("cannot make {}: {error}", parent.display())));
@@ -115,7 +127,11 @@ pub(crate) fn add(root: &Path, name: &str, path: &Path, start: &str) -> Answer<(
     }
     // The quotes let jj read each character that a name can have.
     let quoted = format!("\"{name}\"");
-    let mut marked = run(path, &["bookmark", "create", &quoted, "-r", "@"])?;
+    let (put, to) = match bookmark {
+        Bookmark::New => ("create", "--revision=@"),
+        Bookmark::Kept => ("move", "--to=@"),
+    };
+    let mut marked = run(path, &["bookmark", put, &quoted, to])?;
     // jj only warns when Git cannot hold the name, as `feat/a` beside a branch `feat`.
     if let Ok((_, said)) = &marked
         && !worktree::branch_exists(root, name)?

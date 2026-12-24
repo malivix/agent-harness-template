@@ -50,7 +50,9 @@ harness workon --remove [<repo>] <type>/<name>
 
 - A name matches `^(<types>)/[a-z0-9][a-z0-9._-]*$` with the fixed types `feat|fix|chore|docs|refactor|test|perf|ci|build`.
 - The start is `--from`, else `origin/<default_branch>`, else the local default branch.
-- `--remove` keeps the branch and refuses local edits or unpushed commits.
+- `workon` refuses a name that a local or remote branch has. To continue that branch, give it as the start: `harness workon feat/a --from feat/a`, or `--from origin/feat/a`.
+- `--remove` keeps the branch. It refuses local edits, and commits that no remote and no default branch hold, unless a merge into the default branch would change nothing, as after a squash merge.
+- `--remove` moves single ignored files, such as `.env`, and the `harness blocked` reports to `.worktrees/.kept/`. A folder that Git ignores as a whole, such as `target/`, goes.
 - `[workspace] workon_setup` of the default branch runs in the new worktree for at most 600 s. A failure only warns. Read `.artifacts/workon/setup.log`.
 
 ### 3.3 verify fast and verify full

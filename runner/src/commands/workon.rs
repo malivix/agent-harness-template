@@ -66,6 +66,16 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         return workspace::run(&root, args);
     }
     let action = parse(args)?;
+    // Git would answer for the repository around such a project.
+    if let Some(root) = std::env::current_dir()
+        .ok()
+        .and_then(|here| repo::no_vcs_root(&here))
+    {
+        return Ok(failed(format!(
+            "workon: {} has no version control; edit it in place",
+            root.display()
+        )));
+    }
     let root = repo::main_checkout()?;
     match action {
         Action::Create { branch, from } => create(&root, &branch, from),
@@ -128,29 +138,58 @@ fn create_at(
     path: &Path,
 ) -> Result<Report, HarnessError> {
     let full = branch.full();
-    if worktree::branch_exists(root, &full)? {
+    let shown = path.display();
+    let exists = worktree::branch_exists(root, &full)?;
+    let continues = exists && from.as_deref() == Some(&full);
+    if exists && !continues {
+        let way = if path.exists() {
+            format!("continue it in {shown}")
+        } else {
+            format!("continue it with --from {full}")
+        };
         return Ok(failed(format!(
-            "workon: branch `{full}` exists already; pick another name"
+            "workon: branch `{full}` exists already; pick another name, or {way}"
         )));
     }
     if path.exists() {
         return Ok(failed(format!(
-            "workon: {} exists already; pick another name",
-            path.display()
+            "workon: {shown} exists already; work there, or pick another name"
+        )));
+    }
+    // Without this, a push with a lease could remove the work of somebody else.
+    if let Some(remote) = worktree::remote_branch(root, &full)?.filter(|_| !exists)
+        && from.as_ref() != Some(&remote)
+    {
+        return Ok(failed(format!(
+            "workon: a remote has the branch `{full}`; pick another name, or continue it with \
+             --from {remote}"
         )));
     }
     let start = start_of(root, from)?;
     // `git worktree add` can read half-written files of another one, or of a removal, and fail.
     let lock = git::lock_worktrees(root)?;
     if jj::is_workspace(root) {
-        if let Err(text) = jj::add(root, &full, path, &start)? {
+        let bookmark = if continues {
+            jj::Bookmark::Kept
+        } else {
+            jj::Bookmark::New
+        };
+        if let Err(text) = jj::add(root, (&full, bookmark), path, &start)? {
             return Ok(failed(format!("workon: {text}")));
         }
-    } else if let Err(text) = worktree::add(root, &full, path, &start)? {
+    } else if let Err(text) = if continues {
+        worktree::reopen(root, &full, path)?
+    } else {
+        worktree::add(root, &full, path, &start)?
+    } {
         return Ok(failed(format!("workon: git worktree add refused: {text}")));
     }
     drop(lock);
-    let mut lines = vec![format!("workon: created branch {full} from {start}")];
+    let mut lines = vec![if continues {
+        format!("workon: continues branch {full}")
+    } else {
+        format!("workon: created branch {full} from {start}")
+    }];
     lines.extend(run_setup(root, path));
     lines.push(path.display().to_string());
     Ok(Report {
@@ -279,6 +318,15 @@ fn remove(root: &Path, branch: &BranchName) -> Result<Report, HarnessError> {
     remove_at(root, branch, &worktree_path(root, branch))
 }
 
+/// What Git keeps while an operation is stopped. A rebase can hold unsaved edits in there.
+const UNFINISHED: &[&str] = &[
+    "rebase-merge",
+    "rebase-apply",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+];
+
 /// [`remove`] for the worktree at `path`.
 fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, HarnessError> {
     let shown = path.display();
@@ -291,24 +339,46 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
             "workon: {shown} has uncommitted changes; commit them or drop them first"
         )));
     }
-    let unheld = worktree::unheld_commits(path, &default_branch(root)?)?;
-    if unheld > 0 {
+    let own = git::own_dir(path)?;
+    if let Some(name) = UNFINISHED.iter().find(|name| own.join(name).exists()) {
+        return Ok(failed(format!(
+            "workon: {shown} is in the middle of a Git operation ({name}); finish it or abort it \
+             first"
+        )));
+    }
+    let default = default_branch(root)?;
+    let unheld = worktree::unheld_commits(path, &default)?;
+    // A squash merge gives the default branch the changes, not the commits.
+    let merged = git::branch_commit(root, &default)?
+        .map(|target| worktree::adds_nothing_to(path, &target))
+        .transpose()?;
+    if unheld > 0 && merged != Some(true) {
         // A fetch in jj also forgets the remote branch that a merge deleted.
-        let merged = if in_jj {
+        let way = if in_jj {
             ". If they are merged, run jj workspace update-stale in it, then repeat this"
         } else {
-            ""
+            ". If they are merged, run git fetch, then repeat this"
         };
         return Ok(failed(format!(
             "workon: {shown} has {unheld} commit(s) that no remote and no default branch hold; \
-             push the branch first{merged}"
+             push the branch first{way}"
         )));
     }
     let _lock = git::lock_worktrees(root)?;
     if in_jj && let Err(text) = jj::answers(root)? {
         return Ok(failed(format!("workon: {text}")));
     }
+    let kept = match Kept::take(path) {
+        Ok(kept) => kept,
+        Err(error) => {
+            return Ok(failed(format!(
+                "workon: nothing removed, because the ignored files of {shown} cannot be kept: \
+                 {error}"
+            )));
+        }
+    };
     if let Err(text) = worktree::remove(root, path)? {
+        kept.put_back(path);
         return Ok(failed(format!(
             "workon: git worktree remove refused: {text}"
         )));
@@ -316,13 +386,88 @@ fn remove_at(root: &Path, branch: &BranchName, path: &Path) -> Result<Report, Ha
     if in_jj && let Err(text) = jj::forget(root, path)? {
         return Ok(failed(format!("workon: {text}")));
     }
+    let mut lines = vec![format!(
+        "workon: removed {shown}; branch {} kept",
+        branch.full()
+    )];
+    if !kept.files.is_empty() {
+        lines.push(format!(
+            "workon: moved {} ignored file(s) to {}: {}",
+            kept.files.len(),
+            kept.folder.display(),
+            kept.shown()
+        ));
+    }
     Ok(Report {
-        lines: vec![format!(
-            "workon: removed {shown}; branch {} kept",
-            branch.full()
-        )],
+        lines,
         code: ExitCode::Success,
     })
+}
+
+/// The ignored files of a task folder, moved to `.kept/` beside it. Git deletes them without a
+/// word, and a `.env` or a note can be the only copy.
+///
+/// A folder that is ignored as a whole, such as `target/`, goes with the task folder. The
+/// reports of `harness blocked` are the exception.
+struct Kept {
+    folder: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+impl Kept {
+    /// Moves the files out of the task folder `path`. An error leaves each file in its place.
+    fn take(path: &Path) -> Result<Self, HarnessError> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let folder = format!("{name}-{}", crate::clock::utc_stamp(crate::clock::now()));
+        let beside = path.parent().unwrap_or(path).join(".kept");
+        let mut kept = Self {
+            folder: beside.join(folder),
+            files: Vec::new(),
+        };
+        let reports = PathBuf::from(".artifacts/blocked");
+        let found = git::ignored(path)?.into_iter();
+        let files = found.filter(|file| {
+            let place = path.join(file);
+            place.is_symlink() || !place.is_dir()
+        });
+        let reports = path.join(&reports).is_dir().then_some(reports);
+        for file in files.chain(reports) {
+            if let Err(error) = move_file(&path.join(&file), &kept.folder.join(&file)) {
+                kept.put_back(path);
+                return Err(HarnessError::Environment {
+                    what: format!("cannot move {}: {error}", file.display()),
+                    install: "check the folder permissions".to_owned(),
+                });
+            }
+            kept.files.push(file);
+        }
+        Ok(kept)
+    }
+
+    fn put_back(&self, path: &Path) {
+        for file in &self.files {
+            drop(move_file(&self.folder.join(file), &path.join(file)));
+        }
+    }
+
+    /// The first names, so that one line stays short.
+    fn shown(&self) -> String {
+        let names: Vec<String> = self
+            .files
+            .iter()
+            .take(5)
+            .map(|file| file.display().to_string())
+            .collect();
+        let more = if self.files.len() > 5 { ", …" } else { "" };
+        format!("{}{more}", names.join(", "))
+    }
+}
+
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::rename(from, to)
 }
 
 #[cfg(test)]

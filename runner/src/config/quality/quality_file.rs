@@ -1,5 +1,6 @@
 //! The `QualityFile` type of the `quality` module, in its own file (CODE-13).
 
+use crate::config::gates::GatesFile;
 use crate::exit::HarnessError;
 use std::path::{Path, PathBuf};
 
@@ -22,6 +23,32 @@ impl QualityFile {
     pub fn load(root: &Path) -> Result<Self, HarnessError> {
         let path = root.join("harness").join("quality.toml");
         Self::parse(&crate::config::read(&path)?, &path)
+    }
+
+    /// Refuses a step that only reports while one of its measures says that it gates. Its
+    /// findings would never fail a run, and nothing would show that.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HarnessError::Config`] for the first such row.
+    pub(crate) fn check_report_steps(&self, gates: &GatesFile) -> Result<(), HarnessError> {
+        let steps = [&gates.fast, &gates.full, &gates.scheduled];
+        let mut reports = steps.into_iter().flatten().filter(|step| step.report_only);
+        let found = reports.find_map(|step| {
+            let gating = |row: &&QualityRow| row.step == step.id && row.stage == Stage::Gate;
+            self.rows.iter().find(gating)
+        });
+        found.map_or(Ok(()), |row| {
+            Err(HarnessError::Config {
+                path: PathBuf::from("harness/gates.toml"),
+                line: None,
+                message: format!(
+                    "step `{}` has `report_only = true`, but its {} row in harness/quality.toml \
+                     has stage `gate`. Remove `report_only`, or give the row stage `report`",
+                    row.step, row.qm
+                ),
+            })
+        })
     }
 
     /// Parses and checks the text of a quality file.

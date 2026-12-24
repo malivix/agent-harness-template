@@ -38,6 +38,7 @@ fn with_context(
 ) -> Result<Report, HarnessError> {
     let root = repo::toplevel()?;
     let gates = GatesFile::load(&root)?;
+    crate::config::quality::QualityFile::load(&root)?.check_report_steps(&gates)?;
     let project = Project::load(&root)?;
     let (merge_base, changed) = if crate::vcs::is_git(&root, &project) {
         let merge_base = git::merge_base(&root, &gates.default_branch)?;

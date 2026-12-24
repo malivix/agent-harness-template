@@ -543,6 +543,22 @@ fn report_row_nonzero_exit_with_findings_reports() {
     assert_eq!(row.kind, RowKind::Report);
 }
 
+/// An audit that found something, or that could not run, must not look like a pass.
+#[test]
+fn a_green_run_shows_what_a_report_step_found() {
+    let findings = vec![finding("QM-50"); 5];
+    let rows = quality("report");
+    let found = row_for(&report_step(), &exited(Some(1), 5, findings), &rows, &[]);
+    let clean = row_for(&report_step(), &exited(Some(0), 5, Vec::new()), &rows, &[]);
+    let (lines, code) = render(&[found, clean], Path::new("logs"));
+    assert_eq!(code, ExitCode::Success);
+    assert!(lines[0].contains("5 findings"), "{lines:?}");
+    assert_eq!(lines.len(), 1 + REPORT_ROW_SHOWN + 2, "{lines:?}");
+    let last = lines.last().unwrap();
+    assert!(last.starts_with("1 passed, 0 failed"), "{last}");
+    assert!(last.contains(", 1 with findings to read."), "{last}");
+}
+
 #[test]
 fn cut_always_keeps_line_zero() {
     let mut lines = vec!["FAIL      demo: header".to_owned()];

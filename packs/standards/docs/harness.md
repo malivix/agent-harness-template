@@ -83,7 +83,7 @@ A second run in one checkout waits for `.artifacts/verify.lock`. Do not delete i
 | UNKNOWN | The step has inputs but examined none. Fails the run |
 | DEFER | `defer_to_ci = true` without `--ci` |
 | SKIP | No matching change, or no version control |
-| REPORT | `report_only = true` and the check finished |
+| REPORT | `report_only = true` and the check finished. The output shows its first findings, and the last line counts it apart from the passes. An audit without network ends here too, so read the log. |
 | GATE-DIFF | The branch removed or changed a default-branch step. |
 
 ## 4. Hooks

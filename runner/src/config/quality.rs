@@ -205,6 +205,26 @@ mod tests {
         ));
     }
 
+    /// Its findings would never fail a run, and nothing would show that.
+    #[test]
+    fn a_measure_that_gates_needs_a_step_that_can_fail() {
+        let gates = |extra: &str| {
+            let step = "[[fast]]\nid = \"fmt\"\nprogram = \"x\"\nparser = \"exit-code\"\n\
+                        measure = \"QM-01\"\ntimeout_s = 30\n";
+            let head = "version = 1\n[repo]\ndefault_branch = \"main\"\n";
+            crate::config::gates::GatesFile::from_toml(&format!("{head}{step}{extra}")).unwrap()
+        };
+        let row =
+            |stage: &str| QualityFile::from_toml(&format!("{ROW}stage = \"{stage}\"\n")).unwrap();
+        row("gate").check_report_steps(&gates("")).unwrap();
+        let report = gates("report_only = true\n");
+        row("report").check_report_steps(&report).unwrap();
+        assert!(matches!(
+            row("gate").check_report_steps(&report),
+            Err(HarnessError::Config { ref message, .. }) if message.contains("`report_only = true`")
+        ));
+    }
+
     #[test]
     fn rejects_a_repeated_row() {
         let row = ROW.trim_start_matches("version = 1\n");

@@ -2,6 +2,7 @@
 //! merge-base run (harness.md).
 
 pub mod base;
+pub(crate) mod build_folder;
 pub mod cancellation;
 pub mod crates;
 pub(crate) mod failure;

@@ -34,7 +34,7 @@ use crate::verify::plan::{
 };
 use crate::verify::render::{self, Ending, Row, RowKind, StepEnd};
 use crate::verify::run_step::{self, ProgramSpec};
-use crate::verify::{GateRecord, base, crates, logs, packages};
+use crate::verify::{GateRecord, base, build_folder, crates, logs, packages};
 use crate::{git, repo, snapshot};
 
 mod base_run;
@@ -1771,11 +1771,24 @@ fn step_env(input: &RunInput<'_>, step: &Step) -> Result<run_step::Env, HarnessE
     let Action::Program { program, .. } = &step.action else {
         return Ok(env);
     };
+    let folder = step_folder(input, step);
     let env = run_step::with_program_settings(env, program);
+    let checkout = build_folder::Checkout {
+        root: input.root,
+        folder: &folder,
+        scratch: &input.context.project.scratch(input.root),
+    };
+    let own = [&step.env, &step.ci_env];
+    let own = if input.place == Place::Local {
+        &own[..1]
+    } else {
+        &own
+    };
+    let env = build_folder::separate(env, own, checkout);
     if step.tool.is_some() {
         return Ok(env);
     }
-    run_step::with_project_bins(env, (input.root, &step_folder(input, step)), program)
+    run_step::with_project_bins(env, (input.root, &folder), program)
 }
 
 /// A step that ended after the deadline becomes `FAIL timeout`, whatever it found. An

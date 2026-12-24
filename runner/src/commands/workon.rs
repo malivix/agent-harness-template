@@ -192,6 +192,13 @@ fn run_setup(root: &Path, path: &Path) -> Vec<String> {
     if let Err(error) = crate::own_paths::check(path) {
         return warn(format!("not run: {error}"));
     }
+    // The first `harness verify` there then finds what the setup built.
+    let checkout = crate::verify::build_folder::Checkout {
+        root: path,
+        folder: path,
+        scratch: &crate::config::project::scratch_of(path),
+    };
+    let env = crate::verify::build_folder::separate(env, &[], checkout);
     let logs = path.join(".artifacts").join("workon");
     if let Err(error) = std::fs::create_dir_all(&logs) {
         return warn(format!("not run: {error}"));

@@ -75,7 +75,7 @@ Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not
 | CI workflow with the same name | Keeps it and writes a `.harness-new` copy. | Rename the original. Run `harness sync`. Compare. |
 | Git hooks | Keeps them. | Do step 3 of [the owner's job](#5-the-owners-job). |
 
-An unresolved `.harness-new` copy fails the `generated-drift` check.
+An unresolved `.harness-new` copy of a workflow fails the `generated-drift` check.
 
 ## 4. How agents work in the project
 
@@ -197,16 +197,17 @@ Never make one of these numbers a target. Before you propose a new check, confir
 
 To let an agent do this, start the `upgrade-harness` skill.
 
-1. Update the template clone. In the project, run `harness workon chore/upgrade-harness`.
+1. Update the template clone and [install its runner](#2-install-the-runner): an older runner cannot read a newer template. In the project, run `harness workon chore/upgrade-harness`.
 2. Preview with `harness upgrade --from ~/src/agent-harness-template --check`. Exit 1 can mean that an upgrade is due. Read the notices on exit 0 too.
-3. If a notice asks for a new runner pin, merge that change first. Then update the branch and preview again.
-4. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
-5. Apply with the same command without `--check`.
-6. Merge each `.harness-new` file into your edited file and delete the copy.
-7. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work).
-8. Run `harness sync --check` and both tiers.
+3. If a notice names old Git hooks, the owner runs its command before the first commit. Delete the folder `.githooks` with the upgrade. A Git hook of your own that calls `harness` stops commits too, and a notice may not name it: turn that call off until step 6 is done.
+4. If a notice asks for a new runner pin, merge a pull request that changes only the keys it names, without `harness sync`. Then update the branch and preview again. Merge the upgrade soon after: in between, CI can fail on the default branch and on every other pull request.
+5. If an `add` row names a file that you deleted by accident, restore your copy first. An upgrade cannot recover lost edits.
+6. Apply with the same command without `--check`.
+7. Merge each `.harness-new` file into your edited file and delete the copy. New checks run only after you merge the copies of `gates.toml`, `quality.toml` and `tools.toml`. No check finds a forgotten copy of these three, but `harness upgrade --check` names it.
+8. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work). In a section that you keep, delete the template lines that link to a removed heading.
+9. Run `harness sync --check` and both tiers.
 
-The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, or a kept document links to it.
+The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, a kept document links to it, or it belongs to a dropped skill that stays for one of these reasons.
 
 ## 8. Customize
 

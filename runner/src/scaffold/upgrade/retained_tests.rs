@@ -117,6 +117,75 @@ fn retained_edits_keep_only_reachable_documents_even_in_cycles() {
     assert!(again.iter().all(|step| !step.action.is_drift()));
 }
 
+/// An edited skill stays, so the script that it runs stays with it.
+#[test]
+fn an_edited_skill_keeps_the_files_of_its_folder() {
+    let fixture = Fixture::new("upgrade_edited_skill");
+    let root = fixture.root();
+    let (edited, dropped) = (".agents/skills/dream", ".agents/skills/dream-old");
+    let mut files = Vec::new();
+    for folder in [edited, dropped] {
+        files.push(doc(
+            &format!("{folder}/SKILL.md"),
+            "Run `scripts/review`.\n",
+        ));
+        files.push(doc(&format!("{folder}/scripts/review"), "print()\n"));
+    }
+    let lock = install(root, &files);
+    fixture.write(&format!("{edited}/SKILL.md"), "Our own text.\n");
+    let steps = plan(root, &[], &lock).unwrap();
+    assert_eq!(
+        action(&steps, &format!("{edited}/SKILL.md")),
+        "leave-edited"
+    );
+    assert_eq!(
+        action(&steps, &format!("{edited}/scripts/review")),
+        "leave-linked"
+    );
+    for file in ["SKILL.md", "scripts/review"] {
+        assert_eq!(
+            action(&steps, &format!("{dropped}/{file}")),
+            "remove",
+            "{file}"
+        );
+    }
+}
+
+/// A skill that a document of the project links to stays, and its script stays with it.
+#[test]
+fn a_linked_skill_keeps_the_files_of_its_folder() {
+    let fixture = Fixture::new("upgrade_linked_skill");
+    let root = fixture.root();
+    let folder = ".agents/skills/dream";
+    let files = ["SKILL.md", "scripts/review"].map(|file| format!("{folder}/{file}"));
+    let lock = install(root, &files.each_ref().map(|file| doc(file, "text\n")));
+    fixture.write("notes.md", &format!("[skill]({folder}/SKILL.md)\n"));
+    let steps = plan(root, &[], &lock).unwrap();
+    for file in &files {
+        assert_eq!(action(&steps, file), "leave-linked", "{file}");
+    }
+}
+
+/// A document that stays only with its skill can link to a dropped document, which stays too.
+#[test]
+fn a_kept_skill_leaves_no_dead_link() {
+    let fixture = Fixture::new("upgrade_linked_skill_chain");
+    let root = fixture.root();
+    let files = [
+        doc("old/SKILL.md", "Read `references/a.md`.\n"),
+        doc("old/references/a.md", "[more](../../docs/more.md)\n"),
+        doc("docs/more.md", "more\n"),
+        doc("docs/unused.md", "unused\n"),
+    ];
+    let lock = install(root, &files);
+    fixture.write("notes.md", "[skill](old/SKILL.md)\n");
+    let steps = plan(root, &[], &lock).unwrap();
+    for file in &files[..3] {
+        assert_eq!(action(&steps, &file.path), "leave-linked", "{}", file.path);
+    }
+    assert_eq!(action(&steps, "docs/unused.md"), "remove");
+}
+
 #[test]
 fn a_guide_that_left_the_lock_protects_its_links_in_later_upgrades() {
     let fixture = Fixture::new("upgrade_guide_left_lock");

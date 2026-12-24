@@ -8,7 +8,7 @@ version = 1
 [project]
 name = "example"                     # shown in AGENTS.md, README.md and reports
 description = "One sentence that says what this project is."
-runner_version = "0.2.3"             # `harness doctor` reports a binary of another version
+runner_version = "0.3.0"             # `harness doctor` reports a binary of another version
 packs = ["core", "rust"]             # language packs
 
 [owner]

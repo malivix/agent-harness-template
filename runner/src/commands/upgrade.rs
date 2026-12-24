@@ -81,12 +81,25 @@ fn parse(args: &[String]) -> Result<(Option<PathBuf>, Mode), HarnessError> {
     Ok((from, mode))
 }
 
+/// Refuses a template folder of a newer version than the `running` program: that program cannot
+/// read what the newer template adds, and its own error would not name the cause.
+fn check_program(source: &str, running: &str) -> Result<(), HarnessError> {
+    if migrations::version_key(source) <= migrations::version_key(running) {
+        return Ok(());
+    }
+    Err(HarnessError::Environment {
+        what: format!("this harness is {running}, older than the template folder ({source})"),
+        install: format!("install harness {source} first, then repeat the command"),
+    })
+}
+
 /// Runs `upgrade` in the current checkout.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     let (args, packs) = parse_packs(args)?;
     let (from, mode) = parse(&args)?;
     let root = crate::repo::toplevel()?;
     let source = source::resolve(from.as_deref())?;
+    check_program(&source.version, super::verify::runner_pin::RUNNING)?;
     run_with(&root, &source, mode, &packs)
 }
 
@@ -134,24 +147,14 @@ fn run_with(
         || packs_due
         || instructions.is_due()
         || !defaults.is_empty();
-    let notice = if let Some(text) = &projected {
-        let project =
-            crate::config::project::Project::parse(text, &root.join(crate::config::project::FILE))?;
-        let pin = pin_for_project(&project, source);
-        let mut notices = policy_notice::with_project(root, source, Ok(project));
-        notices.extend(pin);
-        notices
-    } else {
-        let mut notices = policy_notice::lines(root, source);
-        notices.extend(pin_notice(root, source));
-        notices
-    };
+    let notice = notices(root, source, &lock, projected.as_deref())?;
     if mode == Mode::Check {
         let project_file = root.join(crate::config::project::FILE);
         let text = projected.map_or_else(|| crate::config::read(&project_file), Ok)?;
         let (settings, _, _) = crate::sync::render_settings(root, &text, None)?;
         lines.extend(defaults.iter().map(SeedChange::preview));
         lines.extend(pending_copy_notice(root, &lock));
+        lines.extend(hooks_notice(root, source, &lock));
         lines.extend(notice);
         lines.push(if let Err(error) = copies {
             format!("upgrade: {error}")
@@ -188,6 +191,28 @@ fn run_with(
         lines,
         code: ExitCode::Success,
     })
+}
+
+/// What the project itself must do for this upgrade: rules that its policy lacks and a new runner
+/// pin. `projected` is the project file as a read-only check expects it after the migrations.
+fn notices(
+    root: &Path,
+    source: &Source,
+    lock: &Lock,
+    projected: Option<&str>,
+) -> Result<Vec<String>, HarnessError> {
+    use crate::config::project::{FILE, Project};
+    let from = &lock.template_version;
+    let Some(text) = projected else {
+        let mut notices = policy_notice::lines(root, source);
+        notices.extend(pin_notice(root, source, from));
+        return Ok(notices);
+    };
+    let project = Project::parse(text, &root.join(FILE))?;
+    let pin = pin_for_project(&project, source, from);
+    let mut notices = policy_notice::with_project(root, source, Ok(project));
+    notices.extend(pin);
+    Ok(notices)
 }
 
 /// Keep project workflows, record the generated digests and write the lock last.
@@ -344,37 +369,118 @@ fn migrate_and_add(
     })
 }
 
-/// What to do when CI installs the runner from another commit than the template's: that runner
-/// would judge the files this upgrade writes. `sync` reads the pin from the merge base (ruling
-/// R-80), so the pin lands first, in its own pull request.
-fn pin_notice(root: &Path, source: &Source) -> Option<String> {
+/// What to do when CI installs another runner than the template's: that runner would judge the
+/// files this upgrade writes. `sync` reads the pin from the merge base (ruling R-80), so the pin
+/// lands first, in its own pull request. That one holds no `sync` output: the old runner still
+/// checks it and refuses files that the new runner wrote. `from` is the version of the lock.
+fn pin_notice(root: &Path, source: &Source, from: &str) -> Option<String> {
     let project = crate::config::project::Project::load(root).ok()?;
-    pin_for_project(&project, source)
+    pin_for_project(&project, source, from)
 }
 
-fn pin_for_project(project: &crate::config::project::Project, source: &Source) -> Option<String> {
-    let repo = project.harness.template_repo.trim();
-    let commit = source.published_commit()?;
-    let pinned = project.harness.runner_rev.trim() == commit;
-    let own_install = !project.ci.install_harness.trim().is_empty();
-    if repo != source.origin_url() || pinned || own_install {
+/// [`pin_notice`] for settings the caller can project in a read-only check.
+fn pin_for_project(
+    project: &crate::config::project::Project,
+    source: &Source,
+    from: &str,
+) -> Option<String> {
+    let (harness, ci, new) = (&project.harness, &project.ci, &source.version);
+    let pinned = project.project.runner_version.as_deref();
+    let pinned = pinned.unwrap_or_default().trim().trim_start_matches('v');
+    if migrations::version_key(pinned) > migrations::version_key(new) {
+        return Some(format!(
+            "upgrade: this template folder ({new}) is older than the runner that \
+             harness/project.toml pins ({pinned}); update the folder and repeat the command"
+        ));
+    }
+    let own_crate = !harness.crate_dir.trim_matches('/').is_empty();
+    let own_install = !ci.install_harness.trim().is_empty();
+    let installs = !harness.template_repo.trim().is_empty();
+    if own_crate && (own_install || !installs) {
         return None;
     }
-    // CI refuses a runner of another version than the merge base's `runner_version`.
-    let version = match project.project.runner_version.as_deref() {
-        Some(version) if version.trim().trim_start_matches('v') != source.version => {
-            format!(
-                " and runner_version = \"{}\" under [project]",
-                source.version
-            )
+    // CI refuses a runner of another version than the merge base's `runner_version`. Without
+    // one, the version that the project comes from tells whether CI installs an old runner.
+    let old = if pinned.is_empty() { from } else { pinned };
+    let due = old != new;
+    let version = due.then(|| format!("runner_version = \"{new}\" under [project]"));
+    let mut keys = Vec::new();
+    if own_install {
+        keys.extend(due.then(|| format!("install_harness under [ci], so that it installs {new}")));
+    } else if installs {
+        let rev = harness.runner_rev.trim();
+        if let Some(commit) = commit_in(&harness.template_repo, source) {
+            keys.extend(
+                (rev != commit).then(|| format!("runner_rev = \"{commit}\" under [harness]")),
+            );
+        } else if due && !rev.is_empty() {
+            // The tag of the version names the commit that this folder cannot name.
+            keys.push(format!(
+                "runner_rev = the commit of tag v{new} (git ls-remote <template_repo> \
+                 'refs/tags/v{new}^{{}}') under [harness]"
+            ));
         }
-        _ => String::new(),
-    };
+    } else if pinned.is_empty() {
+        return None;
+    } else {
+        return Some(format!(
+            "upgrade: harness/project.toml pins another runner version; set {} there",
+            version?
+        ));
+    }
+    keys.extend(version);
+    if keys.is_empty() {
+        return None;
+    }
+    if !ci.runner_fingerprint.is_empty() || !ci.runner_archive.is_empty() {
+        keys.push("the new runner's runner_fingerprint and runner_archive under [ci]".to_owned());
+    }
     Some(format!(
         "upgrade: CI installs another runner than this template's; first merge a pull request \
-         that sets runner_rev = \"{commit}\" under [harness]{version} in harness/project.toml, with \
-         what the new runner's harness sync writes. Then update this branch from the default branch, run harness sync and commit the upgrade"
+         that changes only harness/project.toml: {}. Then update this branch from the default \
+         branch, run harness sync and commit the upgrade. Until that is merged too, CI can fail \
+         on the default branch and on every other pull request",
+        keys.join(", ")
     ))
+}
+
+/// The commit of the template folder when it is a clone of `repo` and that repository has the
+/// commit. A downloaded release, a shallow clone or a clone of another repository has none.
+fn commit_in(repo: &str, source: &Source) -> Option<String> {
+    fn plain(url: &str) -> &str {
+        let url = url.trim().trim_end_matches('/');
+        url.strip_suffix(".git").unwrap_or(url)
+    }
+    if plain(repo) != plain(&source.origin_url()) {
+        return None;
+    }
+    source.published_commit()
+}
+
+/// Git hooks of an older version run this runner on the files of that version. It refuses them,
+/// so the hooks stop each commit until the upgrade is applied, also the one that sets a new pin.
+fn hooks_notice(root: &Path, source: &Source, lock: &Lock) -> Option<String> {
+    let version = migrations::version_key;
+    if version(&source.version) <= version(&lock.template_version) {
+        return None;
+    }
+    let project = crate::config::project::Project::load(root).ok()?;
+    let hooks = |checkout: &Path| {
+        super::doctor::tracked_hooks(checkout, &project)
+            .ok()
+            .flatten()
+    };
+    // A worktree shares the setting, which can name the folder of the main checkout.
+    let (scope, folder) =
+        hooks(root).or_else(|| hooks(&crate::git::main_checkout_of(root).ok()?))?;
+    let hook = std::fs::read_to_string(root.join(&folder).join("pre-commit")).ok()?;
+    hook.contains("harness verify").then(|| {
+        format!(
+            "upgrade: the Git hooks in {folder} stop each commit until the upgrade is applied; \
+             first the owner runs: {}",
+            super::doctor::unset_hooks(&scope)
+        )
+    })
 }
 
 /// A previous upgrade can leave a copy beside a local edit even after the lock

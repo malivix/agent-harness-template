@@ -321,43 +321,50 @@ fn an_unreadable_policy_never_stops_the_upgrade() {
     assert_eq!(lock.template_version, "0.2.0");
 }
 
-/// An upgrade names the commit CI must install, once, and only for the project's own template.
+/// Runs `git args` in `dir` with the settings of the test only.
+fn git_in(dir: &Path, args: &[&str]) {
+    let mut command = std::process::Command::new("git");
+    let output = crate::scaffold::source::own_repo(&mut command)
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}");
+}
+
+/// Makes `source` a clone of `url` that has the commit it returns.
+fn publish(source: &Source, url: &str) -> String {
+    git_in(&source.dir, &["init", "--quiet"]);
+    git_in(&source.dir, &["add", "-A"]);
+    git_in(&source.dir, &["commit", "--quiet", "-m", "v2"]);
+    git_in(&source.dir, &["remote", "add", "origin", url]);
+    git_in(&source.dir, &["update-ref", ORIGIN_MAIN, "HEAD"]);
+    source.published_commit().unwrap()
+}
+
+const ORIGIN_MAIN: &str = "refs/remotes/origin/main";
+
+/// Sets `[harness] key` in the project file of `app`.
+fn set_harness(fixture: &Fixture, key: &str, value: &str) {
+    let path = "harness/project.toml";
+    let value = crate::pack::render::string(value);
+    let edited = crate::scaffold::toml_text::set_key(&read(fixture, path), "harness", key, &value);
+    fixture.write(&format!("app/{path}"), &edited);
+}
+
+/// An upgrade names the commit CI must install, once.
 #[test]
 fn upgrade_names_the_runner_pin_ci_needs() {
     let fixture = Fixture::new("upgrade_runner_pin");
     let (root, v2) = v1_project_and_v2(&fixture);
-    let git_in = |dir: &std::path::Path, args: &[&str]| {
-        let mut command = std::process::Command::new("git");
-        let output = crate::scaffold::source::own_repo(&mut command)
-            .current_dir(dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{args:?}");
-    };
-    let git = |args: &[&str]| git_in(&v2.dir, args);
     let url = "https://example.test/org/template";
-    git(&["init", "--quiet"]);
-    git(&["add", "-A"]);
-    git(&["commit", "--quiet", "-m", "v2"]);
-    git(&["remote", "add", "origin", url]);
-    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    let commit = v2.published_commit().unwrap();
-    assert_eq!(super::pin_notice(&root, &v2), None, "another template repo");
+    let commit = publish(&v2, url);
+    let local = super::pin_notice(&root, &v2, "0.1.0").unwrap();
+    assert!(!local.contains("CI"), "CI installs no runner: {local}");
 
-    let set = |key: &str, value: &str| {
-        let path = "harness/project.toml";
-        let text = read(&fixture, path);
-        let edited = crate::scaffold::toml_text::set_key(
-            &text,
-            "harness",
-            key,
-            &crate::pack::render::string(value),
-        );
-        fixture.write(&format!("app/{path}"), &edited);
-    };
+    let set = |key: &str, value: &str| set_harness(&fixture, key, value);
     set("template_repo", url);
     let report = run_in(&root, &v2, Mode::Check).unwrap();
     let text = report.lines.join("\n");
@@ -366,8 +373,16 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         "{text}"
     );
     assert!(text.contains("runner_version = \"0.2.0\""), "{text}");
+    assert!(text.contains("changes only harness/project.toml"), "{text}");
+    // CI refuses a runner of another version, so the commit alone is not enough.
     set("runner_rev", &commit);
-    assert_eq!(super::pin_notice(&root, &v2), None);
+    let rest = super::pin_notice(&root, &v2, "0.1.0").unwrap();
+    assert!(!rest.contains("runner_rev"), "{rest}");
+    let file = "harness/project.toml";
+    let (old, new) = ("runner_version = \"0.1.0\"", "runner_version = \"0.2.0\"");
+    let done = read(&fixture, file).replace(old, new);
+    fixture.write(&format!("app/{file}"), &done);
+    assert_eq!(super::pin_notice(&root, &v2, "0.1.0"), None);
 
     // `init` pins the commit, and warns when the template folder has none to pin.
     let warning = "CI cannot install this template's runner";
@@ -389,6 +404,196 @@ fn upgrade_names_the_runner_pin_ci_needs() {
         assert_eq!(project.harness.runner_rev, rev);
         let said = installed.lines.join("\n");
         assert_eq!(said.contains(warning), warns, "{said}");
+    }
+}
+
+/// A clone cannot name the commit of another repository, nor one that it did not fetch as a
+/// branch. The tag of the version names it then.
+#[test]
+fn an_upgrade_names_the_tag_when_the_clone_has_no_commit_to_name() {
+    let fixture = Fixture::new("upgrade_runner_tag");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let url = "https://example.test/org/template";
+    let commit = publish(&v2, url);
+    let notice = |repo: &str| {
+        set_harness(&fixture, "template_repo", repo);
+        super::pin_notice(&root, &v2, "0.1.0").unwrap()
+    };
+    let by_tag = "runner_rev = the commit of tag v0.2.0";
+    set_harness(&fixture, "runner_rev", &"a".repeat(64));
+    let other = notice("https://example.test/org/other");
+    assert!(other.contains(by_tag), "{other}");
+    assert!(!other.contains(&commit), "{other}");
+    let spelled = notice(&format!("{url}.git"));
+    assert!(spelled.contains(&commit), "the same repository: {spelled}");
+    git_in(&v2.dir, &["update-ref", "-d", ORIGIN_MAIN]);
+    let shallow = notice(url);
+    assert!(shallow.contains(by_tag), "{shallow}");
+}
+
+/// A downloaded release holds no Git data. Its upgrade still says which pins CI needs, and that
+/// the first pull request changes nothing else: the old runner checks the generated files.
+#[test]
+fn an_upgrade_from_a_release_folder_names_the_pins() {
+    let fixture = Fixture::new("upgrade_release_pin");
+    let (_, v2) = v1_project_and_v2(&fixture);
+    let notice = |tables: &str| {
+        let project = crate::config::project::Project::parse(tables, Path::new("project.toml"));
+        super::pin_for_project(&project.unwrap(), &v2, "0.1.0")
+    };
+    let url = "template_repo = \"https://example.test/org/template\"\n";
+    let old = "[project]\nrunner_version = \"0.1.0\"\n[harness]\ncrate_dir = \"\"\n";
+
+    let text = notice(&format!("{old}{url}runner_rev = \"{}\"\n", "a".repeat(64))).unwrap();
+    for part in [
+        "runner_version = \"0.2.0\" under [project]",
+        "runner_rev = the commit of tag v0.2.0",
+        "changes only harness/project.toml",
+    ] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    assert!(!text.contains("runner_fingerprint"), "{text}");
+
+    // Without a commit pin CI installs the tag of the version.
+    let tagged = notice(&format!("{old}{url}")).unwrap();
+    assert!(!tagged.contains("runner_rev"), "{tagged}");
+
+    // A stored binary belongs to one commit, so its keys change too.
+    let stored = format!(
+        "{old}{url}[ci]\nrunner_fingerprint = \"{}\"\n",
+        "b".repeat(64)
+    );
+    let keys = notice(&stored).unwrap();
+    assert!(keys.contains("runner_fingerprint"), "{keys}");
+
+    // CI installs no runner here, so one change is enough.
+    let local = notice(old).unwrap();
+    assert!(local.contains("set runner_version = \"0.2.0\""), "{local}");
+    assert!(!local.contains("pull request"), "{local}");
+
+    let current = "[project]\nrunner_version = \"0.2.0\"\n[harness]\ncrate_dir = \"\"\n";
+    let own_crate = old.replace("crate_dir = \"\"", "crate_dir = \"runner\"");
+    for quiet in [&format!("{current}{url}"), current, &own_crate] {
+        assert_eq!(notice(quiet), None, "{quiet}");
+    }
+
+    // CI installs the old commit here too: the upgrade starts from an older version.
+    let rev = format!("runner_rev = \"{}\"\n", "a".repeat(64));
+    for unpinned in [
+        format!("[harness]\ncrate_dir = \"\"\n{url}{rev}"),
+        format!("[harness]\ncrate_dir = \"xtask\"\n{url}{rev}"),
+    ] {
+        let said = notice(&unpinned).unwrap();
+        assert!(said.contains("tag v0.2.0"), "{said}");
+        // Its version pin is what ends the request once that pull request is merged.
+        assert!(said.contains("runner_version = \"0.2.0\""), "{said}");
+        let merged = format!("[project]\nrunner_version = \"0.2.0\"\n{unpinned}");
+        assert_eq!(notice(&merged), None);
+    }
+    let no_ci = "[harness]\ncrate_dir = \"\"\n";
+    assert_eq!(notice(no_ci), None, "nothing installs or pins a runner");
+
+    // The project's own install command decides what CI runs.
+    let own_install = notice(&format!("{old}{url}[ci]\ninstall_harness = \"true\"\n")).unwrap();
+    for part in [
+        "runner_version = \"0.2.0\"",
+        "install_harness under [ci]",
+        "first merge",
+    ] {
+        assert!(own_install.contains(part), "no {part:?} in {own_install}");
+    }
+
+    // The first pull request of a later upgrade is merged: its pin is right, this folder is old.
+    let newer = old.replace("0.1.0", "0.10.0");
+    for later in [&newer, &format!("{newer}{url}{rev}")] {
+        let said = notice(later).unwrap();
+        assert!(said.contains("older than the runner"), "{said}");
+        assert!(
+            !said.contains("merge") && !said.contains("set runner_version"),
+            "{said}"
+        );
+    }
+}
+
+/// Hooks of an older version run the new program on the old files, which stops each commit,
+/// also the one that changes the pin.
+#[test]
+fn the_check_names_old_git_hooks_before_the_first_commit() {
+    let fixture = Fixture::new("upgrade_old_hooks");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let git = |args: &[&str]| git_in(&root, args);
+    git(&["init", "--quiet", "-b", "main"]);
+    let file = "harness/project.toml";
+    let project = read(&fixture, file).replace("vcs = \"none\"", "vcs = \"git\"");
+    fixture.write(&format!("app/{file}"), &project);
+    let named = || {
+        let report = run_in(&root, &v2, Mode::Check).unwrap();
+        report
+            .lines
+            .join("\n")
+            .contains("git config --unset core.hooksPath")
+    };
+    fixture.write(
+        "app/.githooks/pre-commit",
+        "exec harness verify fast --staged\n",
+    );
+    assert!(!named(), "Git does not run them");
+    git(&["config", "core.hooksPath", ".githooks"]);
+    assert!(named());
+    fixture.write("app/.githooks/pre-commit", "exec ./own-check\n");
+    assert!(!named(), "a hook of the project");
+    fixture.write(
+        "app/.githooks/pre-commit",
+        "exec harness verify fast --staged\n",
+    );
+    run_in(&root, &v2, Mode::Apply).unwrap();
+    assert!(!named(), "the files are new now");
+}
+
+/// The upgrade runs in a worktree, and the setting can name the folder of the main checkout.
+#[test]
+fn the_check_in_a_worktree_names_the_hooks_of_the_main_checkout() {
+    let fixture = Fixture::new("upgrade_old_hooks_worktree");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let git = |args: &[&str]| git_in(&root, args);
+    git(&["init", "--quiet", "-b", "main"]);
+    let file = "harness/project.toml";
+    let project = read(&fixture, file).replace("vcs = \"none\"", "vcs = \"git\"");
+    fixture.write(&format!("app/{file}"), &project);
+    let hook = "exec harness verify fast --staged\n";
+    fixture.write("app/.githooks/pre-commit", hook);
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "base"]);
+    let folder = root.join(".githooks").display().to_string();
+    git(&["config", "core.hooksPath", &folder]);
+    let tree = fixture.root().join("tree");
+    git(&["worktree", "add", "--quiet", &tree.to_string_lossy()]);
+    let shown = || run_in(&tree, &v2, Mode::Check).unwrap().lines.join("\n");
+    let shared = shown();
+    assert!(shared.contains("--unset core.hooksPath"), "{shared}");
+
+    // A setting of this worktree alone, which the main checkout does not see.
+    git(&["config", "--unset", "core.hooksPath"]);
+    git(&["config", "extensions.worktreeConfig", "true"]);
+    let own = ["config", "--worktree", "core.hooksPath", ".githooks"];
+    git_in(&tree, &own);
+    let alone = shown();
+    assert!(
+        alone.contains("--worktree --unset core.hooksPath"),
+        "{alone}"
+    );
+}
+
+/// An older program cannot read what a newer template adds, so it says what to install.
+#[test]
+fn a_program_older_than_the_template_folder_asks_for_the_newer_one() {
+    let error = super::check_program("0.10.0", "0.9.0").unwrap_err();
+    let text = error.to_string();
+    for part in ["0.10.0", "0.9.0", "install"] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
+    for source in ["0.9.0", "0.8.9"] {
+        assert!(super::check_program(source, "0.9.0").is_ok(), "{source}");
     }
 }
 

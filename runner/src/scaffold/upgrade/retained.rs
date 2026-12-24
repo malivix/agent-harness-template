@@ -74,9 +74,45 @@ fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
     found
 }
 
+/// Keeps what the remaining files need. A kept skill can hold a document with links, and a kept
+/// document can link to a skill, so this repeats until it keeps nothing more.
+pub(super) fn protect_all(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
+    let removals = |plan: &[Planned]| {
+        let removed = plan.iter().filter(|step| step.action == Action::Remove);
+        removed.count()
+    };
+    let mut before = usize::MAX;
+    while removals(steps) < before {
+        before = removals(steps);
+        protect_skills(steps);
+        protect(root, steps)?;
+    }
+    Ok(())
+}
+
+/// A dropped skill whose `SKILL.md` stays keeps every file of its folder, such as a script that
+/// its text runs. It stays because the project edited it or because a document links to it.
+fn protect_skills(steps: &mut [Planned]) {
+    let folders: Vec<String> = steps
+        .iter()
+        .filter(|step| matches!(step.action, Action::LeaveEdited | Action::LeaveLinked))
+        .filter_map(|step| step.path.strip_suffix("SKILL.md"))
+        .filter(|folder| folder.ends_with('/'))
+        .map(str::to_owned)
+        .collect();
+    for step in steps
+        .iter_mut()
+        .filter(|step| step.action == Action::Remove)
+    {
+        if folders.iter().any(|folder| step.path.starts_with(folder)) {
+            step.action = Action::LeaveLinked;
+        }
+    }
+}
+
 /// Start with the documents that will remain, including those that left the lock in an
 /// earlier upgrade. Only the walker and the plan can supply a file to read.
-pub(super) fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
+fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {
     let mut dropped: BTreeSet<PathBuf> = steps
         .iter()
         .filter(|step| step.action == Action::Remove && document(&step.path))

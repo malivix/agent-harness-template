@@ -8,7 +8,7 @@ version = 1
 
 [pack]
 name = "standards"
-version = "0.2.3"
+version = "0.3.0"
 description = "The template's rule files under docs/standards/, beside agent-conduct.md."
 detect = []
 per_unit = false

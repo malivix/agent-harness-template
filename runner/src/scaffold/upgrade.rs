@@ -29,7 +29,8 @@ pub enum Action {
     Remove,
     /// Dropped from the template but edited locally; it stays.
     LeaveEdited,
-    /// A retained document links to this dropped Markdown file. The project keeps it.
+    /// A retained document links to this dropped Markdown file, or a retained skill holds it. The
+    /// project keeps it.
     LeaveLinked,
 }
 
@@ -163,7 +164,7 @@ pub fn plan(root: &Path, items: &[Item], lock: &Lock) -> Result<Vec<Planned>, Ha
             item: None,
         });
     }
-    retained::protect(root, &mut out)?;
+    retained::protect_all(root, &mut out)?;
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
 }

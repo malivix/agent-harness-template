@@ -15,7 +15,7 @@ version = 1
 name = "agent-harness-template"      # shown in AGENTS.md, README.md and reports
 description = "The agent harness template: the `harness` runner, the template files and the language packs."
 runner = "harness"                   # the command agents type
-runner_version = "0.2.3"             # with `crate_dir = ""`, `harness doctor` reports a binary of another version
+runner_version = "0.3.0"             # with `crate_dir = ""`, `harness doctor` reports a binary of another version
 packs = ["core"]                     # language packs merged by `harness init` and `harness upgrade`
 license = "MIT OR Apache-2.0"        # LIC-01: stated once, inherited by every package
 

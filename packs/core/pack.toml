@@ -6,7 +6,7 @@ version = 1
 
 [pack]
 name = "core"
-version = "0.2.3"
+version = "0.3.0"
 description = "Language-neutral checks: commits, secrets, agent maps, links, protected paths, generated-file drift, test lists."
 detect = []
 per_unit = false

@@ -5,8 +5,8 @@ use super::ToolFact;
 /// Everything `doctor` reports on, gathered once.
 #[derive(Debug)]
 pub struct DoctorFacts {
-    /// The first line of each `[doctor] probes` argv (`rustc --version` by default), when one
-    /// runs.
+    /// The first line of each `[doctor] probes` argv (`rustc --version` by default). `None`
+    /// without probes.
     pub toolchain: Option<String>,
     /// One fact per pinned tool.
     pub tools: Vec<ToolFact>,

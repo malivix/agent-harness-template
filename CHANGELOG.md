@@ -1,14 +1,21 @@
 # Changelog
 
-What is new for you, in plain words. `Next` is on `main` and not yet in a release.
+What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
-## Next
+## 0.3.0
+
+**Before you upgrade**
+
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first.
+- If a script of yours calls `harness accept`, `bench`, `lease`, `ledger verify` or `ratchet`, remove the call: it now stops with an error.
+- Git hooks from an older version stay until you delete them. `harness doctor` names them.
 
 **Faster**
 
 - A repeated local check takes 0.3 seconds, not up to 2 minutes: only steps whose files changed run again.
 - A change of documents alone starts no tests.
 - CI builds the runner once, not twice, for most changes.
+- CI can run your slow checks at the same time, in jobs of their own.
 
 **Agents work alone for longer**
 
@@ -34,6 +41,7 @@ What is new for you, in plain words. `Next` is on `main` and not yet in a releas
 
 **Gone**
 
+- Almost 50 files from a new project. The full standards and document templates are now packs that you add when you want them.
 - Commands and checks that no project used, such as `accept`, `bench`, `lease` and `ratchet`.
 - Git hooks, and 22 settings that had no effect. `harness doctor` names what you can delete.
 

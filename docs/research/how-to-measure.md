@@ -52,7 +52,7 @@ The rig and its tasks are not in this repository. The client commands are in `gi
 | An old model or effort level | E75 to E97 ran Claude Opus 5.5 at low effort. Opus 5.6 and Sonnet 5.6 at medium were right in 326 of 326 finished answers on the same tasks and a new one (E98 to E110). | Run the model and effort that people use. Use these tasks only for time, cost and the half-write probe. Quality needs harder tasks or real changes. |
 | Hidden checks as the only judge | All 80 answers passed, but without a review 8 of 8 answers of `m_refactor_change` broke a rule that the checks do not test (E106, E107). An independent reviewer of the conclusion found it. | Before you conclude, let a reviewer compare the answers of the arms and look for a difference. |
 | A time limit near the usual time | It cut answers at 300 s and hid how slow an arm was (E98). | Set the limit to three times the usual time. |
-| Shared `/tmp` files, later commits | An answer can read another one or the fix. | Set a private `TMPDIR`. Squash the history. |
+| Shared `/tmp` files, later commits, the web | An answer can read another one or the fix. | Set a private `TMPDIR`. Squash the history. For a public change, close the web and search the commands for the repository name. |
 
 For Claude Code cost, read `total_cost_usd` or `modelUsage`: `usage` leaves out subagents.
 

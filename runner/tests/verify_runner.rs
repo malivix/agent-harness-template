@@ -152,7 +152,7 @@ mod tests {
     fn environment_is_cleared() {
         let root = folder("environment_is_cleared");
         let parent = source(&[
-            ("NEXO_LEAK", "1"),
+            ("ACME_LEAK", "1"),
             ("HOME", "/home/probe"),
             ("PATH", "/usr/bin"),
         ]);
@@ -161,7 +161,7 @@ mod tests {
         let run = run_step::run_program(&spec);
         assert_eq!(run.output.status, Some(0));
         let log = log_text(&root);
-        assert!(!log.contains("NEXO_LEAK"), "{log}");
+        assert!(!log.contains("ACME_LEAK"), "{log}");
         // cargo sets these on the test process. Only a cleared env keeps them from the child.
         assert!(!log.contains("CARGO_MANIFEST_DIR="), "{log}");
         assert!(!log.contains("CARGO_PKG_NAME="), "{log}");
@@ -328,12 +328,12 @@ mod tests {
     #[test]
     fn ci_run_passes_github_variables_only_with_ci() {
         let root = folder("ci_run_passes_github_variables_only_with_ci");
-        let parent = source(&[("GITHUB_SHA", "abc"), ("GH_TOKEN", "t"), ("NEXO_LEAK", "1")]);
+        let parent = source(&[("GITHUB_SHA", "abc"), ("GH_TOKEN", "t"), ("ACME_LEAK", "1")]);
         let env = run_step::step_env(&parent, &root, Place::Ci, &BTreeMap::new()).unwrap();
         assert!(env.contains_key(&OsString::from("GITHUB_SHA")));
         // Only xtask itself reads the reviews, so no step sees the token, in CI or not.
         assert!(!env.contains_key(&OsString::from("GH_TOKEN")));
-        assert!(!env.contains_key(&OsString::from("NEXO_LEAK")));
+        assert!(!env.contains_key(&OsString::from("ACME_LEAK")));
         let own = BTreeMap::from([("RUST_BACKTRACE".to_owned(), "1".to_owned())]);
         let local = run_step::step_env(&parent, &root, Place::Local, &own).unwrap();
         assert_eq!(

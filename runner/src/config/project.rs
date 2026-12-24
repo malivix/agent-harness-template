@@ -573,7 +573,8 @@ impl Default for Git {
     }
 }
 
-/// `[harness]`: the harness crate inside the project, for the CI merge-base build. nexo builds
+/// `[harness]`: the harness crate inside the project, for the CI merge-base build. The first
+/// project builds
 /// its `xtask` member; a project that installs the `harness` binary has no such crate.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -588,7 +589,8 @@ pub struct HarnessCrate {
     /// runner, so its install step fails with the fix.
     pub template_repo: String,
     /// The binary the merge-base build runs. Empty (the default): the package name, as
-    /// nexo's `xtask` has it. The template repo builds the package `harness-runner`, whose
+    /// the first project's `xtask` has it. The template repo builds the package `harness-runner`,
+    /// whose
     /// binary is `harness`.
     pub binary: String,
     /// The commit of `template_repo` that CI installs the runner from (40 or 64 hex digits).
@@ -678,7 +680,8 @@ pub struct Repo {
 }
 
 /// The default harness paths of `[commits] harness_change_globs` (ruling R-11) for a
-/// `project.toml` that omits the key. nexo's xtask had no such rule. Since R-344 `harness init`
+/// `project.toml` that omits the key. The first project's xtask had no such rule. Since R-344
+/// `harness init`
 /// writes `harness_change_globs = []`, so a new project asks no trailer; this default stays so
 /// an adopted project whose file omits the key keeps the rule it had.
 pub const HARNESS_CHANGE_GLOBS: &[&str] = &[
@@ -901,7 +904,8 @@ pub fn default_scratch(root: &Path) -> PathBuf {
 }
 
 /// The scratch folder of the checkout at `root`. With no `harness/project.toml` it is
-/// `target`, as nexo's xtask had it. A project file that cannot be read gives the default;
+/// `target`, as the first project's xtask had it. A project file that cannot be read gives the
+/// default;
 /// `verify` loads the file strictly first, so its fault is reported there.
 #[must_use]
 pub fn scratch_of(root: &Path) -> PathBuf {

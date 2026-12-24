@@ -35,11 +35,11 @@ mod tests {
             state: StepState::Fail,
             findings: vec![Finding {
                 qm: "QM-31".to_owned(),
-                path: Some(PathBuf::from("crates/nexo-api/Cargo.toml")),
+                path: Some(PathBuf::from("crates/acme-api/Cargo.toml")),
                 line: Some(12),
                 value: Some("adapters".to_owned()),
                 limit: Some("core".to_owned()),
-                message: "nexo-api depends on a higher layer".to_owned(),
+                message: "acme-api depends on a higher layer".to_owned(),
                 fix: "move the dependency down a layer".to_owned(),
             }],
         }

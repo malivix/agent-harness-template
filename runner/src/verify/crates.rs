@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn harness_files_mark_the_harness_crates() {
         let crates = vec![
-            krate("nexo", "crates/nexo", &[]),
+            krate("acme", "crates/acme", &[]),
             krate("xtask", "xtask", &[]),
         ];
         for path in [

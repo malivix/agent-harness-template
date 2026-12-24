@@ -48,7 +48,8 @@ pub const FIX_SCOPE: &str = "use a lower-case scope: a-z, 0-9, -, _ or .";
 
 // The longest header, the types, the checked trailers, the COMPAT-01 surfaces and the
 // design folders are `[commits]` of `harness/project.toml` (`Commits`); the defaults are
-// nexo's: 72, the 11 GIT-01 types, the 7 GIT-02 trailers, the 12 COMPAT-01 surfaces and
+// the first project's: 72, the 11 GIT-01 types, the 7 GIT-02 trailers, the 12 COMPAT-01 surfaces
+// and
 // `docs/plans/`, `docs/decisions/`.
 
 /// The first line of `message`.

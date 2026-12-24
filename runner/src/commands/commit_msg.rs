@@ -59,7 +59,8 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     ))
 }
 
-/// The report for the message file `path` with the text `text`, with nexo's commit policy.
+/// The report for the message file `path` with the text `text`, with the first project's commit
+/// policy.
 #[cfg(test)]
 fn check_text(path: &Path, text: &str, comment: Option<&str>) -> Report {
     check_text_with(path, text, comment, &Commits::default(), &[])

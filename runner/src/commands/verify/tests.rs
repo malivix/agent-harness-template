@@ -255,7 +255,7 @@ fn program_step_without_parser_is_config() {
 #[test]
 fn lib_filter_expands_only_library_crates() {
     let expansion = Expansion {
-        packages: vec!["nexo".to_owned(), "xtask".to_owned()],
+        packages: vec!["acme".to_owned(), "xtask".to_owned()],
         lib_packages: vec!["xtask".to_owned()],
         ..Expansion::default()
     };
@@ -265,7 +265,7 @@ fn lib_filter_expands_only_library_crates() {
     let all = step_expansion(&expansion, PackageFilter::All);
     assert_eq!(
         expand(&words, &all),
-        ["test", "--doc", "-p", "nexo", "-p", "xtask"]
+        ["test", "--doc", "-p", "acme", "-p", "xtask"]
     );
 }
 
@@ -820,7 +820,7 @@ fn default_copy_names_its_kind() {
 /// lacks. It still loads, and the step shows as removed.
 #[test]
 fn default_copy_may_name_a_deleted_check() {
-    let gates = format!("{GATES}[[fast]]\nid = \"gone\"\ncheck = \"nexo-deleted-check\"\n");
+    let gates = format!("{GATES}[[fast]]\nid = \"gone\"\ncheck = \"acme-deleted-check\"\n");
     let fixture = repository("default_copy_may_name_a_deleted_check", &gates);
     match policy_at(fixture.root(), "main").copy {
         DefaultCopy::Found(file) => assert_eq!(file.fast[1].id, "gone"),
@@ -1274,12 +1274,12 @@ fn ci_run_on_the_default_branch_tip_plans_every_crate() {
 
 #[test]
 fn unpinned_opt_out_rejects_the_legacy_name() {
-    let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1")]);
+    let on = vars(&[("ACME_ALLOW_UNPINNED_TOOLS", "1")]);
     let local = parse_options(&args(&["fast"])).unwrap();
     let ci = parse_options(&args(&["fast", "--ci"])).unwrap();
     assert_eq!(pin_policy(&local, &on), pins::Policy::Pinned);
     assert_eq!(pin_policy(&ci, &on), pins::Policy::Pinned);
-    let other = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "yes")]);
+    let other = vars(&[("ACME_ALLOW_UNPINNED_TOOLS", "yes")]);
     assert_eq!(pin_policy(&local, &other), pins::Policy::Pinned);
     assert_eq!(pin_policy(&local, &[]), pins::Policy::Pinned);
 }
@@ -1301,7 +1301,7 @@ fn unpinned_opt_out_takes_the_harness_name() {
 fn unpinned_opt_out_is_refused_on_a_ci_runner() {
     let local = parse_options(&args(&["fast"])).unwrap();
     for runner in ["GITHUB_ACTIONS", "CI"] {
-        let on = vars(&[("NEXO_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
+        let on = vars(&[("ACME_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
         assert_eq!(pin_policy(&local, &on), pins::Policy::Pinned, "{runner}");
         let current = vars(&[("HARNESS_ALLOW_UNPINNED_TOOLS", "1"), (runner, "true")]);
         assert_eq!(

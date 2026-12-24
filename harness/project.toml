@@ -120,7 +120,7 @@ harness_packages = []
 [quality]
 id_prefix = "QM-"
 
-# This repo is the nexo-like case: the branch holds the engine that judges it. CI on a pull
+# In this repo the branch holds the engine that judges it. CI on a pull
 # request builds the merge-base copy of runner/ and runs the core checks from that build
 # (base_run.rs), unless the running release build has the same sources (R-376). So a branch
 # that weakens a core check is still judged by the old one. An empty crate_dir would trust the

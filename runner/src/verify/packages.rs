@@ -1,6 +1,6 @@
 //! The package providers of `[repo] packages` (design D-5, xtask report 7b item 2).
 //!
-//! - `cargo`: the members of `cargo metadata`, as nexo's xtask read them. A changed
+//! - `cargo`: the members of `cargo metadata`, as the first project's xtask read them. A changed
 //!   `[scope] build_inputs` path outside every crate marks every crate, unless a unit owns the
 //!   path, no row that owns it is a glob, and none holds a crate.
 //! - `globs`: the `[[unit]]` rows of `harness/project.toml`. The default provider of

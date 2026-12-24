@@ -1,7 +1,8 @@
-//! The command name that hints print. Messages are written with nexo's `cargo xtask`; the
+//! The command name that hints print. Messages are written with the first project's `cargo xtask`;
+//! the
 //! output module swaps it for `[project] runner` of the project the run started in, so every
 //! fix line names the command the project's agents type. A harness with no
-//! `harness/project.toml` keeps the text as it is, which keeps the nexo round trip
+//! `harness/project.toml` keeps the text as it is, which keeps the round trip of the first project
 //! byte-identical. Outside any project the name is `harness`.
 
 use std::path::Path;

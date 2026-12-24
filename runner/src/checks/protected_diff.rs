@@ -19,7 +19,8 @@
 //!
 //! The rules come from the merge base, so a branch cannot narrow the list it is checked
 //! against: the `[[protected]]` groups with `approval = "owner"` and the `[[deny_content]]`
-//! rules of `harness/policy.toml` (a template project), else `harness/protected.toml` (nexo),
+//! rules of `harness/policy.toml` (a template project), else `harness/protected.toml` (the first
+//! project),
 //! else `harness/guard.toml` of a merge base from before the guard was removed. A merge base
 //! with none of them, such as the first scaffold, gets the compiled-in floor: the core paths
 //! and the `adr-accept` rule. The head copy never counts.
@@ -124,7 +125,7 @@ pub const CORE_FLOOR: &[&str] = &[
     ".githooks/**",
 ];
 
-/// The prefix of the [`CORE_PATHS`] entries that name nexo's harness crate. It becomes
+/// The prefix of the [`CORE_PATHS`] entries that name the first project's harness crate. It becomes
 /// `[harness] crate_dir` of the trusted `harness/project.toml`; an empty `crate_dir` drops them.
 const CRATE_PREFIX: &str = "xtask/";
 
@@ -388,7 +389,8 @@ fn hits_of(
     Ok(hits)
 }
 
-/// True when a glob of nexo's core list matches `path` (the core globs with the default
+/// True when a glob of the first project's core list matches `path` (the core globs with the
+/// default
 /// `crate_dir` and no `[core] paths`).
 #[cfg(test)]
 fn is_core(path: &Path) -> bool {
@@ -468,7 +470,7 @@ fn core_paths(text: &str, name: &str) -> Result<Vec<String>, HarnessError> {
 ///
 /// 1. the `[[protected]]` groups and `[[deny_content]]` rules of its [`POLICY`] file, the
 ///    template layout, with the groups of `packs` only;
-/// 2. else its [`RULES`] file (nexo), else its [`OLD_RULES`] file;
+/// 2. else its [`RULES`] file (the first project), else its [`OLD_RULES`] file;
 /// 3. else the compiled-in floor ([`ProtectedRules::floor`]), such as on the first scaffold.
 ///
 /// With them, the extra core globs: `[core] paths` and `[critical] paths` of the merge base's

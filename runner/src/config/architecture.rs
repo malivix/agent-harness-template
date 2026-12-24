@@ -136,13 +136,13 @@ mod tests {
         let sandbox = file
             .crates
             .iter()
-            .find(|row| row.name == "nexo-sandbox")
+            .find(|row| row.name == "acme-sandbox")
             .unwrap();
         assert!(sandbox.unsafe_code && sandbox.io && !sandbox.core);
         let model = file
             .crates
             .iter()
-            .find(|row| row.name == "nexo-model")
+            .find(|row| row.name == "acme-model")
             .unwrap();
         assert!(!model.io && model.core && !model.checked_arithmetic);
         assert_eq!(file.core_crates().len(), 8);

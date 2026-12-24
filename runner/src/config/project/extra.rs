@@ -1,6 +1,8 @@
-//! The tables of `harness/project.toml` that `init`, `sync` and `upgrade` read and that nexo's
+//! The tables of `harness/project.toml` that `init`, `sync` and `upgrade` read and that the first
+//! project's
 //! xtask never had: `[owner]`, `[forge]`, `[ci]`, `[quality]`, `[hooks]` and `[[test_list]]`.
-//! Their defaults are the template's values, since nexo has no such keys to round-trip.
+//! Their defaults are the template's values, since the first project has no such keys to
+//! round-trip.
 
 use serde::{Deserialize, Deserializer};
 

@@ -76,8 +76,8 @@ mod tests {
 
     #[test]
     fn rejects_unsafe_repository() {
-        assert_eq!(PullRequest::from_ref("refs/pull/1/merge", "-x/nexo"), None);
+        assert_eq!(PullRequest::from_ref("refs/pull/1/merge", "-x/acme"), None);
         assert_eq!(PullRequest::from_ref("refs/pull/1/merge", "a/b/c"), None);
-        assert_eq!(PullRequest::from_ref("refs/pull/1/merge", "nexo"), None);
+        assert_eq!(PullRequest::from_ref("refs/pull/1/merge", "acme"), None);
     }
 }

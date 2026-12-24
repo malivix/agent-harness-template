@@ -56,7 +56,7 @@ build_time = [
 [[crate]]
 name = "apple-native-keyring-store"
 tier = "runtime"
-used_by = ["nexo-auth"]
+used_by = ["acme-auth"]
 why = "the macOS keychain store of keyring-core, feature `keychain`, for the secret store of secret references (architecture 8.2); macOS only; owner-approved 2026-12-05"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -74,7 +74,7 @@ proc_macro = false
 [[crate]]
 name = "clap"
 tier = "runtime"
-used_by = ["nexo-cli"]
+used_by = ["acme-cli"]
 why = "parses the command tree, flags, help and version of the CLI (architecture 11.1); default features off, without `suggestions` (CODE-43) or `color` (no colours in M1); owner-approved 2026-12-04"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -83,7 +83,7 @@ proc_macro = false
 [[crate]]
 name = "globset"
 tier = "runtime"
-used_by = ["xtask", "nexo-config"]
+used_by = ["xtask", "acme-config"]
 why = "matches the protected path globs of harness/protected.toml; compiles the policy rule globs of config files"
 licence = "Unlicense OR MIT"
 build_script = false
@@ -92,7 +92,7 @@ proc_macro = false
 [[crate]]
 name = "insta"
 tier = "dev"
-used_by = ["nexo", "nexo-cli"]
+used_by = ["acme", "acme-cli"]
 why = "golden snapshots of the CLI output and envelopes (L-06, ADR 0023); default features off; owner-approved 2026-12-04"
 licence = "Apache-2.0"
 build_script = false
@@ -101,7 +101,7 @@ proc_macro = false
 [[crate]]
 name = "jsonschema"
 tier = "runtime"
-used_by = ["nexo-schema", "nexo-config"]
+used_by = ["acme-schema", "acme-config"]
 why = "validates tool arguments and structured results against JSON Schema 2020-12 and older drafts; default features off so no HTTP or file resolver exists (S-16, SP-05), arbitrary-precision on so large numbers validate exactly (SP-06); owner approved 2026-12-04"
 licence = "MIT"
 build_script = false
@@ -110,7 +110,7 @@ proc_macro = false
 [[crate]]
 name = "keyring-core"
 tier = "runtime"
-used_by = ["nexo-auth"]
+used_by = ["acme-auth"]
 why = "the store-neutral keychain API of keyring 4, and its mock store for tests, behind the secret store of secret references (architecture 8.2); owner-approved 2026-12-05"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -119,7 +119,7 @@ proc_macro = false
 [[crate]]
 name = "loom"
 tier = "dev"
-used_by = ["nexo-runtime"]
+used_by = ["acme-runtime"]
 why = "model-checks the interleavings of the runtime's connection pool and eviction signal (TEST-15); owner-approved 2026-12-04"
 licence = "MIT"
 build_script = false
@@ -137,7 +137,7 @@ proc_macro = false
 [[crate]]
 name = "proptest"
 tier = "dev"
-used_by = ["nexo-config", "nexo-protocol", "nexo-sandbox", "nexo-schema", "nexo-testkit", "nexo-mcp", "nexo-store", "nexo-cli"]
+used_by = ["acme-config", "acme-protocol", "acme-sandbox", "acme-schema", "acme-testkit", "acme-mcp", "acme-store", "acme-cli"]
 why = "property tests for parsers of outside input, codecs, bounded buffers and the config editor round trip (TEST-09); owner-approved 2026-12-04 for M1"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -155,8 +155,8 @@ proc_macro = false
 [[crate]]
 name = "rpassword"
 tier = "runtime"
-used_by = ["nexo-cli"]
-why = "the hidden terminal prompt of `nexo secret set`, so a typed secret is not echoed or put on argv (secret references plan); owner-approved 2026-12-05"
+used_by = ["acme-cli"]
+why = "the hidden terminal prompt of `acme secret set`, so a typed secret is not echoed or put on argv (secret references plan); owner-approved 2026-12-05"
 licence = "Apache-2.0"
 build_script = false
 proc_macro = false
@@ -164,7 +164,7 @@ proc_macro = false
 [[crate]]
 name = "rustix"
 tier = "runtime"
-used_by = ["nexo-sandbox", "nexo-store"]
+used_by = ["acme-sandbox", "acme-store"]
 why = "sends TERM and KILL to a child's process group in safe code (T-01); opens store files with O_NOFOLLOW and O_NONBLOCK, and clears O_NONBLOCK again after an fstat shows a regular file, so a planted symlink or FIFO is refused (architecture 16.2); owner-approved 2026-12-04 for M1"
 licence = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
 build_script = true
@@ -173,7 +173,7 @@ proc_macro = false
 [[crate]]
 name = "serde"
 tier = "runtime"
-used_by = ["xtask", "nexo-model", "nexo-catalog", "nexo-config", "nexo-store", "nexo-runtime"]
+used_by = ["xtask", "acme-model", "acme-catalog", "acme-config", "acme-store", "acme-runtime"]
 why = "derives the typed readers of the harness TOML files and the step records; derives the JSON forms of the tool model, envelope and errors; derives the typed readers of config files"
 licence = "MIT OR Apache-2.0"
 build_script = true
@@ -182,7 +182,7 @@ proc_macro = false
 [[crate]]
 name = "serde_json"
 tier = "runtime"
-used_by = ["xtask", "nexo-model", "nexo-catalog", "nexo-runtime", "nexo-config", "nexo-protocol", "nexo-sandbox", "nexo-schema", "nexo-testkit", "nexo-mcp", "nexo-store", "nexo-cli", "nexo"]
+used_by = ["xtask", "acme-model", "acme-catalog", "acme-runtime", "acme-config", "acme-protocol", "acme-sandbox", "acme-schema", "acme-testkit", "acme-mcp", "acme-store", "acme-cli", "acme"]
 why = "reads hook payloads and tool output, and writes the step records; holds JSON values with arbitrary_precision so large integers survive (ADR 0012, H-03)"
 licence = "MIT OR Apache-2.0"
 build_script = true
@@ -191,7 +191,7 @@ proc_macro = false
 [[crate]]
 name = "sha2"
 tier = "runtime"
-used_by = ["nexo-config", "nexo-store"]
+used_by = ["acme-config", "acme-store"]
 why = "hashes the canonical encoding of a stdio launch into its identity, the era cache and consent key"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -209,7 +209,7 @@ proc_macro = false
 [[crate]]
 name = "tempfile"
 tier = "dev"
-used_by = ["nexo-testkit", "nexo-mcp", "nexo-store", "nexo-cli", "nexo", "nexo-auth"]
+used_by = ["acme-testkit", "acme-mcp", "acme-store", "acme-cli", "acme", "acme-auth"]
 why = "temporary working folders and record files for the fixture server tests; owner-approved 2026-12-04"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -218,7 +218,7 @@ proc_macro = false
 [[crate]]
 name = "thiserror"
 tier = "runtime"
-used_by = ["nexo-model", "nexo-catalog", "nexo-runtime", "nexo-config", "nexo-protocol", "nexo-sandbox", "nexo-schema", "nexo-testkit", "nexo-mcp", "nexo-store"]
+used_by = ["acme-model", "acme-catalog", "acme-runtime", "acme-config", "acme-protocol", "acme-sandbox", "acme-schema", "acme-testkit", "acme-mcp", "acme-store"]
 why = "derives the typed error enums CODE-15 requires; pre-approved by the owner 2026-12-03 for any library crate, which adds itself to used_by"
 licence = "MIT OR Apache-2.0"
 build_script = true
@@ -227,7 +227,7 @@ proc_macro = false
 [[crate]]
 name = "tokio"
 tier = "runtime"
-used_by = ["nexo-sandbox", "nexo-testkit", "nexo-mcp", "nexo-store", "nexo-cli", "nexo", "nexo-auth"]
+used_by = ["acme-sandbox", "acme-testkit", "acme-mcp", "acme-store", "acme-cli", "acme", "acme-auth"]
 why = "the async runtime of adapters and faces; child processes, pipes and deadlines; owner-approved 2026-12-04 for M1"
 licence = "MIT"
 build_script = false
@@ -236,8 +236,8 @@ proc_macro = false
 [[crate]]
 name = "toml"
 tier = "runtime"
-used_by = ["xtask", "nexo-config"]
-why = "parses the harness config files and the manifests; parses nexo config files and policy tables"
+used_by = ["xtask", "acme-config"]
+why = "parses the harness config files and the manifests; parses acme config files and policy tables"
 licence = "MIT OR Apache-2.0"
 build_script = false
 proc_macro = false
@@ -245,7 +245,7 @@ proc_macro = false
 [[crate]]
 name = "toml_edit"
 tier = "runtime"
-used_by = ["nexo-config"]
+used_by = ["acme-config"]
 why = "edits config text for add, remove and edit while keeping comments and key order"
 licence = "MIT OR Apache-2.0"
 build_script = false
@@ -254,7 +254,7 @@ proc_macro = false
 [[crate]]
 name = "windows-native-keyring-store"
 tier = "runtime"
-used_by = ["nexo-auth"]
+used_by = ["acme-auth"]
 why = "the Windows Credential Manager store of keyring-core, default features off (no `search`), for the secret store of secret references (architecture 8.2); Windows only; owner-approved 2026-12-05"
 licence = "MIT OR Apache-2.0"
 build_script = false

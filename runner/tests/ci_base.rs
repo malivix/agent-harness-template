@@ -33,11 +33,11 @@ mod tests {
     ];
 
     /// The stub `xtask` of the merge base. It fails when `planted.txt` holds a fault, or when
-    /// a branch step already wrote the ref `refs/nexo/report` before the gate ran.
+    /// a branch step already wrote the ref `refs/acme/report` before the gate ran.
     const STUB: &str = r#"fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     println!("stub xtask {}", args.join(" "));
-    if std::path::Path::new(".git/refs/nexo/report").exists() {
+    if std::path::Path::new(".git/refs/acme/report").exists() {
         println!("FAIL      planted: a branch step ran before the gate");
         std::process::exit(1);
     }
@@ -67,7 +67,7 @@ mod tests {
 
     /// A step whose program does not exist, so it fails.
     const FAILING: &str =
-        "[[fast]]\nid = \"fmt\"\nprogram = \"nexo-missing-program\"\ntimeout_s = 10\n";
+        "[[fast]]\nid = \"fmt\"\nprogram = \"acme-missing-program\"\ntimeout_s = 10\n";
 
     /// A Git repository and its sibling `RUNNER_TEMP` share one lifetime.
     struct Repo {
@@ -2811,7 +2811,7 @@ timeout_s = 1
     }
 
     /// A check step whose check no xtask build knows, as a branch that adds a check holds.
-    const UNKNOWN_CHECK: &str = "[[fast]]\nid = \"new-check\"\ncheck = \"nexo-new-check\"\n";
+    const UNKNOWN_CHECK: &str = "[[fast]]\nid = \"new-check\"\ncheck = \"acme-new-check\"\n";
 
     #[test]
     fn merge_base_run_skips_branch_added_step() {
@@ -2894,7 +2894,7 @@ timeout_s = 1
             text.lines().any(|line| line.starts_with("FAIL      fmt")),
             "{text}"
         );
-        assert!(!text.contains("nexo-new-check"), "{text}");
+        assert!(!text.contains("acme-new-check"), "{text}");
     }
 
     #[test]
@@ -2912,13 +2912,13 @@ timeout_s = 1
                 "--ci",
                 "--from-base",
                 "--step",
-                "nexo-typo",
+                "acme-typo",
             ],
             PULL,
         );
         let text = stdout(&output);
         assert_eq!(output.status.code(), Some(2), "{text}");
-        assert!(text.contains("unknown step `nexo-typo`"), "{text}");
+        assert!(text.contains("unknown step `acme-typo`"), "{text}");
         assert!(!text.contains("0 steps ran"), "{text}");
     }
 
@@ -2944,9 +2944,9 @@ timeout_s = 1
         assert!(!text.contains("0 steps ran"), "{text}");
     }
 
-    /// A branch-added step that writes the ref `refs/nexo/report`, which the stub gate reads.
+    /// A branch-added step that writes the ref `refs/acme/report`, which the stub gate reads.
     const MARKER_STEP: &str = "[[fast]]\nid = \"fmt\"\nprogram = \"git\"\n\
-                               args = [\"update-ref\", \"refs/nexo/report\", \"HEAD\"]\n\
+                               args = [\"update-ref\", \"refs/acme/report\", \"HEAD\"]\n\
                                timeout_s = 30\n";
 
     #[test]
@@ -2966,7 +2966,7 @@ timeout_s = 1
         assert!(text.contains("UNKNOWN   fmt"), "{text}");
         assert!(text.contains("PASS      planted: clean"), "{text}");
         assert!(
-            repo.root.join(".git/refs/nexo/report").exists(),
+            repo.root.join(".git/refs/acme/report").exists(),
             "the branch pass ran after the gate: {text}"
         );
         let quality = repo.root.join("target");
@@ -3353,7 +3353,7 @@ fi"#,
         );
         repo.write(
             ".cargo/config.toml",
-            "[build]\nrustc-wrapper = \"nexo-missing-wrapper\"\n",
+            "[build]\nrustc-wrapper = \"acme-missing-wrapper\"\n",
         );
         repo.commit("add a cargo config the merge-base build must not read");
         let output = repo.xtask(CORE_RUN, PULL);
@@ -3373,10 +3373,10 @@ fi"#,
         repo.commit("change");
         let mut vars = PULL.to_vec();
         vars.extend([
-            ("RUSTC", "nexo-missing-rustc"),
-            ("RUSTC_WRAPPER", "nexo-missing-wrapper"),
-            ("RUSTFLAGS", "--nexo-no-such-flag"),
-            ("RUSTUP_TOOLCHAIN", "nexo-missing-toolchain"),
+            ("RUSTC", "acme-missing-rustc"),
+            ("RUSTC_WRAPPER", "acme-missing-wrapper"),
+            ("RUSTFLAGS", "--acme-no-such-flag"),
+            ("RUSTUP_TOOLCHAIN", "acme-missing-toolchain"),
         ]);
         let output = repo.xtask(CORE_RUN, &vars);
         let text = stdout(&output);

@@ -537,7 +537,8 @@ fn build_then_run(
     let harness = harness_crate(root, sha)?;
     let begun = Instant::now();
     // The crate folder, not the worktree root: the template repo keeps its runner workspace
-    // and its `rust-toolchain.toml` in `runner/` with no root `Cargo.toml`. In nexo's layout
+    // and its `rust-toolchain.toml` in `runner/` with no root `Cargo.toml`. In the first project's
+    // layout
     // cargo and rustup walk up from `xtask/` to the root workspace and toolchain file.
     let crate_dir = match harness.dir() {
         "" => dir.to_path_buf(),

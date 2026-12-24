@@ -73,7 +73,7 @@ def project_changes(text, config):
         or runner.get("runner_rev") != revision
         or not isinstance(runner.get("template_repo"), str)
         or not runner["template_repo"].strip()
-        or config["project"].get("runner") != "harness"
+        or config["project"].get("runner", "harness") != "harness"
         or runner.get("crate_dir") != ""
         or ci.get("install_harness")
     ):

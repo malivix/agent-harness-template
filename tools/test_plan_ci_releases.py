@@ -97,6 +97,13 @@ setup = ["prepare project", "check local"] # keep this
         self.plan("x86_64")
         self.assertFalse(self.patch.exists())
 
+    def test_a_new_project_leaves_out_the_default_runner(self):
+        text = self.project.read_text().replace('runner = "harness"\n', "")
+        self.project.write_text(text)
+        self.plan("x86_64")
+        self.apply()
+        self.assertIn("ci_releases.py", self.project.read_text())
+
     def test_restore_after_worker_setup_keeps_its_position(self):
         text = self.project.read_text().replace(
             '"check local"', DOWNLOAD + ', "check local"'

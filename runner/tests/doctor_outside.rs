@@ -168,21 +168,78 @@ mod tests {
         }
     }
 
+    /// The full report for a project that pins the runner `pinned` and is upgraded to `locked`.
+    fn pinned_report(name: &str, pinned: &str, locked: &str) -> String {
+        let root = Scratch::new(name);
+        std::fs::create_dir_all(root.join("harness")).unwrap();
+        let project = format!(
+            "[project]\nrunner_version = '{pinned}'\n[workspace]\nvcs = 'none'\n[harness]\n\
+             crate_dir = ''\ntemplate_repo = 'https://example.invalid/t'\nrunner_rev = '{}'\n",
+            "a".repeat(64)
+        );
+        std::fs::write(root.join("harness/project.toml"), project).unwrap();
+        let lock = format!("version = 1\ntemplate_version = \"{locked}\"\npacks = []\n");
+        std::fs::write(root.join("harness/harness.lock"), lock).unwrap();
+        String::from_utf8(harness(&root, &["doctor"]).stdout).unwrap()
+    }
+
     /// After an upgrade the pin is old, not the runner: nobody must install the older one.
     #[test]
     fn doctor_asks_for_a_new_pin_after_an_upgrade() {
-        let root = Scratch::new("doctor_upgraded");
-        std::fs::create_dir_all(root.join("harness")).unwrap();
-        let running = env!("CARGO_PKG_VERSION");
-        let project = "[project]\nrunner_version = '0.0.1'\n[workspace]\nvcs = 'none'\n[harness]\ncrate_dir = ''\n";
-        std::fs::write(root.join("harness/project.toml"), project).unwrap();
-        let lock = format!("version = 1\ntemplate_version = \"{running}\"\npacks = []\n");
-        std::fs::write(root.join("harness/harness.lock"), lock).unwrap();
-        let result = harness(&root, &["doctor"]);
-        let text = String::from_utf8(result.stdout).unwrap();
+        let text = pinned_report("doctor_upgraded", "0.0.1", env!("CARGO_PKG_VERSION"));
         assert!(text.contains("pins runner_version 0.0.1"), "{text}");
         assert!(text.contains("change the pin"), "{text}");
-        assert!(!text.contains("Install that runner"), "{text}");
+        assert!(!text.contains("Install"), "{text}");
+    }
+
+    /// The first pull request of the next upgrade is merged: its pin is right, this runner is old.
+    #[test]
+    fn doctor_asks_for_the_pinned_runner_when_the_pin_is_newer() {
+        let text = pinned_report("doctor_newer_pin", "99.10.0", env!("CARGO_PKG_VERSION"));
+        assert!(text.contains("Install that runner"), "{text}");
+        assert!(!text.contains("change the pin"), "{text}");
+        let before = pinned_report("doctor_not_upgraded", "0.0.1", "0.0.1");
+        assert!(before.contains("Install that runner"), "{before}");
+    }
+
+    /// A branch that did what the report asks gets no second request, and the report reads the
+    /// settings of the folder it runs in.
+    #[test]
+    fn doctor_reads_the_settings_of_the_worktree_it_runs_in() {
+        let root = Scratch::new("doctor_worktree");
+        std::fs::create_dir(root.join("harness")).unwrap();
+        let running = env!("CARGO_PKG_VERSION");
+        let lock = format!("version = 1\ntemplate_version = \"{running}\"\npacks = []\n");
+        std::fs::write(root.join("harness/harness.lock"), lock).unwrap();
+        let old = "[project]\nrunner_version = '0.0.1'\n[workspace]\nvcs = 'git'\n\
+                   default_branch = 'main'\n[harness]\ncrate_dir = ''\n[docs]\nplans = 'x'\n";
+        std::fs::write(root.join("harness/project.toml"), old).unwrap();
+        commit_on_main_then_branch(&root);
+        let added = own_repo(&mut Command::new("git"))
+            .current_dir(&root)
+            .args(["worktree", "add", "--quiet", "tree"])
+            .status()
+            .unwrap();
+        assert!(added.success());
+        let tree = root.join("tree");
+        let report = || {
+            let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+                .current_dir(&tree)
+                .arg("doctor")
+                .output()
+                .unwrap();
+            String::from_utf8(result.stdout).unwrap()
+        };
+        let before = report();
+        assert!(before.contains("change the pin"), "{before}");
+        assert!(before.contains("nothing reads docs.plans"), "{before}");
+        let new = old
+            .replace("0.0.1", running)
+            .replace("[docs]\nplans = 'x'\n", "");
+        std::fs::write(tree.join("harness/project.toml"), new).unwrap();
+        let after = report();
+        assert!(!after.contains("runner_version"), "{after}");
+        assert!(!after.contains("nothing reads"), "{after}");
     }
 
     #[test]

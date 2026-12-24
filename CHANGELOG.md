@@ -6,44 +6,47 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 **Before you upgrade**
 
-- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first.
+- Install the 0.3.0 program first. The old one cannot do this upgrade.
+- Turn off the Git hooks of an older version. They stop each commit until the upgrade is applied. `harness upgrade --check` prints the command. Later, delete the folder `.githooks`.
+- If your CI installs a fixed version of `harness`, the upgrade takes two pull requests. `harness upgrade --check` says what goes into the first. Merge the second soon after it: in between, CI fails on the default branch and on your other pull requests.
+- The new checks are off until you turn them on. After the upgrade, merge `harness/gates.toml.harness-new`, `harness/quality.toml.harness-new` and `harness/tools.toml.harness-new` into your files.
 - If a script of yours calls `harness accept`, `bench`, `lease`, `ledger verify` or `ratchet`, remove the call: it now stops with an error.
-- Git hooks from an older version stay until you delete them. `harness doctor` names them.
+- The upgrade sets Claude Code to short answers, unless you chose a style. To change it, edit `outputStyle` in `.claude/settings.json`.
 
 **Faster**
 
-- A repeated local check takes 0.3 seconds, not up to 2 minutes: only steps whose files changed run again.
-- A change of documents alone starts no tests.
-- CI builds the runner once, not twice, for most changes.
+- A local check that you repeat without a change is done at once. In this repository it takes 0.3 seconds, not up to 2 minutes.
+- A change of documents alone starts no tests, once the new checks are on.
+- A pull request installs `harness` two times in CI, not three.
 - CI can run your slow checks at the same time, in jobs of their own.
 
 **Agents work alone for longer**
 
-- A new project no longer stops an agent for test files, package installs or a login check.
-- The agent instructions are half as long, and an independent review finds faults before the merge.
+- In a new project, an agent can change tests, see whether it is logged in and set up a new task folder without waiting for you.
+- Agents read about 40 % less instruction text.
 - An upgrade brings the new instructions to your project and keeps each part that you wrote yourself.
-- Reports have one plain line per feature: what it does for you, and whether it is merged.
-- In a new project, Claude Code runs its commands in a sandbox and cannot stop your other programs.
+- Agents report in one plain line per feature: what it does for you, and whether it is merged.
+- In a new project, Claude Code runs its commands in a sandbox, which keeps them away from your other programs.
 
-**More faults found**
+**More faults found, once the new checks are on**
 
-- A password or key is stopped before the commit.
+- A private key or an access key of a known service in a change fails the check. It does not find ordinary passwords.
 - Copied code is listed.
 - A removed test, a changed expected value and a new skip are named in Rust, Python, JavaScript, TypeScript and Go.
 - Python code is checked for security faults, and Rust projects for known vulnerabilities.
-- The output names the test that failed.
 
 **Your project is safe**
 
 - Setup, upgrade and cleanup keep your files, your rules and work that is not merged.
-- Parallel tasks never share build results, so no check passes on the code of another task.
-- A branch that somebody sends you cannot make `harness` write outside the project.
+- Parallel Rust tasks each have their own build folder, so a check does not pass on the code of another task.
+- `harness` no longer writes its own files through a link that a branch brings. It still runs the tests of the branch, so read a stranger's changes first.
 
 **Gone**
 
 - Almost 50 files from a new project. The full standards and document templates are now packs that you add when you want them.
-- Commands and checks that no project used, such as `accept`, `bench`, `lease` and `ratchet`.
-- Git hooks, and 22 settings that had no effect. `harness doctor` names what you can delete.
+- Rarely used commands: `accept`, `bench`, `hook`, `improve`, `lease`, `ledger verify`, `link-locations`, `pinned`, `ratchet`, `trust` and `upstream`. The scheduled `improve` job in CI goes too.
+- The skills `dream` and `address-pr-comments`. `review-change` now covers review comments. A skill that you edited stays.
+- Git hooks, and settings that had no effect. `harness doctor` names these settings.
 
 ## 0.2.3
 

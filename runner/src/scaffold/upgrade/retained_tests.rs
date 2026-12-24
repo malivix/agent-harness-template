@@ -117,6 +117,40 @@ fn retained_edits_keep_only_reachable_documents_even_in_cycles() {
     assert!(again.iter().all(|step| !step.action.is_drift()));
 }
 
+/// An edited skill stays, so the script that it runs stays with it.
+#[test]
+fn an_edited_skill_keeps_the_files_of_its_folder() {
+    let fixture = Fixture::new("upgrade_edited_skill");
+    let root = fixture.root();
+    let (edited, dropped) = (".agents/skills/dream", ".agents/skills/dream-old");
+    let mut files = Vec::new();
+    for folder in [edited, dropped] {
+        files.push(doc(
+            &format!("{folder}/SKILL.md"),
+            "Run `scripts/review`.\n",
+        ));
+        files.push(doc(&format!("{folder}/scripts/review"), "print()\n"));
+    }
+    let lock = install(root, &files);
+    fixture.write(&format!("{edited}/SKILL.md"), "Our own text.\n");
+    let steps = plan(root, &[], &lock).unwrap();
+    assert_eq!(
+        action(&steps, &format!("{edited}/SKILL.md")),
+        "leave-edited"
+    );
+    assert_eq!(
+        action(&steps, &format!("{edited}/scripts/review")),
+        "leave-linked"
+    );
+    for file in ["SKILL.md", "scripts/review"] {
+        assert_eq!(
+            action(&steps, &format!("{dropped}/{file}")),
+            "remove",
+            "{file}"
+        );
+    }
+}
+
 #[test]
 fn a_guide_that_left_the_lock_protects_its_links_in_later_upgrades() {
     let fixture = Fixture::new("upgrade_guide_left_lock");

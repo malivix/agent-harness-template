@@ -74,6 +74,26 @@ fn targets(path: &Path, bytes: &[u8]) -> Vec<String> {
     found
 }
 
+/// A skill whose `SKILL.md` stays because the project edited it keeps every file of its folder,
+/// such as a script that its text runs.
+pub(super) fn protect_skills(steps: &mut [Planned]) {
+    let folders: Vec<String> = steps
+        .iter()
+        .filter(|step| step.action == Action::LeaveEdited)
+        .filter_map(|step| step.path.strip_suffix("SKILL.md"))
+        .filter(|folder| folder.ends_with('/'))
+        .map(str::to_owned)
+        .collect();
+    for step in steps
+        .iter_mut()
+        .filter(|step| step.action == Action::Remove)
+    {
+        if folders.iter().any(|folder| step.path.starts_with(folder)) {
+            step.action = Action::LeaveLinked;
+        }
+    }
+}
+
 /// Start with the documents that will remain, including those that left the lock in an
 /// earlier upgrade. Only the walker and the plan can supply a file to read.
 pub(super) fn protect(root: &Path, steps: &mut [Planned]) -> Result<(), HarnessError> {

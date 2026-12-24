@@ -11,6 +11,7 @@ use crate::config::project::Project;
 use crate::config::tools::{Installed, ToolsFile};
 use crate::exit::{ExitCode, HarnessError};
 use crate::repo;
+use crate::scaffold::migrations::version_key;
 use crate::verify::run_step::{Listing, capture_output};
 
 mod doctor_facts;
@@ -91,40 +92,53 @@ pub fn collect(root: &Path) -> Result<DoctorFacts, HarnessError> {
                 .is_some_and(|gates| only_scheduled(gates, &tool.key)),
         });
     }
-    let mut tracked_hooks = None;
-    if crate::vcs::is_git(root, &project)
-        && let Some(line) = first_line(
-            "git",
-            &["config", "--show-scope", "--type=path", "core.hooksPath"],
-            root,
-        )?
-        && let Some((scope, value)) = line.split_once('\t')
-    {
-        // A branch can name another folder in its own settings, so the folder of the trusted
-        // copy and the usual one count too. Git tracks nothing in the folder of a hook manager
-        // that writes its own copies, such as `.husky/_`.
-        let trusted = crate::config::project::trusted::load(root, None).ok();
-        let mut folders = vec![".githooks", &project.git.hooks_path];
-        folders.extend(trusted.as_ref().map(|copy| copy.git.hooks_path.as_str()));
-        let known = folders
-            .iter()
-            .any(|folder| names_folder(root, value, folder));
-        if known || crate::git::tracks(root, value)? {
-            tracked_hooks = Some((scope.to_owned(), value.to_owned()));
-        }
-    }
     Ok(DoctorFacts {
         toolchain: probes(&project.doctor.probes, root)?,
         tools,
-        tracked_hooks,
+        tracked_hooks: tracked_hooks(root, &project)?,
         unused_settings: crate::config::project::unused::of(root),
         runner_pin: None,
         plain_worktree: None,
     })
 }
 
+/// The scope and the value of `core.hooksPath` when it names a tracked folder of the checkout.
+pub(super) fn tracked_hooks(
+    root: &Path,
+    project: &Project,
+) -> Result<Option<(String, String)>, HarnessError> {
+    if !crate::vcs::is_git(root, project) {
+        return Ok(None);
+    }
+    let args = ["config", "--show-scope", "--type=path", "core.hooksPath"];
+    let line = first_line("git", &args, root)?;
+    let Some((scope, value)) = line.as_deref().and_then(|line| line.split_once('\t')) else {
+        return Ok(None);
+    };
+    // A branch can name another folder in its own settings, so the folder of the trusted
+    // copy and the usual one count too. Git tracks nothing in the folder of a hook manager
+    // that writes its own copies, such as `.husky/_`.
+    let trusted = crate::config::project::trusted::load(root, None).ok();
+    let mut folders = vec![".githooks", &project.git.hooks_path];
+    folders.extend(trusted.as_ref().map(|copy| copy.git.hooks_path.as_str()));
+    let known = folders
+        .iter()
+        .any(|folder| names_folder(root, value, folder));
+    let tracked = known || crate::git::tracks(root, value)?;
+    Ok(tracked.then(|| (scope.to_owned(), value.to_owned())))
+}
+
+/// The command that turns the Git hooks of `core.hooksPath` off in `scope`.
+pub(super) fn unset_hooks(scope: &str) -> String {
+    let place = match scope {
+        "global" | "system" | "worktree" => format!("--{scope} "),
+        _ => String::new(),
+    };
+    format!("git config {place}--unset core.hooksPath")
+}
+
 /// The first line of each `[doctor] probes` argv, joined by `; `. A probe that does not run
-/// says `<program> not found`. `None` when no probe runs.
+/// says `<program> not found`. `None` without probes.
 fn probes(probes: &[Vec<String>], root: &Path) -> Result<Option<String>, HarnessError> {
     let mut lines = Vec::new();
     for argv in probes {
@@ -135,8 +149,7 @@ fn probes(probes: &[Vec<String>], root: &Path) -> Result<Option<String>, Harness
             );
         }
     }
-    let ran = lines.iter().any(|line| !line.ends_with(" not found"));
-    Ok((ran || lines.len() > 1).then(|| lines.join("; ")))
+    Ok((!lines.is_empty()).then(|| lines.join("; ")))
 }
 
 /// True when the `core.hooksPath` value names `folder` of the checkout at `root`, by a relative
@@ -188,13 +201,13 @@ fn tool_line(fact: &ToolFact) -> (String, bool) {
 /// blocker. A problem is a blocker, a runner other than the pinned version, git hooks in a
 /// tracked folder or a plain Git worktree of a jj repository.
 fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
-    let mut lines = vec![(
-        format!(
-            "toolchain: {}",
-            facts.toolchain.as_deref().unwrap_or("rustc not found")
-        ),
-        false,
-    )];
+    let mut lines = Vec::new();
+    lines.extend(
+        facts
+            .toolchain
+            .iter()
+            .map(|found| (format!("toolchain: {found}"), false)),
+    );
     if !facts.unused_settings.is_empty() {
         let names = facts.unused_settings.join(", ");
         let line = format!("harness/project.toml: nothing reads {names}; remove them");
@@ -209,13 +222,10 @@ fn entries(facts: &DoctorFacts) -> (Vec<(String, bool)>, bool) {
         lines.push((line, blocker));
     }
     lines.extend(facts.tracked_hooks.iter().map(|(scope, folder)| {
-        let place = match scope.as_str() {
-            "global" | "system" | "worktree" => format!("--{scope} "),
-            _ => String::new(),
-        };
         let line = format!(
             "git hooks: core.hooksPath is {folder}, a folder of the checkout, so a branch you \
-             check out can run programs; the owner runs: git config {place}--unset core.hooksPath"
+             check out can run programs; the owner runs: {}",
+            unset_hooks(scope)
         );
         (line, true)
     }));
@@ -274,16 +284,29 @@ fn no_project(folder: &Path) -> Result<Vec<String>, HarnessError> {
     ])
 }
 
-/// What to do about a runner other than the pinned one. An upgrade to this runner's version
-/// leaves the pin to the project, so the pin is old then and not the runner.
-fn pin_advice(root: &std::path::Path) -> String {
-    let running = runner_pin::RUNNING;
-    match crate::scaffold::lock::Lock::load(root) {
-        Ok(Some(lock)) if lock.template_version == running => format!(
-            "The project is upgraded to {running}, so change the pin as harness upgrade --check says"
-        ),
-        _ => "Install that runner and check again".to_owned(),
+/// True when the pin of `project` is old, not this runner: an upgrade to this runner's version
+/// leaves the pin to the project. A newer pin waits for its upgrade, so that runner is right.
+fn has_old_pin(root: &Path, project: &Project) -> bool {
+    let pinned = project.project.runner_version.as_deref();
+    let pinned = pinned.unwrap_or_default().trim().trim_start_matches('v');
+    let is_upgraded = matches!(
+        crate::scaffold::lock::Lock::load(root),
+        Ok(Some(lock)) if lock.template_version == runner_pin::RUNNING
+    );
+    is_upgraded && version_key(pinned) < version_key(runner_pin::RUNNING)
+}
+
+/// The request for a new pin in place of the old one, which `what` names. Nothing when the files
+/// at `root` pin this runner already: that pin counts from the merge on.
+fn new_pin_line(root: &Path, what: &str) -> Option<String> {
+    let here = Project::load(root).ok()?.project.runner_version;
+    if here.is_some_and(|pin| pin.trim().trim_start_matches('v') == runner_pin::RUNNING) {
+        return None;
     }
+    Some(format!(
+        "{what}. The project is upgraded to {}, so change the pin as harness upgrade --check says",
+        runner_pin::RUNNING
+    ))
 }
 
 /// Runs the command for the main checkout. `--quiet` prints the [`quiet`] report.
@@ -320,14 +343,23 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     }
     let mut facts = collect(&repo::main_checkout()?)?;
     facts.plain_worktree = crate::jj::warning(&checkout);
+    // The settings are the ones of this folder, which can be a worktree with an edit.
+    facts.unused_settings = crate::config::project::unused::of(&checkout);
     // A project that does not load fails only the full report; `--quiet` skips the notice.
     let project = crate::config::project::trusted::load(&checkout, None);
+    let old_pin = project
+        .as_ref()
+        .is_ok_and(|project| has_old_pin(&checkout, project));
     // The install line is a CI command that holds the template URL, so it stays out.
     if let Ok(Err(HarnessError::Environment { what, .. })) = project
         .as_ref()
         .map(|project| runner_pin::check(project, runner_pin::RUNNING))
     {
-        facts.runner_pin = Some(format!("{what}. {}", pin_advice(&checkout)));
+        facts.runner_pin = if old_pin {
+            new_pin_line(&checkout, &what)
+        } else {
+            Some(format!("{what}. Install that runner and check again"))
+        };
     }
     let (lines, code) = if quiet_run {
         quiet(&facts)
@@ -340,7 +372,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
                 use a read-only mirror. Local checks cannot confirm CI access."
                     .to_owned(),
             );
-            if let Some(Ok(pin)) = crate::sync::ci::runner_rev(&project) {
+            if !old_pin && let Some(Ok(pin)) = crate::sync::ci::runner_rev(&project) {
                 lines.extend(super::revision_hint(pin));
             }
         }
@@ -384,6 +416,22 @@ mod tests {
         let wanted = "harness/project.toml: nothing reads paths.keep_runs, docs.plans; remove them";
         assert!(lines.iter().any(|line| line == wanted), "{lines:?}");
         assert_eq!(code, ExitCode::Success);
+    }
+
+    #[test]
+    fn a_project_without_probes_reports_no_toolchain() {
+        let root = std::env::temp_dir();
+        let mut facts = good();
+        facts.toolchain = probes(&[], &root).unwrap();
+        let (lines, _) = report(&facts);
+        assert!(
+            !lines.iter().any(|line| line.contains("toolchain")),
+            "{lines:?}"
+        );
+        let missing = vec!["no-such-program".to_owned(), "--version".to_owned()];
+        facts.toolchain = probes(&[missing], &root).unwrap();
+        let (named, _) = report(&facts);
+        assert_eq!(named[0], "toolchain: no-such-program not found");
     }
 
     #[test]

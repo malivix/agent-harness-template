@@ -62,6 +62,10 @@ pub struct Crate {
     pub has_lib: bool,
 }
 
+/// The start of a failure of cargo. The rest quotes the manifest, which can lie outside the
+/// project, so the ledger keeps this part only.
+pub(crate) const CARGO_FAILED: &str = "cargo metadata failed";
+
 fn metadata_error(what: String) -> HarnessError {
     HarnessError::Environment {
         what,
@@ -83,7 +87,7 @@ pub fn workspace_crates(root: &Path) -> Result<Vec<Crate>, HarnessError> {
         .no_deps()
         .other_options(vec!["--locked".to_owned()])
         .exec()
-        .map_err(|error| metadata_error(format!("cargo metadata failed: {error}")))?;
+        .map_err(|error| metadata_error(format!("{CARGO_FAILED}: {error}")))?;
     let canonical = crate::real_path::canonical(root);
     let members = metadata.workspace_packages();
     let names: BTreeSet<String> = members

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use cargo_metadata::MetadataCommand;
 
 use crate::exit::HarnessError;
+use crate::verify::crates::CARGO_FAILED;
 mod member;
 pub use member::Member;
 
@@ -55,7 +56,7 @@ fn members_at(root: &Path, folder: &Path) -> Result<Vec<Member>, HarnessError> {
         .no_deps()
         .other_options(vec!["--locked".to_owned()])
         .exec()
-        .map_err(|error| metadata_error(format!("cargo metadata failed: {error}")))?;
+        .map_err(|error| metadata_error(format!("{CARGO_FAILED}: {error}")))?;
     let canonical = crate::real_path::canonical(root);
     let mut found = Vec::new();
     for package in metadata.workspace_packages() {

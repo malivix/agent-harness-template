@@ -19,6 +19,7 @@ use crate::exit::HarnessError;
 use crate::ledger::classify::{RowFacts, classify};
 use crate::ledger::{self, Class, Entry};
 use crate::record::{StepRecord, StepState};
+use crate::verify::crates::CARGO_FAILED;
 use crate::verify::plan::Tier;
 use crate::verify::render::{Row, RowKind};
 
@@ -78,11 +79,11 @@ pub(super) fn record_error(
     let (ledger_root, repo) = ledger::location_for(root, main);
     entry.repo = repo;
     entry.session = ledger::session_of(vars);
-    entry.summary = error
-        .to_string()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let text = error.to_string();
+    let end = text
+        .find(CARGO_FAILED)
+        .map_or(text.len(), |at| at + CARGO_FAILED.len());
+    entry.summary = text[..end].split_whitespace().collect::<Vec<_>>().join(" ");
     // The ledger is a report: a write fault never changes the run.
     let _ignored = ledger::append(&ledger_root, &entry).is_ok();
 }

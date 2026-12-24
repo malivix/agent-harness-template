@@ -330,7 +330,8 @@ pub fn branch_commit(root: &Path, default_branch: &str) -> Result<Option<String>
 }
 
 /// Each link and submodule that git tracks in the folder `root`, by its path from there. Empty
-/// when `root` is in no checkout, also on a machine without git.
+/// when `root` is in no checkout, also on a machine without git. With jj, the index can show a
+/// link as a plain file (after `jj edit`), so there each tracked path that is a link on disk counts.
 ///
 /// # Errors
 ///
@@ -345,12 +346,15 @@ pub fn tracked_specials(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
     if !output.status.success() {
         return Ok(Vec::new());
     }
+    let with_jj = root.ancestors().any(|at| at.join(".jj").is_dir());
     let special = |line: &[u8]| {
-        let rest = [b"120000 ", b"160000 "]
-            .into_iter()
-            .find_map(|mode| line.strip_prefix(mode))?;
-        let tab = rest.iter().position(|byte| *byte == b'\t')?;
-        Some(path_of(rest.get(tab + 1..)?))
+        let is_special = line.starts_with(b"120000 ") || line.starts_with(b"160000 ");
+        if !is_special && !with_jj {
+            return None;
+        }
+        let tab = line.iter().position(|byte| *byte == b'\t')?;
+        let path = path_of(line.get(tab + 1..)?);
+        (is_special || root.join(&path).is_symlink()).then_some(path)
     };
     Ok(output
         .stdout

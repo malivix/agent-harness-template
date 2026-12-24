@@ -2090,6 +2090,21 @@ fn slowest_steps_only_show_for_successful_top_level_ci_gates() {
     );
 }
 
+/// Cargo quotes the manifest, which a branch can place outside the project.
+#[test]
+fn the_ledger_keeps_no_text_that_cargo_quotes() {
+    let fixture = Fixture::new("ledger_cargo_text");
+    let error = HarnessError::Environment {
+        what: "cargo metadata failed: --> Cargo.toml:3:1 | 3 | password SECRET".to_owned(),
+        install: "run cargo metadata".to_owned(),
+    };
+    ledger_rows::record_error(fixture.root(), None, Tier::Fast, &error, &[]);
+    let path = fixture.root().join(".harness/ledger/verify.jsonl");
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains("cargo metadata failed"), "{text}");
+    assert!(!text.contains("SECRET"), "{text}");
+}
+
 #[test]
 fn ledger_failures_and_summary_share_one_lock_budget() {
     let fixture = Fixture::new("ledger_wait_budget");

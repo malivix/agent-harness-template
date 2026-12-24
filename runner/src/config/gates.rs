@@ -1023,6 +1023,24 @@ mod tests {
         }
     }
 
+    /// Only the checked-out file: a branch must be able to repair the value of its base.
+    #[test]
+    fn a_checked_out_report_stays_in_the_project() {
+        let fixture = crate::fixture::Fixture::new("gates_report_inside");
+        for (report, good) in [
+            ("./out/a:b.xml", true),
+            ("../r.xml", false),
+            ("/r.xml", false),
+        ] {
+            let step = "[[fast]]\nid = \"scan\"\nprogram = \"true\"\ntimeout_s = 1\n\
+                        parser = \"sarif\"\nmeasure = \"QM-05\"\n";
+            let text = format!("{FMT}{step}report = \"{report}\"\n");
+            GatesFile::from_toml(&text).unwrap();
+            fixture.write("harness/gates.toml", &text);
+            assert_eq!(GatesFile::load(fixture.root()).is_ok(), good, "{report}");
+        }
+    }
+
     #[test]
     fn dir_is_a_relative_folder_of_a_program_step() {
         let ok = "[[fast]]\nid = \"a\"\nprogram = \"go\"\ndir = \"svc/api\"\ntimeout_s = 5\n";

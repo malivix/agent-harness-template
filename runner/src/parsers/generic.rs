@@ -164,8 +164,8 @@ pub fn junit(
         .report
         .as_deref()
         .ok_or_else(|| config(context, "the step has no `report`"))?;
-    let parsed = fresh_report(&context.root.join(report), context.started)
-        .and_then(|text| read_junit(&text, &qm, context.root));
+    let parsed =
+        fresh_report(context, report)?.and_then(|text| read_junit(&text, &qm, context.root));
     let Some(mut parsed) = parsed else {
         return missing_junit(output, context);
     };
@@ -217,7 +217,7 @@ pub fn sarif(
 ) -> Result<CheckOutput, HarnessError> {
     let qm = measure(context)?;
     let text = match context.spec.report.as_deref() {
-        Some(report) => fresh_report(&context.root.join(report), context.started),
+        Some(report) => fresh_report(context, report)?,
         None => Some(String::from_utf8_lossy(&output.stdout).into_owned()),
     };
     let parsed = text.and_then(|text| read_sarif(&text, &qm, context.root));
@@ -625,6 +625,26 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_report_is_not_read_through_a_tracked_link_out_of_the_project() {
+        let outside = Fixture::new("generic_report_outside");
+        outside.write("r.sarif", SARIF);
+        let fixture = Fixture::new("generic_report_link");
+        fixture.git_init();
+        let link = fixture.root().join("r.sarif");
+        std::os::unix::fs::symlink(outside.root().join("r.sarif"), link).unwrap();
+        let spec = spec("sarif", Some("r.sarif"), None);
+        let read = || {
+            let ctx = context(fixture.root(), &spec);
+            sarif(&sample::output(1, b"", b""), &ctx)
+        };
+        // A link that git does not track is the person's own.
+        assert_eq!(read().unwrap().findings.len(), 1);
+        fixture.git(&["add", "--force", "r.sarif"]);
+        assert!(read().unwrap_err().to_string().contains("leads out"));
     }
 
     #[test]

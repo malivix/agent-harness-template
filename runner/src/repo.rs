@@ -61,6 +61,8 @@ fn checked_no_vcs_root(start: &Path) -> Result<Option<PathBuf>, HarnessError> {
     let Some(found) = harness_root(start) else {
         return Ok(None);
     };
+    // The load quotes a value that it cannot read.
+    crate::own_paths::check_link(&found, crate::config::project::FILE)?;
     let vcs = match crate::config::project::Project::load_present(&found)? {
         Some((_, vcs)) => vcs,
         None => crate::vcs::check_root(&found, None)?,
@@ -103,4 +105,27 @@ fn git_toplevel(start: &Path) -> Result<PathBuf, HarnessError> {
     }
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::fixture::Fixture;
+
+    /// The load of the project file quotes a value that it cannot read.
+    #[test]
+    fn a_project_file_behind_a_tracked_link_is_not_quoted() {
+        let outside = Fixture::new("repo_quote_outside");
+        outside.write("private.toml", "version = \"SECRET\"\n");
+        let fixture = Fixture::new("repo_quote");
+        fixture.git_init();
+        fixture.write("harness/other", "");
+        let link = fixture.root().join("harness/project.toml");
+        std::os::unix::fs::symlink(outside.root().join("private.toml"), link).unwrap();
+        let load = || checked_no_vcs_root(fixture.root()).unwrap_err().to_string();
+        assert!(load().contains("SECRET"), "{}", load());
+        fixture.git(&["add", "--force", "harness"]);
+        assert!(load().contains("leads out"), "{}", load());
+        assert!(!load().contains("SECRET"), "{}", load());
+    }
 }

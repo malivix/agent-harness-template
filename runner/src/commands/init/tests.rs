@@ -102,7 +102,9 @@ fn a_rust_and_typescript_monorepo_gets_a_unit_and_merged_files() {
     assert_eq!(ts.dir.as_deref(), Some("apps/web"));
     let ignore = read(&fixture, ".gitignore");
     assert!(
-        ignore.starts_with("/dist\n") && ignore.contains("target/") && ignore.contains(".harness/")
+        ignore.starts_with("/dist\n")
+            && ignore.contains("target/")
+            && ignore.contains("\n.harness\n")
     );
     // The project's own cargo commands must do what they did, so its files stay as they are.
     assert_eq!(

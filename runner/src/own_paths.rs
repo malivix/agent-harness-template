@@ -8,7 +8,7 @@
 //! `.artifacts`.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::config::project;
 use crate::exit::HarnessError;
@@ -17,9 +17,12 @@ use crate::scaffold::lock;
 /// The folders that the harness fills, apart from the scratch folder, which a project can name.
 const FOLDERS: &[&str] = &[".artifacts", ".harness", crate::workspace::WORKTREES];
 
+const LEAVES: &str = "and it leads out of the project";
+
 /// Stops when git tracks a link or a submodule in a folder of the harness or on the way to one,
 /// wherever it points: a link can name another one, and these folders hold no work of a branch.
-/// A folder without git has no branches, so it passes.
+/// Stops too when one leads a file of `harness/` or an agent map out of the project: the harness
+/// quotes these files in its records. A folder without git has no branches, so it passes.
 ///
 /// # Errors
 ///
@@ -28,10 +31,12 @@ const FOLDERS: &[&str] = &[".artifacts", ".harness", crate::workspace::WORKTREES
 pub fn check(root: &Path) -> Result<(), HarnessError> {
     // Without the checks of `Project::load`, so that no fault there hides the folder.
     let file = root.join(project::FILE);
-    let scratch = std::fs::read_to_string(&file)
+    let found = std::fs::read_to_string(&file)
         .ok()
-        .and_then(|text| project::Project::parse(&text, &file).ok())
-        .map_or_else(|| project::scratch_of(root), |found| found.scratch(root));
+        .and_then(|text| project::Project::parse(&text, &file).ok());
+    let agents = found.as_ref().map(|found| found.agents.clone());
+    let agents = agents.unwrap_or_default();
+    let scratch = found.map_or_else(|| project::scratch_of(root), |found| found.scratch(root));
     // From its parts: a final slash would name the target of a link.
     let folders: Vec<PathBuf> = FOLDERS
         .iter()
@@ -47,16 +52,24 @@ pub fn check(root: &Path) -> Result<(), HarnessError> {
         .iter()
         .filter_map(|folder| id(&folder.canonicalize().ok()?))
         .collect();
-    let found = crate::git::tracked_specials(root)?
+    let tracked = crate::git::tracked_specials(root)?;
+    let output = tracked.iter().find(|path| {
+        let full = root.join(path);
+        let is_in = |set: &HashSet<Id>, at: &Path| id(at).is_some_and(|id| set.contains(&id));
+        is_in(&on_the_way, &full) || below(root, &full).any(|at| is_in(&real, at))
+    });
+    if let Some(link) = output {
+        return Err(refusal(root, link, "where harness writes its own files"));
+    }
+    let settings = std::fs::read_dir(root.join("harness"))
         .into_iter()
-        .find(|path| {
-            let full = root.join(path);
-            let is_in = |set: &HashSet<Id>, at: &Path| id(at).is_some_and(|id| set.contains(&id));
-            is_in(&on_the_way, &full) || below(root, &full).any(|at| is_in(&real, at))
-        });
-    found.map_or(Ok(()), |path| {
-        Err(refusal(root, &path, "where harness writes its own files"))
-    })
+        .flatten();
+    let link = settings
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .chain([agents.root_map, agents.claude_file].map(|map| root.join(map)))
+        .filter(|input| input.exists() && leads_out(root, input))
+        .find_map(|input| on_the_way_to(root, &input, &tracked));
+    link.map_or(Ok(()), |link| Err(refusal(root, link, LEAVES)))
 }
 
 /// Stops when `path` leads out of the project by a link or submodule that git tracks.
@@ -67,19 +80,32 @@ pub fn check(root: &Path) -> Result<(), HarnessError> {
 pub fn check_link(root: &Path, path: &str) -> Result<(), HarnessError> {
     // From its parts: a final slash would name the target of a link.
     let full: PathBuf = root.join(path).components().collect();
-    let stays = full
-        .canonicalize()
-        .is_ok_and(|_| lock::is_real_inside(root, &crate::real_path::canonical(&full)));
-    if stays || !below(root, &full).any(Path::is_symlink) {
+    if !leads_out(root, &full) {
         return Ok(());
     }
-    let parts: HashSet<Id> = below(root, &full).filter_map(id).collect();
-    let found = crate::git::tracked_specials(root)?
-        .into_iter()
-        .find(|link| id(&root.join(link)).is_some_and(|id| parts.contains(&id)));
-    found.map_or(Ok(()), |link| {
-        Err(refusal(root, &link, "and it leads out of the project"))
-    })
+    let tracked = crate::git::tracked_specials(root)?;
+    on_the_way_to(root, &full, &tracked).map_or(Ok(()), |link| Err(refusal(root, link, LEAVES)))
+}
+
+/// True when `name` holds no `..`, root or drive, so a path made from it stays below its folder.
+pub(crate) fn stays_below(name: &str) -> bool {
+    let plain = |part| matches!(part, Component::Normal(_) | Component::CurDir);
+    !name.is_empty() && Path::new(name).components().all(plain)
+}
+
+/// True when a link on the way to `full` leads out of the project, or to nothing.
+fn leads_out(root: &Path, full: &Path) -> bool {
+    below(root, full).any(Path::is_symlink)
+        && !full
+            .canonicalize()
+            .is_ok_and(|_| lock::is_real_inside(root, &crate::real_path::canonical(full)))
+}
+
+/// The first link or submodule of `tracked` on the way to `full`.
+fn on_the_way_to<'a>(root: &Path, full: &Path, tracked: &'a [PathBuf]) -> Option<&'a PathBuf> {
+    let parts: HashSet<Id> = below(root, full).filter_map(id).collect();
+    let is_part = |link: &&PathBuf| id(&root.join(link)).is_some_and(|id| parts.contains(&id));
+    tracked.iter().find(is_part)
 }
 
 /// `path` and each folder above it, up to `root` and without it.
@@ -178,6 +204,89 @@ mod tests {
             check_link(fixture.root(), path).unwrap_err();
         }
         check(Fixture::new("own_paths_no_git").root()).unwrap();
+    }
+
+    /// The harness quotes these files in its records and in generated files.
+    #[test]
+    fn a_tracked_link_must_not_lead_an_input_out_of_the_project() {
+        let outside = Fixture::new("own_paths_input_outside");
+        for name in ["map.md", "gates.toml"] {
+            outside.write(name, "text\n");
+        }
+        let root = outside.root();
+        for (at, (link, target, good)) in [
+            ("harness/gates.toml", root.join("gates.toml"), false),
+            ("harness/gates.toml", root.join("gone"), true),
+            ("harness/gates.toml", PathBuf::from("../real"), true),
+            ("docs/map.md", root.join("map.md"), false),
+            ("docs", root.to_path_buf(), false),
+            // The harness follows no link in other folders.
+            ("app/AGENTS.md", root.join("map.md"), true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let fixture = tracked(&format!("own_paths_input_{at}"), &[]);
+            let settings = "version = 1\n[agents]\nroot_map = \"docs/map.md\"\n";
+            fixture.write("harness/project.toml", settings);
+            fixture.write("real", "");
+            let full = fixture.root().join(link);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&target, full).unwrap();
+            // A link that git does not track is the person's own.
+            check(fixture.root()).unwrap();
+            fixture.git(&["add", "--force", link]);
+            let result = check(fixture.root()).map_err(|error| error.to_string());
+            assert_eq!(result.is_ok(), good, "{link}: {result:?}");
+            assert!(good || result.unwrap_err().contains(&format!("`{link}`")));
+        }
+    }
+
+    /// Neither a folder link before it nor a submodule around it hides a link.
+    #[test]
+    fn a_link_behind_a_link_or_in_a_submodule_is_found() {
+        let outside = Fixture::new("own_paths_behind_outside");
+        outside.write("gates.toml", "text\n");
+        let target = outside.root().join("gates.toml");
+        let chain = tracked("own_paths_behind_link", &[("harness", "cfg")]);
+        chain.write("cfg/other", "");
+        let link = chain.root().join("cfg/gates.toml");
+        std::os::unix::fs::symlink(&target, link).unwrap();
+        chain.git(&["add", "--force", "cfg/gates.toml"]);
+        check(chain.root()).unwrap_err();
+
+        let outer = Fixture::new("own_paths_behind_submodule");
+        outer.git_init();
+        outer.write("a", "a");
+        outer.commit("base");
+        let head = outer.git(&["rev-parse", "HEAD"]);
+        outer.write("harness/other", "");
+        std::os::unix::fs::symlink(&target, outer.root().join("harness/gates.toml")).unwrap();
+        check(outer.root()).unwrap();
+        let entry = format!("160000,{},harness", head.trim());
+        outer.git(&["update-index", "--add", "--cacheinfo", &entry]);
+        check(outer.root()).unwrap_err();
+    }
+
+    /// After `jj edit` the index of git shows a link as a plain file.
+    #[test]
+    fn a_link_that_the_index_shows_as_a_file_counts_in_a_jj_workspace() {
+        let fixture = Fixture::new("own_paths_jj_index");
+        fixture.git_init();
+        fixture.write(".artifacts", "");
+        fixture.git(&["add", "--force", ".artifacts"]);
+        std::fs::remove_file(fixture.root().join(".artifacts")).unwrap();
+        std::os::unix::fs::symlink("/", fixture.root().join(".artifacts")).unwrap();
+        check(fixture.root()).unwrap();
+        std::fs::create_dir(fixture.root().join(".jj")).unwrap();
+        check(fixture.root()).unwrap_err();
+        // A project in a subfolder of the workspace.
+        fixture.write("app/harness/gates.toml", "");
+        fixture.write("app/AGENTS.md", "");
+        fixture.git(&["add", "--force", "app"]);
+        std::fs::remove_file(fixture.root().join("app/AGENTS.md")).unwrap();
+        std::os::unix::fs::symlink("/", fixture.root().join("app/AGENTS.md")).unwrap();
+        check(&fixture.root().join("app")).unwrap_err();
     }
 
     /// A project below the top of the repository counts from its own folder.

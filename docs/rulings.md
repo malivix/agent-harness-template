@@ -2,7 +2,9 @@
 
 One line per ruling that still holds. The full text with reasons is at https://github.com/malivix/agent-harness-template/blob/719c3d4/docs/rulings.md.
 
-Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. The next free number is R-395; never reuse a number.
+Every line is **Proposed**: an agent decided it inside the approved [design](design.md), and the owner can overrule it. "(owner)" marks an owner decision. To change a ruling, edit its line and the files it names. Never reuse a number.
+
+Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in the form of this page. Its name is the slug, for example `push-one-branch`. Two changes at once then never edit the same line. Read all rulings with `cat docs/rulings.md docs/rulings/*.md`.
 
 ## Authority, permissions and review
 

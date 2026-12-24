@@ -1,0 +1,1 @@
+- one-file-per-new-ruling: A new ruling is one line in its own file here, named by its slug and not by a number. Of 17 neighbouring changes, 11 conflicted, 10 of them in `docs/rulings.md`; without its number line still 9.

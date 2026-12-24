@@ -4,7 +4,7 @@ Status: **Proposed** (agent)
 Owner: agent
 Date: 2026-12-23
 
-The owner can overrule decisions D-1 to D-9. A later [ruling](rulings.md) wins over this text; R numbers are rulings.
+The owner can overrule decisions D-1 to D-9. A later [ruling](rulings.md) or file in `docs/rulings/` wins over this text; R numbers are rulings.
 
 ## 1. Goal
 

@@ -28,6 +28,12 @@ struct Output {
     by: BTreeSet<String>,
 }
 
+/// The place of a step in the gates file: `test@web` stands where `test` does.
+fn place(order: &BTreeMap<String, usize>, step: &str) -> Option<usize> {
+    let id = step.split_once('@').map_or(step, |(id, _)| id);
+    order.get(id).copied()
+}
+
 impl Outputs {
     pub(super) fn load(root: &Path) -> Self {
         std::fs::read(root.join(FILE))
@@ -37,7 +43,8 @@ impl Outputs {
     }
 
     /// Records what `step` did between `before` and `now`. False when it changed or deleted a file
-    /// that it never wrote until now: perhaps somebody else did so while it ran.
+    /// that it never wrote until now: perhaps somebody else did so while it ran. So two builds that
+    /// empty one folder run each time. A step between them can have read what the second deletes.
     pub(super) fn record(&mut self, step: &str, key: String, before: &Files, now: &Files) -> bool {
         self.steps.insert(step.to_owned(), key);
         let mut before: HashMap<&Path, u64> = before
@@ -73,24 +80,40 @@ impl Outputs {
         order: &BTreeMap<String, usize>,
         files: &Files,
     ) -> String {
-        let place = order.get(step);
-        let parts: Vec<(&Path, u64)> = files
-            .iter()
-            .filter_map(|(path, stamp)| {
-                let known = self.files.get(path).filter(|output| {
-                    output.stamp == *stamp && output.by.iter().all(|by| order.contains_key(by))
-                });
-                let Some(output) = known else {
-                    return Some((path.as_path(), *stamp));
-                };
-                if output.by.contains(step) {
-                    return Some((path.as_path(), 0));
-                }
-                let earlier = output.by.iter().filter(|by| order.get(*by) < place);
-                let read: Vec<_> = earlier.map(|by| (by, self.steps.get(by))).collect();
-                (!read.is_empty()).then(|| (path.as_path(), hash_of(&read)))
-            })
-            .collect();
+        let mine = place(order, step);
+        // The units of one step run in the order of their names, which nobody chose. So another
+        // unit counts also when it runs later. It counts once, not for each file: a build can give
+        // its files new names in each run.
+        let mut units: BTreeMap<&String, Option<&String>> = BTreeMap::new();
+        let mut parts: Vec<(&Path, u64)> = Vec::new();
+        for (path, stamp) in files {
+            let known = self.files.get(path).filter(|output| {
+                let is_known = |by: &String| place(order, by).is_some();
+                output.stamp == *stamp && output.by.iter().all(is_known)
+            });
+            let Some(output) = known else {
+                parts.push((path.as_path(), *stamp));
+                continue;
+            };
+            let same = |by: &&String| by.as_str() != step && place(order, by) == mine;
+            units.extend(
+                output
+                    .by
+                    .iter()
+                    .filter(same)
+                    .map(|by| (by, self.steps.get(by))),
+            );
+            if output.by.contains(step) {
+                parts.push((path.as_path(), 0));
+                continue;
+            }
+            let earlier = output.by.iter().filter(|by| place(order, by) < mine);
+            let read: Vec<_> = earlier.map(|by| (by, self.steps.get(by))).collect();
+            if !read.is_empty() {
+                parts.push((path.as_path(), hash_of(&read)));
+            }
+        }
+        let parts = (parts, units);
         format!("{:016x}", hash_of(&parts))
     }
 

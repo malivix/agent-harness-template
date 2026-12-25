@@ -1,6 +1,6 @@
 # Owner queue
 
-Every item that waits for the owner (design D-6). Agents add T3 items with `harness owner-queue add` and ask one question with `harness owner-queue ask`.
+Every item that waits for the owner (design D-6). Agents add T3 items to the Open table and ask one question for all of them.
 
 The last column also gives the workaround for today. Raw trials for OQ-005 to OQ-010: `git show 719c3d4:docs/plans/active/production-readiness.md`.
 

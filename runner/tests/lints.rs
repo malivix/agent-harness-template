@@ -4,9 +4,9 @@
 //! The tests run clippy (or rustdoc for the two `rustdoc::` lints) on the crate and pass the JSON
 //! stream to the `clippy` parser. A lint joins the gate only while its test passes.
 //!
-//! The fixtures are not workspace members. Each has its own `[workspace]` table and a copy of the
-//! root lint table, which `planted_lint_tables_match_root` keeps in step. The config comes from
-//! the root `clippy.toml` through `CLIPPY_CONF_DIR`. All fixtures share one target directory,
+//! A fixture holds only its source. The test builds a copy with a manifest that takes `[lints]`
+//! from the runner's `Cargo.toml`, so the two cannot differ. The config comes from the root
+//! `clippy.toml` through `CLIPPY_CONF_DIR`. All fixtures share one target directory,
 //! `target/lint-fixtures`.
 
 #[cfg(test)]
@@ -42,10 +42,33 @@ mod tests {
         workspace_root().join("tests/data/lints")
     }
 
+    /// A copy of the fixture `name` with a manifest that holds the lint table of the runner.
+    fn package(name: &str) -> PathBuf {
+        let text = std::fs::read_to_string(workspace_root().join("Cargo.toml")).unwrap();
+        let root: toml::Table = text.parse().unwrap();
+        let mut manifest: toml::Table = format!(
+            "[package]\nname = \"fixture-{}\"\nedition = {}\nrust-version = {}\n[workspace]\n",
+            name.replace('_', "-"),
+            root["package"]["edition"],
+            root["package"]["rust-version"],
+        )
+        .parse()
+        .unwrap();
+        manifest.insert("lints".to_owned(), root["lints"].clone());
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("lints")
+            .join(name);
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::fs::write(folder.join("Cargo.toml"), manifest.to_string()).unwrap();
+        let source = fixtures_root().join(name).join("src/lib.rs");
+        std::fs::copy(source, folder.join("src/lib.rs")).unwrap();
+        folder
+    }
+
     /// Runs cargo on a fixture and parses the JSON stream.
     fn run(plant: &Plant) -> (CheckOutput, Vec<u8>) {
         let root = workspace_root();
-        let folder = fixtures_root().join(plant.fixture);
+        let folder = package(plant.fixture);
         let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let mut command = Command::new(program);
         match plant.subcommand {
@@ -53,7 +76,7 @@ mod tests {
             _ => command.arg("clippy"),
         };
         let output = command
-            .args(["--locked", "--message-format", "json", "--manifest-path"])
+            .args(["--offline", "--message-format", "json", "--manifest-path"])
             .arg(folder.join("Cargo.toml"))
             .env_remove("CARGO_BUILD_BUILD_DIR")
             .env_remove("CARGO_BUILD_TARGET_DIR")
@@ -304,62 +327,25 @@ mod tests {
         []
     );
 
-    /// Every fixture folder, each with its own `planted_lint_<name>` test above.
-    const FIXTURES: [&str; 22] = [
-        "assertions_on_result_states",
-        "clone_on_ref_ptr",
-        "disallowed_build_hasher_default",
-        "disallowed_linear_calls",
-        "disallowed_linked_list",
-        "disallowed_process_abort",
-        "disallowed_with_hasher",
-        "doc_paragraphs_missing_punctuation",
-        "iter_over_hash_type",
-        "map_err_ignore",
-        "mem_forget",
-        "mutex_atomic",
-        "mutex_integer",
-        "rc_buffer",
-        "rest_pat_in_fully_bound_structs",
-        "rustdoc_missing_crate_level_docs",
-        "rustdoc_unescaped_backticks",
-        "shadow_unrelated",
-        "unnecessary_safety_comment",
-        "unnecessary_safety_doc",
-        "unreachable",
-        "unused_result_ok",
-    ];
-
-    /// The `[lints]` table of each fixture equals `[lints]` of the runner manifest.
+    /// A deleted `planted!()` call hides from the syntax compare, so each fixture folder is tied
+    /// to its test by name here.
     #[test]
-    fn planted_lint_tables_match_root() {
-        let read = |path: PathBuf| -> toml::Table {
-            std::fs::read_to_string(path).unwrap().parse().unwrap()
-        };
-        let root = read(workspace_root().join("Cargo.toml"));
-        let expected = &root["lints"];
-        let mut names = Vec::new();
+    fn each_fixture_has_a_test() {
+        let source = std::fs::read_to_string(workspace_root().join("tests/lints.rs")).unwrap();
+        let mut count = 0;
         for entry in std::fs::read_dir(fixtures_root()).unwrap() {
             let folder = entry.unwrap().path();
+            // Finder adds a `.DS_Store` file.
             if !folder.is_dir() {
                 continue;
             }
-            names.push(folder.file_name().unwrap().to_string_lossy().into_owned());
-            let manifest = read(folder.join("Cargo.toml"));
-            assert_eq!(&manifest["lints"], expected, "{}", folder.display());
-            assert!(manifest.contains_key("workspace"), "{}", folder.display());
-            assert!(folder.join("Cargo.lock").is_file(), "{}", folder.display());
-        }
-        names.sort();
-        assert_eq!(names, FIXTURES);
-        // A deleted planted!() call hides from the syntax compare, so each fixture is tied to
-        // its test by name here.
-        let source = std::fs::read_to_string(workspace_root().join("tests/lints.rs")).unwrap();
-        for name in FIXTURES {
+            let name = folder.file_name().unwrap().to_string_lossy();
             let test = format!("planted_lint_{name}");
             let named =
                 source.contains(&format!("{test},")) || source.contains(&format!("fn {test}("));
             assert!(named, "no planted test is named {test}");
+            count += 1;
         }
+        assert_eq!(count, 22);
     }
 }

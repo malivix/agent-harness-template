@@ -169,29 +169,17 @@ Between the merges, `generated-drift` can fail on new branches. To avoid this ga
 
 ### Inspect GitHub merge settings
 
-1. Set `repository` to `OWNER/REPO`, `branch` to the default branch and `tip` to its full commit ID.
-2. Run this read-only report in the template clone. It needs Python 3.11 or later and GitHub CLI.
+This read-only command lists the rules that apply to the default branch:
 
-   ```sh
-   python3 -B tools/probe_protection.py "$repository" "$branch" "$tip"
-   ```
+```sh
+gh api "repos/<owner>/<repo>/rules/branches/<branch>"
+```
 
-Exit 0 means that the required check, the code owner review and the dismissal of stale reviews are set. Exit 1 means that one is missing.
-
-### Inspect a merged push
-
-1. Also set `pr` to the pull request number, `merge` to the full merge commit ID and `suite` to the ID in the [list of rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites).
-2. Run the report.
-
-   ```sh
-   python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"
-   ```
-
-A pass looks like `PR 7, suite 83, push pass, ruleset 16, status rule pass`. Exit 1 means that GitHub recorded a bypass.
+Look for `required_status_checks` with the context `required`, `non_fast_forward` and `deletion`. If agents push with a separate account, look also for `pull_request` with `require_code_owner_review`. An older branch protection rule is not in this list; see it under Settings, Branches. The [rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites) show each bypass.
 
 ## 6. Learn from the records
 
-`harness ledger list` shows failed checks and blocked work, and `harness stats` shows a scorecard. Git ignores these records, so run both where the work was done.
+`.harness/ledger/` holds one JSON line per failed check and blocked task, and `harness stats` shows a scorecard. Git ignores these records, so read both where the work was done.
 Never make one of these numbers a target. Before you propose a new check, confirm two independent failures with the same cause.
 
 ## 7. Upgrade a project

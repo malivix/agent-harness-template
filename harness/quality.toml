@@ -185,16 +185,6 @@ tool = "clippy -D warnings"
 
 [[row]]
 qm = "QM-38"
-step = "git-links-test"
-tier = "fast"
-mode = "report"
-stage = "report"
-threshold = "0"
-direction = "down"
-tool = "python3 unittest"
-
-[[row]]
-qm = "QM-38"
 step = "runner-test"
 tier = "fast"
 mode = "gate"

@@ -9,8 +9,18 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from tools.bounded_output import read_output
+
 SCRIPT = Path(__file__).with_name("ci_tools.py").resolve()
 TOOLS = ("cargo-deny", "cargo-llvm-cov", "cargo-nextest")
+
+
+class Deadline(unittest.TestCase):
+    def test_a_silent_or_unfinished_process_ends_at_the_deadline(self):
+        for code in ("", "import os; os.close(1); "):
+            with self.subTest(code=code), self.assertRaises(subprocess.TimeoutExpired):
+                sleep = f"{code}import time; time.sleep(5)"
+                read_output([sys.executable, "-c", sleep], 10, 0.5)
 
 
 class Restore(unittest.TestCase):

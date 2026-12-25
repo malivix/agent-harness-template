@@ -44,7 +44,7 @@ pub fn workspace_packages(root: &Path, project: &Project) -> Result<Vec<Crate>, 
         Packages::Globs => {
             let mut found = Vec::new();
             for unit in &project.units {
-                found.extend(unit_packages(root, unit));
+                found.extend(unit_packages(root, unit)?);
             }
             found.sort_by(|left, right| left.name.cmp(&right.name));
             if let Some(pair) = found.windows(2).find(|pair| pair[0].name == pair[1].name) {
@@ -175,19 +175,20 @@ fn package(name: &str, dir: PathBuf) -> Crate {
 }
 
 /// The packages of one unit row: the row itself, or each folder its folder glob matches.
-pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
+///
+/// # Errors
+///
+/// Returns [`HarnessError::Environment`] when a folder cannot be read.
+pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Result<Vec<Crate>, HarnessError> {
     if !unit.is_folder_glob() {
-        return vec![package(&unit.name, unit.dir())];
+        return Ok(vec![package(&unit.name, unit.dir())]);
     }
     let glob = unit.path.trim_end_matches('/');
     let mut found = Vec::new();
     // Walk only below the literal folder part of the glob.
     let mut stack = vec![unit.dir()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(root.join(&dir)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
+        for entry in crate::config::entries(&root.join(&dir))? {
             let file_name = entry.file_name();
             let text = file_name.to_string_lossy();
             let skip = text.starts_with('.')
@@ -207,7 +208,7 @@ pub(crate) fn unit_packages(root: &Path, unit: &Unit) -> Vec<Crate> {
         }
     }
     found.sort_by(|left, right| left.dir.cmp(&right.dir));
-    found
+    Ok(found)
 }
 
 /// A unit program that takes the names or paths of the selected packages.
@@ -244,14 +245,15 @@ pub(crate) fn step_dir(step: &Step) -> Option<&Path> {
 
 /// Expand folder globs even when Cargo supplies the package names for the root.
 pub(crate) fn unit_folders<'a>(
-    root: &'a Path,
+    root: &Path,
     project: &'a Project,
-) -> impl Iterator<Item = (&'a Unit, PathBuf)> {
-    project.units.iter().flat_map(move |unit| {
-        unit_packages(root, unit)
-            .into_iter()
-            .map(move |pkg| (unit, pkg.dir))
-    })
+) -> Result<Vec<(&'a Unit, PathBuf)>, HarnessError> {
+    let mut found = Vec::new();
+    for unit in &project.units {
+        let packages = unit_packages(root, unit)?;
+        found.extend(packages.into_iter().map(|package| (unit, package.dir)));
+    }
+    Ok(found)
 }
 
 /// The name and folder of each package, for `{path}` in `[repo] package_arg`.
@@ -280,6 +282,19 @@ mod tests {
             workspace_packages(fixture.root(), &Project::default()).unwrap(),
             Vec::<Crate>::new()
         );
+    }
+
+    /// A folder that cannot be read is an error: its units would leave the run with no word.
+    #[cfg(unix)]
+    #[test]
+    fn a_unit_folder_that_cannot_be_read_is_an_error() {
+        let fixture = Fixture::new("packages_unreadable");
+        let project = monorepo(&[("apps", "apps/*")]);
+        let found = workspace_packages(fixture.root(), &project).unwrap();
+        assert_eq!(found, Vec::<Crate>::new());
+        std::os::unix::fs::symlink("apps", fixture.root().join("apps")).unwrap();
+        let error = workspace_packages(fixture.root(), &project).unwrap_err();
+        assert!(error.to_string().contains("cannot read"), "{error}");
     }
 
     #[test]

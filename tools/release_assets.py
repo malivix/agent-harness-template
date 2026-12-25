@@ -24,7 +24,6 @@ RESOURCES = (
     "packs",
     "migrations",
     "RELEASE.md",
-    "tools/probe_protection.py",
     "tools/bounded_output.py",
     "tools/ci_runner.py",
     "tools/ci_tools.py",

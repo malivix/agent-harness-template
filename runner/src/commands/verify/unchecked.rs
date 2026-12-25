@@ -73,7 +73,8 @@ pub(super) fn row(
     }
     // A project can use a workspace command alone. Where it has installed unit
     // programs, require a configured check in each such unit, even without Git.
-    let missing: Vec<_> = unit_folders(root, project)
+    let missing: Vec<_> = unit_folders(root, project)?
+        .into_iter()
         .filter(|(_, dir)| {
             !configured.contains(&Some(dir.as_path()))
                 && (local.contains(dir.as_path()) || !configured.contains(&None))

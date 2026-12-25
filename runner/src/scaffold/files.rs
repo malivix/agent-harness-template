@@ -134,7 +134,8 @@ fn walk(dir: &Path) -> Result<Vec<(String, Body)>, HarnessError> {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(folder) = stack.pop() {
         let entries = std::fs::read_dir(&folder).map_err(|error| io_error(&folder, &error))?;
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = entry.map_err(|error| io_error(&folder, &error))?;
             let path = entry.path();
             let kind = entry.file_type().map_err(|error| io_error(&path, &error))?;
             if kind.is_symlink() {

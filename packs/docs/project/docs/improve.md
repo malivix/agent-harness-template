@@ -22,18 +22,15 @@ A short experiment can rule out a bad idea. It cannot prove a general benefit.
 
 The runner appends records to `.harness/ledger/<kind>.jsonl` in the workspace root or main checkout, one JSON object per line.
 Git ignores this folder. A new CI checkout normally has no local history.
-Read the files directly, or run `harness ledger list [--kind <kind>]`.
+Read the files directly.
 
 | Kind | Written by |
 | --- | --- |
 | `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
-| `hook` | No new records. An older version wrote one record per command its policy hook denied |
-| `owner` | `harness owner-queue add` and `ask` |
-| `note` | `harness ledger add`: an agent's own note. `stats` excludes these notes. |
 
-The command `harness ledger add` accepts notes only.
+Nothing reads the `hook`, `owner` and `note` files of an older version.
 Each record has these fields.
 
 ```text
@@ -62,7 +59,7 @@ The list is closed. Rules pick the class in this order, first match wins. A row 
 | `flaky` | written by `verify` when a row passes on the clean git head where it last failed |
 | `blocked` | a `harness blocked` report |
 
-Non-failure records use `run`, `owner-item` and `question`.
+A record of a gate run uses `run`.
 
 ## From a failure to a change
 
@@ -86,8 +83,6 @@ The runner reads the setting from the merge base. Empty globs, the default of a 
 ## Owner queue
 
 Follow the [owner queue procedure](owner-queue.md).
-The `list` command shows the open items on that page.
-The `ask` command formats a question from those items. It does not collect every branch.
 
 ## Measures
 

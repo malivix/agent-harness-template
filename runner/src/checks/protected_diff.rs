@@ -529,7 +529,8 @@ fn status_hits(
     if !rules.content_rule_covers(path) {
         return Ok(Vec::new());
     }
-    let Ok(bytes) = std::fs::read(root.join(path)) else {
+    let full = root.join(path);
+    let Some(bytes) = crate::config::present(&full, std::fs::read(&full))? else {
         return Ok(Vec::new());
     };
     let head = String::from_utf8_lossy(&bytes);
@@ -1066,6 +1067,22 @@ mod tests {
             output.findings[0].fix,
             "set the status back to Proposed; only the owner sets Accepted"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_adr_that_cannot_be_read_is_an_error() {
+        let (fixture, base) = branch("protected_diff_adr_unreadable");
+        let path = fixture.root().join(ADR);
+        std::fs::remove_file(&path).unwrap();
+        let hits = || {
+            let rules = ProtectedRules::from_toml(RULES_TEXT).unwrap();
+            status_hits(&rules, fixture.root(), &base, Path::new(ADR))
+        };
+        assert_eq!(hits().unwrap().len(), 0);
+        std::os::unix::fs::symlink(path.file_name().unwrap(), &path).unwrap();
+        let error = hits().unwrap_err();
+        assert!(error.to_string().contains("cannot read"), "{error}");
     }
 
     #[test]

@@ -56,7 +56,6 @@ Next, follow [the owner's job](docs/guide/README.md#5-the-owners-job) to protect
 | Regenerate or compare generated files | `harness sync`, `harness sync --check` |
 | Preview an upgrade | `harness upgrade --check` |
 | Add a language or standards pack | `harness upgrade --packs python` |
-| See decisions that wait for the owner | `harness owner-queue list` |
 | Stop on a wrong spec | `harness blocked "<reason>"` |
 
 ## Learn more

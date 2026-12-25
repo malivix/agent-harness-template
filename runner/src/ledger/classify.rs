@@ -5,8 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The class of a ledger record. The failure classes come first; the last four mark events that
-/// are not failures.
+/// The class of a ledger record. All but the last are failures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Class {
@@ -34,31 +33,9 @@ pub enum Class {
     Unknown,
     /// Not a failure: one gate run, with its steps.
     Run,
-    /// Not a failure: a T3 item put on the owner queue.
-    OwnerItem,
-    /// Not a failure: the one consolidated question to the owner.
-    Question,
 }
 
 impl Class {
-    /// Every class, in order.
-    pub const ALL: &[Self] = &[
-        Self::Fmt,
-        Self::Lint,
-        Self::TestFail,
-        Self::TestIntegrity,
-        Self::Flaky,
-        Self::Timeout,
-        Self::ToolMissing,
-        Self::ConfigError,
-        Self::PolicyDeny,
-        Self::Blocked,
-        Self::Unknown,
-        Self::Run,
-        Self::OwnerItem,
-        Self::Question,
-    ];
-
     /// The class name as written in the ledger.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -75,21 +52,7 @@ impl Class {
             Self::Blocked => "blocked",
             Self::Unknown => "unknown",
             Self::Run => "run",
-            Self::OwnerItem => "owner-item",
-            Self::Question => "question",
         }
-    }
-
-    /// The class named `name`.
-    #[must_use]
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|class| class.name() == name)
-    }
-
-    /// True for a failure class.
-    #[must_use]
-    pub fn is_failure(self) -> bool {
-        !matches!(self, Self::Run | Self::OwnerItem | Self::Question)
     }
 }
 
@@ -212,16 +175,5 @@ mod tests {
             summary: "examined nothing",
         };
         assert_eq!(classify(&unknown), Class::Unknown);
-    }
-
-    #[test]
-    fn names_round_trip_and_split_failures_from_events() {
-        for class in Class::ALL {
-            assert_eq!(Class::parse(class.name()), Some(*class));
-        }
-        assert_eq!(
-            Class::ALL.iter().filter(|class| class.is_failure()).count(),
-            11
-        );
     }
 }

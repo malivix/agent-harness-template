@@ -1,7 +1,7 @@
 # The docs pack: the project documentation scaffolding of the template (the doc index, the
 # architecture map, ADR and plan templates, research and runbook folders, the product pages,
-# the improvement and layout guides, SECURITY.md and THREATS.md). No core check needs them;
-# `harness owner-queue` writes docs/owner-queue.md, which every project gets. A project opts in
+# the improvement and layout guides, SECURITY.md and THREATS.md). No core check needs them.
+# Every project gets docs/owner-queue.md without this pack. A project opts in
 # with `harness init --packs <language packs>,docs`, or by adding "docs" to `packs` in
 # harness/project.toml and running `harness upgrade`. Nothing detects it. The files install at
 # the paths the template used; those that `local` of harness-template.toml lists stay the

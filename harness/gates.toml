@@ -35,19 +35,7 @@ check = "duplicates"
 id = "test-integrity"
 check = "test-integrity"
 
-# Fast program timeouts total 475 s. The tier deadline stays at 480 s.
-[[fast]]
-id = "git-links-test"
-report_only = true
-program = "python3"
-args = ["-B", "-m", "unittest", "tools.test_probe_git_links"]
-when_changed = ["tools/probe_git_links.py", "tools/test_probe_git_links.py", "tools/bounded_output.py"]
-timeout_s = 25
-parallel = true
-parser = "exit-code"
-pattern = '^(?P<msg>(FAIL|ERROR): .+)$'
-measure = "QM-38"
-
+# Fast program timeouts total 450 s. The tier deadline stays at 480 s.
 # The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
 id = "runner-fmt"

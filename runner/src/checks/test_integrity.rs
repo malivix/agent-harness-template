@@ -19,7 +19,7 @@ mod proofs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::checks::duplicates::code::PATTERNS;
+use crate::checks::duplicates::code::{Language, PATTERNS};
 use crate::checks::{CheckContext, CheckOutput, duplicates};
 use crate::exit::HarnessError;
 use crate::record::Finding;
@@ -37,7 +37,7 @@ const SHOWN: usize = 120;
 ///
 /// # Errors
 ///
-/// Returns the error of git.
+/// Returns the error of git, and [`HarnessError::Environment`] for a file that cannot be read.
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     // Without a merge base the planner runs this check only when `HEAD` is that commit.
     let base = ctx.merge_base.unwrap_or("HEAD");
@@ -47,10 +47,13 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     for path in ctx
         .changed_files
         .iter()
-        .filter(|path| !tracked.contains(*path))
+        .filter(|path| Language::of(path).is_some() && !tracked.contains(*path))
     {
-        let text = std::fs::read_to_string(ctx.root.join(path));
-        if let Some(found) = text.ok().and_then(|text| proofs::read(path, &text)) {
+        let full = ctx.root.join(path);
+        let Some(bytes) = crate::config::present(&full, std::fs::read(&full))? else {
+            continue;
+        };
+        if let Some(found) = proofs::read(path, &String::from_utf8_lossy(&bytes)) {
             examined += 1;
             new.extend(located(path, found));
         }

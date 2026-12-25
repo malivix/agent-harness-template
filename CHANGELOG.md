@@ -5,6 +5,8 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 ## Next
 
 - `harness stats` shows five numbers beside the period before: repaired changes, your typed messages and the output tokens per merged change, the wait for the local check, and weakened tests that nobody disclosed. It needs about 1 second in this repository, not 17.
+- `harness owner-queue` and `harness ledger` are gone. Agents write decisions for you into `docs/owner-queue.md` themselves. `owner-queue add` could replace that page with an empty one. A script that calls `owner-queue` now stops with an error.
+- `harness` stops with an error when it cannot read a unit folder, a migration, a new test or a decision record. Before, it went on as if the file did not exist.
 
 ## 0.3.0
 

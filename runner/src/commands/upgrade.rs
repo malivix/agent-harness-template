@@ -526,16 +526,19 @@ fn plan_lines(plan: &[Planned]) -> Vec<String> {
     lines
 }
 
+/// A unit and the packs that apply to it.
+type UnitPacks<'a> = (Unit, &'a [String]);
+
 /// The units the packs apply to, with their packs: a folder unit as it is, a file glob unit at
 /// its folder part, and a folder glob unit once per folder it matches (named after the folder),
 /// so a per-unit step never gets a glob as its `dir`.
 fn pack_units<'a>(
     root: &Path,
     project: &'a crate::config::project::Project,
-) -> Vec<(Unit, &'a [String])> {
+) -> Result<Vec<UnitPacks<'a>>, HarnessError> {
     let mut out = Vec::new();
     for unit in project.units.iter().filter(|unit| !unit.packs.is_empty()) {
-        for package in crate::verify::packages::unit_packages(root, unit) {
+        for package in crate::verify::packages::unit_packages(root, unit)? {
             let path = package.dir.to_string_lossy().replace('\\', "/");
             out.push((
                 Unit {
@@ -546,7 +549,7 @@ fn pack_units<'a>(
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The packs of the lock applied as `harness/project.toml` places them.
@@ -554,7 +557,7 @@ fn applications<'a>(
     root: &Path,
     project: &crate::config::project::Project,
     packs: &'a [Pack],
-) -> Vec<Application<'a>> {
+) -> Result<Vec<Application<'a>>, HarnessError> {
     let find = |name: &str| packs.iter().find(|pack| pack.meta.name == name);
     let base = Unit {
         name: project.project.name.clone(),
@@ -567,12 +570,12 @@ fn applications<'a>(
         .filter(|name| *name != "core")
         .map(|name| (name.as_str(), base.clone()))
         .collect();
-    for (unit, names) in pack_units(root, project) {
+    for (unit, names) in pack_units(root, project)? {
         places.extend(names.iter().map(|name| (name.as_str(), unit.clone())));
     }
     places.push(("core", base));
     let gates = GatesFile::load(root).ok();
-    places
+    Ok(places
         .into_iter()
         .filter_map(|(name, unit)| {
             find(name).map(|pack| Application {
@@ -581,7 +584,7 @@ fn applications<'a>(
                 unit,
             })
         })
-        .collect()
+        .collect())
 }
 
 /// Whether `pack` gives `unit` its strict steps. A unit that has the pack keeps what it has,
@@ -632,7 +635,7 @@ fn seeds(
         .iter()
         .map(|name| pack::load(&source.packs(), name))
         .collect::<Result<_, _>>()?;
-    let apps = applications(root, &project, &packs);
+    let apps = applications(root, &project, &packs)?;
     merge_for(&apps, project.default_branch(), &project.harness.crate_dir)
 }
 

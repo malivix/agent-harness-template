@@ -47,6 +47,22 @@ fn check(fixture: &Fixture, base: &str, files: &[PathBuf]) -> CheckOutput {
     .unwrap()
 }
 
+/// A new test file with a byte that is not UTF-8 is read as Git's diff reads a tracked one. A
+/// listed file that is gone is no finding.
+#[test]
+fn a_new_file_that_is_not_utf8_is_read() {
+    let fixture = Fixture::new("integrity_not_utf8");
+    fixture.write("a.md", "a\n");
+    fixture.git_init();
+    let rev = fixture.commit("base");
+    let test = b"// \xff\n#[test]\n#[ignore = \"slow\"]\nfn a() {\n    assert!(x());\n}\n";
+    std::fs::write(fixture.root().join("a_test.rs"), test).unwrap();
+    let files = ["a_test.rs", "gone_test.rs"].map(PathBuf::from);
+    let output = check(&fixture, &rev, &files);
+    assert_eq!(output.examined, 1);
+    assert_eq!(output.findings.len(), 1, "{:?}", output.findings);
+}
+
 /// The edits that weaken a test, in each language that a pack serves.
 #[test]
 fn a_weakened_test_is_named_in_each_language() {

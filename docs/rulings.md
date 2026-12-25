@@ -258,7 +258,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-23: This repository's harness is hand-written, has no lock and never upgrades itself.
 - R-11: Here, a commit that changes a harness path needs a `Harness-change:` trailer.
 - R-369: Nobody used `ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, the `in-flight` check, `THEIRS` rows, paired Go race runs, the notice socket or the ledger hash chain, so they are gone. `runner/src/retired.rs` keeps each retired command as one line of output and exit 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because a script that still calls them must not go on without a result.
-- R-46: Only the runner writes `verify`, `run`, `hook`, `blocked` and `owner` records. `ledger add` writes notes.
+- R-46: Only the runner writes ledger records: `verify`, `run` and `blocked` (ruling `fewer-parts`).
 - R-85: The template's benefit is measured by the [measurement method](research/how-to-measure.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.

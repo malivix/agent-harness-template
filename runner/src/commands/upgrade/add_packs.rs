@@ -104,7 +104,7 @@ pub(super) fn plan(
         text = place(root, pack, text)?;
     }
     let project = Project::parse(&text, &root.join(PROJECT))?;
-    let apps = applications(root, &project, &packs);
+    let apps = applications(root, &project, &packs)?;
     let merged_of = |keep: &dyn Fn(&str) -> bool| {
         let some: Vec<_> = apps
             .iter()

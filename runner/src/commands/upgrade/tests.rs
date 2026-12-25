@@ -204,6 +204,7 @@ fn pack_units_never_give_a_glob_as_a_unit_folder() {
         unit("docs", "docs", &[]),
     ];
     let found: Vec<(String, String, Vec<String>)> = pack_units(fixture.root(), &project)
+        .unwrap()
         .into_iter()
         .map(|(found, packs)| (found.name, found.path, packs.to_vec()))
         .collect();

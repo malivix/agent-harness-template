@@ -1,10 +1,8 @@
 //! The ledger (design D-7 item 1): append-only JSONL records under `.harness/ledger/<kind>.jsonl`.
 //!
 //! `verify` appends one record per failing or unknown row, and one `run` record per gate run;
-//! `blocked` appends one record per report; the owner queue appends its items and questions.
-//! `harness ledger add` writes only `note` records, an agent's own notes, which `stats` does not
-//! count. Each record carries a class from the closed list of [`Class`], chosen by rule first
-//! ([`classify`]).
+//! `blocked` appends one record per report. Each record carries a class from the closed list of
+//! [`Class`], chosen by rule first ([`classify`]).
 //!
 //! The records are local and unsigned: a local writer can change them. The security boundary is
 //! CI and the merge base.
@@ -39,12 +37,9 @@ pub const SESSION_VARS: &[&str] = &[
     "CODEX_SESSION_ID",
 ];
 
-/// The record kinds, each one file. Only the runner writes the first five, and it writes no new
-/// `hook` record; `note` is the one kind `harness ledger add` takes, for an agent's own notes.
-pub const KINDS: &[&str] = &["verify", "run", "hook", "blocked", "owner", "note"];
-
-/// The kind `harness ledger add` writes.
-pub const NOTE: &str = "note";
+/// The record kinds, each one file. A folder can also hold the `hook`, `owner` and `note` files
+/// of an older version, which nothing reads.
+pub const KINDS: &[&str] = &["verify", "run", "blocked"];
 
 /// One ledger record. A key it does not know is ignored: an older record has a `prev` hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

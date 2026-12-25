@@ -140,7 +140,7 @@ flowchart LR
 
 **What binds a change.**
 
-- An agent puts a T3 item in `docs/owner-queue.md` and continues. When the queue blocks all work, it asks one question for all items (`harness owner-queue ask`).
+- An agent puts a T3 item in `docs/owner-queue.md` and continues. When the queue blocks all work, it asks one question for all items.
 - A new project has `unmatched = "allow"`: a command that no deny rule names runs without a question (R-93, owner). This repository has `"ask"`. A headless run treats `ask` as a denial, so the agent records it with `harness blocked`.
 - Codex defaults to the `workspace-write` sandbox with network access. In a new project, Claude Code runs shell commands in its sandbox (R-384, owner).
 - `CORE_FLOOR` in [protected_diff.rs](../runner/src/checks/protected_diff.rs) names the policy, project, gate, quality and tool settings, the CI workflows, `CODEOWNERS` and `.githooks/`. No setting removes a path from it.
@@ -182,13 +182,15 @@ flowchart LR
 
 - Rules for one language live in `packs/<language>/standards/` under their original IDs.
 - List a rule that no longer applies under "Retired IDs" in its standard.
-- A quality row has one of the stages `gate`, `report`, `baseline` or `ratchet`. A measure without a check is in [planned measures](research/planned-measures.md) only.
+- A quality row has one of the stages `gate`, `report`, `baseline` or `ratchet`. A measure without a check has no row.
+- QM-01 to QM-214 are taken, also those without a row. Only QM-115 to QM-129 and QM-187 are free. The plans for the others: `git show e7c015d:docs/research/planned-measures.md`.
+- The owner approved these measures as gates once a check exists: QM-01 to QM-08, QM-10, QM-11, QM-13, QM-14, QM-29, QM-33, QM-37, QM-38, QM-49, QM-57, QM-58, QM-61, QM-64, QM-66, QM-80 to QM-82, QM-91 (header rules), QM-96 to QM-98.
 
 ### D-9 Standalone
 
 **Decision.** The harness is files and one binary, without a daemon.
 
-**What binds a change.** Do not add a background process, an agent hook (R-92, owner) or a Git hook (R-370). When you remove a command or a check, list it in [retired.rs](../runner/src/retired.rs), because older projects still call it. A retired command prints one line and exits 0, or 2 when its exit code was a verdict (R-369).
+**What binds a change.** Do not add a background process, an agent hook (R-92, owner) or a Git hook (R-370). When you remove a command or a check, list it in [retired.rs](../runner/src/retired.rs), because older projects still call it. A retired command prints one line and exits 0, or 2 when a caller relied on its exit 0 (R-369, ruling `fewer-parts`).
 
 ## 3. Repo layout
 

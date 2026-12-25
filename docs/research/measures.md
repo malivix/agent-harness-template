@@ -27,7 +27,7 @@ A new check starts as a report and must catch a planted fault. It may *ask* if a
 3. Show the short list of what a change made worse (77). It never stops a change.
 4. Fixes: a test that fails without the fix.
 5. Contracts, queries, migrations and time limits, with existing tools.
-6. Reviewer findings with a concrete input. They ask and never stop. One plain question is being tested against the reviewer that ships (80).
+6. Reviewer findings with a concrete input. They ask and never stop. One plain question beside the reviewer adds almost nothing (80).
 7. Small faults planted in changed lines, in CI (68).
 8. Faults injected into services (70).
 

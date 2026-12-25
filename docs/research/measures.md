@@ -18,20 +18,20 @@ A new check starts as a report and must catch a planted fault. It may *ask* if a
 
 **Use**: *stops* the change; *no worse* than the merge base; *ask* the reviewer; *report*. **When**: *verify* is the local run of at most 60 s, *CI* runs on each pull request, *schedule* is nightly or weekly.
 
-**Today**: what the runner does now. QM-n is the ID of a check in quality-measures.md. **Evidence**: a number in brackets, such as (73), is the row with that number in the [findings](findings.md). AUC says how well a value ranks bad above good: 0.5 is chance, 1 is perfect.
+**Today**: what the runner does now. *Branch* means built and not merged. QM-n is the ID of a check in quality-measures.md. **Evidence**: a number in brackets, such as (73), is the row with that number in the [findings](findings.md). AUC says how well a value ranks bad above good: 0.5 is chance, 1 is perfect.
 
 ## Build order, by effect
 
-1. Run only the tests that a change reaches (73). It makes room for the rest.
+1. Start fewer programs in the tests (75, 82). It makes room for the rest. Leaving out tests is dropped (75).
 2. Print "read n of N" for each check, and plant one fault for each.
-3. Name new silences, removed code and new tests that check nothing.
+3. Show the short list of what a change made worse (77). It never stops a change.
 4. Fixes: a test that fails without the fix.
 5. Contracts, queries, migrations and time limits, with existing tools.
-6. Reviewer findings with a concrete input. They ask and never stop.
+6. Reviewer findings with a concrete input. They ask and never stop. One plain question is being tested against the reviewer that ships (80).
 7. Small faults planted in changed lines, in CI (68).
 8. Faults injected into services (70).
 
-Stop when a step brings nothing.
+Stop when a step brings nothing. One shared engine for file measures works, but waits for a first check that needs it (81).
 
 ## Trust in the checks
 
@@ -39,7 +39,7 @@ Stop when a step brings nothing.
 | --- | --- | --- | --- | --- | --- | --- |
 | Checks that really ran | Did it read everything? | unknown if files read < files expected | partly: QM-100 only sees zero | verify | stops | A check that read almost nothing [passed for two weeks](https://arxiv.org/abs/2609.30307) |
 | Planted fault per check | Would it notice its fault? | caught / planted ≥ 1 | partly: tests of the runner | CI | stops | Of ten faults [five survived](https://arxiv.org/abs/2610.02928) |
-| Missed by the fast check | What does the short run let through? | full check fails after a fast pass / fast passes, with interval | no | CI | report | Needed with build step 1; no numbers yet |
+| Missed by the fast check | What does the short run let through? | full check fails after a fast pass / fast passes, with interval | no | CI | report | No numbers yet; leaving out tests gave one known false pass (75) |
 | Judges left alone | Did the change edit its own checks? | protected files changed | yes: QM-108 | CI | report | An agent [faked logs](https://sakana.ai/dgm/) |
 | False stops | How often is good work stopped? | wrong stops / good changes | no | schedule | report | 40 checks, each wrong in 1 %, stop 33 % (arithmetic) |
 | Reused passes | Is an old pass still true? | steps that pass from the cache and fail when run / steps tried | partly: reuse compares all files | verify | report | 47 of 158 attempts to trick it still work (62) |
@@ -49,11 +49,11 @@ Stop when a step brings nothing.
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Tests pass | Does it work as tested? | failures, no retries = 0 | yes: QM-38 | verify | stops | Basis of the rest |
-| Reached tests first | Which tests can this change break? | recorded map test → functions and files; whole file when no function body changed | partly: changed Rust crates | verify | speeds up; all tests before merge | 173 of 175 faults kept (73) |
+| Reached tests first | Which tests can this change break? | recorded map test → functions and files; whole file when no function body changed | partly: changed Rust crates; the finer choice is dropped | verify | none | Kept 173 of 175 faults (73), but 88 to 100 % of the test time stayed on a real branch (75) |
 | Weakened tests | Did a test get easier? | assertions or tests gone or changed, new skips | yes: QM-40 | verify | report | GPT-5 [cheated in 54 %](https://arxiv.org/abs/2510.20270) of one impossible set; (64) |
-| Fix has a proof | Does a new test fail without the fix? | tests failing on old and passing on new code ≥ 1; none failing on new | no | CI | report, `fix` only | Rule from [SWT-Bench](https://arxiv.org/abs/2406.12952) |
-| Tests that check nothing | Can this test fail? | new tests without an assertion = 0 | no | verify | no worse | 80.2 % of agent test patches had [weak or no checks](https://arxiv.org/abs/2606.18168) |
-| Unnoticed small faults | What could break unseen? | planted faults in changed lines that all reaching tests pass; at most 10 | no | CI | ask | 70 % of 1,502 bugs had [such a fault](https://arxiv.org/abs/2103.07189); (68) |
+| Fix has a proof | Does a new test fail without the fix? | tests failing on old and passing on new code ≥ 1; none failing on new | no; a prototype is dropped (74). Branch: names a fix without any test | CI | report, `fix` only | Rule from [SWT-Bench](https://arxiv.org/abs/2406.12952); fix without a test: 5 of 12 useful (77) |
+| Tests that check nothing | Can this test fail? | new tests without an assertion = 0 | no; tried, not kept (77) | verify | report | 80.2 % of agent test patches had [weak or no checks](https://arxiv.org/abs/2606.18168) |
+| Unnoticed small faults | What could break unseen? | planted faults in changed lines that all reaching tests pass; at most 10 | no | CI | ask | 70 % of 1,502 bugs had [such a fault](https://arxiv.org/abs/2103.07189); (68); a close form: 27 of 80 useful (76) |
 | Changed lines never run | Which new code has no test? | changed lines not run | Rust: QM-52 | CI | report | No signal as an alarm (72) |
 | Changed behavior | What answers differently? | same inputs on old and new code, repeated | no | CI | ask | 16 of 37 faults, 1 of 13 in real commits (72) |
 | Unstable tests | Fault or chance? | fails on head, passes on rerun, same failure on base | no | CI | no worse | Filters for unstable tests [hid 76.2 %](https://arxiv.org/abs/2302.10594) of real failures |
@@ -66,11 +66,11 @@ Stop when a step brings nothing.
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Types and trusted lints | New known mistakes? | findings of chosen rules = 0 | yes: QM-05 | verify | stops | Fix rate 0 % as a list, [70 % on the change](https://6826.csail.mit.edu/2020/papers/facebook-infer-cacm.pdf) |
-| New silences | Is a warning hidden? | new suppressions without a reason, type escapes | Rust: QM-05 | verify | no worse | Half of the suppressions in 46 Python projects [had no effect](https://people.ece.ubc.ca/mjulia/publications/Suppressed_Static_Analysis_Warnings_FSE2025.pdf) |
+| New silences | Is a warning hidden? | new suppressions without a reason, type escapes | Rust: QM-05; branch: suppressions of all rules, type escapes | verify | report | Half of the suppressions in 46 Python projects [had no effect](https://people.ece.ubc.ca/mjulia/publications/Suppressed_Static_Analysis_Warnings_FSE2025.pdf); few new type escapes were useful (77) |
 | Cleared warnings | Is the fault gone, or only the warning? | warnings gone without a test that fails on the old code | no | CI | ask | Agents [kept the bug](https://arxiv.org/abs/2612.02421) in 22.5 to 75 % of planted traps |
 | Swallowed errors | Does a failure stay visible? | new handlers that drop the error | Rust: QM-05; Python: QM-05, plain case, if the project configures Ruff; Go: QM-05 (`go-lint`, full run), if the project is new or configures it, but not `_ = f()` | verify | no worse | Bad handling caused [92 % of 48 catastrophic failures](https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-yuan.pdf) |
-| Repair by removal | Was the feature deleted to pass? | reachable names gone, not moved | no | verify | ask | [44 of 125 runs](https://arxiv.org/abs/2611.29162) |
-| Branches per function | Did a tangled function grow? | 1 + decisions, passed-on errors left out; > 10 and more than before | no | verify | report | With errors counted it punishes good handling (69) |
+| Repair by removal | Was the feature deleted to pass? | reachable names gone, not moved | no; tried, not kept (77) | verify | ask | [44 of 125 runs](https://arxiv.org/abs/2611.29162) |
+| Branches per function | Did a tangled function grow? | 1 + decisions, passed-on errors left out; > 10 and more than before | no; tried, not kept (77) | verify | report | With errors counted it punishes good handling (69) |
 | Function length, nesting, arguments | Is it easy to read? | 80 lines, depth 5, 5 arguments | Rust: QM-10 to QM-12 | verify | stops | Convention; no signal as a level (67) |
 | Format | Is the diff only about the change? | formatter differences = 0 | yes: QM-01 | verify | stops | Convention |
 
@@ -78,7 +78,7 @@ Stop when a step brings nothing.
 
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| New cycles | Do parts now need each other? | new links inside a cycle = 0 | no | verify | no worse | Found the planted cycle, no false alarm (69) |
+| New cycles | Do parts now need each other? | new links inside a cycle = 0 | no; tried, not kept (77) | verify | no worse | Found the planted cycle, no false alarm (69) |
 | Forbidden links | Is a layer rule broken? | new paths that the [declared rules](https://import-linter.readthedocs.io/en/stable/contract_types/) forbid = 0 | no | verify | stops, where declared | Follows from the rule |
 | Unsafe code in its place | Is risky code contained? | `unsafe` outside marked crates = 0 | Rust: QM-33 | verify | stops | Follows from the rule |
 | Files to check first | Where do slow checks pay? | recent commits / size, half-life 180 days | no | schedule | report | 32.5 % of repairs in 20 % of lines (67) |
@@ -95,7 +95,7 @@ Stop when a step brings nothing.
 
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| New copy | Does this code exist? | equal blocks of 60 tokens and 5 lines | yes: QM-22 | verify | report | (34); 107 faults in [inconsistent copies](https://www.cqse.eu/fileadmin/content/news/publications/2009-do-code-clones-matter.pdf) |
+| New copy | Does this code exist? | equal blocks of 60 tokens and 5 lines | yes: QM-22 | verify | report | (34); on branches 5 of 17 useful (77); 107 faults in [inconsistent copies](https://www.cqse.eu/fileadmin/content/news/publications/2009-do-code-clones-matter.pdf) |
 | Function written again | Is there a helper? | reviewer searches for each new function | partly: reviewer text | CI | ask | Copies in [13.8 % of chains, later 50.8 %](https://arxiv.org/abs/2609.35357) |
 | Needless layer | What does it hide? | yes or no, with the line | no | CI | ask | Checks fired only by accident (69) |
 | Many flags | Is this several functions? | more than one bool argument | Rust: QM-11 | verify | stops | Convention |
@@ -117,7 +117,7 @@ Stop when a step brings nothing.
 | Growth of work | Does work outgrow the data? | log2(count(2n) / count(n)), at most base + 0.25 | no | CI | no worse | Found by count, not by time (69, 70) |
 | Queries per item | One query for each row? | (queries(n2) − queries(n1)) / (n2 − n1) | no | CI | no worse | (70); [GitLab](https://docs.gitlab.com/development/database/query_recorder/) |
 | Paired time | Slower than noise? | mean of ln(new / old) with interval | no | schedule | report | [Paired error](https://arxiv.org/abs/2411.00640) |
-| Wait for the check | How long until the answer? | median and slowest step | yes: QM-103 | verify | report | Target 60 s, owner |
+| Wait for the check | How long until the answer? | median and slowest step | yes: QM-103 | verify | report | Target 60 s, owner; 44 to 49 s here with a change that is not merged (82) |
 
 ## Services
 
@@ -169,7 +169,7 @@ One declared file names services, table owners, outside calls and critical actio
 
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| Independent review | What did checks miss? | fresh reader; each finding with input and wrong result | partly: skill `review-change` | CI | ask | 68 % caught, 32 % false (74) |
+| Independent review | What did checks miss? | fresh reader; each finding with input and wrong result | partly: skill `review-change` | CI | ask | 68 % caught, 32 % false (74); a second look at its own model's work repaired 0 or 1 of 24 (78) |
 | Reviewer quality | How often is it wrong? | caught / faults; false / good changes | no | schedule | report | (23, 61) |
 | Repaired changes | Did it need a fix soon? | changes repaired within 3 days / all | yes: `harness stats` | schedule | report | From 5 to 4 % needs about 6,700 changes per period (arithmetic) |
 | Owner effort | How much attention? | typed messages and tokens per change | yes: `harness stats` | schedule | report | Trend only |
@@ -188,6 +188,11 @@ One declared file names services, table owners, outside calls and critical actio
 | Learned risk of a change | Mostly size and history; limits do not carry over (67, 71) |
 | Coverage or planted-fault share as a goal | Informs only [when the code is right](https://arxiv.org/abs/2607.22880); no signal per change (68, 72) |
 | Replayed objections of a model as a verdict | 36 % false alarms against a limit of 10 % (74) |
+| Running only the tests that a change reaches | 88 to 100 % of the test time stayed on a real branch, and one known false pass (75) |
+| A list of all outcomes as proof that each path is clear | Named 3 of 47 forgotten cases (76) |
+| Quick file measures as a verdict | 14 of 51 findings useful, 14 wrong (77) |
+| Automatic second look by the same strong model | Repaired 0 or 1 of 24 (78) |
+| List of the choices that a task leaves open | Named 8 or 9 of 17, and about half of the items were not worth reading (79) |
 | Changed behavior as a verdict | 1 of 13 real faulty commits; one trivial test switches it off (72) |
 | Agreement with other agents' solutions | Useful signal, but needs extra full runs (71) |
 | Marks from 1 to 10, votes of several judges | Four judges were [no better than one](https://arxiv.org/abs/2511.16708): fewer faults caught (72.7 against 85.1 %) and fewer false alarms (14.4 against 20.9 %) |

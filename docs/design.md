@@ -67,7 +67,7 @@ flowchart LR
 
 - Template text has no placeholders. It says "the project" and "the owner".
 - `harness sync` generates the managed block of `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and files in `.codex/`. Depending on the settings, it also writes `CODEOWNERS` and the CI workflows. `generated-drift` fails on a difference, so change the source and run `sync`.
-- The project's own Codex keys win. Its own Claude deny rules stay in `[agents] own_deny` (R-95). `sync` does not replace an edited workflow (R-82).
+- The project's own Codex keys win. Its own Claude deny and ask rules stay in `[agents] own_deny` and `own_ask` (R-95, own-ask-rules-stay). `sync` does not replace an edited workflow (R-82).
 
 ### D-3 Upgrades use a lock file, not Copier
 

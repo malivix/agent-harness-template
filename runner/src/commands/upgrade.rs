@@ -121,6 +121,7 @@ fn run_with(
     mode: Mode,
     asked: &[String],
 ) -> Result<Report, HarnessError> {
+    crate::user_settings::check(root)?;
     let mut lock = Lock::load(root)?.ok_or_else(|| {
         HarnessError::Usage("no harness/harness.lock here; run `harness init` first".to_owned())
     })?;

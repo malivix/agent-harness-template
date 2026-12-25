@@ -66,6 +66,7 @@ max_lines = 100                      # QM-96: AGENTS.md and CLAUDE.md
 max_safety_lines = 20                # QM-96: the Safety section
 max_nested_lines = 40                # QM-96: a nested AGENTS.md
 own_deny = []                        # the project's own deny rules for Claude Code, added to the policy's
+own_ask = []                         # its own ask rules, added in the same way
 sections = [
   { name = "Safety", required = true },
   { name = "Commands", required = true },

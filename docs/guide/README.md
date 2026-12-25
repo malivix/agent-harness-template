@@ -71,7 +71,7 @@ Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not
 | `CLAUDE.md` | Adds `@AGENTS.md` at the top. | Remove lines that repeat `AGENTS.md`. |
 | `AGENTS.md` | Adds the managed block and missing sections. | Remove duplicate lines. |
 | `.codex/config.toml` | Keeps top-level values and adds missing policy settings. | Check each reported difference. |
-| `.claude/settings.json` | Keeps deny rules in `[agents] own_deny`. Replaces other permission rules from the policy. | Compare the permissions ([section 10](#10-rare-cases-and-trouble)). |
+| `.claude/settings.json` | Keeps deny rules in `[agents] own_deny` and ask rules in `own_ask`. Replaces the allow rules from the policy and names each tool that no longer asks. | Compare the permissions ([section 10](#10-rare-cases-and-trouble)). |
 | CI workflow with the same name | Keeps it and writes a `.harness-new` copy. | Rename the original. Run `harness sync`. Compare. |
 | Git hooks | Keeps them. | Do step 3 of [the owner's job](#5-the-owners-job). |
 
@@ -112,7 +112,7 @@ The harness installs no agent hooks and no Git hooks. In a new project, Claude C
 
 - `[ci]`, `[harness]`, `[forge]`: all keys. CODEOWNERS uses the branch value of `[harness] crate_dir`.
 - `[project] runner` and `runner_version`, `[git] hooks_path` and `hooks`, `[owner] login` and `bot_login`, `[workspace] default_branch`.
-- `[agents] own_deny`. A branch can add rules.
+- `[agents] own_deny` and `own_ask`. A branch can add rules.
 
 To change one, use the [two pull requests of section 5](#5-the-owners-job). A `held:` line means that sync used the trusted value and not yours. `harness sync --check --fail-held` returns 1 for held keys and for file differences.
 

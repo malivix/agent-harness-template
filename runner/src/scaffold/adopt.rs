@@ -86,44 +86,52 @@ pub fn agents_file(
     Ok(lines)
 }
 
-/// Lists the project's own deny rules of `.claude/settings.json` in `[agents] own_deny` of the
-/// project file, so `sync` keeps them. Where `harness/policy.toml` is there already, a rule it
-/// gives is no rule of the project's: an earlier `init` wrote it.
+/// Lists the project's own deny and ask rules of `.claude/settings.json` in `[agents] own_deny`
+/// and `own_ask` of the project file, so `sync` keeps them. Where `harness/policy.toml` is there
+/// already, a rule it gives is no rule of the project's: an earlier `init` wrote it.
 ///
 /// # Errors
 ///
 /// Returns the error of the project file, the policy or a write.
-pub fn deny_rules(root: &Path) -> Result<Option<String>, HarnessError> {
+pub fn own_rules(root: &Path) -> Result<Vec<String>, HarnessError> {
     let settings = std::fs::read_to_string(root.join(settings::PATH)).unwrap_or_default();
     let path = root.join(FILE);
-    let file = crate::config::read(&path)?;
+    let mut file = crate::config::read(&path)?;
     let project = Project::parse(&file, &path)?;
-    let mut own = project.agents.own_deny.clone();
-    let listed = own.len();
     let given = if root.join(crate::policy::FILE).is_file() {
         let branch = project.workspace.default_branch.as_deref();
         let policy = Policy::load(root)?;
-        claude::permissions(&policy, &project.all_packs(), branch.unwrap_or("main")).deny
+        claude::permissions(&policy, &project.all_packs(), branch.unwrap_or("main"))
     } else {
-        Vec::new()
+        claude::Permissions::default()
     };
-    for rule in settings::rules(&settings, "deny") {
-        if !own.contains(&rule) && !given.contains(&rule) {
-            own.push(rule);
+    let mut lines = Vec::new();
+    for (list, key, mut own, from_policy) in [
+        ("deny", "own_deny", project.agents.own_deny, given.deny),
+        ("ask", "own_ask", project.agents.own_ask, given.ask),
+    ] {
+        let listed = own.len();
+        for rule in settings::rules(&settings, list) {
+            if !own.contains(&rule) && !from_policy.contains(&rule) {
+                own.push(rule);
+            }
         }
+        let Some(new) = own.get(listed..).filter(|new| !new.is_empty()) else {
+            continue;
+        };
+        lines.push(format!(
+            "init: {}: kept the project's {list} rules, now in [agents] {key} of {FILE}: {}",
+            settings::PATH,
+            new.join(", ")
+        ));
+        let rows: Vec<String> = own.into_iter().map(toml_string).collect();
+        let rows = format!("[\n  {},\n]", rows.join(",\n  "));
+        file = set_key(&file, "agents", key, &rows);
     }
-    let Some(new) = own.get(listed..).filter(|new| !new.is_empty()) else {
-        return Ok(None);
-    };
-    let line = format!(
-        "init: {}: kept the project's deny rules, now in [agents] own_deny of {FILE}: {}",
-        settings::PATH,
-        new.join(", ")
-    );
-    let rows: Vec<String> = own.into_iter().map(toml_string).collect();
-    let list = format!("[\n  {},\n]", rows.join(",\n  "));
-    crate::sync::write_inside(root, FILE, &set_key(&file, "agents", "own_deny", &list))?;
-    Ok(Some(line))
+    if !lines.is_empty() {
+        crate::sync::write_inside(root, FILE, &file)?;
+    }
+    Ok(lines)
 }
 
 /// `text` as a TOML string on one line, any control character escaped.

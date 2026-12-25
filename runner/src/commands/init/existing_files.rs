@@ -510,15 +510,39 @@ fn init_says_what_it_changed_in_the_claude_settings() {
     );
     let text = init(&fixture);
     for wanted in [
-        "init: .claude/settings.json: agents may now use WebSearch, WebFetch, Write, Bash without",
+        // The project asks before WebFetch, and an ask rule wins over an allow rule.
+        "init: .claude/settings.json: agents may now use WebSearch, Write, Bash without",
         "added rules: 4 allow, ",
-        "allow Bash(make:*); ask WebFetch. ",
+        "allow Bash(make:*). ",
+        "kept the project's ask rules, now in [agents] own_ask of harness/project.toml: WebFetch",
         ".claude/settings.local.json",
     ] {
         assert!(text.contains(wanted), "{wanted} in {text}");
     }
     assert!(!text.contains("deny Read("), "{text}");
     assert!(read(&fixture, ".claude/settings.json").contains("\"A\": \"1\""));
+}
+
+/// Without its own ask rule, a project's agent pushes without the question the owner wants.
+#[test]
+fn the_projects_ask_rules_stay() {
+    let own = ["Bash(git push *)", "WebFetch"];
+    let fixture = Fixture::new("existing_ask");
+    let settings = serde_json::json!({"permissions": {"ask": own}});
+    fixture.write(".claude/settings.json", &settings.to_string());
+    let assert_kept = || {
+        let text = read(&fixture, ".claude/settings.json");
+        assert_eq!(crate::sync::settings::rules(&text, "ask"), own);
+    };
+    let text = init(&fixture);
+    assert!(!text.contains("removed rules"), "{text}");
+    assert_kept();
+    assert_settled(&fixture);
+    let source = source::resolve(Some(&source::built_in())).unwrap();
+    let mode = crate::commands::upgrade::Mode::Apply;
+    crate::commands::upgrade::run_in(fixture.root(), &source, mode).unwrap();
+    assert_kept();
+    assert_settled(&fixture);
 }
 
 /// The deny rules of the Claude settings.

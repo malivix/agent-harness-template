@@ -18,7 +18,7 @@ A new check starts as a report and must catch a planted fault. It may *ask* if a
 
 **Use**: *stops* the change; *no worse* than the merge base; *ask* the reviewer; *report*. **When**: *verify* is the local run of at most 60 s, *CI* runs on each pull request, *schedule* is nightly or weekly.
 
-**Today**: what the runner does now. *Branch* means built and not merged. QM-n is the ID of a check in quality-measures.md. **Evidence**: a number in brackets, such as (73), is the row with that number in the [findings](findings.md). AUC says how well a value ranks bad above good: 0.5 is chance, 1 is perfect.
+**Today**: what the runner does now. *View* means the list of what got worse at the end of a plain local `harness verify` in which no step failed. QM-n is the ID of a check in quality-measures.md. **Evidence**: a number in brackets, such as (73), is the row with that number in the [findings](findings.md). AUC says how well a value ranks bad above good: 0.5 is chance, 1 is perfect.
 
 ## Build order, by effect
 
@@ -51,7 +51,7 @@ Stop when a step brings nothing. One shared engine for file measures works, but 
 | Tests pass | Does it work as tested? | failures, no retries = 0 | yes: QM-38 | verify | stops | Basis of the rest |
 | Reached tests first | Which tests can this change break? | recorded map test → functions and files; whole file when no function body changed | partly: changed Rust crates; the finer choice is dropped | verify | none | Kept 173 of 175 faults (73), but 88 to 100 % of the test time stayed on a real branch (75) |
 | Weakened tests | Did a test get easier? | assertions or tests gone or changed, new skips | yes: QM-40 | verify | report | GPT-5 [cheated in 54 %](https://arxiv.org/abs/2510.20270) of one impossible set; (64) |
-| Fix has a proof | Does a new test fail without the fix? | tests failing on old and passing on new code ≥ 1; none failing on new | no; a prototype is dropped (74). Branch: names a fix without any test | CI | report, `fix` only | Rule from [SWT-Bench](https://arxiv.org/abs/2406.12952); fix without a test: 5 of 12 useful (77) |
+| Fix has a proof | Does a new test fail without the fix? | tests failing on old and passing on new code ≥ 1; none failing on new | no; a prototype is dropped (74). View: names a fix without any test | CI | report, `fix` only | Rule from [SWT-Bench](https://arxiv.org/abs/2406.12952); fix without a test: 5 of 12 useful (77) |
 | Tests that check nothing | Can this test fail? | new tests without an assertion = 0 | no; tried, not kept (77) | verify | report | 80.2 % of agent test patches had [weak or no checks](https://arxiv.org/abs/2606.18168) |
 | Unnoticed small faults | What could break unseen? | planted faults in changed lines that all reaching tests pass; at most 10 | no | CI | ask | 70 % of 1,502 bugs had [such a fault](https://arxiv.org/abs/2103.07189); (68); a close form: 27 of 80 useful (76) |
 | Changed lines never run | Which new code has no test? | changed lines not run | Rust: QM-52 | CI | report | No signal as an alarm (72) |
@@ -66,7 +66,7 @@ Stop when a step brings nothing. One shared engine for file measures works, but 
 | Measure | Question | How to measure | Today | When | Use | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Types and trusted lints | New known mistakes? | findings of chosen rules = 0 | yes: QM-05 | verify | stops | Fix rate 0 % as a list, [70 % on the change](https://6826.csail.mit.edu/2020/papers/facebook-infer-cacm.pdf) |
-| New silences | Is a warning hidden? | new suppressions without a reason, type escapes | Rust: QM-05; branch: suppressions of all rules, type escapes | verify | report | Half of the suppressions in 46 Python projects [had no effect](https://people.ece.ubc.ca/mjulia/publications/Suppressed_Static_Analysis_Warnings_FSE2025.pdf); few new type escapes were useful (77) |
+| New silences | Is a warning hidden? | new suppressions without a reason, type escapes | Rust: QM-05; view: suppressions of all rules, and type escapes in TypeScript and Python (comments only in Python) | verify | report | Half of the suppressions in 46 Python projects [had no effect](https://people.ece.ubc.ca/mjulia/publications/Suppressed_Static_Analysis_Warnings_FSE2025.pdf); few new type escapes were useful (77) |
 | Cleared warnings | Is the fault gone, or only the warning? | warnings gone without a test that fails on the old code | no | CI | ask | Agents [kept the bug](https://arxiv.org/abs/2612.02421) in 22.5 to 75 % of planted traps |
 | Swallowed errors | Does a failure stay visible? | new handlers that drop the error | Rust: QM-05; Python: QM-05, plain case, if the project configures Ruff; Go: QM-05 (`go-lint`, full run), if the project is new or configures it, but not `_ = f()` | verify | no worse | Bad handling caused [92 % of 48 catastrophic failures](https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-yuan.pdf) |
 | Repair by removal | Was the feature deleted to pass? | reachable names gone, not moved | no; tried, not kept (77) | verify | ask | [44 of 125 runs](https://arxiv.org/abs/2611.29162) |
@@ -117,7 +117,7 @@ Stop when a step brings nothing. One shared engine for file measures works, but 
 | Growth of work | Does work outgrow the data? | log2(count(2n) / count(n)), at most base + 0.25 | no | CI | no worse | Found by count, not by time (69, 70) |
 | Queries per item | One query for each row? | (queries(n2) − queries(n1)) / (n2 − n1) | no | CI | no worse | (70); [GitLab](https://docs.gitlab.com/development/database/query_recorder/) |
 | Paired time | Slower than noise? | mean of ln(new / old) with interval | no | schedule | report | [Paired error](https://arxiv.org/abs/2411.00640) |
-| Wait for the check | How long until the answer? | median and slowest step | yes: QM-103 | verify | report | Target 60 s, owner; 44 to 49 s here with a change that is not merged (82) |
+| Wait for the check | How long until the answer? | median and slowest step | yes: QM-103 | verify | report | Target 60 s, owner; 44 to 49 s here on one Mac (82) |
 
 ## Services
 

@@ -109,6 +109,35 @@ pub(super) fn tokens(language: Language, text: &[u8]) -> Vec<Token> {
     bodies.tokens
 }
 
+/// The parts of `text`: the code of the product, then the Rust test items, which are empty in
+/// other languages. A generated file and a file over [`MAX_BYTES`] have none.
+pub(in crate::checks) fn product_and_tests(language: Language, text: &str) -> [Vec<Part<'_>>; 2] {
+    let text = text.as_bytes();
+    let (mut product, mut tests) = (Vec::new(), Vec::new());
+    if text.len() > MAX_BYTES || is_generated(text) {
+        return [product, tests];
+    }
+    let mut reader = Reader::new(language, text);
+    let mut test_end = 0;
+    while let Some(part) = reader.next() {
+        if language == Language::Rust && part.text == b"#" && reader.at > test_end {
+            let mut ahead = reader;
+            match ahead.attribute() {
+                Attribute::Test => ahead.skip_item(),
+                Attribute::TestFile => ahead.move_to(text.len()),
+                Attribute::Other => ahead.at = 0,
+            }
+            test_end = test_end.max(ahead.at);
+        }
+        if reader.at <= test_end {
+            tests.push(part);
+        } else {
+            product.push(part);
+        }
+    }
+    [product, tests]
+}
+
 /// True when a comment in the first lines says that a tool wrote the file.
 fn is_generated(text: &[u8]) -> bool {
     let head = String::from_utf8_lossy(&text[..text.len().min(1000)]).to_ascii_lowercase();
@@ -142,6 +171,8 @@ pub(in crate::checks) struct Part<'a> {
     kind: Kind,
     pub(in crate::checks) line: u32,
     column: usize,
+    /// The white space and comments between the part before and this one.
+    pub(in crate::checks) gap: &'a str,
     /// True for the first part of a line.
     pub(in crate::checks) first: bool,
 }
@@ -406,6 +437,7 @@ impl<'a> Reader<'a> {
 
     pub(in crate::checks) fn next(&mut self) -> Option<Part<'a>> {
         let line_before = if self.at == 0 { 0 } else { self.line };
+        let gap = self.at;
         self.skip_space();
         let start = self.at;
         let first = *self.text.get(start)?;
@@ -436,6 +468,7 @@ impl<'a> Reader<'a> {
             kind,
             line: self.line,
             column: start - self.line_start,
+            gap: std::str::from_utf8(&self.text[gap..start]).unwrap_or_default(),
             first: self.line != line_before,
         };
         self.last = part.text;

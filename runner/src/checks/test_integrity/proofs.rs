@@ -135,7 +135,7 @@ fn is_test_file(path: &Path, language: Language) -> bool {
 }
 
 /// The words of a file name: `A.Tests`, `user_test` and `UserTest` hold `test` or `tests`.
-fn words(name: &str) -> impl Iterator<Item = &str> {
+pub(in crate::checks) fn words(name: &str) -> impl Iterator<Item = &str> {
     let is_upper = |at: usize| name.as_bytes().get(at).is_some_and(u8::is_ascii_uppercase);
     let is_lower = |at: usize| name.as_bytes().get(at).is_some_and(u8::is_ascii_lowercase);
     let mut from = 0;
@@ -152,7 +152,7 @@ fn words(name: &str) -> impl Iterator<Item = &str> {
 }
 
 /// For each part the place of the bracket that closes it, else the place itself.
-fn closes(parts: &[Part<'_>]) -> Vec<usize> {
+pub(in crate::checks) fn closes(parts: &[Part<'_>]) -> Vec<usize> {
     let mut places: Vec<usize> = (0..parts.len()).collect();
     let mut open = Vec::new();
     for (at, part) in parts.iter().enumerate() {

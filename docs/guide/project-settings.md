@@ -160,3 +160,19 @@ rerun_on_review = true
 # argv = ["pytest", "--collect-only", "-q"]
 # pattern = '^(?P<name>\S+::\S+)$'
 ```
+
+## What a change made worse
+
+After a pass, a plain `harness verify` lists what the change made worse. It never changes the result. To change a row, write it in `harness/measures.toml`:
+
+```toml
+"fix without a test"  = { level = "medium", over = 0 }   # medium: repair it or give the reason
+"new dependency"      = { level = "medium", over = 0 }
+"blanket suppression" = { level = "medium", over = 0 }
+"new type escape"     = { level = "weak", over = 0 }     # weak: shown only
+"new copy"            = { level = "weak", over = 0 }
+"changed lines"       = { level = "weak", over = 400 }   # named only above this number
+"escape in a test"    = { level = "off", over = 0 }      # off: not shown
+```
+
+These are the defaults. Only the copy at the merge base counts, so a change cannot loosen its own rows.

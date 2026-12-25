@@ -132,6 +132,7 @@ pub(super) fn run_steps_in(
     };
     let mut rows = Vec::new();
     let mut walls = Vec::new();
+    let mut records_found = Vec::new();
     let mut rest = expanded;
     while !rest.is_empty() {
         cancellation::check()?;
@@ -150,6 +151,7 @@ pub(super) fn run_steps_in(
                 logs::write_record_in(folder, &step.record)?;
                 walls.push(step.time);
                 rows.push(step.row);
+                records_found.push(step.record);
             } else if let Some(row) = render::verdict_row(planned) {
                 logs::write_record_in(folder, &skipped_record(planned))?;
                 rows.push(row);
@@ -164,6 +166,7 @@ pub(super) fn run_steps_in(
     Ok(RunResult {
         rows,
         walls,
+        records: records_found,
         wall: input.started.elapsed(),
     })
 }

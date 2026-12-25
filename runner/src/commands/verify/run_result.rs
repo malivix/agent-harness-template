@@ -1,6 +1,7 @@
 //! The `RunResult` type of the `verify` module, in its own file (CODE-13).
 
 use super::StepTime;
+use crate::record::StepRecord;
 use crate::verify::render::Row;
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ pub struct RunResult {
     pub rows: Vec<Row>,
     /// The wall time of each step that ran.
     pub walls: Vec<StepTime>,
+    /// The records of the steps that ran, in plan order.
+    pub records: Vec<StepRecord>,
     /// The wall time of the tier.
     pub wall: Duration,
 }

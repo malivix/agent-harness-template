@@ -933,6 +933,7 @@ fn execute_plan(
             ],
         });
     }
+    let view = one::change_view(run, inputs, options, (&result.records, &mut rows));
     let statuses = step_results::collect(options, &rows);
     let not_run = one::not_run(options, run.planned, &rows);
     let forgotten = run
@@ -963,6 +964,9 @@ fn execute_plan(
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_slowest(report, options, &result.walls);
     if options.form == Form::One {
+        // It always fits: at most `PASS_MAX` lines and ten more are not over `RUN_MAX`.
+        let last = report.lines.len().saturating_sub(1);
+        report.lines.splice(last..last, view);
         let left_out = one::left_out(
             run.root,
             inputs,

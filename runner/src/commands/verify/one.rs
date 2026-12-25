@@ -11,12 +11,13 @@ use std::time::Duration;
 
 use super::{
     CrateScope, ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Row, RowKind,
-    Rows, Selection, StepTime, Tier, Verdict, render, usage,
+    Rows, RunInput, Selection, StepRecord, StepTime, Tier, Verdict, render, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
+use crate::checks::change_view::{View, one_line};
 use crate::checks::{self, CHECKS};
 use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
-use crate::verify::plan::Baseline;
+use crate::verify::plan::{Baseline, History};
 
 /// A local run should take less time than this.
 const TARGET: Duration = Duration::from_secs(60);
@@ -333,6 +334,44 @@ pub(super) fn left_out(
     });
     let words = words.collect::<String>();
     Ok(Some(format!("{NO_CI}`cargo xtask verify{words}`.")))
+}
+
+/// What the change made worse, for a plain run in which no step failed. The rows of the checks
+/// whose findings it shows keep their summary only. It never changes how a row counts.
+pub(super) fn change_view(
+    run: &RunInput<'_>,
+    inputs: &Inputs,
+    options: &Options,
+    (records, rows): (&[StepRecord], &mut [Row]),
+) -> Vec<String> {
+    let is_plain = options.selection == Selection::Tier && !options.names_steps();
+    if options.form != Form::One || !is_plain || rows.iter().any(|row| row.kind.fails()) {
+        return Vec::new();
+    }
+    let not_measured =
+        |why: &str| vec![format!("What this change made worse: not measured, {why}")];
+    if let Some(why) = &inputs.first_run {
+        return not_measured(why);
+    }
+    let base = match (&inputs.merge_base, inputs.history) {
+        (Some(base), _) => base,
+        (None, History::LocalTip) => "HEAD",
+        (None, History::DefaultTip) => return Vec::new(),
+        (None, History::AsFound) => return not_measured("no merge base"),
+        (None, History::Snapshot | History::RecoverSnapshot) => {
+            return not_measured("no version control");
+        }
+    };
+    match View::read(run.context, base, records) {
+        Ok(view) => {
+            for record in records.iter().filter(|record| view.holds(record)) {
+                let mut own = rows.iter_mut().filter(|row| row.id == record.step);
+                own.by_ref().for_each(|row| row.lines.truncate(1));
+            }
+            view.lines(&run.run_dir.join("change-view.log"))
+        }
+        Err(error) => not_measured(&one_line(&error.to_string())),
+    }
 }
 
 /// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes

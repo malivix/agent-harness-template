@@ -550,4 +550,72 @@ timeout_s = 30
         assert_eq!(step, ["heavy"], "{one}");
         assert_eq!(verify(&root, &["fast", "--step", "heavy"]).0, Some(2));
     }
+
+    const WORSE: &str = "What this change made worse";
+
+    /// The word and the exit code stay: the view informs, it does not judge.
+    #[test]
+    fn the_run_shows_what_the_change_made_worse() {
+        let root = project();
+        let clean = verify(&root, &[]).1;
+        assert!(!clean.contains(WORSE), "{clean}");
+        write(&root, "src/a.ts", "export const a = b as any;\n");
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines.iter().position(|line| line.starts_with(WORSE));
+        let at = at.unwrap_or_else(|| panic!("{text}"));
+        assert_eq!(lines[at + 1], "  weak   new type escape: src/a.ts:1 `any`");
+        assert!(lines[at + 2].starts_with("PASS in "), "{text}");
+        for args in [&["lint"][..], &["fast"], &["full"]] {
+            let (_, other, _) = verify(&root, args);
+            assert!(!other.contains(WORSE), "{args:?}: {other}");
+        }
+        // A failing step comes first.
+        let gates = GATES.replace("echo lint", "exit 3; echo lint");
+        write(&root, "harness/gates.toml", &gates);
+        let (wrong, failed, _) = verify(&root, &[]);
+        assert_eq!(wrong, Some(1), "{failed}");
+        assert!(!failed.contains(WORSE), "{failed}");
+    }
+
+    /// A wrong file at the merge base gives one line, not the whole report of the TOML reader.
+    #[test]
+    fn a_wrong_measures_file_is_one_line() {
+        let root = project();
+        git(&root, &["switch", "-q", "main"]);
+        write(&root, "harness/measures.toml", "\"new copy\" = {\n");
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "chore: measures"]);
+        git(&root, &["switch", "-q", "-C", "feat/a"]);
+        write(&root, "src/a.ts", "export const a = b as any;\n");
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "feat: a"]);
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines.iter().position(|line| line.starts_with(WORSE));
+        let at = at.unwrap_or_else(|| panic!("{text}"));
+        assert!(
+            lines[at].contains("not measured, harness/measures.toml"),
+            "{text}"
+        );
+        assert!(lines[at + 1].starts_with("PASS in "), "{text}");
+    }
+
+    /// Without a commit to compare with, silence would look like a good change.
+    #[test]
+    fn a_missing_merge_base_is_not_measured() {
+        let root = project();
+        git(&root, &["switch", "-q", "--orphan", "feat/b"]);
+        git(&root, &["checkout", "-q", "feat/a", "--", "."]);
+        write(&root, "src/a.ts", "export const a = b as any;\n");
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "feat: other history"]);
+        let (_, text, _) = verify(&root, &[]);
+        let shown: Vec<&str> = text.lines().filter(|line| line.contains(WORSE)).collect();
+        assert_eq!(shown.len(), 1, "{text}");
+        assert!(shown[0].contains(": not measured, "), "{text}");
+        assert!(!text.contains("medium"), "{text}");
+    }
 }

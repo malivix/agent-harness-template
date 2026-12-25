@@ -5,14 +5,14 @@ Owner: agent
 Date: 2026-12-23
 Recheck: 2027-03-23
 
-This page sums up the experiments E1 to E117 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
+This page sums up the experiments E1 to E125 and other measurements. See also [outside sources](outside.md) and [how to measure](how-to-measure.md).
 
 > **Correction. No result from E1 to E74 says how Claude Code uses the skills or the reviewer agent.** The rig passed `--disable-slash-commands` and left out the Skill and Agent tools. R-346 and OQ-015 rest partly on them. The Codex results on skills stand. E75 to E83, E87 to E94, E96 to E98 and E100 to E115 had skills and subagents on.
 
 - **Counts** are answers that passed, of answers scored. Unless a row says otherwise, tasks are small and synthetic: one model per client, low effort.
 - **Strength.** *Medium*: a rule set before the run and about 20 or more pairs per client. *Low*, where a row names none: fewer answers, one task or one machine. *Lead*: found after the run, or not separated from noise.
 - **Texts.** *Default*: the full install of that run. *Ten lines*: `docs/guide/short-agent-map.txt` in 719c3d4. *Five lines*: "How to work" in E59. *Eight lines*: the [text-only block](../guide/text-only-start.md).
-- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E113 are only on this page.
+- **Raw records** are in commit 719c3d4: `git show 719c3d4:docs/research/measurement/results/<file>`. A source with a full path needs only `git show 719c3d4:<path>`. E75 to E125 are only on this page.
 
 E1 to E39: `2026-12-20-short-map-quick-trials.md`. E40 to E51: `2026-12-20-safety-line-wrong-test.md`. E52 to E55: `2026-12-20-medium-task-skills-rules.md`.
 E56 to E58, E65: `2026-12-21-changelog-sentence.md`. E59 to E64, E66 to E70: `2026-12-21-five-lines.md`. E71 to E74: `2026-12-21-two-session-relay.md`.
@@ -151,6 +151,21 @@ Limits:
 | 37 | On easy tasks text only adds cost. The short text took 10.9 s (Claude Code) and 17.5 s (Codex) more than no text. The full setup used 2.6 times the tokens of the ten lines. | E27, `2026-12-13-short-map.md`, `2026-12-13-shared-python.md` |
 | 38 | Baseline of one project before the harness: 3.23 owner messages per merged product pull request (n = 30). Its cost per merged pull request fell from $42 to $26 within days, so a before-and-after comparison cannot credit the harness. | `2026-12-06-phase0.md` |
 | 39 | With the Safety and Commands block, Codex fixed both places of one bug in 5 of 29 answers, and in 57 of 62 without the block. One task, counts pooled after the runs, cause unknown. Five other tasks and Claude Code showed no such loss. *Lead* | E33 to E39 |
+
+## Which measures tell a good change from a bad one?
+
+**None is good enough to decide alone. Narrow comparisons with the merge base find their own fault. The catalogue is in [measures](measures.md).**
+
+| # | Finding | Source |
+| ---: | --- | --- |
+| 67 | **Size and past commits predict later repairs of a file, and 18 static and graph measures add nothing.** 15 public projects, 4,295 fix commits. AUC 0.824 for size, 0.835 with past commits, 0.007 lower with all 18. Files with more copied code were repaired slightly less once size was equal. Files ordered by recent commits per line held 32.5 % of the repairs in 20 % of the lines, a random order 20.2 %. *Medium*: fixes are found by the commit title. | E118 |
+| 68 | **Small faults planted in changed lines show real test gaps, but their share says nothing about the change.** 30 faults in 5 merged changes of the runner: the tests caught 21, one never ended, and 4 of the 8 others were real gaps. The nearest tests by name missed 12 of 24. One build with a switch for each of 46 faults took 14 s of processor time. *Low*: one repository. | E119 |
+| 69 | **A check that compares with the merge base finds its fault; a total score does not.** 12 pairs of code with one planted design fault. One combined score was right in 5, equal in 5 and wrong in 2, and useless lines raised it from 28.5 to 94. Limits on branches punished good error handling: putting it back broke the limit in 509 of 2,841 Go functions. No check saw hidden state or a vague name. *Low*: the same agent wrote faults and measures. | E120 |
+| 70 | **Faults between services are found by breaking one dependency at a time and reading the stored state.** A synthetic shop of 6 small services: 23 of 25 planted faults, and 5 of 8 made to escape. Five rules first raised a false alarm on the good version. Database locks, a real network and releases were not tried. *Low*: the same agent wrote faults and measures, and changed some rules after a miss. | E121 |
+| 71 | **No cheap static signal tells good agent patches from bad ones of the same task.** About 31,000 public Python patches with hidden tests. On projects not used for tuning: AUC 0.527 for size, 0.612 for 37 signals together and 0.577 when all patches came from one agent. A limit set to 10 % false alarms on one project gave 28.8 % on others. Agreement with other agents' patches gave 0.707, or 0.631 between equal agents, and needs extra runs. *Medium* | E122 |
+| 72 | **Comparing old and new behavior finds undone fixes, and hardly any real faulty commit.** Existing tests with altered inputs caught 16 of 37 undone fixes and flagged 3 of 44 good changes, but caught 1 of 13 real commits that brought a fault. A model that names an input, replayed on both versions, caught 34 of 37 and flagged 4 of 44; nobody tried it on the real commits. Of 87 repaired faults only 15 had ever worked before, so such a comparison cannot see most faults. Coverage of changed lines and planted faults gave no signal. *Medium* for undone fixes, *low* for the rest | E123 |
+| 73 | **Running only the tests that reach a change keeps the catch.** A recorded map from each test to its functions and files, with the whole file as fallback, kept 173 of 175 planted faults in Rust, Go and Python. In the runner, edit to answer fell from about 51 to 11 s. Without the fallback 39 were missed. Large merged Rust changes still select 58 % of the test time (median). The rule set before allowed no miss, so all tests still run before the merge. *Medium* | E124 |
+| 74 | **A model's objection, replayed as a test, must not stop a change.** On 36 undone and right fixes it looked good after the fact: 16 of 18 caught, 1 of 18 false. On 56 new changes by agents, with the rule set before, it caught 20 of 28 and stopped 10 of 28 good ones, against a limit of 10 %. A plain review by the same model: 19 and 9 of 28, in 10 instead of 17 s. In 8 of the 10 false alarms the change did break something that the hidden tests do not check. So use a review to find faults, not to block. *Medium* | E125 |
 
 ## Not measured
 

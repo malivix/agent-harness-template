@@ -90,11 +90,29 @@ pub fn toplevel() -> Result<PathBuf, HarnessError> {
 
 /// `git rev-parse --show-toplevel` run in `start`. The same call gives the shared `.git` folder.
 fn git_toplevel(start: &Path) -> Result<PathBuf, HarnessError> {
+    let top = "--show-toplevel";
+    let text = rev_parse(start, &[top, "--path-format=absolute", "--git-common-dir"])?;
+    let mut lines = text.lines();
+    let (Some(root), Some(common), None) = (lines.next(), lines.next(), lines.next()) else {
+        // A folder name holds a line break, or Git is older than 2.31 and repeats the option.
+        let alone = rev_parse(start, &[top])?;
+        return Ok(PathBuf::from(alone.trim_end_matches(['\n', '\r'])));
+    };
+    let root = PathBuf::from(root);
+    // The other calls read neither variable. Each can name another repository.
+    let is_set = |name| std::env::var_os(name).is_some();
+    if !is_set("GIT_DIR") && !is_set("GIT_WORK_TREE") {
+        crate::git::remember_common_dir(&root, common);
+    }
+    Ok(root)
+}
+
+fn rev_parse(start: &Path, args: &[&str]) -> Result<String, HarnessError> {
     let output = Command::new("git")
         .current_dir(start)
         .env("GIT_NO_REPLACE_OBJECTS", "1")
-        .args(["rev-parse", "--show-toplevel"])
-        .args(["--path-format=absolute", "--git-common-dir"])
+        .arg("rev-parse")
+        .args(args)
         .output()
         .map_err(|error| environment(format!("git did not run: {error}")))?;
     if !output.status.success() {
@@ -104,25 +122,24 @@ fn git_toplevel(start: &Path) -> Result<PathBuf, HarnessError> {
             stderr.trim()
         )));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut lines = text.lines();
-    let (Some(top), Some(common), None) = (lines.next(), lines.next(), lines.next()) else {
-        return Err(environment(
-            "git rev-parse gave no single path: a folder name holds a line break".to_owned(),
-        ));
-    };
-    let top = PathBuf::from(top);
-    // The other calls do not read `GIT_DIR`, which can name another repository.
-    if std::env::var_os("GIT_DIR").is_none() {
-        crate::git::remember_common_dir(&top, common);
-    }
-    Ok(top)
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
+
+    /// Git answers with more lines here, as a Git before 2.31 does everywhere.
+    #[test]
+    fn a_checkout_with_a_line_break_in_its_name_is_found() {
+        let fixture = Fixture::new("repo_line_break");
+        let folder = fixture.root().join("a\nb");
+        std::fs::create_dir(&folder).unwrap();
+        fixture.git(&["init", "--quiet", "a\nb"]);
+        let found = git_toplevel(&folder).unwrap();
+        assert_eq!(found, folder.canonicalize().unwrap());
+    }
 
     /// The load of the project file quotes a value that it cannot read.
     #[test]

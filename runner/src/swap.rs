@@ -17,9 +17,9 @@ fn temp_of(dest: &Path) -> PathBuf {
 /// Whether the bytes must be on the disk before the rename.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Flush {
-    /// A power loss must not leave an empty file in place of the old one, or a partial record.
+    /// A power loss must not leave an empty file or a partial record.
     First,
-    /// There is no old file to lose, and the same command writes the file again.
+    /// Only for a new file in a debug build, see [`replace_kept`].
     Skip,
 }
 
@@ -44,8 +44,11 @@ pub fn replace_file(
     })
 }
 
-/// [`replace_file`] with `bytes`, keeping the permissions of the file at `dest`. A file that is
-/// new at `dest` is not synced: one flush takes about 5 ms on macOS, and `init` writes many files.
+/// [`replace_file`] with `bytes`, keeping the permissions of the file at `dest`.
+///
+/// A debug build does not sync a file that is new at `dest`: one flush takes about 5 ms on macOS,
+/// and the tests write many projects. A release build always syncs. `init`, `sync` and `upgrade`
+/// take an empty file for the project's own text, so they would never repair it.
 ///
 /// # Errors
 ///
@@ -60,7 +63,7 @@ pub fn replace_kept(dest: &Path, bytes: &[u8]) -> Result<(), HarnessError> {
             install: "allow yourself to write it, then run this again".to_owned(),
         });
     }
-    let flush = if kept.is_some() {
+    let flush = if kept.is_some() || !cfg!(debug_assertions) {
         Flush::First
     } else {
         Flush::Skip

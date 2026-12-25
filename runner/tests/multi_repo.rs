@@ -11,6 +11,10 @@
 mod support;
 
 #[cfg(test)]
+#[path = "support/toolchain.rs"]
+mod toolchain;
+
+#[cfg(test)]
 mod tests {
     use super::support::Scratch;
     use std::path::{Path, PathBuf};
@@ -39,6 +43,7 @@ mod tests {
             .env("GIT_COMMITTER_NAME", "fixture")
             .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
             .env("HARNESS_SESSION", "accept-1");
+        super::toolchain::share(command);
     }
 
     fn git(home: &Path, dir: &Path, args: &[&str]) {

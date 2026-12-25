@@ -8,6 +8,10 @@
 #[path = "support/git.rs"]
 mod git;
 
+#[cfg(test)]
+#[path = "support/toolchain.rs"]
+mod toolchain;
+
 /// The helpers sit in a test module, so the test allowances of `clippy.toml` cover them.
 #[cfg(test)]
 mod tests {
@@ -54,6 +58,7 @@ mod tests {
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CEILING_DIRECTORIES", root);
+        super::toolchain::share(command);
     }
 
     /// Runs git in `dir` with a fixed identity and date. Returns stdout, trimmed.

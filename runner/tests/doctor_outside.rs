@@ -4,6 +4,10 @@
 mod support;
 
 #[cfg(test)]
+#[path = "support/toolchain.rs"]
+mod toolchain;
+
+#[cfg(test)]
 mod tests {
     use super::support::Scratch;
     use harness_runner::scaffold::source::own_repo;
@@ -297,7 +301,9 @@ mod tests {
             .status()
             .unwrap();
         assert!(set.success());
-        let result = own_repo(&mut Command::new(env!("CARGO_BIN_EXE_harness")))
+        let mut doctor = Command::new(env!("CARGO_BIN_EXE_harness"));
+        super::toolchain::share(&mut doctor);
+        let result = own_repo(&mut doctor)
             .current_dir(&root)
             .env("HOME", &*root)
             .args(["doctor", "--quiet"])

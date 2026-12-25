@@ -5,6 +5,10 @@
 mod support;
 
 #[cfg(all(test, unix))]
+#[path = "support/toolchain.rs"]
+mod toolchain;
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::support::Scratch;
     use std::path::{Path, PathBuf};
@@ -92,8 +96,10 @@ tool = "sh"
 
         /// A program that reads no setting of the person who runs the test.
         fn command(&self, program: &str, dir: &Path, args: &[&str]) -> Output {
-            Command::new(program)
-                .env_clear()
+            let mut command = Command::new(program);
+            command.env_clear();
+            super::toolchain::share(&mut command);
+            command
                 .env("PATH", std::env::var_os("PATH").unwrap())
                 .env("LANG", "C")
                 .env("HOME", &*self.base)

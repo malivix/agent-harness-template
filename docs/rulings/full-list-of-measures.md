@@ -1,0 +1,1 @@
+- full-list-of-measures: **Proposed.** `docs/research/measures-full.md` lists all known measures with formula, cost, level, threshold and state. `measures.md` still says what to use first. *Strong* may stop a change after no known false alarm, *medium* needs a repair or a reason, *weak* is only shown. No level turns on a gate.

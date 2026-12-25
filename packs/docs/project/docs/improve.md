@@ -22,7 +22,7 @@ A short experiment can rule out a bad idea. It cannot prove a general benefit.
 
 The runner appends records to `.harness/ledger/<kind>.jsonl` in the workspace root or main checkout, one JSON object per line.
 Git ignores this folder. A new CI checkout normally has no local history.
-Read the files directly, or run `harness ledger list [--kind <kind>]`.
+Read the files directly.
 
 | Kind | Written by |
 | --- | --- |
@@ -30,10 +30,8 @@ Read the files directly, or run `harness ledger list [--kind <kind>]`.
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
 | `hook` | No new records. An older version wrote one record per command its policy hook denied |
-| `owner` | `harness owner-queue add` and `ask` |
-| `note` | `harness ledger add`: an agent's own note. `stats` excludes these notes. |
+| `owner`, `note` | No new records. Older versions wrote them. |
 
-The command `harness ledger add` accepts notes only.
 Each record has these fields.
 
 ```text
@@ -62,7 +60,7 @@ The list is closed. Rules pick the class in this order, first match wins. A row 
 | `flaky` | written by `verify` when a row passes on the clean git head where it last failed |
 | `blocked` | a `harness blocked` report |
 
-Non-failure records use `run`, `owner-item` and `question`.
+A record of a gate run uses `run`.
 
 ## From a failure to a change
 
@@ -86,11 +84,17 @@ The runner reads the setting from the merge base. Empty globs, the default of a 
 ## Owner queue
 
 Follow the [owner queue procedure](owner-queue.md).
-The `list` command shows the open items on that page.
-The `ask` command formats a question from those items. It does not collect every branch.
+Its Open table does not hold the items of other branches.
 
 ## Measures
 
-Run `harness stats [--since YYYY-MM-DD]`. It shows the share of code changes repaired within 3 days of the merge, the newest of them, and the wait for `verify fast`.
-Read the repaired changes and remove the cause that comes back. No number is a target or a gate: each one alone is easy to game.
-The share is an estimate: it follows changed lines, not causes. A planned series of changes counts too, and a fix that only adds lines, or replaces one or two, does not.
+`harness stats [--since YYYY-MM-DD]` compares 14 days with the 14 before. Lower is better:
+
+1. Code changes repaired within 3 days (Git)
+2. Typed messages per merged change (Claude Code sessions)
+3. Output tokens per merged change (the same)
+4. Wait for `harness verify` (ledger)
+5. Code changes that weaken a test without `Test-change:` (Git)
+
+Never judge a harness change by them: use a trial.
+Do not add lines of code, number of pull requests, share written by AI, revert rate alone, review comments or felt speed.

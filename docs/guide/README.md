@@ -49,7 +49,7 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
 
    ```sh
    harness tools install --tier fast
-   harness verify fast
+   harness verify
    ```
 
 6. Complete the installation:
@@ -59,10 +59,10 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
    harness sync --check
    harness tools install
    harness doctor
-   harness verify full
+   harness verify
    ```
 
-Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. A full run does not cover every fast step.
+Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. The line `Only CI runs:` names the steps that your pull request checks. Without CI, the output gives the command for them.
 
 ### A project with its own files
 
@@ -83,9 +83,9 @@ An unresolved `.harness-new` copy of a workflow fails the `generated-drift` chec
 flowchart LR
     task[Task] --> tree[harness workon]
     tree --> edit[Test and edit]
-    edit --> fast[harness verify fast]
-    fast -->|fails| edit
-    fast --> pr[Pull request]
+    edit --> verify[harness verify]
+    verify -->|fails| edit
+    verify --> pr[Pull request]
     pr --> ci[CI: required]
     pr --> review[Independent review]
     ci -->|fails| edit
@@ -97,8 +97,9 @@ flowchart LR
 | Need | Command or rule |
 | --- | --- |
 | Start a change | `harness workon feat/<name>`. At a multi-repo root, put `<repo>` first. Without Git, work in place. |
-| Repeat one failed step | `harness verify fast --step <id>` |
-| Doubt a reused pass | `harness verify fast --rerun` |
+| Check the change | `harness verify`. Its last lines give the result, the time against the 60 s target, the slowest step and what only CI runs. |
+| Run some steps, also those of CI | `harness verify <step>...` |
+| Doubt a reused pass | `harness verify --rerun` |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
 | Who decides, and which small changes need no review | [Autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) |
 | A decision for the owner | Add it to the [owner queue](../../template/docs/owner-queue.md#how-to-add-an-item) and continue other work. |
@@ -121,7 +122,7 @@ To change one, use the [two pull requests of section 5](#5-the-owners-job). A `h
 
 ```sh
 harness workon feat/<name>
-harness verify fast
+harness verify
 jj commit <files> -m "<message>"
 jj bookmark set feat/<name> -r @- && jj git push -b feat/<name>
 gh pr create --head feat/<name>
@@ -168,29 +169,17 @@ Between the merges, `generated-drift` can fail on new branches. To avoid this ga
 
 ### Inspect GitHub merge settings
 
-1. Set `repository` to `OWNER/REPO`, `branch` to the default branch and `tip` to its full commit ID.
-2. Run this read-only report in the template clone. It needs Python 3.11 or later and GitHub CLI.
+This read-only command lists the rules that apply to the default branch:
 
-   ```sh
-   python3 -B tools/probe_protection.py "$repository" "$branch" "$tip"
-   ```
+```sh
+gh api "repos/<owner>/<repo>/rules/branches/<branch>"
+```
 
-Exit 0 means that the required check, the code owner review and the dismissal of stale reviews are set. Exit 1 means that one is missing.
-
-### Inspect a merged push
-
-1. Also set `pr` to the pull request number, `merge` to the full merge commit ID and `suite` to the ID in the [list of rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites).
-2. Run the report.
-
-   ```sh
-   python3 -B tools/probe_protection.py "$repository" "$branch" "$merge" --merged "$pr" "$suite"
-   ```
-
-A pass looks like `PR 7, suite 83, push pass, ruleset 16, status rule pass`. Exit 1 means that GitHub recorded a bypass.
+Look for `required_status_checks` with the context `required`, `non_fast_forward` and `deletion`. If agents push with a separate account, look also for `pull_request` with `require_code_owner_review`. An older branch protection rule is not in this list; see it under Settings, Branches. The [rule suites](https://docs.github.com/en/rest/repos/rule-suites#list-repository-rule-suites) show each bypass.
 
 ## 6. Learn from the records
 
-`harness ledger list` shows failed checks and blocked work, and `harness stats` shows a scorecard. Git ignores these records, so run both where the work was done.
+`.harness/ledger/` holds one JSON line per failed check and blocked task, and `harness stats` shows a scorecard. Git ignores these records. They are in the main checkout, also for work in a linked worktree.
 Never make one of these numbers a target. Before you propose a new check, confirm two independent failures with the same cause.
 
 ## 7. Upgrade a project
@@ -205,7 +194,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 6. Apply with the same command without `--check`.
 7. Merge each `.harness-new` file into your edited file and delete the copy. New checks run only after you merge the copies of `gates.toml`, `quality.toml` and `tools.toml`. No check finds a forgotten copy of these three, but `harness upgrade --check` names it.
 8. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work). In a section that you keep, delete the template lines that link to a removed heading.
-9. Run `harness sync --check` and both tiers.
+9. Run `harness sync --check` and `harness verify`.
 
 The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, a kept document links to it, or it belongs to a dropped skill that stays for one of these reasons.
 
@@ -269,7 +258,7 @@ Add custom labels to the actionlint configuration.
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |
 | Python passes after a restore or a rapid edit | Old bytecode can give a false pass. Set `PYTHONPYCACHEPREFIX` to a new empty folder. |
 | History checks show `SKIP` | There is no merge base, or no Git. Without Git, each tier compares with its own last complete pass. |
-| You want a Git hook | In `.git/hooks`, run `harness verify fast --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
+| You want a Git hook | In `.git/hooks`, run `harness verify --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
 | A tracked file is missing | `git --literal-pathspecs checkout-index -- "$file"` restores the staged version. Edits that you never staged are lost. |
 
 `harness --help` lists the commands. `harness <command> --help` gives the options.

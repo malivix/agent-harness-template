@@ -19,7 +19,7 @@ mod proofs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::checks::duplicates::code::PATTERNS;
+use crate::checks::duplicates::code::{Language, PATTERNS};
 use crate::checks::{CheckContext, CheckOutput, duplicates};
 use crate::exit::HarnessError;
 use crate::record::Finding;
@@ -37,29 +37,23 @@ const SHOWN: usize = 120;
 ///
 /// # Errors
 ///
-/// Returns the error of git.
+/// Returns the error of git, and [`HarnessError::Environment`] for a file that cannot be read.
 pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     // Without a merge base the planner runs this check only when `HEAD` is that commit.
     let base = ctx.merge_base.unwrap_or("HEAD");
     let diff = git::whole_file_diff(ctx.root, base, PATTERNS)?;
-    let (mut old, mut new) = (Vec::new(), Vec::new());
-    let mut examined = 0_u64;
-    for both in duplicates::sides(&diff) {
-        let read = |text| proofs::read(&both.path, text);
-        if let (Some(before), Some(after)) = (read(&both.old), read(&both.new)) {
-            examined += 1;
-            old.extend(located(&both.path, before));
-            new.extend(located(&both.path, after));
-        }
-    }
+    let (mut examined, old, mut new) = read_sides(&diff);
     let tracked = git::tracked_files(ctx.root)?;
     for path in ctx
         .changed_files
         .iter()
-        .filter(|path| !tracked.contains(*path))
+        .filter(|path| Language::of(path).is_some() && !tracked.contains(*path))
     {
-        let text = std::fs::read_to_string(ctx.root.join(path));
-        if let Some(found) = text.ok().and_then(|text| proofs::read(path, &text)) {
+        let full = ctx.root.join(path);
+        let Some(bytes) = crate::config::present(&full, std::fs::read(&full))? else {
+            continue;
+        };
+        if let Some(found) = proofs::read(path, &String::from_utf8_lossy(&bytes)) {
             examined += 1;
             new.extend(located(path, found));
         }
@@ -67,29 +61,52 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
     let mut output = CheckOutput {
         examined,
         skipped: (examined == 0).then(|| "no compared code changed".to_owned()),
+        findings: compared(&old, &new),
         ..CheckOutput::default()
     };
-    let lost = left(
-        old.iter().filter(|(_, proof)| proof.kind != Kind::Skip),
-        &new,
-    );
-    let lost = without_renamed(lost, &left(tests(&new), &old));
-    let known: BTreeSet<&str> = tests(&old).map(|(_, proof)| proof.text.as_str()).collect();
-    // A new test for one platform is no skip. A test that ran on all of them is.
-    let is_new_skip = |(_, proof): &&Located| {
-        proof.kind == Kind::Skip
-            && (known.contains(proof.test.as_str()) || !proof.text.starts_with("#[cfg("))
-    };
-    let skips = left(new.iter().filter(is_new_skip), &old);
-    output.findings = findings(&lost, &new)
-        .chain(findings(&skips, &new))
-        .collect();
     if !output.findings.is_empty() && explained(ctx, base)? {
         for found in &mut output.findings {
             QM_DISCLOSED.clone_into(&mut found.qm);
         }
     }
     Ok(output)
+}
+
+/// True when a change weakens a test, by its [`git::whole_file_diff`].
+pub(crate) fn weakens(diff: &str) -> bool {
+    let (_, old, new) = read_sides(diff);
+    !compared(&old, &new).is_empty()
+}
+
+/// The number of compared files in `diff`, and what their old and new versions prove.
+fn read_sides(diff: &str) -> (u64, Vec<Located>, Vec<Located>) {
+    let (mut examined, mut old, mut new) = (0, Vec::new(), Vec::new());
+    for both in duplicates::sides(diff) {
+        let read = |text| proofs::read(&both.path, text);
+        if let (Some(before), Some(after)) = (read(&both.old), read(&both.new)) {
+            examined += 1;
+            old.extend(located(&both.path, before));
+            new.extend(located(&both.path, after));
+        }
+    }
+    (examined, old, new)
+}
+
+/// What `new` no longer proves, and its new skips.
+fn compared(old: &[Located], new: &[Located]) -> Vec<Finding> {
+    let lost = left(
+        old.iter().filter(|(_, proof)| proof.kind != Kind::Skip),
+        new,
+    );
+    let lost = without_renamed(lost, &left(tests(new), old));
+    let known: BTreeSet<&str> = tests(old).map(|(_, proof)| proof.text.as_str()).collect();
+    // A new test for one platform is no skip. A test that ran on all of them is.
+    let is_new_skip = |(_, proof): &&Located| {
+        proof.kind == Kind::Skip
+            && (known.contains(proof.test.as_str()) || !proof.text.starts_with("#[cfg("))
+    };
+    let skips = left(new.iter().filter(is_new_skip), old);
+    findings(&lost, new).chain(findings(&skips, new)).collect()
 }
 
 type Located = (PathBuf, Proof);

@@ -127,7 +127,7 @@ The resources use symbolic links. Use a Unix environment for initialization and 
 
 1. Download the `.toml` asset for the **CI worker**. Verify its provenance and digest before use.
 2. Merge its keys into the existing sections in `harness/project.toml`. Preserve the other keys. Clear any custom `install_harness`.
-3. Run `harness sync`. Inspect the generated workflows and run `harness verify fast`.
+3. Run `harness sync`. Inspect the generated workflows and run `harness verify`.
 4. Look for `restored the pinned runner` in each install log. A missing or mismatched binary stops setup.
 
 Use one platform per pin. The resources archive has no Git remote. Set the repository and revision from the pin file.

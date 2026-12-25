@@ -29,6 +29,9 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 toml = "=1.2.2"
 
+[profile.release]
+overflow-checks = true
+
 # Build once for a CI job. Keep release checks and skip the optimizer.
 [profile.harness-ci]
 inherits = "release"

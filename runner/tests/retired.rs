@@ -20,7 +20,11 @@ mod tests {
             ("bench", 2),
             ("bench --help", 2),
             ("accept M1", 2),
+            ("ledger list --kind run", 0),
+            ("ledger add --check a --class lint --summary b", 0),
             ("ledger verify", 2),
+            ("owner-queue add --item a --why b --proposed c", 2),
+            ("owner-queue list", 2),
             ("lease take src --ttl 2h", 2),
             ("ratchet update", 2),
         ] {

@@ -70,7 +70,7 @@ fn no_git_command_runs_a_program_of_the_config() {
     file.set_modified(std::time::SystemTime::UNIX_EPOCH)
         .unwrap();
     changed_files(fixture.root(), Some(&base), Changes::WorkingTree).unwrap();
-    is_clean(fixture.root()).unwrap();
+    head_and_clean(fixture.root()).unwrap();
     assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "");
 }
 
@@ -207,9 +207,48 @@ fn diff_holds_the_branch_change() {
 #[test]
 fn is_clean_sees_untracked_files() {
     let (fixture, _) = on_branch("is_clean_sees_untracked_files");
-    assert!(is_clean(fixture.root()).unwrap());
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+    CALLS.set(0);
+    let now = || head_and_clean(fixture.root()).unwrap();
+    assert_eq!(now(), (Some(head.clone()), true));
+    assert_eq!(CALLS.replace(0), 1, "one call for both answers");
     fixture.write("new.rs", "fn n() {}\n");
-    assert!(!is_clean(fixture.root()).unwrap());
+    assert_eq!(now(), (Some(head), false));
+    let blank = Fixture::new("is_clean_before_the_first_commit");
+    blank.git_init();
+    assert_eq!(head_and_clean(blank.root()).unwrap(), (None, true));
+}
+
+/// Each start of git costs about 8 ms, and every command asks these questions.
+#[test]
+fn one_call_finds_head_and_the_default_branch() {
+    let (fixture, base) = on_branch("one_call_finds_head_and_the_default_branch");
+    let root = fixture.root();
+    let calls = |ask: &dyn Fn() -> Option<String>| {
+        CALLS.set(0);
+        (ask(), CALLS.replace(0))
+    };
+    assert_eq!(
+        calls(&|| branch_commit(root, "main").unwrap()),
+        (Some(base.clone()), 1)
+    );
+    // The second call is `git merge-base`.
+    assert_eq!(
+        calls(&|| merge_base(root, "main").unwrap()),
+        (Some(base.clone()), 2)
+    );
+    assert_eq!(
+        calls(&|| merge_base(root, "feat/x").unwrap()),
+        (Some(fixture.git(&["rev-parse", "HEAD"])), 1)
+    );
+    // `origin/main` counts before the local branch.
+    fixture.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert_ne!(branch_commit(root, "main").unwrap(), Some(base));
+    let named = resolve_all(root, ["nope", "HEAD", "HEAD^2"]).unwrap();
+    assert!(matches!(named, [None, Some(_), None]), "{named:?}");
+    resolve_all(root, ["HEAD\nHEAD"]).unwrap_err();
+    let plain = Path::new("/");
+    assert_eq!(branch_commit(plain, "main").unwrap(), None);
 }
 
 #[test]
@@ -288,7 +327,7 @@ fn show_missing_path_is_none() {
     );
 }
 
-/// A present file needs one read after the commit lookup. The other answers do not change.
+/// A present file needs one read. The other answers do not change.
 #[test]
 fn show_reads_a_present_file_once_and_keeps_its_other_answers() {
     let fixture = Fixture::new("show_reads_a_present_file_once");
@@ -301,7 +340,7 @@ fn show_reads_a_present_file_once_and_keeps_its_other_answers() {
         show(root, "main", "docs/README.md").unwrap().as_deref(),
         Some("base\n")
     );
-    assert_eq!(CALLS.replace(0), 2, "one commit lookup and one read");
+    assert_eq!(CALLS.replace(0), 1, "one read");
     assert_eq!(show(root, "main", "docs/nope").unwrap(), None);
     assert_eq!(CALLS.replace(0), 3);
     // A folder is present but is no file: the read error stays an error.

@@ -13,6 +13,16 @@ pub enum PassReuse {
     Never,
 }
 
+/// The `parallel` key of a program step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlap {
+    /// `parallel = true`: the step writes nothing that another step reads, so it can run beside
+    /// the steps next to it that say so too.
+    Allowed,
+    /// It waits for every step before it and runs alone.
+    Never,
+}
+
 /// One gate step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -48,6 +58,8 @@ pub struct Step {
     pub pre_commit: PreCommit,
     /// Whether a local run can take the program step's last pass on the same inputs.
     pub reuse: PassReuse,
+    /// Whether the program step can run beside its neighbours.
+    pub overlap: Overlap,
     /// How a program step's output is read.
     pub parse: ParseSpec,
     /// The folder a program step runs in, relative to the root; `None` runs it at the root.

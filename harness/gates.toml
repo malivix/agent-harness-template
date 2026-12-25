@@ -35,18 +35,7 @@ check = "duplicates"
 id = "test-integrity"
 check = "test-integrity"
 
-# Fast program timeouts total 475 s. The tier deadline stays at 480 s.
-[[fast]]
-id = "git-links-test"
-report_only = true
-program = "python3"
-args = ["-B", "-m", "unittest", "tools.test_probe_git_links"]
-when_changed = ["tools/probe_git_links.py", "tools/test_probe_git_links.py", "tools/bounded_output.py"]
-timeout_s = 25
-parser = "exit-code"
-pattern = '^(?P<msg>(FAIL|ERROR): .+)$'
-measure = "QM-38"
-
+# Fast program timeouts total 450 s. The tier deadline stays at 480 s.
 # The runner crate keeps its own Cargo workspace in runner/.
 [[fast]]
 id = "runner-fmt"
@@ -55,6 +44,7 @@ args = ["fmt", "--all", "--check"]
 dir = "runner"
 when_changed = ["runner/**"]
 timeout_s = 30
+parallel = true
 pre_commit = true
 parser = "exit-code"
 measure = "QM-01"
@@ -68,6 +58,7 @@ dir = "runner"
 # Tests compile in the settings page of the guide, so a change of it can break the build.
 when_changed = ["runner/**", "packs/**", "template/**", "docs/guide/project-settings.md"]
 timeout_s = 180
+parallel = true
 parser = "exit-code"
 measure = "QM-05"
 
@@ -91,6 +82,7 @@ when_changed = [
     "tools/cargo_test_targets.py", "docs/guide/project-settings.md",
 ]
 timeout_s = 240
+parallel = true
 parser = "exit-code"
 # The line of each failed test, with its name and place, in place of "test failed".
 pattern = "^(?P<msg>thread '.* panicked at .*):$"
@@ -103,6 +95,7 @@ args = ["doc", "--locked", "--offline", "--no-deps"]
 dir = "runner"
 when_changed = ["runner/**"]
 timeout_s = 300
+parallel = true
 parser = "exit-code"
 measure = "QM-05"
 env = { RUSTDOCFLAGS = "-D warnings" }
@@ -113,6 +106,7 @@ program = "python3"
 args = ["-B", "-m", "unittest", "tools.test_cargo_test_targets"]
 when_changed = ["tools/cargo_test_targets.py", "tools/test_cargo_test_targets.py"]
 timeout_s = 25
+parallel = true
 parser = "exit-code"
 measure = "QM-38"
 
@@ -123,6 +117,7 @@ program = "python3"
 args = ["-B", "-m", "unittest", "tools.test_release_assets.InstallGuide"]
 when_changed = ["RELEASE.md"]
 timeout_s = 25
+parallel = true
 parser = "exit-code"
 measure = "QM-38"
 

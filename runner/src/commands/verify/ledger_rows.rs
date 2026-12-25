@@ -174,10 +174,8 @@ fn clean_head(root: &Path) -> Option<String> {
     if !root.join(".git").exists() {
         return None;
     }
-    let clean = crate::git::is_clean(root).ok()?;
-    clean
-        .then(|| crate::git::commit_of(root, "HEAD").ok().flatten())
-        .flatten()
+    let (head, clean) = crate::git::head_and_clean(root).ok()?;
+    head.filter(|_| clean)
 }
 
 /// The record of a failing or unknown row.

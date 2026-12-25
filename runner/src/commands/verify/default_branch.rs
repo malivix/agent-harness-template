@@ -162,8 +162,9 @@ pub(super) fn first_run_reason(
     let Some(commit) = commit else {
         return Ok(None);
     };
-    for (rev, what) in [("HEAD", "HEAD"), ("HEAD^2", "HEAD's second parent")] {
-        if git::commit_of(root, rev)?.as_deref() == Some(commit.as_str()) {
+    let [head, second] = git::resolve_all(root, ["HEAD", "HEAD^2"])?;
+    for (found, what) in [(head, "HEAD"), (second, "HEAD's second parent")] {
+        if found.as_deref() == Some(commit.as_str()) {
             return Ok(Some(format!(
                 "the default branch {name} is {what} and no origin/HEAD names it"
             )));
@@ -182,6 +183,9 @@ pub(super) fn effective_merge_base(
 ) -> Result<Option<String>, HarnessError> {
     if let Some(inputs) = pr {
         return Ok(inputs.effective_base());
+    }
+    if merge_base.is_none() {
+        return Ok(None);
     }
     let head = git::commit_of(root, "HEAD")?;
     Ok(merge_base.filter(|base| head.as_deref() != Some(base.as_str())))
@@ -241,7 +245,8 @@ impl DefaultPolicy {
 
     /// Check the target again after reading policy and comparing history.
     pub(super) fn matching_tip(&self, root: &Path) -> Result<Option<String>, HarnessError> {
-        if git::branch_tip(root, &self.name)? != self.commit {
+        let tips = git::Tips::read(root, &self.name)?;
+        if tips.branch != self.commit {
             return Err(HarnessError::Environment {
                 what: format!(
                     "the target branch {} changed during verification",
@@ -250,10 +255,8 @@ impl DefaultPolicy {
                 install: "run verification again with the updated target".to_owned(),
             });
         }
-        let Some(tip) = &self.commit else {
-            return Ok(None);
-        };
-        Ok(git::commit_of(root, "HEAD")?.filter(|head| head == tip.as_str()))
+        let at_tip = tips.head.filter(|head| self.commit.as_ref() == Some(head));
+        Ok(at_tip.map(|head| head.as_str().to_owned()))
     }
 }
 

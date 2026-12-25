@@ -29,7 +29,8 @@ dir = "standards"
 [rules]
 dir = "rules"
 
-# ---- Gate steps. Only one lint command runs. The Svelte check adds up to
+# ---- Gate steps. The scripts of a project (ts-lint, ts-test) can build or write anything, so
+# they run alone until the project adds `parallel = true`. Only one lint command runs. The Svelte check adds up to
 # 25 seconds to the existing 180 seconds of fast steps.
 
 # QM-01: files prettier would change ("[warn] <path>" lines; the summary line has spaces).
@@ -45,6 +46,7 @@ pattern = '^\[warn\] (?P<msg>(?P<path>\S+))$'
 measure = "QM-01"
 uses = [".prettierrc*", "prettier.config.*", "package.json#prettier", "package.json#scripts.*=prettier"]
 timeout_s = 15
+parallel = true
 pre_commit = true
 
 # QM-05: the project's `lint` script, whatever linter it runs. A line that names a problem in
@@ -73,6 +75,7 @@ pattern = '^\s+(?P<line>\d+):\d+\s+(?:error|warning)\s+(?P<msg>.+)$'
 measure = "QM-05"
 uses = ["eslint.config.*", "!package.json#scripts.lint"]
 timeout_s = 20
+parallel = true
 when_changed = ["**", "!**/*.md"]
 
 # QM-05 (type part, Proposed as in the python pack): tsc errors. A tsconfig.json with
@@ -90,6 +93,7 @@ measure = "QM-05"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["tsconfig.json", "!tsconfig.json#references"]
 timeout_s = 25
+parallel = true
 
 # QM-05: the same for every project that tsconfig.json references, by the command that builds
 # them. It writes what their settings say: `--noEmit` fails projects that reference each other.
@@ -113,6 +117,7 @@ parser = "svelte-check"
 when_changed = ["**/*.svelte", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
 uses = ["package.json#devDependencies.svelte-check", "package.json#dependencies.svelte-check"]
 timeout_s = 25
+parallel = true
 
 # QM-38: the project's `test` script, whatever runner it calls. The lines that node --test,
 # vitest, jest and TAP print for a failed test are findings; else the failed run is one. A run

@@ -52,7 +52,7 @@ pub(in crate::checks) enum Language {
 }
 
 /// The Git path patterns of all files that [`Language::of`] knows.
-pub(in crate::checks) const PATTERNS: &[&str] = &[
+pub(crate) const PATTERNS: &[&str] = &[
     "*.rs", "*.go", "*.py", "*.pyi", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.mts",
     "*.cts", "*.svelte", "*.vue", "*.c", "*.h", "*.cc", "*.cpp", "*.hpp", "*.java", "*.cs",
 ];

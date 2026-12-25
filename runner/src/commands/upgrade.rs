@@ -147,7 +147,8 @@ fn run_with(
         || packs_due
         || instructions.is_due()
         || !defaults.is_empty();
-    let notice = notices(root, source, &lock, projected.as_deref())?;
+    let mut notice = notices(root, source, &lock, projected.as_deref())?;
+    notice.extend(queue_notice(root));
     if mode == Mode::Check {
         let project_file = root.join(crate::config::project::FILE);
         let text = projected.map_or_else(|| crate::config::read(&project_file), Ok)?;
@@ -451,10 +452,8 @@ fn commit_in(repo: &str, source: &Source) -> Option<String> {
         let url = url.trim().trim_end_matches('/');
         url.strip_suffix(".git").unwrap_or(url)
     }
-    if plain(repo) != plain(&source.origin_url()) {
-        return None;
-    }
-    source.published_commit()
+    let (origin, commit) = source.origin();
+    (plain(repo) == plain(&origin) && !commit.is_empty()).then_some(commit)
 }
 
 /// Git hooks of an older version run this runner on the files of that version. It refuses them,
@@ -480,6 +479,18 @@ fn hooks_notice(root: &Path, source: &Source, lock: &Lock) -> Option<String> {
              first the owner runs: {}",
             super::doctor::unset_hooks(&scope)
         )
+    })
+}
+
+/// The owner queue is the project's own page, so no upgrade changes it, and one of an older version
+/// sends agents to a command that is gone.
+fn queue_notice(root: &Path) -> Option<String> {
+    let page = std::fs::read(root.join("docs/owner-queue.md")).ok()?;
+    let page = String::from_utf8_lossy(&page);
+    page.contains("harness owner-queue").then(|| {
+        "upgrade: docs/owner-queue.md names the removed command `harness owner-queue`; let it say: \
+         add a row to the Open table by hand"
+            .to_owned()
     })
 }
 
@@ -526,16 +537,19 @@ fn plan_lines(plan: &[Planned]) -> Vec<String> {
     lines
 }
 
+/// A unit and the packs that apply to it.
+type UnitPacks<'a> = (Unit, &'a [String]);
+
 /// The units the packs apply to, with their packs: a folder unit as it is, a file glob unit at
 /// its folder part, and a folder glob unit once per folder it matches (named after the folder),
 /// so a per-unit step never gets a glob as its `dir`.
 fn pack_units<'a>(
     root: &Path,
     project: &'a crate::config::project::Project,
-) -> Vec<(Unit, &'a [String])> {
+) -> Result<Vec<UnitPacks<'a>>, HarnessError> {
     let mut out = Vec::new();
     for unit in project.units.iter().filter(|unit| !unit.packs.is_empty()) {
-        for package in crate::verify::packages::unit_packages(root, unit) {
+        for package in crate::verify::packages::unit_packages(root, unit)? {
             let path = package.dir.to_string_lossy().replace('\\', "/");
             out.push((
                 Unit {
@@ -546,7 +560,7 @@ fn pack_units<'a>(
             ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The packs of the lock applied as `harness/project.toml` places them.
@@ -554,7 +568,7 @@ fn applications<'a>(
     root: &Path,
     project: &crate::config::project::Project,
     packs: &'a [Pack],
-) -> Vec<Application<'a>> {
+) -> Result<Vec<Application<'a>>, HarnessError> {
     let find = |name: &str| packs.iter().find(|pack| pack.meta.name == name);
     let base = Unit {
         name: project.project.name.clone(),
@@ -567,12 +581,12 @@ fn applications<'a>(
         .filter(|name| *name != "core")
         .map(|name| (name.as_str(), base.clone()))
         .collect();
-    for (unit, names) in pack_units(root, project) {
+    for (unit, names) in pack_units(root, project)? {
         places.extend(names.iter().map(|name| (name.as_str(), unit.clone())));
     }
     places.push(("core", base));
     let gates = GatesFile::load(root).ok();
-    places
+    Ok(places
         .into_iter()
         .filter_map(|(name, unit)| {
             find(name).map(|pack| Application {
@@ -581,7 +595,7 @@ fn applications<'a>(
                 unit,
             })
         })
-        .collect()
+        .collect())
 }
 
 /// Whether `pack` gives `unit` its strict steps. A unit that has the pack keeps what it has,
@@ -632,7 +646,7 @@ fn seeds(
         .iter()
         .map(|name| pack::load(&source.packs(), name))
         .collect::<Result<_, _>>()?;
-    let apps = applications(root, &project, &packs);
+    let apps = applications(root, &project, &packs)?;
     merge_for(&apps, project.default_branch(), &project.harness.crate_dir)
 }
 

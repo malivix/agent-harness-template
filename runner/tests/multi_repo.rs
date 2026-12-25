@@ -5,7 +5,7 @@
 //! One test walks the whole story, because each step reads what the one before wrote:
 //! one report with a section per repo; `workon` refuses the no-git repo and makes a worktree
 //! of the git repo; a failing commit in that worktree is a `FAIL` attributed to
-//! `repo-a@fix/subtract`; the ledger holds the failures; `owner-queue ask` prints one question.
+//! `repo-a@fix/subtract`; the ledger holds the failures.
 
 #[cfg(test)]
 mod support;
@@ -31,6 +31,7 @@ mod tests {
         }
         command
             .env("HOME", home)
+            .env("LANG", "C")
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_AUTHOR_NAME", "fixture")
@@ -126,13 +127,13 @@ mod tests {
     const BROKEN: &str = "def add(left, right):\n    return left - right\n";
 
     #[test]
-    fn workspace_story_from_report_to_proposal() {
+    fn workspace_story_from_report_to_ledger() {
         let (home, root) = setup();
         first_report_has_a_section_per_repo(&home, &root);
+        the_command_for_the_rest_names_its_repo(&home, &root);
         let tree = workon_makes_a_worktree_of_the_git_repo_only(&home, &root);
         a_failing_commit_fails_its_worktree_twice(&home, &root, &tree);
         ledger_holds_both_failures(&root);
-        owner_gets_one_question(&home, &root);
     }
 
     fn first_report_has_a_section_per_repo(home: &Path, root: &Path) {
@@ -148,6 +149,26 @@ mod tests {
             first_text.ends_with("workspace: PASS; 1 of 2 repos ran\n"),
             "{first_text}"
         );
+    }
+
+    /// The other repo has no such step, so the command fails at the workspace root.
+    fn the_command_for_the_rest_names_its_repo(home: &Path, root: &Path) {
+        let gates = root.join("repo-b/harness/gates.toml");
+        let old = std::fs::read_to_string(&gates).unwrap();
+        let heavy = "\n[[full]]\nid = \"heavy\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                     measure = \"QM-01\"\ntimeout_s = 30\n";
+        std::fs::write(&gates, format!("{old}{heavy}")).unwrap();
+        let (_, text) = harness(home, root, &["verify"]);
+        let line = text.lines().find(|line| line.contains("no CI runs them"));
+        let line = line.unwrap_or_default();
+        assert!(line.contains(" heavy` in "), "{text}");
+        assert!(line.ends_with("/repo-b."), "{text}");
+        // The first run moved the snapshot of the fast tier. The step still did not run.
+        let (_, again) = harness(home, root, &["verify"]);
+        assert!(again.contains(" heavy` in "), "{again}");
+        std::fs::write(&gates, old).unwrap();
+        let (_, idle) = harness(home, root, &["verify", "nosuch", "--repo", "repo-a"]);
+        assert!(idle.contains("unknown step `nosuch`"), "{idle}");
     }
 
     fn workon_makes_a_worktree_of_the_git_repo_only(home: &Path, root: &Path) -> PathBuf {
@@ -197,29 +218,5 @@ mod tests {
         );
         assert!(ledger.contains("\"repo\":\"repo-a\""), "{ledger}");
         assert!(ledger.contains("\"session\":\"accept-1\""), "{ledger}");
-    }
-
-    fn owner_gets_one_question(home: &Path, root: &Path) {
-        for item in ["make QM-38 a gate", "raise a timeout"] {
-            let args = [
-                "owner-queue",
-                "add",
-                "--item",
-                item,
-                "--why",
-                "w",
-                "--proposed",
-                "p",
-            ];
-            assert_eq!(harness(home, root, &args).0.status.code(), Some(0));
-        }
-        let (ask, ask_text) = harness(home, root, &["owner-queue", "ask"]);
-        assert_eq!(ask.status.code(), Some(0), "{ask_text}");
-        assert_eq!(ask_text.matches('?').count(), 1, "{ask_text}");
-        assert!(
-            ask_text.contains("- OQ-001: make QM-38 a gate"),
-            "{ask_text}"
-        );
-        assert!(ask_text.contains("- OQ-002: raise a timeout"), "{ask_text}");
     }
 }

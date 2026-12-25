@@ -53,14 +53,22 @@ pub fn check_root(root: &Path, declared: Option<Vcs>) -> Result<Vcs, HarnessErro
     if declared == Some(Vcs::Git) {
         return Ok(Vcs::Git);
     }
+    let here = crate::real_path::canonical(root);
+    let has_git = |at: &Path| at.join(".git").symlink_metadata().is_ok();
+    if std::env::var_os("GIT_DIR").is_none() && !here.ancestors().any(has_git) {
+        return Ok(Vcs::None);
+    }
+    // First, because one call answers for a folder with no git and for an ignored one.
+    if is_unversioned(&here) {
+        return Ok(Vcs::None);
+    }
     let Some(top) = git_top(root) else {
         return Ok(Vcs::None);
     };
-    let here = crate::real_path::canonical(root);
     if crate::real_path::canonical(&top) == here {
         return Ok(Vcs::Git);
     }
-    if ignored_by(&top, &here) || crate::workspace::enclosing(root).is_some() {
+    if crate::workspace::enclosing(root).is_some() {
         return Ok(Vcs::None);
     }
     Err(refuse(format!(
@@ -84,15 +92,18 @@ fn git_top(dir: &Path) -> Option<PathBuf> {
     })
 }
 
-/// True when the checkout at `top` ignores the folder `dir`.
-fn ignored_by(top: &Path, dir: &Path) -> bool {
+/// True when no checkout is around the folder `dir`, or when that checkout ignores it.
+fn is_unversioned(dir: &Path) -> bool {
     Command::new("git")
-        .current_dir(top)
+        .current_dir(dir)
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .args(["check-ignore", "--quiet", "--"])
         .arg(dir)
-        .status()
-        .is_ok_and(|status| status.success())
+        .output()
+        .is_ok_and(|output| {
+            output.status.success()
+                || String::from_utf8_lossy(&output.stderr).contains("not a git repository (or any")
+        })
 }
 
 /// True when the checkout at `root` uses git.

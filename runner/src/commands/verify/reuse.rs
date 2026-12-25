@@ -6,6 +6,9 @@
 //! tool of a step is an input too, and a run with another copy of it keeps no pass. When a step
 //! of the same run ran first, the files are read again before a pass counts.
 //!
+//! Steps that overlap ([`super::schedule`]) are looked at together, after the last one ended.
+//! Nobody can tell which of them wrote a file, so it counts for each by the inputs of all.
+//!
 //! The files that git ignores, such as installed packages, count for every step ([`ignored`]). A
 //! pass holds the stamp that they had when its step ended. A file that a step of the harness wrote
 //! counts by the inputs of that step ([`outputs`]).
@@ -16,10 +19,11 @@
 //! `reuse = false` turns this off for a step that needs them. CI never reuses a pass. A failure
 //! in any run removes the pass. `--rerun` drops the kept passes and runs every step.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -74,7 +78,7 @@ impl Pass {
     }
 }
 
-/// A step that this run ran. `pass` is `None` when the step did not pass clean.
+/// A step that ended. `pass` is `None` when the step did not pass clean.
 #[derive(Debug)]
 struct Fresh {
     step: String,
@@ -89,6 +93,24 @@ struct Content {
     written: Option<(SystemTime, i64, i64)>,
 }
 
+/// What the run found out so far.
+#[derive(Debug, Default)]
+struct State {
+    /// True once a step of this run changed one of the files, as far as `ran` was looked at.
+    edited: bool,
+    /// True when a step started since `edited` was looked at.
+    ran: bool,
+    /// The ignored files after the last steps that ended. `None` in it says that they cannot be
+    /// read.
+    ignored: OnceCell<Option<ignored::Files>>,
+    outputs: outputs::Outputs,
+    /// The steps that started since `ignored` was read.
+    started: BTreeSet<String>,
+    /// The steps that ended since then.
+    ended: Vec<Fresh>,
+    fresh: Vec<Fresh>,
+}
+
 /// The changed files of the run with a digest of each, and the passes on record.
 #[derive(Debug)]
 pub struct Reuse<'a> {
@@ -98,19 +120,12 @@ pub struct Reuse<'a> {
     /// The commit or tree that `files` is a change of.
     base: String,
     files: BTreeMap<PathBuf, Content>,
-    /// True while no step of this run changed one of `files`, as far as `ran` was looked at.
-    same: Cell<bool>,
-    /// True when a step ran since `same` was set.
-    ran: Cell<bool>,
     now: u64,
     scratch: PathBuf,
-    /// The ignored files after the last step that ran, `None` when they cannot be read.
-    ignored: RefCell<OnceCell<Option<ignored::Files>>>,
-    outputs: RefCell<outputs::Outputs>,
     /// The place of each step of the gates file.
     order: BTreeMap<String, usize>,
     saved: BTreeMap<String, Pass>,
-    fresh: RefCell<Vec<Fresh>>,
+    state: Mutex<State>,
 }
 
 impl<'a> Reuse<'a> {
@@ -157,16 +172,15 @@ impl<'a> Reuse<'a> {
                 Some(base) => base.to_owned(),
                 None => git::commit_of(root, "HEAD").ok()??,
             },
-            same: Cell::new(true),
             files,
-            ran: Cell::new(false),
             now: SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs(),
             scratch,
-            ignored: RefCell::default(),
-            outputs: RefCell::new(outputs::Outputs::load(root)),
             order: steps.enumerate().map(|(at, id)| (id, at)).collect(),
             saved: saved(root),
-            fresh: RefCell::default(),
+            state: Mutex::new(State {
+                outputs: outputs::Outputs::load(root),
+                ..State::default()
+            }),
         })
     }
 
@@ -201,61 +215,96 @@ impl<'a> Reuse<'a> {
     /// The recorded pass of `step` with this `key`, when its files are still the same. With
     /// none, the caller starts the program, which can change what a later step reads.
     pub(super) fn find_or_start(&self, step: &Step, key: Option<&str>) -> Option<&Pass> {
+        let mut state = self.state();
+        let read = || ignored::read(self.root, &self.scratch);
+        state.ignored.get_or_init(read);
         let pass = self.saved.get(&step.id).filter(|pass| {
             let age = self.now.checked_sub(pass.at);
             Some(pass.key.as_str()) == key
                 && age.is_some_and(|age| age < MAX_AGE.as_secs())
-                && Some(&pass.ignored) == self.ignored_for(step).as_ref()
+                && Some(&pass.ignored) == self.stamp(&state, &step.id).as_ref()
         });
-        let pass = pass.filter(|_| self.still_the_same());
+        let pass = pass.filter(|_| self.still_the_same(&mut state));
         if pass.is_none() {
-            self.ran.set(true);
-            self.look_at_ignored();
+            state.ran = true;
+            state.started.insert(step.id.clone());
+            // A later step that overlaps sees already what this one reads now.
+            let key = key.map_or_else(|| self.never(&state), str::to_owned);
+            state.outputs.reads(&step.id, key);
         }
         pass
     }
 
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The key of a step that keeps no pass. It never comes again.
+    fn never(&self, state: &State) -> String {
+        let steps = state.fresh.len() + state.ended.len() + state.started.len();
+        format!("{}{} {steps}", outputs::NO_KEY, self.now)
+    }
+
     /// False from the moment on when a step of this run changed one of `files`.
-    fn still_the_same(&self) -> bool {
-        if self.ran.take() && self.same.get() {
+    fn still_the_same(&self, state: &mut State) -> bool {
+        if std::mem::take(&mut state.ran) && !state.edited {
             let files = self.read_again().unwrap_or_default();
-            self.same.set(files.as_ref() == Some(&self.files));
+            state.edited = files.as_ref() != Some(&self.files);
         }
-        self.same.get()
+        !state.edited
     }
 
-    fn look_at_ignored(&self) {
-        let read = || ignored::read(self.root, &self.scratch);
-        self.ignored.borrow().get_or_init(read);
+    fn stamp(&self, state: &State, step: &str) -> Option<String> {
+        let files = state.ignored.get()?.as_ref()?;
+        state.outputs.stamp(step, &self.order, files)
     }
 
-    fn ignored_for(&self, step: &Step) -> Option<String> {
-        self.look_at_ignored();
-        let ignored = self.ignored.borrow();
-        let files = ignored.get()?.as_ref()?;
-        Some(self.outputs.borrow().stamp(&step.id, &self.order, files))
+    /// Looks at the ignored files after the steps that ran, at most one or a group that
+    /// overlapped, and gives each clean pass its stamp. A changed file that none of them wrote
+    /// before leaves no pass. After one failure to read the files, the run does not try again.
+    pub(super) fn settle(&self) {
+        let mut state = self.state();
+        let ended = std::mem::take(&mut state.ended);
+        let started = std::mem::take(&mut state.started);
+        // A step can have edited a file after a neighbour looked at it.
+        state.ran |= !started.is_empty();
+        let only_own = !started.is_empty() && self.record(&mut state, &started, &ended);
+        for Fresh { step, pass } in ended {
+            let pass = pass.filter(|_| only_own && started.contains(&step));
+            let stamped = pass.and_then(|pass| {
+                let ignored = self.stamp(&state, &step)?;
+                Some(Pass {
+                    at: self.now,
+                    ignored,
+                    ..pass
+                })
+            });
+            state.fresh.push(Fresh {
+                step,
+                pass: stamped,
+            });
+        }
     }
 
-    /// Looks at the ignored files after `step` ran with this `key`. False when it changed one that
-    /// it never wrote before. After one failure to read them, the run does not try again.
-    fn step_ended(&self, step: &Step, key: Option<&str>) -> bool {
-        let before = match self.ignored.take().into_inner() {
-            Some(Some(before)) => before,
-            Some(None) => {
-                self.ignored.replace(OnceCell::from(None));
-                return false;
+    /// Records what the steps `started` did to the ignored files. False when it is not known.
+    fn record(&self, state: &mut State, started: &BTreeSet<String>, ended: &[Fresh]) -> bool {
+        let mut ran = Vec::new();
+        for (at, Fresh { step, pass }) in ended.iter().enumerate() {
+            if started.contains(step) {
+                let never = || format!("{}-{at}", self.never(state));
+                let key = pass.as_ref().map_or_else(never, |pass| pass.key.clone());
+                ran.push((step.as_str(), key));
             }
-            // The step did not start.
-            None => return false,
+        }
+        let before = state.ignored.take().flatten();
+        let now = before
+            .as_ref()
+            .and_then(|_| ignored::read(self.root, &self.scratch));
+        let only_own = match (&before, &now) {
+            (Some(before), Some(now)) => state.outputs.record(&ran, before, now),
+            _ => false,
         };
-        let now = ignored::read(self.root, &self.scratch);
-        let runs = self.fresh.borrow().len();
-        let key = key.map_or_else(|| format!("{} {runs}", self.now), str::to_owned);
-        let only_own = now.as_ref().is_some_and(|now| {
-            let mut outputs = self.outputs.borrow_mut();
-            outputs.record(&step.id, key, &before, now)
-        });
-        self.ignored.replace(OnceCell::from(now));
+        state.ignored = OnceCell::from(now);
         only_own
     }
 
@@ -266,26 +315,16 @@ impl<'a> Reuse<'a> {
         Ok(digests(self.root, &changed))
     }
 
-    /// Keeps `pass` until [`Self::save`] when `row` passed with no finding. Any other end
+    /// Keeps `pass` for [`Self::settle`] when `row` passed with no finding. Any other end
     /// removes the step's earlier pass. A built-in check has no pass.
     pub(super) fn keep(&self, step: &Step, row: &Row, findings: &[Finding], pass: Option<Pass>) {
         let clean = row.kind == RowKind::Pass && findings.is_empty();
-        if !matches!(step.action, Action::Program { .. }) {
-            return;
+        if matches!(step.action, Action::Program { .. }) {
+            self.state().ended.push(Fresh {
+                step: step.id.clone(),
+                pass: pass.filter(|_| clean),
+            });
         }
-        let pass = pass.filter(|_| clean);
-        let key = pass.as_ref().map(|pass| pass.key.as_str());
-        let only_own = self.step_ended(step, key);
-        let pass = pass.filter(|_| only_own);
-        let pass = pass.and_then(|pass| Some((pass, self.ignored_for(step)?)));
-        self.fresh.borrow_mut().push(Fresh {
-            step: step.id.clone(),
-            pass: pass.map(|(pass, ignored)| Pass {
-                at: self.now,
-                ignored,
-                ..pass
-            }),
-        });
     }
 
     /// Writes the passes whose input files did not change while the run read them. Returns a note
@@ -295,13 +334,17 @@ impl<'a> Reuse<'a> {
     ///
     /// Returns [`HarnessError::Environment`] when git fails or the file cannot be written.
     pub(super) fn save(self) -> Result<Option<String>, HarnessError> {
-        let fresh = self.fresh.take();
+        let State {
+            fresh,
+            ignored,
+            mut outputs,
+            ..
+        } = std::mem::take(&mut *self.state());
         if fresh.is_empty() {
             return Ok(None);
         }
-        let note = match self.ignored.take().into_inner() {
+        let note = match ignored.into_inner() {
             Some(Some(files)) => {
-                let mut outputs = self.outputs.take();
                 outputs.keep_only(&files);
                 if outputs != outputs::Outputs::load(self.root) {
                     let text = serde_json::to_string(&outputs).unwrap_or_default();

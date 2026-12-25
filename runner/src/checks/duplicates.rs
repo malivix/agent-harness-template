@@ -26,7 +26,7 @@ use crate::exit::HarnessError;
 use crate::record::Finding;
 use crate::{git, trailers, walk};
 
-pub(super) mod code;
+pub(crate) mod code;
 use code::{Language, Token};
 
 const QM: &str = "QM-22";

@@ -14,7 +14,7 @@ mod package_filter;
 pub use package_filter::PackageFilter;
 
 mod step;
-pub use step::{PassReuse, Step};
+pub use step::{Overlap, PassReuse, Step};
 
 mod pre_commit;
 pub use pre_commit::PreCommit;
@@ -107,6 +107,7 @@ struct RawStep {
     report_only: bool,
     pre_commit: Option<bool>,
     reuse: Option<bool>,
+    parallel: Option<bool>,
     parser: Option<String>,
     measure: Option<String>,
     report: Option<String>,
@@ -467,6 +468,12 @@ fn check_step(
             ),
         ));
     }
+    if matches!(action, Action::Check(_)) && raw.parallel.is_some() {
+        return Err((
+            line,
+            format!("step `{id}`: a check step takes no `parallel`; the checks overlap already"),
+        ));
+    }
     let ci_env = raw.ci_env.unwrap_or_default();
     let shard_args = raw.shard_args.unwrap_or_default();
     let env_passthrough = raw.env_passthrough.unwrap_or_default();
@@ -502,6 +509,11 @@ fn check_step(
             PassReuse::Never
         } else {
             PassReuse::Allowed
+        },
+        overlap: if raw.parallel == Some(true) {
+            Overlap::Allowed
+        } else {
+            Overlap::Never
         },
         parse,
         dir: raw.dir,
@@ -614,6 +626,18 @@ mod tests {
             message.contains("only a fast step takes `pre_commit`"),
             "{message}"
         );
+    }
+
+    /// Without the key a step runs alone, so an older project keeps its order.
+    #[test]
+    fn parallel_marks_only_a_program_step() {
+        let file = parse(&format!("{PROGRAM}parallel = true\n")).unwrap();
+        assert_eq!(file.fast[0].overlap, Overlap::Allowed);
+        for text in [PROGRAM.to_owned(), format!("{PROGRAM}parallel = false\n")] {
+            assert_eq!(parse(&text).unwrap().fast[0].overlap, Overlap::Never);
+        }
+        let check = "[[fast]]\nid = \"links\"\ncheck = \"links\"\nparallel = true\n";
+        assert!(config_message(parse(check)).contains("a check step takes no `parallel`"));
     }
 
     #[test]

@@ -22,7 +22,15 @@ pub(super) fn run_harness(args: &[String]) -> Result<Report, HarnessError> {
             "check-harness takes no arguments, got `{arg}`\nusage: cargo xtask check-harness"
         )));
     }
-    with_context(|context| run_harness_with(CHECKS, context))
+    let mut report = with_context(|context| run_harness_with(CHECKS, context))?;
+    // CI runs each tier alone and accepts such a file, so this is no problem of the harness.
+    let gates = GatesFile::load(&repo::toplevel()?)?;
+    if let Err(clash) = crate::commands::verify::one::check_ids(&gates) {
+        let verdict = report.lines.pop();
+        report.lines.push(format!("note: {clash}"));
+        report.lines.extend(verdict);
+    }
+    Ok(report)
 }
 
 /// Runs the one registered check named by the argument.

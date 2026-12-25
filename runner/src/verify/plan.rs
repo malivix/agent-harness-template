@@ -25,7 +25,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
-use crate::config::gates::{Action, GatesFile, PackageFilter, PassReuse, PreCommit, Scope, Step};
+use crate::config::gates::{
+    Action, GatesFile, Overlap, PackageFilter, PassReuse, PreCommit, Scope, Step,
+};
 use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
@@ -127,7 +129,7 @@ pub(crate) fn plan_for_project(
     if input.history == History::AsFound {
         check_history(input.place, input.baseline, input.merge_base)?;
     }
-    let selected_dirs = all_unit_dirs(input, project);
+    let selected_dirs = all_unit_dirs(input, project)?;
     let candidates = harness_first(input.registry, merged(input));
     // A step the branch removed is known too: a `[[ci.jobs]]` row names it with `--step`
     // and the `full` job with `--skip` (R-331), and the row job prints its `GATE-DIFF` row.
@@ -377,6 +379,7 @@ fn harness_step(id: &str) -> Step {
         report_only: false,
         pre_commit: PreCommit::Skip,
         reuse: PassReuse::Allowed,
+        overlap: Overlap::Never,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),
@@ -414,7 +417,7 @@ fn needs_merge_base(registry: &[CheckEntry], step: &Step) -> bool {
 
 /// A shared build input or an explicit request selects the programs of every unit.
 /// Keep the real change set for workspace checks and the next snapshot.
-fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Vec<PathBuf> {
+fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Result<Vec<PathBuf>, HarnessError> {
     let shared = || {
         input.changed_files.iter().any(|path| {
             any_matches(&project.scope.build_inputs, std::slice::from_ref(path))
@@ -422,11 +425,10 @@ fn all_unit_dirs(input: &PlanInput<'_>, project: &Project) -> Vec<PathBuf> {
         })
     };
     if !project.units.is_empty() && (input.crates == CrateScope::AllUnits || shared()) {
-        unit_folders(input.root, project)
-            .map(|(_, dir)| dir)
-            .collect()
+        let folders = unit_folders(input.root, project)?;
+        Ok(folders.into_iter().map(|(_, dir)| dir).collect())
     } else {
-        Vec::new()
+        Ok(Vec::new())
     }
 }
 

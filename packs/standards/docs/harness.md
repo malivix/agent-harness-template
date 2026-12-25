@@ -23,9 +23,8 @@ The project owns the text outside `<!-- harness:managed:start -->` and `<!-- har
 | Moment | Command | Read in the output |
 | --- | --- | --- |
 | Start a change | `harness workon <type>/<name>` | Last line: the worktree path |
-| Before a commit | `harness verify fast` | Pass: the last line. FAIL rows name the fix and a log. |
-| One failing step | `harness verify <tier> --step <id>` | For `lint@api`, select `lint`. |
-| A risky change or a CI failure | `harness verify full` | It does not repeat the fast tier. |
+| Before handover | `harness verify` | The scorecard at the end. FAIL rows name the fix and a log. |
+| Single steps, also from a CI failure | `harness verify <step>...` | For `lint@api`, select `lint`. |
 | The spec looks wrong | `harness blocked "<reason>"` | Last line: the report path |
 | Setup looks off | `harness doctor` | Each `BLOCKER` line names one problem. |
 | A tool is missing | `harness tools install` | `--skip-scheduled` leaves out tools for scheduled steps. |
@@ -55,16 +54,18 @@ harness workon --remove [<repo>] <type>/<name>
 - `--remove` moves single ignored files, such as `.env`, and the `harness blocked` reports to `.worktrees/.kept/`. A folder that Git ignores as a whole, such as `target/`, goes.
 - `[workspace] workon_setup` of the default branch runs in the new worktree for at most 600 s. A failure only warns. Read `.artifacts/workon/setup.log`.
 
-### 3.3 verify fast and verify full
+### 3.3 verify
 
 ```text
-harness verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] [--step <id>]... [--all-units] [--rerun]
+harness verify [<step>...] [--staged] [--pre-commit] [--step <id>... | --skip <id>...] [--all-units] [--rerun]
 ```
+
+Without a step it runs the `[[fast]]` steps that the change selects and the built-in checks of `[[full]]` that are not deferred to CI, and names what only CI runs. A step ID has one meaning in all tiers. The target is 60 s. CI names a tier (section 12), which `--ci` and `--shard` need.
 
 - `--staged` checks the staged files. It proves nothing for a clean commit.
 - `--pre-commit` runs the built-in checks except `commits`, and the steps with `pre_commit = true`.
 - `--ci` also runs `defer_to_ci` steps, with `ci_env`.
-- `--step <id>` selects steps and `--skip <id>` leaves them out. Never combine them.
+- `--step <id>` selects steps and `--skip <id>` leaves them out. Never combine them. Use `--step` for a step whose ID is `fast`, `full` or `scheduled`.
 - `--all-units` includes unchanged units. Use it after a change to a shared Cargo input when the workspace has a root package (R-138). `--all-crates` does so too, but keeps their path filters.
 - `--shard <k>/<n>` runs one part of each step that has `shard_args`.
 - `--rerun` ignores earlier passes.

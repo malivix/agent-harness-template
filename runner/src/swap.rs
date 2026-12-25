@@ -14,6 +14,15 @@ fn temp_of(dest: &Path) -> PathBuf {
     dest.with_file_name(format!(".{name}.new-{}", std::process::id()))
 }
 
+/// Whether the bytes must be on the disk before the rename.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Flush {
+    /// A power loss must not leave an empty file or a partial record.
+    First,
+    /// Only for a new file in a debug build, see [`replace_kept`].
+    Skip,
+}
+
 /// Writes a new file beside `dest` through `write`, syncs it to disk, then renames it over
 /// `dest`.
 ///
@@ -30,10 +39,16 @@ pub fn replace_file(
     install: &str,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
 ) -> Result<(), HarnessError> {
-    replace_file_after(dest, &temp_of(dest), install, write, || Ok(()))
+    replace_file_after((dest, &temp_of(dest)), install, Flush::First, write, || {
+        Ok(())
+    })
 }
 
 /// [`replace_file`] with `bytes`, keeping the permissions of the file at `dest`.
+///
+/// A debug build does not sync a file that is new at `dest`: one flush takes about 5 ms on macOS,
+/// and the tests write many projects. A release build always syncs. `init`, `sync` and `upgrade`
+/// take an empty file for the project's own text, so they would never repair it.
 ///
 /// # Errors
 ///
@@ -48,10 +63,17 @@ pub fn replace_kept(dest: &Path, bytes: &[u8]) -> Result<(), HarnessError> {
             install: "allow yourself to write it, then run this again".to_owned(),
         });
     }
-    replace_file(dest, "check the folder permissions", |file| {
+    let flush = if kept.is_some() || !cfg!(debug_assertions) {
+        Flush::First
+    } else {
+        Flush::Skip
+    };
+    let write = |file: &mut File| {
         file.write_all(bytes)?;
         kept.map_or(Ok(()), |mode| file.set_permissions(mode))
-    })
+    };
+    let hint = "check the folder permissions";
+    replace_file_after((dest, &temp_of(dest)), hint, flush, write, || Ok(()))
 }
 
 /// Buffer the small writes from the JSON encoder. Flush before syncing
@@ -72,9 +94,9 @@ pub(crate) fn replace_json_after(
         .as_nanos();
     let temp = temp_of(dest).with_added_extension(stamp.to_string());
     replace_file_after(
-        dest,
-        &temp,
+        (dest, &temp),
         install,
+        Flush::First,
         |file| {
             let mut writer = std::io::BufWriter::new(file);
             serde_json::to_writer_pretty(&mut writer, value)?;
@@ -88,9 +110,9 @@ pub(crate) fn replace_json_after(
 /// Prepare and sync the bytes first. Publish them only after the caller
 /// has saved the evidence that permits this replacement.
 fn replace_file_after(
-    dest: &Path,
-    temp: &Path,
+    (dest, temp): (&Path, &Path),
     install: &str,
+    flush: Flush,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
     before_publish: impl FnOnce() -> Result<(), HarnessError>,
 ) -> Result<(), HarnessError> {
@@ -117,7 +139,10 @@ fn replace_file_after(
             }
             failure
         })?;
-    let prepared = write(&mut file).and_then(|()| file.sync_all());
+    let prepared = write(&mut file).and_then(|()| match flush {
+        Flush::First => file.sync_all(),
+        Flush::Skip => Ok(()),
+    });
     drop(file);
     let published = prepared
         .map_err(|error| problem(&error))

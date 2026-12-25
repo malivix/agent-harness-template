@@ -38,7 +38,7 @@ At the root of your project, on its default branch:
 ```sh
 harness init --name my-project --owner @my-github-login
 harness tools install --tier fast
-harness verify fast
+harness verify
 ```
 
 Expect `0 failed, 0 unknown`. `init` finds the languages, keeps your files and lists what needs attention. For a folder without Git, add `--layout folder --vcs none`.
@@ -50,14 +50,12 @@ Next, follow [the owner's job](docs/guide/README.md#5-the-owners-job) to protect
 | Task | Command |
 | --- | --- |
 | Start a change in its own worktree | `harness workon feat/<name>` |
-| Check before handover | `harness verify fast` |
-| Repeat one step | `harness verify fast --step <id>` |
-| Run the slower checks | `harness verify full` |
+| Check before handover | `harness verify` |
+| Run some steps, also those of CI | `harness verify <step>...` |
 | Check tools and Git settings | `harness doctor` |
 | Regenerate or compare generated files | `harness sync`, `harness sync --check` |
 | Preview an upgrade | `harness upgrade --check` |
 | Add a language or standards pack | `harness upgrade --packs python` |
-| See decisions that wait for the owner | `harness owner-queue list` |
 | Stop on a wrong spec | `harness blocked "<reason>"` |
 
 ## Learn more

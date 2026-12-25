@@ -6,6 +6,7 @@ pub mod project;
 pub mod quality;
 pub mod tools;
 
+use std::io;
 use std::path::Path;
 
 use crate::exit::HarnessError;
@@ -28,6 +29,26 @@ pub(crate) fn read(path: &Path) -> Result<String, HarnessError> {
         line: None,
         message: format!("cannot read the file: {error}"),
     })
+}
+
+/// What `read` found at `path`, or `None` when nothing of that kind is there. Every other fault is
+/// an error: a file taken as absent hides the work it asks for.
+pub(crate) fn present<T>(path: &Path, read: io::Result<T>) -> Result<Option<T>, HarnessError> {
+    use io::ErrorKind::{IsADirectory, NotADirectory, NotFound};
+    match read {
+        Ok(found) => Ok(Some(found)),
+        Err(error) if matches!(error.kind(), NotFound | NotADirectory | IsADirectory) => Ok(None),
+        Err(error) => Err(HarnessError::Environment {
+            what: format!("cannot read {}: {error}", path.display()),
+            install: "check the path, its permissions and that a text file is UTF-8".to_owned(),
+        }),
+    }
+}
+
+/// The entries of the folder `path`, none when there is no such folder.
+pub(crate) fn entries(path: &Path) -> Result<Vec<std::fs::DirEntry>, HarnessError> {
+    let read = std::fs::read_dir(path).and_then(Iterator::collect);
+    Ok(present(path, read)?.unwrap_or_default())
 }
 
 /// Parses TOML into `T`. A parse fault is a config error with the line of its span.

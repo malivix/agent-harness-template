@@ -28,6 +28,23 @@ These papers, vendor documents and team reports shaped the harness. For local re
 | [Curated skills](https://arxiv.org/abs/2602.12670) raised the pass rate from 33.9 % to 50.5 %. Skills of at most three modules beat exhaustive ones. An earlier version found no average benefit from skills that agents wrote themselves. | abstract | The default has seven short skills. Test a skill that an agent wrote before you trust it. |
 | [Rewriting a whole context](https://arxiv.org/abs/2510.04618) from 18,282 to 122 tokens cut accuracy from 66.7 % to 57.1 %. Without adaptation it was 63.7 %. | page | Edit one rule at a time. |
 
+## Wording
+
+These rows are the evidence for the [writing rules](../../packs/standards/docs/writing.md). Each source is one preprint, not peer-reviewed. How much of it was read is not recorded. ATE-04 and ATE-14 also rest on vendor guidance and judgment.
+
+| Claim | Rule |
+| --- | --- |
+| With one policy and 86 tasks, Sonnet 5 followed a [direct command](https://arxiv.org/abs/2611.04367) in 71.6 %, "if you" in 35.6 % and "never ... without" in 17.3 %. Opus 5: 78.0 %, 64.2 % and 70.7 %. | ATE-01 to ATE-03 |
+| Injected [ambiguity in requirements](https://arxiv.org/abs/2604.21505) lowered Pass@1 by 7.22 points on average. | ATE-04 |
+| In 40 synthetic projects, one [precedence sentence](https://arxiv.org/abs/2610.30571) raised choices that followed the code from 4.2 % to 91.4 %. A smaller study found [no effect](https://arxiv.org/abs/2612.33355). | ATE-06 |
+| On one model, [prohibitions helped and positive directives hurt](https://arxiv.org/abs/2604.11088). Add a duty only when agents miss it. | ATE-07 |
+| Of repositories with instruction files for two or more tools, about 21 % contain a [conflict](https://arxiv.org/abs/2612.00485). | ATE-09 |
+| In benchmarks, [compressed input](https://arxiv.org/abs/2606.24083) cost about 1.15 times more on average, and accuracy fell. | ATE-10 |
+| [Naming the call to repeat](https://arxiv.org/abs/2609.35381) recovered 88 % of rate-limited tasks, "Wait before retrying." 6 %. | ATE-13 |
+| No study measured whether the report form lowers the share of false claims (37 %, below). Our own trials: findings 44 and 65. | ATE-15 |
+| All of 10 rules were obeyed in 94 % of runs, all of 40 in 24 %, and tables made no difference (table above). A rules file works when the text names it where it applies (findings 1 to 3). The limit of 12 is our own choice. | ATE-16 |
+| File size, line position and file structure had [no detectable effect](https://arxiv.org/abs/2605.10039) in 1,650 sessions. Do not spend time on the order of lines. | none |
+
 ## Checks and reports
 
 | Claim | Read | Use here |

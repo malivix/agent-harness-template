@@ -289,7 +289,7 @@ docs/guide.md:2:1 (timeout)
 The row shows the first 20 positions as `path:line:column`. For the whole list, download the artifact `verify-logs-scheduled` of the run and open `links-online.log`. GitHub keeps it for seven days.
 
 Timeouts alone give a `REPORT` row (R-325). Check those links by hand if the row repeats.
-After `Link locations unavailable`, read the same log, or run `harness verify scheduled --step links-online` at that commit.
+After `Link locations unavailable`, read the same log, or run `harness verify links-online` at that commit.
 
 ## Prepare a runner bundle
 

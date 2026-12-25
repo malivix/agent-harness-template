@@ -4,7 +4,7 @@ Status: Proposed
 Owner: agent
 Date: 2026-12-23
 
-T-01 to T-09 cover the runner. T-10 to T-12 and T-14 cover the Python helpers in `tools/`.
+T-01 to T-09 cover the runner. T-10 to T-12 cover the Python helpers in `tools/`.
 
 In CI, use disposable workers without other credentials and with one writer; most controls assume this. Update the entry when you change a control.
 
@@ -114,12 +114,3 @@ In CI, use disposable workers without other credentials and with one writer; mos
 - Code: [ci_runner.py](tools/ci_runner.py), [ci.rs](runner/src/sync/ci.rs), [ci-install.sh](runner/ci-install.sh)
 - Test: [test_ci_runner.py](tools/test_ci_runner.py)
 - Open: the digest does not prove the source. A source build trusts the worker's compiler cache.
-
-## T-14
-
-**A partial clone or a misleading fragment makes a dead private link look valid** (false evidence).
-
-- Control: the probe disables replacements, lazy fetch and transport, and recomputes each blob ID. It prints only counts, row numbers and fixed reasons.
-- Code: [probe_git_links.py](tools/probe_git_links.py)
-- Test: [test_probe_git_links.py](tools/test_probe_git_links.py)
-- Open: the result covers only the URLs in the supplied list. Keep that list and the clone private.

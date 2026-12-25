@@ -6,9 +6,9 @@ Date: 2026-12-13
 
 See `[workspace]` in `harness/project.toml`. [Select a layout](runbooks/install-harness.md).
 
-| Layout | Where to run `harness verify fast` |
+| Layout | Where to run `harness verify` |
 | --- | --- |
-| `folder` | In the folder. Each tier uses its own last successful snapshot. |
+| `folder` | In the folder. It compares with the last successful run. |
 | `repo` | In the Git worktree. |
 | `monorepo` | In the worktree. Check the rows for the affected units. |
 | `multi-repo` | At the workspace root. Check which repositories ran. |
@@ -102,9 +102,9 @@ Examine links outside `[docs] link_scope` separately. A pass cannot confirm inde
 
 | Task | Command |
 | --- | --- |
-| Check changed repositories | `harness verify fast` or `harness verify full` |
-| Check one repository and its worktrees | `harness verify fast --repo <name>` |
-| Check all checkouts | `harness verify fast --all-repos` |
+| Check changed repositories | `harness verify` |
+| Check one repository and its worktrees | `harness verify --repo <name>` |
+| Check all checkouts | `harness verify --all-repos` |
 | Start a change | `harness workon <repo> <type>/<name> [--from <ref>]` |
 | List worktrees | `harness workon --list` |
 | Remove a worktree | `harness workon --remove <repo> <branch>` |

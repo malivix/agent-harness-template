@@ -214,6 +214,13 @@ fn a_new_map_is_the_short_core_and_passes_agents_md() {
     );
     assert!(
         how.contains(
+            "\nSend independent reads, searches and checks in one step, and run slow \
+             independent commands at the same time.\n"
+        ),
+        "{tail}"
+    );
+    assert!(
+        how.contains(
             "\nBefore handover, check other callers and copies of the faulty code with a \
              nearby valid input. Search the project for documents and messages that state \
              the changed behavior, and run the local, harmless examples they show. If the \
@@ -265,6 +272,77 @@ fn installed_agent_text_stays_within_its_word_budget() {
         (1..=2800).contains(&total),
         "all skills: {total} words, over 2800"
     );
+}
+
+/// The texts name one local check, `harness verify`, and no command that is gone
+/// (ruling `one-local-check`). CI, a Git hook and a run without CI still name a tier.
+#[test]
+fn installed_text_names_only_the_commands_that_stay() {
+    fn read_all(path: &Path, found: &mut Vec<(String, String)>) {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(path).unwrap() {
+                read_all(&entry.unwrap().path(), found);
+            }
+        } else if let Ok(text) = std::fs::read_to_string(path) {
+            found.push((path.display().to_string(), text));
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    for part in [
+        "template",
+        "packs",
+        "docs/guide",
+        "docs/packs.md",
+        "README.md",
+        "AGENTS.md",
+        "harness/templates",
+    ] {
+        read_all(&root.join(part), &mut found);
+    }
+    assert!(found.len() > 50, "{}", found.len());
+    let gone = [
+        "verify fast",
+        "verify full",
+        "verify scheduled",
+        "verify <tier>",
+        "debug-a-failure",
+        "harness ledger",
+        "harness owner-queue",
+    ];
+    let allowed = ["--ci", "--staged", "HARNESS_CI_UNAVAILABLE=1"];
+    let old: Vec<String> = found
+        .iter()
+        .flat_map(|(path, text)| text.lines().map(move |line| format!("{path}: {line}")))
+        .filter(|line| gone.iter().any(|words| line.contains(words)))
+        .filter(|line| !allowed.iter().any(|words| line.contains(words)))
+        .collect();
+    assert_eq!(old, Vec::<String>::new());
+}
+
+/// An unknown step is a usage error, so each step that the installed text names is one that a
+/// pack ships.
+#[test]
+fn installed_text_names_steps_that_exist() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let packs: String = std::fs::read_dir(root.join("packs"))
+        .unwrap()
+        .map(|pack| std::fs::read_to_string(pack.unwrap().path().join("pack.toml")).unwrap())
+        .collect();
+    let mut named = 0;
+    for skill in std::fs::read_dir(root.join("template/.agents/skills")).unwrap() {
+        let path = skill.unwrap().path().join("SKILL.md");
+        let text = std::fs::read_to_string(&path).unwrap();
+        for command in text.split("`harness verify ").skip(1) {
+            let steps = command.split('`').next().unwrap();
+            for step in steps.split_whitespace() {
+                let id = format!("\nid = \"{step}\"\n");
+                assert!(packs.contains(&id), "{}: {step}", path.display());
+                named += 1;
+            }
+        }
+    }
+    assert!(named >= 4, "{named}");
 }
 
 /// The managed Safety section tells an agent to correct a test that contradicts the

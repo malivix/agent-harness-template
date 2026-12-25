@@ -31,7 +31,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-314: For a missing case, prefer a row that also catches a different wrong fix.
 - R-315: Run affected tests that the project command missed. The guide tells adopters to name each rules file by path in line 1 of the map.
 - R-329: Word maximums per document kind and "no history in reference docs" are DOC-16 and DOC-17. A plan keeps one Progress entry.
-- R-330: A docs-only or one-file change with no public API, schema, dependency or security change needs no plan and no local `verify full`.
+- R-330: A docs-only or one-file change with no public API, schema, dependency or security change needs no plan.
 - R-380: Keep the synthesis, not the raw record. An experiment ends as one row in [findings](research/findings.md); its raw record goes into the pull request text, and Git history holds the old ones. A finished plan of this repository is deleted. The owner asked for this on 2026-12-23.
 - R-381 (owner): Move from Git to jj (Jujutsu). The [plan](plans/active/2026-12-23-move-to-jj.md) holds the steps. Git stays in use until each step lands.
 - R-387: **Proposed.** In a jj repository `workon` makes a jj workspace with a bookmark for the branch, and it makes or removes one folder at a time. It removes with `git worktree remove` and `jj workspace forget`, because `jj workspace remove` runs `git worktree prune`. `jj workspace add` runs the person's own hooks (narrows R-370). Push with the plain tool, `git push` or `jj git push`. The runner has no push command: plain commands gave 40 of 40 right and signed pushes, and a command made nothing faster (E95).
@@ -41,7 +41,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 ## Default text and install content
 
 - R-363: The core install has seven skills. `review-change` includes the work of `address-pr-comments`; `dream` is gone. A test holds the word limits of installed text ([E75, E76](research/findings.md)).
-- R-365: Text for agents follows Agent Technical English, ATE-01 to ATE-15, in the [writing guide](../packs/standards/docs/writing.md). It replaces the Simplified Technical English rule (R-101).
+- R-365: Text for agents follows Agent Technical English, ATE-01 to ATE-16, in the [writing guide](../packs/standards/docs/writing.md). It replaces the Simplified Technical English rule (R-101).
 - R-366: Sync sets Claude Code's built-in `Concise` output style when the project names none. No check counts the words of a reply.
 - R-17: `init` puts the managed block after the title of `AGENTS.md`, never on line 1.
 - R-134: A local project with a good check command starts without instructions. The ten-line map is for teams that need a checklist.
@@ -60,7 +60,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 ## Skills: delivery, review and recovery
 
 - R-133: Check a review quote against the reviewed head, or the merge base for deleted text. A wrong location does not close the finding.
-- R-138: For shared Cargo inputs in a workspace with a root package, run `harness verify fast --all-units`.
+- R-138: For shared Cargo inputs in a workspace with a root package, run `harness verify --all-units`.
 - R-140: After a restore or link change, also run the affected Cargo tests with new target and build folders.
 - R-143: Cargo recovery also runs doc tests for libraries and Clippy for all targets in the new folders.
 - R-150: Match a report to the run folder, head, clean state and scope. Give PASS and REPORT separately.
@@ -258,7 +258,7 @@ Put a **new** ruling in its own file, `docs/rulings/<slug>.md`, with one line in
 - R-23: This repository's harness is hand-written, has no lock and never upgrades itself.
 - R-11: Here, a commit that changes a harness path needs a `Harness-change:` trailer.
 - R-369: Nobody used `ratchet`, `bench`, `accept`, `pinned`, `lease`, `trust`, `improve`, `upstream`, `ledger verify`, the `in-flight` check, `THEIRS` rows, paired Go race runs, the notice socket or the ledger hash chain, so they are gone. `runner/src/retired.rs` keeps each retired command as one line of output and exit 0. `accept`, `bench`, `lease`, `ledger verify` and `ratchet` exit 2, because a script that still calls them must not go on without a result.
-- R-46: Only the runner writes `verify`, `run`, `hook`, `blocked` and `owner` records. `ledger add` writes notes.
+- R-46: Only the runner writes ledger records: `verify`, `run` and `blocked` (ruling `fewer-parts`).
 - R-85: The template's benefit is measured by the [measurement method](research/how-to-measure.md): owner attention per merged PR first.
 - R-104: Only an explicit clean result with examined input counts as "found nothing".
 - R-105: A repeated failure is one repository, class and rule, counted once per clean commit or named session.

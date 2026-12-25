@@ -18,10 +18,9 @@ The agent harness template: the `harness` runner, the template files and the lan
 | Need | Command |
 | --- | --- |
 | Build the runner | `(cd runner && cargo install --locked --path . --bin harness)` |
-| Check | `harness verify fast` |
-| Rerun one failing step | `harness verify fast --step <id>` |
+| Check | `harness verify` |
+| Run single steps | `harness verify <step>...` |
 | Run one test | `cargo test --locked --offline <test-name>` in `runner/` |
-| What CI runs | `harness verify full` |
 | Report a wrong spec | `harness blocked "<reason>"` |
 <!-- harness:managed:end -->
 
@@ -43,8 +42,8 @@ The agent harness template: the `harness` runner, the template files and the lan
 1. Read the task, the design section it touches and the rulings (`cat docs/rulings.md docs/rulings/*.md`, one line per rule).
 2. Write the failing test, see it fail, then the code.
 3. Commit with a Conventional Commits header of at most 72 characters and a body that says why. A commit that touches `harness/`, `packs/`, `runner/` or `template/` adds a `Harness-change: <rule ID or file>` trailer. A commit that removes a test, changes an assertion or skips a test adds a `Test-change: <why>` trailer.
-4. Run `harness verify fast` before you hand the change over.
+4. Run `harness verify` before you hand the change over.
 
 ## Done means
 
-`harness verify fast` shows no FAIL row and the runner's tests, clippy, fmt and doc pass. Report each feature in one plain line that says what it does for the user and whether it is merged, without file lists, counts or pull request numbers. Name each check that did not run, with its reason.
+`harness verify` shows no FAIL row and the runner's tests, clippy, fmt and doc pass. Report each feature in one plain line that says what it does for the user and whether it is merged, without file lists, counts or pull request numbers. Name each check that did not run, with its reason.

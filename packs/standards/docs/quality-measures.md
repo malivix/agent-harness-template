@@ -136,7 +136,7 @@ Only this table defines where tiers run.
 | full | CI on each pull request, required to merge | registry, pinned CI-only packages for `defer_to_ci` steps | under 15 minutes |
 | scheduled | nightly CI, weekly jobs, release tags | yes | none |
 
-Only a [timeout](harness.md#33-verify-fast-and-verify-full) fails the run, never a missed budget.
+Only a [timeout](harness.md#33-verify) fails the run, never a missed budget.
 
 ### 4.2 Scheduled steps
 

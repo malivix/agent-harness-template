@@ -86,12 +86,8 @@ pub fn pending(dir: &Path, from: &str, to: &str) -> Result<Vec<(String, Migratio
 
 /// Every migration under `dir/migrations`, in version order.
 fn every(dir: &Path) -> Result<Vec<(String, Migration)>, HarnessError> {
-    let folder = dir.join("migrations");
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        return Ok(Vec::new());
-    };
     let mut found = Vec::new();
-    for entry in entries.flatten() {
+    for entry in crate::config::entries(&dir.join("migrations"))? {
         let path = entry.path();
         let Some(version) = path
             .file_name()
@@ -251,7 +247,7 @@ fn move_key(root: &Path, step: &MoveKey) -> Result<Option<String>, HarnessError>
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
         return Ok(None);
     }
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Some(text) = crate::config::present(&path, std::fs::read_to_string(&path))? else {
         return Ok(None);
     };
     let Some(text) = moved_text(&path, &text, step)? else {
@@ -345,6 +341,32 @@ mod tests {
             "version = 1\n[[move_key]]\nfile = \"../p.toml\"\nfrom = \"a.b\"\nto = \"a.c\"\n",
         );
         pending(fixture.root(), "0.1.0", "0.2.0").unwrap_err();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_migrations_folder_that_cannot_be_read_is_an_error() {
+        let fixture = Fixture::new("scaffold_migrations_unreadable");
+        assert_eq!(pending(fixture.root(), "0.1.0", "0.2.0").unwrap(), []);
+        std::os::unix::fs::symlink("migrations", fixture.root().join("migrations")).unwrap();
+        let error = pending(fixture.root(), "0.1.0", "0.2.0").unwrap_err();
+        assert!(error.to_string().contains("cannot read"), "{error}");
+    }
+
+    #[test]
+    fn a_key_move_in_a_file_that_cannot_be_read_is_an_error() {
+        let fixture = Fixture::new("scaffold_migrations_not_utf8");
+        let step = MoveKey {
+            file: "harness/a.toml".to_owned(),
+            from: "a.old".to_owned(),
+            to: "a.new".to_owned(),
+        };
+        assert_eq!(move_key(fixture.root(), &step).unwrap(), None);
+        fixture.write("harness/a.toml", "");
+        let bytes = b"[a]\nold = 1 # \xff\n";
+        std::fs::write(fixture.root().join("harness/a.toml"), bytes).unwrap();
+        let error = move_key(fixture.root(), &step).unwrap_err();
+        assert!(error.to_string().contains("cannot read"), "{error}");
     }
 
     /// A rename never replaces a link at its target, nor follows one: `to` counts as taken

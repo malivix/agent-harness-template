@@ -7,17 +7,10 @@ Use this before you claim that a text, skill or check helps. Read the [findings]
 
 ## What to measure
 
-R-85 names these measures, owner attention first.
+Real work: `harness stats` prints five numbers beside the period before. They are repaired changes, typed messages and output tokens per merged change, the wait for `verify fast`, and weakened tests that nobody disclosed. Never judge a harness change by them: use a trial.
+Do not add lines of code, number of pull requests, share written by AI, revert rate alone, review comments or felt speed.
 
-| Measure | How to count it |
-| --- | --- |
-| Owner attention per merged pull request | The owner's typed messages, commits and reviews in a period, divided by its merged product pull requests. `harness stats` does not count it. |
-| Correct result | Hidden check on the final files |
-| Escaped defects | The agent says "done", but the hidden check fails |
-| Cost | Time, tokens and list price per task, failed attempts included |
-| Code consistency | A blind judge, tested against the owner's scores first |
-
-For trends in real work, `harness stats` prints the share of changes repaired within 3 days and the wait for `verify fast`. Read them together, because each can hide a loss: a shorter wait, a removed check; fewer repairs, a fix named `feat`. A difference between two periods of 50 changes is mostly chance: read the repaired changes that it names. None is a gate.
+A trial: correct result by a hidden check on the final files, "done" although that check fails, time, tokens and list price per task with failed attempts, and code consistency by a blind judge that you tested against the owner's scores.
 
 **Proposed** limits for the whole template, not set by the owner: attention at least 30 % lower, cost at most 15 % higher, the rest no worse.
 

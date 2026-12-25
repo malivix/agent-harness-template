@@ -38,6 +38,7 @@ pattern = '^(?P<msg>(?P<path>\S+\.go))$'
 measure = "QM-01"
 when_changed = ["**/*.go"]
 timeout_s = 15
+parallel = true
 pre_commit = true
 
 # QM-05: go vet diagnostics.
@@ -50,6 +51,7 @@ pattern = '^(?:vet: )?(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$
 measure = "QM-05"
 when_changed = ["**/*.go", "go.mod", "go.sum", "go.work"]
 timeout_s = 45
+parallel = true
 
 # QM-38: failed tests from the JUnit report gotestsum writes.
 [[gates.fast]]
@@ -61,6 +63,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/go-test.xml"
 measure = "QM-38"
 timeout_s = 120
+parallel = true
 when_changed = ["**", "!**/*.md"]
 
 # QM-05: golangci-lint (v2 text output, one line per issue). Full tier: a cold run is slow.
@@ -75,6 +78,7 @@ pattern = '^(?P<path>[^:\s]+\.go):(?P<line>\d+):(?:\d+:)? (?P<msg>.+)$'
 measure = "QM-05"
 when_changed = ["**/*.go", "go.mod", "go.sum", "go.work", ".golangci.*"]
 uses = ["new", ".golangci.*"]
+# Not `parallel`: golangci-lint stops when another copy of it runs, as with two modules.
 timeout_s = 600
 
 # QM-38: instrument each module and rerun its tests without cached results.
@@ -88,6 +92,7 @@ measure = "QM-38"
 # Keep full test coverage across modules that import one another.
 when_changed = []
 timeout_s = 120
+parallel = true
 
 # QM-64: known vulnerabilities in called code; needs the network, so CI only, report.
 [[gates.full]]

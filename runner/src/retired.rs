@@ -1,7 +1,8 @@
 //! The commands and checks the harness no longer has. Older installs still name them in
 //! generated workflows, Git hooks, agent settings and `harness/gates.toml`, so a retired
 //! command prints one line and exits 0, and a retired step skips. A command whose exit code was
-//! a verdict exits 2: a gate that still calls it must not pass without a result.
+//! a verdict exits 2: a gate that still calls it must not pass without a result. So does
+//! `owner-queue`: exit 0 of its `add` meant that the item is on the page.
 
 use crate::checks::{CheckEntry, CheckOutput};
 use crate::exit::ExitCode;
@@ -14,10 +15,18 @@ const COMMANDS: &[&str] = &[
     "improve",
     "upstream",
     "link-locations",
+    "ledger",
 ];
 
-/// Every retired command that gave a verdict.
-const VERDICTS: &[&str] = &["accept", "bench", "lease", "ledger verify", "ratchet"];
+/// Every retired command whose exit 0 a caller relies on.
+const VERDICTS: &[&str] = &[
+    "accept",
+    "bench",
+    "lease",
+    "ledger verify",
+    "owner-queue",
+    "ratchet",
+];
 
 /// Every retired check.
 const CHECKS: &[CheckEntry] = &[retired("fails-first"), retired("in-flight")];
@@ -47,13 +56,16 @@ pub fn command(args: &[String]) -> Option<(String, ExitCode)> {
         let words = name.split(' ');
         words.clone().count() <= args.len() && words.zip(args).all(|(word, arg)| word == arg)
     };
-    if let Some(found) = VERDICTS.iter().find(named) {
-        let line = format!("`{found}` is retired and checks nothing; remove the call");
-        return Some((line, ExitCode::Usage));
-    }
-    let found = COMMANDS.iter().find(named)?;
-    let line = format!("`{found}` is retired and does nothing; remove the call");
-    Some((line, ExitCode::Success))
+    let verdict = VERDICTS.iter().find(named);
+    let found = *verdict.or_else(|| COMMANDS.iter().find(named))?;
+    let instead = match found {
+        "owner-queue" => "edit docs/owner-queue.md yourself",
+        "ledger" => "read the files in .harness/ledger/ of the main checkout",
+        _ => "remove the call",
+    };
+    let line = format!("`{found}` is retired and does nothing; {instead}");
+    let code = verdict.map_or(ExitCode::Success, |_| ExitCode::Usage);
+    Some((line, code))
 }
 
 /// The entry of the retired check `id`.

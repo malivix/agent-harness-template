@@ -6,7 +6,7 @@ description: Commit, push, review and merge a change. Use when the code is ready
 # Ship a change
 
 1. **Isolate.** Stay in the worktree you already have. Otherwise run `harness workon <type>/<name>` and work in the folder it prints. Without Git, work in place and do only steps 2 and 5 and the report.
-2. **Check.** Run `harness verify fast`. Resolve every FAIL and UNKNOWN row (`debug-a-failure`). Add `harness verify full` when the change touches security, data formats or a public API.
+2. **Check** with the `verify` skill. Run `harness verify` here only when step 5 does not apply: step 5 runs it beside the reviewer.
 3. **Commit** only your files. Write a Conventional Commits header (`fix: reject empty names`). Say why in the body. Add `Test-change: <why>` when you remove or skip a test or change an assertion. Beside a `.jj` folder: `jj commit <files> -m "<message>"`, then `jj bookmark set <branch> -r @- && jj git push -b <branch>`.
 4. **Push and open a pull request** with a Conventional Commits title. With no remote, skip this step and step 6. Use this body:
 

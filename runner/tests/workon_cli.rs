@@ -4,9 +4,14 @@
 //! folders with the same isolation: every git call and every `xtask` run clears its env, reads
 //! no global or system git config and stops its repository search at the fixture folder.
 
+#[cfg(test)]
+#[path = "support/git.rs"]
+mod git;
+
 /// The helpers sit in a test module, so the test allowances of `clippy.toml` cover them.
 #[cfg(test)]
 mod tests {
+    use super::git as program;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -44,6 +49,8 @@ mod tests {
         command
             .env("HOME", root)
             .env("USERPROFILE", root)
+            // Without it each start of Git is slow on macOS.
+            .env("LANG", "C")
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CEILING_DIRECTORIES", root);
@@ -51,7 +58,7 @@ mod tests {
 
     /// Runs git in `dir` with a fixed identity and date. Returns stdout, trimmed.
     fn git(root: &Path, dir: &Path, args: &[&str]) -> String {
-        let mut command = Command::new("git");
+        let mut command = Command::new(program::program());
         isolate(&mut command, root);
         let output = command
             .current_dir(dir)
@@ -67,6 +74,7 @@ mod tests {
                 "-c",
                 "init.defaultBranch=main",
             ])
+            .args(["-c", "core.fsync=none"])
             .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
             .args(args)
             .output()
@@ -88,7 +96,7 @@ mod tests {
             dir,
             &["commit", "--quiet", "--no-verify", "-m", message],
         );
-        git(&setup.root, dir, &["rev-parse", "HEAD"])
+        program::head(dir).unwrap_or_else(|| git(&setup.root, dir, &["rev-parse", "HEAD"]))
     }
 
     /// A main checkout on `main` with one commit, a minimal `harness/gates.toml` and no remote.
@@ -170,7 +178,7 @@ mod tests {
     }
 
     fn head_of(setup: &Setup, dir: &Path) -> String {
-        git(&setup.root, dir, &["rev-parse", "HEAD"])
+        program::head(dir).unwrap_or_else(|| git(&setup.root, dir, &["rev-parse", "HEAD"]))
     }
 
     #[test]
@@ -595,9 +603,10 @@ mod tests {
             let mut command = Command::new(env!("CARGO_BIN_EXE_harness"));
             isolate(&mut command, &setup.root);
             command.env("PATH", format!("{}:{path}", bin.display()));
-            if let Some(lang) = lang {
-                command.env("LANG", lang);
-            }
+            match lang {
+                Some(lang) => command.env("LANG", lang),
+                None => command.env_remove("LANG"),
+            };
             let out = command
                 .current_dir(&setup.repo)
                 .args(["workon", "--list"])
@@ -669,7 +678,7 @@ mod tests {
             "false",
             "HEAD~1",
         ];
-        let mut rebase = Command::new("git");
+        let mut rebase = Command::new(program::program());
         isolate(&mut rebase, &setup.root);
         let done = rebase.current_dir(&path).args(stop).output().unwrap();
         assert!(!done.status.success(), "the rebase did not stop");

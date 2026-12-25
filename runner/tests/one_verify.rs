@@ -249,18 +249,102 @@ timeout_s = 30
         assert!(ran.contains(&"heavy".to_owned()), "{output}");
     }
 
-    /// A pass of the quick step says nothing about the thorough one of the same name.
+    fn step(tier: &str, id: &str, command: &str, keys: &str) -> String {
+        format!(
+            "[[{tier}]]\nid = \"{id}\"\nprogram = \"sh\"\nargs = [\"-c\", \"{command}\"]\n\
+             parser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 90\n{keys}"
+        )
+    }
+
+    /// One of the two would hide the other, and the run would pass.
     #[test]
-    fn a_full_step_with_the_id_of_a_fast_step_is_named() {
+    fn two_different_steps_with_one_id_are_refused() {
         let root = project();
-        let twin = "[[full]]\nid = \"lint\"\nprogram = \"sh\"\nargs = [\"-c\", \"exit 1\"]\n\
-                    parser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 30\n";
-        write(&root, "harness/gates.toml", &format!("{GATES}{twin}"));
-        for args in [&[][..], &["lint"]] {
-            let (_, text, _) = verify(&root, args);
-            let line = text.lines().find(|line| line.starts_with("Only CI runs: "));
-            let named = line.is_some_and(|line| line.contains("lint of [[full]]"));
-            assert!(named, "{text}");
+        let twins = [
+            step("full", "lint", "exit 1", ""),
+            step("full", "links", "exit 1", ""),
+            step("fast", "agents-md", "exit 1", "defer_to_ci = true\n"),
+            step("scheduled", "lint", "exit 1", ""),
+        ];
+        for twin in &twins {
+            write(&root, "harness/gates.toml", &format!("{GATES}{twin}"));
+            for args in [&[][..], &["heavy"], &["--skip", "heavy"]] {
+                let (code, text, ran) = verify(&root, args);
+                assert_eq!((code, ran.len()), (Some(3), 0), "{text}");
+                assert!(text.contains("give the step its own ID"), "{text}");
+            }
+            assert_ne!(verify(&root, &["full", "--step", "heavy"]).0, Some(3));
+        }
+        // The same command with another limit examines the same.
+        let same = step("full", "lint", "echo lint >> .harness/runs", "");
+        write(&root, "harness/gates.toml", &format!("{GATES}{same}"));
+        let (code, text, ran) = verify(&root, &[]);
+        assert_eq!((code, ran), (Some(0), vec!["lint".to_owned()]), "{text}");
+        assert!(!text.contains("runs: lint"), "{text}");
+    }
+
+    /// A named step that did not run is no pass, whatever the reason.
+    #[test]
+    fn a_named_step_that_did_not_run_gives_no_pass() {
+        let root = project();
+        let gates = GATES.replacen("[[fast]]\nid = \"lint\"", "[[fast]]\nid = \"lint-2\"", 1);
+        write(&root, "harness/gates.toml", &gates);
+        let (code, text, ran) = verify(&root, &["lint"]);
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        let reason = "Not run: lint (this branch removed it).";
+        assert!(
+            text.contains(reason) && text.contains("INCOMPLETE in"),
+            "{text}"
+        );
+        assert!(!text.contains("PASS in"), "{text}");
+
+        let units = step("full", "units", "exit 1", "scope = \"changed-units\"\n")
+            .replace("\"exit 1\"]", "\"exit 1\", \"{packages}\"]");
+        write(&root, "harness/gates.toml", &format!("{GATES}{units}"));
+        let (_, said, _) = verify(&root, &["units"]);
+        assert!(
+            said.contains("Not run: units (no unit selected)."),
+            "{said}"
+        );
+        assert!(!said.contains("PASS in"), "{said}");
+    }
+
+    #[test]
+    fn a_run_that_skips_a_step_still_names_the_rest() {
+        let root = project();
+        let (code, text, ran) = verify(&root, &["--skip", "lint", "--skip", "agents-md"]);
+        assert_eq!((code, ran.len()), (Some(0), 0), "{text}");
+        assert!(
+            text.contains("\nOnly CI runs: audit, protected-diff, heavy, fast."),
+            "{text}"
+        );
+    }
+
+    /// The first run moves the snapshot of the fast tier. The full steps still did not run.
+    #[test]
+    fn without_git_the_reminder_stays() {
+        let root = project();
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        let settings = "version = 1\n[project]\nrunner = \"tool\"\n[workspace]\n\
+                        layout = \"folder\"\nvcs = \"none\"\n";
+        write(&root, "harness/project.toml", settings);
+        let gates = GATES.replacen(
+            "id = \"heavy\"",
+            "id = \"heavy\"\nwhen_changed = [\"src/**\"]",
+            1,
+        );
+        write(&root, "harness/gates.toml", &gates);
+        for _ in 0..3 {
+            let (code, text, _) = verify(&root, &[]);
+            assert_eq!(code, Some(0), "{text}");
+            let line = text
+                .lines()
+                .find(|line| line.contains("this project has no CI"));
+            let line = line.unwrap_or_default();
+            assert!(
+                line.contains("run `tool verify ") && line.contains(" heavy"),
+                "{text}"
+            );
         }
     }
 

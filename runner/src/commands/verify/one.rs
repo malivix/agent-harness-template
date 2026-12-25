@@ -5,17 +5,17 @@
 //! tier. Both run as the fast tier of a gates file made for the run, so its records, its reuse of
 //! passes and its deadline are those of that tier. Named steps have only their own time limits.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use super::plan_files;
 use super::{
     ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Selection, StepTime, Tier,
     Verdict, render, usage,
 };
-use crate::checks::CHECKS;
-use crate::config::gates::{Action, GatesFile, PassReuse, Step};
+use super::{plan_files, read_inputs_no_vcs};
+use crate::checks::{self, CHECKS};
+use crate::config::gates::{Action, GatesFile, Overlap, PassReuse, PreCommit, Step};
 use crate::verify::plan::Baseline;
 
 /// A local run should take less time than this.
@@ -75,21 +75,48 @@ fn skips(step: &Step) -> bool {
     step.when_changed.iter().any(|glob| glob.starts_with('!'))
 }
 
-/// Marks the full step whose ID a different fast step has. An ID counts once in a run.
-const SECOND: &str = " of [[full]]";
+/// Refuses two different steps with one ID. A tier can tell them apart, and a run over all tiers
+/// cannot: one would hide the other, or a built-in check that always runs would hide both.
+fn check_ids(file: &GatesFile) -> Result<(), HarnessError> {
+    let mut seen: BTreeMap<&str, Step> = BTreeMap::new();
+    for tier in [Tier::Fast, Tier::Full, Tier::Scheduled] {
+        for step in tier.steps(file) {
+            let same = judged(step);
+            let own = matches!(&step.action, Action::Check(id) if *id == step.id);
+            let built_in = checks::find(CHECKS, &step.id).is_some_and(|entry| entry.harness);
+            let other = if built_in && !own {
+                "a built-in check"
+            } else if seen.get(step.id.as_str()).is_some_and(|old| *old != same) {
+                "a different step"
+            } else {
+                seen.insert(&step.id, same);
+                continue;
+            };
+            return Err(HarnessError::Config {
+                path: Path::new("harness").join("gates.toml"),
+                line: None,
+                message: format!(
+                    "a step in [[{}]] has the ID `{}` of {other}, and `cargo xtask verify` runs \
+                     an ID once; fix: give the step its own ID, here and in harness/quality.toml",
+                    tier.name(),
+                    step.id
+                ),
+            });
+        }
+    }
+    Ok(())
+}
 
-/// The full steps that [`made`] leaves out because a different fast step has the same ID.
-fn second_steps(file: &GatesFile) -> impl Iterator<Item = Step> + '_ {
-    let differs = |full: &&Step| {
-        let mut fast = file.fast.iter().filter(|step| step.id == full.id);
-        fast.next().is_some_and(|step| step != *full)
-    };
-    file.full.iter().filter(differs).map(|step| {
-        let mut step = step.clone();
-        step.id.push_str(SECOND);
-        step.defer_to_ci = false;
-        step
-    })
+/// `step` without the keys that say only when, where or how long it runs.
+fn judged(step: &Step) -> Step {
+    Step {
+        defer_to_ci: false,
+        pre_commit: PreCommit::default(),
+        timeout_s: None,
+        overlap: Overlap::Never,
+        reuse: PassReuse::Never,
+        ..step.clone()
+    }
 }
 
 /// `file` with the steps that `take` wants as its fast tier. The first step of an ID counts.
@@ -153,13 +180,40 @@ pub(super) fn plan(
         }
         other @ (Baseline::Scaffold | Baseline::NoRef) => other,
     };
+    if options.selection == Selection::Tier {
+        check_ids(&inputs.branch)?;
+    }
     let branch = make(&inputs.branch);
     let files = (&branch, baseline, CHECKS);
     plan_files((root, inputs, options), files, &options.filter)
 }
 
-/// The line that names the steps that this change needs and a plain run leaves out, in the order
-/// of the gates file. `None` for a run of some steps. Without CI nobody else runs them, so the line
+/// The named steps that this run did not start, each with the reason. A caller who names a step
+/// must not read a pass of nothing.
+pub(super) fn not_run(options: &Options, planned: &[PlannedStep]) -> Option<String> {
+    if !options.names_steps() {
+        return None;
+    }
+    let steps: Vec<String> = planned
+        .iter()
+        .filter_map(|entry| {
+            let why = match &entry.verdict {
+                Verdict::Run | Verdict::Lost(_) => return None,
+                Verdict::Skip(why) => why.as_str(),
+                Verdict::Defer | Verdict::CiUnavailable => "it waits for CI",
+                Verdict::Removed => "this branch removed it",
+            };
+            Some(format!("{} ({why})", entry.step.id))
+        })
+        .collect();
+    (!steps.is_empty()).then(|| format!("Not run: {}.", steps.join(", ")))
+}
+
+/// The start of the line that tells a project without CI what to run.
+pub(super) const NO_CI: &str = "Not run, and this project has no CI: run ";
+
+/// The line that names the steps that this change needs and this run leaves out, in the order of
+/// the gates file. `None` for a run of named steps. Without CI nobody else runs them, so the line
 /// gives the command; `protected-diff` reads approvals on a forge and has no use there.
 pub(super) fn left_out(
     root: &Path,
@@ -167,21 +221,27 @@ pub(super) fn left_out(
     options: &Options,
     planned: &[PlannedStep],
 ) -> Result<Option<String>, HarnessError> {
-    if options.partial() && !options.names_steps() {
+    if options.names_steps() || options.selection != Selection::Tier {
         return Ok(None);
     }
     let has_ci = inputs.snapshot.is_none() && inputs.project.forge.kind != "none";
-    let mut file = made(&inputs.branch, Take::Ci);
-    if options.names_steps() {
-        file.fast.clear();
-    }
-    let named = |step: &Step| {
-        let id = step.id.trim_end_matches(SECOND);
-        !options.names_steps() || planned.iter().any(|entry| entry.step.id == id)
-    };
-    file.fast.extend(second_steps(&inputs.branch).filter(named));
+    let file = made(&inputs.branch, Take::Ci);
     let files = (&file, Baseline::Default(&file), &[][..]);
-    let rest = plan_files((root, inputs, options), files, &[])?;
+    // The file holds none of the `--skip` steps that run here, and would refuse their IDs.
+    let mut all = Options {
+        skip: Vec::new(),
+        ..options.clone()
+    };
+    let rest = if inputs.snapshot.is_some() {
+        // This run can move the snapshot of the fast tier. Only `verify full` moves its own.
+        all.tier = Tier::Full;
+        let project = inputs.project.clone();
+        let since_full = read_inputs_no_vcs(root, &all, project, inputs.place)?;
+        all.tier = options.tier;
+        plan_files((root, &since_full, &all), files, &[])?
+    } else {
+        plan_files((root, inputs, &all), files, &[])?
+    };
     // A step that the branch moved to CI is in the plan as removed, and did not run. CI also runs
     // a step that skips the changed files here.
     let here = |id: &str| {
@@ -199,16 +259,10 @@ pub(super) fn left_out(
         .filter(|entry| matches!(entry.verdict, Verdict::Run | Verdict::Lost(_)))
         .filter(|entry| has_ci || !forge_only(&entry.step))
         .map(|entry| entry.step.id)
-        .filter(|id| !here(id))
+        .filter(|id| !here(id) && !options.skip.contains(id))
         .collect();
     if ids.is_empty() {
         return Ok(None);
-    }
-    if !has_ci && ids.iter().any(|id| id.ends_with(SECOND)) {
-        return Ok(Some(format!(
-            "Not run, and this project has no CI: {}. Run `harness verify full`.",
-            ids.join(", ")
-        )));
     }
     if has_ci {
         return Ok(Some(format!("Only CI runs: {}.", ids.join(", "))));
@@ -217,10 +271,8 @@ pub(super) fn left_out(
         Some(_) => format!(" --step {id}"),
         None => format!(" {id}"),
     });
-    Ok(Some(format!(
-        "Not run, and this project has no CI: run `harness verify{}`.",
-        words.collect::<String>()
-    )))
+    let words = words.collect::<String>();
+    Ok(Some(format!("{NO_CI}`cargo xtask verify{words}`.")))
 }
 
 /// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes
@@ -229,12 +281,12 @@ pub(super) fn add_scorecard(
     report: &mut Report,
     wall: Duration,
     steps: &[StepTime],
-    left_out: Option<String>,
+    (not_run, left_out): (Option<String>, Option<String>),
 ) {
-    let result = if report.code == ExitCode::Success {
-        "PASS"
-    } else {
-        "FAIL"
+    let result = match (report.code, &not_run) {
+        (ExitCode::Success, None) => "PASS",
+        (ExitCode::Success, Some(_)) => "INCOMPLETE",
+        _ => "FAIL",
     };
     let limit = TARGET.as_secs();
     let target = if wall > TARGET {
@@ -251,6 +303,7 @@ pub(super) fn add_scorecard(
     });
     let wall = wall.as_secs_f64();
     let mut lines = vec![format!("{result} in {wall:.1} s, {target}.{slowest}")];
+    lines.extend(not_run);
     lines.extend(left_out);
     let Some(total) = report.lines.pop() else {
         report.lines = lines;
@@ -289,7 +342,12 @@ mod tests {
         let steps = [step("lint", 900), step("test", 12_340), step("doc", 12_340)];
         let mut passed = report(1, ExitCode::Success);
         let ci = Some("Only CI runs: heavy, audit.".to_owned());
-        add_scorecard(&mut passed, Duration::from_millis(15_600), &steps, ci);
+        add_scorecard(
+            &mut passed,
+            Duration::from_millis(15_600),
+            &steps,
+            (None, ci),
+        );
         assert_eq!(
             passed.lines,
             [
@@ -299,7 +357,7 @@ mod tests {
             ]
         );
         let mut slow = report(1, ExitCode::Failed);
-        add_scorecard(&mut slow, Duration::from_secs(75), &[], None);
+        add_scorecard(&mut slow, Duration::from_secs(75), &[], (None, None));
         assert_eq!(slow.lines[0], "FAIL in 75.0 s, over the 60 s target.");
     }
 
@@ -308,7 +366,7 @@ mod tests {
     fn a_full_page_keeps_its_length() {
         let mut full = report(render::RUN_MAX, ExitCode::Failed);
         let ci = Some("Only CI runs: heavy.".to_owned());
-        add_scorecard(&mut full, Duration::from_secs(1), &[], ci);
+        add_scorecard(&mut full, Duration::from_secs(1), &[], (None, ci));
         assert_eq!(full.lines.len(), render::RUN_MAX);
         let last = full.lines.last().unwrap();
         assert!(

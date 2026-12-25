@@ -60,7 +60,7 @@ harness workon --remove [<repo>] <type>/<name>
 harness verify [<step>...] [--staged] [--pre-commit] [--step <id>... | --skip <id>...] [--all-units] [--rerun]
 ```
 
-Without a step it runs the `[[fast]]` steps that the change selects and the built-in checks of `[[full]]` that are not deferred to CI, and names what only CI runs. The target is 60 s. CI names a tier (section 12), which `--ci` and `--shard` need.
+Without a step it runs the `[[fast]]` steps that the change selects and the built-in checks of `[[full]]` that are not deferred to CI, and names what only CI runs. A step ID has one meaning in all tiers. The target is 60 s. CI names a tier (section 12), which `--ci` and `--shard` need.
 
 - `--staged` checks the staged files. It proves nothing for a clean commit.
 - `--pre-commit` runs the built-in checks except `commits`, and the steps with `pre_commit = true`.

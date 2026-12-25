@@ -178,13 +178,20 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
             super::ledger_rows::record_error(&repo.dir, None, options.tier, error, vars);
         })
         .and_then(|_lock| run_recorded(&repo.dir, options, vars, Instant::now()));
+    // The command names steps that another repo need not have.
+    let in_repo = |line: String| match line.strip_suffix("`.") {
+        Some(start) if line.contains(super::one::NO_CI) => {
+            format!("{start}` in {}.", repo.dir.display())
+        }
+        _ => line,
+    };
     match result {
         Ok(report) => Section {
             advisory: report
                 .lines
                 .last()
                 .is_some_and(|line| line.contains("advisory")),
-            lines: report.lines,
+            lines: report.lines.into_iter().map(in_repo).collect(),
             code: report.code,
             ran: true,
         },

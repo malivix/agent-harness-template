@@ -130,6 +130,7 @@ mod tests {
     fn workspace_story_from_report_to_ledger() {
         let (home, root) = setup();
         first_report_has_a_section_per_repo(&home, &root);
+        the_command_for_the_rest_names_its_repo(&home, &root);
         let tree = workon_makes_a_worktree_of_the_git_repo_only(&home, &root);
         a_failing_commit_fails_its_worktree_twice(&home, &root, &tree);
         ledger_holds_both_failures(&root);
@@ -148,6 +149,23 @@ mod tests {
             first_text.ends_with("workspace: PASS; 1 of 2 repos ran\n"),
             "{first_text}"
         );
+    }
+
+    /// The other repo has no such step, so the command fails at the workspace root.
+    fn the_command_for_the_rest_names_its_repo(home: &Path, root: &Path) {
+        let gates = root.join("repo-b/harness/gates.toml");
+        let old = std::fs::read_to_string(&gates).unwrap();
+        let heavy = "\n[[full]]\nid = \"heavy\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                     measure = \"QM-01\"\ntimeout_s = 30\n";
+        std::fs::write(&gates, format!("{old}{heavy}")).unwrap();
+        let (_, text) = harness(home, root, &["verify"]);
+        let line = text
+            .lines()
+            .find(|line| line.contains("this project has no CI"));
+        let line = line.unwrap_or_default();
+        assert!(line.contains(" heavy` in "), "{text}");
+        assert!(line.ends_with("/repo-b."), "{text}");
+        std::fs::write(&gates, old).unwrap();
     }
 
     fn workon_makes_a_worktree_of_the_git_repo_only(home: &Path, root: &Path) -> PathBuf {

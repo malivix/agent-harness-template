@@ -59,5 +59,6 @@ Write the command in a message as `cargo xtask`. The output module replaces it w
 ## Traps
 
 - A Rust merge-base build runs in its own worktree with its own target folder. Never point it at the checkout's `target/` (R-226).
+- A test with a new `HOME` in which the runner starts `rustc` or `cargo` calls `share` from `tests/support/toolchain.rs`. Without it rustup installs a whole toolchain into the fixture, over the network, in 5 s or more.
 - In a folder without Git, `verify --ci` can exit 0 with `advisory: no VCS`. It proves nothing about history.
 - Exit codes: 0 pass, 1 failed, 2 usage, 3 configuration, 4 environment.

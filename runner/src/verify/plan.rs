@@ -25,7 +25,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::checks::{self, CheckEntry};
-use crate::config::gates::{Action, GatesFile, PackageFilter, PassReuse, PreCommit, Scope, Step};
+use crate::config::gates::{
+    Action, GatesFile, Overlap, PackageFilter, PassReuse, PreCommit, Scope, Step,
+};
 use crate::config::project::Project;
 use crate::exit::HarnessError;
 use crate::verify::packages::{expands_units, has_library, step_dir, unit_folders};
@@ -377,6 +379,7 @@ fn harness_step(id: &str) -> Step {
         report_only: false,
         pre_commit: PreCommit::Skip,
         reuse: PassReuse::Allowed,
+        overlap: Overlap::Never,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),

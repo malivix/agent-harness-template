@@ -15,6 +15,7 @@ id = "fmt"
 program = "cargo"
 args = ["fmt", "--all", "--check", "--", "-v"]
 timeout_s = 30
+parallel = true
 pre_commit = true
 
 # clippy lints the changed crates only, as test and doctest do; a shared build input such as
@@ -29,6 +30,7 @@ scope = "changed-crates"
 env = { CARGO_BUILD_WARNINGS = "deny" }
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 120
+parallel = true
 
 [[fast]]
 id = "test"
@@ -38,6 +40,7 @@ tool = "cargo-nextest"
 scope = "changed-crates"
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180
+parallel = true
 
 [[fast]]
 id = "doctest"
@@ -47,6 +50,7 @@ scope = "changed-crates"
 packages = "lib"
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 60
+parallel = true
 
 [[fast]]
 id = "unsafe-scope"
@@ -100,6 +104,7 @@ program = "cargo-deny"
 args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
 tool = "cargo-deny"
 timeout_s = 120
+parallel = true
 
 # QM-64: known vulnerabilities; needs the network, so CI only, report.
 [[full]]

@@ -119,7 +119,7 @@ runner_rev = ""                      # the full commit ID CI installs; empty: th
 [repo]
 # packages = "cargo"                 # "cargo" | "globs" | "none"; left out: found from the files
 # package_arg = ["-p", "{name}"]     # how `{packages}` names one package
-# fast_deadline_s = 480              # the time limit of `verify fast`
+# fast_deadline_s = 480              # the time limit of `harness verify`
 env_passthrough = []                 # variables a step keeps from the parent environment
 one_run_per_step = false             # one run for all changed units instead of one per unit
 

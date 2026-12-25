@@ -65,6 +65,7 @@ mod tests {
             report_only: false,
             pre_commit: harness_runner::config::gates::PreCommit::Skip,
             reuse: harness_runner::config::gates::PassReuse::Allowed,
+            overlap: harness_runner::config::gates::Overlap::Never,
             parse: harness_runner::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),

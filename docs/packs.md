@@ -24,7 +24,7 @@ A pack adds the checks, files and tool settings of one language or topic. [pack.
 
 1. Run `harness upgrade --from ~/src/agent-harness-template --packs python`.
 2. Check the name and folder of each new unit, and merge each `.harness-new` file.
-3. Run `harness tools install`, then `harness verify fast`.
+3. Run `harness tools install`, then `harness verify`.
 
 An `UNKNOWN` row with the ID `code` names code that no gating program step checks.
 
@@ -140,6 +140,10 @@ One entry that holds is enough. Without one, the row is `SKIP`, or `UNKNOWN` whe
 - The steps of a Rust unit cover its whole Cargo workspace.
 - List a file that several units read in `[scope] build_inputs`, so that a change selects all units.
 
+### Steps that overlap
+
+`parallel = true` on a program step says that it writes nothing that another step reads. It then runs beside the marked steps next to it, at most four at once. Leave it out for a build whose output others read, for a script that can do anything, and for a tool that refuses a second copy of itself. Built-in checks take no such key.
+
 ### What an upgrade does
 
 [Design D-3](design.md#d-3-upgrades-use-a-lock-file-not-copier) has the actions. `[merge]` targets get what they lack.
@@ -225,5 +229,5 @@ Add `"--tool-config-file", "{nextest-junit}"` before any `--`, with the parser `
 **Proposed (R-273).** `go-race` runs in the full tier for every configured module. It needs a [supported system](https://go.dev/doc/articles/race_detector#Requirements), a C compiler and `go env CGO_ENABLED` = `1`.
 
 1. Compare `git ls-files -- go.mod '*/go.mod'` with the `go-race` steps. Add modules deeper than two levels as units.
-2. Run `harness verify full --step go-race`, or `--step go-race-api` for the unit `api`.
+2. Run `harness verify go-race`, or `harness verify go-race-api` for the unit `api`.
 3. On a failure, look for `WARNING: DATA RACE` in the step log.

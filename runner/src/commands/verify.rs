@@ -1,4 +1,5 @@
-//! `cargo xtask verify <fast|full|scheduled>` (harness.md).
+//! `cargo xtask verify [<step>...]`, the one local command (`one`), and
+//! `cargo xtask verify <fast|full|scheduled>`, one tier for CI and older projects (harness.md).
 //!
 //! It parses the flags, loads the branch's and the default branch's `harness/gates.toml` and
 //! `harness/quality.toml`, plans, runs each step and renders one row per step. A program step
@@ -64,6 +65,8 @@ use expansion::{PackageInputs, expansion};
 
 mod junit;
 mod link_locations;
+mod one;
+use one::Form;
 
 mod pins;
 pub use pins::Unpinned;
@@ -77,6 +80,9 @@ mod reuse;
 pub use reuse::Reuse;
 
 mod run_lock;
+
+mod schedule;
+use schedule::{Ended, Turn, run_steps_in};
 
 pub(crate) mod runner_pin;
 
@@ -97,9 +103,9 @@ mod per_unit;
 mod workspace;
 
 /// The usage line of `verify`.
-pub(super) const USAGE: &str = "usage: cargo xtask verify <fast|full|scheduled> [--staged] [--pre-commit] [--ci] \
-                     [--step <id>... | --skip <id>...] [--shard <k>/<n>] \
-                     [--all-units | --all-crates] [--report-only] [--rerun] [--from-base]";
+pub(super) const USAGE: &str = "usage: cargo xtask verify [<step>...] [--staged] [--pre-commit] \
+                     [--step <id>... | --skip <id>...] [--all-units | --all-crates] \
+                     [--report-only] [--rerun]";
 
 /// The verdict note of a run with no version control.
 const NO_VCS_NOTE: &str = "advisory: no VCS";
@@ -141,7 +147,9 @@ enum Level {
 /// The parsed command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Options {
+    /// The tier to run. The steps of [`Form::One`] run as the fast tier.
     tier: Tier,
+    form: Form,
     staged: bool,
     ci: bool,
     filter: Vec<String>,
@@ -167,6 +175,11 @@ struct Options {
 }
 
 impl Options {
+    /// True for `verify <step>...`: only the named steps, from any tier.
+    fn names_steps(&self) -> bool {
+        self.form == Form::One && !self.filter.is_empty()
+    }
+
     /// True when the run covers only part of its tier: `--step`, `--skip` or `--shard`.
     fn partial(&self) -> bool {
         !self.filter.is_empty()
@@ -188,12 +201,16 @@ fn usage(text: &str) -> HarnessError {
 }
 
 fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
-    let Some((tier, rest)) = args.split_first() else {
-        return Err(HarnessError::Usage(USAGE.to_owned()));
+    let named = args
+        .split_first()
+        .and_then(|(word, rest)| Some((Tier::parse(word)?, rest)));
+    let (form, tier, rest) = match named {
+        Some((tier, rest)) => (Form::Tier, tier, rest),
+        None => (Form::One, Tier::Fast, args),
     };
-    let tier = Tier::parse(tier).ok_or_else(|| usage(&format!("unknown tier `{tier}`")))?;
     let mut options = Options {
         tier,
+        form,
         staged: false,
         ci: false,
         filter: Vec::new(),
@@ -239,12 +256,14 @@ fn parse_options(args: &[String]) -> Result<Options, HarnessError> {
                     ));
                 }
             },
+            step if one::is_step(form, step) => options.filter.push(step.to_owned()),
             other => return Err(usage(&format!("unknown argument `{other}`"))),
         }
     }
     if !options.filter.is_empty() && !options.skip.is_empty() {
         return Err(usage("use `--step` or `--skip`, not both"));
     }
+    one::check(&options)?;
     Ok(options)
 }
 
@@ -364,10 +383,11 @@ impl Inputs {
     fn limit(
         &self,
         root: &Path,
-        tier: Tier,
+        options: &Options,
         policy: &Project,
     ) -> Result<Option<Duration>, HarnessError> {
-        if tier != Tier::Fast {
+        // A named step can come from the full tier, which has no deadline.
+        if options.tier != Tier::Fast || options.names_steps() {
             return Ok(None);
         }
         let seconds = match (self.merge_base.as_ref(), self.deadline_base.as_deref()) {
@@ -671,6 +691,22 @@ fn plan_run(
     options: &Options,
     filter: &[String],
 ) -> Result<Vec<PlannedStep>, HarnessError> {
+    match options.form {
+        Form::Tier => plan_files(
+            (root, inputs, options),
+            (&inputs.branch, inputs.copy.baseline(), CHECKS),
+            filter,
+        ),
+        Form::One => one::plan(root, inputs, options),
+    }
+}
+
+/// Plans the tier's steps of one gates file against its trusted copy.
+fn plan_files(
+    (root, inputs, options): (&Path, &Inputs, &Options),
+    (branch, baseline, registry): (&GatesFile, plan::Baseline<'_>, &[checks::CheckEntry]),
+    filter: &[String],
+) -> Result<Vec<PlannedStep>, HarnessError> {
     plan::plan_for_project(
         &PlanInput {
             root,
@@ -680,9 +716,9 @@ fn plan_run(
                 .or(inputs.local_tip.as_deref())
                 .filter(|_| !inputs.from_base),
             tier: options.tier,
-            branch: &inputs.branch,
-            baseline: inputs.copy.baseline(),
-            registry: CHECKS,
+            branch,
+            baseline,
+            registry,
             filter,
             skip: &options.skip,
             selection: options.selection,
@@ -757,7 +793,7 @@ fn run_with_main(
     let (vcs, tools_root) = vcs_and_tools_root(source, &inputs, main)?;
     let pinning = pin_policy(options, vars);
     let policy = Project::load_trusted(root, merge_base, &inputs.project)?;
-    let limit = inputs.limit(root, options.tier, &policy)?;
+    let limit = inputs.limit(root, options, &policy)?;
     let runtime = pins::Runtime::new(path_var(vars), limit, started, inputs.place);
     let unpinned = pins::check(root, tools_root, &planned, pinning, &runtime)?;
     let records = records_of(source, root, &inputs.project)?;
@@ -912,6 +948,10 @@ fn execute_plan(
     }
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_slowest(report, options, &result.walls);
+    if options.form == Form::One {
+        let ci = one::only_in_ci(run.root, inputs, options, run.planned)?;
+        one::add_scorecard(&mut report, run.started.elapsed(), &result.walls, &ci);
+    }
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {
         render::before_totals(&mut report.lines, statuses.into_iter());
     }
@@ -1496,9 +1536,9 @@ fn check_parsers(planned: &[PlannedStep], table: &[(&str, ParserFn)]) -> Result<
     Ok(())
 }
 
-/// Runs each planned step in order and builds its rows. Each step's record goes to
-/// `target/quality/<step>.json`. At the deadline the running step is killed, and each step
-/// still waiting fails with `not started`.
+/// Runs the planned steps (`schedule`) and builds their rows in plan order. Each step's
+/// record goes to `target/quality/<step>.json`. At the deadline each running step is killed,
+/// and each step still waiting fails with `not started`.
 ///
 /// # Errors
 ///
@@ -1513,56 +1553,6 @@ pub fn run_steps(input: &RunInput<'_>) -> Result<RunResult, HarnessError> {
         &per_unit::split(input),
         link_locations::Console::Tail,
     )
-}
-
-fn run_steps_in(
-    input: &RunInput<'_>,
-    records: &RecordPaths<'_>,
-    expanded: &[per_unit::Invocation<'_>],
-    links: link_locations::Console,
-) -> Result<RunResult, HarnessError> {
-    let folders = input.expansion.folders();
-    let mut locks = BaseLocks::new(input.root, input.context.merge_base);
-    let started = input.started;
-    let mut rows = Vec::new();
-    let mut walls = Vec::new();
-    for invocation in expanded {
-        crate::verify::cancellation::check()?;
-        let planned = &invocation.planned;
-        junit::check_id(&planned.step)?;
-        let folder = if input.report_only || input.report_steps.contains(&planned.step.id) {
-            &records.report
-        } else {
-            &records.gate
-        };
-        if planned.verdict == Verdict::Removed {
-            // The branch removed the step: it does not run and writes no record.
-        } else if let Some(row) = render::verdict_row(planned) {
-            logs::write_record_in(folder, &skipped_record(planned))?;
-            rows.push(row);
-        } else {
-            let left = input
-                .deadline
-                .map(|deadline| deadline.saturating_sub(started.elapsed()));
-            let output = step_log::StepLog::new(input.run_dir, &planned.step, links);
-            let (row, wall, record) =
-                run_one(input, invocation, (&folders, &mut locks), left, output)?;
-            logs::write_record_in(folder, &record)?;
-            walls.push(wall);
-            rows.push(row);
-        }
-        if planned.gate_diff {
-            rows.push(render::gate_diff_row(
-                &planned.step.id,
-                input.gate_diff_reason,
-            ));
-        }
-    }
-    Ok(RunResult {
-        rows,
-        walls,
-        wall: started.elapsed(),
-    })
 }
 
 fn skipped_record(planned: &PlannedStep) -> StepRecord {
@@ -1582,10 +1572,10 @@ fn skipped_record(planned: &PlannedStep) -> StepRecord {
 fn run_one(
     input: &RunInput<'_>,
     invocation: &per_unit::Invocation<'_>,
-    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
+    (folders, turn): (&expansion::Folders<'_>, Turn<'_, '_, '_>),
     left: Option<Duration>,
     mut output: step_log::StepLog,
-) -> Result<(Row, StepTime, StepRecord), HarnessError> {
+) -> Result<Ended, HarnessError> {
     let step = &invocation.planned.step;
     let begun = Instant::now();
     let mut check = checks::CheckRun::default();
@@ -1594,6 +1584,7 @@ fn run_one(
     let ending = match (&step.action, left) {
         (_, Some(Duration::ZERO)) => not_started(input, &output.path)?,
         (Action::Check(id), _) => {
+            drop(turn);
             check.deadline = builtin::check_deadline(
                 (input.started, input.deadline),
                 (begun, step.timeout_s),
@@ -1605,7 +1596,7 @@ fn run_one(
             match run_program_step(
                 input,
                 invocation,
-                (folders, locks),
+                (folders, turn),
                 (begun, left),
                 &mut output,
             )? {
@@ -1647,16 +1638,17 @@ fn run_one(
         let pass = |key| reuse::Pass::new(key, wall, record.examined, &output.path);
         reuse.keep(step, &row, &record.findings, pass_key.map(pass));
     }
-    Ok((
+    Ok(Ended {
         row,
-        StepTime {
+        time: StepTime {
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
             reused: false,
             deadline_before_start,
         },
         record,
-    ))
+        timed_out: matches!(ending, Ending::TimedOut { .. }),
+    })
 }
 
 /// The end of a step whose turn came after the deadline.
@@ -1692,7 +1684,7 @@ fn reused(
     pass: &reuse::Pass,
     wall: Duration,
     log: &Path,
-) -> Result<(Row, StepTime, StepRecord), HarnessError> {
+) -> Result<Ended, HarnessError> {
     let summary = format!(
         "reused: it passed in {:.1} s on the same inputs",
         Duration::from_millis(pass.wall_ms).as_secs_f64()
@@ -1701,26 +1693,27 @@ fn reused(
         log,
         &format!("xtask: {summary}\nlog: {}\n", pass.log.display()),
     )?;
-    Ok((
-        Row {
+    Ok(Ended {
+        row: Row {
             id: step.id.clone(),
             kind: RowKind::Pass,
             report_findings: None,
             lines: vec![summary],
         },
-        StepTime {
+        time: StepTime {
             step: step.id.clone(),
             wall_ms: wall.as_millis(),
             reused: true,
             deadline_before_start: false,
         },
-        StepRecord {
+        record: StepRecord {
             step: step.id.clone(),
             examined: pass.examined,
             state: crate::record::StepState::Ok,
             findings: Vec::new(),
         },
-    ))
+        timed_out: false,
+    })
 }
 
 /// The first line of a failing step whose unit has a lock file and nothing installed, as in a
@@ -1840,11 +1833,20 @@ fn past_deadline(input: &RunInput<'_>, ending: Ending, log: &Path) -> Result<End
     Ok(Ending::TimedOut { limit: deadline })
 }
 
-/// Runs a program step under its own timeout and the time left before the deadline.
+/// The step's own timeout, or the time left before the deadline when that is less.
+fn time_limit(step: &Step, left: Option<Duration>) -> Duration {
+    let own = step
+        .timeout_s
+        .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
+    left.map_or(own, |time| own.min(time))
+}
+
+/// Runs a program step under its own timeout and the time left before the deadline. It keeps its
+/// `turn` until it is clear whether the program starts.
 fn run_program_step<'a>(
     input: &RunInput<'a>,
     invocation: &per_unit::Invocation<'_>,
-    (folders, locks): (&expansion::Folders<'_>, &mut BaseLocks<'_>),
+    (folders, mut turn): (&expansion::Folders<'_>, Turn<'_, '_, '_>),
     (begun, left): (Instant, Option<Duration>),
     output: &mut step_log::StepLog,
 ) -> Result<Ran<'a>, HarnessError> {
@@ -1853,15 +1855,14 @@ fn run_program_step<'a>(
     let Action::Program { program, args } = &step.action else {
         return Err(config(format!("step {} has no program", step.id)));
     };
-    let own = step
-        .timeout_s
-        .map_or(MAX_TIMEOUT, |s| Duration::from_secs(u64::from(s)));
     let deadline = run_step::Deadline {
         start: begun,
-        limit: left.map_or(own, |time| own.min(time)),
+        limit: time_limit(step, left),
         place: input.place,
     };
-    let configured = locks.arguments(step.dir.as_deref(), program, args.clone(), deadline);
+    let configured = turn
+        .locks
+        .arguments(step.dir.as_deref(), program, args.clone(), deadline);
     if deadline.start.elapsed() >= deadline.limit {
         let detail = configured
             .err()
@@ -1880,11 +1881,13 @@ fn run_program_step<'a>(
         let argv = invocation.expanded(input, folders, &configured);
         reuse.key(step, &argv, &program, &env)
     });
-    if let Some(reuse) = input.reuse
-        && let Some(pass) = reuse.find_or_start(step, key.as_deref())
-    {
+    let found = input
+        .reuse
+        .and_then(|reuse| reuse.find_or_start(step, key.as_deref()));
+    if let Some(pass) = found {
         return Ok(Ran::Reused(pass));
     }
+    drop(turn);
     let (mut argv, report) = invocation.arguments(input, folders, configured)?;
     if output.locations.is_some() {
         argv.splice(0..0, ["--format=json".to_owned()]);
@@ -1904,7 +1907,6 @@ fn run_program_step<'a>(
         timeout: remaining,
         log: log.clone(),
     };
-    let limit = deadline.limit;
     let started = SystemTime::now();
     let mut run = run_step::run_program_at(&spec, input.place);
     crate::verify::cancellation::check()?;
@@ -1923,7 +1925,7 @@ fn run_program_step<'a>(
         merge_base: input.context.merge_base,
     };
     Ok(Ran::Ended {
-        ending: render::program_ending(&run, limit, parser, &context),
+        ending: render::program_ending(&run, deadline.limit, parser, &context),
         program: run.fault.is_none().then_some(spec.program),
         key,
     })

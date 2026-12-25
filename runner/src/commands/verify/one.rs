@@ -1,0 +1,258 @@
+//! `harness verify` with no tier: the one local command.
+//!
+//! It runs the steps of `[[fast]]` and the built-in checks of `[[full]]`, without those that wait
+//! for CI, and names what only CI runs. `harness verify <step>...` runs the named steps of any
+//! tier. Both run as the fast tier of a gates file made for the run, so its records, its reuse of
+//! passes and its deadline are those of that tier. Named steps have only their own time limits.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Duration;
+
+use super::plan_files;
+use super::{
+    ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Selection, StepTime, Tier,
+    Verdict, render, usage,
+};
+use crate::checks::CHECKS;
+use crate::config::gates::{Action, GatesFile, PassReuse, Step};
+use crate::verify::plan::Baseline;
+
+/// A local run should take less time than this.
+const TARGET: Duration = Duration::from_secs(60);
+
+/// How the command line names the steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Form {
+    /// `verify fast|full|scheduled`, for CI and older projects.
+    Tier,
+    /// `verify [<step>...]`.
+    One,
+}
+
+/// True for a word that names a step. A step that has the name of a tier needs `--step`.
+pub(super) fn is_step(form: Form, word: &str) -> bool {
+    form == Form::One && !word.starts_with('-') && Tier::parse(word).is_none()
+}
+
+/// Refuses the options of CI jobs, which name their tier.
+pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
+    let for_ci = options.ci || options.level == Level::FromBase || options.shard.is_some();
+    if options.form == Form::One && for_ci {
+        return Err(usage(
+            "`--ci`, `--from-base` and `--shard` need a tier first: `verify fast --ci` or \
+             `verify full --ci`",
+        ));
+    }
+    Ok(())
+}
+
+/// Which steps a made-up gates file takes.
+#[derive(Clone, Copy)]
+enum Take {
+    /// What a plain run starts here.
+    Local,
+    /// The rest of the fast and the full tier, as CI runs it.
+    Ci,
+    /// Every step, for a run that names some. The caller asked for them, so none waits for CI.
+    Any,
+}
+
+impl Take {
+    fn takes(self, tier: Tier, step: &Step) -> bool {
+        let check = matches!(step.action, Action::Check(_));
+        let local = !step.defer_to_ci && (tier == Tier::Fast || check);
+        match self {
+            Self::Any => true,
+            Self::Local => tier != Tier::Scheduled && local,
+            Self::Ci => tier != Tier::Scheduled && !local,
+        }
+    }
+}
+
+/// `file` with the steps that `take` wants as its fast tier. The first step of an ID counts.
+fn made(file: &GatesFile, take: Take) -> GatesFile {
+    let mut seen = BTreeSet::new();
+    let mut fast = Vec::new();
+    for tier in [Tier::Fast, Tier::Full, Tier::Scheduled] {
+        for step in tier
+            .steps(file)
+            .iter()
+            .filter(|step| take.takes(tier, step))
+        {
+            if !seen.insert(&step.id) {
+                continue;
+            }
+            let mut step = step.clone();
+            if tier == Tier::Scheduled {
+                // It looks at things outside the checkout.
+                step.reuse = PassReuse::Never;
+            }
+            if !matches!(take, Take::Local) {
+                step.defer_to_ci = false;
+            }
+            if matches!(take, Take::Ci) {
+                step.when_changed.retain(|glob| !glob.starts_with('!'));
+            }
+            fast.push(step);
+        }
+    }
+    GatesFile {
+        default_branch: file.default_branch.clone(),
+        fast,
+        full: Vec::new(),
+        scheduled: Vec::new(),
+    }
+}
+
+/// Plans a run with no tier.
+pub(super) fn plan(
+    root: &Path,
+    inputs: &Inputs,
+    options: &Options,
+) -> Result<Vec<PlannedStep>, HarnessError> {
+    let make = |file: &GatesFile| match (options.names_steps(), options.selection) {
+        (true, _) => made(file, Take::Any),
+        (false, Selection::Tier) => made(file, Take::Local),
+        (false, Selection::PreCommit) => file.clone(),
+    };
+    let default;
+    let baseline = match inputs.copy.baseline() {
+        Baseline::Default(file) => {
+            default = make(file);
+            Baseline::Default(&default)
+        }
+        Baseline::Mismatch(file) => {
+            default = make(file);
+            Baseline::Mismatch(&default)
+        }
+        other @ (Baseline::Scaffold | Baseline::NoRef) => other,
+    };
+    let branch = make(&inputs.branch);
+    let files = (&branch, baseline, CHECKS);
+    plan_files((root, inputs, options), files, &options.filter)
+}
+
+/// The steps that CI runs for this change and a plain run does not, in the order of the gates
+/// file. Nothing for a run of some steps.
+pub(super) fn only_in_ci(
+    root: &Path,
+    inputs: &Inputs,
+    options: &Options,
+    planned: &[PlannedStep],
+) -> Result<Vec<String>, HarnessError> {
+    if options.partial() {
+        return Ok(Vec::new());
+    }
+    let file = made(&inputs.branch, Take::Ci);
+    let files = (&file, Baseline::Default(&file), &[][..]);
+    let rest = plan_files((root, inputs, options), files, &[])?;
+    // A step that the branch moved to CI is in the plan as removed, and did not run.
+    let here = |id: &str| {
+        let mut local = planned.iter().filter(|entry| entry.step.id == id);
+        local.any(|entry| entry.verdict != Verdict::Removed)
+    };
+    Ok(rest
+        .into_iter()
+        .filter(|entry| matches!(entry.verdict, Verdict::Run | Verdict::Lost(_)))
+        .map(|entry| entry.step.id)
+        .filter(|id| !here(id))
+        .collect())
+}
+
+/// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes
+/// into that line.
+pub(super) fn add_scorecard(
+    report: &mut Report,
+    wall: Duration,
+    steps: &[StepTime],
+    only_ci: &[String],
+) {
+    let result = if report.code == ExitCode::Success {
+        "PASS"
+    } else {
+        "FAIL"
+    };
+    let limit = TARGET.as_secs();
+    let target = if wall > TARGET {
+        format!("over the {limit} s target")
+    } else {
+        format!("target {limit} s")
+    };
+    // Of equal times the first counts.
+    let slowest = steps.iter().rev().max_by_key(|step| step.wall_ms);
+    let slowest = slowest.map_or_else(String::new, |slowest| {
+        let ms = u64::try_from(slowest.wall_ms).unwrap_or(u64::MAX);
+        let seconds = Duration::from_millis(ms).as_secs_f64();
+        format!(" Slowest: {} {seconds:.1} s.", slowest.step)
+    });
+    let wall = wall.as_secs_f64();
+    let mut lines = vec![format!("{result} in {wall:.1} s, {target}.{slowest}")];
+    if !only_ci.is_empty() {
+        lines.push(format!("Only CI runs: {}.", only_ci.join(", ")));
+    }
+    let Some(total) = report.lines.pop() else {
+        report.lines = lines;
+        return;
+    };
+    if report.lines.len() + lines.len() < render::RUN_MAX {
+        report.lines.append(&mut lines);
+        report.lines.push(total);
+    } else {
+        report.lines.push(format!("{} {total}", lines.join(" ")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(lines: usize, code: ExitCode) -> Report {
+        Report {
+            lines: (0..lines).map(|line| format!("line {line}")).collect(),
+            code,
+        }
+    }
+
+    fn step(id: &str, wall_ms: u128) -> StepTime {
+        StepTime {
+            step: id.to_owned(),
+            wall_ms,
+            reused: false,
+            deadline_before_start: false,
+        }
+    }
+
+    #[test]
+    fn the_scorecard_stands_before_the_counts() {
+        let steps = [step("lint", 900), step("test", 12_340), step("doc", 12_340)];
+        let mut passed = report(1, ExitCode::Success);
+        let ci = ["heavy".to_owned(), "audit".to_owned()];
+        add_scorecard(&mut passed, Duration::from_millis(15_600), &steps, &ci);
+        assert_eq!(
+            passed.lines,
+            [
+                "PASS in 15.6 s, target 60 s. Slowest: test 12.3 s.",
+                "Only CI runs: heavy, audit.",
+                "line 0"
+            ]
+        );
+        let mut slow = report(1, ExitCode::Failed);
+        add_scorecard(&mut slow, Duration::from_secs(75), &[], &[]);
+        assert_eq!(slow.lines[0], "FAIL in 75.0 s, over the 60 s target.");
+    }
+
+    /// QM-102: a failing run prints at most [`render::RUN_MAX`] lines.
+    #[test]
+    fn a_full_page_keeps_its_length() {
+        let mut full = report(render::RUN_MAX, ExitCode::Failed);
+        let ci = ["heavy".to_owned()];
+        add_scorecard(&mut full, Duration::from_secs(1), &[], &ci);
+        assert_eq!(full.lines.len(), render::RUN_MAX);
+        let last = full.lines.last().unwrap();
+        assert!(
+            last.starts_with("FAIL in 1.0 s") && last.ends_with("line 39"),
+            "{last}"
+        );
+    }
+}

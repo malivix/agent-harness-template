@@ -26,7 +26,13 @@ pub(super) struct Outputs {
 struct Output {
     stamp: u64,
     by: BTreeSet<String>,
+    /// The steps in `by` overlapped, so perhaps not each of them wrote it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unsure: bool,
 }
+
+/// Starts the text of a step that keeps no pass, in place of its key.
+pub(super) const NO_KEY: &str = "none ";
 
 /// The place of a step in the gates file: `test@web` stands where `test` does.
 fn place(order: &BTreeMap<String, usize>, step: &str) -> Option<usize> {
@@ -42,11 +48,22 @@ impl Outputs {
             .unwrap_or_default()
     }
 
-    /// Records what `step` did between `before` and `now`. False when it changed or deleted a file
-    /// that it never wrote until now: perhaps somebody else did so while it ran. So two builds that
-    /// empty one folder run each time. A step between them can have read what the second deletes.
-    pub(super) fn record(&mut self, step: &str, key: String, before: &Files, now: &Files) -> bool {
+    /// `step` starts to read what `key` names.
+    pub(super) fn reads(&mut self, step: &str, key: String) {
         self.steps.insert(step.to_owned(), key);
+    }
+
+    /// Records what the steps `ran`, each with its key, did between `before` and `now`. False when
+    /// they changed or deleted a file that none of them wrote until now: perhaps somebody else did
+    /// so while they ran. So two builds that empty one folder run each time. A step between them
+    /// can have read what the second deletes.
+    ///
+    /// With several steps, each changed file is a file of all of them.
+    pub(super) fn record(&mut self, ran: &[(&str, String)], before: &Files, now: &Files) -> bool {
+        for (step, key) in ran {
+            self.reads(step, key.clone());
+        }
+        let wrote = |files: &Self, path: &Path| ran.iter().any(|(step, _)| files.wrote(step, path));
         let mut before: HashMap<&Path, u64> = before
             .iter()
             .map(|(path, stamp)| (path.as_path(), *stamp))
@@ -57,15 +74,19 @@ impl Outputs {
             if old == Some(*stamp) || path.to_str().is_none() {
                 continue;
             }
-            only_own &= old.is_none() || self.wrote(step, path);
+            only_own &= old.is_none() || wrote(self, path);
             let output = self.files.entry(path.clone()).or_insert_with(|| Output {
                 stamp: *stamp,
                 by: BTreeSet::new(),
+                unsure: false,
             });
             output.stamp = *stamp;
-            output.by.insert(step.to_owned());
+            output.unsure |= ran.len() > 1;
+            output
+                .by
+                .extend(ran.iter().map(|(step, _)| (*step).to_owned()));
         }
-        only_own && before.keys().all(|gone| self.wrote(step, gone))
+        only_own && before.keys().all(|gone| wrote(self, gone))
     }
 
     fn wrote(&self, step: &str, path: &Path) -> bool {
@@ -73,13 +94,15 @@ impl Outputs {
         output.is_some_and(|output| output.by.contains(step))
     }
 
-    /// The stamp of `files` for `step`, where `order` has the place of each step.
+    /// The stamp of `files` for `step`, where `order` has the place of each step. `None` when a
+    /// file can be the work of an overlapping step that keeps no pass: nothing tells then whether
+    /// the next run of that step changes it.
     pub(super) fn stamp(
         &self,
         step: &str,
         order: &BTreeMap<String, usize>,
         files: &Files,
-    ) -> String {
+    ) -> Option<String> {
         let mine = place(order, step);
         // The units of one step run in the order of their names, which nobody chose. So another
         // unit counts also when it runs later. It counts once, not for each file: a build can give
@@ -95,14 +118,16 @@ impl Outputs {
                 parts.push((path.as_path(), *stamp));
                 continue;
             };
-            let same = |by: &&String| by.as_str() != step && place(order, by) == mine;
-            units.extend(
-                output
-                    .by
-                    .iter()
-                    .filter(same)
-                    .map(|by| (by, self.steps.get(by))),
-            );
+            // A file of steps that overlapped can be the work of any other one of them.
+            let doubt = output.unsure && output.by.contains(step);
+            let same = |by: &&String| by.as_str() != step && (doubt || place(order, by) == mine);
+            for by in output.by.iter().filter(same) {
+                let key = self.steps.get(by);
+                if doubt && key.is_none_or(|key| key.starts_with(NO_KEY)) {
+                    return None;
+                }
+                units.insert(by, key);
+            }
             if output.by.contains(step) {
                 parts.push((path.as_path(), 0));
                 continue;
@@ -114,7 +139,7 @@ impl Outputs {
             }
         }
         let parts = (parts, units);
-        format!("{:016x}", hash_of(&parts))
+        Some(format!("{:016x}", hash_of(&parts)))
     }
 
     /// Leaves out the files that are gone. Without a file there is nothing to record.

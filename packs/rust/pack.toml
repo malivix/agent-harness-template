@@ -77,6 +77,7 @@ id = "fmt"
 program = "cargo"
 args = ["fmt", "--all", "--check", "--", "-v"]
 timeout_s = 30
+parallel = true
 pre_commit = true
 
 [[gates.fast]]
@@ -87,6 +88,7 @@ scope = "changed-crates"
 env = { CARGO_BUILD_WARNINGS = "deny" }
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 120
+parallel = true
 note = "clippy lints the changed crates only, as test and doctest do; a shared build input such as Cargo.toml or clippy.toml marks every crate. CARGO_BUILD_WARNINGS=deny fails on a warning without `-D warnings` in the rustc flags; the clippy docs advise that form (https://doc.rust-lang.org/clippy/usage.html). Proposed by the agent on 2026-12-02."
 
 [[gates.fast]]
@@ -97,6 +99,7 @@ tool = "cargo-nextest"
 scope = "changed-crates"
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 180
+parallel = true
 
 [[gates.fast]]
 id = "doctest"
@@ -106,6 +109,7 @@ scope = "changed-crates"
 packages = "lib"
 ci_env = { CARGO_INCREMENTAL = "0" }
 timeout_s = 60
+parallel = true
 
 [[gates.fast]]
 id = "unsafe-scope"
@@ -126,6 +130,7 @@ program = "cargo-deny"
 args = ["--locked", "--offline", "--format", "json", "--color", "never", "--log-level", "info", "check", "licenses", "bans", "sources"]
 tool = "cargo-deny"
 timeout_s = 120
+parallel = true
 note = "cargo-deny on licences, bans and sources (QM-61). `--offline` keeps the run from fetching anything; the `rust-audit` step checks the advisories."
 
 [[gates.full]]

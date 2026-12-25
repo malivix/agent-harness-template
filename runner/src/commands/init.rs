@@ -291,7 +291,7 @@ fn budget_line(
     Ok((total > deadline).then(|| {
         format!(
             "init: warning: the fast steps' timeout_s values sum to {total} s, over the \
-             {deadline} s deadline of verify fast; a run that plans them all may FAIL \
+             {deadline} s deadline of harness verify; a run that plans them all may FAIL \
              with timeouts. Lower timeout_s in harness/gates.toml, or move steps to the full tier"
         )
     }))

@@ -28,6 +28,7 @@ fn step(id: &str) -> Step {
         report_only: false,
         pre_commit: crate::config::gates::PreCommit::Skip,
         reuse: crate::config::gates::PassReuse::Allowed,
+        overlap: crate::config::gates::Overlap::Never,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),

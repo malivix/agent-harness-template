@@ -954,6 +954,7 @@ mod tests {
     #[test]
     fn base_args_forward_the_run() {
         let options = Options {
+            form: crate::commands::verify::Form::Tier,
             tier: Tier::Full,
             staged: false,
             ci: true,

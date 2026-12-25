@@ -116,8 +116,12 @@ fn parses_every_flag() {
 #[test]
 fn bad_command_lines_are_usage() {
     for words in [
-        &[][..],
-        &["slow"][..],
+        &["--ci"][..],
+        &["test", "--ci"][..],
+        &["--shard", "1/2"][..],
+        &["--from-base"][..],
+        &["--staged", "fast"][..],
+        &["fast", "slow"][..],
         &["fast", "--nope"][..],
         &["fast", "--step"][..],
         &["fast", "--step", "--ci"][..],
@@ -125,6 +129,18 @@ fn bad_command_lines_are_usage() {
         let error = parse_options(&args(words)).unwrap_err();
         assert_eq!(error.exit_code(), ExitCode::Usage, "{words:?}");
     }
+}
+
+/// With no tier, each word is a step of any tier.
+#[test]
+fn a_command_without_a_tier_names_steps() {
+    let whole = parse_options(&[]).unwrap();
+    assert!(whole.form == Form::One && !whole.partial() && !whole.names_steps());
+    let named = parse_options(&args(&["test", "--rerun", "clippy", "--step", "fast"])).unwrap();
+    assert_eq!(named.filter, ["test", "clippy", "fast"]);
+    assert!(named.partial() && named.names_steps());
+    let tier = parse_options(&args(&["fast", "--step", "test"])).unwrap();
+    assert!(tier.form == Form::Tier && !tier.names_steps());
 }
 
 /// `--skip` and `--shard` parse; `--step` with `--skip`, a second `--shard` and a shard
@@ -228,6 +244,7 @@ fn program_step_without_parser_is_config() {
         report_only: false,
         pre_commit: crate::config::gates::PreCommit::Skip,
         reuse: crate::config::gates::PassReuse::Allowed,
+        overlap: crate::config::gates::Overlap::Never,
         parse: crate::config::gates::ParseSpec::NONE,
         dir: None,
         uses: Vec::new(),
@@ -396,6 +413,7 @@ fn check_step(id: &str, verdict: Verdict) -> PlannedStep {
             report_only: false,
             pre_commit: crate::config::gates::PreCommit::Skip,
             reuse: crate::config::gates::PassReuse::Allowed,
+            overlap: crate::config::gates::Overlap::Never,
             parse: crate::config::gates::ParseSpec::NONE,
             dir: None,
             uses: Vec::new(),

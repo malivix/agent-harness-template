@@ -51,6 +51,7 @@ measure = "QM-01"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff.format", "ruff.toml#format", ".ruff.toml#format"]
 timeout_s = 15
+parallel = true
 pre_commit = true
 
 # QM-05: ruff lint findings, one line each. The project's ruff settings decide the rules.
@@ -65,6 +66,7 @@ measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["new", "pyproject.toml#tool.ruff", "ruff.toml", ".ruff.toml"]
 timeout_s = 30
+parallel = true
 
 # QM-05: in code that was there before the harness and has no ruff settings, only what is
 # broken: syntax errors, undefined names and comparisons that never hold. ruff's default style
@@ -80,6 +82,7 @@ measure = "QM-05"
 when_changed = ["**/*.py", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 uses = ["!new", "!pyproject.toml#tool.ruff", "!ruff.toml", "!.ruff.toml"]
 timeout_s = 30
+parallel = true
 
 # Security faults that Ruff finds without a new tool: eval, exec, pickle, a shell with user
 # text, unsafe YAML, no certificate check, SQL from strings, hidden text direction. A report,
@@ -96,6 +99,7 @@ pattern = '^(?P<path>.+?):(?:cell \d+:)?(?P<line>\d+):\d+: (?P<msg>.+)$'
 measure = "QM-05.security"
 when_changed = ["**/*.py", "**/*.ipynb", "pyproject.toml", "ruff.toml", ".ruff.toml"]
 timeout_s = 15
+parallel = true
 
 # QM-05 (type part): mypy errors. Proposed: the catalogue has no type-check row; type errors are
 # build diagnostics, as they are inside the rust pack's clippy row. Code that was there before
@@ -110,6 +114,7 @@ measure = "QM-05"
 when_changed = ["**/*.py", "**/*.pyi", "pyproject.toml", "uv.lock", "mypy.ini", ".mypy.ini"]
 uses = ["new", "pyproject.toml#tool.mypy", "mypy.ini", ".mypy.ini"]
 timeout_s = 60
+parallel = true
 
 # QM-38: failed tests, from the JUnit report pytest writes. No `tool`, so the project's own
 # copy in .venv runs, which sees its packages. With none there, the pinned copy below runs,
@@ -122,6 +127,7 @@ parser = "junit"
 report = "{{unit}}/.harness/out/pytest.xml"
 measure = "QM-38"
 timeout_s = 75
+parallel = true
 when_changed = ["**", "!**/*.md"]
 
 # QM-64: advisories on a fresh database; needs the network, so CI only, report.

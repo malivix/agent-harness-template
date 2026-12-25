@@ -49,7 +49,7 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
 
    ```sh
    harness tools install --tier fast
-   harness verify fast
+   harness verify
    ```
 
 6. Complete the installation:
@@ -59,10 +59,10 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
    harness sync --check
    harness tools install
    harness doctor
-   harness verify full
+   harness verify
    ```
 
-Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. A full run does not cover every fast step.
+Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. The line `Only CI runs:` names the steps that your pull request checks.
 
 ### A project with its own files
 
@@ -83,9 +83,9 @@ An unresolved `.harness-new` copy of a workflow fails the `generated-drift` chec
 flowchart LR
     task[Task] --> tree[harness workon]
     tree --> edit[Test and edit]
-    edit --> fast[harness verify fast]
-    fast -->|fails| edit
-    fast --> pr[Pull request]
+    edit --> verify[harness verify]
+    verify -->|fails| edit
+    verify --> pr[Pull request]
     pr --> ci[CI: required]
     pr --> review[Independent review]
     ci -->|fails| edit
@@ -97,8 +97,9 @@ flowchart LR
 | Need | Command or rule |
 | --- | --- |
 | Start a change | `harness workon feat/<name>`. At a multi-repo root, put `<repo>` first. Without Git, work in place. |
-| Repeat one failed step | `harness verify fast --step <id>` |
-| Doubt a reused pass | `harness verify fast --rerun` |
+| Check the change | `harness verify`. Its last lines give the result, the time against the 60 s target, the slowest step and what only CI runs. |
+| Run some steps, also those of CI | `harness verify <step>...` |
+| Doubt a reused pass | `harness verify --rerun` |
 | Commit, review and merge | The skill [ship-a-change](../../template/.agents/skills/ship-a-change/SKILL.md) |
 | Who decides, and which small changes need no review | [Autonomy tiers](../../template/docs/standards/agent-conduct.md#autonomy-tiers) |
 | A decision for the owner | Add it to the [owner queue](../../template/docs/owner-queue.md#how-to-add-an-item) and continue other work. |
@@ -121,7 +122,7 @@ To change one, use the [two pull requests of section 5](#5-the-owners-job). A `h
 
 ```sh
 harness workon feat/<name>
-harness verify fast
+harness verify
 jj commit <files> -m "<message>"
 jj bookmark set feat/<name> -r @- && jj git push -b feat/<name>
 gh pr create --head feat/<name>
@@ -269,7 +270,7 @@ Add custom labels to the actionlint configuration.
 | `py-test` omits a package that uses the changed code | Check `testpaths`. Run each affected test by its full ID: `.venv/bin/python -m pytest -v "$test_id"`. |
 | Python passes after a restore or a rapid edit | Old bytecode can give a false pass. Set `PYTHONPYCACHEPREFIX` to a new empty folder. |
 | History checks show `SKIP` | There is no merge base, or no Git. Without Git, each tier compares with its own last complete pass. |
-| You want a Git hook | In `.git/hooks`, run `harness verify fast --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
+| You want a Git hook | In `.git/hooks`, run `harness verify --staged --pre-commit`: the built-in checks and the steps with `pre_commit = true`. |
 | A tracked file is missing | `git --literal-pathspecs checkout-index -- "$file"` restores the staged version. Edits that you never staged are lost. |
 
 `harness --help` lists the commands. `harness <command> --help` gives the options.

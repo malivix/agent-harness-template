@@ -138,7 +138,7 @@ mod tests {
     fn each_command_prints_its_usage_for_help() {
         let verify = run(&args(&["verify", "--help"])).unwrap();
         assert_eq!(verify.code, ExitCode::Success);
-        assert!(verify.lines[0].starts_with("usage: cargo xtask verify <fast|full|scheduled>"));
+        assert!(verify.lines[0].starts_with("usage: cargo xtask verify [<step>...]"));
         assert_eq!(
             run(&args(&["doctor", "-h"])).unwrap().lines,
             [doctor::USAGE]

@@ -1,4 +1,4 @@
-//! `harness verify <tier>` at a multi-repo workspace root (design D-4).
+//! `harness verify` at a multi-repo workspace root (design D-4).
 //!
 //! The run reads `harness/workspace.toml`, finds the repos that changed and runs each one's own
 //! `verify` in process, with that repo's `harness/project.toml`, `gates.toml` and
@@ -31,7 +31,7 @@ use crate::workspace::{RepoAt, Workspace};
 use crate::{git, snapshot};
 
 /// The usage of the workspace form.
-const USAGE: &str = "usage: harness verify <fast|full|scheduled> [--repo <name>]... [--all-repos] \
+const USAGE: &str = "usage: harness verify [<step>...] [--repo <name>]... [--all-repos] \
                      [other verify flags] (at a workspace root)";
 
 /// Which repos run.

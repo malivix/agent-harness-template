@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use super::{
     CrateScope, ExitCode, HarnessError, Inputs, Level, Options, PlannedStep, Report, Row, RowKind,
-    Selection, StepTime, Tier, Verdict, render, usage,
+    Rows, Selection, StepTime, Tier, Verdict, render, usage,
 };
 use super::{plan_files, read_inputs_no_vcs};
 use crate::checks::{self, CHECKS};
@@ -190,8 +190,23 @@ pub(super) fn plan(
     plan_files((root, inputs, options), files, &options.filter)
 }
 
-/// The named steps that examined nothing, each with the reason. The rows decide, since a check can
-/// skip itself after it started. A caller who names a step must not read a pass of nothing.
+/// True when `verify` always names a step here that waits for CI, because no CI runs it. Such a
+/// repo has no Git. A gates file that does not load gets a run, which says why.
+pub(super) fn waits_for_ci(root: &Path, options: &Options) -> bool {
+    let waits = |step: &Step| step.defer_to_ci && !forge_only(step);
+    let whole = !options.names_steps() && options.selection == Selection::Tier;
+    whole
+        && GatesFile::load(root).map_or(true, |file| file.fast.iter().chain(&file.full).any(waits))
+}
+
+/// True for the check that reads approvals on a forge.
+fn forge_only(step: &Step) -> bool {
+    matches!(&step.action, Action::Check(id) if id == "protected-diff")
+}
+
+/// The named steps that examined nothing or did not finish, each with the reason. The rows decide,
+/// since a check can skip itself after it started. A caller who names a step must not read a pass
+/// of nothing. A gate run fails on some of these rows, and those need no second line.
 pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) -> Option<String> {
     if !options.names_steps() {
         return None;
@@ -205,16 +220,23 @@ pub(super) fn not_run(options: &Options, planned: &[PlannedStep], rows: &[Row]) 
     for id in options.filter.iter().filter(|id| seen.insert(*id)) {
         let idle =
             |row: &Row| matches!(row.kind, RowKind::Skip | RowKind::Defer | RowKind::GateDiff);
+        let open = |row: &&Row| {
+            let open = row.did_not_finish || row.kind == RowKind::Unknown;
+            of(row, id) && open && (options.rows == Rows::ReportOnly || !row.kind.fails())
+        };
+        let unfinished = rows.iter().find(open);
         let mut own = rows.iter().filter(|row| of(row, id));
-        if own.any(|row| !idle(row)) {
+        if unfinished.is_none() && own.any(|row| !idle(row)) {
             continue;
         }
         let removed =
             |entry: &PlannedStep| entry.step.id == *id && entry.verdict == Verdict::Removed;
-        let skipped = rows
-            .iter()
-            .find(|row| of(row, id) && row.kind == RowKind::Skip);
-        let why = if let Some(line) = skipped.and_then(|row| row.lines.first()) {
+        let skipped = || {
+            let mut rows = rows.iter();
+            rows.find(|row| of(row, id) && row.kind == RowKind::Skip)
+        };
+        let shown = unfinished.or_else(skipped);
+        let why = if let Some(line) = shown.and_then(|row| row.lines.first()) {
             line.as_str()
         } else if planned.iter().any(removed) {
             "this branch removed it"
@@ -292,8 +314,6 @@ pub(super) fn left_out(
             Verdict::Skip(_) | Verdict::Defer | Verdict::CiUnavailable => !has_ci,
         })
     };
-    let forge_only =
-        |step: &Step| matches!(&step.action, Action::Check(id) if id == "protected-diff");
     let ids: Vec<String> = rest
         .into_iter()
         .filter(|entry| matches!(entry.verdict, Verdict::Run | Verdict::Lost(_)))

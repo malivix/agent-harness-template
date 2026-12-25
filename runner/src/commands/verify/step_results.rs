@@ -68,6 +68,7 @@ mod tests {
     fn make_row(id: &str, kind: RowKind) -> Row {
         Row {
             report_findings: None,
+            did_not_finish: false,
             id: id.to_owned(),
             kind,
             lines: vec!["private detail".to_owned()],

@@ -251,6 +251,7 @@ pub(super) fn record(
         id: "merge-base".to_owned(),
         kind: RowKind::Fail,
         report_findings: None,
+        did_not_finish: false,
         lines: vec![
             reason,
             "fix: inspect the merge-base run in the CI log".to_owned(),

@@ -72,6 +72,8 @@ struct Section {
     code: ExitCode,
     ran: bool,
     advisory: bool,
+    /// The steps without a result.
+    not_run: Option<String>,
 }
 
 /// Runs the workspace form at `root`.
@@ -114,7 +116,8 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<Report, HarnessError> 
                 // Only `verify full` moves the snapshot of the full tier.
                 || options.form == super::Form::One
                     && !checkout.git
-                    && changed(&checkout, Tier::Full).unwrap_or(true);
+                    && (changed(&checkout, Tier::Full).unwrap_or(true)
+                        || super::one::waits_for_ci(&checkout.dir, &options));
             let section = if wanted {
                 run_repo(&checkout, &options, &vars)
             } else if main {
@@ -179,6 +182,7 @@ fn skipped(repo: &RepoAt, why: &str) -> Section {
         code: ExitCode::Success,
         ran: false,
         advisory: false,
+        not_run: None,
     }
 }
 
@@ -200,7 +204,8 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
         format!("{start}{}{command}", super::one::NO_CI)
     };
     match result {
-        Ok(report) => Section {
+        Ok(super::Outcome { report, not_run }) => Section {
+            not_run,
             advisory: report
                 .lines
                 .last()
@@ -214,6 +219,7 @@ fn run_repo(repo: &RepoAt, options: &Options, vars: &[(OsString, OsString)]) -> 
             code: worst(ExitCode::Failed, error.exit_code()),
             ran: true,
             advisory: false,
+            not_run: None,
         },
     }
 }
@@ -245,11 +251,7 @@ fn render(sections: &[(String, Section)]) -> Report {
         if section.advisory {
             advisory.push(name.clone());
         }
-        if section
-            .lines
-            .iter()
-            .any(|line| line.starts_with("INCOMPLETE in "))
-        {
+        if section.not_run.is_some() {
             incomplete.push(name.clone());
         }
         ran += usize::from(section.ran);
@@ -305,6 +307,7 @@ mod tests {
             code,
             ran: true,
             advisory: last.contains("advisory"),
+            not_run: None,
         }
     }
 

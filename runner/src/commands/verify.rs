@@ -91,6 +91,9 @@ mod step_results;
 mod step_time;
 pub use step_time::StepTime;
 
+mod outcome;
+use outcome::Outcome;
+
 mod run_result;
 pub use run_result::RunResult;
 
@@ -342,7 +345,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
     {
         return base_run::run(&root, &options, pr, &vars, started);
     }
-    run_recorded(&root, &options, &vars, started)
+    run_recorded(&root, &options, &vars, started).map(|done| done.report)
 }
 
 /// What the run reads before it plans.
@@ -747,7 +750,7 @@ fn run_in(
     vars: &[(OsString, OsString)],
     started: Instant,
 ) -> Result<Report, HarnessError> {
-    run_with_main(root, options, vars, started, &mut None)
+    run_with_main(root, options, vars, started, &mut None).map(|done| done.report)
 }
 
 /// Keep the resolved checkout for the error record even when a step fails.
@@ -757,18 +760,18 @@ fn run_recorded(
     options: &Options,
     vars: &[(OsString, OsString)],
     started: Instant,
-) -> Result<Report, HarnessError> {
+) -> Result<Outcome, HarnessError> {
     let mut main = None;
     let done = if options.rows == Rows::ReportOnly {
-        run_in(root, options, vars, started)
+        run_with_main(root, options, vars, started, &mut None)
     } else {
         run_with_main(root, options, vars, started, &mut main).inspect_err(|error| {
             ledger_rows::record_error(root, main.as_deref(), options.tier, error, vars);
         })
     };
-    done.map(|mut report| {
-        report.lines.splice(0..0, crate::jj::warning(root));
-        report
+    done.map(|mut done| {
+        done.report.lines.splice(0..0, crate::jj::warning(root));
+        done
     })
 }
 
@@ -778,7 +781,7 @@ fn run_with_main(
     vars: &[(OsString, OsString)],
     started: Instant,
     main: &mut Option<PathBuf>,
-) -> Result<Report, HarnessError> {
+) -> Result<Outcome, HarnessError> {
     options.check_pr(source)?;
     let staged = (options.staged && source.join(".git").exists())
         .then(|| git::staged::Snapshot::new(source))
@@ -789,10 +792,9 @@ fn run_with_main(
     let inputs = inputs;
     let merge_base = inputs.merge_base.as_deref();
     let Some(filter) = run_filter(options, &inputs) else {
-        return Ok(Report {
-            lines: vec![NO_BASE_STEP.to_owned()],
-            code: ExitCode::Success,
-        });
+        let (lines, code) = (vec![NO_BASE_STEP.to_owned()], ExitCode::Success);
+        let (report, not_run) = (Report { lines, code }, None);
+        return Ok(Outcome { report, not_run });
     };
     let mut planned = with_shard(plan_run(root, &inputs, options, &filter)?, options.shard)?;
     mark_unavailable(&mut planned, inputs.place, vars);
@@ -850,14 +852,15 @@ fn run_with_main(
         report_steps: &options.core_reports,
         reuse: reuse.as_ref(),
     };
-    let report = execute_plan(
+    let mut done = execute_plan(
         &run,
         &records,
         options,
         &inputs,
         (measured, staged.as_ref()),
     )?;
-    Ok(with_kept_passes(report, reuse))
+    done.report = with_kept_passes(done.report, reuse);
+    Ok(done)
 }
 
 /// The run says what it found also when its passes cannot be written.
@@ -894,7 +897,7 @@ fn execute_plan(
     options: &Options,
     inputs: &Inputs,
     (measured, staged): ((Option<String>, bool), Option<&git::staged::Snapshot>),
-) -> Result<Report, HarnessError> {
+) -> Result<Outcome, HarnessError> {
     let expanded = per_unit::split(run);
     let over = over_budget(run.deadline, &expanded);
     let links = if options.ci && options.tier == Tier::Scheduled && options.rows == Rows::Gate {
@@ -909,8 +912,13 @@ fn execute_plan(
         options.check_pr(records.root)?;
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
-        let (lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
-        return Ok(with_forgotten(Report { lines, code }, forgotten.err()));
+        let not_run = one::not_run(options, run.planned, &result.rows);
+        let (mut lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
+        if let (Some(note), Some(last)) = (&not_run, lines.last_mut()) {
+            *last = format!("INCOMPLETE. {note} {last}");
+        }
+        let report = with_forgotten(Report { lines, code }, forgotten.err());
+        return Ok(Outcome { report, not_run });
     }
     let mut rows = result.rows;
     rows.extend(unchecked_row(run.root, options, inputs, &rows)?);
@@ -919,6 +927,7 @@ fn execute_plan(
     {
         rows.push(Row {
             report_findings: None,
+            did_not_finish: false,
             id: "staged".to_owned(),
             kind: RowKind::Unknown,
             lines: vec![
@@ -963,13 +972,14 @@ fn execute_plan(
             options,
             (run.planned, ci_is_down(inputs.place, run.parent_env)),
         )?;
-        let open = (not_run, left_out);
+        let open = (not_run.clone(), left_out);
         one::add_scorecard(&mut report, run.started.elapsed(), &result.walls, open);
     }
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {
         render::before_totals(&mut report.lines, statuses.into_iter());
     }
-    Ok(with_forgotten(report, forgotten.and_then(Result::err)))
+    let report = with_forgotten(report, forgotten.and_then(Result::err));
+    Ok(Outcome { report, not_run })
 }
 
 /// `report` with a note when the pass of a failed step could not be removed.
@@ -1386,6 +1396,7 @@ fn as_report(row: Row) -> Row {
             let summary = row.lines.first().map_or("", String::as_str);
             Row {
                 report_findings: None,
+                did_not_finish: false,
                 lines: vec![format!("was {}: {summary}", kind.label())],
                 kind: RowKind::Report,
                 id: row.id,
@@ -1710,6 +1721,7 @@ fn reused(
             id: step.id.clone(),
             kind: RowKind::Pass,
             report_findings: None,
+            did_not_finish: false,
             lines: vec![summary],
         },
         time: StepTime {

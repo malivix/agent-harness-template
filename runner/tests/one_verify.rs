@@ -333,6 +333,68 @@ timeout_s = 30
         }
     }
 
+    /// The tool of a report-only step broke. Its row fails no run, and it is no pass either.
+    #[test]
+    fn a_named_report_that_did_not_finish_gives_no_pass() {
+        let root = project();
+        let quality = std::fs::read_to_string(root.join("harness/quality.toml")).unwrap();
+        let quality = quality.replacen("stage = \"gate\"", "stage = \"report\"", 1);
+        write(&root, "harness/quality.toml", &quality);
+        let report = "parser = \"exit-code\"\npattern = \"^Found: (?P<msg>.+)$\"\n\
+                      report_only = true";
+        let with = |command: &str| {
+            let gates = GATES.replacen("echo lint >> .harness/runs", command, 1);
+            let gates = gates.replacen("parser = \"exit-code\"", report, 1);
+            write(&root, "harness/gates.toml", &gates);
+        };
+        with("echo no network; exit 1");
+        for args in [&["lint"][..], &["lint", "--report-only"]] {
+            let (code, text, _) = verify(&root, args);
+            assert_eq!(code, Some(0), "{text}");
+            assert!(
+                text.contains("INCOMPLETE")
+                    && text.contains("Not run: lint (DID NOT FINISH")
+                    && !text.contains("PASS in"),
+                "{text}"
+            );
+        }
+        // A finding is a result.
+        with("echo Found: one; exit 1");
+        let (_, found, _) = verify(&root, &["lint"]);
+        assert!(
+            found.contains("PASS in") && !found.contains("Not run"),
+            "{found}"
+        );
+        // A tier keeps its output.
+        with("echo no network; exit 1");
+        let (code, tier, _) = verify(&root, &["fast", "--step", "lint", "--report-only"]);
+        assert_eq!(code, Some(0), "{tier}");
+        assert!(
+            !tier.contains("INCOMPLETE") && !tier.contains("Not run"),
+            "{tier}"
+        );
+    }
+
+    /// `--report-only` fails no run, so its last line must name what gave no result.
+    #[test]
+    fn a_report_only_run_names_a_step_without_a_result() {
+        let root = project();
+        let skipped = "Not run: generated-drift (no harness/policy.toml";
+        let (code, text, _) = verify(&root, &["generated-drift", "--report-only"]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(
+            text.contains(skipped) && text.contains("INCOMPLETE"),
+            "{text}"
+        );
+        let gates = GATES.replacen("program = \"sh\"", "program = \"no-such-tool\"", 1);
+        write(&root, "harness/gates.toml", &gates);
+        let (_, absent, _) = verify(&root, &["lint", "--report-only"]);
+        assert!(absent.contains("INCOMPLETE. Not run: lint ("), "{absent}");
+        write(&root, "harness/gates.toml", GATES);
+        let (_, ran, _) = verify(&root, &["lint", "--report-only"]);
+        assert!(!ran.contains("INCOMPLETE"), "{ran}");
+    }
+
     /// CI is down, so it is no help to say that only CI runs the rest.
     #[test]
     fn an_outage_of_ci_gives_the_command() {

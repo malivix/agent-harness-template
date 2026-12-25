@@ -477,6 +477,7 @@ fn removed_step_prints_only_its_gate_diff_row() {
 fn report_only_rows_never_fail() {
     let row = |kind: RowKind, summary: &str| Row {
         report_findings: None,
+        did_not_finish: false,
         id: "demo".to_owned(),
         kind,
         lines: vec![summary.to_owned(), "detail".to_owned()],
@@ -2144,6 +2145,7 @@ fn ledger_failures_and_summary_share_one_lock_budget() {
     };
     let rows = [RowKind::Fail, RowKind::Unknown].map(|kind| Row {
         report_findings: None,
+        did_not_finish: false,
         id: format!("check-{kind:?}"),
         kind,
         lines: vec!["failed".to_owned()],
@@ -2187,6 +2189,7 @@ fn a_failure_record_holds_the_first_finding() {
     ]
     .map(|lines| Row {
         report_findings: None,
+        did_not_finish: false,
         id: "step".to_owned(),
         kind: RowKind::Fail,
         lines: lines.iter().map(|line| (*line).to_owned()).collect(),

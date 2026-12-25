@@ -131,6 +131,8 @@ mod tests {
         let (home, root) = setup();
         first_report_has_a_section_per_repo(&home, &root);
         the_command_for_the_rest_names_its_repo(&home, &root);
+        a_step_that_waits_for_ci_is_named_after_a_full_run(&home, &root);
+        a_step_without_a_result_gives_no_pass(&home, &root);
         let tree = workon_makes_a_worktree_of_the_git_repo_only(&home, &root);
         a_failing_commit_fails_its_worktree_twice(&home, &root, &tree);
         ledger_holds_both_failures(&root);
@@ -169,6 +171,45 @@ mod tests {
         std::fs::write(&gates, old).unwrap();
         let (_, idle) = harness(home, root, &["verify", "nosuch", "--repo", "repo-a"]);
         assert!(idle.contains("unknown step `nosuch`"), "{idle}");
+    }
+
+    /// `verify full` moves the snapshot and leaves the step to a CI that this repo does not have.
+    fn a_step_that_waits_for_ci_is_named_after_a_full_run(home: &Path, root: &Path) {
+        let gates = root.join("repo-b/harness/gates.toml");
+        let old = std::fs::read_to_string(&gates).unwrap();
+        let audit = "\n[[fast]]\nid = \"audit\"\nprogram = \"true\"\nparser = \"exit-code\"\n\
+                     measure = \"QM-01\"\ntimeout_s = 30\ndefer_to_ci = true\n";
+        std::fs::write(&gates, format!("{old}{audit}")).unwrap();
+        for args in [&["verify"][..], &["verify", "full"], &["verify"]] {
+            let (done, text) = harness(home, root, args);
+            assert_eq!(done.status.code(), Some(0), "{text}");
+            let named = text.contains(" audit` in ");
+            assert_eq!(named, args.len() == 1, "{args:?}: {text}");
+        }
+        std::fs::write(&gates, &old).unwrap();
+        // With no such step, a full run leaves nothing open.
+        for args in [&["verify"][..], &["verify", "full"]] {
+            harness(home, root, args);
+        }
+        let (_, idle) = harness(home, root, &["verify"]);
+        assert!(idle.contains("SKIP  repo-b (unchanged)"), "{idle}");
+    }
+
+    fn a_step_without_a_result_gives_no_pass(home: &Path, root: &Path) {
+        let gates = root.join("repo-b/harness/gates.toml");
+        let old = std::fs::read_to_string(&gates).unwrap();
+        let broken = old.replacen("program = \"python3\"", "program = \"no-such-tool\"", 1);
+        std::fs::write(&gates, broken).unwrap();
+        let step = ["verify", "compile", "--repo", "repo-b", "--report-only"];
+        let (done, text) = harness(home, root, &step);
+        assert_eq!(done.status.code(), Some(0), "{text}");
+        assert!(
+            text.contains("workspace: INCOMPLETE; 1 of 1 repos ran; incomplete: repo-b"),
+            "{text}"
+        );
+        std::fs::write(&gates, old).unwrap();
+        let (_, ran) = harness(home, root, &step);
+        assert!(ran.contains("workspace: PASS"), "{ran}");
     }
 
     fn workon_makes_a_worktree_of_the_git_repo_only(home: &Path, root: &Path) -> PathBuf {

@@ -1,16 +1,24 @@
-//! `harness stats [--since YYYY-MM-DD]`: quality and speed, from local Git history and the
-//! runner's own records. A report only: a number that decides a merge gets gamed.
+//! `harness stats [--since YYYY-MM-DD]`: five numbers on quality, attention, cost and speed, each
+//! beside the period before. A report only: a number that decides a merge gets gamed.
 //!
-//! Read the two together: a shorter wait can come from a check that is gone. A rate below
-//! [`MIN_N`] cases prints "not enough data".
+//! It reads Git history, the runner's own records and the session files of Claude Code. A rate
+//! below [`MIN_N`] cases prints "not enough data".
 
+mod sessions;
+
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 
 use super::Report;
+use crate::checks::{duplicates::code::PATTERNS, test_integrity};
+use crate::clock::utc_time;
+use crate::config::project::Commits;
 use crate::exit::{ExitCode, HarnessError};
-use crate::ledger::Line;
+use crate::trailers;
+use sessions::Sessions;
 
 /// The smallest sample a rate is printed for.
 const MIN_N: usize = 10;
@@ -19,91 +27,218 @@ const MIN_N: usize = 10;
 /// 7 days here, 22 of 24 came in the first 3.
 const FIX_WINDOW: u64 = 3 * DAY;
 
-/// A fix that replaces fewer lines of a change rarely repairs it.
+/// A fix that replaces fewer lines of a change rarely repairs it. The change must also have written
+/// a quarter of all lines that the fix replaced: of 14 pairs below that here, 8 were unrelated.
 const MIN_LINES: usize = 3;
 const DAY: u64 = 24 * 60 * 60;
+
+/// Claude Code deletes a session file that nobody used for this number of days.
+const KEPT: u64 = 30;
+
+/// The length of a period in days. Two of them fit into [`KEPT`].
+const PERIOD: u64 = 14;
 
 pub(super) const USAGE: &str = "usage: harness stats [--since <YYYY-MM-DD>]";
 
 /// Runs the command.
 pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
-    let since = match args {
-        [] => None,
-        [flag, date] if flag == "--since" => Some(date.as_str()),
-        _ => return Err(HarnessError::Usage(USAGE.to_owned())),
+    let now = crate::clock::now();
+    let usage = || HarnessError::Usage(USAGE.to_owned());
+    let start = match args {
+        [] => now - PERIOD * DAY,
+        [flag, date] if flag == "--since" => day(date, now).ok_or_else(usage)?,
+        _ => return Err(usage()),
+    };
+    let periods = Periods {
+        starts: [start, start.saturating_sub(now - start)].map(utc_time),
+        kept: utc_time(now - KEPT * DAY),
     };
     let root = super::ledger_cmd::here()?;
-    let lines: Vec<Line> = crate::ledger::read_all(&root)
-        .into_iter()
-        .filter(|line| line.kind == "run")
-        .filter(|line| since.is_none_or(|since| line.entry.ts.as_str() >= since))
-        .collect();
+    let mut waits = [Vec::new(), Vec::new()];
+    crate::ledger::visit_kind(&root, "run", |_, entry| {
+        if let ("fast", Some(at), Some(ms)) = (&*entry.check, periods.of(&entry.ts), entry.wall_ms)
+        {
+            waits[at].push(ms);
+        }
+    });
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
     let mut merged = Merged::default();
-    for repo in repos(&root) {
-        merged.add(&repo, &changes(&repo, since), crate::clock::now());
-    }
+    let sessions = std::thread::scope(|scope| {
+        let sessions = scope.spawn(|| {
+            let home = PathBuf::from(home?);
+            Some(Sessions::read(&home, &root, &periods))
+        });
+        for repo in repos(&root) {
+            merged.add(&repo, &periods, now);
+        }
+        sessions.join().ok().flatten().unwrap_or_default()
+    });
     Ok(Report {
-        lines: measures(&lines, &merged),
+        lines: scorecard(&merged, &sessions, waits, &periods),
         code: ExitCode::Success,
     })
 }
 
-/// A percentage, or "not enough data" below [`MIN_N`].
-fn share(part: usize, whole: usize) -> String {
-    if whole < MIN_N {
-        return format!("not enough data (n={whole}, need {MIN_N})");
+/// The start of the UTC day `date`, or `None` when it is no day up to `now`.
+fn day(date: &str, now: u64) -> Option<u64> {
+    let mut days = (0..=now / DAY).rev().map(|day| day * DAY);
+    days.find(|start| utc_time(*start).split('T').next() == Some(date))
+}
+
+/// The period of the report, 0, and the one of the same length before it, 1.
+#[derive(Debug)]
+struct Periods {
+    starts: [String; 2],
+    /// Session files used since this time are not deleted yet.
+    kept: String,
+}
+
+impl Periods {
+    /// The period of an RFC 3339 time in UTC.
+    fn of(&self, time: &str) -> Option<usize> {
+        self.starts.iter().position(|start| time >= start.as_str())
     }
-    format!("{} % (n={whole})", part * 100 / whole)
+}
+
+/// A value of the table, and the fraction that the trend compares.
+type Cell = (String, Option<[u64; 2]>);
+
+fn too_few(cases: usize) -> Cell {
+    (format!("not enough data (n={cases})"), None)
+}
+
+/// A percentage.
+fn share([part, whole]: [usize; 2]) -> Cell {
+    if whole < MIN_N {
+        return too_few(whole);
+    }
+    let text = format!("{} % (n={whole})", part * 100 / whole);
+    (text, Some([part as u64, whole as u64]))
+}
+
+/// An average for each merged change.
+fn average(count: u64, changes: usize) -> Cell {
+    if changes < MIN_N {
+        return too_few(changes);
+    }
+    let whole = changes as u64;
+    let text = match count / whole {
+        small @ 0..100 => format!("{small}.{} (n={changes})", count % whole * 10 / whole),
+        large => format!("{large} (n={changes})"),
+    };
+    (text, Some([count, whole]))
+}
+
+/// The median and the slowest 5 %. The trend compares the median.
+fn wait(mut waits: Vec<u64>) -> Cell {
+    if waits.len() < MIN_N {
+        return too_few(waits.len());
+    }
+    waits.sort_unstable();
+    let [median, slow] = [50, 95].map(|percent| waits[(waits.len() - 1) * percent / 100]);
+    let seconds = |ms: u64| format!("{}.{} s", ms / 1000, ms % 1000 / 100);
+    let [middle, end] = [median, slow].map(seconds);
+    let text = format!("{middle}, 5 % above {end} (n={})", waits.len());
+    (text, Some([median, 1]))
+}
+
+/// Compares two averages. Less than 20 % is no difference.
+fn by_fifth([a, n]: [u64; 2], [b, m]: [u64; 2]) -> Ordering {
+    let [now, before] = [(a, m), (b, n)].map(|(x, y)| u128::from(x) * u128::from(y));
+    if now.abs_diff(before) * 5 < before.max(1) {
+        return Ordering::Equal;
+    }
+    now.cmp(&before)
+}
+
+/// Compares two shares. A difference below two standard errors is chance.
+fn by_error([a, n]: [u64; 2], [b, m]: [u64; 2]) -> Ordering {
+    let [a, n, b, m] = [a, n, b, m].map(u128::from);
+    let (hits, all) = (a + b, n + m);
+    if (a * m).abs_diff(b * n).pow(2) * all <= 4 * hits * (all - hits) * n * m {
+        return Ordering::Equal;
+    }
+    (a * m).cmp(&(b * n))
 }
 
 /// The report lines.
-fn measures(lines: &[Line], merged: &Merged) -> Vec<String> {
-    let mut waits: Vec<u64> = lines
-        .iter()
-        .filter(|line| line.entry.check == "fast")
-        .filter_map(|line| line.entry.wall_ms)
-        .collect();
-    waits.sort_unstable();
-    let wait = if waits.len() < MIN_N {
-        share(0, waits.len())
-    } else {
-        let at = |percent: usize| {
-            waits
-                .get((waits.len() - 1) * percent / 100)
-                .map_or(0, |ms| ms / 1000)
-        };
-        format!(
-            "median {} s, slowest 5 % above {} s (n={})",
-            at(50),
-            at(95),
-            waits.len()
-        )
+fn scorecard(
+    merged: &Merged,
+    sessions: &Sessions,
+    waits: [Vec<u64>; 2],
+    periods: &Periods,
+) -> Vec<String> {
+    let used = |what: usize| {
+        [0, 1].map(|at| match &sessions.oldest {
+            None => ("not measured: no session files".to_owned(), None),
+            Some(oldest) if *oldest > periods.starts[at] => {
+                let first = oldest.split('T').next().unwrap_or_default();
+                (format!("not measured: files from {first}"), None)
+            }
+            Some(_) => match sessions.counts(at)[what] {
+                0 => ("not measured: none in the files".to_owned(), None),
+                count => average(count, merged.all[at]),
+            },
+        })
     };
-    let [changes, fixes] = [&merged.changes, &merged.fixes];
-    let mut repaired = format!(
-        "code changes repaired within 3 days of the merge: {}",
-        share(changes.repaired.len(), changes.settled)
-    );
-    if !changes.repaired.is_empty() {
-        let newest = changes.repaired.iter().rev().take(5);
-        let ids: Vec<&str> = newest
-            .map(|(_, id)| id.get(..10).unwrap_or(id.as_str()))
-            .collect();
-        repaired.push_str("; newest: ");
-        repaired.push_str(&ids.join(", "));
-    }
-    vec![
-        repaired,
-        format!(
-            "fixes that another fix changed within 3 days: {} of {}",
-            fixes.repaired.len(),
-            fixes.settled
+    let shares = |part: &[BTreeSet<_>; 2], whole: [usize; 2]| {
+        [0, 1].map(|at| share([part[at].len(), whole[at]]))
+    };
+    let [start, before] = [0, 1].map(|at| periods.starts[at].split('T').next().unwrap_or_default());
+    let mut lines = vec![format!(
+        "{:<48} | {:<36} | {:<36} | trend",
+        "number (lower is better)",
+        format!("since {start}"),
+        format!("{before} to {start}")
+    )];
+    for (name, [now, old], compare) in [
+        (
+            "1 code changes repaired within 3 days",
+            shares(&merged.repaired, merged.settled),
+            by_error as fn([u64; 2], [u64; 2]) -> Ordering,
         ),
-        format!("wait for `verify fast`, with reused and skipped steps: {wait}"),
-        "Estimates: a planned series of changes counts too. A fix that only adds lines, or \
-         replaces one or two, does not. Not measured: the owner's time and CI results."
+        ("2 typed messages per merged change", used(0), by_fifth),
+        ("3 output tokens per merged change", used(1), by_fifth),
+        (
+            "4 wait for `verify fast`, median",
+            waits.map(wait),
+            by_fifth,
+        ),
+        (
+            "5 code changes that weaken a test, not disclosed",
+            shares(&merged.weakened, merged.code),
+            by_error,
+        ),
+    ] {
+        let trend = match (now.1, old.1) {
+            (Some(one), Some(two)) => match compare(one, two) {
+                Ordering::Less => "better",
+                Ordering::Equal => "same",
+                Ordering::Greater => "worse",
+            },
+            _ => "too few",
+        };
+        lines.push(format!(
+            "{name:<48} | {:<36} | {:<36} | {trend}",
+            now.0, old.0
+        ));
+    }
+    for (name, found) in [("1", &merged.repaired), ("5", &merged.weakened)] {
+        let newest = found[0].iter().rev().take(5);
+        let ids: Vec<&str> = newest.map(|(_, id)| id.get(..10).unwrap_or(id)).collect();
+        if !ids.is_empty() {
+            lines.push(format!("Read for {name}, newest first: {}", ids.join(", ")));
+        }
+    }
+    if sessions.broken > 0 {
+        lines.push(format!("Skipped {} broken session lines.", sessions.broken));
+    }
+    lines.push(
+        "Estimates, no gate. 1 leaves out fixes. 2 and 3 count Claude Code only, in sessions \
+         started in this checkout."
             .to_owned(),
-    ]
+    );
+    lines
 }
 
 /// The checkouts to read: each Git repository of a workspace, else `root`.
@@ -123,15 +258,21 @@ fn repos(root: &Path) -> Vec<PathBuf> {
 #[derive(Debug, PartialEq, Eq)]
 struct Change {
     id: String,
-    parent: String,
+    /// The range of the branch commits, for a merge commit.
+    branch: Option<String>,
     time: u64,
     /// The subject. For a merge commit, the title of the pull request in its body.
     title: String,
-    /// The commits that the text names: `This reverts commit 1a2b3c`.
+    message: String,
+    /// The commits that the text names: `Fixes: 1a2b3c4`, `This reverts commit 1a2b3c4`.
     undone: Vec<String>,
     repair: bool,
-    /// The files that are not Markdown. A change of text alone has none.
-    code: Vec<String>,
+    /// False for a change of Markdown files alone.
+    code: bool,
+    /// The number of lines that it replaced or removed, outside Markdown.
+    replaced: usize,
+    /// How many of them each older change wrote.
+    wrote: BTreeMap<Rc<str>, usize>,
 }
 
 impl Change {
@@ -177,67 +318,116 @@ fn is_same(one: &str, two: &str) -> bool {
     }
 }
 
-/// One kind of merged code changes that are older than [`FIX_WINDOW`].
-#[derive(Debug, Default)]
-struct Group {
-    settled: usize,
-    /// Time and commit of those that a fix repaired in that time, oldest first.
-    repaired: BTreeSet<(u64, String)>,
+/// The changes that a later fix repaired in [`FIX_WINDOW`]. `changes` starts with the newest.
+fn repaired(changes: &[Change]) -> BTreeSet<&str> {
+    let mut found = BTreeSet::new();
+    for (at, fix) in changes.iter().enumerate().filter(|(_, fix)| fix.repair) {
+        let older = &changes[at + 1..];
+        let mut ids: Vec<&str> = fix.names(older).iter().map(|old| &*old.id).collect();
+        if ids.is_empty() {
+            // A revert can be one line long. It undoes the change that wrote most of its lines.
+            let least = match reverted(&fix.title) {
+                Some(_) => fix.replaced.div_ceil(2),
+                None => MIN_LINES.max(fix.replaced.div_ceil(4)),
+            };
+            let wrote = fix.wrote.iter().filter(|(_, count)| **count >= least);
+            ids = wrote.map(|(id, _)| &**id).collect();
+        }
+        let in_time = |old: &&Change| fix.time <= old.time + FIX_WINDOW;
+        let old = older.iter().filter(in_time).map(|old| old.id.as_str());
+        found.extend(old.filter(|id| ids.contains(id)));
+    }
+    found
 }
 
-/// The merged code changes of all repositories. Fixes stand apart: a planned series of small
-/// fixes changes its own lines often.
+/// The merged changes of all repositories, for each period. A set holds times and commits.
 #[derive(Debug, Default)]
 struct Merged {
-    changes: Group,
-    fixes: Group,
+    all: [usize; 2],
+    code: [usize; 2],
+    /// The code changes that are older than [`FIX_WINDOW`]. A fix is none of them: a planned
+    /// series of small fixes changes its own lines often.
+    settled: [usize; 2],
+    repaired: [BTreeSet<(u64, String)>; 2],
+    weakened: [BTreeSet<(u64, String)>; 2],
 }
 
 impl Merged {
-    fn add(&mut self, repo: &Path, changes: &[Change], now: u64) {
-        let settled: BTreeMap<&str, &Change> = changes
-            .iter()
-            .filter(|change| !change.code.is_empty() && change.time + FIX_WINDOW <= now)
-            .map(|change| (change.id.as_str(), change))
-            .collect();
-        for change in settled.values() {
-            self.group(change).settled += 1;
-        }
-        for (at, repair) in changes.iter().enumerate() {
-            if !repair.repair {
+    fn add(&mut self, repo: &Path, periods: &Periods, now: u64) {
+        let tip = tip(repo);
+        let since = &periods.starts[1];
+        let (changes, weakened) = std::thread::scope(|scope| {
+            let weakened = scope.spawn(|| weakened(repo, &tip, since));
+            (changes(repo, &tip, since), weakened.join())
+        });
+        let weakened = weakened.unwrap_or_default();
+        let repaired = repaired(&changes);
+        let project = crate::config::project::Project::load(repo).unwrap_or_default();
+        for change in &changes {
+            let Some(at) = periods.of(&utc_time(change.time)) else {
                 continue;
-            }
-            let named = repair.names(&changes[at + 1..]);
-            let ids = if named.is_empty() {
-                blamed(repo, repair)
-            } else {
-                let ids = named.iter().map(|change| change.id.clone());
-                ids.map(|id| (id, MIN_LINES)).collect()
             };
-            // A revert can be one line long. It undoes the change that wrote most of its lines.
-            let enough = match reverted(&repair.title) {
-                Some(_) if named.is_empty() => ids.values().sum::<usize>().div_ceil(2),
-                _ => MIN_LINES,
-            };
-            for (id, count) in ids {
-                if let Some(change) = settled.get(id.as_str())
-                    && count >= enough
-                    && repair.time <= change.time + FIX_WINDOW
-                {
-                    let row = (change.time, change.id.clone());
-                    self.group(change).repaired.insert(row);
+            self.all[at] += 1;
+            let row = || (change.time, change.id.clone());
+            self.code[at] += usize::from(change.code);
+            if change.code && !change.repair && change.time + FIX_WINDOW <= now {
+                self.settled[at] += 1;
+                if repaired.contains(&*change.id) {
+                    self.repaired[at].insert(row());
                 }
             }
+            if weakened.contains(&change.id) && !discloses(repo, change, &project.commits) {
+                self.weakened[at].insert(row());
+            }
         }
     }
+}
 
-    const fn group(&mut self, change: &Change) -> &mut Group {
-        if change.repair {
-            &mut self.fixes
-        } else {
-            &mut self.changes
+/// The IDs of the merged changes that weaken a test, by the logic of `test-integrity`.
+fn weakened(repo: &Path, tip: &str, since: &str) -> BTreeSet<String> {
+    let whole = ["--no-renames", "--unified=2000000", "--format=%x00%x01%H"];
+    let paths = [&["--"], PATTERNS].concat();
+    let text = log(repo, &whole, tip, since, &paths);
+    let changes: Vec<&str> = text.split("\0\u{1}").skip(1).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut found = Vec::new();
+        while let Some(change) =
+            changes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        {
+            if let Some((id, diff)) = change.split_once('\n')
+                && test_integrity::weakens(diff)
+            {
+                found.push(id.to_owned());
+            }
         }
-    }
+        found
+    };
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        let parts = workers.into_iter().filter_map(|worker| worker.join().ok());
+        parts.flatten().collect()
+    })
+}
+
+/// True when the change explains its tests with a trailer that `commits` accepts. A squash puts
+/// the messages of a branch in a row, so any line counts. A merge commit leaves them on the branch.
+fn discloses(repo: &Path, change: &Change, rules: &Commits) -> bool {
+    let range = change.branch.as_deref();
+    let branch = range.map_or_default(|range| git(repo, &["log", "--format=%B", range]));
+    let key = &rules.test_change_trailer;
+    let lines = change.message.lines().chain(branch.lines());
+    let values = lines.filter_map(|line| line.split_once(':'));
+    let values = values.filter(|(name, _)| name.eq_ignore_ascii_case(key));
+    // A trailer of more than one line stands only in the last paragraph.
+    let folded = trailers::find(&change.message, key);
+    let mut values = values
+        .map(|(_, value)| value)
+        .chain(folded.iter().map(String::as_str));
+    values.any(|value| {
+        trailers::meets_rules_with(value, rules.trailer_min_words, &rules.trailer_blocklist)
+    })
 }
 
 /// The newest commit of the default branch, else the checked-out one. A topic branch holds
@@ -252,27 +442,153 @@ fn tip(repo: &Path) -> String {
         .unwrap_or_else(|| "HEAD".to_owned())
 }
 
-/// The merged changes of `repo` since the date, newest first. None without Git.
-fn changes(repo: &Path, since: Option<&str>) -> Vec<Change> {
-    let tip = tip(repo);
-    let since = since.map(|since| format!("--since={since}T00:00:00Z"));
-    let mut args = vec![
+/// The first-parent log of `tip` with a diff for each change.
+fn log(repo: &Path, format: &[&str], tip: &str, since: &str, paths: &[&str]) -> String {
+    let since = format!("--since={since}");
+    let fixed = [
         "log",
         "--first-parent",
         "-m",
-        "--no-renames",
-        "--name-only",
-        "--format=%x00%H %P%x09%ct%x09%s%n%b%x01",
+        "-p",
+        "--root",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--inter-hunk-context=0",
+        "--submodule=short",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        &since,
     ];
-    args.extend(since.as_deref());
-    args.push(&tip);
-    git(repo, &args).split('\0').filter_map(change).collect()
+    git(repo, &[&fixed, format, &[tip], paths].concat())
+}
+
+/// The merged changes of `repo` since the time, newest first. None without Git.
+fn changes(repo: &Path, tip: &str, since: &str) -> Vec<Change> {
+    let format = "--format=%x00%x01%H %P%x09%ct%x09%s%n%b%x01";
+    let text = log(repo, &["-M", "-U0", format], tip, since, &["--"]);
+    let mut owners = Owners::default();
+    // From the oldest on: each change takes over the lines that it writes.
+    let commits = text.rsplit("\0\u{1}");
+    let mut found: Vec<Change> = commits
+        .filter_map(|commit| {
+            let (message, diff) = commit.split_once('\u{1}')?;
+            let mut change = change(message)?;
+            owners.apply(&mut change, diff);
+            Some(change)
+        })
+        .collect();
+    found.reverse();
+    found
+}
+
+/// The change that wrote each line of each file, as `git blame --first-parent` finds it, but for
+/// all files in one pass: a process for each file of each fix took 14 s here. No entry is a change
+/// before the log.
+#[derive(Debug, Default)]
+struct Owners(BTreeMap<String, Vec<Owner>>);
+
+type Owner = Option<Rc<str>>;
+
+impl Owners {
+    /// Moves on by the diff of one change, without context lines.
+    fn apply(&mut self, change: &mut Change, diff: &str) {
+        let me: Owner = Some(Rc::from(change.id.as_str()));
+        let mut lines = diff.split('\n');
+        let mut file = Lines::default();
+        while let Some(line) = lines.next() {
+            if let Some(names) = line.strip_prefix("diff --git ") {
+                file.close(&mut self.0);
+                let end = Path::new(names.trim_end_matches('"'));
+                file.text = end.extension() == Some("md".as_ref());
+                change.code |= !file.text;
+            } else if let Some(name) = line
+                .strip_prefix("rename from ")
+                .or_else(|| line.strip_prefix("--- a/"))
+            {
+                let name = name.trim_end_matches('\t');
+                file.old = self.0.remove(name).unwrap_or(file.old);
+            } else if let Some(name) = line
+                .strip_prefix("rename to ")
+                .or_else(|| line.strip_prefix("+++ b/"))
+            {
+                name.trim_end_matches('\t').clone_into(&mut file.name);
+            } else if let Some([start, gone, added]) = hunk(line) {
+                let owners = file.replace(start, gone, added, &me);
+                if !file.text {
+                    change.replaced += gone;
+                    let mut count = |owner| *change.wrote.entry(owner).or_default() += 1;
+                    owners.into_iter().flatten().for_each(&mut count);
+                }
+                // The text of the lines can look like a header. A note on a missing line break
+                // starts with a backslash.
+                let text = lines.by_ref().filter(|text| !text.starts_with('\\'));
+                text.take(gone + added).for_each(drop);
+            }
+        }
+        file.close(&mut self.0);
+    }
+}
+/// The lines of one file while a diff changes them.
+#[derive(Debug, Default)]
+struct Lines {
+    name: String,
+    /// True for Markdown.
+    text: bool,
+    old: Vec<Owner>,
+    new: Vec<Owner>,
+    /// How many of the old lines are done.
+    done: usize,
+}
+
+impl Lines {
+    /// Replaces the old lines from number `start` on, and returns who wrote them.
+    fn replace(&mut self, start: usize, gone: usize, added: usize, me: &Owner) -> Vec<Owner> {
+        // Without old lines, `start` is the line before the new ones.
+        let start = if gone == 0 {
+            start
+        } else {
+            start.saturating_sub(1)
+        };
+        self.keep(start);
+        self.done += gone;
+        self.new.extend(std::iter::repeat_n(me.clone(), added));
+        (start..start + gone)
+            .map(|at| self.old.get(at).cloned().flatten())
+            .collect()
+    }
+
+    fn keep(&mut self, end: usize) {
+        let kept = (self.done..end).map(|at| self.old.get(at).cloned().flatten());
+        self.new.extend(kept);
+        self.done = self.done.max(end);
+    }
+
+    /// Stores the new lines under the new name. A deleted file has none.
+    fn close(&mut self, files: &mut BTreeMap<String, Vec<Owner>>) {
+        self.keep(self.old.len());
+        let done = std::mem::take(self);
+        if !done.name.is_empty() {
+            files.insert(done.name, done.new);
+        }
+    }
+}
+
+/// The first old line, the number of old lines and the number of new lines of a hunk header, such
+/// as `@@ -12,3 +12,4 @@`.
+fn hunk(line: &str) -> Option<[usize; 3]> {
+    let (old, new) = line.strip_prefix("@@ -")?.split_once(" +")?;
+    let count = |range: &str| match range.split_once(',') {
+        Some((_, count)) => count.parse().ok(),
+        None => Some(1),
+    };
+    let start = old.split(',').next()?.parse().ok()?;
+    Some([start, count(old)?, count(new.split(' ').next()?)?])
 }
 
 /// Reads one commit of the log. A merge commit has the title of the pull request in its body, or
 /// only the name of the branch, such as `Merge branch 'fix/total'`.
-fn change(text: &str) -> Option<Change> {
-    let (message, files) = text.split_once('\u{1}')?;
+fn change(message: &str) -> Option<Change> {
     let mut lines = message.lines().filter(|line| !line.trim().is_empty());
     let mut head = lines.next()?.splitn(3, '\t');
     let (mut ids, time, subject) = (head.next()?.split(' '), head.next()?, head.next()?);
@@ -287,80 +603,44 @@ fn change(text: &str) -> Option<Change> {
         "Merge branch",
         "Merge remote-tracking",
     ];
-    let is_merge = subject.starts_with("Merged in ")
-        || (ids.next().is_some() && generated.iter().any(|start| subject.starts_with(start)));
-    let undone = message
-        .split("This reverts commit ")
-        .skip(1)
-        .filter_map(|after| after.split(|end: char| !end.is_ascii_hexdigit()).next())
-        .filter(|commit| commit.len() >= 7);
-    let title = lines.next().filter(|_| is_merge).unwrap_or(subject);
+    let is_merge = ids.next().is_some();
+    let has_branch = subject.starts_with("Merged in ")
+        || (is_merge && generated.iter().any(|start| subject.starts_with(start)));
+    let commit = |after: &str| {
+        let named = after.split(|end: char| !end.is_ascii_hexdigit()).next()?;
+        (named.len() >= 7).then(|| named.to_owned())
+    };
+    let fixes = message
+        .lines()
+        .filter_map(|line| line.strip_prefix("Fixes: "));
+    let mut undone: Vec<String> = fixes.filter_map(commit).collect();
+    let has_fixes = !undone.is_empty();
+    undone.extend(
+        message
+            .split("This reverts commit ")
+            .skip(1)
+            .filter_map(commit),
+    );
+    let title = lines.next().filter(|_| has_branch).unwrap_or(subject);
     let kind = title.split(|end: char| !end.is_ascii_alphabetic()).next();
     // `fix/total`, and with the owner of a fork `someone/fix/total`.
     let branch = |name: &str| name.split('/').rev().skip(1).any(is_fix);
     let repair = kind.is_some_and(is_fix)
         || reverted(title).is_some()
-        || (is_merge && !title.contains(": ") && subject.split([' ', '\'']).any(branch));
+        || has_fixes
+        || (has_branch && !title.contains(": ") && subject.split([' ', '\'']).any(branch));
     Some(Change {
         id: id.to_owned(),
-        parent: parent.to_owned(),
+        branch: is_merge.then(|| format!("{parent}..{id}")),
         time: time.parse().ok()?,
         title: title.to_owned(),
-        undone: undone.map(str::to_owned).collect(),
+        message: message.to_owned(),
+        undone,
         repair,
-        code: files
-            .lines()
-            .filter(|file| !file.is_empty() && Path::new(file).extension() != Some("md".as_ref()))
-            .map(str::to_owned)
-            .collect(),
+        code: false,
+        replaced: 0,
+        wrote: BTreeMap::new(),
     })
-}
-
-/// The changes that wrote the lines that `repair` replaced or removed, with their number of lines.
-fn blamed(repo: &Path, repair: &Change) -> BTreeMap<String, usize> {
-    let mut ids = BTreeMap::new();
-    if repair.parent.is_empty() {
-        return ids;
-    }
-    for file in &repair.code {
-        let diff = git(
-            repo,
-            &[
-                "diff",
-                "--no-ext-diff",
-                "--no-color",
-                "--no-renames",
-                "-U0",
-                &repair.parent,
-                &repair.id,
-                "--",
-                file,
-            ],
-        );
-        let ranges: Vec<String> = diff.lines().filter_map(old_range).collect();
-        if ranges.is_empty() {
-            continue;
-        }
-        // An older line counts against no change, so Git need not look for its origin.
-        let since = format!("--since={}", repair.time.saturating_sub(FIX_WINDOW));
-        let mut args = vec!["blame", "--first-parent", "--root", "-l", "-s", &since];
-        args.extend(ranges.iter().map(String::as_str));
-        args.extend([repair.parent.as_str(), "--", file]);
-        for line in git(repo, &args).lines() {
-            if let Some(id) = line.split(' ').next() {
-                *ids.entry(id.to_owned()).or_default() += 1;
-            }
-        }
-    }
-    ids
-}
-
-/// The `-L` option for the old lines of a hunk header, such as `@@ -12,3 +12,4 @@`. A hunk that
-/// only adds lines has none.
-fn old_range(line: &str) -> Option<String> {
-    let old = line.strip_prefix("@@ -")?.split(' ').next()?;
-    let (start, count) = old.split_once(',').unwrap_or((old, "1"));
-    (count != "0").then(|| format!("-L{start},+{count}"))
 }
 
 /// The output of git, or nothing when it fails: the report then counts no change.
@@ -382,55 +662,55 @@ fn git(repo: &Path, args: &[&str]) -> String {
 mod tests {
     use super::*;
     use crate::fixture::Fixture;
-    use crate::ledger::{Class, Entry};
 
-    fn line(check: &str, wall_ms: Option<u64>) -> Line {
-        let mut entry = Entry::new("run", check, Class::Run, 1_795_000_000);
-        entry.wall_ms = wall_ms;
-        Line {
-            kind: "run".to_owned(),
-            number: 1,
-            entry,
+    fn periods(starts: [&str; 2]) -> Periods {
+        Periods {
+            starts: starts.map(str::to_owned),
+            kept: String::new(),
         }
+    }
+
+    /// The merged changes of `fixture`, newest first.
+    fn history(fixture: &Fixture) -> Vec<Change> {
+        changes(fixture.root(), &tip(fixture.root()), "2020-01-01")
     }
 
     #[test]
     fn small_samples_say_not_enough_data() {
-        let report = measures(&[line("fast", Some(9000))], &Merged::default());
-        assert_eq!(
-            report[..3],
-            [
-                "code changes repaired within 3 days of the merge: not enough data (n=0, need 10)",
-                "fixes that another fix changed within 3 days: 0 of 0",
-                "wait for `verify fast`, with reused and skipped steps: not enough data (n=1, need 10)",
-            ]
-        );
+        assert_eq!(share([1, 9]), too_few(9));
+        assert_eq!(average(90, 9), too_few(9));
+        assert_eq!(wait(vec![9; 9]).0, "not enough data (n=9)");
     }
 
     #[test]
-    fn the_report_gives_repairs_and_waits() {
-        let mut lines: Vec<Line> = (1..=20).map(|n| line("fast", Some(n * 1000))).collect();
-        // A run of some steps has no time. The full tier is another wait.
-        lines.push(line("fast", None));
-        lines.push(line("full", Some(900_000)));
-        let group = |settled, ids: &[&str]| Group {
-            settled,
-            repaired: (0..).zip(ids.iter().map(|id| (*id).to_owned())).collect(),
-        };
-        let merged = Merged {
-            changes: group(20, &["0123456789abcdef", "b"]),
-            fixes: group(9, &["c"]),
-        };
-        assert_eq!(
-            measures(&lines, &merged)[..3],
-            [
-                "code changes repaired within 3 days of the merge: 10 % (n=20); newest: b, \
-                 0123456789",
-                "fixes that another fix changed within 3 days: 1 of 9",
-                "wait for `verify fast`, with reused and skipped steps: median 10 s, slowest 5 % \
-                 above 19 s (n=20)",
-            ]
-        );
+    fn a_value_shows_its_sample() {
+        assert_eq!(share([2, 20]).0, "10 % (n=20)");
+        assert_eq!(average(25, 10).0, "2.5 (n=10)");
+        assert_eq!(average(12_345, 10).0, "1234 (n=10)");
+        let waits = (1..=20).rev().map(|n| n * 1000).collect();
+        assert_eq!(wait(waits).0, "10.0 s, 5 % above 19.0 s (n=20)");
+    }
+
+    /// A small difference is chance, and no reason to act.
+    #[test]
+    fn a_trend_needs_a_clear_difference() {
+        assert_eq!(by_fifth([119, 10], [100, 10]), Ordering::Equal);
+        assert_eq!(by_fifth([120, 10], [100, 10]), Ordering::Greater);
+        assert_eq!(by_fifth([100, 20], [100, 10]), Ordering::Less);
+        assert_eq!(by_fifth([0, 1], [0, 1]), Ordering::Equal);
+        assert_eq!(by_error([20, 100], [10, 100]), Ordering::Equal);
+        assert_eq!(by_error([30, 100], [10, 100]), Ordering::Greater);
+        assert_eq!(by_error([10, 100], [30, 100]), Ordering::Less);
+        assert_eq!(by_error([0, 10], [0, 10]), Ordering::Equal);
+    }
+
+    #[test]
+    fn a_date_is_a_day_up_to_now() {
+        let now = 1_767_225_600 + 5;
+        assert_eq!(day("2026-01-01", now), Some(1_767_225_600));
+        for wrong in ["2026-01-02", "2026-1-1", "2025-02-29", "x"] {
+            assert_eq!(day(wrong, now), None, "{wrong}");
+        }
     }
 
     /// A squash subject with no pull request number is a merged change too. Only a repair of three
@@ -450,19 +730,96 @@ mod tests {
         let fix = fixture.commit("fix(a): two");
         fixture.write("a.rs", "one\nii\niii\niv\n");
         fixture.commit("fix(a): roman");
-        let found = changes(fixture.root(), None);
+        let found = history(&fixture);
+        assert_eq!(repaired(&found), BTreeSet::from([&*first, &*fix]));
         let now = found[0].time;
         let mut merged = Merged::default();
-        merged.add(fixture.root(), &found, now + FIX_WINDOW);
-        let ids = |group: &Group| {
-            let rows = group.repaired.iter().map(|(_, id)| id.clone());
-            (group.settled, rows.collect::<Vec<_>>())
-        };
-        assert_eq!(ids(&merged.changes), (2, vec![first]));
-        assert_eq!(ids(&merged.fixes), (2, vec![fix]));
+        let periods = periods(["2025-12-31", "2025-12-30"]);
+        merged.add(fixture.root(), &periods, now + FIX_WINDOW);
+        // A fix is no change that needs a repair, and text is no code.
+        assert_eq!((merged.all, merged.code), ([5, 0], [4, 0]));
+        assert_eq!(merged.settled, [2, 0]);
+        assert_eq!(merged.repaired[0], BTreeSet::from([(now, first)]));
         let mut early = Merged::default();
-        early.add(fixture.root(), &found, now);
-        assert_eq!((early.changes.settled, early.fixes.settled), (0, 0));
+        early.add(fixture.root(), &periods, now);
+        assert_eq!(early.settled, [0, 0]);
+    }
+
+    /// A large fix touches lines of many changes that it does not repair.
+    #[test]
+    fn a_repaired_change_wrote_a_quarter_of_the_replaced_lines() {
+        let fixture = Fixture::new("stats_quarter");
+        fixture.git_init();
+        let lines = |from: usize, to: usize| -> String {
+            (from..to).map(|n| n.to_string() + "\n").collect()
+        };
+        fixture.write("a.rs", &lines(0, 10));
+        let most = fixture.commit("feat: a");
+        fixture.write("b.rs", &lines(0, 3));
+        let few = fixture.commit("feat: b");
+        fixture.write("a.rs", "");
+        fixture.write("b.rs", "");
+        fixture.commit("fix: all");
+        assert_eq!(repaired(&history(&fixture)), BTreeSet::from([&*most]));
+        fixture.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+        fixture.write("a.rs", "");
+        fixture.write("b.rs", "");
+        fixture.commit(&format!("feat: all\n\nFixes: {}\n", &few[..12]));
+        assert_eq!(repaired(&history(&fixture)), BTreeSet::from([&*few]));
+    }
+
+    /// The own trace of the lines must agree with `git blame`.
+    #[test]
+    fn the_trace_of_the_lines_agrees_with_git_blame() {
+        let fixture = Fixture::new("stats_blame");
+        fixture.git_init();
+        for (name, text) in [
+            ("a file.rs", "1\n2\n3\n4\n5\n6\n7\n8"),
+            ("a file.rs", "0\n1\n2\n4\n5\nfive\n6\n-- a/x\n8\n"),
+            ("a file.rs", "1\n2\n4\nfour\n5\n6\n@@ -1 +1 @@\n8\n9"),
+        ] {
+            fixture.write(name, text);
+            fixture.commit("feat: next");
+        }
+        fixture.git(&["mv", "a file.rs", "b.rs"]);
+        fixture.commit("refactor: move");
+        fixture.write("b.rs", "");
+        fixture.commit("fix: all");
+        let args = ["blame", "-l", "-s", "--root", "HEAD~1", "--", "b.rs"];
+        let mut wanted: BTreeMap<String, usize> = BTreeMap::new();
+        for line in git(fixture.root(), &args).lines() {
+            let id = line.split(' ').next().unwrap();
+            *wanted.entry(id.to_owned()).or_default() += 1;
+        }
+        let found = history(&fixture);
+        let wrote = found[0].wrote.iter();
+        let wrote: BTreeMap<String, usize> = wrote.map(|(id, n)| (id.to_string(), *n)).collect();
+        assert_eq!((wrote, found[0].replaced), (wanted, 9));
+    }
+
+    /// Only a trailer with a reason explains a weaker test, also in the middle of a squash.
+    #[test]
+    fn a_weaker_test_without_a_trailer_counts() {
+        let fixture = Fixture::new("stats_weaker");
+        fixture.git_init();
+        let test =
+            |value: usize| format!("#[test]\nfn a() {{\n    assert_eq!(f(), {value});\n}}\n");
+        let why = "Test-change: the new rule gives another value for the same old input";
+        fixture.write("tests/a.rs", &test(1));
+        fixture.commit("feat: a");
+        fixture.write("tests/a.rs", &test(2));
+        let silent = fixture.commit("feat: b");
+        fixture.write("tests/a.rs", &test(3));
+        fixture.commit(&format!("feat: c\n\n* one\n\n{why}\n\n* two\n"));
+        fixture.git(&["switch", "--quiet", "-c", "topic"]);
+        fixture.write("tests/a.rs", &test(4));
+        fixture.commit(&format!("feat: d\n\n{why}\n"));
+        fixture.git(&["switch", "--quiet", "-"]);
+        fixture.git(&["merge", "--quiet", "--no-ff", "-m", "Merge topic", "topic"]);
+        let mut merged = Merged::default();
+        merged.add(fixture.root(), &periods(["2025-12-31", "2025-12-30"]), 0);
+        let ids: Vec<&String> = merged.weakened[0].iter().map(|(_, id)| id).collect();
+        assert_eq!(ids, [&silent]);
     }
 
     /// A project names its fixes in other ways, and GitHub puts the title of a pull request into
@@ -513,23 +870,22 @@ mod tests {
             ("fixture: z\n", false, None),
             ("feat: fix\n", false, None),
         ] {
-            let found = change(&format!("a b c\t1\t{message}\u{1}\na b.rs\n")).unwrap();
+            let found = change(&format!("a b c\t1\t{message}")).unwrap();
             assert_eq!(
                 (found.repair, reverted(&found.title)),
                 (repair, reverts),
                 "{message}"
             );
-            assert_eq!(found.code, ["a b.rs"]);
         }
     }
 
-    /// The changes that the merged changes of `fixture` repaired.
-    fn repaired(fixture: &Fixture) -> Vec<String> {
-        let found = changes(fixture.root(), None);
-        let mut merged = Merged::default();
-        merged.add(fixture.root(), &found, found[0].time + FIX_WINDOW);
-        let rows = merged.changes.repaired.into_iter();
-        rows.map(|(_, id)| id).collect()
+    /// The changes that the merged changes of `fixture` repaired, without fixes.
+    fn repaired_changes(fixture: &Fixture) -> BTreeSet<String> {
+        let found = history(fixture);
+        let ids = repaired(&found);
+        let changes = found.iter().filter(|change| !change.repair);
+        let ids = changes.filter(|change| ids.contains(&*change.id));
+        ids.map(|change| change.id.clone()).collect()
     }
 
     /// A revert counts for the change that it names, in each form, also when it only adds lines.
@@ -567,7 +923,7 @@ mod tests {
         ] {
             fixture.write("a.rs", "one\ntwo\nthree\nfour\n");
             fixture.commit(&title);
-            let found: BTreeSet<String> = repaired(&fixture).into_iter().collect();
+            let found = repaired_changes(&fixture);
             assert_eq!(found, wanted, "{title}");
             fixture.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
         }
@@ -584,14 +940,14 @@ mod tests {
         let line = fixture.commit("feat: b");
         fixture.write("a.rs", "one\n");
         fixture.commit("revert(a): the number");
-        assert_eq!(repaired(&fixture), [line.as_str()]);
+        assert_eq!(repaired_changes(&fixture), BTreeSet::from([line.clone()]));
         fixture.write("a.rs", "one\n2\n3\n4\n5\n");
         let search = fixture.commit("feat: search");
         fixture.write("a.rs", "one\n2\nthree\n4\n5\n");
         fixture.commit("refactor: names");
         fixture.write("a.rs", "one\n");
         fixture.commit("revert(a): drop the search");
-        let found: BTreeSet<String> = repaired(&fixture).into_iter().collect();
+        let found = repaired_changes(&fixture);
         assert_eq!(found, BTreeSet::from([line, search]));
     }
 
@@ -610,9 +966,9 @@ mod tests {
         fixture.git(&["switch", "--quiet", "-c", "feat/b"]);
         fixture.write("a.rs", "two\n");
         fixture.commit("fix: a");
-        assert_eq!(changes(fixture.root(), None).len(), 1);
+        assert_eq!(history(&fixture).len(), 1);
         // The remote branch is ahead of a local one that nobody updates.
         fixture.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        assert_eq!(changes(fixture.root(), None).len(), 2);
+        assert_eq!(history(&fixture).len(), 2);
     }
 }

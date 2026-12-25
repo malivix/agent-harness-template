@@ -2,6 +2,10 @@
 
 What is new for you, in plain words. A section named `Next` is on `main` and not yet in a release.
 
+## Next
+
+- `harness stats` shows five numbers beside the period before: repaired changes, your typed messages and the output tokens per merged change, the wait for the local check, and weakened tests that nobody disclosed. It needs about 1 second in this repository, not 17.
+
 ## 0.3.0
 
 **Before you upgrade**

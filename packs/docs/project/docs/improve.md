@@ -91,6 +91,13 @@ The `ask` command formats a question from those items. It does not collect every
 
 ## Measures
 
-Run `harness stats [--since YYYY-MM-DD]`. It shows the share of code changes repaired within 3 days of the merge, the newest of them, and the wait for `verify fast`.
-Read the repaired changes and remove the cause that comes back. No number is a target or a gate: each one alone is easy to game.
-The share is an estimate: it follows changed lines, not causes. A planned series of changes counts too, and a fix that only adds lines, or replaces one or two, does not.
+`harness stats [--since YYYY-MM-DD]` compares 14 days with the 14 before. Lower is better:
+
+1. Code changes repaired within 3 days (Git)
+2. Typed messages per merged change (Claude Code sessions)
+3. Output tokens per merged change (the same)
+4. Wait for `verify fast` (ledger)
+5. Code changes that weaken a test without `Test-change:` (Git)
+
+Never judge a harness change by them: use a trial.
+Do not add lines of code, number of pull requests, share written by AI, revert rate alone, review comments or felt speed.

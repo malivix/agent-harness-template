@@ -14,7 +14,7 @@
 //! No finding fails a run (the owner's decision of 2026-12-02). A `Test-change:` trailer on the
 //! branch moves the findings to `QM_DISCLOSED`, for a project that gates QM-40.
 
-mod proofs;
+pub(super) mod proofs;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

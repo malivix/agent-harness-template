@@ -1,0 +1,15 @@
+# What `harness verify` says about a change, one row for each measure. All of it is Proposed.
+#
+# level   medium: repair it or give the reason. weak: shown only. off: not shown.
+# over    named only above this number.
+#
+# A project changes a row with its own row in `harness/measures.toml`. Only the copy at the merge
+# base counts, so a change cannot loosen its own measures.
+
+"fix without a test"  = { level = "medium", over = 0 }
+"new dependency"      = { level = "medium", over = 0 }
+"new type escape"     = { level = "weak", over = 0 }
+"blanket suppression" = { level = "medium", over = 0 }
+"new copy"            = { level = "weak", over = 0 }
+"escape in a test"    = { level = "off", over = 0 }
+"changed lines"       = { level = "weak", over = 400 }

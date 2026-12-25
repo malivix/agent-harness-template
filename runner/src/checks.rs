@@ -9,6 +9,7 @@ use crate::config::project::Project;
 use crate::exit::HarnessError;
 
 pub mod agents_md;
+pub(crate) mod change_view;
 pub mod commits;
 pub(crate) mod doc_text;
 pub mod duplicates;

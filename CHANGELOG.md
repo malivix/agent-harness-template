@@ -6,6 +6,7 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 - One command checks your work: `harness verify`. `harness verify <step>` runs one step. You no longer choose between `fast` and `full`; the old forms still work.
 - `harness verify <step>` says `INCOMPLETE`, not `PASS`, when the program of a report step with a `pattern` broke and found nothing. With `--report-only` it names each step that was skipped, removed, could not start, did not end by itself or examined nothing, and does not count it as passed. In a workspace, a repo without Git keeps naming the steps that wait for CI.
+- When `harness verify` passes, it also says what your change made worse, in at most 10 lines: a fix without a test, a new dependency, a type check turned off, copied code or a very large change. Each important line says where you can give a reason, and the reason removes it. It never fails the check. Change the levels in `harness/measures.toml`.
 - The review and the check run at the same time.
 - A new skill, `verify`, tells agents which check fits a change, how to read its result and how to find the cause of a failure. It replaces `debug-a-failure`. An upgrade removes the old skill, unless you edited it.
 - The writing rules for agent text are 12 short rules.

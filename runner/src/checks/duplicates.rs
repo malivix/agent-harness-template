@@ -29,7 +29,7 @@ use crate::{git, trailers, walk};
 pub(crate) mod code;
 use code::{Language, Token};
 
-const QM: &str = "QM-22";
+pub(super) const QM: &str = "QM-22";
 
 /// The trailer that accepts a copy: `Duplicate-code: <file> <why>`.
 const TRAILER: &str = "Duplicate-code";
@@ -126,7 +126,7 @@ pub fn run(ctx: &CheckContext<'_>) -> Result<CheckOutput, HarnessError> {
 }
 
 /// True for a source file that is no test, by its name and the names of its folders.
-fn is_compared(path: &Path, limits: &Duplicates) -> bool {
+pub(super) fn is_compared(path: &Path, limits: &Duplicates) -> bool {
     let Some(language) = Language::of(path) else {
         return false;
     };
@@ -240,7 +240,7 @@ pub(super) struct Sides {
     pub(super) path: PathBuf,
     pub(super) old: String,
     pub(super) new: String,
-    added: Vec<bool>,
+    pub(super) added: Vec<bool>,
 }
 
 /// Reads a diff whose hunks hold the whole files.
@@ -295,7 +295,7 @@ impl Sides {
 
 /// The bytes of a plain file. `None` for a link, which would show its target twice, and for a
 /// file that is gone.
-fn read(path: &Path) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
     let kind = std::fs::symlink_metadata(path).ok()?;
     kind.is_file().then(|| std::fs::read(path).ok()).flatten()
 }

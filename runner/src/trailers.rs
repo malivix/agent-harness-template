@@ -116,7 +116,7 @@ fn paragraphs(message: &str) -> Vec<Vec<&str>> {
 
 /// The `(key, value)` pairs of a trailer block, or `None` when a line is neither a trailer nor
 /// a continuation.
-fn parse_block(lines: &[&str]) -> Option<Vec<(String, String)>> {
+pub(crate) fn parse_block(lines: &[&str]) -> Option<Vec<(String, String)>> {
     let mut trailers: Vec<(String, String)> = Vec::new();
     for line in lines {
         if line.starts_with([' ', '\t']) {

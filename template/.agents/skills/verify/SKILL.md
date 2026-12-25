@@ -7,7 +7,7 @@ description: Choose a check, read its result and find the cause of a failure. Us
 
 ## Choose the check
 
-1. While you work, run the smallest check that can fail: one test, or steps by ID from `harness/gates.toml`, such as `harness verify test clippy`.
+1. While you work, run the smallest check that can fail: one test, or steps from `harness/gates.toml`, such as `harness verify test clippy`.
 2. Before handover, run `harness verify`.
 3. Add what fits the change:
 
@@ -22,19 +22,20 @@ description: Choose a check, read its result and find the cause of a failure. Us
 
 ## Read the result
 
-The last lines are a scorecard: result, seconds against the 60 s target, slowest step, reused passes and what only CI runs. `--rerun` ignores reused passes.
+The last lines give result, seconds (target 60), slowest step, reused passes and what only CI runs. `--rerun` ignores reused passes.
 
-- **UNKNOWN**: It examined nothing, or its output was unreadable. Treat it as FAIL.
-- **SKIP, INCOMPLETE**: No matching change or no such tool. Run it by hand when your change needs it.
+- **UNKNOWN**: Nothing examined, or unreadable output. Treat as FAIL.
+- **SKIP**: No matching change or tool. Run it by hand if needed.
+- **INCOMPLETE**: A named step gave no result. Read the reason after `Not run`, fix it, repeat. Never report a pass.
 - **DEFER**: Only CI runs it. Report it. Without CI, run the command in the last lines.
 - **Import error in a new worktree**: Run the project's install command.
 - **Passes alone, fails together**: Give each test its own folder, port and data.
 - **Timeout, or a result that changes**: Repeat in a [clean copy](../ship-a-change/SKILL.md#when-a-result-looks-wrong).
-- **Permission denied by the sandbox**: Run it outside the sandbox. If refused, report it as not run and name the CI check that covers it.
+- **Permission denied by the sandbox**: Run it outside. If refused, report it as not run and name the CI check that covers it.
 
 ## Find the cause
 
-1. Read the first error in the log that the row names.
+1. Read the first error in the row's log.
 2. Repeat only that step or test (for `lint@api`, use `lint`).
 3. State one cause and the result you expect. Change one thing and repeat. Undo it if the result differs.
 4. Fix the cause, not the check. For a wrong test or specification, follow Safety in `AGENTS.md`.

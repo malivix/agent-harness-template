@@ -11,6 +11,8 @@ pub struct Row {
     pub kind: RowKind,
     /// Number of findings from a report-only check, before any status conversions.
     pub report_findings: Option<usize>,
+    /// The step could not start or did not finish, so its row gives no result.
+    pub did_not_finish: bool,
     /// The summary first, then the detail lines.
     pub lines: Vec<String>,
 }

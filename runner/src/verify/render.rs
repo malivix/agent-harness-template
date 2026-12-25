@@ -188,12 +188,12 @@ pub(crate) fn run_row(end: &StepEnd<'_>, incomplete: Option<&str>) -> (Row, Step
         state,
         findings,
     };
-    let report_findings = (kind == RowKind::Report).then_some(record.findings.len());
     (
         Row {
             id,
             kind,
-            report_findings,
+            report_findings: (kind == RowKind::Report).then_some(record.findings.len()),
+            did_not_finish: did_not_finish(end, kind),
             lines,
         },
         record,
@@ -333,11 +333,7 @@ fn judge_report(
             fail_lines("examined nothing", &unknown_fix(end), end),
         );
     }
-    // The `pattern` names what the tool can find. An exit code alone is then no finding. It does
-    // not fail the run: an outage of an advisory service must not stop each merge.
-    let is_exit = |found: &Finding| found.message.starts_with(crate::parsers::generic::EXITED);
-    let broke = end.step.parse.pattern.is_some() && output.findings.iter().any(is_exit);
-    let summary = if broke {
+    let summary = if broke(end, output) {
         format!(
             "DID NOT FINISH, so it checked nothing, in {}",
             seconds(end.wall)
@@ -358,6 +354,26 @@ fn judge_report(
         lines.push(log_line(end.log));
     }
     (RowKind::Report, lines)
+}
+
+/// True when the step could not start, or its program did not end by itself or broke.
+fn did_not_finish(end: &StepEnd<'_>, kind: RowKind) -> bool {
+    match end.ending {
+        Ending::Checked(_) => false,
+        Ending::Exited { status, parsed } => {
+            let broken = |output| kind == RowKind::Report && broke(end, output);
+            status.is_none() || parsed.as_ref().is_ok_and(broken)
+        }
+        Ending::DeadlineBeforeStart { .. } | Ending::TimedOut { .. } | Ending::Fault(_) => true,
+    }
+}
+
+/// True when the program of a report step did not finish. The `pattern` names what the tool can
+/// find. An exit code alone is then no finding. It does not fail the run: an outage of an advisory
+/// service must not stop each merge.
+fn broke(end: &StepEnd<'_>, output: &CheckOutput) -> bool {
+    let is_exit = |found: &Finding| found.message.starts_with(crate::parsers::generic::EXITED);
+    end.step.parse.pattern.is_some() && output.findings.iter().any(is_exit)
 }
 
 /// The `FAIL` row of a step that exited non-zero, or was ended by a signal, with no failing
@@ -456,6 +472,7 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
     };
     Some(Row {
         report_findings: None,
+        did_not_finish: false,
         id: id.clone(),
         kind,
         lines,
@@ -468,6 +485,7 @@ pub fn verdict_row(planned: &PlannedStep) -> Option<Row> {
 pub fn gate_diff_row(id: &str, reason: &str) -> Row {
     Row {
         report_findings: None,
+        did_not_finish: false,
         id: id.to_owned(),
         kind: RowKind::GateDiff,
         lines: vec![reason.to_owned()],
@@ -636,7 +654,7 @@ fn header(row: &Row) -> String {
 
 /// `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`. A `REPORT` row with
 /// findings did not pass, so it has its own count.
-fn last_line(rows: &[Row], logs: &Path) -> String {
+pub(crate) fn last_line(rows: &[Row], logs: &Path) -> String {
     let count = |kinds: &[RowKind]| rows.iter().filter(|row| kinds.contains(&row.kind)).count();
     let found = |row: &&Row| row.report_findings.is_some_and(|findings| findings > 0);
     let reports = rows.iter().filter(found).count();

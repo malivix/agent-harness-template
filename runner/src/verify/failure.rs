@@ -75,6 +75,7 @@ mod tests {
         let fixture = Fixture::new("ordered_gate_failures");
         let row = |id: &str, kind, lines: &[&str]| Row {
             report_findings: None,
+            did_not_finish: false,
             id: id.to_owned(),
             kind,
             lines: lines.iter().map(|line| (*line).to_owned()).collect(),

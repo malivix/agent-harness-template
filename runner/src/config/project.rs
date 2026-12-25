@@ -284,6 +284,8 @@ pub struct Agents {
     /// The project's own deny rules, which `sync` adds to those of the policy in
     /// `.claude/settings.json`.
     pub own_deny: Vec<String>,
+    /// The project's own ask rules, which `sync` adds in the same way.
+    pub own_ask: Vec<String>,
 }
 
 impl Default for Agents {
@@ -310,6 +312,7 @@ impl Default for Agents {
             tools: strings(&["claude", "codex"]),
             agent_files: None,
             own_deny: Vec::new(),
+            own_ask: Vec::new(),
         }
     }
 }

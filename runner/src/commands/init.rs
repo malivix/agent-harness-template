@@ -113,6 +113,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
         what: format!("cannot read the current folder: {error}"),
         install: "run init from the project folder".to_owned(),
     })?;
+    crate::user_settings::check(&root)?;
     if who() == Who::Person && !options.yes {
         let question = format!("Install the harness into {}? [y/N]", root.display());
         if !crate::output::ask(&question).unwrap_or(false) {
@@ -134,6 +135,7 @@ pub(super) fn run(args: &[String]) -> Result<Report, HarnessError> {
 /// [`HarnessError::Environment`] when a file cannot be written or git fails.
 /// Returns [`HarnessError::PendingCopy`] if an existing proposal cannot be reused.
 pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
+    crate::user_settings::check(root)?;
     if root.join(crate::scaffold::lock::FILE).is_file() {
         return Err(HarnessError::Usage(
             "this folder already has harness/harness.lock; run `harness upgrade --from <dir>`"
@@ -190,7 +192,7 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     }
     let map = crate::config::read(&source.template().join("AGENTS.md"))?;
     lines.extend(adopt::agents_file(root, &map, whose)?);
-    lines.extend(adopt::deny_rules(root)?);
+    lines.extend(adopt::own_rules(root)?);
     lines.extend(install_files(root, &source, &mut lock)?);
     lines.extend(write_seeds(root, &merged, &mut lock)?);
     if settings.layout == "multi-repo" {

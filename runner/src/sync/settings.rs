@@ -1,8 +1,8 @@
 //! `.claude/settings.json`. `sync` owns `permissions.allow`, `permissions.ask` and
 //! `permissions.deny`, takes out the hook groups that run a harness hook, and adds a `sandbox`
 //! block and the built-in `Concise` output style where there is none; every other key and hook
-//! group stays as the project wrote it. A project's own deny rules go in `[agents] own_deny` of
-//! `harness/project.toml`, where `init` puts those it finds; its other rules go in
+//! group stays as the project wrote it. A project's own deny and ask rules go in `[agents]
+//! own_deny` and `own_ask` of `harness/project.toml`, where `init` puts those it finds; its other rules go in
 //! `.claude/settings.local.json`, which Claude Code merges.
 
 use serde_json::{Map, Value};
@@ -31,9 +31,15 @@ pub fn render(inputs: &Inputs<'_>) -> Result<Output, HarnessError> {
     let mut root = object(PATH, inputs.current(PATH)?.as_deref().unwrap_or_default())?;
     let mut permissions =
         claude::permissions(inputs.policy, &inputs.packs(), inputs.default_branch());
-    for rule in &inputs.project.agents.own_deny {
-        if !permissions.deny.contains(rule) {
-            permissions.deny.push(rule.clone());
+    let agents = &inputs.project.agents;
+    for (list, own) in [
+        (&mut permissions.deny, &agents.own_deny),
+        (&mut permissions.ask, &agents.own_ask),
+    ] {
+        for rule in own {
+            if !list.contains(rule) {
+                list.push(rule.clone());
+            }
         }
     }
     let mut block = match root.remove("permissions") {
@@ -87,6 +93,7 @@ pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut added = Vec::new();
     let mut removed = Vec::new();
+    let asked = rules(rendered, "ask");
     for key in ["allow", "ask", "deny"] {
         let before = rules(current.unwrap_or_default(), key);
         let after = rules(rendered, key);
@@ -99,10 +106,11 @@ pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
             .iter()
             .copied()
             .filter(|rule| key == "allow" && !rule.contains('('))
+            .filter(|tool| !asked.iter().any(|rule| rule == tool))
             .collect();
         if !tools.is_empty() {
             out.push(format!(
-                "{PATH}: agents may now use {} without asking, except what the deny rules name",
+                "{PATH}: agents may now use {} without asking, except what the ask and deny rules name",
                 tools.join(", ")
             ));
         }
@@ -130,9 +138,9 @@ pub fn notes(current: Option<&str>, rendered: &str) -> Vec<String> {
     }
     if !removed.is_empty() {
         out.push(format!(
-            "{PATH}: removed rules that harness/policy.toml does not give: {}. Put a deny rule to \
-             keep in [agents] own_deny of harness/project.toml, any other in \
-             .claude/settings.local.json",
+            "{PATH}: removed rules that harness/policy.toml does not give: {}. Put a deny or \
+             ask rule to keep in [agents] own_deny or own_ask of harness/project.toml, any other \
+             in .claude/settings.local.json",
             removed.join("; ")
         ));
     }

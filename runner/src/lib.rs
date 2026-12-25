@@ -36,6 +36,7 @@ pub mod snapshot;
 pub mod swap;
 pub mod sync;
 pub mod trailers;
+pub mod user_settings;
 pub mod vcs;
 pub mod verify;
 pub mod walk;

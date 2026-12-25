@@ -113,7 +113,10 @@ fn check(root: &Path, kind: Check) -> Result<Report, HarnessError> {
 pub fn run_in(root: &Path, mode: Mode) -> Result<Report, HarnessError> {
     match mode {
         Mode::Check => check(root, Check::Files),
-        Mode::Write => write(root, crate::sync::render_held(root, None)?),
+        Mode::Write => {
+            crate::user_settings::check(root)?;
+            write(root, crate::sync::render_held(root, None)?)
+        }
     }
 }
 
@@ -143,6 +146,7 @@ fn blockers(root: &Path, rendered: &crate::sync::Rendered) -> Result<Vec<String>
 }
 
 fn write_pinned(root: &Path) -> Result<Report, HarnessError> {
+    crate::user_settings::check(root)?;
     let rendered = crate::sync::render_held(root, None)?;
     let mut lines = blockers(root, &rendered)?;
     if !lines.is_empty() {

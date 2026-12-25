@@ -93,3 +93,4 @@ A rule without a `Checked by` line relies on review alone. A token is one of the
 | ASYNC-04, CODE-11, CODE-42, OBS-03, OBS-04 | They covered one product only. |
 | DES-04, DES-05, DES-15, DONE-04 | They added no check. |
 | WR-01 to WR-18 | ATE rules replace them. |
+| ATE-05, ATE-08, ATE-11, ATE-12 | ATE-04 holds ATE-05. The others had no evidence that agents follow them. |

@@ -29,8 +29,9 @@ Read the files directly.
 | `verify` | `harness verify`: one record per `FAIL` or `UNKNOWN` row, and one per run error |
 | `run` | `harness verify`: one record per gate run, failing or not |
 | `blocked` | `harness blocked` |
+| `hook` | No new records. An older version wrote one record per command its policy hook denied |
+| `owner`, `note` | No new records. Older versions wrote them. |
 
-Nothing reads the `hook`, `owner` and `note` files of an older version.
 Each record has these fields.
 
 ```text
@@ -83,6 +84,7 @@ The runner reads the setting from the merge base. Empty globs, the default of a 
 ## Owner queue
 
 Follow the [owner queue procedure](owner-queue.md).
+Its Open table does not hold the items of other branches.
 
 ## Measures
 
@@ -91,7 +93,7 @@ Follow the [owner queue procedure](owner-queue.md).
 1. Code changes repaired within 3 days (Git)
 2. Typed messages per merged change (Claude Code sessions)
 3. Output tokens per merged change (the same)
-4. Wait for `verify fast` (ledger)
+4. Wait for `harness verify` (ledger)
 5. Code changes that weaken a test without `Test-change:` (Git)
 
 Never judge a harness change by them: use a trial.

@@ -182,9 +182,7 @@ flowchart LR
 
 - Rules for one language live in `packs/<language>/standards/` under their original IDs.
 - List a rule that no longer applies under "Retired IDs" in its standard.
-- A quality row has one of the stages `gate`, `report`, `baseline` or `ratchet`. A measure without a check has no row.
-- QM-01 to QM-214 are taken, also those without a row. Only QM-115 to QM-129 and QM-187 are free. The plans for the others: `git show e7c015d:docs/research/planned-measures.md`.
-- The owner approved these measures as gates once a check exists: QM-01 to QM-08, QM-10, QM-11, QM-13, QM-14, QM-29, QM-33, QM-37, QM-38, QM-49, QM-57, QM-58, QM-61, QM-64, QM-66, QM-80 to QM-82, QM-91 (header rules), QM-96 to QM-98.
+- A quality row has one of the stages `gate`, `report`, `baseline` or `ratchet`. A measure without a check is in [planned measures](research/planned-measures.md) only.
 
 ### D-9 Standalone
 

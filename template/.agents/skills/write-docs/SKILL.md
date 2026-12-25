@@ -8,7 +8,7 @@ description: Write or change a document, plan, decision record, prompt, skill or
 1. Name the reader and what they must do or decide. Put that answer in the first lines.
 2. Search for the fact first. If it has a home, change it there and link to it. Do not write it twice.
 3. Write, then cut. Delete each sentence that would not change what the reader does.
-4. Check every command, path and number against the project. Run `harness verify fast`; it finds broken links.
+4. Check every command, path and number against the project. Run `harness verify links agents-md`.
 
 ## Form
 
@@ -21,14 +21,14 @@ description: Write or change a document, plan, decision record, prompt, skill or
 
 ## Text for agents
 
-These rules apply to prompts, skills, `AGENTS.md` and error messages.
+For prompts, skills, `AGENTS.md` and error messages:
 
-- Write a duty as a direct command that names the object: "Add a test for every bug you fix."
+- Write a duty as a direct command: "Add a test for every bug you fix."
 - Do not hide a duty in "never ... without ..." or "if you ...". Use "if" only for a real branch.
 - Name the exact command, file, field or limit. Leave out words such as "appropriate", "relevant" and "as needed".
 - Say which source wins when two can disagree.
 - Forbid only concrete acts. Delete general advice such as "handle edge cases".
-- Keep full grammar: remove rules, not articles.
+- Keep full grammar: remove rules, not articles. Write rules as a list, not a table.
 - Start a skill description with what it does, then "Use when ..." with words the user or a check would print.
 
 ## Document kinds

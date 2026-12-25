@@ -18,10 +18,9 @@ The agent harness template: the `harness` runner, the template files and the lan
 | Need | Command |
 | --- | --- |
 | Build the runner | `(cd runner && cargo install --locked --path . --bin harness)` |
-| Check | `harness verify fast` |
-| Rerun one failing step | `harness verify fast --step <id>` |
+| Check | `harness verify` |
+| Run single steps | `harness verify <step>...` |
 | Run one test | `cargo test --locked --offline <test-name>` in `runner/` |
-| What CI runs | `harness verify full` |
 | Report a wrong spec | `harness blocked "<reason>"` |
 <!-- harness:managed:end -->
 

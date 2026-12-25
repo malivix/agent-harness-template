@@ -46,7 +46,7 @@ If a test contradicts the specification and nothing newer in the project support
 
 ### AGT-06 A failing check you did not cause is reported, not hidden
 
-Repeat the command in a clean copy of the merge base (`debug-a-failure`). When it fails there too, report it and continue.
+Repeat the command in a clean copy of the merge base (`verify` skill). When it fails there too, report it and continue.
 
 ### AGT-07 Ask before acts the owner decides
 

@@ -4,6 +4,10 @@ What is new for you, in plain words. A section named `Next` is on `main` and not
 
 ## Next
 
+- One command checks your work: `harness verify`. `harness verify <step>` runs one step. You no longer choose between `fast` and `full`; the old forms still work.
+- The review and the check run at the same time.
+- A new skill, `verify`, tells agents which check fits a change, how to read its result and how to find the cause of a failure. It replaces `debug-a-failure`. An upgrade removes the old skill, unless you edited it.
+- The writing rules for agent text are 12 short rules.
 - `harness stats` shows five numbers beside the period before: repaired changes, your typed messages and the output tokens per merged change, the wait for the local check, and weakened tests that nobody disclosed. It needs about 1 second in this repository, not 17.
 - `harness owner-queue` and `harness ledger` are gone. Agents write decisions for you into `docs/owner-queue.md` themselves. `owner-queue add` could replace that page with an empty one. A script that calls `owner-queue` now stops with an error.
 - `harness` stops with an error when it cannot read a unit folder, a migration, a new test or a decision record. Before, it went on as if the file did not exist.

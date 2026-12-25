@@ -194,7 +194,7 @@ To let an agent do this, start the `upgrade-harness` skill.
 6. Apply with the same command without `--check`.
 7. Merge each `.harness-new` file into your edited file and delete the copy. New checks run only after you merge the copies of `gates.toml`, `quality.toml` and `tools.toml`. No check finds a forgotten copy of these three, but `harness upgrade --check` names it.
 8. The upgrade replaces each section of `AGENTS.md` that you never edited, and names those that you did. Compare them with the [current ones](../../template/AGENTS.md#how-to-work). In a section that you keep, delete the template lines that link to a removed heading.
-9. Run `harness sync --check` and both tiers.
+9. Run `harness sync --check` and `harness verify`.
 
 The plan shows `leave-edited` or `leave-linked` for a file that the template dropped but the project keeps: you edited it, a kept document links to it, or it belongs to a dropped skill that stays for one of these reasons.
 

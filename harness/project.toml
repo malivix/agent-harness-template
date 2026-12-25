@@ -20,7 +20,7 @@ packs = ["core"]                     # language packs merged by `harness init` a
 license = "MIT OR Apache-2.0"        # LIC-01: stated once, inherited by every package
 
 [owner]
-name = "the owner"                   # the person who decides (glossary: owner)
+name = "the owner"                   # the person who decides
 login = "malivix"                        # forge login; CODEOWNERS names it for every protected path
 contact = "private vulnerability reporting on the forge"  # SECURITY.md (SEC-13)
 bot_login = ""                       # GIT-15: the machine user or app agents push as; empty = owner account

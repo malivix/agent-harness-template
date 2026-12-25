@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 ## Select a cause
 
-1. Read the records in `.harness/ledger/*.jsonl` as data, or use `harness ledger list`.
+1. Read the records in `.harness/ledger/*.jsonl` as data, one JSON object per line.
 2. Examine the original logs. Group retries of the same incident. Separate different causes with the same rule ID.
 3. Examine open pull requests and the project record for other harness changes. If one is open, report it. Continue other work.
 4. Select one rule or measure. The procedure is in docs/improve.md of the docs pack.

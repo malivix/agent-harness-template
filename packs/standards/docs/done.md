@@ -10,7 +10,7 @@ Date: 2026-12-05
 
 | State | True when |
 | --- | --- |
-| built | The new tests failed first and now pass. `verify fast` passes. |
+| built | The new tests failed first and now pass. `harness verify` passes. |
 | verified | CI `required` is green at the head commit. |
 | done | It is verified and meets DONE-05. Unless the change is small, an independent review left no open blocker. |
 | accepted | The owner, and only the owner, accepted the change. |

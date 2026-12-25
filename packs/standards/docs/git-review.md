@@ -66,7 +66,7 @@ Each value has at least the QM-91 number of words. `cleanup`, `fix`, `update` an
 
 - Rule: Link the issue and say what changed and why. Give the evidence of DONE-02 and DONE-03, each test-integrity finding, each `No-test:` trailer and each changed CLI case. Answer these questions.
 
-1. Does each new name identify the item with the glossary term?
+1. Does each new name identify the item with the term that the project already uses?
 2. Does each changed unit still do one job?
 3. Does each new error path keep its cause and tell the user the fix?
 4. Did each new test fail before the fix, and does it check a value from the spec?

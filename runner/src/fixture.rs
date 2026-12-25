@@ -68,10 +68,19 @@ fn files_below(top: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 impl Fixture {
     /// Creates `target/xtask-fixtures/<test_name>/`, after removing an older copy.
     pub(crate) fn new(test_name: &str) -> Self {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("xtask-fixtures")
-            .join(test_name);
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/xtask-fixtures");
+        Self::at(folder.join(test_name))
+    }
+
+    /// As [`Fixture::new`], in the temporary folder. Cargo reads the settings files of each folder
+    /// above a crate, so below the home folder a test also gets the user's own.
+    pub(crate) fn outside_home(test_name: &str) -> Self {
+        let checkout = crate::sha256::hex(env!("CARGO_MANIFEST_DIR").as_bytes());
+        let folder = std::env::temp_dir().join(format!("harness-fixtures-{}", &checkout[..16]));
+        Self::at(folder.join(test_name))
+    }
+
+    fn at(root: PathBuf) -> Self {
         if root.exists() {
             std::fs::remove_dir_all(&root).expect("remove the old fixture");
         }

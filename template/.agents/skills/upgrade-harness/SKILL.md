@@ -11,7 +11,7 @@ disable-model-invocation: true
 3. When a notice names old Git hooks, ask the user to run its command before your first commit. When a notice asks for a new runner pin, change only the keys that it names in a first pull request. Run no `harness sync` there: the old runner still checks that pull request. Merge it, update this branch and preview again.
 4. Apply: `harness upgrade --from <template-folder>`.
 5. For each `.harness-new` file, merge the new text into the local file, keep the local intent and delete the copy. The new checks run only after you merge the copies in `harness/`, and no check finds a forgotten one. Do the same for each section of `AGENTS.md` that the upgrade names.
-6. Run `harness sync`, then `harness verify fast`. Fix links to removed files.
+6. Run `harness sync`, then `harness verify`. Fix links to removed files.
 7. Deliver with `ship-a-change`. Name the old and the new version in the commit body.
 
 ## Report

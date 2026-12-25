@@ -35,7 +35,7 @@ Check project and forge rules for required reviews.
 
 ## Gates
 
-<Give the `harness verify` tier and any extra steps.>
+<Run `harness verify` and any extra steps.>
 
 ## Progress
 

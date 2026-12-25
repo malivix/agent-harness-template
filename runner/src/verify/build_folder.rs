@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_folder_that_two_checkouts_share_is_divided() {
-        let fixture = Fixture::new("build_folder_shared");
+        let fixture = Fixture::outside_home("build_folder_shared");
         let base = canonical(fixture.root());
         let shared = base.join("shared").display().to_string();
         let beside = "{workspace-root}/../beside";
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn a_folder_of_one_checkout_stays() {
-        let fixture = Fixture::new("build_folder_own");
+        let fixture = Fixture::outside_home("build_folder_own");
         let base = canonical(fixture.root());
         assert_eq!(used(&base, "a", &[], &[]), [None, None]);
         let inside = [(TARGET, "build")];

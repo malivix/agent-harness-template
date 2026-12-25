@@ -59,12 +59,11 @@ Continue independent work while you wait.
 9. Run `harness sync`. Check that `harness sync --check` reports `generated files up to date`.
 10. Run `harness tools install`. Check that `harness doctor` ends with `doctor: ok`.
 
-    For early feedback, run `harness tools install --tier fast`, then `harness verify fast`.
-    Complete step 10 before other tiers. Until then, `doctor` can report missing tools.
+    For early feedback, run `harness tools install --tier fast`, then `harness verify`.
+    Complete step 10 before you rely on the other steps. Until then, `doctor` can report missing tools.
 
 11. Examine the [core instructions](#core-instructions). Run `harness check-harness`. Expect `harness: ok`.
-12. Run `harness verify fast`. Expect `0 failed, 0 unknown`.
-13. Run `harness verify full`. Expect `0 failed, 0 unknown`. Record failures, skips and deferred checks.
+12. Run `harness verify`. Expect `0 failed, 0 unknown`. Record failures, skips and the steps that only CI runs.
 
 ### Folder without Git
 
@@ -75,7 +74,7 @@ The result is advisory. The owner can review the policy, gates and quality setti
 
 1. Run `harness doctor`. The harness installs no Git hooks. If the report names `core.hooksPath`, the owner runs the printed command.
 2. After the default branch contains the installation, run `harness workon chore/harness-smoke`. Check the printed branch and worktree path.
-3. In the new worktree, run `harness verify fast`. Check for `0 failed, 0 unknown`.
+3. In the new worktree, run `harness verify`. Check for `0 failed, 0 unknown`.
 4. From the original checkout, run `harness workon --remove chore/harness-smoke`. Confirm removal with `harness workon --list`.
 
 For GitHub, the owner requires the `required` check on the default branch and blocks force pushes and deletion.
@@ -99,7 +98,7 @@ The core installs skills in `.agents/skills/`, agents in `.agents/agents/`, Clau
    For `upgrade: no template changes due`, read the `held:` lines. Check the local Git ref origin/HEAD and the merge base.
    After the settings merge, run `harness sync`, review the diff and run `harness sync --check --fail-held`.
    For unexpected additions, [check missing files](#check-missing-files).
-4. At a workspace root, run `harness verify fast --all-repos`.
+4. At a workspace root, run `harness verify --all-repos`.
    Compare the count after `workspace: PASS` with the expected checkouts.
 
 ### Check missing files
@@ -120,7 +119,7 @@ The core installs skills in `.agents/skills/`, agents in `.agents/agents/`, Clau
 | Generated files differ | Follow the reported fix. Correct the source settings and repeat `harness sync`. |
 | Missing or empty instructions | Check missing files as above. Restore lost text in empty files from a verified copy. Repeat the checks. |
 | Tool installation fails | Record the error with `harness blocked "<reason>"`. Keep the tool requirement. |
-| A check fails | Use `debug-a-failure`. Record the step and log path. Fix the cause. |
+| A check fails | Use the `verify` skill. Record the step and log path. Fix the cause. |
 | Existing debt | Report findings for owner review. |
 | Other unresolved failure | Run `harness blocked "<reason>"`. Include the command and its result. |
 

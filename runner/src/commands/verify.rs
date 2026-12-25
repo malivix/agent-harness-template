@@ -913,10 +913,7 @@ fn execute_plan(
         // A report pass is no gate run: it writes no `gate.json`, so `evidence` never counts
         // it, and its records stay in `target/quality-report/`.
         let not_run = one::not_run(options, run.planned, &result.rows);
-        let (mut lines, code) = render::render_report(&as_reports(result.rows), run.run_dir);
-        if let (Some(note), Some(last)) = (&not_run, lines.last_mut()) {
-            *last = format!("INCOMPLETE. {note} {last}");
-        }
+        let (lines, code) = report_lines(result.rows, run.run_dir, not_run.as_deref());
         let report = with_forgotten(Report { lines, code }, forgotten.err());
         return Ok(Outcome { report, not_run });
     }
@@ -1375,6 +1372,17 @@ fn run_filter(options: &Options, inputs: &Inputs) -> Option<Vec<String>> {
         .cloned()
         .collect();
     (!kept.is_empty()).then_some(kept)
+}
+
+/// The lines of a report pass. A step without a result is no pass, so beside `not_run` the last
+/// line counts the rows as they were.
+fn report_lines(rows: Vec<Row>, logs: &Path, not_run: Option<&str>) -> (Vec<String>, ExitCode) {
+    let counts = render::last_line(&rows, logs);
+    let (mut lines, code) = render::render_report(&as_reports(rows), logs);
+    if let (Some(note), Some(last)) = (not_run, lines.last_mut()) {
+        *last = format!("INCOMPLETE. {note} {counts}");
+    }
+    (lines, code)
 }
 
 /// Each row of `rows` as a `REPORT` row whose summary names the kind it had, so no row fails

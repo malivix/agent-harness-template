@@ -654,7 +654,7 @@ fn header(row: &Row) -> String {
 
 /// `N passed, N failed, N unknown, N deferred, N skipped. Logs: <path>`. A `REPORT` row with
 /// findings did not pass, so it has its own count.
-fn last_line(rows: &[Row], logs: &Path) -> String {
+pub(crate) fn last_line(rows: &[Row], logs: &Path) -> String {
     let count = |kinds: &[RowKind]| rows.iter().filter(|row| kinds.contains(&row.kind)).count();
     let found = |row: &&Row| row.report_findings.is_some_and(|findings| findings > 0);
     let reports = rows.iter().filter(found).count();

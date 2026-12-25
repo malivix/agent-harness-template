@@ -395,6 +395,48 @@ timeout_s = 30
         assert!(!ran.contains("INCOMPLETE"), "{ran}");
     }
 
+    /// The counts beside `INCOMPLETE` say how each step ended, so none without a result passed.
+    #[test]
+    fn a_step_without_a_result_is_not_counted_as_passed() {
+        let root = project();
+        let lint = |from: &str, to: &str| GATES.replacen(from, to, 1);
+        let run = "echo lint >> .harness/runs";
+        let slow = lint(run, "sleep 20").replacen("timeout_s = 30", "timeout_s = 1", 1);
+        for (gates, step, counts) in [
+            (slow, "lint", "1 passed, 1 failed, 0 unknown"),
+            (
+                lint("program = \"sh\"", "program = \"no-such-tool\""),
+                "lint",
+                "1 passed, 1 failed, 0 unknown",
+            ),
+            (
+                lint(run, "kill -9 $$"),
+                "lint",
+                "1 passed, 1 failed, 0 unknown",
+            ),
+            (
+                lint("id = \"lint\"", "id = \"lint-2\""),
+                "lint",
+                "1 passed, 0 failed, 0 unknown, 0 deferred, 0 skipped",
+            ),
+            (
+                GATES.to_owned(),
+                "generated-drift",
+                "1 passed, 0 failed, 0 unknown, 0 deferred, 1 skipped",
+            ),
+        ] {
+            write(&root, "harness/gates.toml", &gates);
+            let (code, text, _) = verify(&root, &[step, "heavy", "--report-only"]);
+            assert_eq!(code, Some(0), "{text}");
+            let last = text.lines().last().unwrap();
+            assert!(
+                last.starts_with(&format!("INCOMPLETE. Not run: {step} ("))
+                    && last.contains(counts),
+                "{text}"
+            );
+        }
+    }
+
     /// CI is down, so it is no help to say that only CI runs the rest.
     #[test]
     fn an_outage_of_ci_gives_the_command() {

@@ -60,7 +60,7 @@ pub fn command(args: &[String]) -> Option<(String, ExitCode)> {
     let found = *verdict.or_else(|| COMMANDS.iter().find(named))?;
     let instead = match found {
         "owner-queue" => "edit docs/owner-queue.md yourself",
-        "ledger" => "read the files in .harness/ledger/",
+        "ledger" => "read the files in .harness/ledger/ of the main checkout",
         _ => "remove the call",
     };
     let line = format!("`{found}` is retired and does nothing; {instead}");

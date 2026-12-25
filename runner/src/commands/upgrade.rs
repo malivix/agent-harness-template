@@ -147,7 +147,8 @@ fn run_with(
         || packs_due
         || instructions.is_due()
         || !defaults.is_empty();
-    let notice = notices(root, source, &lock, projected.as_deref())?;
+    let mut notice = notices(root, source, &lock, projected.as_deref())?;
+    notice.extend(queue_notice(root));
     if mode == Mode::Check {
         let project_file = root.join(crate::config::project::FILE);
         let text = projected.map_or_else(|| crate::config::read(&project_file), Ok)?;
@@ -478,6 +479,18 @@ fn hooks_notice(root: &Path, source: &Source, lock: &Lock) -> Option<String> {
              first the owner runs: {}",
             super::doctor::unset_hooks(&scope)
         )
+    })
+}
+
+/// The owner queue is the project's own page, so no upgrade changes it, and one of an older version
+/// sends agents to a command that is gone.
+fn queue_notice(root: &Path) -> Option<String> {
+    let page = std::fs::read(root.join("docs/owner-queue.md")).ok()?;
+    let page = String::from_utf8_lossy(&page);
+    page.contains("harness owner-queue").then(|| {
+        "upgrade: docs/owner-queue.md names the removed command `harness owner-queue`; let it say: \
+         add a row to the Open table by hand"
+            .to_owned()
     })
 }
 

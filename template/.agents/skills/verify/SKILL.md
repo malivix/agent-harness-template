@@ -22,11 +22,11 @@ description: Choose a check, read its result and find the cause of a failure. Us
 
 ## Read the result
 
-The last lines are a scorecard: result, seconds against the 60 s target, slowest step, reused passes and what only CI runs. Over 60 s, report the slowest step. `--rerun` ignores reused passes.
+The last lines are a scorecard: result, seconds against the 60 s target, slowest step, reused passes and what only CI runs. `--rerun` ignores reused passes.
 
 - **UNKNOWN**: It examined nothing, or its output was unreadable. Treat it as FAIL.
 - **SKIP**: No matching change or no such tool. Run it by hand when your change needs it.
-- **DEFER**: Only CI runs it. Name it in the report.
+- **DEFER**: Only CI runs it. Report it. Without CI, run the command in the last lines.
 - **Import error in a new worktree**: Run the project's install command.
 - **Passes alone, fails together**: Give each test its own folder, port and data.
 - **Timeout, or a result that changes**: Repeat in a [clean copy](../ship-a-change/SKILL.md#when-a-result-looks-wrong).

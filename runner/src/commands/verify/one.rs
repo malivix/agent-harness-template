@@ -133,17 +133,19 @@ pub(super) fn plan(
     plan_files((root, inputs, options), files, &options.filter)
 }
 
-/// The steps that CI runs for this change and a plain run does not, in the order of the gates
-/// file. Nothing for a run of some steps.
-pub(super) fn only_in_ci(
+/// The line that names the steps that this change needs and a plain run leaves out, in the order
+/// of the gates file. `None` for a run of some steps. Without CI nobody else runs them, so the line
+/// gives the command; `protected-diff` reads approvals on a forge and has no use there.
+pub(super) fn left_out(
     root: &Path,
     inputs: &Inputs,
     options: &Options,
     planned: &[PlannedStep],
-) -> Result<Vec<String>, HarnessError> {
+) -> Result<Option<String>, HarnessError> {
     if options.partial() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
+    let has_ci = inputs.snapshot.is_none() && inputs.project.forge.kind != "none";
     let file = made(&inputs.branch, Take::Ci);
     let files = (&file, Baseline::Default(&file), &[][..]);
     let rest = plan_files((root, inputs, options), files, &[])?;
@@ -152,12 +154,29 @@ pub(super) fn only_in_ci(
         let mut local = planned.iter().filter(|entry| entry.step.id == id);
         local.any(|entry| entry.verdict != Verdict::Removed)
     };
-    Ok(rest
+    let forge_only =
+        |step: &Step| matches!(&step.action, Action::Check(id) if id == "protected-diff");
+    let ids: Vec<String> = rest
         .into_iter()
         .filter(|entry| matches!(entry.verdict, Verdict::Run | Verdict::Lost(_)))
+        .filter(|entry| has_ci || !forge_only(&entry.step))
         .map(|entry| entry.step.id)
         .filter(|id| !here(id))
-        .collect())
+        .collect();
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    if has_ci {
+        return Ok(Some(format!("Only CI runs: {}.", ids.join(", "))));
+    }
+    let words = ids.iter().map(|id| match Tier::parse(id) {
+        Some(_) => format!(" --step {id}"),
+        None => format!(" {id}"),
+    });
+    Ok(Some(format!(
+        "Not run, and this project has no CI: run `harness verify{}`.",
+        words.collect::<String>()
+    )))
 }
 
 /// Puts the scorecard before the line that counts the rows. Without room for more lines, it goes
@@ -166,7 +185,7 @@ pub(super) fn add_scorecard(
     report: &mut Report,
     wall: Duration,
     steps: &[StepTime],
-    only_ci: &[String],
+    left_out: Option<String>,
 ) {
     let result = if report.code == ExitCode::Success {
         "PASS"
@@ -188,9 +207,7 @@ pub(super) fn add_scorecard(
     });
     let wall = wall.as_secs_f64();
     let mut lines = vec![format!("{result} in {wall:.1} s, {target}.{slowest}")];
-    if !only_ci.is_empty() {
-        lines.push(format!("Only CI runs: {}.", only_ci.join(", ")));
-    }
+    lines.extend(left_out);
     let Some(total) = report.lines.pop() else {
         report.lines = lines;
         return;
@@ -227,8 +244,8 @@ mod tests {
     fn the_scorecard_stands_before_the_counts() {
         let steps = [step("lint", 900), step("test", 12_340), step("doc", 12_340)];
         let mut passed = report(1, ExitCode::Success);
-        let ci = ["heavy".to_owned(), "audit".to_owned()];
-        add_scorecard(&mut passed, Duration::from_millis(15_600), &steps, &ci);
+        let ci = Some("Only CI runs: heavy, audit.".to_owned());
+        add_scorecard(&mut passed, Duration::from_millis(15_600), &steps, ci);
         assert_eq!(
             passed.lines,
             [
@@ -238,7 +255,7 @@ mod tests {
             ]
         );
         let mut slow = report(1, ExitCode::Failed);
-        add_scorecard(&mut slow, Duration::from_secs(75), &[], &[]);
+        add_scorecard(&mut slow, Duration::from_secs(75), &[], None);
         assert_eq!(slow.lines[0], "FAIL in 75.0 s, over the 60 s target.");
     }
 
@@ -246,8 +263,8 @@ mod tests {
     #[test]
     fn a_full_page_keeps_its_length() {
         let mut full = report(render::RUN_MAX, ExitCode::Failed);
-        let ci = ["heavy".to_owned()];
-        add_scorecard(&mut full, Duration::from_secs(1), &[], &ci);
+        let ci = Some("Only CI runs: heavy.".to_owned());
+        add_scorecard(&mut full, Duration::from_secs(1), &[], ci);
         assert_eq!(full.lines.len(), render::RUN_MAX);
         let last = full.lines.last().unwrap();
         assert!(

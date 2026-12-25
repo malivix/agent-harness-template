@@ -551,6 +551,26 @@ fn the_check_names_old_git_hooks_before_the_first_commit() {
     assert!(!named(), "the files are new now");
 }
 
+/// The page is the project's own, so the upgrade names the command that is gone and edits nothing.
+#[test]
+fn an_owner_queue_that_names_the_removed_command_is_named() {
+    let fixture = Fixture::new("upgrade_owner_queue");
+    let (root, v2) = v1_project_and_v2(&fixture);
+    let page = "docs/owner-queue.md";
+    let named = |mode| {
+        let report = run_in(&root, &v2, mode).unwrap();
+        report
+            .lines
+            .join("\n")
+            .contains("removed command `harness owner-queue`")
+    };
+    assert!(!named(Mode::Check));
+    let old = "3. Run `harness owner-queue add --item \"x\"`.\n";
+    fixture.write(&format!("app/{page}"), old);
+    assert!(named(Mode::Check) && named(Mode::Apply));
+    assert_eq!(read(&fixture, page), old);
+}
+
 /// The upgrade runs in a worktree, and the setting can name the folder of the main checkout.
 #[test]
 fn the_check_in_a_worktree_names_the_hooks_of_the_main_checkout() {

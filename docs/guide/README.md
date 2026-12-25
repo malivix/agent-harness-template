@@ -62,7 +62,7 @@ Then run `harness doctor`. If `command -v harness` differs from the path that Ca
    harness verify
    ```
 
-Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. The line `Only CI runs:` names the steps that your pull request checks.
+Expect `doctor: ok` and `0 failed, 0 unknown`. A skipped or deferred step is not a pass. The line `Only CI runs:` names the steps that your pull request checks. Without CI, the output gives the command for them.
 
 ### A project with its own files
 
@@ -179,7 +179,7 @@ Look for `required_status_checks` with the context `required`, `non_fast_forward
 
 ## 6. Learn from the records
 
-`.harness/ledger/` holds one JSON line per failed check and blocked task, and `harness stats` shows a scorecard. Git ignores these records, so read both where the work was done.
+`.harness/ledger/` holds one JSON line per failed check and blocked task, and `harness stats` shows a scorecard. Git ignores these records. They are in the main checkout, also for work in a linked worktree.
 Never make one of these numbers a target. Before you propose a new check, confirm two independent failures with the same cause.
 
 ## 7. Upgrade a project

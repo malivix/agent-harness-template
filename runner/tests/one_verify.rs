@@ -225,6 +225,30 @@ timeout_s = 30
         assert!(deferred.contains("1 passed"), "{deferred}");
     }
 
+    /// Without CI, nobody runs the steps that a plain run leaves out.
+    #[test]
+    fn a_project_without_ci_gets_the_command_for_the_rest() {
+        let root = project();
+        let settings = std::fs::read_to_string(root.join("harness/project.toml")).unwrap();
+        let settings = format!("{settings}[forge]\nkind = \"none\"\n");
+        write(&root, "harness/project.toml", &settings);
+        git(&root, &["commit", "-q", "-a", "-m", "chore: no forge"]);
+        let (code, text, _) = verify(&root, &[]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(!text.contains("Only CI runs"), "{text}");
+        let (_, rest) = text
+            .split_once("this project has no CI: run `harness verify ")
+            .unwrap();
+        let ids: Vec<&str> = rest.split_once('`').unwrap().0.split(' ').collect();
+        assert!(
+            ids.contains(&"heavy") && !ids.contains(&"protected-diff"),
+            "{text}"
+        );
+        let (named, output, ran) = verify(&root, &ids);
+        assert_eq!(named, Some(0), "{output}");
+        assert!(ran.contains(&"heavy".to_owned()), "{output}");
+    }
+
     /// The plan marks the step as removed from the local run. The reader must still see that
     /// nobody ran it here.
     #[test]

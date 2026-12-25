@@ -949,8 +949,8 @@ fn execute_plan(
     let report = notes(report, inputs.first_run.as_deref(), over, &result.walls);
     let mut report = step_time::with_slowest(report, options, &result.walls);
     if options.form == Form::One {
-        let ci = one::only_in_ci(run.root, inputs, options, run.planned)?;
-        one::add_scorecard(&mut report, run.started.elapsed(), &result.walls, &ci);
+        let left_out = one::left_out(run.root, inputs, options, run.planned)?;
+        one::add_scorecard(&mut report, run.started.elapsed(), &result.walls, left_out);
     }
     if report.code == ExitCode::Success && inputs.snapshot.is_none() {
         render::before_totals(&mut report.lines, statuses.into_iter());

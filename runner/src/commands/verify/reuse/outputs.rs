@@ -86,7 +86,9 @@ impl Outputs {
                 .by
                 .extend(ran.iter().map(|(step, _)| (*step).to_owned()));
         }
-        only_own && before.keys().all(|gone| wrote(self, gone))
+        // No file is left to mark as unsure, and a neighbour can have read it before it went.
+        only_own
+            && (before.is_empty() || ran.len() == 1 && before.keys().all(|gone| wrote(self, gone)))
     }
 
     fn wrote(&self, step: &str, path: &Path) -> bool {

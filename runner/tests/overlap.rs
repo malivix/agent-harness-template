@@ -300,6 +300,27 @@ mod tests {
         }
     }
 
+    /// `make` deletes its file after `check` read it. No file is left that could show the doubt.
+    #[test]
+    fn a_file_that_a_neighbour_deletes_keeps_no_pass() {
+        let make = "while [ ! -e .harness/read ]; do sleep 0.02; done; \
+                    if [ -e src/gen ]; then date > gen.log; else rm -f gen.log; fi";
+        let check = "test -e gen.log; found=$?; touch .harness/read; exit $found";
+        let root = project(&[("make", make, PARALLEL), ("check", check, PARALLEL)]);
+        write(&root, "src/gen", "");
+        write(&root, "gen.log", "");
+        let run = || {
+            let text = verify(&root, &["make", "check"]);
+            drop(std::fs::remove_file(root.join(".harness/read")));
+            text
+        };
+        assert!(run().contains("2 passed"));
+        std::fs::remove_file(root.join("src/gen")).unwrap();
+        run();
+        let text = run();
+        assert!(text.contains("1 failed"), "{text}");
+    }
+
     /// A file of unknown origin changed while both ran: somebody else can have done it.
     #[test]
     fn a_changed_file_of_unknown_origin_keeps_no_pass_of_either_step() {

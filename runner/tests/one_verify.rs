@@ -249,6 +249,42 @@ timeout_s = 30
         assert!(ran.contains(&"heavy".to_owned()), "{output}");
     }
 
+    /// A pass of the quick step says nothing about the thorough one of the same name.
+    #[test]
+    fn a_full_step_with_the_id_of_a_fast_step_is_named() {
+        let root = project();
+        let twin = "[[full]]\nid = \"lint\"\nprogram = \"sh\"\nargs = [\"-c\", \"exit 1\"]\n\
+                    parser = \"exit-code\"\nmeasure = \"QM-01\"\ntimeout_s = 30\n";
+        write(&root, "harness/gates.toml", &format!("{GATES}{twin}"));
+        for args in [&[][..], &["lint"]] {
+            let (_, text, _) = verify(&root, args);
+            let line = text.lines().find(|line| line.starts_with("Only CI runs: "));
+            let named = line.is_some_and(|line| line.contains("lint of [[full]]"));
+            assert!(named, "{text}");
+        }
+    }
+
+    /// CI ignores the `!` globs, so it runs a step that a change of documents skips here.
+    #[test]
+    fn a_step_that_only_ci_runs_for_documents_is_named() {
+        let root = project();
+        let quick = "id = \"lint\"\nwhen_changed = [\"**\", \"!src/**\", \"!harness/**\"]";
+        let gates = GATES.replacen("id = \"lint\"", quick, 1);
+        write(&root, "harness/gates.toml", &gates);
+        let (_, text, ran) = verify(&root, &[]);
+        assert!(ran.is_empty(), "{text}");
+        let line = text.lines().find(|line| line.starts_with("Only CI runs: "));
+        assert!(line.is_some_and(|line| line.contains(" lint")), "{text}");
+    }
+
+    /// `PASS` must not stand on a named step that examined nothing.
+    #[test]
+    fn a_named_step_runs_when_no_changed_file_selects_it() {
+        let root = project();
+        let (code, text, ran) = verify(&root, &["other-files"]);
+        assert_eq!((code, ran), (Some(0), vec!["other".to_owned()]), "{text}");
+    }
+
     /// The plan marks the step as removed from the local run. The reader must still see that
     /// nobody ran it here.
     #[test]

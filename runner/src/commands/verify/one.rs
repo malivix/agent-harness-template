@@ -52,7 +52,7 @@ pub(super) fn check(options: &Options) -> Result<(), HarnessError> {
 enum Take {
     /// What a plain run starts here.
     Local,
-    /// The rest of the fast and the full tier, as CI runs it.
+    /// What CI runs and a plain run can leave out.
     Ci,
     /// Every step, for a run that names some. The caller asked for them, so none waits for CI.
     Any,
@@ -65,9 +65,31 @@ impl Take {
         match self {
             Self::Any => true,
             Self::Local => tier != Tier::Scheduled && local,
-            Self::Ci => tier != Tier::Scheduled && !local,
+            Self::Ci => tier != Tier::Scheduled && (!local || skips(step)),
         }
     }
+}
+
+/// True for a step that skips some files here. CI ignores such a `!` glob.
+fn skips(step: &Step) -> bool {
+    step.when_changed.iter().any(|glob| glob.starts_with('!'))
+}
+
+/// Marks the full step whose ID a different fast step has. An ID counts once in a run.
+const SECOND: &str = " of [[full]]";
+
+/// The full steps that [`made`] leaves out because a different fast step has the same ID.
+fn second_steps(file: &GatesFile) -> impl Iterator<Item = Step> + '_ {
+    let differs = |full: &&Step| {
+        let mut fast = file.fast.iter().filter(|step| step.id == full.id);
+        fast.next().is_some_and(|step| step != *full)
+    };
+    file.full.iter().filter(differs).map(|step| {
+        let mut step = step.clone();
+        step.id.push_str(SECOND);
+        step.defer_to_ci = false;
+        step
+    })
 }
 
 /// `file` with the steps that `take` wants as its fast tier. The first step of an ID counts.
@@ -91,8 +113,11 @@ fn made(file: &GatesFile, take: Take) -> GatesFile {
             if !matches!(take, Take::Local) {
                 step.defer_to_ci = false;
             }
-            if matches!(take, Take::Ci) {
-                step.when_changed.retain(|glob| !glob.starts_with('!'));
+            match take {
+                Take::Local => {}
+                Take::Ci => step.when_changed.retain(|glob| !glob.starts_with('!')),
+                // Else a named step that no changed file selects gives a pass of nothing.
+                Take::Any => step.when_changed.clear(),
             }
             fast.push(step);
         }
@@ -142,17 +167,30 @@ pub(super) fn left_out(
     options: &Options,
     planned: &[PlannedStep],
 ) -> Result<Option<String>, HarnessError> {
-    if options.partial() {
+    if options.partial() && !options.names_steps() {
         return Ok(None);
     }
     let has_ci = inputs.snapshot.is_none() && inputs.project.forge.kind != "none";
-    let file = made(&inputs.branch, Take::Ci);
+    let mut file = made(&inputs.branch, Take::Ci);
+    if options.names_steps() {
+        file.fast.clear();
+    }
+    let named = |step: &Step| {
+        let id = step.id.trim_end_matches(SECOND);
+        !options.names_steps() || planned.iter().any(|entry| entry.step.id == id)
+    };
+    file.fast.extend(second_steps(&inputs.branch).filter(named));
     let files = (&file, Baseline::Default(&file), &[][..]);
     let rest = plan_files((root, inputs, options), files, &[])?;
-    // A step that the branch moved to CI is in the plan as removed, and did not run.
+    // A step that the branch moved to CI is in the plan as removed, and did not run. CI also runs
+    // a step that skips the changed files here.
     let here = |id: &str| {
         let mut local = planned.iter().filter(|entry| entry.step.id == id);
-        local.any(|entry| entry.verdict != Verdict::Removed)
+        local.any(|entry| match entry.verdict {
+            Verdict::Removed => false,
+            Verdict::Run | Verdict::Lost(_) => true,
+            Verdict::Skip(_) | Verdict::Defer | Verdict::CiUnavailable => !has_ci,
+        })
     };
     let forge_only =
         |step: &Step| matches!(&step.action, Action::Check(id) if id == "protected-diff");
@@ -165,6 +203,12 @@ pub(super) fn left_out(
         .collect();
     if ids.is_empty() {
         return Ok(None);
+    }
+    if !has_ci && ids.iter().any(|id| id.ends_with(SECOND)) {
+        return Ok(Some(format!(
+            "Not run, and this project has no CI: {}. Run `harness verify full`.",
+            ids.join(", ")
+        )));
     }
     if has_ci {
         return Ok(Some(format!("Only CI runs: {}.", ids.join(", "))));

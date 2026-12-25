@@ -6,7 +6,7 @@ Date: 2026-12-24
 
 This file defines every number that a check enforces. `harness/quality.toml` is its machine copy. Only the owner changes a row. The language packs add rows under the section 3 headings.
 
-A measure without a check is not here. The template repository lists those and the retired IDs ([planned measures](https://github.com/malivix/agent-harness-template/blob/main/docs/research/planned-measures.md)). Never reuse an ID.
+A measure without a check is not here. The template repository lists those and the reserved IDs ([measures](https://github.com/malivix/agent-harness-template/blob/main/docs/research/measures.md)). Never reuse an ID.
 
 ## 1. How to read a row
 

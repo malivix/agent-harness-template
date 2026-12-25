@@ -44,9 +44,19 @@ impl Source {
     /// CI could not fetch it.
     #[must_use]
     pub fn published_commit(&self) -> Option<String> {
-        if self.origin_url().is_empty() {
-            return None;
-        }
+        Some(self.origin().1).filter(|commit| !commit.is_empty())
+    }
+
+    /// [`Self::origin_url`] and [`Self::published_commit`], with one lookup of the URL. Each is
+    /// empty when there is none.
+    #[must_use]
+    pub fn origin(&self) -> (String, String) {
+        let url = self.origin_url();
+        let commit = (!url.is_empty()).then(|| self.commit_on_origin());
+        (url, commit.flatten().unwrap_or_default())
+    }
+
+    fn commit_on_origin(&self) -> Option<String> {
         // The default branch when the clone names it: CI loses a commit of a branch that is
         // squashed and deleted.
         let default = "refs/remotes/origin/HEAD";

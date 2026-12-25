@@ -5,9 +5,14 @@
 #[cfg(test)]
 mod support;
 
+#[cfg(test)]
+#[path = "support/git.rs"]
+mod git;
+
 /// The helpers sit in a test module, so the test allowances of `clippy.toml` cover them.
 #[cfg(test)]
 mod tests {
+    use super::git;
     use super::support::Scratch;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -113,6 +118,8 @@ mod tests {
                 }
             }
             command
+                // Without it each start of Git is slow on macOS.
+                .env("LANG", "C")
                 .env(
                     "GIT_CEILING_DIRECTORIES",
                     self.root.parent().unwrap_or(&self.root),
@@ -124,7 +131,7 @@ mod tests {
 
         fn git(&self, args: &[&str]) -> String {
             let output = self
-                .command(Path::new("git"))
+                .command(git::program())
                 .env("GIT_AUTHOR_NAME", "fixture")
                 .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
                 .env("GIT_AUTHOR_DATE", "1767225600 +0000")
@@ -137,6 +144,7 @@ mod tests {
                     "-c",
                     "init.defaultBranch=main",
                 ])
+                .args(["-c", "core.fsync=none"])
                 .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
                 .args(args)
                 .output()
@@ -152,7 +160,11 @@ mod tests {
         fn commit(&self, message: &str) -> String {
             self.git(&["add", "-A"]);
             self.git(&["commit", "--quiet", "--no-verify", "-m", message]);
-            self.git(&["rev-parse", "HEAD"])
+            self.head()
+        }
+
+        fn head(&self) -> String {
+            git::head(&self.root).unwrap_or_else(|| self.git(&["rev-parse", "HEAD"]))
         }
 
         /// Runs the xtask under test with `args` and the CI variables `vars`.
@@ -210,10 +222,10 @@ mod tests {
     // A worker that fetches main after the merge still checks the original PR.
     fn prepare_preview(repo: &Repo) -> String {
         let base = repo.git(&["rev-parse", "main"]);
-        let head = repo.git(&["rev-parse", "HEAD"]);
+        let head = repo.head();
         repo.git(&["switch", "--quiet", "--detach", "main"]);
         repo.git(&["merge", "--no-ff", "-m", "preview", &head]);
-        let preview = repo.git(&["rev-parse", "HEAD"]);
+        let preview = repo.head();
         let merged = repo.git(&[
             "commit-tree",
             "HEAD^{tree}",
@@ -364,7 +376,7 @@ mod tests {
         write_maps(&fixture);
         fixture.write("README.md", "first\n");
         fixture.commit("docs: describe setup\n\nExplain how to start a local trial.");
-        let base = fixture.git(&["rev-parse", "HEAD"]);
+        let base = fixture.head();
         fixture.git(&["switch", "--quiet", "-c", "feat/y"]);
         let edited = gates.replace("id = \"links\"", "id = \"links\"\nreport_only = true");
         for (text, marked) in [(gates, false), (edited.as_str(), true)] {
@@ -373,10 +385,10 @@ mod tests {
             fixture.commit(
                 "docs: explain more\n\nSay what the second step does and why.\n\nHarness-change: links",
             );
-            let head = fixture.git(&["rev-parse", "HEAD"]);
+            let head = fixture.head();
             fixture.git(&["switch", "--quiet", "--detach", "feat/x"]);
             fixture.git(&["merge", "--no-ff", "-m", "preview", &head]);
-            let preview = fixture.git(&["rev-parse", "HEAD"]);
+            let preview = fixture.head();
             fixture.git(&["update-ref", "refs/remotes/origin/feat/x", &base]);
             let event = format!(
                 r#"{{"pull_request":{{"number":7,"base":{{"ref":"feat/x","sha":"{base}"}},"head":{{"sha":"{head}"}}}}}}"#
@@ -1137,9 +1149,9 @@ timeout_s=10
         let main = workspace("lifetime", HEAD);
         let parent = main.root.parent().unwrap().to_path_buf();
         let linked = linked_head(&main);
-        let head = main.git(&["rev-parse", "HEAD"]);
+        let head = main.head();
         drop(main);
-        assert_eq!(linked.git(&["rev-parse", "HEAD"]), head);
+        assert_eq!(linked.head(), head);
         drop(linked);
         assert!(!parent.try_exists().unwrap());
     }
@@ -1453,10 +1465,10 @@ exec git "$@"
     fn linked_inventory_records_index_errors_without_another_lookup() {
         let repo = index_inventory("linked-error", "exit 7");
         let linked = linked_head(&repo);
-        let guard = r#"if [ "$3" = --git-common-dir ]; then
+        let guard = r#"case "$*" in *--git-common-dir)
     echo lookup >> "$RUNNER_TEMP/calls"
-    mkdir "$RUNNER_TEMP/first" || exit 8
-fi
+    mkdir "$RUNNER_TEMP/first" || exit 8 ;;
+esac
 "#;
         install_index_probe(&linked, "exit 7", guard);
         let output = run_index(&linked);
@@ -2219,7 +2231,7 @@ timeout_s = 60
             "target/bin/git",
             r#"#!/bin/sh
 case "$*" in
-    *"status --porcelain -z --untracked-files=all"*)
+    *"status --porcelain"*)
         if test -f target/finished; then
             (cd target && ./probe lock) || exit 1
         fi ;;
@@ -2732,7 +2744,7 @@ exec /usr/bin/head -c 134217729 /dev/zero
     #[test]
     fn base_build_shows_a_short_diagnostic_after_invalid_bytes() {
         let repo = workspace("base-diagnostic", &format!("{HEAD}{CORE}"));
-        let base = repo.git(&["rev-parse", "HEAD"]);
+        let base = repo.head();
         repo.write("README.md", "change");
         repo.commit("docs: change");
         let output = run_fake_build(

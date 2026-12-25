@@ -57,7 +57,10 @@ fn environment(what: String) -> HarnessError {
 
 /// A git command in `root` that reads the repository at `root` only.
 fn plain_command(root: &Path, index: Index) -> Command {
+    #[cfg(not(test))]
     let mut command = Command::new("git");
+    #[cfg(test)]
+    let mut command = crate::fixture::git_command();
     command.current_dir(root);
     for name in REPO_VARIABLES {
         command.env_remove(name);
@@ -181,7 +184,7 @@ fn output_text(root: &Path, args: &[&str], output: &Output) -> Result<String, Ha
 
 /// Refuses a revision that git would read as an option.
 fn reject_option(rev: &str) -> Result<(), HarnessError> {
-    if rev.is_empty() || rev.starts_with('-') {
+    if rev.is_empty() || rev.starts_with('-') || rev.contains('\n') {
         return Err(HarnessError::Usage(format!(
             "`{rev}` is not a revision; give a branch name or a commit SHA"
         )));
@@ -195,6 +198,39 @@ fn resolve(root: &Path, rev: &str) -> Result<Option<String>, HarnessError> {
     let output = run(root, &["rev-parse", "--verify", "--quiet", &spec])?;
     let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     Ok((output.status.success() && !sha.is_empty()).then_some(sha))
+}
+
+/// The commit SHA that each of `revs` names, as [`resolve`] gives it, from one git call.
+pub(crate) fn resolve_all<const N: usize>(
+    root: &Path,
+    revs: [&str; N],
+) -> Result<[Option<String>; N], HarnessError> {
+    use std::io::Write as _;
+    for rev in revs {
+        reject_option(rev)?;
+    }
+    let specs = revs.map(|rev| format!("{rev}^{{commit}}\n"));
+    let mut child = command(root, Index::Drop)
+        .args(["cat-file", "--batch-check=%(objectname)"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| start_error(&error))?;
+    if let Some(mut input) = child.stdin.take() {
+        // Git reads nothing outside a repository. Its empty answer then tells.
+        let _closed = input.write_all(specs.concat().as_bytes()).is_err();
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| start_error(&error))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    // A name of no commit gives a line that is no ID.
+    let mut lines = text.lines();
+    Ok(revs.map(|_| {
+        let line = lines.next().filter(|line| is_object_id(line));
+        line.map(str::to_owned)
+    }))
 }
 
 /// How many parents `sha` has.
@@ -250,8 +286,53 @@ pub(crate) fn paths(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
 /// Returns [`HarnessError::Environment`] when git cannot run or fails, and
 /// [`HarnessError::Usage`] for a branch name that starts with `-`.
 pub fn merge_base(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
-    let target = branch_tip(root, default_branch)?;
-    merge_base_at(root, target.as_ref())
+    let base = Tips::read(root, default_branch)?.merge_base(root)?;
+    Ok(base.map(|base| base.as_str().to_owned()))
+}
+
+/// `HEAD` and the tip of a branch at one moment, from one git call.
+#[derive(Debug)]
+pub(crate) struct Tips {
+    pub(crate) head: Option<ObjectId>,
+    /// As [`branch_commit`] finds it.
+    pub(crate) branch: Option<ObjectId>,
+    parent: Option<String>,
+}
+
+impl Tips {
+    pub(crate) fn read(root: &Path, branch: &str) -> Result<Self, HarnessError> {
+        reject_option(branch)?;
+        let [origin, local] = branch_refs(branch);
+        let [head, parent, origin, local] = resolve_all(root, ["HEAD", "HEAD^1", &origin, &local])?;
+        Ok(Self {
+            head: head.as_deref().and_then(ObjectId::parse),
+            branch: origin.or(local).as_deref().and_then(ObjectId::parse),
+            parent,
+        })
+    }
+
+    /// `None` when `HEAD` is a first commit, or one of the two is missing.
+    pub(crate) fn merge_base(&self, root: &Path) -> Result<Option<ObjectId>, HarnessError> {
+        let (Some(head), Some(target)) = (&self.head, &self.branch) else {
+            return Ok(None);
+        };
+        // A parent that is named but not here is still a parent.
+        if self.parent.is_none() && parent_count(root, head.as_str())? == 0 {
+            return Ok(None);
+        }
+        if head == target {
+            return Ok(Some(head.clone()));
+        }
+        fork_point(root, head, target)
+    }
+}
+
+/// The names of a default branch in the order that counts.
+fn branch_refs(name: &str) -> [String; 2] {
+    [
+        format!("refs/remotes/origin/{name}"),
+        format!("refs/heads/{name}"),
+    ]
 }
 
 /// Resolve a branch once. Only a full object ID can enter a policy comparison.
@@ -269,32 +350,25 @@ pub(crate) fn merge_base_at(
     root: &Path,
     target: Option<&ObjectId>,
 ) -> Result<Option<String>, HarnessError> {
-    let Some(head) = head_id(root)? else {
+    if target.is_none() {
         return Ok(None);
+    }
+    let [head, parent] = resolve_all(root, ["HEAD", "HEAD^1"])?;
+    let tips = Tips {
+        head: head.as_deref().and_then(ObjectId::parse),
+        branch: target.cloned(),
+        parent,
     };
-    Ok(merge_base_between(root, &head, target)?.map(|base| base.as_str().to_owned()))
-}
-
-pub(crate) fn head_id(root: &Path) -> Result<Option<ObjectId>, HarnessError> {
-    resolve(root, "HEAD")?
-        .map(|sha| {
-            ObjectId::parse(&sha).ok_or_else(|| environment("invalid HEAD commit ID".to_owned()))
-        })
-        .transpose()
+    let base = tips.merge_base(root)?;
+    Ok(base.map(|base| base.as_str().to_owned()))
 }
 
 /// Compare two resolved commits even if a ref changes during the query.
-pub(crate) fn merge_base_between(
+fn fork_point(
     root: &Path,
     head: &ObjectId,
-    target: Option<&ObjectId>,
+    target: &ObjectId,
 ) -> Result<Option<ObjectId>, HarnessError> {
-    let Some(target) = target else {
-        return Ok(None);
-    };
-    if parent_count(root, head.as_str())? == 0 {
-        return Ok(None);
-    }
     let output = run(root, &["merge-base", head.as_str(), target.as_str()])?;
     match output.status.code() {
         Some(0) => ObjectId::parse(String::from_utf8_lossy(&output.stdout).trim())
@@ -318,15 +392,9 @@ pub(crate) fn merge_base_between(
 /// branch name that starts with `-`.
 pub fn branch_commit(root: &Path, default_branch: &str) -> Result<Option<String>, HarnessError> {
     reject_option(default_branch)?;
-    for name in [
-        format!("refs/remotes/origin/{default_branch}"),
-        format!("refs/heads/{default_branch}"),
-    ] {
-        if let Some(sha) = resolve(root, &name)? {
-            return Ok(Some(sha));
-        }
-    }
-    Ok(None)
+    let [origin, local] = branch_refs(default_branch);
+    let [origin, local] = resolve_all(root, [&origin, &local])?;
+    Ok(origin.or(local))
 }
 
 /// Each link and submodule that git tracks in the folder `root`, by its path from there. Empty
@@ -548,20 +616,30 @@ pub fn staged_paths(root: &Path) -> Vec<PathBuf> {
     .map_or_else(|_| Vec::new(), |text| paths(&text).collect())
 }
 
-/// True when the checkout at `root` has no staged, unstaged or untracked change, by
-/// `git status --porcelain`. An ignored file is not a change. So a file hidden by
+/// The `HEAD` commit, and whether the checkout at `root` has no staged, unstaged or untracked
+/// change, from one `git status --porcelain`. An ignored file is not a change. So a file hidden by
 /// `.git/info/exclude` or a global excludes file passes, even when the head commit needs it.
 /// CI checks a clean clone, where no such file exists, so its `required` job is the backstop.
 ///
 /// # Errors
 ///
 /// Returns [`HarnessError::Environment`] when git cannot run or fails.
-pub fn is_clean(root: &Path) -> Result<bool, HarnessError> {
-    let text = run_ok(
-        root,
-        &["status", "--porcelain", "-z", "--untracked-files=all"],
-    )?;
-    Ok(text.is_empty())
+pub fn head_and_clean(root: &Path) -> Result<(Option<String>, bool), HarnessError> {
+    let args = [
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "--no-ahead-behind",
+        "-z",
+        "--untracked-files=all",
+    ];
+    let text = run_ok(root, &args)?;
+    let mut fields = text.split_terminator('\0');
+    let head = fields.clone().find_map(|field| {
+        let id = field.strip_prefix("# branch.oid ")?;
+        is_object_id(id).then(|| id.to_owned())
+    });
+    Ok((head, fields.all(|field| field.starts_with("# "))))
 }
 
 /// The root of the main checkout of the repository at `root`, the parent of the shared
@@ -617,8 +695,19 @@ fn checkout_of_far_git(root: &Path, common: &Path) -> Result<Option<PathBuf>, Ha
     Ok(checkouts.map(|(_, path)| path).min())
 }
 
+/// The checkout that this process works in and its shared `.git` folder, which stays the same.
+static COMMON_DIR: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
+
+/// Keeps the answer of [`crate::repo::toplevel`] for [`main_checkout_of`].
+pub(crate) fn remember_common_dir(root: &Path, common: &str) {
+    COMMON_DIR.get_or_init(|| (root.to_owned(), PathBuf::from(common)));
+}
+
 /// The `.git` folder that all worktrees of the repository at `root` share.
 fn common_dir(root: &Path) -> Result<PathBuf, HarnessError> {
+    if let Some((_, common)) = COMMON_DIR.get().filter(|(of, _)| of == root) {
+        return Ok(common.clone());
+    }
     let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let text = run_ok(root, &args)?;
     Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
@@ -715,20 +804,20 @@ fn changes_with_index(
     }
     // Without this, a new file in a submodule is no change.
     let diff = [&diff[..], &["--ignore-submodules=none"]].concat();
-    let text = match base {
-        Some(rev) => {
-            reject_option(rev)?;
-            let rev = if rev == EMPTY_TREE {
-                empty_tree(root)?
-            } else {
-                rev
-            };
-            run_ok(root, &[&diff[..], &[rev, "--"]].concat())?
-        }
-        None if resolve(root, "HEAD")?.is_some() => {
-            run_ok(root, &[&diff[..], &["HEAD", "--"]].concat())?
-        }
-        None => run_ok(root, &["ls-files", "-z"])?,
+    let rev = base.unwrap_or("HEAD");
+    reject_option(rev)?;
+    let rev = if rev == EMPTY_TREE {
+        empty_tree(root)?
+    } else {
+        rev
+    };
+    let args = [&diff[..], &[rev, "--"]].concat();
+    let output = run(root, &args)?;
+    let is_unborn = base.is_none() && !output.status.success() && resolve(root, "HEAD")?.is_none();
+    let text = if is_unborn {
+        run_ok(root, &["ls-files", "-z"])?
+    } else {
+        output_text(root, &args, &output)?
     };
     found.extend(paths(&text));
     let untracked = run_ok(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
@@ -767,18 +856,21 @@ pub fn ignored(root: &Path) -> Result<Vec<PathBuf>, HarnessError> {
 /// [`HarnessError::Usage`] for a `rev` that starts with `-`.
 pub fn show(root: &Path, rev: &str, path: &str) -> Result<Option<String>, HarnessError> {
     reject_option(rev)?;
-    let Some(sha) = resolve(root, rev)? else {
-        return Err(environment(format!(
-            "`{rev}` names no commit in {}",
-            root.display()
-        )));
-    };
-    let object = format!("{sha}:{path}");
-    // Read first: a present file needs no separate presence check.
+    let object = format!("{rev}^{{commit}}:{path}");
+    // Read first: a present file needs no other call.
     let read = ["cat-file", "blob", &object];
     let output = run(root, &read)?;
-    if !output.status.success() && !run(root, &["cat-file", "-e", &object])?.status.success() {
-        return Ok(None);
+    if !output.status.success() {
+        if resolve(root, rev)?.is_none() {
+            return Err(environment(format!(
+                "`{rev}` names no commit in {}",
+                root.display()
+            )));
+        }
+        // Not by `resolve_all`: a line break in a name would end its question.
+        if !run(root, &["cat-file", "-e", &object])?.status.success() {
+            return Ok(None);
+        }
     }
     output_text(root, &read, &output).map(Some)
 }

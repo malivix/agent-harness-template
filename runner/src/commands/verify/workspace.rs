@@ -153,9 +153,8 @@ fn changed(repo: &RepoAt, tier: Tier) -> Result<bool, HarnessError> {
     }
     let name =
         GatesFile::load(&repo.dir).map_or_else(|_| "main".to_owned(), |file| file.default_branch);
-    let base = git::merge_base(&repo.dir, &name)?;
-    let at_tip = git::branch_commit(&repo.dir, &name)? == git::commit_of(&repo.dir, "HEAD")?;
-    if base.is_some() && !at_tip {
+    let tips = git::Tips::read(&repo.dir, &name)?;
+    if tips.head != tips.branch && tips.merge_base(&repo.dir)?.is_some() {
         return Ok(true);
     }
     Ok(!git::changed_files(&repo.dir, None, git::Changes::WorkingTree)?.is_empty())

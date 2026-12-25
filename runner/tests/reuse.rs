@@ -45,6 +45,7 @@ tool = "sh"
         let done = Command::new("git")
             .current_dir(root)
             .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "core.fsync=none"])
             .args([
                 "-c",
                 "commit.gpgsign=false",

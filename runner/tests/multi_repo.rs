@@ -31,6 +31,7 @@ mod tests {
         }
         command
             .env("HOME", home)
+            .env("LANG", "C")
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_AUTHOR_NAME", "fixture")

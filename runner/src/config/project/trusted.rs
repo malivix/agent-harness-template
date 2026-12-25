@@ -193,10 +193,9 @@ pub fn rev(
                 .unwrap_or_else(|| "main".to_owned())
         }),
     };
-    if let Some(base) = git::merge_base(root, &name)? {
-        return Ok(Some(base));
-    }
-    git::branch_commit(root, &name)
+    let tips = git::Tips::read(root, &name)?;
+    let base = tips.merge_base(root)?.or(tips.branch);
+    Ok(base.map(|base| base.as_str().to_owned()))
 }
 
 /// A proposal is inert until the branch removes it and adopts its exact

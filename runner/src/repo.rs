@@ -88,12 +88,13 @@ pub fn toplevel() -> Result<PathBuf, HarnessError> {
     Ok(root)
 }
 
-/// `git rev-parse --show-toplevel` run in `start`.
+/// `git rev-parse --show-toplevel` run in `start`. The same call gives the shared `.git` folder.
 fn git_toplevel(start: &Path) -> Result<PathBuf, HarnessError> {
     let output = Command::new("git")
         .current_dir(start)
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .args(["rev-parse", "--show-toplevel"])
+        .args(["--path-format=absolute", "--git-common-dir"])
         .output()
         .map_err(|error| environment(format!("git did not run: {error}")))?;
     if !output.status.success() {
@@ -104,7 +105,18 @@ fn git_toplevel(start: &Path) -> Result<PathBuf, HarnessError> {
         )));
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+    let mut lines = text.lines();
+    let (Some(top), Some(common), None) = (lines.next(), lines.next(), lines.next()) else {
+        return Err(environment(
+            "git rev-parse gave no single path: a folder name holds a line break".to_owned(),
+        ));
+    };
+    let top = PathBuf::from(top);
+    // The other calls do not read `GIT_DIR`, which can name another repository.
+    if std::env::var_os("GIT_DIR").is_none() {
+        crate::git::remember_common_dir(&top, common);
+    }
+    Ok(top)
 }
 
 #[cfg(all(test, unix))]

@@ -157,8 +157,7 @@ pub fn run_in(root: &Path, options: &Options) -> Result<Report, HarnessError> {
     }
     let mut settings = settings_base;
     settings.runner_version.clone_from(&source.version);
-    settings.template_repo = source.origin_url();
-    settings.runner_rev = source.published_commit().unwrap_or_default();
+    (settings.template_repo, settings.runner_rev) = source.origin();
     settings.packs = choice
         .root
         .iter()

@@ -109,11 +109,11 @@ pub(super) fn head_of(root: &Path, checkout: &Checkout<'_>) -> Result<Head, Harn
             "the event file names no pull_request.head.sha".to_owned()
         ));
     };
-    let head = git::commit_of(root, "HEAD")?;
+    let [head, second] = git::resolve_all(root, ["HEAD", "HEAD^2"])?;
     if head.is_none() || head.as_deref() != checkout.github_sha {
         return Ok(Err("the checked-out HEAD is not GITHUB_SHA".to_owned()));
     }
-    Ok(match git::commit_of(root, "HEAD^2")? {
+    Ok(match second {
         Some(second) if second == event_head => Ok(event_head),
         Some(_) => {
             Err("the second parent of the merge HEAD is not the pull request head".to_owned())

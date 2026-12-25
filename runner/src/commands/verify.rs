@@ -1272,10 +1272,8 @@ fn start_records(
 ) -> Result<(Option<String>, bool), HarnessError> {
     let root = records.root;
     let (head, clean) = match vcs {
-        Vcs::Git => (
-            git::commit_of(root, "HEAD")?,
-            !options.staged && git::is_clean(root)?,
-        ),
+        Vcs::Git if options.staged => (git::commit_of(root, "HEAD")?, false),
+        Vcs::Git => git::head_and_clean(root)?,
         Vcs::None => (None, false),
     };
     if let Some(pr) = &options.pr
@@ -1945,7 +1943,8 @@ fn clean_at_end(root: &Path, (head, clean): (Option<&str>, bool)) -> Result<bool
     if !clean {
         return Ok(false);
     }
-    Ok(git::is_clean(root)? && git::commit_of(root, "HEAD")?.as_deref() == head)
+    let (now, still) = git::head_and_clean(root)?;
+    Ok(still && now.as_deref() == head)
 }
 
 /// The record `evidence` reads from the run folder: the tier, the head commit at the start and

@@ -35,7 +35,7 @@ mod tests {
     fn git(root: &Path, args: &[&str]) {
         let output = own_repo(&mut Command::new("git"))
             .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
-            .args(["-c", "commit.gpgsign=false"])
+            .args(["-c", "commit.gpgsign=false", "-c", "core.fsync=none"])
             .args(args)
             .current_dir(root)
             .env("GIT_CONFIG_GLOBAL", NO_CONFIG)

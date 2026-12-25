@@ -24,6 +24,15 @@ const DATE: &str = "1767225600 +0000";
 /// system folder that git needs to start.
 const KEPT_VARIABLES: &[&str] = &["PATH", "SYSTEMROOT"];
 
+/// Git by its full path, the file that the integration tests use too.
+#[path = "../tests/support/git.rs"]
+mod git;
+
+/// A git command that starts without a copy of the test process.
+pub(crate) fn git_command() -> Command {
+    Command::new(git::program())
+}
+
 /// Clears the env of a git command and refills only what git needs. `HOME` is `home`, and no
 /// global or system config is read. Any `GIT_*` variable of the outer process, such as
 /// `GIT_INDEX_FILE` from a hook or `GIT_CONFIG_COUNT`, is gone.
@@ -37,6 +46,8 @@ pub(crate) fn isolate(command: &mut Command, home: &Path) {
     command
         .env("HOME", home)
         .env("USERPROFILE", home)
+        // See `language.rs`: without it each start of Git is slow on macOS.
+        .env("LANG", "C")
         .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
         .env("GIT_CONFIG_NOSYSTEM", "1");
 }
@@ -157,7 +168,7 @@ impl Fixture {
 
     /// Stages everything and commits it without hooks. Returns the new commit SHA.
     pub(crate) fn commit(&self, message: &str) -> String {
-        self.commit_with(|| Command::new("git"), message)
+        self.commit_with(git_command, message)
     }
 
     /// As [`Fixture::commit`], with each git command started from `make`. A test uses it to
@@ -173,23 +184,13 @@ impl Fixture {
             message,
         ];
         self.git_with(make(), &commit);
-        let git_dir = self.root.join(".git");
-        std::fs::read_to_string(git_dir.join("HEAD"))
-            .ok()
-            .and_then(|head| match head.trim().strip_prefix("ref: ") {
-                Some(name) => std::fs::read_to_string(git_dir.join(name)).ok(),
-                None => Some(head),
-            })
-            .map_or_else(
-                || self.git_with(make(), &["rev-parse", "HEAD"]),
-                |sha| sha.trim().to_owned(),
-            )
+        git::head(&self.root).unwrap_or_else(|| self.git_with(make(), &["rev-parse", "HEAD"]))
     }
 
     /// Runs git in the fixture with the fixed identity and no outside config. Returns stdout,
     /// trimmed.
     pub(crate) fn git(&self, args: &[&str]) -> String {
-        self.git_with(Command::new("git"), args)
+        self.git_with(git_command(), args)
     }
 
     /// As [`Fixture::git`], starting from `command`. Its env is cleared first.
@@ -207,6 +208,8 @@ impl Fixture {
             .env("GIT_COMMITTER_DATE", DATE)
             .args(["-c", "commit.gpgsign=false"])
             .args(["-c", "maintenance.auto=false"])
+            // On macOS each new ref waits for the disk.
+            .args(["-c", "core.fsync=none"])
             .args(["-c", "init.defaultBranch=main"])
             .args(["-c", &format!("core.hooksPath={NULL_DEVICE}")])
             .args(args);

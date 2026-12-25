@@ -65,9 +65,10 @@ impl PrInputs {
             let branch = default_name(root, "", Place::CiPullRequest, vars)?
                 .name()
                 .to_owned();
-            let target = git::branch_tip(root, &branch)?;
-            let checkout = git::head_id(root)?.ok_or_else(changed)?;
-            let base = git::merge_base_between(root, &checkout, target.as_ref())?;
+            let tips = git::Tips::read(root, &branch)?;
+            let base = tips.merge_base(root)?;
+            let checkout = tips.head.ok_or_else(changed)?;
+            let target = tips.branch;
             Self {
                 branch,
                 target,
@@ -141,8 +142,9 @@ impl PrInputs {
     }
 
     pub(super) fn check(&self, root: &Path) -> Result<(), HarnessError> {
-        self.check_head(git::commit_of(root, "HEAD")?.as_deref())?;
-        if git::branch_tip(root, &self.branch)? != self.target {
+        let tips = git::Tips::read(root, &self.branch)?;
+        self.check_head(tips.head.as_ref().map(ObjectId::as_str))?;
+        if tips.branch != self.target {
             return Err(changed());
         }
         Ok(())

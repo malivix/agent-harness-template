@@ -451,10 +451,8 @@ fn commit_in(repo: &str, source: &Source) -> Option<String> {
         let url = url.trim().trim_end_matches('/');
         url.strip_suffix(".git").unwrap_or(url)
     }
-    if plain(repo) != plain(&source.origin_url()) {
-        return None;
-    }
-    source.published_commit()
+    let (origin, commit) = source.origin();
+    (plain(repo) == plain(&origin) && !commit.is_empty()).then_some(commit)
 }
 
 /// Git hooks of an older version run this runner on the files of that version. It refuses them,

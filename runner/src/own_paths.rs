@@ -52,6 +52,17 @@ pub fn check(root: &Path) -> Result<(), HarnessError> {
         .iter()
         .filter_map(|folder| id(&folder.canonicalize().ok()?))
         .collect();
+    let settings = std::fs::read_dir(root.join("harness"))
+        .into_iter()
+        .flatten();
+    let inputs: Vec<PathBuf> = settings
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .chain([agents.root_map, agents.claude_file].map(|map| root.join(map)))
+        .filter(|input| input.exists() && leads_out(root, input))
+        .collect();
+    if on_the_way.is_empty() && real.is_empty() && inputs.is_empty() {
+        return Ok(());
+    }
     let tracked = crate::git::tracked_specials(root)?;
     let output = tracked.iter().find(|path| {
         let full = root.join(path);
@@ -61,14 +72,9 @@ pub fn check(root: &Path) -> Result<(), HarnessError> {
     if let Some(link) = output {
         return Err(refusal(root, link, "where harness writes its own files"));
     }
-    let settings = std::fs::read_dir(root.join("harness"))
-        .into_iter()
-        .flatten();
-    let link = settings
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .chain([agents.root_map, agents.claude_file].map(|map| root.join(map)))
-        .filter(|input| input.exists() && leads_out(root, input))
-        .find_map(|input| on_the_way_to(root, &input, &tracked));
+    let link = inputs
+        .iter()
+        .find_map(|input| on_the_way_to(root, input, &tracked));
     link.map_or(Ok(()), |link| Err(refusal(root, link, LEAVES)))
 }
 
@@ -204,6 +210,11 @@ mod tests {
             check_link(fixture.root(), path).unwrap_err();
         }
         check(Fixture::new("own_paths_no_git").root()).unwrap();
+        // With no folder of the harness and no link out, there is nothing to ask Git.
+        let plain = tracked("own_paths_nothing_to_ask", &[("x", "/")]);
+        crate::git::tests::CALLS.set(0);
+        check(plain.root()).unwrap();
+        assert_eq!(crate::git::tests::CALLS.get(), 0);
     }
 
     /// The harness quotes these files in its records and in generated files.

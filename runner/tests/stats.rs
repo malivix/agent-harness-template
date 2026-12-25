@@ -28,6 +28,7 @@ mod tests {
         let output = command
             .current_dir(root)
             .env("HOME", root)
+            .env("LANG", "C")
             .env("HARNESS_SESSION", "note-only")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_COMMITTER_DATE", "2026-01-05T00:00:00Z")
